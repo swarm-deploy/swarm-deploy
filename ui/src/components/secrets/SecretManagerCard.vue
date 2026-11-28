@@ -178,11 +178,6 @@ const syncDisabled = computed(() => (
     >
       <template #title>
         <div class="secret-manager-drawer-heading">
-          <span class="secret-manager-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.34 8.2 5 5 0 0 0 7 18Z" />
-            </svg>
-          </span>
           <h2 :id="drawerTitleID">{{ title }}</h2>
         </div>
       </template>
@@ -460,7 +455,7 @@ const syncDisabled = computed(() => (
 
 @media (min-width: 651px) {
   .secret-manager-row {
-    max-width: 560px;
+    max-width: 480px;
   }
 }
 
