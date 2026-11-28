@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref, watch } from "vue";
+
 import { t } from "../../i18n";
 import { useDialog } from "../../composables/useDialog";
 
@@ -19,6 +21,17 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{ close: []; escape: [event: KeyboardEvent] }>();
+const dragOffset = ref(0);
+const dragging = ref(false);
+const backdropOpacity = computed(() => Math.max(0.35, 1 - dragOffset.value / 320));
+
+const DRAG_CLOSE_DISTANCE = 80;
+const DRAG_CLOSE_VELOCITY = 0.5;
+const DRAG_FLICK_MIN_DISTANCE = 24;
+
+let dragStartY = 0;
+let dragStartedAt = 0;
+
 const { close, closeButton, dialog, forgetReturnFocus, inactive } = useDialog({
   open: () => props.open,
   closeDisabled: () => props.closeDisabled ?? false,
@@ -26,6 +39,50 @@ const { close, closeButton, dialog, forgetReturnFocus, inactive } = useDialog({
   initialFocus: () => props.initialFocus,
   onClose: () => emit("close"),
   onEscape: (event) => emit("escape", event),
+});
+
+function resetDrag(): void {
+  dragging.value = false;
+  dragOffset.value = 0;
+}
+
+function startDrag(event: PointerEvent): void {
+  if (props.closeDisabled || !event.isPrimary || event.button !== 0) return;
+  event.preventDefault();
+  dragStartY = event.clientY;
+  dragStartedAt = Date.now();
+  dragOffset.value = 0;
+  dragging.value = true;
+  (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+}
+
+function moveDrag(event: PointerEvent): void {
+  if (!dragging.value || !event.isPrimary) return;
+  dragOffset.value = Math.max(0, event.clientY - dragStartY);
+}
+
+function finishDrag(event: PointerEvent): void {
+  if (!dragging.value || !event.isPrimary) return;
+
+  const distance = Math.max(dragOffset.value, event.clientY - dragStartY, 0);
+  const elapsed = Math.max(Date.now() - dragStartedAt, 1);
+  const velocity = distance / elapsed;
+  dragging.value = false;
+
+  if (
+    distance >= DRAG_CLOSE_DISTANCE ||
+    (distance >= DRAG_FLICK_MIN_DISTANCE && velocity >= DRAG_CLOSE_VELOCITY)
+  ) {
+    resetDrag();
+    close();
+    return;
+  }
+
+  dragOffset.value = 0;
+}
+
+watch(() => props.open, (open) => {
+  if (!open) resetDrag();
 });
 
 defineExpose({ forgetReturnFocus });
@@ -39,18 +96,28 @@ defineExpose({ forgetReturnFocus });
     :aria-hidden="!open || inactive"
     :inert="inactive || undefined"
   >
-    <div class="app-drawer-backdrop" @click="close" />
+    <div class="app-drawer-backdrop" :style="{ opacity: backdropOpacity }" @click="close" />
     <section
       ref="dialog"
       class="app-drawer-panel"
-      :class="panelClass"
+      :class="[panelClass, { 'app-drawer-panel--dragging': dragging }]"
+      :style="{ transform: `translate3d(0, ${dragOffset}px, 0)` }"
       role="dialog"
       aria-modal="true"
       :aria-labelledby="labelledby"
       :aria-busy="busy"
       tabindex="-1"
     >
-      <span class="app-drawer-handle" aria-hidden="true" />
+      <div
+        class="app-drawer-drag-zone"
+        aria-hidden="true"
+        @pointerdown="startDrag"
+        @pointermove="moveDrag"
+        @pointerup="finishDrag"
+        @pointercancel="resetDrag"
+      >
+        <span class="app-drawer-handle" />
+      </div>
       <header class="app-drawer-header" :class="headerClass">
         <div class="app-drawer-title"><slot name="title" /></div>
         <div v-if="$slots.actions" class="app-drawer-header-actions"><slot name="actions" /></div>
@@ -84,15 +151,16 @@ defineExpose({ forgetReturnFocus });
   position: absolute;
   inset: 0;
   background: var(--backdrop-soft);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  transition: opacity 160ms ease-out;
 }
 
 .app-drawer-panel {
   position: absolute;
   inset: 0 0 0 auto;
   display: flex;
-  width: min(480px, 100vw);
+  width: min(400px, 100vw);
   height: 100dvh;
   min-width: 0;
   flex-direction: column;
@@ -101,9 +169,10 @@ defineExpose({ forgetReturnFocus });
   border-left: 1px solid var(--line);
   background: var(--surface-modal);
   box-shadow: var(--shadow-popover);
+  transition: transform 180ms ease-out;
 }
 
-.app-drawer-handle {
+.app-drawer-drag-zone {
   display: none;
 }
 
@@ -171,7 +240,7 @@ defineExpose({ forgetReturnFocus });
 
 .app-drawer-body {
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -184,24 +253,48 @@ defineExpose({ forgetReturnFocus });
 }
 
 @media (max-width: 650px) {
+  .app-drawer-layer {
+    inset: 0 0 var(--mobile-navigation-height);
+  }
+
   .app-drawer-panel {
     inset: auto 0 0;
     width: 100vw;
     height: auto;
-    max-height: calc(100dvh - 16px);
+    max-height: calc(100dvh - var(--mobile-navigation-height) - 16px);
     border: 1px solid var(--line);
     border-width: 1px 0 0;
     border-radius: 14px 14px 0 0;
   }
 
+  .app-drawer-panel--dragging {
+    transition: none;
+    user-select: none;
+    will-change: transform;
+  }
+
+  .app-drawer-drag-zone {
+    height: 28px;
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .app-drawer-panel--dragging .app-drawer-drag-zone {
+    cursor: grabbing;
+  }
+
   .app-drawer-handle {
     width: 42px;
     height: 4px;
-    display: block;
-    flex: 0 0 auto;
-    margin: 9px auto 0;
     border-radius: 999px;
     background: var(--border-strong);
+  }
+
+  .app-drawer-body {
+    flex: 1 1 auto;
   }
 
   .app-drawer-header {

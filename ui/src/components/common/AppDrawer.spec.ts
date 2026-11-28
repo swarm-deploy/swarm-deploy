@@ -31,6 +31,15 @@ function key(key: string, shiftKey = false) {
   document.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }));
 }
 
+function pointer(element: Element, type: string, clientY: number) {
+  element.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+    button: 0,
+    clientY,
+    isPrimary: true,
+    pointerId: 1,
+  }));
+}
+
 describe("AppDrawer", () => {
   it("closes from the button, backdrop and Escape while retaining dialog semantics", async () => {
     const wrapper = drawer();
@@ -91,5 +100,32 @@ describe("AppDrawer", () => {
     await flushPromises();
     expect(wrapper.find(".modal").exists()).toBe(false);
     expect(wrapper.get(".app-drawer-layer").attributes("inert")).toBeUndefined();
+  });
+
+  it("closes when its mobile handle is dragged down", async () => {
+    const wrapper = drawer();
+    const dragZone = wrapper.get(".app-drawer-drag-zone");
+
+    pointer(dragZone.element, "pointerdown", 100);
+    pointer(dragZone.element, "pointermove", 190);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get(".app-drawer-panel").attributes("style")).toContain("90px");
+
+    pointer(dragZone.element, "pointerup", 190);
+    expect(wrapper.emitted("close")).toHaveLength(1);
+  });
+
+  it("returns to its position after a short slow drag", async () => {
+    const wrapper = drawer();
+    const dragZone = wrapper.get(".app-drawer-drag-zone");
+
+    pointer(dragZone.element, "pointerdown", 100);
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    pointer(dragZone.element, "pointermove", 120);
+    pointer(dragZone.element, "pointerup", 120);
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.emitted("close")).toBeUndefined();
+    expect(wrapper.get(".app-drawer-panel").attributes("style")).toContain("0px");
   });
 });
