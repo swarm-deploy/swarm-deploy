@@ -455,7 +455,7 @@ const syncDisabled = computed(() => (
 
 @media (min-width: 651px) {
   .secret-manager-row {
-    max-width: 480px;
+    max-width: 400px;
   }
 }
 
