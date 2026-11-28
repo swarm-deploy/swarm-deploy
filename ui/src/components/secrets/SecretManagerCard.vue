@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { formatNumber, plural, t } from "../../i18n";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import type { SecretManagerInfo } from "../../api/types";
 import { safeExternalLink } from "../../utils/externalLink";
-import AppCard from "../common/AppCard.vue";
+import AppButton from "../common/AppButton.vue";
+import AppDrawer from "../common/AppDrawer.vue";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
 
 type ManagerStatus = "healthy" | "syncing" | "error" | "unavailable";
@@ -24,6 +25,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   sync: [];
 }>();
+
+const drawerOpen = ref(false);
 
 const title = computed(() => props.manager.provider?.name?.trim() || t("secrets.cloudSecretsManager"));
 
@@ -90,10 +93,6 @@ const relativeSyncTime = computed(() => {
   return plural("secrets.agoDays", elapsedDays);
 });
 
-const desktopSyncTime = computed(() => (
-  relativeSyncTime.value ? t("secrets.lastSynced", { time: relativeSyncTime.value }) : t("secrets.neverSynced")
-));
-
 const relativeNextSyncTime = computed(() => {
   if (!props.manager.next_sync_at) {
     return "";
@@ -125,39 +124,37 @@ const managedSecretsLabel = computed(() => (
   plural("common.secretCount", props.managedCount)
 ));
 
+const summaryLabel = computed(() => statusMessage.value || [
+  managedSecretsLabel.value,
+  relativeSyncTime.value || t("secrets.neverSynced"),
+].join(" · "));
+
+const drawerTitleID = computed(() => (
+  `secret-manager-${props.manager.stack}-${props.manager.service}-title`.replace(/[^a-zA-Z0-9_-]/g, "-")
+));
+
 const syncDisabled = computed(() => (
   props.syncing || !props.manager.controllable || !props.manager.available
 ));
 </script>
 
 <template>
-  <AppCard class="secret-manager-card">
-    <header class="secret-manager-card-header">
-      <span class="secret-manager-card-icon" aria-hidden="true">
+  <div class="secret-manager-resource">
+    <button
+      type="button"
+      class="secret-manager-row"
+      :aria-label="t('secrets.openManagerDetails', { manager: title })"
+      @click="drawerOpen = true"
+    >
+      <span class="secret-manager-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.34 8.2 5 5 0 0 0 7 18Z" />
         </svg>
       </span>
-      <div class="secret-manager-card-copy">
-        <h3 class="secret-manager-card-title">
-          <span>{{ title }}</span>
-          <a
-            v-if="docLink"
-            class="secret-manager-docs"
-            :href="docLink"
-            target="_blank"
-            rel="noopener noreferrer"
-            :aria-label="t('secrets.openProviderDocs')"
-            :title="t('secrets.documentation')"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5Z" />
-              <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5Z" />
-            </svg>
-          </a>
-        </h3>
-        <p>{{ t('secrets.providesExternalSecrets') }}</p>
-      </div>
+      <span class="secret-manager-row-copy">
+        <strong>{{ title }}</strong>
+        <span :class="{ 'secret-manager-summary--error': statusMessage }">{{ summaryLabel }}</span>
+      </span>
       <AppStatusBadge
         class="secret-manager-badge"
         :class="`secret-manager-badge--${status}`"
@@ -168,72 +165,327 @@ const syncDisabled = computed(() => (
         <span v-if="syncing" class="secret-manager-spinner" aria-hidden="true" />
         {{ statusLabel }}
       </AppStatusBadge>
-    </header>
+      <svg class="secret-manager-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="m9 6 6 6-6 6" />
+      </svg>
+    </button>
 
-    <footer class="secret-manager-card-footer">
-      <div class="secret-manager-metadata">
-        <span class="secret-manager-metadata-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <circle cx="8" cy="15" r="3" />
-            <path d="m10.2 12.8 7.3-7.3 2 2-1.5 1.5 1 1-2 2-1-1-1.8 1.8" />
-          </svg>
-          {{ managedSecretsLabel }}
-        </span>
-        <span class="secret-manager-metadata-separator" aria-hidden="true">·</span>
-        <span class="secret-manager-metadata-item secret-manager-sync-time">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <circle cx="12" cy="12" r="8" />
-            <path d="M12 8v4l2.5 1.5" />
-          </svg>
-          <span class="secret-manager-sync-time-desktop">{{ desktopSyncTime }}</span>
-          <span class="secret-manager-sync-time-mobile">{{ relativeSyncTime || t('secrets.neverSynced') }}</span>
-        </span>
-        <span v-if="relativeNextSyncTime" class="secret-manager-metadata-separator" aria-hidden="true">·</span>
-        <span v-if="relativeNextSyncTime" class="secret-manager-metadata-item secret-manager-next-sync-time">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M20 7v5h-5" />
-            <path d="M4 17v-5h5" />
-            <path d="M6.1 9a7 7 0 0 1 11.5-2L20 9M4 15l2.4 2a7 7 0 0 0 11.5-2" />
-          </svg>
-          <span class="secret-manager-sync-time-desktop">{{ t('secrets.nextFull', { time: relativeNextSyncTime }) }}</span>
-          <span class="secret-manager-sync-time-mobile">{{ t('secrets.nextShort', { time: relativeNextSyncTime }) }}</span>
-        </span>
-      </div>
-
-      <div class="secret-manager-actions">
-        <a
-          v-if="managerLink"
-          class="secret-manager-action secret-manager-manage"
-          :href="managerLink"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {{ t('secrets.manage') }}
-          <svg class="secret-manager-external-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M14 5h5v5" />
-            <path d="m19 5-9 9" />
-            <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
-          </svg>
-        </a>
-        <button
-          type="button"
-          class="secret-manager-action secret-manager-sync"
-          :disabled="syncDisabled"
-          :aria-label="syncing ? t('secrets.synchronizingSecrets') : t('secrets.synchronizeSecrets')"
-          @click="emit('sync')"
+    <AppDrawer
+      :open="drawerOpen"
+      :labelledby="drawerTitleID"
+      panel-class="secret-manager-drawer"
+      @close="drawerOpen = false"
+    >
+      <template #title>
+        <div class="secret-manager-drawer-heading">
+          <span class="secret-manager-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.34 8.2 5 5 0 0 0 7 18Z" />
+            </svg>
+          </span>
+          <h2 :id="drawerTitleID">{{ title }}</h2>
+        </div>
+      </template>
+      <template #actions>
+        <AppStatusBadge
+          class="secret-manager-badge"
+          :class="`secret-manager-badge--${status}`"
+          :variant="statusVariant"
+          filled
+          role="status"
         >
           <span v-if="syncing" class="secret-manager-spinner" aria-hidden="true" />
-          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M20 7v5h-5" />
-            <path d="M4 17v-5h5" />
-            <path d="M6.1 9a7 7 0 0 1 11.5-2L20 9M4 15l2.4 2a7 7 0 0 0 11.5-2" />
-          </svg>
-          {{ syncing ? t('secrets.syncing') : t('secrets.sync') }}
-        </button>
-      </div>
-    </footer>
+          {{ statusLabel }}
+        </AppStatusBadge>
+      </template>
 
-    <p v-if="statusMessage" class="secret-manager-message secret-manager-message--error">{{ statusMessage }}</p>
-    <p v-else-if="feedback" class="secret-manager-message">{{ feedback }}</p>
-  </AppCard>
+      <div class="secret-manager-drawer-content">
+        <p class="secret-manager-description">{{ t('secrets.providesExternalSecrets') }}</p>
+        <dl class="secret-manager-details">
+          <div>
+            <dt>{{ t('common.secrets') }}</dt>
+            <dd>{{ formatNumber(managedCount) }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('secrets.lastSync') }}</dt>
+            <dd>{{ relativeSyncTime || t('secrets.neverSynced') }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('secrets.nextSync') }}</dt>
+            <dd>{{ relativeNextSyncTime || t('common.notApplicable') }}</dd>
+          </div>
+        </dl>
+        <p v-if="statusMessage" class="secret-manager-message secret-manager-message--error" role="alert">{{ statusMessage }}</p>
+        <p v-else-if="feedback" class="secret-manager-message" role="status">{{ feedback }}</p>
+      </div>
+
+      <template #footer>
+        <div class="secret-manager-drawer-actions">
+          <AppButton
+            class="secret-manager-sync"
+            :disabled="syncDisabled"
+            :aria-label="syncing ? t('secrets.synchronizingSecrets') : t('secrets.synchronizeSecrets')"
+            @click="emit('sync')"
+          >
+            <span v-if="syncing" class="secret-manager-spinner" aria-hidden="true" />
+            {{ syncing ? t('secrets.syncing') : t('secrets.sync') }}
+          </AppButton>
+          <a
+            v-if="managerLink"
+            class="secret-manager-manage"
+            :href="managerLink"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ t('secrets.openManager', { manager: title }) }}
+          </a>
+          <a
+            v-if="docLink"
+            class="secret-manager-docs"
+            :href="docLink"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ t('secrets.documentation') }}
+          </a>
+        </div>
+      </template>
+    </AppDrawer>
+  </div>
 </template>
+
+<style scoped>
+.secret-manager-resource {
+  min-width: 0;
+}
+
+.secret-manager-row {
+  width: 100%;
+  min-height: 64px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto 20px;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--surface-card-soft);
+  color: var(--text);
+  padding: 10px 12px;
+  text-align: left;
+  transform: none;
+  filter: none;
+}
+
+.secret-manager-row:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-hover);
+  transform: none;
+  filter: none;
+}
+
+.secret-manager-row:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 2px;
+}
+
+.secret-manager-icon {
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--accent-strong);
+}
+
+.secret-manager-icon svg {
+  width: 21px;
+  height: 21px;
+}
+
+.secret-manager-row-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.secret-manager-row-copy strong,
+.secret-manager-row-copy > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secret-manager-row-copy strong {
+  font-size: .92rem;
+  font-weight: 650;
+}
+
+.secret-manager-row-copy > span {
+  color: var(--muted);
+  font-size: .76rem;
+}
+
+.secret-manager-row-copy .secret-manager-summary--error {
+  color: var(--error);
+}
+
+.secret-manager-badge {
+  min-height: 23px;
+  padding: 3px 8px;
+  font-size: .72rem;
+  font-weight: 650;
+}
+
+.secret-manager-badge--syncing {
+  color: var(--accent-strong);
+  background: var(--accent-muted);
+}
+
+.app-status-badge.secret-manager-badge--unavailable {
+  border-color: var(--border-default);
+}
+
+.secret-manager-chevron {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+
+.secret-manager-drawer-heading {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.secret-manager-drawer-heading h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secret-manager-drawer-content {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+
+.secret-manager-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: .84rem;
+  line-height: 1.45;
+}
+
+.secret-manager-details {
+  margin: 0;
+}
+
+.secret-manager-details > div {
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.secret-manager-details > div:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.secret-manager-details dt {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.secret-manager-details dd {
+  margin: 0;
+  color: var(--text);
+  font-size: .82rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.secret-manager-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: .78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.secret-manager-message--error {
+  color: var(--error);
+}
+
+.secret-manager-drawer-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.secret-manager-sync {
+  width: 100%;
+}
+
+.secret-manager-manage,
+.secret-manager-docs {
+  justify-self: center;
+  color: var(--accent-strong);
+  font-size: .82rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.secret-manager-manage:hover,
+.secret-manager-docs:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.secret-manager-spinner {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: secret-manager-spin .75s linear infinite;
+}
+
+@media (min-width: 651px) {
+  .secret-manager-row {
+    max-width: 680px;
+  }
+}
+
+@media (max-width: 650px) {
+  .secret-manager-row {
+    grid-template-columns: 34px minmax(0, 1fr) auto 16px;
+    gap: 8px;
+    padding: 9px 10px;
+  }
+
+  .secret-manager-row-copy strong {
+    font-size: .88rem;
+  }
+
+  .secret-manager-badge {
+    padding-inline: 7px;
+  }
+
+  .secret-manager-drawer-content {
+    gap: 14px;
+    padding: 14px 12px;
+  }
+}
+
+@keyframes secret-manager-spin {
+  to { transform: rotate(360deg); }
+}
+</style>

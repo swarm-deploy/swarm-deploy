@@ -1,13 +1,6 @@
-<script lang="ts">
-import { shallowRef } from "vue";
-
-// The last opened dialog owns keyboard input, including dialogs nested over another modal.
-const modalStack = shallowRef<symbol[]>([]);
-</script>
-
 <script setup lang="ts">
 import { t } from "../../i18n";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useDialog } from "../../composables/useDialog";
 
 const props = withDefaults(defineProps<{
   open: boolean;
@@ -25,73 +18,16 @@ const props = withDefaults(defineProps<{
 }>(), { closeLabel: t("common.closeModal"), closeOnEscape: true, as: "div" });
 
 const emit = defineEmits<{ close: []; escape: [event: KeyboardEvent] }>();
-const dialog = ref<HTMLElement | null>(null);
-const closeButton = ref<HTMLButtonElement | null>(null);
-const id = Symbol("modal");
-const topmost = computed(() => modalStack.value.at(-1) === id);
-const inactive = computed(() => props.open && !topmost.value);
-let returnFocus: HTMLElement | null = null;
-let disposed = false;
-const focusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
-
-function close() {
-  if (props.open && topmost.value && !props.closeDisabled) emit("close");
-}
-
-function onKeydown(event: KeyboardEvent) {
-  if (!props.open || !topmost.value || event.defaultPrevented) return;
-  if (event.key === "Escape") {
-    const shouldClose = props.closeOnEscape;
-    emit("escape", event);
-    event.stopImmediatePropagation();
-    if (event.defaultPrevented) return;
-    event.preventDefault();
-    if (shouldClose) close();
-  } else if (event.key === "Tab") {
-    const controls = [...(dialog.value?.querySelectorAll<HTMLElement>(focusableSelector) ?? [])]
-      .filter((element) =>
-        !element.closest('[hidden], .hidden, [inert], [aria-hidden="true"]') &&
-        (typeof element.checkVisibility !== "function" || element.checkVisibility()),
-      );
-    const index = controls.indexOf(document.activeElement as HTMLElement);
-    if (index === -1 || (event.shiftKey && index === 0) || (!event.shiftKey && index === controls.length - 1)) {
-      event.preventDefault();
-      (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
-      if (!controls.length) dialog.value?.focus();
-    }
-  }
-}
-
-function deactivate() {
-  const wasTopmost = topmost.value;
-  modalStack.value = modalStack.value.filter((entry) => entry !== id);
-  const target = returnFocus;
-  returnFocus = null;
-  if (wasTopmost && target?.isConnected) {
-    // Wait for the underlying dialog to become interactive again when closing a nested modal.
-    if (target.closest("[inert]")) void nextTick(() => target.isConnected && target.focus());
-    else target.focus();
-  }
-}
-
-watch(() => props.open, async (open) => {
-  if (!open) { deactivate(); return; }
-  returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  modalStack.value = [...modalStack.value.filter((entry) => entry !== id), id];
-  await nextTick();
-  if (disposed || !props.open || !topmost.value) return;
-  (props.initialFocus ? dialog.value?.querySelector<HTMLElement>(props.initialFocus) : closeButton.value)?.focus();
-  if (!dialog.value?.contains(document.activeElement)) dialog.value?.focus();
-}, { immediate: true });
-
-onMounted(() => document.addEventListener("keydown", onKeydown, true));
-onBeforeUnmount(() => {
-  disposed = true;
-  document.removeEventListener("keydown", onKeydown, true);
-  deactivate();
+const { close, closeButton, dialog, forgetReturnFocus, inactive } = useDialog({
+  open: () => props.open,
+  closeDisabled: () => props.closeDisabled ?? false,
+  closeOnEscape: () => props.closeOnEscape,
+  initialFocus: () => props.initialFocus,
+  onClose: () => emit("close"),
+  onEscape: (event) => emit("escape", event),
 });
 
-defineExpose({ forgetReturnFocus: () => { returnFocus = null; } });
+defineExpose({ forgetReturnFocus });
 </script>
 
 <template>
