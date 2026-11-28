@@ -393,7 +393,7 @@ onMounted(() => {
   }
 
   .networks-table :deep(.app-table-scroll) {
-    overflow-x: hidden;
+    overflow: visible;
   }
 
   .networks-table :deep(.app-table) {
