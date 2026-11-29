@@ -98,7 +98,7 @@ func NewExecutor(
 		NewListGitCommits(gitopsModule.GitRepository),
 		NewGitCommitDiff(gitopsModule.GitRepository, stacks, gitopsModule.Differ),
 		NewGetExternalRepositoryLatestRelease(hostingProviders),
-		NewDate(),
+		NewDate(spec.System.Timezone.Location()),
 		NewSelfMetricsList(prometheus.DefaultGatherer, selfMetricsNamePrefix),
 		NewReportPromptInjection(eventModule.Dispatcher),
 	}

@@ -13,6 +13,12 @@ Assistant is available only when `assistant.enabled: true`.
 
 Both `yes` / `no` and `да` / `нет` work for operation confirmations. Resource names, identifiers, commands, and quoted tool output keep their original spelling.
 
+## Calendar timezone
+
+`system.timezone` configures the installation-wide calendar timezone as an IANA name such as `Europe/Moscow`, `Europe/Amsterdam`, or `Asia/Yekaterinburg`. The default is `UTC`; `Local` is not supported because it depends on the container environment. Restart swarm-deploy after changing this setting.
+
+The `date` tool returns the current time in `system.timezone` when called without arguments. The assistant uses it before interpreting relative dates such as today, yesterday, this morning, after midnight, or a weekday. A user can explicitly request another IANA timezone for one call. If `assistant.tools` is an explicit allowlist, it must include `date`; the utility tool is not enabled automatically. The setting affects only this calendar-time lookup: stored timestamps and timestamps returned by APIs and other assistant tools remain UTC, while the UI continues to display dates in the browser timezone.
+
 ## Request routing
 
 For a regular chat turn the configured model classifies the user's goal using the current message and up to six recent messages without calling tools. The assistant handles swarm-deploy usage and practical infrastructure tasks, including deployment, configuration, observability, operations, and troubleshooting. Supported tasks use the `platform`, `services`, `cluster`, `deployments`, `diagnostics`, or `lookups` profile. Exact greetings and acknowledgements use a local fast path. An invalid router response fails the request.
@@ -97,6 +103,7 @@ The response contains ascending `buckets` with `start`, `input_tokens`, `output_
 ## Built-in tools
 
 - `swarm_deploy_config_get` - reads the running global configuration. Omit `section` for an overview.
+- `date` - returns the current time in effective `system.timezone`, with an optional explicit IANA timezone override
 - `history_event_list` - returns recent events from event history
 - `alert_list` - returns Alert Management incidents ordered by latest update
   - `status`: `open` (default), `resolved`, or `all`
@@ -212,7 +219,7 @@ Ask “What is enabled in my swarm-deploy?”, “How are notifications configur
 
 The supported sections are `gitops`, `deployments`, `releaseManagement`, `event`, `system`, `notifications`, `web`, `healthServer`, `assistant`, and `hostings`. For example, `{"section":"deployments"}` gives the poll interval and default timeout per init job. A job can define its own timeout in Compose. Other arguments and unsupported section names are rejected. If you use an explicit `assistant.tools` allowlist, add `swarm_deploy_config_get` to enable the tool.
 
-The `system` section reports the effective `language`. In the `assistant` section, `toolAccess.allowedTools` lists recognized entries from the configured global allowlist. The actual tools available for a request follow the capability and security rules above.
+The `system` section reports the effective `language` and `timezone`. In the `assistant` section, `toolAccess.allowedTools` lists recognized entries from the configured global allowlist. The actual tools available for a request follow the capability and security rules above.
 
 GitOps settings describe the global policy. In webhook mode, local reconciliation still runs on a timer and periodic Git polling is disabled. For a question about self-heal on a particular stack, the assistant can check the global policy and available runtime evidence. The stack or service override requires separate evidence.
 
@@ -227,6 +234,7 @@ Only explicitly selected fields from startup configuration are sent to the model
 ```yaml
 system:
   language: en
+  timezone: UTC
 assistant:
   enabled: true
   tools: []

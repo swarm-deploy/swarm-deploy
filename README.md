@@ -133,6 +133,8 @@ gitops:
 
 system:
   language: ru
+  # IANA timezone used by the assistant date tool. Defaults to UTC.
+  timezone: Europe/Moscow
 
 releaseManagement:
   # Disabled by default. Enable release projection, notification enrichment, and assistant tools.
@@ -168,6 +170,8 @@ The 0.15.0 runtime configuration uses module sections. Update older configuratio
 `web.pwa.name` and `web.pwa.shortName` set the full and compact names shown for an installed PWA. Both default to `Swarm Deploy`. Restart swarm-deploy and reinstall the PWA after changing them so the browser picks up the updated manifest.
 
 `system.language` sets the UI and generated notification-action language for the entire installation. Use `en` for English (the default) or `ru` for Russian. After editing the setting, restart swarm-deploy and refresh the page. The installation setting takes precedence over browser language preferences.
+
+`system.timezone` sets the installation-wide calendar timezone using an IANA name such as `Europe/Moscow`, `Europe/Amsterdam`, or `Asia/Yekaterinburg`. It defaults to `UTC` and takes effect after swarm-deploy restarts. The assistant's `date` tool uses this timezone unless the user explicitly asks for another one. This setting does not change timestamp storage, API timestamp formats, or the browser timezone used by the UI.
 
 Stacks are declared separately:
 

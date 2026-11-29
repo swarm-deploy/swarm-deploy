@@ -75,7 +75,7 @@ type Spec struct {
 	ReleaseManagement ReleaseManagementSpec `yaml:"releaseManagement"`
 	// Event contains event module settings.
 	Event EventSpec `yaml:"event"`
-	// System contains installation-wide language, logging, and tracing settings.
+	// System contains installation-wide language, calendar timezone, logging, and tracing settings.
 	System SystemSpec `yaml:"system"`
 	// Notifications contains notification channel configuration.
 	Notifications NotificationSpec `yaml:"notifications"`
@@ -130,6 +130,8 @@ type SecretsSpec struct {
 type SystemSpec struct {
 	// Language selects the installation language for UI and generated text. Defaults to English.
 	Language Language `yaml:"language"`
+	// Timezone selects the installation-wide calendar timezone. Defaults to UTC.
+	Timezone Timezone `yaml:"timezone"`
 	// Log contains log level settings.
 	Log LogSpec `yaml:"log"`
 	// Tracing contains OpenTelemetry tracing settings. Nil disables tracing.

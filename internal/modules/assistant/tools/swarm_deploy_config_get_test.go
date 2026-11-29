@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,6 +63,7 @@ releaseManagement: {enabled: true}
 event: {history: {capacity: 17}}
 system:
   language: ru
+  timezone: Europe/Moscow
   log: {level: DEBUG}
   tracing:
     transport: http
@@ -147,6 +149,20 @@ func TestReleaseToolsAreRegisteredOnlyWithReleaseReader(t *testing.T) {
 	assert.ErrorContains(t, err, "unknown tool")
 }
 
+func TestExecutorWiresConfiguredTimezoneIntoDate(t *testing.T) {
+	executor := configToolExecutor(loadConfigForTool(t, true))
+	dateTool, ok := executor.tools[string(config.AssistantToolNameDate)].(*Date)
+	require.True(t, ok)
+	source := time.Date(2026, time.November, 29, 21, 30, 0, 0, time.UTC)
+	dateTool.now = func() time.Time { return source }
+
+	payload := executeDate(t, dateTool, dateRequest{})
+
+	assert.Equal(t, "2026-11-30T00:30:00+03:00", payload.Time)
+	assert.Equal(t, source.Unix(), payload.Unix)
+	assert.Equal(t, "Europe/Moscow", payload.Timezone)
+}
+
 func TestSwarmDeployConfigGet(t *testing.T) {
 	defaults := configToolExecutor(loadConfigForTool(t, false))
 	custom := configToolExecutor(loadConfigForTool(t, true))
@@ -159,7 +175,7 @@ func TestSwarmDeployConfigGet(t *testing.T) {
   "gitops":{"syncMode":"hybrid","reconcileInterval":"1m","gitPollingEnabled":true,"gitPollInterval":"30s","webhookEnabled":false,
     "globalPolicy":{"selfHeal":false,"prune":false},"syncAuthType":"none","pushAuthType":"none","githubPullRequestsConfigured":false},
   "deployments":{"pollInterval":"2s","initJobDefaultTimeout":"10m"},"releaseManagement":{"enabled":false},"event":{"historyCapacity":500},
-  "system":{"language":"en","logLevel":"INFO","tracing":{"enabled":false}},
+  "system":{"language":"en","timezone":"UTC","logLevel":"INFO","tracing":{"enabled":false}},
   "notifications":{"telegramConfigured":false,"eventTypes":[]},
   "web":{"basePath":"/","authentication":"none","pwa":{"name":"Swarm Deploy","shortName":"Swarm Deploy"}},
   "healthServer":{"healthcheckPath":"/healthz","metricsPath":"/metrics"},
@@ -169,7 +185,8 @@ func TestSwarmDeployConfigGet(t *testing.T) {
   "gitops":{"syncMode":"webhook","reconcileInterval":"13s","gitPollingEnabled":false,"webhookEnabled":true,
     "globalPolicy":{"selfHeal":true,"prune":true},"syncAuthType":"http","pushAuthType":"ssh","githubPullRequestsConfigured":true},
   "deployments":{"pollInterval":"4s","initJobDefaultTimeout":"7m"},"releaseManagement":{"enabled":true},"event":{"historyCapacity":17},
-  "system":{"language":"ru","logLevel":"DEBUG","tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}},
+  "system":{"language":"ru","timezone":"Europe/Moscow","logLevel":"DEBUG",
+    "tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}},
   "notifications":{"telegramConfigured":true,"telegramMaxAttemptsPerAction":7,"eventTypes":["DeploySuccess"]},
   "web":{"origin":"https://swarm.example","basePath":"/swarm","authentication":"auth_proxy","pwa":{"name":"My Cluster","shortName":"mc"}},
   "healthServer":{"healthcheckPath":"/live","metricsPath":"/prometheus"},
@@ -186,8 +203,9 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 		{"deployments", `{"pollInterval":"2s","initJobDefaultTimeout":"10m"}`, `{"pollInterval":"4s","initJobDefaultTimeout":"7m"}`},
 		{"releaseManagement", `{"enabled":false}`, `{"enabled":true}`},
 		{"event", `{"historyCapacity":500}`, `{"historyCapacity":17}`},
-		{"system", `{"language":"en","logLevel":"INFO","tracing":{"enabled":false}}`,
-			`{"language":"ru","logLevel":"DEBUG","tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}}`},
+		{"system", `{"language":"en","timezone":"UTC","logLevel":"INFO","tracing":{"enabled":false}}`,
+			`{"language":"ru","timezone":"Europe/Moscow","logLevel":"DEBUG",
+			  "tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}}`},
 		{"web", `{"basePath":"/","authentication":"none","pwa":{"name":"Swarm Deploy","shortName":"Swarm Deploy"}}`,
 			`{"origin":"https://swarm.example","basePath":"/swarm","authentication":"auth_proxy","pwa":{"name":"My Cluster","shortName":"mc"}}`},
 		{"healthServer", `{"healthcheckPath":"/healthz","metricsPath":"/metrics"}`, `{"healthcheckPath":"/live","metricsPath":"/prometheus"}`},
