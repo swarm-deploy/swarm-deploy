@@ -178,12 +178,20 @@ func TestControllerExecuteClassifiesAndPersistsFailures(t *testing.T) {
 		wantCode         string
 		wantVerification deploymentmodel.StageStatus
 		wantInitJob      bool
+		wantRetry        bool
 	}{
 		{
 			name: "known paused update",
 			deployErr: &pipe.StepError{StepName: "wait for service convergence",
 				Err: fmt.Errorf("service api paused; failed-task exit_code=1: %w", waiter.ErrConvergenceFailed)},
 			wantStatus: deploymentmodel.Failed, wantPhase: deploymentmodel.PhaseVerification, wantCode: "convergence_failed",
+		},
+		{
+			name: "repeated startup failure budget",
+			deployErr: &pipe.StepError{StepName: "wait for service convergence",
+				Err: fmt.Errorf("%w: %w: %w", waiter.ErrConvergenceFailed, waiter.ErrRepeatedTaskFailures, swarm.ErrImageNotFound)},
+			wantStatus: deploymentmodel.Failed, wantPhase: deploymentmodel.PhaseVerification, wantCode: "convergence_failed",
+			wantVerification: deploymentmodel.StageFailed, wantRetry: true,
 		},
 		{
 			name: "blocked external job", deployErr: &pipe.StepError{StepName: "apply stack",
@@ -211,7 +219,8 @@ func TestControllerExecuteClassifiesAndPersistsFailures(t *testing.T) {
 				StepName: "wait for service convergence", Err: errors.New("service did not converge"),
 			},
 			wantStatus: deploymentmodel.Interrupted, wantPhase: deploymentmodel.PhaseVerification,
-			wantCode: "verification_unknown",
+			wantCode:  "verification_unknown",
+			wantRetry: true,
 		},
 		{
 			name: "live state observation",
@@ -219,7 +228,8 @@ func TestControllerExecuteClassifiesAndPersistsFailures(t *testing.T) {
 				services.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return(nil, errors.New("inspect failed"))
 			},
 			wantStatus: deploymentmodel.Interrupted, wantPhase: deploymentmodel.PhaseVerification,
-			wantCode: "verification_unknown",
+			wantCode:  "verification_unknown",
+			wantRetry: true,
 		},
 		{
 			name: "cleanup",
@@ -266,6 +276,7 @@ func TestControllerExecuteClassifiesAndPersistsFailures(t *testing.T) {
 			require.NoError(t, readErr)
 			assert.Equal(t, testCase.wantStatus, stored.Status)
 			assert.Equal(t, testCase.wantPhase, stored.Phase)
+			assert.Equal(t, testCase.wantRetry, stored.Retryable)
 			if testCase.wantVerification != "" {
 				assert.Equal(t, testCase.wantVerification, stored.VerificationStatus)
 			}

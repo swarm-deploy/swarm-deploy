@@ -11,10 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
 func TestTerminalFailureSuppressesTicksAcrossRestartButAllowsManualAndChangedDesired(t *testing.T) {
@@ -54,6 +56,7 @@ func TestAutomaticRetryBackoffIsCappedAndPersistsAcrossRestart(t *testing.T) {
 		{Outcome: CompletionVerificationInterrupted},
 		{Outcome: CompletionProcessInterrupted},
 		{Outcome: CompletionApplyFailed, Diagnostic: errors.New("database read failed"), Retryable: true},
+		{Outcome: CompletionConvergenceFailed, Diagnostic: swarm.ErrImageNotFound, Retryable: true},
 	} {
 		t.Run(string(completion.Outcome), func(t *testing.T) {
 			now := time.Now().UTC()
@@ -112,6 +115,9 @@ func TestFailureRetryEligibility(t *testing.T) {
 		{name: "temporary init job", outcome: CompletionInitJobFailed, diagnostic: retryTestTemporaryError{}, retry: true},
 		{name: "external update waiting for active tasks", outcome: CompletionApplyFailed, diagnostic: retryTestBusyError, retry: true},
 		{name: "external update requiring operator action", outcome: CompletionApplyFailed, diagnostic: retryTestBlockedError},
+		{name: "terminal missing image", outcome: CompletionConvergenceFailed, diagnostic: swarm.ErrImageNotFound},
+		{name: "startup budget missing image", outcome: CompletionConvergenceFailed, diagnostic: swarm.ErrImageNotFound, explicitRetry: true, retry: true},
+		{name: "temporary cause cannot override terminal failure", outcome: CompletionConvergenceFailed, diagnostic: retryTestTemporaryError{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now := time.Now().UTC()
@@ -137,6 +143,67 @@ func TestFailureRetryEligibility(t *testing.T) {
 			} else {
 				assert.Nil(t, next)
 			}
+		})
+	}
+}
+
+func TestStartupBudgetFailurePreservesObligationsUntilRetryOrChangedDesired(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		t.Run(fmt.Sprint("changed desired=", changed), func(t *testing.T) {
+			now := time.Now().UTC()
+			db, lifecycle, bus := openService(t, WithClock(func() time.Time { return now }))
+			subscribe(t, db, bus, events.TypeNameDeployFailed, events.TypeNameDeploySuccess)
+			desired := desiredServices("api", "worker", "healthy")
+			options := StartOptions{TargetServices: desired.Compose.Services.Names()}
+			first, err := lifecycle.StartIfChanged(t.Context(), "app", "one", desired, true, options)
+			require.NoError(t, err)
+			generation := deploymentmodel.UpdateGeneration{ServiceID: "worker-id", After: now, Mode: deploymentmodel.VerifyNewGeneration}
+			_, err = lifecycle.RecordUpdateGeneration(t.Context(), first.ID, "worker", generation)
+			require.NoError(t, err)
+			require.NoError(t, lifecycle.Complete(t.Context(), first.ID, Completion{
+				Outcome: CompletionConvergenceFailed, Retryable: true,
+				Diagnostic:   fmt.Errorf("%w: %w: %w", waiter.ErrConvergenceFailed, waiter.ErrRepeatedTaskFailures, swarm.ErrImageNotFound),
+				Verification: deploymentmodel.Verification{Known: true, UnresolvedServices: []string{"api", "worker"}},
+			}))
+			store := deploymentstore.NewStore(db)
+			failed, err := store.GetAttempt(t.Context(), first.ID)
+			require.NoError(t, err)
+			assert.Equal(t, deploymentmodel.StageFailed, failed.VerificationStatus)
+			assert.True(t, failed.Retryable)
+			_, err = store.BaselineDeploymentID(t.Context(), "app")
+			assert.ErrorIs(t, err, deploymentstore.ErrNotFound)
+			assert.Empty(t, publications(t, db, events.TypeNameDeploySuccess))
+			assert.Len(t, publications(t, db, events.TypeNameDeployFailed), 1)
+
+			// A fresh Git commit with the same effective desired state still observes backoff.
+			lifecycle = NewService(db, bus, WithClock(func() time.Time { return now }))
+			now = now.Add(automaticRetryDelay - time.Nanosecond)
+			next, err := lifecycle.StartIfChanged(t.Context(), "app", "unrelated-commit", desired, false, options)
+			require.NoError(t, err)
+			require.Nil(t, next)
+			if changed {
+				desired.Compose.Services[0].Image = "api:fixed"
+			} else {
+				now = now.Add(time.Nanosecond)
+			}
+			next, err = lifecycle.StartIfChanged(t.Context(), "app", "next", desired, false, options)
+			require.NoError(t, err)
+			require.NotNil(t, next)
+			if changed {
+				assert.NotEqual(t, first.DeploymentID, next.DeploymentID)
+				assert.Equal(t, 1, next.Number)
+			} else {
+				assert.Equal(t, first.DeploymentID, next.DeploymentID)
+				assert.Equal(t, 2, next.Number)
+			}
+			stored, err := store.Get(t.Context(), next.DeploymentID)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"api", "worker"}, stored.Verification.UnresolvedServices)
+			assert.Equal(t, generation, stored.Verification.Generations["worker"])
+			historical, err := store.GetAttempt(t.Context(), first.ID)
+			require.NoError(t, err)
+			assert.Equal(t, failed, historical)
+			assert.Len(t, publications(t, db, events.TypeNameDeployFailed), 1)
 		})
 	}
 }

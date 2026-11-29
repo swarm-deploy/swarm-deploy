@@ -41,6 +41,7 @@ type waitState struct {
 	observed             int
 	converged            int
 	lastObservationError error
+	startupFailures      map[string]*serviceStartupFailures
 }
 
 func (s *waitState) observe(
@@ -101,11 +102,13 @@ func (s *waitState) emit(span trace.Span, callback ServiceProgressCallback, prog
 
 func (s *waitState) terminalError() error {
 	var failures []error
+	retryable := true
 	for _, name := range sortedProgressNames(s.last) {
 		progress := s.last[name]
 		if progress.State != ServiceFailed {
 			continue
 		}
+		retryable = retryable && progress.startupBudgetExceeded
 		if progress.taskFault != nil {
 			failures = append(failures, fmt.Errorf("service %s failed to converge: %s: %w",
 				name, progress.taskContext, progress.taskFault))
@@ -115,6 +118,9 @@ func (s *waitState) terminalError() error {
 	}
 	if len(failures) == 0 {
 		return nil
+	}
+	if retryable {
+		return fmt.Errorf("%w: %w: %w", ErrConvergenceFailed, ErrRepeatedTaskFailures, errors.Join(failures...))
 	}
 	return fmt.Errorf("%w: %w", ErrConvergenceFailed, errors.Join(failures...))
 }

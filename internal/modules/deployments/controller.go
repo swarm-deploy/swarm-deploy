@@ -31,7 +31,7 @@ const (
 // ErrRegistryAuthRefresh marks credential maintenance failure without a deployment Attempt.
 var ErrRegistryAuthRefresh = errors.New("registry authentication maintenance failed")
 
-// ErrConvergenceFailed identifies a confirmed terminal failure rather than an unknown execution outcome.
+// ErrConvergenceFailed identifies a confirmed convergence failure rather than an unknown execution outcome.
 var ErrConvergenceFailed = waiter.ErrConvergenceFailed
 
 // Executor is the synchronous public deployment execution boundary.
@@ -411,7 +411,10 @@ func (c *Controller) record(req ExecuteRequest, attempt deploymentmodel.Attempt,
 func classifyExecutionFailure(err error) Completion {
 	if deployer.ConvergenceFailed(err) {
 		if errors.Is(err, waiter.ErrConvergenceFailed) {
-			return Completion{Outcome: CompletionConvergenceFailed, Diagnostic: err}
+			return Completion{
+				Outcome: CompletionConvergenceFailed, Diagnostic: err,
+				Retryable: errors.Is(err, waiter.ErrRepeatedTaskFailures),
+			}
 		}
 		return Completion{Outcome: CompletionVerificationInterrupted, Diagnostic: err}
 	}
