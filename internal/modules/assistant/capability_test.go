@@ -21,6 +21,7 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 
 	deploymentProfile, ok := capabilityProfile(CapabilityDeploymentHistory)
 	require.True(t, ok)
+	assert.Contains(t, deploymentProfile.Tools, string(config.AssistantToolNameServiceList))
 	assert.Contains(t, deploymentProfile.Tools, "git_repository_diagnostics")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_list")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_get")
@@ -52,6 +53,16 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDeploymentReleaseLookupResolvesServiceIdentity(t *testing.T) {
+	profile, ok := capabilityProfile(CapabilityDeploymentHistory)
+	require.True(t, ok)
+	assert.Contains(t, profile.Tools, string(config.AssistantToolNameServiceList))
+	assert.Contains(t, profile.Tools, "release_list")
+	assert.Contains(t, deploymentsPrompt, "exact Compose identities")
+	assert.Contains(t, deploymentsPrompt, "call `service_list` first")
+	assert.Contains(t, deploymentsPrompt, "resolve the service identity and retry")
 }
 
 func TestTLSCapabilityDefaults(t *testing.T) {
