@@ -63,11 +63,13 @@ describe("SecretDetailsView", () => {
     const { wrapper } = await render();
 
     expect(wrapper.get(".secret-label-token").text()).toContain("team=payments");
-    expect(wrapper.find(".secret-labels-list").isVisible()).toBe(false);
+    expect(wrapper.get(".modal").classes()).toContain("hidden");
+    expect(wrapper.get(".modal").attributes("aria-hidden")).toBe("true");
 
     await wrapper.get(".secret-labels-show").trigger("click");
 
-    expect(wrapper.get(".secret-labels-list").isVisible()).toBe(true);
+    expect(wrapper.get(".modal").classes()).not.toContain("hidden");
+    expect(wrapper.get(".modal").attributes("aria-hidden")).toBe("false");
     expect(wrapper.get(".secret-labels-list").text()).toContain("ownerplatform");
     expect(wrapper.get(".secret-labels-list").text()).toContain("teampayments");
   });
