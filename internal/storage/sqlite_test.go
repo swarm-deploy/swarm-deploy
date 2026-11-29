@@ -53,10 +53,14 @@ func openAtMigration1(t *testing.T) (*SQLXDatabase, *goose.Provider) {
 		"&_pragma=synchronous(FULL)&_txlock=immediate&_time_integer_format=unix_nano&_inttotime=1"
 	driver, err := sqlx.Open("sqlite", u.String())
 	require.NoError(t, err)
-	driver.SetMaxOpenConns(maxConnections)
-	driver.SetMaxIdleConns(maxConnections)
+	driver.SetMaxOpenConns(1)
+	driver.SetMaxIdleConns(1)
+	reader, err := sqlx.Open("sqlite", u.String()+"&mode=ro")
+	require.NoError(t, err)
+	reader.SetMaxOpenConns(maxReadConnections)
+	reader.SetMaxIdleConns(maxReadConnections)
 	transactor, get := txsqlx.NewTransactor(driver, txsqlx.NestedTransactionsSavepoints)
-	db := &SQLXDatabase{db: driver, get: get, transactor: transactor}
+	db := &SQLXDatabase{writer: driver, reader: reader, get: get, transactor: transactor}
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	provider, err := goose.NewProvider(goose.DialectSQLite3, driver.DB, sqlitemigrations.Files)
 	require.NoError(t, err)
@@ -760,20 +764,37 @@ func TestPragmasOnEveryPooledConnection(t *testing.T) {
 	db, err := OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	for range maxConnections {
-		conn, err := db.db.Conn(t.Context())
-		require.NoError(t, err)
-		defer conn.Close()
-		var foreignKeys, busyTimeout, synchronous int
-		var journal string
-		require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA foreign_keys").Scan(&foreignKeys))
-		require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA busy_timeout").Scan(&busyTimeout))
-		require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA synchronous").Scan(&synchronous))
-		require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA journal_mode").Scan(&journal))
-		assert.Equal(t, 1, foreignKeys)
-		assert.Equal(t, 5000, busyTimeout)
-		assert.Equal(t, 2, synchronous)
-		assert.Equal(t, "wal", journal)
+	for _, tc := range []struct {
+		name        string
+		pool        *sqlx.DB
+		connections int
+	}{
+		{name: "writer", pool: db.writer, connections: 1},
+		{name: "readers", pool: db.reader, connections: maxReadConnections},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Exercise replacement connections as well as the initial ones.
+			tc.pool.SetMaxIdleConns(0)
+			for range 2 {
+				func() {
+					for range tc.connections {
+						conn, err := tc.pool.Conn(t.Context())
+						require.NoError(t, err)
+						defer conn.Close()
+						var foreignKeys, busyTimeout, synchronous int
+						var journal string
+						require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA foreign_keys").Scan(&foreignKeys))
+						require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA busy_timeout").Scan(&busyTimeout))
+						require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA synchronous").Scan(&synchronous))
+						require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA journal_mode").Scan(&journal))
+						assert.Equal(t, 1, foreignKeys)
+						assert.Equal(t, 5000, busyTimeout)
+						assert.Equal(t, 2, synchronous)
+						assert.Equal(t, "wal", journal)
+					}
+				}()
+			}
+		})
 	}
 }
 
