@@ -134,20 +134,23 @@ watch(secretName, async (name, _, onCleanup) => {
     >
       <template #title><h2 id="secret-labels-title">{{ t('common.labels') }}</h2></template>
       <div class="modal-body secret-labels-modal-body">
-        <dl class="secret-labels-list">
-          <div v-for="[key, value] in secretLabels" :key="key" class="secret-labels-list-item">
-            <dt>{{ key }}</dt>
-            <dd>
-              <span>{{ value }}</span>
-              <AppCopyButton
-                :value="`${key}=${value}`"
-                :label="t('service.copyLabel', { name: key })"
-                :copied-label="t('common.labelCopied')"
-                color="var(--muted)"
-              />
-            </dd>
-          </div>
-        </dl>
+        <section class="secret-labels-group">
+          <header class="secret-labels-group-header"><h3>{{ t('service.custom') }}</h3></header>
+          <dl class="secret-labels-list">
+            <div v-for="[key, value] in secretLabels" :key="key" class="secret-labels-list-item">
+              <dt>{{ key }}</dt>
+              <dd>
+                <span>{{ value }}</span>
+                <AppCopyButton
+                  :value="`${key}=${value}`"
+                  :label="t('service.copyLabel', { name: key })"
+                  :copied-label="t('common.labelCopied')"
+                  color="var(--muted)"
+                />
+              </dd>
+            </div>
+          </dl>
+        </section>
       </div>
     </AppModal>
   </section>
@@ -174,7 +177,10 @@ watch(secretName, async (name, _, onCleanup) => {
 .secret-services-table :deep(.app-table th:nth-child(1)) { width: 40%; }
 .secret-services-table :deep(.app-table th:nth-child(2)) { width: 25%; }
 .secret-service-name .service-inline-link { font-weight: 600; }
+.secret-service-target code { white-space: normal; overflow-wrap: anywhere; }
 .secret-labels-modal-body { gap: 14px; }
+.secret-labels-group-header { min-height: 25px; padding: 0 2px 5px; border-bottom: 1px solid var(--border-subtle); color: var(--muted); font-size: .6875rem; font-weight: 700; letter-spacing: .055em; text-transform: uppercase; }
+.secret-labels-group-header h3 { margin: 0; font-size: inherit; }
 .secret-labels-list { margin: 0; }
 .secret-labels-list-item, .secret-labels-list-item dd { display: grid; align-items: center; gap: 8px; min-width: 0; }
 .secret-labels-list-item { grid-template-columns: minmax(0, 34%) minmax(0, 1fr); min-height: 36px; padding-block: 3px; border-bottom: 1px solid var(--border-subtle); font-size: .75rem; overflow-wrap: anywhere; }
@@ -203,7 +209,7 @@ watch(secretName, async (name, _, onCleanup) => {
   .secret-services-table :deep(.app-table tr:last-child > *) { border-bottom: 0; }
   .secret-service-name { grid-column: 1; grid-row: 1; }
   .secret-service-stack { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .74rem; }
-  .secret-service-target { grid-column: 2; grid-row: 1 / span 2; align-self: end; color: var(--muted); font-size: .74rem; text-align: right; }
+  .secret-service-target { grid-column: 2; grid-row: 1 / span 2; align-self: end; max-width: min(50vw, 260px); color: var(--muted); font-size: .74rem; text-align: right; }
 }
 
 @container service-details-page (max-width: 490px) {

@@ -70,6 +70,7 @@ describe("SecretDetailsView", () => {
 
     expect(wrapper.get(".modal").classes()).not.toContain("hidden");
     expect(wrapper.get(".modal").attributes("aria-hidden")).toBe("false");
+    expect(wrapper.get(".secret-labels-group-header").text()).toBe("Custom");
     expect(wrapper.get(".secret-labels-list").text()).toContain("ownerplatform");
     expect(wrapper.get(".secret-labels-list").text()).toContain("teampayments");
   });
