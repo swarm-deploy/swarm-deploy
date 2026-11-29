@@ -72,8 +72,10 @@ type RAGObserver = rag.Observer
 
 // NewService creates the assistant service with an OpenAI-compatible client.
 func NewService(
+	ctx context.Context,
 	config Config,
 	store ServiceStore,
+	embeddingRepository rag.EmbeddingRepository,
 	tools ToolExecutor,
 	eventDispatcher dispatcher.Dispatcher,
 	metrics metrics.Assistant,
@@ -87,8 +89,14 @@ func NewService(
 	}
 
 	ragIndex := rag.NewIndex()
+	restorer := rag.NewIndexRestorer(store, embeddingRepository, embeddingModelName, ragIndex, metrics)
+	if err := restorer.Restore(ctx); err != nil {
+		return nil, err
+	}
 	retriever := rag.NewRetriever(store, modelClient, embeddingModelName, ragIndex, metrics)
-	ragSubscriber := rag.NewIndexSubscriber(store, modelClient, embeddingModelName, ragIndex, metrics)
+	ragSubscriber := rag.NewIndexSubscriber(
+		store, modelClient, embeddingModelName, ragIndex, embeddingRepository, metrics,
+	)
 	allowedTools := appconfig.NormalizeAssistantToolAllowlist(config.AllowedTools)
 
 	conversationHistory := config.ConversationHistory

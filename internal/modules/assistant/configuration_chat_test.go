@@ -240,12 +240,12 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec)
 	executor := tools.NewExecutor(&resources.Module{}, &gitops.Module{}, nil, nil, nil,
 		&alertmanagement.Module{Store: alertstore.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{},
 		nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec)
-	service, err := NewService(Config{
+	service, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, "en"),
 		Enabled:   true, ModelName: "test-model", BaseURL: baseURL, APIToken: "test-token",
 		MaxTokens: 200, AllowedTools: spec.Assistant.Tools, SystemPrompt: spec.Assistant.SystemPrompt,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: conversation.NewSQLHistoryStorage(db),
-	}, nil, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}, serviceStore(t, nil), newRAGRepository(t), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 	return service
 }

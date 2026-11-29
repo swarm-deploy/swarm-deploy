@@ -42,11 +42,11 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 		definitions:   assistantTestToolDefinitions(),
 		executeResult: `{"stack":"core","service":"api","replicas":2}`,
 	}
-	assistantService, err := NewService(Config{
+	assistantService, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, "en"),
 		Enabled:   true, ModelName: "test-model", BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
-	}, serviceStore(t, []model.Info{{Stack: "core", Name: "api"}}), tools,
+	}, serviceStore(t, []model.Info{{Stack: "core", Name: "api"}}), newRAGRepository(t), tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 
@@ -84,14 +84,14 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 	defer server.Close()
 
 	history := newSQLHistory(t)
-	assistantService, err := NewService(Config{
+	assistantService, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, "en"), Enabled: true, ModelName: "test-model",
 		BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 	}, serviceStore(t, []model.Info{
 		{Stack: "infra-monitoring", Name: "infra-prometheus"},
 		{Stack: "infra-monitoring", Name: "infra-prometheus-pushgateway"},
-	}), &fakeTools{}, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}), newRAGRepository(t), &fakeTools{}, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 
 	response := assistantService.Chat(t.Context(), ChatRequest{Message: "Restart prometheus"})

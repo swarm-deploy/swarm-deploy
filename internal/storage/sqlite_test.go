@@ -459,7 +459,9 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 		"text-time", "NodeJoined", 1, "2026-04-05T06:07:08Z", `{}`)
 	require.Error(t, err, "SQL timestamps must be stored as INTEGER")
 
-	for _, table := range []string{"notification_messages", "alert_failure_streaks"} {
+	for _, table := range []string{
+		"notification_messages", "alert_failure_streaks", "assistant_rag_embeddings",
+	} {
 		var count int
 		require.NoError(t, db.Get(t.Context(), &count,
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table))
@@ -468,7 +470,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 12, appliedVersions)
+	assert.Equal(t, 13, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {

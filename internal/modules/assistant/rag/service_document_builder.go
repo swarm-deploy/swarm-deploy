@@ -1,6 +1,8 @@
 package rag
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -32,6 +34,12 @@ func (*ServiceDocumentBuilder) Build(serviceInfo model.Info) string {
 	}
 
 	return strings.TrimSpace(document)
+}
+
+// Hash returns the SHA-256 hash of the exact document text sent to the embedding provider.
+func (*ServiceDocumentBuilder) Hash(document string) string {
+	digest := sha256.Sum256([]byte(document))
+	return hex.EncodeToString(digest[:])
 }
 
 func webRoutesToDocumentPart(routes []webroute.WebRoute) string {

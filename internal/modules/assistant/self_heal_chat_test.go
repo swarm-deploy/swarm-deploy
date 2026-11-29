@@ -200,13 +200,13 @@ func newSelfHealChat(
 	executor := tools.NewExecutor(&resources.Module{ServiceStore: catalog}, &gitops.Module{}, selfHeal, nil, nil,
 		&alertmanagement.Module{}, &event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
 		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec)
-	service, err := NewService(Config{
+	service, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, language), Enabled: true,
 		ModelName: "test-model", BaseURL: baseURL, APIToken: "test-token", MaxTokens: 200,
 		AllowedTools: allowed, ConversationInMemoryTTL: time.Hour,
 		ConversationHistory: conversation.NewSQLHistoryStorage(db),
 		PrepareSelfHeal:     selfHeal.Prepare,
-	}, catalog, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}, catalog, newRAGRepository(t), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 	return service, repo, commit
 }

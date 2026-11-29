@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -36,8 +37,11 @@ func observedServiceStore(t *testing.T, services []model.Info) (*MockServiceStor
 	t.Helper()
 	store := serviceStore(t, services)
 	calls := &atomic.Int64{}
+	reads := &atomic.Int64{}
 	store.EXPECT().ReadAll(gomock.Any()).DoAndReturn(func(context.Context) ([]model.Info, error) {
-		calls.Add(1)
+		if reads.Add(1) > 1 {
+			calls.Add(1)
+		}
 		return services, nil
 	}).AnyTimes()
 	return store, calls
@@ -50,6 +54,36 @@ type fakeTools struct {
 	executeErr    error
 	executeResult string
 	executeFunc   func(routing.Request) (string, error)
+}
+
+func TestNewServiceRestoresRAGWithoutEmbeddingCall(t *testing.T) {
+	serviceInfo := model.Info{Name: "api", Stack: "app", Image: "example/api:v1"}
+	documentBuilder := rag.NewServiceDocumentBuilder()
+	document := documentBuilder.Build(serviceInfo)
+	repository := newRAGRepository(t)
+	require.NoError(t, repository.Replace(t.Context(), []rag.Embedding{{
+		Stack: "app", Service: "api", EmbeddingModel: "embedding-model",
+		DocumentVersion: rag.ServiceDocumentVersion, DocumentHash: documentBuilder.Hash(document),
+		Dimensions: 2, Vector: []float64{1, 0}, UpdatedAt: time.Now().UTC(),
+	}}))
+
+	var providerCalls atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		providerCalls.Add(1)
+	}))
+	defer server.Close()
+
+	_, err := NewService(
+		t.Context(),
+		Config{
+			Localizer: testAssistantTexts(t, "en"), Enabled: true,
+			ModelName: "chat-model", EmbeddingModelName: "embedding-model", BaseURL: server.URL,
+		},
+		serviceStore(t, []model.Info{serviceInfo}), repository, &fakeTools{},
+		&dispatcher.NopDispatcher{}, &metrics.NopAssistant{},
+	)
+	require.NoError(t, err)
+	assert.Zero(t, providerCalls.Load(), "startup restore must not call the embedding provider")
 }
 
 func (f *fakeTools) Definitions() []routing.ToolDefinition {
@@ -150,6 +184,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	eventDispatcher := dispatcher.NewMockDispatcher(gomock.NewController(t))
 	history := newSQLHistory(t)
 	serviceInstance, err := NewService(
+		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, "en"),
 			Enabled:                 true,
@@ -164,6 +199,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 			ConversationHistory:     history,
 		},
 		serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
+		newRAGRepository(t),
 		&fakeTools{},
 		eventDispatcher,
 		&metrics.NopAssistant{},
@@ -235,6 +271,7 @@ func TestServiceChatRejectsPromptInjection(t *testing.T) {
 
 			tools := &fakeTools{}
 			serviceInstance, err := NewService(
+				t.Context(),
 				Config{
 					Localizer:               testAssistantTexts(t, "en"),
 					Enabled:                 true,
@@ -248,6 +285,7 @@ func TestServiceChatRejectsPromptInjection(t *testing.T) {
 					ConversationHistory:     newSQLHistory(t),
 				},
 				serviceStore(t, nil),
+				newRAGRepository(t),
 				tools,
 				eventDispatcher,
 				metrics.NopAssistant{},
@@ -335,6 +373,7 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 	defer server.Close()
 
 	serviceInstance, err := NewService(
+		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, "en"),
 			Enabled:                 true,
@@ -348,6 +387,7 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 			ConversationHistory:     newSQLHistory(t),
 		},
 		serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
+		newRAGRepository(t),
 		tools,
 		&dispatcher.NopDispatcher{},
 		metrics.NopAssistant{},
@@ -476,13 +516,14 @@ func TestServiceChatCreatesReadOnlyAfterBusy(t *testing.T) {
 
 func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 	store := serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
-	store.EXPECT().ReadAll(gomock.Any()).Times(0)
+	store.EXPECT().ReadAll(gomock.Any()).Times(1)
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		t.Fatalf("unexpected model call on small-talk fast path: %s", r.URL.Path)
 	}))
 	defer server.Close()
 
 	serviceInstance, err := NewService(
+		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, "en"),
 			Enabled:                 true,
@@ -495,6 +536,7 @@ func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 			ConversationInMemoryTTL: time.Hour,
 		},
 		store,
+		newRAGRepository(t),
 		&fakeTools{},
 		&dispatcher.NopDispatcher{},
 		metrics.NopAssistant{},
@@ -511,6 +553,7 @@ func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 
 func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 	serviceInstance, err := NewService(
+		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, "en"),
 			Enabled:                 true,
@@ -523,9 +566,10 @@ func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 			ConversationInMemoryTTL: time.Hour,
 		},
 		serviceStore(t, nil),
+		newRAGRepository(t),
 		&fakeTools{},
 		&dispatcher.NopDispatcher{},
-		nil,
+		&metrics.NopAssistant{},
 	)
 	require.NoError(t, err, "create assistant service")
 
@@ -538,8 +582,10 @@ func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 
 func TestServiceChatBindsRequestIDToConversationAndMessage(t *testing.T) {
 	serviceInstance, err := NewService(
+		t.Context(),
 		Config{Localizer: testAssistantTexts(t, "en"), Enabled: true, ConversationInMemoryTTL: time.Hour},
 		serviceStore(t, nil),
+		newRAGRepository(t),
 		&fakeTools{},
 		&dispatcher.NopDispatcher{},
 		&metrics.NopAssistant{},
@@ -572,8 +618,10 @@ func TestServiceChatBindsRequestIDToConversationAndMessage(t *testing.T) {
 
 func TestServiceChatRetriesStartWithoutConversationID(t *testing.T) {
 	serviceInstance, err := NewService(
+		t.Context(),
 		Config{Localizer: testAssistantTexts(t, "en"), Enabled: true, ConversationInMemoryTTL: time.Hour},
 		serviceStore(t, nil),
+		newRAGRepository(t),
 		NewMockToolExecutor(gomock.NewController(t)),
 		&dispatcher.NopDispatcher{},
 		&metrics.NopAssistant{},
@@ -628,8 +676,10 @@ func TestServiceChatDeduplicatesAtRunCapacity(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			serviceInstance, err := NewService(
+				t.Context(),
 				Config{Localizer: testAssistantTexts(t, "en"), Enabled: true, ConversationInMemoryTTL: time.Hour},
 				serviceStore(t, nil),
+				newRAGRepository(t),
 				NewMockToolExecutor(gomock.NewController(t)),
 				&dispatcher.NopDispatcher{},
 				&metrics.NopAssistant{},
