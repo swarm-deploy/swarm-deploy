@@ -55,6 +55,7 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 		expectedTools  []string
 		excludedTools  []string
 		expectedPrompt []string
+		services       []model.Info
 		expectRAG      bool
 	}{
 		{
@@ -108,12 +109,14 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			excludedTools:  []string{"service_logs_get", "swarm_node_list"},
 		},
 		{
-			name:           "release lookup resolves short service name",
+			name:           "release lookup resolves short service name through RAG",
 			message:        "Что было в последнем релизе mcp-gateway?",
-			routerDecision: `{"route":"deployments","capabilities":["deployment_history"],"operation":null}`,
+			routerDecision: `{"route":"deployments","capabilities":["service_context","deployment_history"],"operation":null}`,
 			expectedTools:  []string{"service_list", "release_list", "release_get"},
 			excludedTools:  []string{"service_logs_get", "swarm_node_list"},
-			expectedPrompt: []string{"exact Compose identities", "call `service_list` first", "resolve the service identity and retry"},
+			expectedPrompt: []string{"retrieved service metadata first", "mcp-gateway-http", "resolve the service identity and retry"},
+			services:       []model.Info{{Name: "mcp-gateway-http", Stack: "mcp"}},
+			expectRAG:      true,
 		},
 		{
 			name:           "lookups",
@@ -183,7 +186,11 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			store, listCalls := observedServiceStore(t, []model.Info{{Name: "api", Stack: "core"}})
+			services := testCase.services
+			if services == nil {
+				services = []model.Info{{Name: "api", Stack: "core"}}
+			}
+			store, listCalls := observedServiceStore(t, services)
 			tools := &fakeTools{definitions: assistantTestToolDefinitions()}
 			var mu sync.Mutex
 			requests := make([]capturedChatRequest, 0, 2)
