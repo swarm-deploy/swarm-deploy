@@ -54,6 +54,7 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 		routerDecision string
 		expectedTools  []string
 		excludedTools  []string
+		expectedPrompt []string
 		expectRAG      bool
 	}{
 		{
@@ -105,6 +106,14 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			routerDecision: `{"route":"deployments","capabilities":["deployment_history","alert_management"],"operation":null}`,
 			expectedTools:  []string{"history_event_list", "deployment_list", "deployment_get", "alert_list", "alert_get"},
 			excludedTools:  []string{"service_logs_get", "swarm_node_list"},
+		},
+		{
+			name:           "release lookup resolves short service name",
+			message:        "Что было в последнем релизе mcp-gateway?",
+			routerDecision: `{"route":"deployments","capabilities":["deployment_history"],"operation":null}`,
+			expectedTools:  []string{"service_list", "release_list", "release_get"},
+			excludedTools:  []string{"service_logs_get", "swarm_node_list"},
+			expectedPrompt: []string{"exact Compose identities", "call `service_list` first", "resolve the service identity and retry"},
 		},
 		{
 			name:           "lookups",
@@ -217,6 +226,9 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			}
 			for _, toolName := range testCase.excludedTools {
 				assert.NotContains(t, toolNames, toolName)
+			}
+			for _, promptText := range testCase.expectedPrompt {
+				assert.True(t, requestContains(requests[1], promptText), "missing prompt fragment %q", promptText)
 			}
 			if testCase.expectRAG {
 				assert.Greater(t, listCalls.Load(), int64(0))
@@ -946,6 +958,8 @@ func assistantTestToolDefinitions() []routing.ToolDefinition {
 		"alert_get",
 		"deployment_list",
 		"deployment_get",
+		"release_list",
+		"release_get",
 		"recommendation_list",
 		"git_repository_diagnostics",
 		"git_commit_list",
