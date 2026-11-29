@@ -21,7 +21,6 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 
 	deploymentProfile, ok := capabilityProfile(CapabilityDeploymentHistory)
 	require.True(t, ok)
-	assert.Contains(t, deploymentProfile.Tools, string(config.AssistantToolNameServiceList))
 	assert.Contains(t, deploymentProfile.Tools, "git_repository_diagnostics")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_list")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_get")
@@ -55,14 +54,22 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 	}
 }
 
-func TestDeploymentReleaseLookupResolvesServiceIdentity(t *testing.T) {
-	profile, ok := capabilityProfile(CapabilityDeploymentHistory)
+func TestDeploymentReleaseLookupUsesServiceContext(t *testing.T) {
+	serviceProfile, ok := capabilityProfile(CapabilityServiceContext)
 	require.True(t, ok)
-	assert.Contains(t, profile.Tools, string(config.AssistantToolNameServiceList))
-	assert.Contains(t, profile.Tools, "release_list")
-	assert.Contains(t, deploymentsPrompt, "exact Compose identities")
-	assert.Contains(t, deploymentsPrompt, "call `service_list` first")
+	assert.True(t, serviceProfile.ServiceContext)
+	assert.Contains(t, serviceProfile.Tools, string(config.AssistantToolNameServiceList))
+
+	deploymentProfile, ok := capabilityProfile(CapabilityDeploymentHistory)
+	require.True(t, ok)
+	assert.NotContains(t, deploymentProfile.Tools, string(config.AssistantToolNameServiceList))
+	assert.Contains(t, deploymentProfile.Tools, "release_list")
+
+	assert.Contains(t, deploymentsPrompt, "retrieved service metadata first")
+	assert.Contains(t, deploymentsPrompt, "call `service_list`")
 	assert.Contains(t, deploymentsPrompt, "resolve the service identity and retry")
+	assert.Contains(t, routerSystemPrompt,
+		`"Покажи release сервиса api" -> {"route":"deployments","capabilities":["service_context","deployment_history"],"operation":null}`)
 }
 
 func TestTLSCapabilityDefaults(t *testing.T) {
