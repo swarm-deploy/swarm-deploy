@@ -136,7 +136,10 @@ async function submitRestart(): Promise<void> {
   } catch (reason) {
     if (!disposed) {
       restartFailed.value = true;
-      restartError.value = t("realtime.restartWarning", { error: errorMessage(reason) });
+      const warning = restartingService.value?.mode === "replicated-job"
+        ? "realtime.rerunWarning"
+        : "realtime.restartWarning";
+      restartError.value = t(warning, { error: errorMessage(reason) });
     }
   } finally {
     if (!disposed) {
@@ -723,7 +726,7 @@ onUnmounted(() => {
               </td>
               <td class="realtime-updated-cell" :data-label="t('common.updated')"><time :datetime="service.updated_at" :title="formatDate(service.updated_at)">{{ formatRelativeTime(service.updated_at) }}</time></td>
               <td class="realtime-actions-cell" :data-label="t('common.action')" @click.stop>
-                <button v-if="service.mode === 'replicated'" class="realtime-actions-button" type="button" :aria-label="t('realtime.actionsForService', { service: service.name || service.full_name })" :aria-expanded="actionsService?.id === service.id" aria-haspopup="true" :disabled="restartPending" @click.stop="toggleActions(service, $event)" @focusout="handleActionsFocusout">⋯</button>
+                <button v-if="service.mode === 'replicated' || service.mode === 'replicated-job'" class="realtime-actions-button" type="button" :aria-label="t('realtime.actionsForService', { service: service.name || service.full_name })" :aria-expanded="actionsService?.id === service.id" aria-haspopup="true" :disabled="restartPending" @click.stop="toggleActions(service, $event)" @focusout="handleActionsFocusout">⋯</button>
               </td>
             </tr>
             <template v-if="expandedServiceIDs.has(service.id)">
@@ -795,22 +798,22 @@ onUnmounted(() => {
 
     <Teleport to="body">
       <div v-if="actionsService" ref="actionsMenu" class="realtime-actions-menu" :style="actionsPosition" :aria-label="t('realtime.serviceActions')" @click.stop @keydown.esc.stop.prevent="closeActions" @focusout="handleActionsFocusout">
-        <button v-if="(actionsService.configured_replicas ?? 0) > 0 && actionsService.replicas.desired > 0" type="button" @click="openRestart(actionsService)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1a8 8 0 0 1 13.2 3M4.7 14.9a8 8 0 0 0 13.2 3" /></svg>{{ t('realtime.restartService') }}
+        <button v-if="actionsService.mode === 'replicated-job' || ((actionsService.configured_replicas ?? 0) > 0 && actionsService.replicas.desired > 0)" type="button" @click="openRestart(actionsService)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1a8 8 0 0 1 13.2 3M4.7 14.9a8 8 0 0 0 13.2 3" /></svg>{{ actionsService.mode === 'replicated-job' ? t('realtime.runAgain') : t('realtime.restartService') }}
         </button>
-        <button type="button" class="realtime-scale-button" :aria-label="t('realtime.scaleNamedService', { service: actionsService.name || actionsService.full_name })" @click="openScale(actionsService)">
+        <button v-if="actionsService.mode === 'replicated'" type="button" class="realtime-scale-button" :aria-label="t('realtime.scaleNamedService', { service: actionsService.name || actionsService.full_name })" @click="openScale(actionsService)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h6M8 1v6M5 12h6" /></svg>{{ t('realtime.scaleReplicas') }}
         </button>
       </div>
     </Teleport>
     <AppModal :open="Boolean(restartingService)" labelledby="realtime-restart-title" card-class="realtime-scale-card" :busy="restartPending" :close-disabled="restartPending" @close="restartingService = null">
-      <template #title><h2 id="realtime-restart-title">{{ t('realtime.restartService') }}</h2></template>
+      <template #title><h2 id="realtime-restart-title">{{ restartingService?.mode === 'replicated-job' ? t('realtime.rerunJob') : t('realtime.restartService') }}</h2></template>
       <div class="modal-body">
-        <p>{{ t('realtime.confirmRestart', { service: restartingService?.name || restartingService?.full_name || '' }) }}</p>
+        <p>{{ t(restartingService?.mode === 'replicated-job' ? 'realtime.confirmRerunJob' : 'realtime.confirmRestart', { service: restartingService?.name || restartingService?.full_name || '' }) }}</p>
         <p v-if="restartError" class="realtime-scale-error" role="alert">{{ restartError }}</p>
         <div class="realtime-scale-actions">
           <AppButton variant="secondary" :disabled="restartPending" @click="restartingService = null">{{ restartFailed ? t('common.close') : t('common.cancel') }}</AppButton>
-          <AppButton v-if="!restartFailed" :disabled="restartPending" @click="submitRestart">{{ restartPending ? t('realtime.restarting') : t('realtime.restart') }}</AppButton>
+          <AppButton v-if="!restartFailed" :disabled="restartPending" @click="submitRestart">{{ restartingService?.mode === 'replicated-job' ? (restartPending ? t('realtime.rerunning') : t('realtime.runAgain')) : (restartPending ? t('realtime.restarting') : t('realtime.restart')) }}</AppButton>
         </div>
       </div>
     </AppModal>

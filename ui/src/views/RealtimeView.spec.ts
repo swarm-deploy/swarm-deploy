@@ -403,16 +403,18 @@ describe("Realtime service scaling", () => {
   it("shows Scale only for replicated services, including standalone services", async () => {
     apiMocks.fetchSwarmServices.mockResolvedValueOnce({ services: [
       ...services,
-      ...["global", "replicated-job", "global-job"].map((mode) => ({ ...services[0], id: mode, full_name: mode, mode })),
+      ...["global", "replicated-job", "global-job"].map((mode) => ({ ...services[0], id: mode, name: mode, full_name: mode, mode })),
     ] });
     const wrapper = await mountView();
-    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(4);
+    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(5);
     expect(wrapper.findAll(".realtime-state-cell button")).toHaveLength(0);
     await wrapper.get('[aria-label="Actions for proxy"]').trigger("click");
     expect(wrapper.get('[aria-label="Scale proxy"]').text()).toContain("Scale replicas");
+    await wrapper.get('[aria-label="Actions for replicated-job"]').trigger("click");
+    expect(wrapper.get(".realtime-actions-menu").text()).not.toContain("Scale replicas");
     for (const row of wrapper.findAll(".realtime-service-row")) {
-      if (["global", "replicated-job", "global-job"].some((mode) => row.text().includes(mode))) {
-        expect(row.find(".realtime-scale-button").exists()).toBe(false);
+      if (["global", "global-job"].some((mode) => row.text().includes(mode))) {
+        expect(row.find(".realtime-actions-button").exists()).toBe(false);
       }
     }
     wrapper.unmount();
@@ -742,20 +744,39 @@ describe("Realtime service restart", () => {
     }
   });
 
-  it("offers restart only for replicated services with nonzero desired and configured counts", async () => {
+  it("offers the supported action for replicated services and jobs", async () => {
     apiMocks.fetchSwarmServices.mockResolvedValue({ services: [
       ...services,
       { ...services[0], id: "zero", name: "zero", full_name: "zero", configured_replicas: 0 },
       ...["global", "replicated-job", "global-job"].map((mode) => ({ ...services[0], id: mode, name: mode, full_name: mode, mode })),
     ] });
     const wrapper = await mountView();
-    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(5);
+    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(6);
     for (const name of ["api", "proxy", "reports", "zero"]) {
       await wrapper.get(`[aria-label="Actions for ${name}"]`).trigger("click");
       expect(wrapper.get(".realtime-actions-menu").text().includes("Restart service")).toBe(["api", "proxy"].includes(name));
       expect(wrapper.get(".realtime-actions-menu").text()).toContain("Scale replicas");
     }
+    await wrapper.get('[aria-label="Actions for replicated-job"]').trigger("click");
+    expect(wrapper.get(".realtime-actions-menu").text()).toContain("Run again");
+    expect(wrapper.get(".realtime-actions-menu").text()).not.toContain("Scale replicas");
     expect(apiMocks.fetchSwarmServiceTasks).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("runs a replicated job again after confirmation", async () => {
+    const job = { ...services[0], id: "job", name: "report", full_name: "infra_report", mode: "replicated-job" };
+    apiMocks.fetchSwarmServices.mockResolvedValue({ services: [job] });
+    const wrapper = await mountView();
+    await wrapper.get('[aria-label="Actions for report"]').trigger("click");
+    await wrapper.get(".realtime-actions-menu button").trigger("click");
+    expect(wrapper.get('[role="dialog"]').text()).toContain("Run job again");
+    expect(wrapper.get('[role="dialog"]').text()).toContain("completion progress will reset");
+    const submit = wrapper.findAll('[role="dialog"] button').find((button) => button.text() === "Run again")!;
+    await submit.trigger("click");
+    await flushPromises();
+    expect(apiMocks.restartSwarmService).toHaveBeenCalledExactlyOnceWith("job");
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
