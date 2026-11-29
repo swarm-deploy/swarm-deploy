@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
@@ -77,17 +78,25 @@ type modelCompleter interface {
 }
 
 type llmRouter struct {
-	chat      modelCompleter
-	modelName string
+	chat           modelCompleter
+	modelName      string
+	systemTimezone *time.Location
+	now            func() time.Time
 }
 
-func newLLMRouter(chat modelCompleter, modelName string) *llmRouter {
-	return &llmRouter{chat: chat, modelName: strings.TrimSpace(modelName)}
+func newLLMRouter(chat modelCompleter, modelName string, systemTimezone *time.Location) *llmRouter {
+	return &llmRouter{
+		chat:           chat,
+		modelName:      strings.TrimSpace(modelName),
+		systemTimezone: systemTimezone,
+		now:            time.Now,
+	}
 }
 
 func (r *llmRouter) Route(ctx context.Context, req RouteRequest) (RouteResult, error) {
+	currentTime := r.now().In(r.systemTimezone)
 	messages := make([]llm.Message, 0, len(req.RecentHistory)+routerExtraMessages)
-	messages = append(messages, llm.Message{Role: "system", Content: routerSystemPrompt})
+	messages = append(messages, llm.Message{Role: "system", Content: routerPrompt(currentTime, r.systemTimezone)})
 	for _, turn := range recentTurns(req.RecentHistory, routerHistoryTurns) {
 		messages = append(messages, modelMessageFromTurn(turn))
 	}
@@ -151,6 +160,15 @@ func (r *llmRouter) Route(ctx context.Context, req RouteRequest) (RouteResult, e
 		ScopedRequest: strings.TrimSpace(decision.ScopedRequest),
 		Usage:         completion.Usage,
 	}, nil
+}
+
+func routerPrompt(currentTime time.Time, systemTimezone *time.Location) string {
+	return fmt.Sprintf(
+		"%s\n\nCurrent installation time: %s\nInstallation timezone: %s",
+		routerSystemPrompt,
+		currentTime.Format(time.RFC3339),
+		systemTimezone.String(),
+	)
 }
 
 func localRouteMessageID(route Route) string {
@@ -266,6 +284,8 @@ For an explicit request to pin in Git the image currently running for a service,
 Image pinning uses digests from running Swarm tasks and never resolves the tag in a registry. Never route it as an image lookup, restart, or manual sync.
 For a request to start synchronization, use the deployments route and operation {"type":"deploy_sync_trigger","target":"","replicas":null}; include deployment_sync.
 For Pause Sync mutations, use operation {"type":"sync_pause_set|sync_pause_resume","target":"stack or stack/service","scope":"stack|service","expires_at":"absolute RFC3339 time or null","replicas":number-or-null}; include pause_sync. A replicas value combines pause-first with scaling.
+For sync_pause_set, expires_at is always an absolute RFC3339 timestamp with a UTC offset, or null. Interpret a time without an explicit timezone in Installation timezone. An explicit user-provided timezone takes priority. Calculate relative durations from Current installation time. "Until 18:00" means the nearest future 18:00 in Installation timezone. Calendar expressions such as "until tomorrow" are evaluated in Installation timezone. "For two hours" means Current installation time plus two hours. "Indefinitely" or "until manual resume" means null. Never return a timestamp without a UTC offset.
+Use Current installation time and Installation timezone only to structure temporal operation parameters. They are not runtime cluster state and must not affect route classification or operations other than sync_pause_set.
 Target is copied from the current user message. Never infer a missing operation target from history.
 Examples:
 "Привет" -> {"route":"general","capabilities":[],"operation":null}

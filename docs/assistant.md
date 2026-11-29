@@ -278,6 +278,13 @@ Notes:
 - `temperature` must be in range `[0,2]`
 - `maxTokens` must be greater than `0`
 
+### Pause Sync deadlines
+
+Pause Sync times without an explicit timezone are interpreted in `system.timezone`. A timezone explicitly
+provided by the user takes priority during interpretation. Before execution, the assistant shows the selected
+deadline in the installation timezone, including its RFC3339 UTC offset and IANA timezone name. The confirmed
+operation passes the same absolute RFC3339 timestamp to the backend and still requires explicit confirmation.
+
 ## Prompt Injection Protection
 
 Assistant requests are protected by:

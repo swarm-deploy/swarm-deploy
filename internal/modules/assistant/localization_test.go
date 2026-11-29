@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -99,7 +100,7 @@ func TestAssistantConfirmsAndCancelsInBothLanguages(t *testing.T) {
 			tools := NewMockToolExecutor(gomock.NewController(t))
 			tools.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: deploySyncTriggerTool, Payload: "{}"}).
 				Return(`{"queued":true}`, nil)
-			operation := newOperationFlow(Config{Localizer: testAssistantTexts(t, tc.locale)}, nil, nil, tools, guard.NewInjectionChecker(), nil)
+			operation := newOperationFlow(Config{Localizer: testAssistantTexts(t, tc.locale), SystemTimezone: time.UTC}, nil, nil, tools, guard.NewInjectionChecker(), nil)
 
 			for _, reply := range []struct{ input, answer string }{{tc.yes, tc.confirmed}, {tc.no, tc.cancelled}} {
 				turn := operation.beginTurn("chat")

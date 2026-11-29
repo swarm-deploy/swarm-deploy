@@ -99,7 +99,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec,
 	)
 	service, err := NewService(t.Context(), Config{
-		Localizer: testAssistantTexts(t, "ru"), Enabled: true,
+		Localizer: testAssistantTexts(t, "ru"), SystemTimezone: time.UTC, Enabled: true,
 		ModelName: "test-model", BaseURL: server.URL, APIToken: "test-token", MaxTokens: 200,
 		ConversationInMemoryTTL: time.Hour,
 		ConversationHistory:     conversation.NewSQLHistoryStorage(db),

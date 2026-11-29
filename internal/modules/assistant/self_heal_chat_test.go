@@ -201,7 +201,7 @@ func newSelfHealChat(
 		&alertmanagement.Module{}, &event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
 		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec)
 	service, err := NewService(t.Context(), Config{
-		Localizer: testAssistantTexts(t, language), Enabled: true,
+		Localizer: testAssistantTexts(t, language), SystemTimezone: time.UTC, Enabled: true,
 		ModelName: "test-model", BaseURL: baseURL, APIToken: "test-token", MaxTokens: 200,
 		AllowedTools: allowed, ConversationInMemoryTTL: time.Hour,
 		ConversationHistory: conversation.NewSQLHistoryStorage(db),

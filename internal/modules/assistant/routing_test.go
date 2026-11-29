@@ -899,6 +899,7 @@ func newRoutingTestServiceWithLocale(
 		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, locale),
+			SystemTimezone:          time.UTC,
 			Enabled:                 true,
 			ModelName:               "test-model",
 			BaseURL:                 baseURL,
