@@ -361,12 +361,13 @@ func (UnimplementedHandler) PutStackSyncPause(ctx context.Context, req *SyncPaus
 
 // RestartSwarmService implements restartSwarmService operation.
 //
-// Restarts a live replicated service, including standalone services, by scaling N to 0 to N. 204
-// means Docker accepted restoration, not that tasks are Running. Unsupported global/job modes return
-// 400, missing services 404, zero configured replicas or concurrent changes 409, and internal/Docker
-// failures 500. Failure after scaling to zero may leave replicas at zero; refresh live state and
-// check replicas before retrying. Errors use error_message and hide Docker diagnostics. Event
-// publication failure after restoration does not change success.
+// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
+// incrementing ForceUpdate. 204 means Docker accepted the operation, not that tasks are Running or
+// Complete. Unsupported global and global-job modes return 400, missing services 404, zero
+// configured replicas for regular services or concurrent changes 409, and internal/Docker failures
+// 500. Failure after scaling to zero may leave regular service replicas at zero; refresh live state
+// before retrying. Errors use error_message and hide Docker diagnostics. Event publication failure
+// after the operation does not change success.
 //
 // POST /api/v1/swarm/services/{serviceID}/restart
 func (UnimplementedHandler) RestartSwarmService(ctx context.Context, params RestartSwarmServiceParams) error {

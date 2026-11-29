@@ -288,6 +288,25 @@ func (m *serviceManager) Restart(
 	return m.restart(ctx, serviceRef, restartServiceRetryDelay)
 }
 
+// RerunJob starts a new iteration of a replicated job.
+func (m *serviceManager) RerunJob(ctx context.Context, serviceRef ServiceReference) error {
+	service, _, err := m.inspect(ctx, serviceRef)
+	if err != nil {
+		return fmt.Errorf("inspect job service: %w", err)
+	}
+	mode := service.Spec.Mode
+	if mode.ReplicatedJob == nil || mode.Replicated != nil || mode.Global != nil || mode.GlobalJob != nil {
+		return ErrServiceModeUnsupported
+	}
+
+	spec := service.Spec
+	spec.TaskTemplate.ForceUpdate++
+	if err = m.Update(ctx, service.ID, service.Version, spec, dockerswarm.ServiceUpdateOptions{}); err != nil {
+		return fmt.Errorf("rerun job service: %w", err)
+	}
+	return nil
+}
+
 func (m *serviceManager) restart(
 	ctx context.Context,
 	serviceRef ServiceReference,

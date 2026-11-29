@@ -290,7 +290,8 @@ const failNextSecretManagerSync = new Set();
 app.post("/api/v1/swarm/services/:serviceID/restart", (context) => {
   const service = swarmServices.find((item) => item.id === context.req.param("serviceID"));
   if (!service) return context.json({ error_message: "service not found" }, 404);
-  if (service.mode !== "replicated") return context.json({ error_message: "only replicated services can be restarted" }, 400);
+  if (service.mode === "replicated-job") return context.body(null, 204);
+  if (service.mode !== "replicated") return context.json({ error_message: "only replicated services and replicated jobs can be restarted" }, 400);
   if (!service.configured_replicas) return context.json({ error_message: "cannot restart a service with zero configured replicas" }, 409);
   return context.body(null, 204);
 });

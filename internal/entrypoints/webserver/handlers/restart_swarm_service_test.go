@@ -27,11 +27,14 @@ func TestRestartSwarmServiceHTTP(t *testing.T) {
 		status       int
 		message      string
 		standalone   bool
+		job          bool
 	}{
 		{name: "success", status: 204},
 		{name: "standalone", status: 204, standalone: true},
+		{name: "replicated job", status: 204, job: true},
+		{name: "replicated job conflict", restartError: swarm.ErrServiceConflict, status: 409, message: "service changed while restarting; refresh and retry", job: true},
 		{name: "publication failure", status: 204, eventError: errors.New("outbox unavailable")},
-		{name: "global or job", restartError: swarm.ErrServiceModeUnsupported, status: 400, message: "only replicated services can be restarted"},
+		{name: "global", restartError: swarm.ErrServiceModeUnsupported, status: 400, message: "only replicated services and replicated jobs can be restarted"},
 		{name: "missing", inspectError: fmt.Errorf("%w: private Docker diagnostic", swarm.ErrServiceNotFound), status: 404, message: "service not found"},
 		{name: "zero replicas", restartError: swarm.ErrServiceZeroReplicas, status: 409, message: "cannot restart a service with zero configured replicas"},
 		{name: "version conflict", restartError: fmt.Errorf("%w: private Docker diagnostic", swarm.ErrServiceUpdateConflict), status: 409, message: "service changed while restarting; refresh and retry"},
@@ -48,9 +51,17 @@ func TestRestartSwarmServiceHTTP(t *testing.T) {
 			if tc.standalone {
 				stack, fullName = "", "api"
 			}
-			manager.EXPECT().Inspect(gomock.Any(), "service-id").Return(dockerswarm.Service{ID: "service-id", Spec: dockerswarm.ServiceSpec{Annotations: dockerswarm.Annotations{Name: fullName, Labels: map[string]string{"com.docker.stack.namespace": stack}}}}, tc.inspectError)
+			mode := dockerswarm.ServiceMode{}
+			if tc.job {
+				mode.ReplicatedJob = &dockerswarm.ReplicatedJob{}
+			}
+			manager.EXPECT().Inspect(gomock.Any(), "service-id").Return(dockerswarm.Service{ID: "service-id", Spec: dockerswarm.ServiceSpec{Annotations: dockerswarm.Annotations{Name: fullName, Labels: map[string]string{"com.docker.stack.namespace": stack}}, Mode: mode}}, tc.inspectError)
 			if tc.inspectError == nil {
-				manager.EXPECT().Restart(gomock.Any(), swarm.NewServiceIDReference("service-id")).Return(uint64(3), tc.restartError)
+				if tc.job {
+					manager.EXPECT().RerunJob(gomock.Any(), swarm.NewServiceIDReference("service-id")).Return(tc.restartError)
+				} else {
+					manager.EXPECT().Restart(gomock.Any(), swarm.NewServiceIDReference("service-id")).Return(uint64(3), tc.restartError)
+				}
 				if tc.restartError == nil {
 					publisher.EXPECT().Publish(gomock.Any(), &events.ServiceRestarted{StackName: stack, ServiceName: "api"}).Return(tc.eventError)
 				}
