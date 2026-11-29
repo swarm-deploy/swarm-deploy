@@ -16,6 +16,7 @@ function testRouter() {
       { path: "/secrets", name: "secrets", component: blank },
       { path: "/secrets/:secret", name: "secret-details", component: SecretDetailsView },
       { path: "/services/:stack/:service", name: "service-details", component: blank },
+      { path: "/stacks/:stack", name: "stack-details", component: blank },
     ],
   });
 }
@@ -38,29 +39,50 @@ describe("SecretDetailsView", () => {
       created_at: "2026-09-29T00:00:00Z",
       updated_at: "2026-09-30T00:00:00Z",
       driver: "vault",
-      labels: { description: "Database password", team: "payments" },
+      labels: { description: "Database password", owner: "platform", team: "payments" },
       external: { path: "production/database", version_id: "12" },
       used_by: [{ stack: "payments", service: "api", target: "/run/secrets/db-password" }],
     });
   });
 
-  it("renders secret metadata and links service usage to the service page", async () => {
+  it("renders secret metadata without a return link", async () => {
     const { router, wrapper } = await render();
 
     expect(fetchSecretByName).toHaveBeenCalledExactlyOnceWith("db-password");
     expect(router.currentRoute.value.fullPath).toBe("/secrets/db-password");
+    expect(wrapper.find('a[href="/secrets"]').exists()).toBe(false);
     const summary = wrapper.get('table[aria-label="Secret summary"]');
     for (const value of [
-      "secret-id", "db-password", "Database password", "vault",
-      "production/database", "12", "team", "payments",
+      "secret-id", "db-password", "Database password", "vault", "production/database", "12",
     ]) {
       expect(summary.text()).toContain(value);
     }
-    const service = wrapper.get(".secret-used-by-service");
-    expect(service.attributes("href")).toBe("/services/payments/api");
-    expect(service.text()).toContain("/run/secrets/db-password");
+  });
 
-    await service.trigger("click");
+  it("shows one label in metadata and all labels in the details dialog", async () => {
+    const { wrapper } = await render();
+
+    expect(wrapper.get(".secret-label-token").text()).toContain("team=payments");
+    expect(wrapper.find(".secret-labels-list").isVisible()).toBe(false);
+
+    await wrapper.get(".secret-labels-show").trigger("click");
+
+    expect(wrapper.get(".secret-labels-list").isVisible()).toBe(true);
+    expect(wrapper.get(".secret-labels-list").text()).toContain("ownerplatform");
+    expect(wrapper.get(".secret-labels-list").text()).toContain("teampayments");
+  });
+
+  it("renders service usage as a table with service and stack links", async () => {
+    const { router, wrapper } = await render();
+
+    const usage = wrapper.get('table[aria-label="Used by services"]');
+    expect(usage.text()).toContain("api");
+    expect(usage.text()).toContain("payments");
+    expect(usage.text()).toContain("/run/secrets/db-password");
+    expect(usage.get(".secret-service-name a").attributes("href")).toBe("/services/payments/api");
+    expect(usage.get(".secret-service-stack a").attributes("href")).toBe("/stacks/payments");
+
+    await usage.get(".secret-service-name a").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/services/payments/api");
   });
@@ -77,7 +99,7 @@ describe("SecretDetailsView", () => {
     const { wrapper } = await render();
 
     expect(wrapper.text()).toContain("Not used by any service");
-    expect(wrapper.find(".secret-used-by-service").exists()).toBe(false);
+    expect(wrapper.find(".secret-services-table").exists()).toBe(false);
   });
 
   it("keeps the loading state visible until the request completes", async () => {
