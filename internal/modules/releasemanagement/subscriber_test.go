@@ -211,7 +211,7 @@ func TestSubscriberSkipsEventsWithoutDeploymentOrTargets(t *testing.T) {
 
 func mustReleaseDeploymentIDs(t *testing.T, store *releasestore.SQLStore, releaseID string) []string {
 	t.Helper()
-	ids, err := store.DeploymentIDs(t.Context(), releaseID)
+	ids, err := store.DeploymentIDs(t.Context(), releaseID, 0)
 	require.NoError(t, err)
 	return ids
 }

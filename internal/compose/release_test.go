@@ -44,6 +44,58 @@ func TestFileLoaderExtractsServiceScopedReleasesAndRoundTrips(t *testing.T) {
 	assert.Equal(t, file.Releases, roundTrip.Releases)
 }
 
+func TestFileLoaderExtractsReleasesForNumericAndStringServiceNames(t *testing.T) {
+	file := loadReleaseCompose(t, `x-release: &release
+  source: github
+  external_id: org/api@1
+  author: alice
+  body: Base changes
+x-service: &service
+  image: example/api:1
+  x-swarm-deploy-release:
+    <<: *release
+    body: Numeric service changes
+services:
+  123:
+    <<: *service
+  api:
+    image: example/api:1
+    x-swarm-deploy-release: *release
+`)
+
+	require.Len(t, file.Releases, 2)
+	assert.Equal(t, "org/api@1", file.Releases["123"].ExternalID)
+	assert.Equal(t, "Numeric service changes", file.Releases["123"].Body)
+	assert.Equal(t, "org/api@1", file.Releases["api"].ExternalID)
+	assert.Equal(t, "Base changes", file.Releases["api"].Body)
+}
+
+func TestFileLoaderValidatesReleaseForNumericServiceName(t *testing.T) {
+	_, err := compose.NewFileLoaderWithReader(func(context.Context, string) ([]byte, error) {
+		return []byte(`services:
+  123:
+    image: example/api:1
+    x-swarm-deploy-release:
+      source: github
+      external_id: 42
+      author: alice
+      body: Numeric service changes
+  api:
+    image: example/api:1
+    x-swarm-deploy-release:
+      source: github
+      external_id: org/api@1
+      author: alice
+      body: API changes
+`), nil
+	}).Load(t.Context(), "compose.yaml")
+
+	require.Error(t, err)
+	assert.ErrorContains(t, err, `service "123"`)
+	assert.ErrorContains(t, err, "x-swarm-deploy-release.external_id")
+	assert.ErrorContains(t, err, "must be a string")
+}
+
 func TestFileLoaderValidatesReleaseExtension(t *testing.T) {
 	tests := []struct {
 		name       string

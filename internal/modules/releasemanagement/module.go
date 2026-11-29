@@ -24,8 +24,8 @@ type Reader interface {
 	List(ctx context.Context, filter releasemodel.ListFilter) (releasemodel.Page, error)
 	// ByDeployment returns releases linked to one Deployment.
 	ByDeployment(ctx context.Context, deploymentID string) ([]releasemodel.Release, error)
-	// DeploymentIDs returns logical Deployment references linked to a release.
-	DeploymentIDs(ctx context.Context, releaseID string) ([]string, error)
+	// DeploymentIDs returns newest links first when limit is positive, or the full oldest-first history otherwise.
+	DeploymentIDs(ctx context.Context, releaseID string, limit int) ([]string, error)
 }
 
 // Module contains Release Management services exposed to internal consumers.

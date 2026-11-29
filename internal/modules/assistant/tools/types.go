@@ -63,8 +63,8 @@ type ReleaseReader interface {
 	Get(ctx context.Context, id string) (releasemodel.Release, error)
 	// List returns a stable cursor page matching release filters.
 	List(ctx context.Context, filter releasemodel.ListFilter) (releasemodel.Page, error)
-	// DeploymentIDs returns logical Deployment references linked to a Release.
-	DeploymentIDs(ctx context.Context, releaseID string) ([]string, error)
+	// DeploymentIDs returns newest links first when limit is positive, or the full oldest-first history otherwise.
+	DeploymentIDs(ctx context.Context, releaseID string, limit int) ([]string, error)
 }
 
 // ServiceDeploymentReader reads persisted desired-state deployments that contain one service.

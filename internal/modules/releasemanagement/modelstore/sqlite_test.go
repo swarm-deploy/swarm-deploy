@@ -1,13 +1,18 @@
 package modelstore
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
+	"go.uber.org/mock/gomock"
 )
 
 func TestProjectMaintainsReleaseIdentityLinksAndReplayOrder(t *testing.T) {
@@ -72,6 +77,47 @@ func TestReleaseListFiltersAndStableCursor(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNotFound)
 }
 
+func TestDeploymentIDsLimitsNewestLinksInRepositoryQuery(t *testing.T) {
+	store := NewSQLStore(testutil.OpenSQLite(t))
+	at := time.Date(2026, time.November, 3, 10, 0, 0, 0, time.UTC)
+	release := projectRelease(t, store, projection("prod", "api", "deploy-1", "a", "one", at))
+	projectRelease(t, store, projection("prod", "api", "deploy-2", "a", "two", at.Add(time.Minute)))
+	for _, deploymentID := range []string{"deploy-3", "deploy-4", "deploy-5"} {
+		projectRelease(t, store, projection("prod", "api", deploymentID, "a", deploymentID, at.Add(2*time.Minute)))
+	}
+
+	limited, err := store.DeploymentIDs(t.Context(), release.ID, 3)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"deploy-5", "deploy-4", "deploy-3"}, limited)
+
+	all, err := store.DeploymentIDs(t.Context(), release.ID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"deploy-1", "deploy-2", "deploy-3", "deploy-4", "deploy-5"}, all)
+
+	short := projectRelease(t, store, projection("prod", "worker", "deploy-1", "a", "one", at))
+	projectRelease(t, store, projection("prod", "worker", "deploy-2", "a", "two", at.Add(time.Minute)))
+	shortIDs, err := store.DeploymentIDs(t.Context(), short.ID, 3)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"deploy-2", "deploy-1"}, shortIDs)
+}
+
+func TestDeploymentIDsLimitIsAppliedBySQL(t *testing.T) {
+	db := storage.NewMockDatabase(gomock.NewController(t))
+	db.EXPECT().Dialect().Return(goqu.Dialect("sqlite3"))
+	db.EXPECT().Select(
+		gomock.Any(), gomock.Any(), gomock.Cond(func(query string) bool {
+			return strings.Contains(query, "ORDER BY `linked_at` DESC, `deployment_id` DESC LIMIT ?")
+		}), "release-1", gomock.Any(),
+	).DoAndReturn(func(_ context.Context, dest any, _ string, _ ...any) error {
+		*dest.(*[]string) = []string{"deploy-5", "deploy-4", "deploy-3"}
+		return nil
+	})
+
+	ids, err := NewSQLStore(db).DeploymentIDs(t.Context(), "release-1", 3)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"deploy-5", "deploy-4", "deploy-3"}, ids)
+}
+
 func projection(stack, service, deployment, author, body string, at time.Time) releasemodel.Projection {
 	return releasemodel.Projection{
 		Release: releasemodel.Release{
@@ -92,7 +138,7 @@ func projectRelease(t *testing.T, store *SQLStore, value releasemodel.Projection
 
 func mustDeploymentIDs(t *testing.T, store *SQLStore, releaseID string) []string {
 	t.Helper()
-	ids, err := store.DeploymentIDs(t.Context(), releaseID)
+	ids, err := store.DeploymentIDs(t.Context(), releaseID, 0)
 	require.NoError(t, err)
 	return ids
 }

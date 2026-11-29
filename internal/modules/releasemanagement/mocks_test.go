@@ -60,18 +60,18 @@ func (mr *MockReaderMockRecorder) ByDeployment(ctx, deploymentID any) *gomock.Ca
 }
 
 // DeploymentIDs mocks base method.
-func (m *MockReader) DeploymentIDs(ctx context.Context, releaseID string) ([]string, error) {
+func (m *MockReader) DeploymentIDs(ctx context.Context, releaseID string, limit int) ([]string, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeploymentIDs", ctx, releaseID)
+	ret := m.ctrl.Call(m, "DeploymentIDs", ctx, releaseID, limit)
 	ret0, _ := ret[0].([]string)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // DeploymentIDs indicates an expected call of DeploymentIDs.
-func (mr *MockReaderMockRecorder) DeploymentIDs(ctx, releaseID any) *gomock.Call {
+func (mr *MockReaderMockRecorder) DeploymentIDs(ctx, releaseID, limit any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeploymentIDs", reflect.TypeOf((*MockReader)(nil).DeploymentIDs), ctx, releaseID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeploymentIDs", reflect.TypeOf((*MockReader)(nil).DeploymentIDs), ctx, releaseID, limit)
 }
 
 // Get mocks base method.

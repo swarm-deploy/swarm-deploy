@@ -179,10 +179,16 @@ func (s *SQLStore) ByDeployment(ctx context.Context, deploymentID string) ([]rel
 }
 
 // DeploymentIDs returns logical Deployment references linked to a release.
-func (s *SQLStore) DeploymentIDs(ctx context.Context, releaseID string) ([]string, error) {
-	query, args, err := s.db.Dialect().From("release_deployments").Prepared(true).
-		Select("deployment_id").Where(goqu.Ex{"release_id": releaseID}).
-		Order(goqu.I("linked_at").Asc(), goqu.I("deployment_id").Asc()).ToSQL()
+// A positive limit returns the newest links first; a non-positive limit returns the full history oldest first.
+func (s *SQLStore) DeploymentIDs(ctx context.Context, releaseID string, limit int) ([]string, error) {
+	dataset := s.db.Dialect().From("release_deployments").Prepared(true).
+		Select("deployment_id").Where(goqu.Ex{"release_id": releaseID})
+	if limit > 0 {
+		dataset = dataset.Order(goqu.I("linked_at").Desc(), goqu.I("deployment_id").Desc()).Limit(uint(limit))
+	} else {
+		dataset = dataset.Order(goqu.I("linked_at").Asc(), goqu.I("deployment_id").Asc())
+	}
+	query, args, err := dataset.ToSQL()
 	if err != nil {
 		return nil, err
 	}

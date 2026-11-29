@@ -59,23 +59,23 @@ func extractReleaseDescriptors(
 	syntax *yaml.Node,
 	services Services,
 ) (map[string]ReleaseDescriptor, []ValidationIssue) {
-	var document map[string]any
-	if err := syntax.Decode(&document); err != nil {
-		return nil, []ValidationIssue{{
-			ResourceType: "compose", Field: ReleaseExtension,
-			Code: IssueCodeInvalidType, Message: err.Error(),
-		}}
-	}
-	rawServices, servicesFound := document["services"].(map[string]any)
-	if !servicesFound {
+	rawServices := mappingValue(documentContent(syntax), "services")
+	if rawServices == nil || rawServices.Kind != yaml.MappingNode {
 		return nil, nil
 	}
 
 	releases := make(map[string]ReleaseDescriptor)
 	var issues []ValidationIssue
 	for _, service := range services {
-		rawService, serviceFound := rawServices[service.Name].(map[string]any)
-		if !serviceFound {
+		rawServiceNode := mappingValue(rawServices, service.Name)
+		if rawServiceNode == nil {
+			continue
+		}
+		var rawService map[string]any
+		if err := rawServiceNode.Decode(&rawService); err != nil {
+			issues = append(issues, releaseValidationIssue(
+				service.Name, "", IssueCodeInvalidType, err.Error(),
+			))
 			continue
 		}
 		rawRelease, present := rawService[ReleaseExtension]
