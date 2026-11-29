@@ -14,6 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
+	"go.uber.org/mock/gomock"
 )
 
 func desiredServices(names ...string) compose.File {
@@ -83,6 +84,31 @@ func TestStartIfChangedCreatesNoopsAndRetries(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, deploymentmodel.Running, stored.Status)
 	assert.Equal(t, 2, stored.AttemptCount)
+}
+
+func TestStartIfChangedSkipsWriteTransactionForUnchangedSuccessfulDeployment(t *testing.T) {
+	db, service, bus := openService(t)
+	desired := desiredServices("api")
+	first, err := service.StartIfChanged(
+		t.Context(), "app", "first", desired, true,
+		StartOptions{TargetServices: desired.Compose.Services.Names()},
+	)
+	require.NoError(t, err)
+	require.NoError(t, service.Complete(t.Context(), first.ID, Completion{Outcome: CompletionSucceeded}))
+
+	mocks := gomock.NewController(t)
+	readDB := storage.NewMockDatabase(mocks)
+	readDB.EXPECT().Dialect().Return(db.Dialect()).AnyTimes()
+	readDB.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(db.Get).AnyTimes()
+	readDB.EXPECT().Select(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(db.Select).AnyTimes()
+	service = NewService(readDB, bus)
+
+	attempt, err := service.StartIfChanged(
+		t.Context(), "app", "second", desired, false,
+		StartOptions{TargetServices: desired.Compose.Services.Names()},
+	)
+	require.NoError(t, err)
+	assert.Nil(t, attempt)
 }
 
 func TestStartIfChangedSupersedesAndPublishesAtomically(t *testing.T) {

@@ -93,6 +93,13 @@ func (s *Service) StartIfChanged(
 			return nil, fmt.Errorf("target service %q is absent from desired state", name)
 		}
 	}
+	skip, err := s.canSkipStart(ctx, stack, desired, sourceChanged, option)
+	if err != nil {
+		return nil, err
+	}
+	if skip {
+		return nil, nil //nolint:nilnil // Nil attempt explicitly means no deployment execution.
+	}
 	var result *deploymentmodel.Attempt
 	err = s.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		var startErr error
@@ -103,6 +110,30 @@ func (s *Service) StartIfChanged(
 		return nil, err
 	}
 	return result, nil
+}
+
+// canSkipStart recognizes read-only outcomes before opening a write transaction.
+// Every path that may persist state is evaluated again inside the write transaction.
+func (s *Service) canSkipStart(
+	ctx context.Context,
+	stack string,
+	desired deploymentmodel.Prepared,
+	sourceChanged bool,
+	options StartOptions,
+) (bool, error) {
+	latest, snapshot, err := s.store.Latest(ctx, stack)
+	if errors.Is(err, deploymentstore.ErrNotFound) {
+		return !sourceChanged && len(options.TargetServices) == 0, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if snapshot.Digest != desired.Digest || snapshot.ServiceDigests == nil ||
+		!maps.Equal(snapshot.ServiceDigests, desired.ServiceDigests) {
+		return false, nil
+	}
+	_, skip, err := s.planExistingStart(ctx, latest, snapshot, options)
+	return skip, err
 }
 
 func (s *Service) startPrepared(
@@ -188,28 +219,15 @@ func (s *Service) startExisting(
 	commit string,
 	options StartOptions,
 ) (*deploymentmodel.Attempt, error) {
-	switch latest.Status {
-	case deploymentmodel.Running:
-		return nil, nil //nolint:nilnil // An active attempt owns execution.
-	case deploymentmodel.Succeeded:
-	case deploymentmodel.Failed, deploymentmodel.Interrupted:
-		if !options.ManualRetry && !s.automaticRetryAllowed(latest) {
-			return nil, nil //nolint:nilnil // Preserve failure classification and retry backoff.
-		}
-	case deploymentmodel.Superseded:
-		return nil, ErrInconsistentDeployment
-	default:
-		return nil, fmt.Errorf("unsupported deployment status %q", latest.Status)
-	}
-	targets, err := s.unappliedTargets(ctx, latest, snapshot, options.TargetServices)
+	targets, skip, err := s.planExistingStart(ctx, latest, snapshot, options)
 	if err != nil {
 		return nil, err
 	}
+	if skip {
+		return nil, nil //nolint:nilnil // Nil attempt explicitly means no deployment execution.
+	}
 	options.TargetServices = targets
 	if latest.Status == deploymentmodel.Succeeded {
-		if len(targets) == 0 {
-			return nil, nil //nolint:nilnil // Every target already has a receipt.
-		}
 		verification := inheritedVerification(latest, desired.Definition)
 		return s.createDeployment(ctx, latest.Stack, commit, desired, options, verification)
 	}
@@ -227,6 +245,32 @@ func (s *Service) startExisting(
 		return nil, err
 	}
 	return &attempt, nil
+}
+
+func (s *Service) planExistingStart(
+	ctx context.Context,
+	latest deploymentmodel.Deployment,
+	snapshot deploymentmodel.Prepared,
+	options StartOptions,
+) ([]string, bool, error) {
+	switch latest.Status {
+	case deploymentmodel.Running:
+		return nil, true, nil
+	case deploymentmodel.Succeeded:
+	case deploymentmodel.Failed, deploymentmodel.Interrupted:
+		if !options.ManualRetry && !s.automaticRetryAllowed(latest) {
+			return nil, true, nil
+		}
+	case deploymentmodel.Superseded:
+		return nil, false, ErrInconsistentDeployment
+	default:
+		return nil, false, fmt.Errorf("unsupported deployment status %q", latest.Status)
+	}
+	targets, err := s.unappliedTargets(ctx, latest, snapshot, options.TargetServices)
+	if err != nil {
+		return nil, false, err
+	}
+	return targets, latest.Status == deploymentmodel.Succeeded && len(targets) == 0, nil
 }
 
 // automaticRetryAllowed relies only on persisted details and caps delay without
