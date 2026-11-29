@@ -77,7 +77,7 @@ services:
 		}, event: eventDispatcher,
 		deployMetrics:  deployMetrics,
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 	}
@@ -143,7 +143,7 @@ func TestReconcileUpdatesStateOnFailure(t *testing.T) {
 		}, event: eventDispatcher,
 		deployMetrics:  &metrics.NopDeploys{},
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 	}
 	reconciler.db = db
@@ -305,7 +305,7 @@ func TestReconcileSeparatesPostApplyOutcomes(t *testing.T) {
 			eventDispatcher := &dispatcher.NopDispatcher{}
 			reconciler := &Reconciler{
 				cfg: cfg, event: eventDispatcher,
-				deployMetrics: &metrics.NopDeploys{}, stateStore: stateStore, pruner: pruner.NewServicePruner(serviceManager, eventDispatcher, cfg.Spec.GitOps.Sync.Policy),
+				deployMetrics: &metrics.NopDeploys{}, stateStore: stateStore, pruner: pruner.NewServicePruner(serviceManager, eventDispatcher, cfg.Spec.GitOps.Sync.Policy.Prune),
 			}
 			reconciler.db = db
 			reconciler.executor = deployments.NewController(
@@ -406,7 +406,7 @@ secrets:
 		cfg: cfg, event: &dispatcher.NopDispatcher{},
 		deployMetrics:   &metrics.NopDeploys{},
 		stateStore:      stateStore,
-		pruner:          pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, config.SyncPolicySpec{}),
+		pruner:          pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, false),
 		composeRotator:  NewRotator(),
 		driftAnalyzer:   drift.NewAnalyzer(),
 		serviceManager:  serviceManager,
@@ -475,7 +475,7 @@ func TestReconcileReadsPreviousDigestFromStateStore(t *testing.T) {
 		}, event: eventDispatcher,
 		deployMetrics:  deployMetrics,
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 		secretManager:  secretManager,
@@ -583,7 +583,7 @@ configs:
 		}, event: eventDispatcher,
 		deployMetrics:  deployMetrics,
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 	}
@@ -680,7 +680,7 @@ secrets:
 		}, event: eventDispatcher,
 		deployMetrics:  &metrics.NopDeploys{},
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 	}
@@ -765,7 +765,7 @@ services:
 		}, event: &dispatcher.NopDispatcher{},
 		deployMetrics:  &metrics.NopDeploys{},
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 	}
@@ -851,7 +851,7 @@ services:
 				event:          &dispatcher.NopDispatcher{},
 				deployMetrics:  &metrics.NopDeploys{},
 				stateStore:     stateStore,
-				pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, config.SyncPolicySpec{}),
+				pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, false),
 				composeRotator: NewRotator(),
 				serviceManager: serviceManager,
 			}
@@ -934,7 +934,7 @@ services:
 		}, event: &dispatcher.NopDispatcher{},
 		deployMetrics:  &metrics.NopDeploys{},
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, false),
 		composeRotator: NewRotator(),
 		driftAnalyzer:  drift.NewAnalyzer(),
 		serviceManager: serviceManager,
@@ -1033,7 +1033,7 @@ func TestReconcilePrunesServicesWithoutNewDeployment(t *testing.T) {
 				}, event: eventDispatcher,
 				deployMetrics:  deployMetrics,
 				stateStore:     stateStore,
-				pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{Prune: tc.globalPrune}),
+				pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, tc.globalPrune),
 				composeRotator: NewRotator(),
 				serviceManager: serviceManager,
 			}
@@ -1130,7 +1130,7 @@ func TestReconcileServiceMissedEventOnDrift(t *testing.T) {
 				}, event: eventDispatcher,
 				deployMetrics:  &metrics.NopDeploys{},
 				stateStore:     stateStore,
-				pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+				pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 				composeRotator: NewRotator(),
 				driftAnalyzer:  drift.NewAnalyzer(),
 				serviceManager: serviceManager,
@@ -1275,7 +1275,7 @@ func TestReconcileSelfHealsMissingService(t *testing.T) {
 					GitOps:  config.GitOpsSpec{Sync: config.SyncSpec{Policy: config.SyncPolicySpec{SelfHeal: true}}},
 				}}, event: eventDispatcher,
 				deployMetrics: metricGroup.Deploys, stateStore: stateStore,
-				pruner:        pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+				pruner:        pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 				driftAnalyzer: drift.NewAnalyzer(), serviceManager: serviceManager,
 			}
 			reconciler.db = db
@@ -1377,7 +1377,7 @@ func TestReconcileSelfHealsReplicaDriftAfterVerification(t *testing.T) {
 			GitOps:  config.GitOpsSpec{Sync: config.SyncSpec{Policy: config.SyncPolicySpec{SelfHeal: true}}},
 		}}, event: eventDispatcher,
 		deployMetrics: &metrics.NopDeploys{}, stateStore: stateStore,
-		pruner:        pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:        pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		driftAnalyzer: drift.NewAnalyzer(), serviceManager: serviceManager,
 	}
 	reconciler.db = db

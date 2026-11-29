@@ -70,7 +70,7 @@ Path: `internal/modules/deployments`.
 
 - `module.go` exposes the Deployment Store alongside `Controller`. `controller.go` exposes `Executor` (`Execute`, `ExecuteService`, `Recover`); `service.go` and `completion.go` persist lifecycle state and publish Event contracts through shared storage transactions.
 - `deployer/pipeline.go` consumes prepared in-memory Compose and Swarm manager interfaces; registry auth comes from `registry.AuthManager`. Single-service remediation does not create a stack Deployment or run Init Jobs.
-- Module wiring still reads GitOps configuration fields; see known issues. Docker operations use Swarm managers. It does not import the GitOps module.
+- Module wiring receives deployment-owned settings and explicit composition inputs. Docker operations use Swarm managers. It does not import the GitOps module.
 
 ### Architectural Invariants
 
@@ -262,9 +262,9 @@ do not expand a violation or choose a new owner without explicit approval.
    those supported inspection results with its own `notification_messages` repository.
 2. **Resolved: Event/Notifications assembly boundary.** See [Event](#event) and
    [Notifications](#notifications) for the supported ownership boundary.
-3. **Residual Deployments wiring coupling:** `deployments/module.go` reads
-   `cfg.Spec.GitOps.Secrets.Age` and `cfg.Spec.GitOps.Sync.Policy`.
-   **Clarification:** is this configuration shape intentional or compatibility residue?
-   It does not permit a GitOps module dependency or direct SDK operations.
+3. **Resolved: Deployments wiring coupling.** The composition root maps the age identity
+   and global prune fallback into explicit Deployments module inputs. Deployments owns
+   secret decoding and deployment-specific pruning without reading GitOps configuration
+   or depending on the GitOps module.
 4. **Resolved: transaction documentation mismatch.** Nested `WithinTransaction` calls
    join the active transaction without savepoints or independent rollback.

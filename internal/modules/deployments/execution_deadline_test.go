@@ -10,7 +10,6 @@ import (
 	pipe "github.com/artarts36/gopipe"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
@@ -78,7 +77,7 @@ func TestExecutionDeadlinePersistsTerminalLifecycle(t *testing.T) {
 				stackDeployer := deployer.NewMockStackDeployer(ctrl)
 				manager := swarm.NewMockServiceManager(ctrl)
 				controller := NewController(lifecycle, stackDeployer, manager,
-					pruner.NewServicePruner(manager, bus, config.SyncPolicySpec{Prune: true}), &metrics.NopDeploys{})
+					pruner.NewServicePruner(manager, bus, true), &metrics.NopDeploys{})
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				started := time.Now()

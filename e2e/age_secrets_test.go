@@ -114,7 +114,7 @@ deployments:
 			deployMetrics := &metrics.NopDeploys{}
 			executor := deployments.NewController(
 				deployments.NewService(db, bus), stackDeployer, swarmService.Services,
-				pruner.NewServicePruner(swarmService.Services, bus, cfg.Spec.GitOps.Sync.Policy), deployMetrics,
+				pruner.NewServicePruner(swarmService.Services, bus, cfg.Spec.GitOps.Sync.Policy.Prune), deployMetrics,
 			)
 			gitCommand(t, ctx, dir, "init")
 			gitCommand(t, ctx, dir, "remote", "add", "origin", cfg.Spec.GitOps.Git.Repository)

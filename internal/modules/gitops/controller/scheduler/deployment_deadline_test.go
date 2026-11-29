@@ -51,7 +51,7 @@ func TestDeploymentDeadlinePreservesGitOpsProgress(t *testing.T) {
 				stackDeployer.EXPECT().RefreshRegistryAuth(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 				lifecycle := deployments.NewService(db, bus)
 				executor := deployments.NewController(lifecycle, stackDeployer, manager,
-					pruner.NewServicePruner(manager, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{})
+					pruner.NewServicePruner(manager, bus, false), &metrics.NopDeploys{})
 				slowStarted := make(chan struct{})
 				stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
 					return req.StackName == "slow"

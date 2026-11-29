@@ -171,7 +171,7 @@ func testEndpointControllerRecovery(t *testing.T, followup string) {
 	// leave the Attempt running, then rebuild execution components from SQLite.
 	freshDeployer := deployer.NewDeployer(20*time.Millisecond, 40*time.Second, f.sw, nil, deployer.NewSecretResolver(deployer.PlaintextDecoder{}))
 	recovered := deployments.NewController(deployments.NewService(f.db, f.bus), freshDeployer, f.sw.Services,
-		pruner.NewServicePruner(f.sw.Services, f.bus, config.SyncPolicySpec{}), &metrics.NopDeploys{})
+		pruner.NewServicePruner(f.sw.Services, f.bus, false), &metrics.NopDeploys{})
 	require.NoError(t, recovered.Recover(f.ctx))
 	stored := f.latest(t)
 	require.Equal(t, applied.UpdateGenerations["job"], stored.Verification.Generations["job"])
