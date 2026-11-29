@@ -100,6 +100,7 @@ models. Public fields use Go names and are available at the template root:
 {{ .Status }}
 {{ .StackName }}
 {{ range .Services }}{{ .Name }}: {{ .Image }}{{ end }}
+{{ range .Releases }}{{ .ServiceName }} by {{ .Author }}: {{ .Body }}{{ end }}
 ```
 
 All payloads have `ID`, `Type`, and `OccurredAt` (`time.Time`, UTC). Most also provide
@@ -107,7 +108,7 @@ All payloads have `ID`, `Type`, and `OccurredAt` (`time.Time`, UTC). Most also p
 
 | Event types | Payload fields |
 | --- | --- |
-| `DeploySuccess` | `ID`, `DeploymentID`, `AttemptID`, `Type`, `Status`, `StackName`, `Services` (`Name`, `Image`), `Commit`, `OccurredAt` |
+| `DeploySuccess` | `ID`, `DeploymentID`, `AttemptID`, `Type`, `Status`, `StackName`, `Services` (`Name`, `Image`), `Releases` (`ServiceName`, `Author`, `Body`), `Commit`, `OccurredAt` |
 | `NodeJoined`, `NodeConnected`, `NodeDisconnected` | `ID`, `Type`, `NodeID`, `NodeName`, `Role`, `Status`, `Message`, `OccurredAt` |
 | `ServiceMissed`, `ServiceDrifted`, `ServiceDriftFixed`, `ServicePruned`, `ServiceReplicasIncreased`, `ServiceReplicasDecreased`, `ServiceRestarted` | `ID`, `Type`, `StackName`, `ServiceName`, `Commit`, `Reason`, `Username`, `PreviousReplicas`, `CurrentReplicas`, `Message`, `OccurredAt` |
 | `ServiceCatalogUpdated`, `SyncManualStarted`, `WebhookReceived`, `NetworkCreated` | `ID`, `Type`, `StackName`, `Username`, `Queued`, `NetworkName`, `NetworkID`, `Driver`, `Message`, `OccurredAt` |
@@ -140,6 +141,8 @@ removed; manual synchronization templates must use `.Username`. The obsolete
 Unchanged services are omitted from its notification payload. An Attempt without
 selected services, such as one that only prunes removed services, sends no
 `DeploySuccess` notification; `ServicePruned` reports each removal.
+
+When `releaseManagement.enabled` is true, `DeploySuccess.Releases` is built directly from the persisted desired snapshot and intersected with `DeploySuccess.Services`. Notifications never read Release Management tables and therefore do not depend on subscriber execution order. `Body` is a deterministic, Unicode-safe presentation excerpt of the untrusted external Markdown; the full body remains in Release Management. A body containing `{{ ... }}` is rendered as data and is not executed as a nested Go template. Plain-text Telegram rendering also applies a deterministic Unicode-safe 4,096-unit total presentation limit, while the structured webhook payload and `.Releases` entries remain unchanged. When the module is disabled or no target service has metadata, the payload and standard message keep their previous form.
 
 `DeployFailed`, `DeployPreparationFailed`, and `DeployInterrupted` are internal lifecycle
 events. They cannot be configured under `notifications.events`; synchronization failures

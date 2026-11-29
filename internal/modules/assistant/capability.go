@@ -86,6 +86,8 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 			"history_event_list",
 			"deployment_list",
 			"deployment_get",
+			"release_list",
+			"release_get",
 			"recommendation_list",
 			"git_repository_diagnostics",
 			"git_commit_list",

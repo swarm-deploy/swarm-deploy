@@ -15,8 +15,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
+	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
 const defaultConfigFixture = `gitops:
@@ -56,6 +58,7 @@ func loadConfigForTool(t *testing.T, custom bool) config.Spec {
   stacks: {file: stacks.yaml}
   secrets: {age: {identityFile: %[1]s}}
 deployments: {pollInterval: 4s, initJobs: {maxDuration: 7m}}
+releaseManagement: {enabled: true}
 event: {history: {capacity: 17}}
 system:
   language: ru
@@ -119,10 +122,29 @@ hostings: {github: {token: github-token-canary}}
 	return cfg.Spec
 }
 
-func configToolExecutor(spec config.Spec) *Executor {
+func configToolExecutor(spec config.Spec, releaseReaders ...ReleaseReader) *Executor {
 	return NewExecutor(&resources.Module{}, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec)
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, releaseReaders...)
+}
+
+func TestReleaseToolsAreRegisteredOnlyWithReleaseReader(t *testing.T) {
+	spec := loadConfigForTool(t, false)
+	disabled := configToolExecutor(spec)
+	enabled := configToolExecutor(spec, releasestore.NewSQLStore(testutil.OpenSQLite(t)))
+	definitionNames := func(executor *Executor) map[string]bool {
+		names := make(map[string]bool)
+		for _, definition := range executor.Definitions() {
+			names[string(definition.Name)] = true
+		}
+		return names
+	}
+	assert.False(t, definitionNames(disabled)["release_list"])
+	assert.False(t, definitionNames(disabled)["release_get"])
+	assert.True(t, definitionNames(enabled)["release_list"])
+	assert.True(t, definitionNames(enabled)["release_get"])
+	_, err := disabled.Execute(t.Context(), routing.Request{ToolName: "release_get", Payload: `{"id":"release"}`})
+	assert.ErrorContains(t, err, "unknown tool")
 }
 
 func TestSwarmDeployConfigGet(t *testing.T) {
@@ -136,7 +158,7 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 		{"", `{
   "gitops":{"syncMode":"hybrid","reconcileInterval":"1m","gitPollingEnabled":true,"gitPollInterval":"30s","webhookEnabled":false,
     "globalPolicy":{"selfHeal":false,"prune":false},"syncAuthType":"none","pushAuthType":"none","githubPullRequestsConfigured":false},
-  "deployments":{"pollInterval":"2s","initJobDefaultTimeout":"10m"},"event":{"historyCapacity":500},
+  "deployments":{"pollInterval":"2s","initJobDefaultTimeout":"10m"},"releaseManagement":{"enabled":false},"event":{"historyCapacity":500},
   "system":{"language":"en","logLevel":"INFO","tracing":{"enabled":false}},
   "notifications":{"telegramConfigured":false,"eventTypes":[]},
   "web":{"basePath":"/","authentication":"none","pwa":{"name":"Swarm Deploy","shortName":"Swarm Deploy"}},
@@ -146,7 +168,7 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 }`, `{
   "gitops":{"syncMode":"webhook","reconcileInterval":"13s","gitPollingEnabled":false,"webhookEnabled":true,
     "globalPolicy":{"selfHeal":true,"prune":true},"syncAuthType":"http","pushAuthType":"ssh","githubPullRequestsConfigured":true},
-  "deployments":{"pollInterval":"4s","initJobDefaultTimeout":"7m"},"event":{"historyCapacity":17},
+  "deployments":{"pollInterval":"4s","initJobDefaultTimeout":"7m"},"releaseManagement":{"enabled":true},"event":{"historyCapacity":17},
   "system":{"language":"ru","logLevel":"DEBUG","tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}},
   "notifications":{"telegramConfigured":true,"telegramMaxAttemptsPerAction":7,"eventTypes":["DeploySuccess"]},
   "web":{"origin":"https://swarm.example","basePath":"/swarm","authentication":"auth_proxy","pwa":{"name":"My Cluster","shortName":"mc"}},
@@ -162,6 +184,7 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 			  "syncAuthType":"http","pushAuthType":"ssh","githubPullRequestsConfigured":true,
 			  "globalPolicy":{"selfHeal":true,"prune":true,"imageTag":{"required":true,"noLatest":true,"onlySHA":true}}}`},
 		{"deployments", `{"pollInterval":"2s","initJobDefaultTimeout":"10m"}`, `{"pollInterval":"4s","initJobDefaultTimeout":"7m"}`},
+		{"releaseManagement", `{"enabled":false}`, `{"enabled":true}`},
 		{"event", `{"historyCapacity":500}`, `{"historyCapacity":17}`},
 		{"system", `{"language":"en","logLevel":"INFO","tracing":{"enabled":false}}`,
 			`{"language":"ru","logLevel":"DEBUG","tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}}`},
@@ -272,7 +295,7 @@ func TestSwarmDeployConfigGetArgumentsAndAllowlist(t *testing.T) {
 	schema, err := json.Marshal(definition.ParametersJSONSchema)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"type":"object","additionalProperties":false,"properties":{"section":{"type":"string",
- "enum":["gitops","deployments","event","system","notifications","web","healthServer","assistant","hostings"]}}}`, string(schema))
+ "enum":["gitops","deployments","releaseManagement","event","system","notifications","web","healthServer","assistant","hostings"]}}}`, string(schema))
 
 	cases := []any{`{"section":"unknown-canary"}`, `{"section":""}`, `{"section":null}`, `{"section":3}`,
 		`{"section":"gitops","stack":"unexpected-stack-canary"}`, `{"section":"gitops","section":"gitops"}`,

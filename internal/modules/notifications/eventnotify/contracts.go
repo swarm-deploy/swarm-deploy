@@ -15,6 +15,16 @@ type DeploymentService struct {
 	Image string `json:"image"`
 }
 
+// DeploymentRelease is a bounded notification presentation of one target service's release metadata.
+type DeploymentRelease struct {
+	// ServiceName is the Compose service owning the release metadata.
+	ServiceName string `json:"service_name"`
+	// Author is the external release author.
+	Author string `json:"author"`
+	// Body is a bounded excerpt of untrusted external Markdown.
+	Body string `json:"body"`
+}
+
 // DeploymentPayload is the stable public data contract for deployment templates.
 type DeploymentPayload struct {
 	// ID identifies the source event delivery.
@@ -31,6 +41,8 @@ type DeploymentPayload struct {
 	StackName string `json:"stack_name"`
 	// Services contains notification-safe service names and images.
 	Services []DeploymentService `json:"services"`
+	// Releases contains bounded descriptions for target services that declare release metadata.
+	Releases []DeploymentRelease `json:"releases,omitempty"`
 	// Commit identifies the source revision.
 	Commit string `json:"commit"`
 	// OccurredAt is the event publication time in UTC.

@@ -36,6 +36,7 @@ func TestLoadRejectsUnknownRuntimeFields(t *testing.T) {
 		{"sequence element", "gitops: {sync: {webhook: {auth: [{typo: true}]}}}\n", "typo"},
 		{"optional tracing", "system: {tracing: {exporter: {authentication: {typo: x}}}}\n", "typo"},
 		{"legacy notifications", "notifications: {on: {DeploySuccess: {}}}\n", "on"},
+		{"release management nested field", "releaseManagement: {typo: true}\n", "typo"},
 		{"notification event route", "notifications: {events: {DeploySuccess: {telegram: [{typo: x}]}}}\n", "typo"},
 		{"notification chat", "notifications: {messengers: {telegram: {chats: {ops: {typo: x}}}}}\n", "typo"},
 		{"second document", minimalRuntimeYAML + "---\nunknown: true\n", "unknown"},
@@ -109,6 +110,7 @@ func TestLoadRuntimeModuleDefaults(t *testing.T) {
 	assert.Empty(t, cfg.Spec.GitOps.Secrets.Age.IdentityFile.Path)
 	assert.Empty(t, cfg.Spec.GitOps.Networks.File)
 	assert.Nil(t, cfg.Spec.System.Tracing)
+	assert.False(t, cfg.Spec.ReleaseManagement.Enabled)
 }
 
 func TestLoadRuntimeModuleOverrides(t *testing.T) {
@@ -127,6 +129,8 @@ deployments:
 event:
   history:
     capacity: 12
+releaseManagement:
+  enabled: true
 system:
   log:
     level: debug
@@ -151,6 +155,7 @@ notifications:
 	assert.Equal(t, 250*time.Millisecond, cfg.Spec.Deployments.PollInterval.Value)
 	assert.Equal(t, 3*time.Minute, cfg.Spec.Deployments.InitJobs.MaxDuration.Value)
 	assert.Equal(t, 12, cfg.Spec.Event.History.Capacity)
+	assert.True(t, cfg.Spec.ReleaseManagement.Enabled)
 	assert.Equal(t, "DEBUG", cfg.Spec.System.Log.Level.String())
 	require.NotNil(t, cfg.Spec.System.Tracing)
 	assert.Equal(t, "ops", cfg.Spec.System.Tracing.Exporter.Headers["x-arbitrary-tenant"].Value)

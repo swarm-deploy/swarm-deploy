@@ -55,6 +55,7 @@ type Container interface {
 func InitModule(
 	_ context.Context, cfg *config.Config, cnt Container, localizer *texts.Localizer,
 	selfHeal *usecase.ServiceSelfHealChanger, imagePinner *usecase.ServiceImagePinner,
+	releases tools.ReleaseReader,
 ) (*Module, error) {
 	if !cfg.Spec.Assistant.Enabled {
 		return &Module{Service: NewDisabledAssistant(localizer)}, nil
@@ -77,6 +78,10 @@ func InitModule(
 	gitopsModule := cnt.GetGitOpsModule()
 	eventModule := cnt.GetEventModule()
 
+	var releaseReaders []tools.ReleaseReader
+	if cfg.Spec.ReleaseManagement.Enabled {
+		releaseReaders = append(releaseReaders, releases)
+	}
 	toolExecutor := tools.NewExecutor(
 		resourcesModule,
 		gitopsModule,
@@ -93,6 +98,7 @@ func InitModule(
 		cnt.GetConfigStore().Stacks(),
 		cnt.GetMetrics().MCP,
 		cfg.Spec,
+		releaseReaders...,
 	)
 
 	service, err := NewService(Config{

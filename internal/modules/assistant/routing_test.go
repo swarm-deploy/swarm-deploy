@@ -54,6 +54,8 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 		routerDecision string
 		expectedTools  []string
 		excludedTools  []string
+		expectedPrompt []string
+		services       []model.Info
 		expectRAG      bool
 	}{
 		{
@@ -105,6 +107,16 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			routerDecision: `{"route":"deployments","capabilities":["deployment_history","alert_management"],"operation":null}`,
 			expectedTools:  []string{"history_event_list", "deployment_list", "deployment_get", "alert_list", "alert_get"},
 			excludedTools:  []string{"service_logs_get", "swarm_node_list"},
+		},
+		{
+			name:           "release lookup resolves short service name through RAG",
+			message:        "Что было в последнем релизе mcp-gateway?",
+			routerDecision: `{"route":"deployments","capabilities":["service_context","deployment_history"],"operation":null}`,
+			expectedTools:  []string{"service_list", "release_list", "release_get"},
+			excludedTools:  []string{"service_logs_get", "swarm_node_list"},
+			expectedPrompt: []string{"retrieved service metadata first", "mcp-gateway-http", "resolve the service identity and retry"},
+			services:       []model.Info{{Name: "mcp-gateway-http", Stack: "mcp"}},
+			expectRAG:      true,
 		},
 		{
 			name:           "lookups",
@@ -174,7 +186,11 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			store, listCalls := observedServiceStore(t, []model.Info{{Name: "api", Stack: "core"}})
+			services := testCase.services
+			if services == nil {
+				services = []model.Info{{Name: "api", Stack: "core"}}
+			}
+			store, listCalls := observedServiceStore(t, services)
 			tools := &fakeTools{definitions: assistantTestToolDefinitions()}
 			var mu sync.Mutex
 			requests := make([]capturedChatRequest, 0, 2)
@@ -217,6 +233,9 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			}
 			for _, toolName := range testCase.excludedTools {
 				assert.NotContains(t, toolNames, toolName)
+			}
+			for _, promptText := range testCase.expectedPrompt {
+				assert.True(t, requestContains(requests[1], promptText), "missing prompt fragment %q", promptText)
 			}
 			if testCase.expectRAG {
 				assert.Greater(t, listCalls.Load(), int64(0))
@@ -946,6 +965,8 @@ func assistantTestToolDefinitions() []routing.ToolDefinition {
 		"alert_get",
 		"deployment_list",
 		"deployment_get",
+		"release_list",
+		"release_get",
 		"recommendation_list",
 		"git_repository_diagnostics",
 		"git_commit_list",

@@ -134,6 +134,10 @@ gitops:
 system:
   language: ru
 
+releaseManagement:
+  # Disabled by default. Enable release projection, notification enrichment, and assistant tools.
+  enabled: false
+
 web:
   address: ":8080"
   # Optional public origin used for notification links. Omit it to send notifications without actions.
@@ -174,6 +178,8 @@ stacks:
 ```
 
 For a fuller setup with notifications, secret rotation, Downward metadata, tracing, and runtime options, see [`example/01-basic/swarm-deploy.yaml`](./example/01-basic/swarm-deploy.yaml).
+
+Service-scoped release descriptions can be carried in Compose without changing deployment digest identity. See [Release Management](./docs/release-management.md).
 
 ### Recommended Swarm update configuration
 

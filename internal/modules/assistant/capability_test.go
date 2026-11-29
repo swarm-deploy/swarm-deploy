@@ -24,6 +24,8 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 	assert.Contains(t, deploymentProfile.Tools, "git_repository_diagnostics")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_list")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_get")
+	assert.Contains(t, deploymentProfile.Tools, "release_list")
+	assert.Contains(t, deploymentProfile.Tools, "release_get")
 	assert.Contains(t, deploymentProfile.Tools, "history_event_list")
 
 	alertProfile, ok := capabilityProfile(CapabilityAlertManagement)
@@ -50,6 +52,24 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDeploymentReleaseLookupUsesServiceContext(t *testing.T) {
+	serviceProfile, ok := capabilityProfile(CapabilityServiceContext)
+	require.True(t, ok)
+	assert.True(t, serviceProfile.ServiceContext)
+	assert.Contains(t, serviceProfile.Tools, string(config.AssistantToolNameServiceList))
+
+	deploymentProfile, ok := capabilityProfile(CapabilityDeploymentHistory)
+	require.True(t, ok)
+	assert.NotContains(t, deploymentProfile.Tools, string(config.AssistantToolNameServiceList))
+	assert.Contains(t, deploymentProfile.Tools, "release_list")
+
+	assert.Contains(t, deploymentsPrompt, "retrieved service metadata first")
+	assert.Contains(t, deploymentsPrompt, "call `service_list`")
+	assert.Contains(t, deploymentsPrompt, "resolve the service identity and retry")
+	assert.Contains(t, routerSystemPrompt,
+		`"Покажи release сервиса api" -> {"route":"deployments","capabilities":["service_context","deployment_history"],"operation":null}`)
 }
 
 func TestTLSCapabilityDefaults(t *testing.T) {
@@ -79,4 +99,10 @@ func TestRouterPromptRoutesServiceLinksToServiceContext(t *testing.T) {
 	assert.Contains(t, routerSystemPrompt,
 		`"Дай ссылку на графану" -> {"route":"services","capabilities":["service_context"],"operation":null}`)
 	assert.Contains(t, routerSystemPrompt, "Returning a configured service link is services, not lookups")
+}
+
+func TestRouterUsesDeploymentHistoryForReleases(t *testing.T) {
+	assert.Contains(t, routerSystemPrompt,
+		`"Что раскатилось в deployment-42?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}`)
+	assert.NotContains(t, routerSystemPrompt, "route: releases")
 }

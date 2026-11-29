@@ -21,15 +21,16 @@ type globalConfiguration struct {
 }
 
 type configOverview struct {
-	GitOps        gitOpsSettings       `json:"gitops"`
-	Deployments   deploymentSettings   `json:"deployments"`
-	Event         eventSettings        `json:"event"`
-	System        systemSettings       `json:"system"`
-	Notifications notificationSettings `json:"notifications"`
-	Web           webSettings          `json:"web"`
-	HealthServer  healthServerSettings `json:"healthServer"`
-	Assistant     assistantSettings    `json:"assistant"`
-	Hostings      hostingSettings      `json:"hostings"`
+	GitOps            gitOpsSettings            `json:"gitops"`
+	Deployments       deploymentSettings        `json:"deployments"`
+	ReleaseManagement releaseManagementSettings `json:"releaseManagement"`
+	Event             eventSettings             `json:"event"`
+	System            systemSettings            `json:"system"`
+	Notifications     notificationSettings      `json:"notifications"`
+	Web               webSettings               `json:"web"`
+	HealthServer      healthServerSettings      `json:"healthServer"`
+	Assistant         assistantSettings         `json:"assistant"`
+	Hostings          hostingSettings           `json:"hostings"`
 }
 
 type gitOpsSettings struct {
@@ -62,6 +63,10 @@ type imageTagSettings struct {
 type deploymentSettings struct {
 	PollInterval          string `json:"pollInterval"`
 	InitJobDefaultTimeout string `json:"initJobDefaultTimeout"`
+}
+
+type releaseManagementSettings struct {
+	Enabled bool `json:"enabled"`
 }
 
 type eventSettings struct {
@@ -157,9 +162,10 @@ func projectGlobalConfiguration(
 				PollInterval:          configDuration(spec.Deployments.PollInterval.Value),
 				InitJobDefaultTimeout: configDuration(spec.Deployments.InitJobs.MaxDuration.Value),
 			},
-			Event:         eventSettings{HistoryCapacity: spec.Event.History.Capacity},
-			System:        projectSystem(spec.System),
-			Notifications: notifications,
+			ReleaseManagement: releaseManagementSettings{Enabled: spec.ReleaseManagement.Enabled},
+			Event:             eventSettings{HistoryCapacity: spec.Event.History.Capacity},
+			System:            projectSystem(spec.System),
+			Notifications:     notifications,
 			Web: webSettings{
 				Origin:         spec.Web.Origin,
 				BasePath:       spec.Web.BasePath,
@@ -191,6 +197,8 @@ func (c *globalConfiguration) section(section string) any {
 		return settings
 	case "deployments":
 		return c.overview.Deployments
+	case "releaseManagement":
+		return c.overview.ReleaseManagement
 	case "event":
 		return c.overview.Event
 	case "system":

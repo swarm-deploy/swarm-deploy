@@ -24,6 +24,8 @@ type File struct {
 	Path string `json:"path"`
 	// Compose is the parsed compose specification.
 	Compose Compose `json:"compose"`
+	// Releases contains service-scoped external release metadata outside effective Compose identity.
+	Releases map[string]ReleaseDescriptor `json:"releases,omitempty"`
 	// Digest is the content hash including referenced config, secret, and env files.
 	Digest string `json:"digest"`
 	// ResourceDigests fingerprints referenced config/secret file contents without storing them.
@@ -75,6 +77,17 @@ func (f *File) MarshalYAML() ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal compose yaml: %w", err)
 	}
+	var syntax yaml.Node
+	if err = yaml.Unmarshal(payload, &syntax); err != nil {
+		return nil, fmt.Errorf("decode marshaled compose yaml: %w", err)
+	}
+	if err = injectReleaseDescriptors(&syntax, f.Releases); err != nil {
+		return nil, err
+	}
+	payload, err = yaml.Marshal(&syntax)
+	if err != nil {
+		return nil, fmt.Errorf("marshal compose yaml with release metadata: %w", err)
+	}
 	return payload, nil
 }
 
@@ -100,10 +113,7 @@ func (l *fileLoader) Load(ctx context.Context, path string) (*File, error) {
 		}
 		return nil, &ValidateComposeError{FilePath: path, Issues: decodeIssues(validateErr), Err: validateErr}
 	}
-	schema := Compose{}
-	if err = syntax.Decode(&schema); err == nil {
-		err = normalizeServiceCommands(schema.Services)
-	}
+	schema, err := decodeCompose(&syntax)
 	if err != nil {
 		if interpolated {
 			err = fmt.Errorf("invalid Compose value after interpolation")
@@ -111,6 +121,10 @@ func (l *fileLoader) Load(ctx context.Context, path string) (*File, error) {
 		return nil, &ValidateComposeError{FilePath: path, Issues: decodeIssues(err), Err: err}
 	}
 	setIgnoredOptions(&schema, ignored)
+	releases, releaseIssues := extractReleaseDescriptors(&syntax, schema.Services)
+	if len(releaseIssues) > 0 {
+		return nil, &ValidateComposeError{FilePath: path, Issues: releaseIssues}
+	}
 	baseDir := composeBaseDir(path)
 	if issues := l.linkServices(&schema, baseDir); len(issues) > 0 {
 		if interpolated {
@@ -153,11 +167,23 @@ func (l *fileLoader) Load(ctx context.Context, path string) (*File, error) {
 	file := &File{
 		Path:            path,
 		Compose:         schema,
+		Releases:        releases,
 		ResourceDigests: resourceDigests(configFiles, secretFiles),
 	}
 
 	file.Digest = computeDigest(*file, raw, configFiles, secretFiles)
 	return file, nil
+}
+
+func decodeCompose(syntax *yaml.Node) (Compose, error) {
+	schema := Compose{}
+	if err := syntax.Decode(&schema); err != nil {
+		return Compose{}, err
+	}
+	if err := normalizeServiceCommands(schema.Services); err != nil {
+		return Compose{}, err
+	}
+	return schema, nil
 }
 
 func resourceDigests(configs, secrets objectFileContents) map[string]string {

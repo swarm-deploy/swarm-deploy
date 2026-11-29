@@ -15,7 +15,8 @@ import (
 const configGetToolName = string(config.AssistantToolNameSwarmDeployConfigGet)
 
 var configSections = []string{
-	"gitops", "deployments", "event", "system", "notifications", "web", "healthServer", "assistant", "hostings",
+	"gitops", "deployments", "releaseManagement", "event", "system", "notifications", "web", "healthServer",
+	"assistant", "hostings",
 }
 
 var errConfigGetArguments = errors.New("expected a JSON object with only an optional supported section")

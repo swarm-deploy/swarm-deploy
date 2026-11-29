@@ -33,6 +33,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/buildinfo"
@@ -67,15 +68,6 @@ var modules = []module{
 		},
 	},
 	{
-		Name: "notifications",
-		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
-			return notifications.InitModule(
-				ctx, cfg.Spec.Notifications, cfg.Spec.Web.Origin, cfg.Spec.Web.BasePath, cfg.Spec.System.Language,
-				cnt.Event.Dispatcher, cnt.Event.Outbox, cnt.GetStorage(),
-			)
-		},
-	},
-	{
 		Name: "alert-management",
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
 			mod, err := alertmanagement.InitModule(ctx, cfg, cnt)
@@ -89,6 +81,25 @@ var modules = []module{
 			mod, err := deployments.InitModule(ctx, deploymentModuleConfig(cfg), cnt)
 			cnt.Deployments = mod
 			return err
+		},
+	},
+	{
+		Name: "release-management",
+		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
+			mod, err := releasemanagement.InitModule(ctx, cfg, cnt)
+			cnt.ReleaseManagement = mod
+			return err
+		},
+	},
+	{
+		Name: "notifications",
+		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
+			return notifications.InitModule(
+				ctx, cfg.Spec.Notifications, cfg.Spec.Web.Origin, cfg.Spec.Web.BasePath, cfg.Spec.System.Language,
+				cnt.Event.Dispatcher, cnt.Event.Outbox, cnt.GetStorage(), notifications.ReleaseEnrichment{
+					Enabled: cfg.Spec.ReleaseManagement.Enabled, Deployments: cnt.Deployments.Store,
+				},
+			)
 		},
 	},
 	{
@@ -124,6 +135,7 @@ var modules = []module{
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
 			mod, err := assistant.InitModule(
 				ctx, cfg, cnt, cnt.AssistantTexts, cnt.ServiceSelfHealChanger, cnt.ServiceImagePinner,
+				cnt.ReleaseManagement.Store,
 			)
 			cnt.Assistant = mod
 			return err
@@ -406,13 +418,14 @@ type container struct {
 
 	Event *event.Module
 	// Deployments owns deployment execution infrastructure.
-	Deployments     *deployments.Module
-	Resources       *resources.Module
-	GitOps          *gitops.Module
-	Recommendations *recommendations.Module
-	AlertManagement *alertmanagement.Module
-	Assistant       *assistant.Module
-	AssistantTexts  *texts.Localizer
+	Deployments       *deployments.Module
+	ReleaseManagement *releasemanagement.Module
+	Resources         *resources.Module
+	GitOps            *gitops.Module
+	Recommendations   *recommendations.Module
+	AlertManagement   *alertmanagement.Module
+	Assistant         *assistant.Module
+	AssistantTexts    *texts.Localizer
 	// ServiceSelfHealChanger coordinates catalog and GitOps policy proposals.
 	ServiceSelfHealChanger *usecase.ServiceSelfHealChanger
 	// ServiceImagePinner coordinates runtime task evidence and GitOps image proposals.
@@ -456,6 +469,11 @@ func (c *container) GetResourcesModule() *resources.Module {
 // GetDeploymentsModule returns the initialized Deployments module.
 func (c *container) GetDeploymentsModule() *deployments.Module {
 	return c.Deployments
+}
+
+// GetReleaseManagementModule returns the Release Management read model.
+func (c *container) GetReleaseManagementModule() *releasemanagement.Module {
+	return c.ReleaseManagement
 }
 
 func (c *container) GetGitOpsModule() *gitops.Module {

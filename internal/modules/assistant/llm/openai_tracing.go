@@ -16,7 +16,7 @@ import (
 )
 
 func newOpenAITracing(customPromptSuffix string) option.Middleware {
-	extractor := configurationTraceExtractor{customPromptSuffix: customPromptSuffix}
+	extractor := chatTraceExtractor{customPromptSuffix: customPromptSuffix}
 	chatTracer := otelhttp.New(otelhttp.Config{
 		TracerName: "github.com/langwatch/langwatch/sdks/go/instrumentation/openai",
 		Provider:   semconv.GenAIProviderNameOpenAI,
@@ -48,12 +48,12 @@ func newOpenAITracing(customPromptSuffix string) option.Middleware {
 
 // The extractor receives a telemetry copy of the HTTP body. The provider and
 // the application still receive the original request and response respectively.
-type configurationTraceExtractor struct {
+type chatTraceExtractor struct {
 	openaiformat.ChatExtractor
 	customPromptSuffix string
 }
 
-func (e configurationTraceExtractor) ExtractRequest(
+func (e chatTraceExtractor) ExtractRequest(
 	span *langwatch.Span, raw []byte, capture langwatch.DataCaptureMode,
 ) bool {
 	if capture.CaptureInput() {
@@ -62,7 +62,7 @@ func (e configurationTraceExtractor) ExtractRequest(
 	return e.ChatExtractor.ExtractRequest(span, raw, capture)
 }
 
-func (e configurationTraceExtractor) ExtractNonStreaming(
+func (e chatTraceExtractor) ExtractNonStreaming(
 	span *langwatch.Span, raw []byte, capture langwatch.DataCaptureMode,
 ) {
 	if capture.CaptureOutput() {
@@ -71,7 +71,7 @@ func (e configurationTraceExtractor) ExtractNonStreaming(
 	e.ChatExtractor.ExtractNonStreaming(span, raw, capture)
 }
 
-func (configurationTraceExtractor) NewStreamAccumulator() otelhttp.StreamAccumulator {
+func (chatTraceExtractor) NewStreamAccumulator() otelhttp.StreamAccumulator {
 	// The assistant uses non-streaming completions. Ignore unexpected streams.
 	return otelhttp.NoopAccumulator{}
 }
@@ -93,19 +93,19 @@ func redactChatTrace(
 	return redacted, capture
 }
 
-func (e configurationTraceExtractor) redactRequest(body otelhttp.JSONObject) bool {
+func (e chatTraceExtractor) redactRequest(body otelhttp.JSONObject) bool {
 	messages, _ := body["messages"].([]any)
-	configCallIDs := make(map[string]struct{})
+	omittedResults := make(map[string]string)
 	changed := false
 	for _, item := range messages {
 		message, _ := item.(otelhttp.JSONObject)
 		switch message["role"] {
 		case "assistant":
-			changed = redactConfigurationCalls(message, configCallIDs) || changed
+			changed = redactToolCalls(message, omittedResults) || changed
 		case "tool":
 			id, _ := message["tool_call_id"].(string)
-			if _, ok := configCallIDs[id]; ok {
-				message["content"] = "[configuration result omitted]"
+			if replacement, ok := omittedResults[id]; ok {
+				message["content"] = replacement
 				changed = true
 			}
 		case "system":
@@ -115,7 +115,7 @@ func (e configurationTraceExtractor) redactRequest(body otelhttp.JSONObject) boo
 	return changed
 }
 
-func (e configurationTraceExtractor) redactCustomPrompt(message otelhttp.JSONObject) bool {
+func (e chatTraceExtractor) redactCustomPrompt(message otelhttp.JSONObject) bool {
 	if e.customPromptSuffix == "" {
 		return false
 	}
@@ -133,25 +133,31 @@ func redactCompletionTrace(body otelhttp.JSONObject) bool {
 	for _, item := range choices {
 		choice, _ := item.(otelhttp.JSONObject)
 		message, _ := choice["message"].(otelhttp.JSONObject)
-		changed = redactConfigurationCalls(message, nil) || changed
+		changed = redactToolCalls(message, nil) || changed
 	}
 	return changed
 }
 
-func redactConfigurationCalls(message otelhttp.JSONObject, ids map[string]struct{}) bool {
+func redactToolCalls(message otelhttp.JSONObject, omittedResults map[string]string) bool {
 	calls, _ := message["tool_calls"].([]any)
 	changed := false
 	for _, item := range calls {
 		call, _ := item.(otelhttp.JSONObject)
 		function, _ := call["function"].(otelhttp.JSONObject)
 		name, _ := function["name"].(string)
-		if strings.TrimSpace(name) != string(config.AssistantToolNameSwarmDeployConfigGet) {
+		var replacement string
+		switch strings.TrimSpace(name) {
+		case string(config.AssistantToolNameSwarmDeployConfigGet):
+			function["arguments"] = "{}"
+			changed = true
+			replacement = "[configuration result omitted]"
+		case string(config.AssistantToolNameReleaseList), string(config.AssistantToolNameReleaseGet):
+			replacement = "[release result omitted]"
+		default:
 			continue
 		}
-		function["arguments"] = "{}"
-		changed = true
-		if id, ok := call["id"].(string); ok && ids != nil {
-			ids[id] = struct{}{}
+		if id, ok := call["id"].(string); ok && omittedResults != nil {
+			omittedResults[id] = replacement
 		}
 	}
 	return changed

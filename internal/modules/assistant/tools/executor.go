@@ -61,6 +61,7 @@ func NewExecutor(
 	stacks []config.StackSpec,
 	mcpMetrics metrics.MCP,
 	spec config.Spec,
+	releaseReaders ...ReleaseReader,
 ) *Executor {
 	toolComponents := []routing.Tool{
 		NewListHistoryEvents(eventModule.History),
@@ -101,6 +102,7 @@ func NewExecutor(
 		NewSelfMetricsList(prometheus.DefaultGatherer, selfMetricsNamePrefix),
 		NewReportPromptInjection(eventModule.Dispatcher),
 	}
+	toolComponents = appendReleaseTools(toolComponents, releaseReaders)
 	if selfHeal != nil {
 		toolComponents = append(toolComponents,
 			&serviceSelfHeal{
@@ -142,6 +144,13 @@ func NewExecutor(
 		tracer:              otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"),
 		configToolAllowlist: allowed,
 	}
+}
+
+func appendReleaseTools(components []routing.Tool, readers []ReleaseReader) []routing.Tool {
+	if len(readers) == 0 {
+		return components
+	}
+	return append(components, NewReleaseList(readers[0]), NewReleaseGet(readers[0]))
 }
 
 // Definitions returns available assistant tool metadata.
@@ -270,7 +279,9 @@ func (e *Executor) executeConfigGet(ctx context.Context, req routing.Request) (e
 
 func toolResultCanBeTraced(toolName string) bool {
 	return toolName != string(config.AssistantToolNameServiceLogsGet) &&
-		toolName != string(config.AssistantToolNameServiceTaskLogsGet)
+		toolName != string(config.AssistantToolNameServiceTaskLogsGet) &&
+		toolName != string(config.AssistantToolNameReleaseList) &&
+		toolName != string(config.AssistantToolNameReleaseGet)
 }
 
 func decodeToolRequestPayload(payload any, requestShape any) (any, error) {

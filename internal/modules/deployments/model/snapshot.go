@@ -89,7 +89,9 @@ func Prepare(file compose.File) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
-	result.Definition = compose.File{Path: file.Path, Digest: file.Digest, ResourceDigests: resourceDigests}
+	result.Definition = compose.File{
+		Path: file.Path, Digest: file.Digest, Releases: maps.Clone(file.Releases), ResourceDigests: resourceDigests,
+	}
 	if err = json.Unmarshal(safe, &result.Definition.Compose, jsonv1.DefaultOptionsV1()); err != nil {
 		return Prepared{}, err
 	}

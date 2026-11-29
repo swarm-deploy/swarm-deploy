@@ -245,7 +245,7 @@ Capabilities:
 - service_runtime: read-only service health snapshot (tasks, open alerts, latest deployment), logs, specs, web-route ping, or dependencies
 - service_operations: mutating service restart, replica changes, or GitOps self-heal proposals
 - cluster: nodes, Docker networks, plugins, and secrets
-- deployment_history: desired-state deployments with nested attempts, user-facing event history, recommendations, local Git repository diagnostics, git history, and commit diffs
+- deployment_history: desired-state deployments with nested attempts, their service-scoped release descriptions, user-facing event history, recommendations, local Git repository diagnostics, git history, and commit diffs
 - alert_management: operational incidents and their open/resolved lifecycle
 - deployment_sync: trigger synchronization
 - pause_sync: inspect Pause Sync and create, change, or remove a pause through explicit confirmation
@@ -257,6 +257,7 @@ Capabilities:
 - configuration: read actual global swarm-deploy settings when asked how it is configured, what is enabled, or what limits apply. Combine with runtime capabilities for diagnoses that depend on both settings and live evidence.
 For supported explanations and how-to questions choose platform with empty capabilities and null operation unless the answer needs actual environment data.
 Do not add capabilities merely because a route commonly uses them. Add only what this request needs.
+For deployment or release questions about a named service, combine service_context with deployment_history so retrieved service metadata can resolve the exact stack and Compose service identity.
 Date/time uses the cross-cutting date tool and needs no capability.
 For restart or replica changes, operation is {"type":"service_restart_trigger|service_replicas_set","target":"literal target or empty","replicas":number-or-null}; include service_operations.
 For an explicit request to enable or disable self-heal for a service, use services with service_operations and operation {"type":"service_self_heal_enable|service_self_heal_disable","target":"literal target or empty"}, choosing the operation for the requested policy value.
@@ -288,6 +289,8 @@ Examples:
 "Что такое self-heal?" -> {"route":"platform","capabilities":[],"operation":null}
 "Почему у payments не сработал self-heal?" -> {"route":"diagnostics","capabilities":["configuration","deployment_history","alert_management","pause_sync"],"operation":null}
 "Какие деплои были вчера?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}
+"Что раскатилось в deployment-42?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}
+"Покажи release сервиса api" -> {"route":"deployments","capabilities":["service_context","deployment_history"],"operation":null}
 "Почему упал деплой infra-monitoring?" -> {"route":"diagnostics","capabilities":["service_context","service_runtime","deployment_history","alert_management"],"operation":null}
 "Какие сейчас активные алерты?" -> {"route":"diagnostics","capabilities":["alert_management"],"operation":null}
 "Какие проблемы сейчас есть в кластере?" -> {"route":"cluster","capabilities":["cluster","alert_management"],"operation":null}
