@@ -11,8 +11,8 @@ import (
 const (
 	// ReleaseExtension is the service-scoped Compose extension carrying release metadata.
 	ReleaseExtension = "x-swarm-deploy-release"
-	// MaxReleaseBodyRunes bounds persisted external release Markdown without splitting Unicode.
-	MaxReleaseBodyRunes = 64 * 1024
+	// MaxReleaseBodyBytes bounds persisted external release Markdown by storage size.
+	MaxReleaseBodyBytes = 256 * 1024
 	// MaxReleaseSourceRunes bounds a release source identifier.
 	MaxReleaseSourceRunes = 64
 	// MaxReleaseExternalIDRunes bounds an external release identity.
@@ -50,7 +50,7 @@ var releaseFields = []releaseField{
 	{name: "author", limit: MaxReleaseAuthorRunes, set: func(value *ReleaseDescriptor, raw string) {
 		value.Author = strings.TrimSpace(raw)
 	}},
-	{name: "body", limit: MaxReleaseBodyRunes, set: func(value *ReleaseDescriptor, raw string) {
+	{name: "body", limit: MaxReleaseBodyBytes, set: func(value *ReleaseDescriptor, raw string) {
 		value.Body = raw
 	}},
 }
@@ -123,10 +123,14 @@ func decodeReleaseDescriptor(serviceName string, rawRelease any) (ReleaseDescrip
 				releaseValidationIssue(serviceName, field.name, IssueCodeRequired, "must not be empty"))
 			continue
 		}
-		if count := utf8.RuneCountInString(text); count > field.limit {
+		count, unit := utf8.RuneCountInString(text), "Unicode characters"
+		if field.name == "body" {
+			count, unit = len(text), "bytes"
+		}
+		if count > field.limit {
 			issues = append(issues, releaseValidationIssue(
 				serviceName, field.name, IssueCodeInvalidValue,
-				fmt.Sprintf("must not exceed %d Unicode characters", field.limit),
+				fmt.Sprintf("must not exceed %d %s", field.limit, unit),
 			))
 			continue
 		}

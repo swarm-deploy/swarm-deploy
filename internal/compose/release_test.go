@@ -106,8 +106,7 @@ func TestFileLoaderValidatesReleaseExtension(t *testing.T) {
 		{name: "required", extension: "x-swarm-deploy-release: {source: github}", diagnostic: "external_id"},
 		{name: "type", extension: "x-swarm-deploy-release: {source: github, external_id: 42, author: a, body: b}", diagnostic: "must be a string"},
 		{name: "unknown", extension: "x-swarm-deploy-release: {source: github, external_id: id, author: a, body: b, extra: x}", diagnostic: "unsupported release field"},
-		{name: "body limit", extension: "x-swarm-deploy-release: {source: github, external_id: id, author: a, body: " +
-			strings.Repeat("界", compose.MaxReleaseBodyRunes+1) + "}", diagnostic: "must not exceed"},
+
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -116,6 +115,43 @@ func TestFileLoaderValidatesReleaseExtension(t *testing.T) {
 			}).Load(t.Context(), "compose.yaml")
 			require.ErrorContains(t, err, test.diagnostic)
 			assert.ErrorContains(t, err, "x-swarm-deploy-release")
+		})
+	}
+}
+
+func TestFileLoaderValidatesReleaseBodyByteLimit(t *testing.T) {
+	tests := []struct {
+		name      string
+		body      string
+		wantError bool
+	}{
+		{
+			name: "ASCII beyond previous rune limit",
+			body: strings.Repeat("a", 64*1024+1),
+		},
+		{
+			name: "exact byte limit",
+			body: strings.Repeat("a", compose.MaxReleaseBodyBytes),
+		},
+		{
+			name:      "one byte over limit",
+			body:      strings.Repeat("a", compose.MaxReleaseBodyBytes+1),
+			wantError: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			file, err := compose.NewFileLoaderWithReader(func(context.Context, string) ([]byte, error) {
+				return []byte("services:\n  api:\n    image: example/api:1\n    x-swarm-deploy-release:\n" +
+					"      source: github\n      external_id: org/api@1\n      author: alice\n      body: " +
+					test.body + "\n"), nil
+			}).Load(t.Context(), "compose.yaml")
+			if test.wantError {
+				require.ErrorContains(t, err, "must not exceed 262144 bytes")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.body, file.Releases["api"].Body)
 		})
 	}
 }
