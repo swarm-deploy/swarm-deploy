@@ -12,8 +12,7 @@ This describes the current architecture, not a redesign or a future deployment m
 
 Responsibilities and interactions below describe **current implementation**. Invariants
 preserve **established decisions** from repository instructions, documented contracts,
-and their implementation. **Known issues** explicitly identify violations or boundaries
-requiring maintainer clarification; their presence is not permission to copy or expand them.
+and their implementation.
 Changes to ownership, dependency direction, or architectural contracts require explicit
 maintainer approval. Approval of a task does not imply approval of architectural changes.
 
@@ -251,20 +250,3 @@ below describe their current role and the established constraints to preserve.
 | `cmd/sd`, `internal/entrypoints/cli` | CLI config/Compose linting through existing config/Compose loaders. | No independent deployment engine or parsing rules. |
 | `ui` | Vue views/domain components, API clients, stores, routing and reusable presentation components (`ui/src/api`, `ui/src/components`, `ui/src/stores`). | Backend owns durable lifecycle; UI tolerates projection lag. Per `ui.md`, domain components own API calls/status interpretation/actions; common components accept presentation props/slots. Reuse UI Kit and existing API contracts. |
 | `internal/testutil`, `e2e`, `tools/compatibility` | Shared test database setup, Swarm end-to-end tests and Docker CLI comparison harness. | Test-only infrastructure is not a runtime dependency or permission to reintroduce Docker CLI into deployment execution. |
-
-## Known issues and maintainer clarification
-
-These observations do not authorize refactoring. Preserve behavior within task scope;
-do not expand a violation or choose a new owner without explicit approval.
-
-1. **Resolved: Event/Notifications persistence boundary.** Event owns Outbox SQL,
-   persisted payload decoding, and typed alert-lifecycle inspection. Notifications coordinates
-   those supported inspection results with its own `notification_messages` repository.
-2. **Resolved: Event/Notifications assembly boundary.** See [Event](#event) and
-   [Notifications](#notifications) for the supported ownership boundary.
-3. **Resolved: Deployments wiring coupling.** The composition root maps the age identity
-   and global prune fallback into explicit Deployments module inputs. Deployments owns
-   secret decoding and deployment-specific pruning without reading GitOps configuration
-   or depending on the GitOps module.
-4. **Resolved: transaction documentation mismatch.** Nested `WithinTransaction` calls
-   join the active transaction without savepoints or independent rollback.
