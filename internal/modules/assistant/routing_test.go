@@ -896,6 +896,7 @@ func newRoutingTestServiceWithLocale(
 ) *Service {
 	t.Helper()
 	assistantService, err := NewService(
+		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, locale),
 			Enabled:                 true,
@@ -909,6 +910,7 @@ func newRoutingTestServiceWithLocale(
 			ConversationHistory:     history,
 		},
 		store,
+		newRAGRepository(t),
 		tools,
 		&dispatcher.NopDispatcher{},
 		metrics.NopAssistant{},

@@ -10,6 +10,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
@@ -53,7 +54,7 @@ type Container interface {
 
 // InitModule initializes the assistant and its built-in tools.
 func InitModule(
-	_ context.Context, cfg *config.Config, cnt Container, localizer *texts.Localizer,
+	ctx context.Context, cfg *config.Config, cnt Container, localizer *texts.Localizer,
 	selfHeal *usecase.ServiceSelfHealChanger, imagePinner *usecase.ServiceImagePinner,
 	releases tools.ReleaseReader,
 ) (*Module, error) {
@@ -101,7 +102,7 @@ func InitModule(
 		releaseReaders...,
 	)
 
-	service, err := NewService(Config{
+	service, err := NewService(ctx, Config{
 		Localizer:               localizer,
 		Enabled:                 cfg.Spec.Assistant.Enabled,
 		ModelName:               cfg.Spec.Assistant.Model.Name,
@@ -118,7 +119,8 @@ func InitModule(
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
-	}, resourcesModule.ServiceStore, toolExecutor, eventModule.Dispatcher, cnt.GetMetrics().Assistant)
+	}, resourcesModule.ServiceStore, rag.NewSQLRepository(cnt.GetStorage()), toolExecutor,
+		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 	if err != nil {
 		return nil, err
 	}

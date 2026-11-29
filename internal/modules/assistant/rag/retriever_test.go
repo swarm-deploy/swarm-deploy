@@ -37,6 +37,8 @@ type observerCapture struct {
 
 func (o *observerCapture) RecordIndexRebuild(_ string, _ int, _ time.Duration, _ time.Time) {}
 
+func (o *observerCapture) RecordIndexRestore(_ string, _ int, _ time.Duration, _ time.Time) {}
+
 func (o *observerCapture) RecordRetrieveFallback(reason string) {
 	o.reasons = append(o.reasons, reason)
 }

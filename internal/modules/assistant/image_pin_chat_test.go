@@ -98,13 +98,13 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 		&alertmanagement.Module{}, eventModule, &swarm.Swarm{Services: manager}, nil, nil, nil, nil, nil,
 		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec,
 	)
-	service, err := NewService(Config{
+	service, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, "ru"), Enabled: true,
 		ModelName: "test-model", BaseURL: server.URL, APIToken: "test-token", MaxTokens: 200,
 		ConversationInMemoryTTL: time.Hour,
 		ConversationHistory:     conversation.NewSQLHistoryStorage(db),
 		PrepareImagePin:         pinner.Prepare,
-	}, catalog, executor, eventModule.Dispatcher, metrics.NopAssistant{})
+	}, catalog, newRAGRepository(t), executor, eventModule.Dispatcher, metrics.NopAssistant{})
 	require.NoError(t, err)
 
 	first := service.Chat(t.Context(), ChatRequest{Message: "Закрепи в Git образ, который сейчас запущен у prod/api"})

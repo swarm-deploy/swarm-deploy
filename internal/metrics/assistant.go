@@ -13,6 +13,8 @@ type Assistant interface {
 	RecordChatCreated()
 	// RecordIndexRebuild tracks index rebuild outcome and timing.
 	RecordIndexRebuild(status string, size int, duration time.Duration, updatedAt time.Time)
+	// RecordIndexRestore tracks index restore outcome and timing.
+	RecordIndexRestore(status string, size int, duration time.Duration, updatedAt time.Time)
 	// RecordRetrieveFallback tracks fallback reasons during retrieval.
 	RecordRetrieveFallback(reason string)
 	// RecordRouterFallback tracks reasons that assistant routing used the fallback profile.
@@ -23,6 +25,8 @@ type prometheusAssistant struct {
 	chatCreatedTotal         prometheus.Counter
 	ragIndexRebuildTotal     *prometheus.CounterVec
 	ragIndexRebuildDuration  *prometheus.HistogramVec
+	ragIndexRestoreTotal     *prometheus.CounterVec
+	ragIndexRestoreDuration  *prometheus.HistogramVec
 	ragRetrieveFallbackTotal *prometheus.CounterVec
 	routerFallbackTotal      *prometheus.CounterVec
 	ragIndexSize             prometheus.Gauge
@@ -38,6 +42,8 @@ func (NopAssistant) collectors() []prometheus.Collector {
 func (NopAssistant) RecordChatCreated() {}
 
 func (NopAssistant) RecordIndexRebuild(string, int, time.Duration, time.Time) {}
+
+func (NopAssistant) RecordIndexRestore(string, int, time.Duration, time.Time) {}
 
 func (NopAssistant) RecordRetrieveFallback(string) {}
 
@@ -76,6 +82,25 @@ func newPrometheusAssistant(namespace string) Assistant {
 				Name:      "rag_index_rebuild_duration_seconds",
 				Help:      "RAG index rebuild duration in seconds grouped by status.",
 				Buckets:   []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30},
+			},
+			[]string{"status"},
+		),
+		ragIndexRestoreTotal: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Namespace: namespace,
+				Subsystem: "assistant",
+				Name:      "rag_index_restore_total",
+				Help:      "Number of RAG index restore attempts grouped by status.",
+			},
+			[]string{"status"},
+		),
+		ragIndexRestoreDuration: prometheus.NewHistogramVec(
+			prometheus.HistogramOpts{
+				Namespace: namespace,
+				Subsystem: "assistant",
+				Name:      "rag_index_restore_duration_seconds",
+				Help:      "RAG index restore duration in seconds grouped by status.",
+				Buckets:   []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5},
 			},
 			[]string{"status"},
 		),
@@ -123,9 +148,27 @@ func (m *prometheusAssistant) RecordChatCreated() {
 func (m *prometheusAssistant) RecordIndexRebuild(status string, size int, duration time.Duration, updatedAt time.Time) {
 	m.ragIndexRebuildTotal.WithLabelValues(status).Inc()
 	m.ragIndexRebuildDuration.WithLabelValues(status).Observe(duration.Seconds())
-	m.ragIndexSize.Set(float64(size))
-	if !updatedAt.IsZero() {
-		m.ragIndexUpdatedAt.Set(float64(updatedAt.Unix()))
+	if status == "success" || status == "empty" {
+		m.ragIndexSize.Set(float64(size))
+		if !updatedAt.IsZero() {
+			m.ragIndexUpdatedAt.Set(float64(updatedAt.Unix()))
+		}
+	}
+}
+
+func (m *prometheusAssistant) RecordIndexRestore(
+	status string,
+	size int,
+	duration time.Duration,
+	updatedAt time.Time,
+) {
+	m.ragIndexRestoreTotal.WithLabelValues(status).Inc()
+	m.ragIndexRestoreDuration.WithLabelValues(status).Observe(duration.Seconds())
+	if status == "success" || status == "empty" {
+		m.ragIndexSize.Set(float64(size))
+		if !updatedAt.IsZero() {
+			m.ragIndexUpdatedAt.Set(float64(updatedAt.Unix()))
+		}
 	}
 }
 
@@ -142,6 +185,8 @@ func (m *prometheusAssistant) collectors() []prometheus.Collector {
 		m.chatCreatedTotal,
 		m.ragIndexRebuildTotal,
 		m.ragIndexRebuildDuration,
+		m.ragIndexRestoreTotal,
+		m.ragIndexRestoreDuration,
 		m.ragRetrieveFallbackTotal,
 		m.routerFallbackTotal,
 		m.ragIndexSize,

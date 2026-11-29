@@ -184,7 +184,8 @@ T2: Worker claims service catalog delivery
     ACK the parent delivery separately
     A retry after commit but before ACK is suppressed by the source receipt
 
-T2/T3: RAG child delivery reads committed catalog and refreshes external index
+T2/T3: RAG child delivery reads committed catalog, persists a complete embedding cache snapshot,
+       then refreshes the in-memory index
 ```
 
 The publishing transaction and every handler processing transaction are **different**. Event History and Alert Management can process the same source event independently. Avoid assuming a global order between siblings; explicit chained events express causal dependencies.

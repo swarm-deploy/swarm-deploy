@@ -13,8 +13,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -29,10 +31,11 @@ func TestAssistantUsageHTTP(t *testing.T) {
 	require.NoError(t, err)
 	_, err = history.SaveTurns(ctx, "second-chat", conversation.SaveOptions{}, conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8})
 	require.NoError(t, err)
-	service, err := assistant.NewService(assistant.Config{
+	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, nil, nil, dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
+	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), nil,
+		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))

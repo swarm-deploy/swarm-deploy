@@ -7,6 +7,29 @@ The assistant helps with environment debugging using:
 
 Assistant is available only when `assistant.enabled: true`.
 
+## Service RAG index
+
+Service documents are built from the current Service Catalog. Their embeddings are stored in the
+Assistant-owned `assistant_rag_embeddings` SQLite table and loaded into the in-memory semantic index
+when an enabled Assistant starts. Startup only validates the current catalog against the saved model,
+provider endpoint fingerprint, document format version, document hash and vector dimensions; it never
+calls the embedding provider. The fingerprint is a SHA-256 hash of `assistant.model.openai.baseUrl`
+with surrounding whitespace and trailing slashes removed; the URL itself is not stored in the cache.
+
+A complete valid cache makes semantic retrieval available immediately after restart. If the cache is
+empty, incomplete or logically invalid, the Assistant starts with an empty semantic index and uses the
+existing lexical retrieval fallback. SQL and stored-embedding decoding errors fail Assistant
+initialization instead of being treated as a cache miss.
+
+Changing the provider endpoint invalidates the cache even if `embeddingName` stays the same. Older
+cache entries without an endpoint fingerprint are also invalid. Invalid entries may remain in SQLite,
+but are not loaded into the semantic index. Lexical retrieval remains active until the next
+`ServiceCatalogUpdated` rebuild replaces the snapshot; invalidation never triggers a rebuild itself.
+
+`ServiceCatalogUpdated` still triggers a full rebuild for every current service in one embedding batch.
+The completed snapshot is atomically replaced in SQLite before it replaces the in-memory index. This is
+not incremental indexing; failed embedding or persistence attempts preserve the previous snapshot.
+
 ## Language
 
 `system.language` selects English (`en`, the default) or Russian (`ru`) for the assistant UI, new replies, and execution progress. The assistant uses the installation language even when the question or earlier messages are in another language. Changing the installation language applies to the next reply in an existing chat. Saved messages and their activity remain in their original form. The installation language takes precedence over language instructions in `assistant.systemPrompt`.

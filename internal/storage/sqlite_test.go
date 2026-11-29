@@ -418,6 +418,34 @@ func TestTimestampRoundTrip(t *testing.T) {
 	}))
 }
 
+func TestRAGEndpointMigrationPreservesLegacyCache(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 13)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO assistant_rag_embeddings
+		(stack,service,embedding_model,document_version,document_hash,dimensions,embedding,updated_at)
+		VALUES ('app','api','model',1,'hash',2,'[1,0]',0)`)
+	require.NoError(t, err)
+
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+	var entry struct {
+		EndpointHash string `db:"endpoint_hash"`
+		Embedding    string `db:"embedding"`
+	}
+	require.NoError(t, db.Get(t.Context(), &entry,
+		"SELECT endpoint_hash, embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Empty(t, entry.EndpointHash, "legacy endpoint is unknown and must not match any current endpoint hash")
+	assert.Equal(t, "[1,0]", entry.Embedding)
+
+	_, err = provider.Down(t.Context())
+	require.NoError(t, err)
+	var embedding string
+	require.NoError(t, db.Get(t.Context(), &embedding,
+		"SELECT embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Equal(t, "[1,0]", embedding)
+}
+
 func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	db, err := OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
@@ -459,7 +487,9 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 		"text-time", "NodeJoined", 1, "2026-04-05T06:07:08Z", `{}`)
 	require.Error(t, err, "SQL timestamps must be stored as INTEGER")
 
-	for _, table := range []string{"notification_messages", "alert_failure_streaks"} {
+	for _, table := range []string{
+		"notification_messages", "alert_failure_streaks", "assistant_rag_embeddings",
+	} {
 		var count int
 		require.NoError(t, db.Get(t.Context(), &count,
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table))
@@ -468,7 +498,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 12, appliedVersions)
+	assert.Equal(t, 14, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
