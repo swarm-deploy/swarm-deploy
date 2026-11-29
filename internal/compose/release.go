@@ -59,16 +59,21 @@ func extractReleaseDescriptors(
 	syntax *yaml.Node,
 	services Services,
 ) (map[string]ReleaseDescriptor, []ValidationIssue) {
-	rawServices := mappingValue(documentContent(syntax), "services")
-	if rawServices == nil || rawServices.Kind != yaml.MappingNode {
-		return nil, nil
+	// Resolve root merges and aliases with the same YAML decoder as Compose.
+	// Keep service keys typed as strings, including numeric service names.
+	var document struct {
+		// Services retains raw descriptors after resolving the document's YAML structure.
+		Services map[string]yaml.Node `yaml:"services"`
+	}
+	if err := syntax.Decode(&document); err != nil {
+		return nil, decodeIssues(err)
 	}
 
 	releases := make(map[string]ReleaseDescriptor)
 	var issues []ValidationIssue
 	for _, service := range services {
-		rawServiceNode := mappingValue(rawServices, service.Name)
-		if rawServiceNode == nil {
+		rawServiceNode, exists := document.Services[service.Name]
+		if !exists {
 			continue
 		}
 		var rawService map[string]any

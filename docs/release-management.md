@@ -32,7 +32,7 @@ services:
 
 The descriptor is stored beside the effective Compose definition in each Deployment's desired snapshot. It is not a field of `compose.Service`, is not converted to a Docker `ServiceSpec`, and is excluded from canonical Compose, whole-stack deployment digest, per-service digests, change selection, and semantic comparison fields. The raw source-file digest can change because the Compose text changed. Consequently, changing only author or body can trigger reconciliation but does not create a Deployment; the persisted Release is refreshed on the next actual Deployment with the same release identity.
 
-Ordinary `x-*` extensions keep their existing ignored behavior. Release metadata is round-tripped by `compose.File.MarshalYAML`.
+Ordinary `x-*` extensions keep their existing ignored behavior. Release metadata is round-tripped by `compose.File.MarshalYAML`. Extraction and validation respect YAML aliases and root merges, including an aliased `services` block and explicit overrides of merged services.
 
 ## Identity and Deployment links
 

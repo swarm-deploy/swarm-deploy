@@ -96,6 +96,56 @@ func TestFileLoaderValidatesReleaseForNumericServiceName(t *testing.T) {
 	assert.ErrorContains(t, err, "must be a string")
 }
 
+func TestFileLoaderExtractsReleasesThroughServicesAliasesAndRootMerges(t *testing.T) {
+	const sharedServices = `x-services: &services
+  123:
+    image: example/api:1
+    x-swarm-deploy-release:
+      source: github
+      external_id: org/api@1
+      author: alice
+      body: API changes
+x-root: &root
+  services: *services
+`
+	tests := []struct {
+		name, suffix string
+		wantRelease  bool
+	}{
+		{name: "services alias", suffix: "services: *services\n", wantRelease: true},
+		{name: "root merge", suffix: "<<: *root\n", wantRelease: true},
+		{name: "root merge sequence", suffix: "<<: [*root, {services: {}}]\n", wantRelease: true},
+		{name: "explicit services override merge", suffix: "<<: *root\nservices: {123: {image: example/api:2}}\n"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			file := loadReleaseCompose(t, sharedServices+test.suffix)
+			require.Len(t, file.Compose.Services, 1)
+			if test.wantRelease {
+				require.Len(t, file.Releases, 1)
+				assert.Equal(t, "API changes", file.Releases["123"].Body)
+			} else {
+				assert.Empty(t, file.Releases)
+			}
+			encoded, err := file.MarshalYAML()
+			require.NoError(t, err)
+			assert.Equal(t, file.Releases, loadReleaseCompose(t, string(encoded)).Releases)
+		})
+	}
+}
+
+func TestFileLoaderValidatesReleasesThroughServicesAliasesAndRootMerges(t *testing.T) {
+	for _, suffix := range []string{"services: *services\n", "<<: {services: *services}\n"} {
+		t.Run(suffix, func(t *testing.T) {
+			_, err := compose.NewFileLoaderWithReader(func(context.Context, string) ([]byte, error) {
+				return []byte("x-services: &services\n  api:\n    image: example/api:1\n" +
+					"    x-swarm-deploy-release: {source: github}\n" + suffix), nil
+			}).Load(t.Context(), "compose.yaml")
+			require.ErrorContains(t, err, "x-swarm-deploy-release.external_id")
+		})
+	}
+}
+
 func TestFileLoaderValidatesReleaseExtension(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -106,7 +156,6 @@ func TestFileLoaderValidatesReleaseExtension(t *testing.T) {
 		{name: "required", extension: "x-swarm-deploy-release: {source: github}", diagnostic: "external_id"},
 		{name: "type", extension: "x-swarm-deploy-release: {source: github, external_id: 42, author: a, body: b}", diagnostic: "must be a string"},
 		{name: "unknown", extension: "x-swarm-deploy-release: {source: github, external_id: id, author: a, body: b, extra: x}", diagnostic: "unsupported release field"},
-
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
