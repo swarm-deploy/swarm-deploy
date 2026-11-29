@@ -83,6 +83,7 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 	},
 	CapabilityDeploymentHistory: {
 		Tools: []string{
+			string(config.AssistantToolNameServiceList),
 			"history_event_list",
 			"deployment_list",
 			"deployment_get",
