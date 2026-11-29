@@ -406,13 +406,15 @@ describe("Realtime service scaling", () => {
       ...["global", "replicated-job", "global-job"].map((mode) => ({ ...services[0], id: mode, full_name: mode, mode })),
     ] });
     const wrapper = await mountView();
-    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(4);
+    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(5);
     expect(wrapper.findAll(".realtime-state-cell button")).toHaveLength(0);
     await wrapper.get('[aria-label="Actions for proxy"]').trigger("click");
     expect(wrapper.get('[aria-label="Scale proxy"]').text()).toContain("Scale replicas");
+    await wrapper.get('[aria-label="Actions for api"]').trigger("click");
+    expect(wrapper.get(".realtime-actions-menu").text()).not.toContain("Scale replicas");
     for (const row of wrapper.findAll(".realtime-service-row")) {
-      if (["global", "replicated-job", "global-job"].some((mode) => row.text().includes(mode))) {
-        expect(row.find(".realtime-scale-button").exists()).toBe(false);
+      if (["global", "global-job"].some((mode) => row.text().includes(mode))) {
+        expect(row.find(".realtime-actions-button").exists()).toBe(false);
       }
     }
     wrapper.unmount();
