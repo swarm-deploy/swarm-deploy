@@ -66,7 +66,7 @@ func New(
 		stateStore:     stateStore,
 		preparer:       preparer,
 		composeRotator: composeRotator,
-		pruner:         pruner.NewServicePruner(swarmService.Services, eventDispatcher, cfg.Spec.GitOps.Sync.Policy),
+		pruner:         pruner.NewServicePruner(swarmService.Services, eventDispatcher, cfg.Spec.GitOps.Sync.Policy.Prune),
 		driftAnalyzer:  drift.NewAnalyzer(),
 		serviceManager: swarmService.Services,
 		secretManager:  swarmService.Secrets,

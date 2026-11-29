@@ -7,7 +7,6 @@ import { ApiError } from "../../api/client";
 import * as overviewAPI from "../../api/overview";
 import type { Alert } from "../../api/types";
 import { useOverviewStore } from "../../stores/overview";
-import { useSecretDetailsStore } from "../../stores/secretDetails";
 import AppShell from "./AppShell.vue";
 
 const assistantStore = {
@@ -103,12 +102,10 @@ describe("global modal navigation", () => {
     const router = testRouter();
     await router.push("/deployments");
     const overviewStore = useOverviewStore();
-    const secretDetailsStore = useSecretDetailsStore();
     overviewStore.alertDetailsModalOpen = true;
     overviewStore.deploymentDetailsModalOpen = true;
     overviewStore.commitDetailsModalOpen = true;
     overviewStore.stackManifestModalOpen = true;
-    secretDetailsStore.modalOpen = true;
     const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
 
     await router.push("/events?tab=alerts");
@@ -118,7 +115,6 @@ describe("global modal navigation", () => {
     expect(overviewStore.deploymentDetailsModalOpen).toBe(false);
     expect(overviewStore.commitDetailsModalOpen).toBe(false);
     expect(overviewStore.stackManifestModalOpen).toBe(false);
-    expect(secretDetailsStore.modalOpen).toBe(false);
     wrapper.unmount();
   });
 
@@ -126,16 +122,13 @@ describe("global modal navigation", () => {
     const router = testRouter();
     await router.push("/events?tab=alerts");
     const overviewStore = useOverviewStore();
-    const secretDetailsStore = useSecretDetailsStore();
     overviewStore.commitDetailsModalOpen = true;
-    secretDetailsStore.modalOpen = true;
     const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
 
     await router.push("/events?tab=events");
     await flushPromises();
 
     expect(overviewStore.commitDetailsModalOpen).toBe(true);
-    expect(secretDetailsStore.modalOpen).toBe(true);
     wrapper.unmount();
   });
 });

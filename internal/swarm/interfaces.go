@@ -43,6 +43,9 @@ type ServiceManager interface {
 	// Restart restarts a referenced service by scaling replicas to zero and restoring previous count.
 	Restart(ctx context.Context, serviceRef ServiceReference) (uint64, error)
 
+	// RerunJob starts a new iteration of a replicated job.
+	RerunJob(ctx context.Context, serviceRef ServiceReference) error
+
 	// GetStatus returns compact status snapshot for a stack service.
 	GetStatus(ctx context.Context, serviceRef ServiceReference) (ServiceStatus, error)
 

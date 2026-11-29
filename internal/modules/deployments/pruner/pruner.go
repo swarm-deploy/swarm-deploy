@@ -20,23 +20,23 @@ import (
 
 // ServicePruner removes managed services missing from desired stack state.
 type ServicePruner struct {
-	services swarm.ServiceManager
-	event    dispatcher.Dispatcher
-	syncCfg  config.SyncPolicySpec
-	tracer   trace.Tracer
+	services           swarm.ServiceManager
+	event              dispatcher.Dispatcher
+	globalPruneEnabled bool
+	tracer             trace.Tracer
 }
 
 // NewServicePruner builds a service pruner.
 func NewServicePruner(
 	serviceManager swarm.ServiceManager,
 	eventDispatcher dispatcher.Dispatcher,
-	syncCfg config.SyncPolicySpec,
+	globalPruneEnabled bool,
 ) *ServicePruner {
 	return &ServicePruner{
-		services: serviceManager,
-		event:    eventDispatcher,
-		syncCfg:  syncCfg,
-		tracer:   otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"),
+		services:           serviceManager,
+		event:              eventDispatcher,
+		globalPruneEnabled: globalPruneEnabled,
+		tracer:             otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"),
 	}
 }
 
@@ -182,5 +182,5 @@ func (p *ServicePruner) resolvePolicy(serviceLabels map[string]string, stackCfg 
 		return "stack", *stackCfg.Sync.Policy.Prune
 	}
 
-	return "global", p.syncCfg.Prune
+	return "global", p.globalPruneEnabled
 }

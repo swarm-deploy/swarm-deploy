@@ -112,7 +112,7 @@ func TestControllerExecuteCompletesSuccessAndAvoidsDuplicateExecution(t *testing
 	services := swarm.NewMockServiceManager(mocks)
 	controller := NewController(
 		lifecycle, stackDeployer, services,
-		pruner.NewServicePruner(services, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{},
+		pruner.NewServicePruner(services, bus, false), &metrics.NopDeploys{},
 	)
 	req := executionRequest("api:1")
 	stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
@@ -148,14 +148,14 @@ func TestControllerExecutePersistsSkippedVerificationForInitJobOnlyChange(t *tes
 	services := swarm.NewMockServiceManager(mocks)
 	controller := NewController(
 		lifecycle, stackDeployer, services,
-		pruner.NewServicePruner(services, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{},
+		pruner.NewServicePruner(services, bus, false), &metrics.NopDeploys{},
 	)
 	req := executionRequest("api:1")
 	stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(request deployer.StackRequest) bool {
 		return len(request.TargetServices) == 1 && request.TargetServices[0] == "api"
 	})).Return(deployer.Result{
 		Verification: deploymentmodel.Verification{Known: true},
-		InitJobs: []deployer.InitJobResult{{Status: deployer.InitJobSucceeded, ServiceName: "api"}},
+		InitJobs:     []deployer.InitJobResult{{Status: deployer.InitJobSucceeded, ServiceName: "api"}},
 	}, nil)
 	services.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(nil, nil)
 
@@ -247,7 +247,7 @@ func TestControllerExecuteClassifiesAndPersistsFailures(t *testing.T) {
 			services := swarm.NewMockServiceManager(mocks)
 			controller := NewController(
 				lifecycle, stackDeployer, services,
-				pruner.NewServicePruner(services, bus, config.SyncPolicySpec{Prune: true}), &metrics.NopDeploys{},
+				pruner.NewServicePruner(services, bus, true), &metrics.NopDeploys{},
 			)
 			stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
 				return req.StackName == "app" &&
@@ -285,7 +285,7 @@ func TestControllerExecuteRetriesAndSupersedesThroughCanonicalLifecycle(t *testi
 	services := swarm.NewMockServiceManager(mocks)
 	controller := NewController(
 		lifecycle, stackDeployer, services,
-		pruner.NewServicePruner(services, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{},
+		pruner.NewServicePruner(services, bus, false), &metrics.NopDeploys{},
 	)
 
 	stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
@@ -391,7 +391,7 @@ func TestSuccessfulUnchangedDeploymentMaintenanceDoesNotChangeLifecycle(t *testi
 	stackDeployer := deployer.NewMockStackDeployer(ctrl)
 	manager := swarm.NewMockServiceManager(ctrl)
 	controller := NewController(lifecycle, stackDeployer, manager,
-		pruner.NewServicePruner(manager, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{})
+		pruner.NewServicePruner(manager, bus, false), &metrics.NopDeploys{})
 	req := executionRequest("api:1")
 	attempt, err := lifecycle.StartIfChanged(t.Context(), req.Stack.Name, req.Commit, req.Desired, true, StartOptions{TargetServices: req.Desired.Compose.Services.Names()})
 	require.NoError(t, err)
@@ -470,7 +470,7 @@ func TestControllerExecuteCompletesStackOptionsFailure(t *testing.T) {
 			now := time.Date(2026, time.November, 6, 12, 0, 0, 0, time.UTC)
 			lifecycle := NewService(mockDB, bus, WithClock(func() time.Time { return now }))
 			controller := NewController(lifecycle, stackDeployer, manager,
-				pruner.NewServicePruner(manager, bus, config.SyncPolicySpec{}), metricGroup.Deploys)
+				pruner.NewServicePruner(manager, bus, false), metricGroup.Deploys)
 			req := executionRequest("api:1")
 
 			// No DeployStack expectation: calling it before the retry must fail the test.
@@ -581,7 +581,7 @@ func TestEmptyTargetsPruneAgainstFullDesired(t *testing.T) {
 		{ID: "old-id", Name: "old", Labels: map[string]string{labelsdict.ServiceManagedLabelKey: labelsdict.ServiceManagedLabelValue}},
 	}, nil)
 	services.EXPECT().Remove(gomock.Any(), "old-id").Return(nil)
-	controller := NewController(lifecycle, &deployer.Deployer{}, services, pruner.NewServicePruner(services, bus, config.SyncPolicySpec{Prune: true}), &metrics.NopDeploys{})
+	controller := NewController(lifecycle, &deployer.Deployer{}, services, pruner.NewServicePruner(services, bus, true), &metrics.NopDeploys{})
 	req := executionRequest("api:1")
 	req.TargetServices = []string{}
 	result, err := controller.Execute(t.Context(), req)

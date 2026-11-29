@@ -11,6 +11,7 @@ import NetworksView from "../views/NetworksView.vue";
 import OverviewView from "../views/OverviewView.vue";
 import RecommendationsView from "../views/RecommendationsView.vue";
 import RealtimeView from "../views/RealtimeView.vue";
+import SecretDetailsView from "../views/SecretDetailsView.vue";
 import SecretsView from "../views/SecretsView.vue";
 import StackView from "../views/StackView.vue";
 import ServiceView from "../views/ServiceView.vue";
@@ -85,6 +86,11 @@ export const router = createRouter({
       name: "secrets",
       component: SecretsView,
       props: (route) => ({ initialSearch: typeof route.query.search === "string" ? route.query.search : "" }),
+    },
+    {
+      path: "/secrets/:secret",
+      name: "secret-details",
+      component: SecretDetailsView,
     },
   ],
 });

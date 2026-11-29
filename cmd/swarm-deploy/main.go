@@ -78,7 +78,7 @@ var modules = []module{
 	{
 		Name: "deployments",
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
-			mod, err := deployments.InitModule(ctx, cfg, cnt)
+			mod, err := deployments.InitModule(ctx, deploymentModuleConfig(cfg), cnt)
 			cnt.Deployments = mod
 			return err
 		},
@@ -141,6 +141,15 @@ var modules = []module{
 			return err
 		},
 	},
+}
+
+func deploymentModuleConfig(cfg *config.Config) deployments.ModuleConfig {
+	return deployments.ModuleConfig{
+		PollInterval:       cfg.Spec.Deployments.PollInterval.Value,
+		InitJobMaxDuration: cfg.Spec.Deployments.InitJobs.MaxDuration.Value,
+		AgeIdentity:        cfg.Spec.GitOps.Secrets.Age.IdentityFile.Content,
+		GlobalPruneEnabled: cfg.Spec.GitOps.Sync.Policy.Prune,
+	}
 }
 
 func initializeUseCases(_ context.Context, cfg *config.Config, cnt *container) error {

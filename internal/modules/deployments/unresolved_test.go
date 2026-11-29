@@ -44,7 +44,7 @@ func TestNativeDeploymentCarriesUnresolvedRolloutAcrossDesiredDigests(t *testing
 	sw := &swarm.Swarm{Services: manager, Networks: networks, Configs: configs, Secrets: secrets}
 	native := deployer.NewDeployer(time.Millisecond, time.Second, sw, nil, deployer.NewSecretResolver(deployer.PlaintextDecoder{}))
 	create := func() *Controller {
-		return NewController(NewService(db, bus), native, manager, pruner.NewServicePruner(manager, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{})
+		return NewController(NewService(db, bus), native, manager, pruner.NewServicePruner(manager, bus, false), &metrics.NopDeploys{})
 	}
 	alerts := alertstore.NewSQLStore(db)
 	subscriber := alertmanagement.NewSQLSubscriber(alerts, &dispatcher.NopDispatcher{}, func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, &config.Config{})
@@ -300,7 +300,7 @@ func TestPreApplyFailuresRetainOnlyExistingRolloutObligations(t *testing.T) {
 				ctrl := gomock.NewController(t)
 				manager := swarm.NewMockServiceManager(ctrl)
 				controller := NewController(NewService(db, bus), deployer.NewMockStackDeployer(ctrl), manager,
-					pruner.NewServicePruner(manager, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{})
+					pruner.NewServicePruner(manager, bus, false), &metrics.NopDeploys{})
 				deferred, err := controller.Execute(t.Context(), ExecuteRequest{Stack: config.StackSpec{Name: "app"}, Desired: file, TargetServices: file.Compose.Services.Names()})
 				require.NoError(t, err)
 				assert.True(t, deferred.RetryDeferred)
@@ -337,7 +337,7 @@ func TestNativeRetryDoesNotTouchUnrelatedPausedExternalJob(t *testing.T) {
 	sw := &swarm.Swarm{Services: manager, Networks: networks, Configs: configs, Secrets: secrets}
 	native := deployer.NewDeployer(time.Millisecond, time.Second, sw, nil, deployer.NewSecretResolver(deployer.PlaintextDecoder{}))
 	create := func() *Controller {
-		return NewController(NewService(db, bus), native, manager, pruner.NewServicePruner(manager, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{})
+		return NewController(NewService(db, bus), native, manager, pruner.NewServicePruner(manager, bus, false), &metrics.NopDeploys{})
 	}
 	now := time.Now().UTC()
 	one := uint64(1)

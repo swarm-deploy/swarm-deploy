@@ -106,7 +106,7 @@ func TestReconcileReplicaDriftPolicy(t *testing.T) {
 			}}
 			r := &Reconciler{
 				cfg: cfg, db: db, event: publisher, stateStore: stateStore, deployMetrics: &metrics.NopDeploys{},
-				pruner:        pruner.NewServicePruner(services, publisher, config.SyncPolicySpec{}),
+				pruner:        pruner.NewServicePruner(services, publisher, false),
 				driftAnalyzer: drift.NewAnalyzer(), serviceManager: services,
 			}
 			r.executor = deployments.NewController(
