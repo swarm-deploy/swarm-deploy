@@ -89,13 +89,13 @@ func NewService(
 	}
 
 	ragIndex := rag.NewIndex()
-	restorer := rag.NewIndexRestorer(store, embeddingRepository, embeddingModelName, ragIndex, metrics)
+	restorer := rag.NewIndexRestorer(store, embeddingRepository, embeddingModelName, config.BaseURL, ragIndex, metrics)
 	if err := restorer.Restore(ctx); err != nil {
 		return nil, err
 	}
 	retriever := rag.NewRetriever(store, modelClient, embeddingModelName, ragIndex, metrics)
 	ragSubscriber := rag.NewIndexSubscriber(
-		store, modelClient, embeddingModelName, ragIndex, embeddingRepository, metrics,
+		store, modelClient, embeddingModelName, config.BaseURL, ragIndex, embeddingRepository, metrics,
 	)
 	allowedTools := appconfig.NormalizeAssistantToolAllowlist(config.AllowedTools)
 

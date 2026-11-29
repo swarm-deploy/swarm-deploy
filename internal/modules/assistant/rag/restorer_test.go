@@ -15,11 +15,14 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+const testEmbeddingEndpoint = "https://embedding.example/v1"
+
 func validEmbedding(serviceInfo model.Info, modelName string, vector []float64, updatedAt time.Time) Embedding {
 	builder := NewServiceDocumentBuilder()
 	document := builder.Build(serviceInfo)
 	return Embedding{
 		Stack: serviceInfo.Stack, Service: serviceInfo.Name, EmbeddingModel: modelName,
+		EndpointHash:    embeddingEndpointHash(testEmbeddingEndpoint),
 		DocumentVersion: ServiceDocumentVersion, DocumentHash: builder.Hash(document),
 		Dimensions: len(vector), Vector: vector, UpdatedAt: updatedAt,
 	}
@@ -43,7 +46,7 @@ func TestIndexRestorerRestoresValidCacheAndSemanticRetrieval(t *testing.T) {
 	observer.EXPECT().RecordIndexRestore(restoreStatusSuccess, 2, gomock.Any(), updatedAt)
 	index := NewIndex()
 
-	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", index, observer)
+	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", testEmbeddingEndpoint, index, observer)
 	require.NoError(t, restorer.Restore(t.Context()))
 	assert.Equal(t, updatedAt, index.get().updatedAt)
 
@@ -77,6 +80,12 @@ func TestIndexRestorerUsesLexicalFallbackForUnavailableOrInvalidCache(t *testing
 		{name: "different model", entries: mutateEntries(valid, func(entries []Embedding) {
 			entries[0].EmbeddingModel = "other-model"
 		}), status: restoreStatusInvalid},
+		{name: "different endpoint", entries: mutateEntries(valid, func(entries []Embedding) {
+			entries[0].EndpointHash = embeddingEndpointHash("https://other.example/v1")
+		}), status: restoreStatusInvalid},
+		{name: "legacy cache without endpoint", entries: mutateEntries(valid, func(entries []Embedding) {
+			entries[0].EndpointHash = ""
+		}), status: restoreStatusInvalid},
 		{name: "different document version", entries: mutateEntries(valid, func(entries []Embedding) {
 			entries[0].DocumentVersion++
 		}), status: restoreStatusInvalid},
@@ -105,7 +114,7 @@ func TestIndexRestorerUsesLexicalFallbackForUnavailableOrInvalidCache(t *testing
 			index := NewIndex()
 			require.NoError(t, index.Replace(services, [][]float64{{1, 0}, {0, 1}}))
 
-			restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", index, observer)
+			restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", testEmbeddingEndpoint, index, observer)
 			require.NoError(t, restorer.Restore(t.Context()))
 			assert.Empty(t, index.get().services)
 
@@ -136,7 +145,7 @@ func TestIndexRestorerIgnoresExtraCacheEntries(t *testing.T) {
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRestore(restoreStatusSuccess, 1, gomock.Any(), updatedAt)
 	index := NewIndex()
-	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", index, observer)
+	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", testEmbeddingEndpoint, index, observer)
 	require.NoError(t, restorer.Restore(t.Context()))
 	assert.Equal(t, services, index.get().services)
 }
@@ -150,7 +159,7 @@ func TestIndexRestorerEmptyCatalogRestoresEmptyIndex(t *testing.T) {
 	index := NewIndex()
 	require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "api"}}, [][]float64{{1}}))
 
-	restorer := NewIndexRestorer(serviceStore(t, nil), repository, "model", index, observer)
+	restorer := NewIndexRestorer(serviceStore(t, nil), repository, "model", testEmbeddingEndpoint, index, observer)
 	require.NoError(t, restorer.Restore(t.Context()))
 	assert.Empty(t, index.get().services)
 }
@@ -163,7 +172,7 @@ func TestIndexRestorerReturnsInfrastructureErrors(t *testing.T) {
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRestore(restoreStatusError, 0, gomock.Any(), time.Time{})
 
-	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", NewIndex(), observer)
+	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", testEmbeddingEndpoint, NewIndex(), observer)
 	err := restorer.Restore(t.Context())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cache_read_error")
@@ -199,7 +208,7 @@ func TestIndexRestorerAfterRebuildDoesNotEmbedAtStartup(t *testing.T) {
 	rebuildObserver := NewMockObserver(ctrl)
 	rebuildObserver.EXPECT().RecordIndexRebuild("success", 1, gomock.Any(), gomock.Any())
 	rebuild := NewIndexSubscriber(
-		serviceStore(t, services), embedder, "model", NewIndex(), repository, rebuildObserver,
+		serviceStore(t, services), embedder, "model", testEmbeddingEndpoint, NewIndex(), repository, rebuildObserver,
 	)
 	require.NoError(t, rebuild.Handle(t.Context(), serviceCatalogUpdatedEnvelope()))
 
@@ -207,7 +216,7 @@ func TestIndexRestorerAfterRebuildDoesNotEmbedAtStartup(t *testing.T) {
 	restoreObserver := NewMockObserver(ctrl)
 	restoreObserver.EXPECT().RecordIndexRestore(restoreStatusSuccess, 1, gomock.Any(), gomock.Any())
 	restored := NewIndex()
-	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", restored, restoreObserver)
+	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", testEmbeddingEndpoint, restored, restoreObserver)
 	require.NoError(t, restorer.Restore(t.Context()))
 	assert.Equal(t, services, restored.get().services)
 }

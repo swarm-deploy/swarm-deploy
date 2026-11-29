@@ -23,11 +23,13 @@ func TestSQLRepositoryRoundTrip(t *testing.T) {
 	entries := []Embedding{
 		{
 			Stack: "jobs", Service: "worker", EmbeddingModel: "text-embedding-3-small",
+			EndpointHash:    embeddingEndpointHash(testEmbeddingEndpoint),
 			DocumentVersion: 1, DocumentHash: "hash-worker", Dimensions: 3,
 			Vector: []float64{0.1, -0.25, 0.75}, UpdatedAt: updatedAt,
 		},
 		{
 			Stack: "app", Service: "api", EmbeddingModel: "text-embedding-3-small",
+			EndpointHash:    embeddingEndpointHash(testEmbeddingEndpoint),
 			DocumentVersion: 1, DocumentHash: "hash-api", Dimensions: 3,
 			Vector: []float64{1, 0, 0.5}, UpdatedAt: updatedAt,
 		},

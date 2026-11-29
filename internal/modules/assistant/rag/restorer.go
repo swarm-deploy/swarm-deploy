@@ -20,12 +20,13 @@ const (
 
 // IndexRestorer restores an in-memory semantic index from persisted embeddings.
 type IndexRestorer struct {
-	store      ServiceStore
-	repository EmbeddingRepository
-	modelName  string
-	index      *Index
-	observer   Observer
-	documents  *ServiceDocumentBuilder
+	store        ServiceStore
+	repository   EmbeddingRepository
+	modelName    string
+	endpointHash string
+	index        *Index
+	observer     Observer
+	documents    *ServiceDocumentBuilder
 }
 
 // NewIndexRestorer creates a startup semantic index restorer.
@@ -33,12 +34,14 @@ func NewIndexRestorer(
 	store ServiceStore,
 	repository EmbeddingRepository,
 	modelName string,
+	endpoint string,
 	index *Index,
 	observer Observer,
 ) *IndexRestorer {
 	return &IndexRestorer{
 		store: store, repository: repository, modelName: strings.TrimSpace(modelName),
-		index: index, observer: observer, documents: NewServiceDocumentBuilder(),
+		endpointHash: embeddingEndpointHash(endpoint),
+		index:        index, observer: observer, documents: NewServiceDocumentBuilder(),
 	}
 }
 
@@ -124,6 +127,8 @@ func (r *IndexRestorer) invalidEntryReason(
 	switch {
 	case entry.EmbeddingModel != r.modelName:
 		return "embedding_model_mismatch"
+	case entry.EndpointHash != r.endpointHash:
+		return "embedding_endpoint_mismatch"
 	case entry.DocumentVersion != ServiceDocumentVersion:
 		return "document_version_mismatch"
 	case entry.DocumentHash != r.documents.Hash(document):

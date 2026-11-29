@@ -19,6 +19,7 @@ type embeddingRow struct {
 	Stack           string    `db:"stack"`
 	Service         string    `db:"service"`
 	EmbeddingModel  string    `db:"embedding_model"`
+	EndpointHash    string    `db:"endpoint_hash"`
 	DocumentVersion int       `db:"document_version"`
 	DocumentHash    string    `db:"document_hash"`
 	Dimensions      int       `db:"dimensions"`
@@ -35,7 +36,7 @@ func NewSQLRepository(db storage.Database) *SQLRepository {
 func (r *SQLRepository) ReadAll(ctx context.Context) ([]Embedding, error) {
 	query, args, err := r.db.Dialect().From("assistant_rag_embeddings").Prepared(true).
 		Select(
-			"stack", "service", "embedding_model", "document_version", "document_hash",
+			"stack", "service", "embedding_model", "endpoint_hash", "document_version", "document_hash",
 			"dimensions", "embedding", "updated_at",
 		).
 		Order(goqu.I("stack").Asc(), goqu.I("service").Asc()).
@@ -57,6 +58,7 @@ func (r *SQLRepository) ReadAll(ctx context.Context) ([]Embedding, error) {
 		}
 		result = append(result, Embedding{
 			Stack: row.Stack, Service: row.Service, EmbeddingModel: row.EmbeddingModel,
+			EndpointHash:    row.EndpointHash,
 			DocumentVersion: row.DocumentVersion, DocumentHash: row.DocumentHash,
 			Dimensions: row.Dimensions, Vector: vector, UpdatedAt: row.UpdatedAt.UTC(),
 		})
@@ -85,6 +87,7 @@ func (r *SQLRepository) Replace(ctx context.Context, embeddings []Embedding) err
 				Rows(goqu.Record{
 					"stack": embedding.Stack, "service": embedding.Service,
 					"embedding_model":  embedding.EmbeddingModel,
+					"endpoint_hash":    embedding.EndpointHash,
 					"document_version": embedding.DocumentVersion,
 					"document_hash":    embedding.DocumentHash, "dimensions": embedding.Dimensions,
 					"embedding": string(vector), "updated_at": embedding.UpdatedAt.UTC(),

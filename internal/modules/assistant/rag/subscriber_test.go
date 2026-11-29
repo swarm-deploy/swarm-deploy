@@ -82,6 +82,7 @@ func TestIndexSubscriberBuildsIndexOnDeploySuccess(t *testing.T) {
 			assert.Equal(t, "app", entries[0].Stack)
 			assert.Equal(t, "api", entries[0].Service)
 			assert.Equal(t, "model", entries[0].EmbeddingModel)
+			assert.Equal(t, embeddingEndpointHash(testEmbeddingEndpoint), entries[0].EndpointHash)
 			assert.Equal(t, ServiceDocumentVersion, entries[0].DocumentVersion)
 			assert.Equal(t, 2, entries[0].Dimensions)
 			assert.Equal(t, embedder.result[0], entries[0].Vector)
@@ -90,7 +91,7 @@ func TestIndexSubscriberBuildsIndexOnDeploySuccess(t *testing.T) {
 			return nil
 		},
 	)
-	subscriber := NewIndexSubscriber(store, embedder, "model", index, repository, observer)
+	subscriber := NewIndexSubscriber(store, embedder, "model", testEmbeddingEndpoint, index, repository, observer)
 
 	err := subscriber.Handle(context.Background(), events.Envelope{ID: "deploy", Event: &events.ServiceCatalogUpdated{
 		StackName: "app",
@@ -133,7 +134,7 @@ func TestIndexSubscriberClearsPersistentAndInMemoryCacheForEmptyCatalog(t *testi
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRebuild("empty", 0, gomock.Any(), time.Time{})
 
-	subscriber := NewIndexSubscriber(serviceStore(t, nil), embedder, "model", index, repository, observer)
+	subscriber := NewIndexSubscriber(serviceStore(t, nil), embedder, "model", testEmbeddingEndpoint, index, repository, observer)
 	err := subscriber.Handle(t.Context(), events.Envelope{Event: &events.ServiceCatalogUpdated{}})
 	require.NoError(t, err)
 	assert.Empty(t, index.get().services)
@@ -154,7 +155,7 @@ func TestIndexSubscriberCacheFailureKeepsPreviousIndex(t *testing.T) {
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
 
-	subscriber := NewIndexSubscriber(serviceStore(t, services), embedder, "model", index, repository, observer)
+	subscriber := NewIndexSubscriber(serviceStore(t, services), embedder, "model", testEmbeddingEndpoint, index, repository, observer)
 	err := subscriber.Handle(t.Context(), events.Envelope{Event: &events.ServiceCatalogUpdated{}})
 	require.ErrorIs(t, err, assert.AnError)
 	assert.Equal(t, oldServices, index.get().services)

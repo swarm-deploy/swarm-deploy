@@ -56,34 +56,82 @@ type fakeTools struct {
 	executeFunc   func(routing.Request) (string, error)
 }
 
-func TestNewServiceRestoresRAGWithoutEmbeddingCall(t *testing.T) {
-	serviceInfo := model.Info{Name: "api", Stack: "app", Image: "example/api:v1"}
-	documentBuilder := rag.NewServiceDocumentBuilder()
-	document := documentBuilder.Build(serviceInfo)
-	repository := newRAGRepository(t)
-	require.NoError(t, repository.Replace(t.Context(), []rag.Embedding{{
-		Stack: "app", Service: "api", EmbeddingModel: "embedding-model",
-		DocumentVersion: rag.ServiceDocumentVersion, DocumentHash: documentBuilder.Hash(document),
-		Dimensions: 2, Vector: []float64{1, 0}, UpdatedAt: time.Now().UTC(),
-	}}))
+func TestNewServiceRAGCacheEndpointIdentity(t *testing.T) {
+	for _, testCase := range []struct {
+		name   string
+		suffix string
+		branch string
+	}{
+		{name: "same endpoint", branch: rag.RetrievalPlanBranchSemantic},
+		{name: "trailing slash", suffix: "/", branch: rag.RetrievalPlanBranchSemantic},
+		{name: "different endpoint", suffix: "/other", branch: rag.RetrievalPlanBranchLexical},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			var providerCalls atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.True(t, strings.HasSuffix(r.URL.Path, "/embeddings"))
+				providerCalls.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[1,0]}]}`))
+			}))
+			defer server.Close()
 
-	var providerCalls atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		providerCalls.Add(1)
-	}))
-	defer server.Close()
+			repository := newRAGRepository(t)
+			store := serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
+			newService := func(endpoint string) *Service {
+				t.Helper()
+				service, err := NewService(t.Context(), Config{
+					Localizer: testAssistantTexts(t, "en"), Enabled: true,
+					ModelName: "chat-model", EmbeddingModelName: "embedding-model", BaseURL: endpoint,
+				}, store, repository, NewMockToolExecutor(gomock.NewController(t)),
+					&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+				require.NoError(t, err)
+				return service
+			}
 
-	_, err := NewService(
-		t.Context(),
-		Config{
-			Localizer: testAssistantTexts(t, "en"), Enabled: true,
-			ModelName: "chat-model", EmbeddingModelName: "embedding-model", BaseURL: server.URL,
-		},
-		serviceStore(t, []model.Info{serviceInfo}), repository, &fakeTools{},
-		&dispatcher.NopDispatcher{}, &metrics.NopAssistant{},
-	)
-	require.NoError(t, err)
-	assert.Zero(t, providerCalls.Load(), "startup restore must not call the embedding provider")
+			initial := newService(server.URL)
+			assert.Zero(t, providerCalls.Load(), "empty cache must not trigger embedding calls")
+			event := events.Envelope{Event: &events.ServiceCatalogUpdated{}}
+			require.NoError(t, initial.RAGIndexSubscriber().Handle(t.Context(), event))
+			require.Equal(t, int64(1), providerCalls.Load())
+			previousCache, err := repository.ReadAll(t.Context())
+			require.NoError(t, err)
+			require.Len(t, previousCache, 1)
+			require.NotEmpty(t, previousCache[0].EndpointHash)
+
+			restored := newService(" " + server.URL + testCase.suffix + " ")
+			assert.Equal(t, int64(1), providerCalls.Load(), "restore must not call the embedding provider")
+			plan, _, err := restored.graph.retriever.Plan(t.Context(), "api")
+			require.NoError(t, err)
+			assert.Equal(t, testCase.branch, plan.Branch())
+			if testCase.branch == rag.RetrievalPlanBranchSemantic {
+				assert.Equal(t, int64(2), providerCalls.Load(), "only the query is embedded after restore")
+				return
+			}
+
+			assert.Equal(t, int64(1), providerCalls.Load(), "invalid cache must keep retrieval lexical")
+			unchangedCache, err := repository.ReadAll(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, previousCache, unchangedCache, "invalidation must not rewrite persisted embeddings")
+			require.NoError(t, restored.RAGIndexSubscriber().Handle(t.Context(), event))
+			assert.Equal(t, int64(2), providerCalls.Load(), "catalog update performs one full rebuild")
+			newCache, err := repository.ReadAll(t.Context())
+			require.NoError(t, err)
+			require.Len(t, newCache, 1)
+			assert.NotEqual(t, previousCache[0].EndpointHash, newCache[0].EndpointHash)
+			plan, _, err = restored.graph.retriever.Plan(t.Context(), "api")
+			require.NoError(t, err)
+			assert.Equal(t, rag.RetrievalPlanBranchSemantic, plan.Branch())
+			assert.Equal(t, int64(3), providerCalls.Load())
+
+			restarted := newService(server.URL + testCase.suffix)
+			assert.Equal(t, int64(3), providerCalls.Load(), "rebuilt cache restores without embedding calls")
+			plan, _, err = restarted.graph.retriever.Plan(t.Context(), "api")
+			require.NoError(t, err)
+			assert.Equal(t, rag.RetrievalPlanBranchSemantic, plan.Branch())
+			assert.Equal(t, int64(4), providerCalls.Load())
+		})
+	}
 }
 
 func (f *fakeTools) Definitions() []routing.ToolDefinition {

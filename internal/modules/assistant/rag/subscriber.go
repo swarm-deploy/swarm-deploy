@@ -12,13 +12,14 @@ import (
 
 // IndexSubscriber updates the embeddings cache and index on ServiceCatalogUpdated events.
 type IndexSubscriber struct {
-	store      ServiceStore
-	embedder   Embedder
-	modelName  string
-	index      *Index
-	repository EmbeddingRepository
-	observer   Observer
-	documents  *ServiceDocumentBuilder
+	store        ServiceStore
+	embedder     Embedder
+	modelName    string
+	endpointHash string
+	index        *Index
+	repository   EmbeddingRepository
+	observer     Observer
+	documents    *ServiceDocumentBuilder
 }
 
 // NewIndexSubscriber creates a ServiceCatalogUpdated subscriber for RAG index updates.
@@ -26,6 +27,7 @@ func NewIndexSubscriber(
 	store ServiceStore,
 	embedder Embedder,
 	modelName string,
+	endpoint string,
 	index *Index,
 	repository EmbeddingRepository,
 	observer Observer,
@@ -35,13 +37,14 @@ func NewIndexSubscriber(
 	}
 
 	return &IndexSubscriber{
-		store:      store,
-		embedder:   embedder,
-		modelName:  strings.TrimSpace(modelName),
-		index:      index,
-		repository: repository,
-		observer:   observer,
-		documents:  NewServiceDocumentBuilder(),
+		store:        store,
+		embedder:     embedder,
+		modelName:    strings.TrimSpace(modelName),
+		endpointHash: embeddingEndpointHash(endpoint),
+		index:        index,
+		repository:   repository,
+		observer:     observer,
+		documents:    NewServiceDocumentBuilder(),
 	}
 }
 
@@ -97,6 +100,7 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 	for idx, serviceInfo := range services {
 		cacheEntries = append(cacheEntries, Embedding{
 			Stack: serviceInfo.Stack, Service: serviceInfo.Name, EmbeddingModel: s.modelName,
+			EndpointHash:    s.endpointHash,
 			DocumentVersion: ServiceDocumentVersion, DocumentHash: s.documents.Hash(documents[idx]),
 			Dimensions: dimensions, Vector: embeddings[idx], UpdatedAt: updatedAt,
 		})
