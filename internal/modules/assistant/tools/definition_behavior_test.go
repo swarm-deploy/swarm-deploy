@@ -2,6 +2,7 @@ package tools
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
@@ -22,7 +23,7 @@ func TestToolDefinitionsDeclareWritableAndTerminalBehavior(t *testing.T) {
 		{name: "pause get", tool: NewSyncPauseGet(nil)},
 		{name: "prompt injection report", tool: NewReportPromptInjection(nil), terminal: true},
 		{name: "service spec", tool: NewGetServiceSpec(nil)},
-		{name: "date", tool: NewDate()},
+		{name: "date", tool: NewDate(time.UTC)},
 	}
 
 	for _, testCase := range testCases {

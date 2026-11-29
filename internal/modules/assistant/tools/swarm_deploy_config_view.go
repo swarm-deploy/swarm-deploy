@@ -75,6 +75,7 @@ type eventSettings struct {
 
 type systemSettings struct {
 	Language config.Language `json:"language"`
+	Timezone string          `json:"timezone"`
 	LogLevel string          `json:"logLevel"`
 	Tracing  tracingSettings `json:"tracing"`
 }
@@ -254,7 +255,11 @@ func gitAuthType(authType config.GitAuthType) config.GitAuthType {
 }
 
 func projectSystem(spec config.SystemSpec) systemSettings {
-	settings := systemSettings{Language: spec.Language.Effective(), LogLevel: spec.Log.Level.Level().String()}
+	settings := systemSettings{
+		Language: spec.Language.Effective(),
+		Timezone: spec.Timezone.Name(),
+		LogLevel: spec.Log.Level.Level().String(),
+	}
 	if spec.Tracing == nil {
 		return settings
 	}

@@ -122,6 +122,8 @@ notifications:
 system:
   # Installation-wide UI and generated-text language: en (default) or ru.
   language: en
+  # Installation-wide IANA timezone used by the assistant date tool. Defaults to UTC; restart after changing it.
+  timezone: UTC
 
   # OpenTelemetry tracing. Uncomment to enable.
   # tracing:
