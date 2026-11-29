@@ -1,0 +1,102 @@
+package compose_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/compose"
+)
+
+const releaseCompose = `services:
+  api:
+    image: example/api:1
+    x-swarm-deploy-release:
+      source: github
+      external_id: org/api@1
+      author: alice
+      body: |-
+        ## API
+        {{ .NotATemplate }}
+  worker:
+    image: example/worker:1
+    x-ignored: {owner: platform}
+    x-swarm-deploy-release:
+      source: github
+      external_id: org/worker@2
+      author: bob
+      body: Worker changes
+`
+
+func TestFileLoaderExtractsServiceScopedReleasesAndRoundTrips(t *testing.T) {
+	file := loadReleaseCompose(t, releaseCompose)
+	require.Len(t, file.Releases, 2)
+	assert.Equal(t, "org/api@1", file.Releases["api"].ExternalID)
+	assert.Equal(t, "org/worker@2", file.Releases["worker"].ExternalID)
+	assert.Contains(t, file.Releases["api"].Body, "{{ .NotATemplate }}")
+
+	encoded, err := file.MarshalYAML()
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), compose.ReleaseExtension)
+	roundTrip := loadReleaseCompose(t, string(encoded))
+	assert.Equal(t, file.Releases, roundTrip.Releases)
+}
+
+func TestFileLoaderValidatesReleaseExtension(t *testing.T) {
+	tests := []struct {
+		name       string
+		extension  string
+		diagnostic string
+	}{
+		{name: "mapping", extension: "x-swarm-deploy-release: invalid", diagnostic: "must be a mapping"},
+		{name: "required", extension: "x-swarm-deploy-release: {source: github}", diagnostic: "external_id"},
+		{name: "type", extension: "x-swarm-deploy-release: {source: github, external_id: 42, author: a, body: b}", diagnostic: "must be a string"},
+		{name: "unknown", extension: "x-swarm-deploy-release: {source: github, external_id: id, author: a, body: b, extra: x}", diagnostic: "unsupported release field"},
+		{name: "body limit", extension: "x-swarm-deploy-release: {source: github, external_id: id, author: a, body: " +
+			strings.Repeat("界", compose.MaxReleaseBodyRunes+1) + "}", diagnostic: "must not exceed"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := compose.NewFileLoaderWithReader(func(context.Context, string) ([]byte, error) {
+				return []byte("services:\n  api:\n    image: example/api:1\n    " + test.extension + "\n"), nil
+			}).Load(t.Context(), "compose.yaml")
+			require.ErrorContains(t, err, test.diagnostic)
+			assert.ErrorContains(t, err, "x-swarm-deploy-release")
+		})
+	}
+}
+
+func TestReleaseMetadataDoesNotChangeEffectiveDigests(t *testing.T) {
+	first := loadReleaseCompose(t, releaseCompose)
+	second := loadReleaseCompose(t, strings.Replace(releaseCompose, "Worker changes", "Новый текст", 1))
+	assert.NotEqual(t, first.Digest, second.Digest, "raw Compose digest includes the extension")
+
+	firstCanonical, err := compose.Canonicalize(first.Compose)
+	require.NoError(t, err)
+	secondCanonical, err := compose.Canonicalize(second.Compose)
+	require.NoError(t, err)
+	assert.Equal(t, firstCanonical, secondCanonical)
+	assert.NotContains(t, string(firstCanonical), "org/api@1")
+	firstServices, err := compose.ServiceDigests(first)
+	require.NoError(t, err)
+	secondServices, err := compose.ServiceDigests(second)
+	require.NoError(t, err)
+	assert.Equal(t, firstServices, secondServices)
+
+	imageChanged := loadReleaseCompose(t, strings.Replace(releaseCompose, "example/api:1", "example/api:2", 1))
+	imageDigests, err := compose.ServiceDigests(imageChanged)
+	require.NoError(t, err)
+	assert.NotEqual(t, firstServices["api"], imageDigests["api"])
+	assert.Equal(t, firstServices["worker"], imageDigests["worker"])
+}
+
+func loadReleaseCompose(t *testing.T, source string) *compose.File {
+	t.Helper()
+	file, err := compose.NewFileLoaderWithReader(func(context.Context, string) ([]byte, error) {
+		return []byte(source), nil
+	}).Load(t.Context(), "compose.yaml")
+	require.NoError(t, err)
+	return file
+}

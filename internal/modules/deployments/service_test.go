@@ -111,6 +111,47 @@ func TestStartIfChangedSkipsWriteTransactionForUnchangedSuccessfulDeployment(t *
 	assert.Nil(t, attempt)
 }
 
+func TestReleaseBodyOnlyChangeDoesNotCreateDeployment(t *testing.T) {
+	db, service, _ := openService(t)
+	store := deploymentstore.NewStore(db)
+	desired := desiredServices("api")
+	desired.Releases = map[string]compose.ReleaseDescriptor{"api": {
+		Source: "github", ExternalID: "org/api@1", Author: "alice", Body: "first",
+	}}
+	first, err := service.StartIfChanged(
+		t.Context(), "app", "first", desired, true, StartOptions{TargetServices: []string{"api"}},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, first)
+	require.NoError(t, service.Complete(t.Context(), first.ID, Completion{Outcome: CompletionSucceeded}))
+
+	bodyChanged := desired
+	bodyChanged.Digest = "changed-source"
+	bodyChanged.Releases = map[string]compose.ReleaseDescriptor{"api": {
+		Source: "github", ExternalID: "org/api@1", Author: "bob", Body: "second",
+	}}
+	next, err := service.StartIfChanged(
+		t.Context(), "app", "second", bodyChanged, true, StartOptions{TargetServices: []string{"api"}},
+	)
+	require.NoError(t, err)
+	assert.Nil(t, next)
+	latest, snapshot, err := store.Latest(t.Context(), "app")
+	require.NoError(t, err)
+	assert.Equal(t, first.DeploymentID, latest.ID)
+	assert.Equal(t, "first", snapshot.Definition.Releases["api"].Body,
+		"metadata refreshes only on a later Deployment by MVP contract")
+
+	imageChanged := bodyChanged
+	imageChanged.Compose.Services = append(compose.Services(nil), bodyChanged.Compose.Services...)
+	imageChanged.Compose.Services[0].Image = "example/api:2"
+	changed, err := service.StartIfChanged(
+		t.Context(), "app", "third", imageChanged, true, StartOptions{TargetServices: []string{"api"}},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, changed)
+	assert.NotEqual(t, first.DeploymentID, changed.DeploymentID)
+}
+
 func TestStartIfChangedSupersedesAndPublishesAtomically(t *testing.T) {
 	db, service, bus := openService(t)
 	subscribe(t, db, bus, events.TypeNameDeployInterrupted, events.TypeNameServiceRemovedFromDesired)

@@ -14,6 +14,7 @@ import (
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -54,6 +55,16 @@ type DeploymentReader interface {
 	List(ctx context.Context, filter deploymentmodel.ListFilter) (deploymentmodel.Page, error)
 	// Get returns one desired-state deployment by ID, including its attempts.
 	Get(ctx context.Context, id string) (deploymentmodel.Deployment, error)
+}
+
+// ReleaseReader reads persisted service-scoped release descriptions and their Deployment links.
+type ReleaseReader interface {
+	// Get returns one Release by internal ID.
+	Get(ctx context.Context, id string) (releasemodel.Release, error)
+	// List returns a stable cursor page matching release filters.
+	List(ctx context.Context, filter releasemodel.ListFilter) (releasemodel.Page, error)
+	// DeploymentIDs returns logical Deployment references linked to a Release.
+	DeploymentIDs(ctx context.Context, releaseID string) ([]string, error)
 }
 
 // ServiceDeploymentReader reads persisted desired-state deployments that contain one service.

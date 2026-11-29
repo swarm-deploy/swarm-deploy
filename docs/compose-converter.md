@@ -127,6 +127,8 @@ command already converted to exec form, is not serialized. The digest keeps the
 command encoding of earlier releases (`{"Args": [...], "IsList": true}`) so
 existing baselines stay valid; deployment snapshots use the current encoding.
 
+The service-scoped `x-swarm-deploy-release` extension is extracted into `compose.File.Releases`, not `compose.Service`. It is preserved in the persisted desired snapshot for Release Management replay, but is excluded from canonical Compose, whole-stack and per-service digests, semantic comparison fields, target selection, and Docker conversion. See [Release Management](./release-management.md).
+
 Map-derived collections and service/network results have deterministic ordering.
 Conversion never mutates its input or shares mutable input maps, slices or
 pointers with the returned specs.

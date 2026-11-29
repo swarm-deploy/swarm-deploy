@@ -17,7 +17,7 @@ requiring maintainer clarification; their presence is not permission to copy or 
 Changes to ownership, dependency direction, or architectural contracts require explicit
 maintainer approval. Approval of a task does not imply approval of architectural changes.
 
-All eight directories under `internal/modules` are covered below. Supporting boundaries
+All nine directories under `internal/modules` are covered below. Supporting boundaries
 are documented separately. `cmd/swarm-deploy/main.go` and each module's `module.go`
 assemble dependencies through module-specific inputs. An exported Go package or a shared
 database does not by itself authorize a new cross-module dependency.
@@ -78,6 +78,34 @@ Path: `internal/modules/deployments`.
 - Persist an Attempt before external apply; commit terminal state, successful baseline when applicable, and completion publication atomically. Do not derive completion from Event History or catalog freshness.
 - Preserve converter ownership and the native pipeline contract in `docs/compose-converter.md`; convergence semantics include specification-only verification for externally managed replicas, not a universal health check.
 - Keep secret payloads transient and snapshots/diagnostics/events sanitized. The existing maintainer-approved exception is original Init Job logs stored only in `deployment_init_jobs`; it does not extend to other persistence or telemetry.
+
+## Release Management
+
+Path: `internal/modules/releasemanagement`.
+
+### Responsibilities
+
+- Own service-scoped Release identity, descriptions, Release-to-Deployment links, persistence, pagination, and read-only queries.
+- Project release metadata from existing Deployment lifecycle events when enabled.
+
+### Non-responsibilities
+
+- Deployment/Attempt status, commits, diagnostics, execution, or lifecycle event publication remain owned by Deployments.
+- Release body acquisition from GitHub or other providers, UI, and user-facing HTTP endpoints are outside this module.
+- Notification delivery and assistant orchestration remain owned by their modules.
+
+### Dependencies and Interactions
+
+- `module.go` registers a transactional durable DB subscriber for `DeploySuccess`, `DeployFailed`, and `DeployInterrupted` only when `releaseManagement.enabled` is true. It is external to Deployments, but is not a `dispatcher.External` network-I/O consumer.
+- The subscriber uses the public Deployments Store to load service-scoped metadata from the persisted desired snapshot by `deployment_id`; it does not rely on in-memory `StackDefinition`.
+- Notifications independently read the same Deployments snapshot for `DeploySuccess` presentation and never read Release Management tables. Assistant tools use the read-only Release Management Reader.
+
+### Architectural Invariants
+
+- One Release identity belongs to exactly one `stack_name + service_name`; one Release can link to multiple Deployments, and one Deployment can link to multiple Releases.
+- Release metadata stays outside effective Compose and every deployment/service digest identity, while remaining in the persisted desired snapshot for durable replay.
+- The module owns only `releases` and `release_deployments`. `deployment_id` is a logical cross-module reference without a foreign key, and no Deployment status is duplicated.
+- Deployments never imports or invokes Release Management. Projection follows lifecycle events and target services only.
 
 ## Event
 
@@ -239,7 +267,7 @@ below describe their current role and the established constraints to preserve.
 | `cmd/swarm-deploy/main.go` | Composition root: shared SQLite, Docker client/Swarm managers, module initialization, worker/server lifecycle. | Wire existing components; do not place reconciliation or domain transitions here. Module containers expose dependencies; runtime components use their injected contracts. |
 | `internal/usecase` | Application workflows across modules. `ServiceSelfHealChanger` prepares an exact service target and revalidates it against the Resources catalog before publishing a GitOps self-heal proposal for the requested value. The composition root wires it independently of Assistant. | Natural-language target resolution, chat state, and confirmation belong to Assistant. GitOps owns policy precedence, Compose edits and Git publication. |
 | `internal/swarm` | Docker SDK adapter: service/task, image, config, secret, node, network, plugin operations and shared Docker event stream (`interfaces.go`, `swarm.go`, `events.go`). Uses shared faults/tracing. | All new Docker Engine/Swarm operations go through these managers, per `go.md`. No GitOps or deployment orchestration. SDK data types may cross the boundary; duplicate DTOs/parallel clients are not required. |
-| `internal/compose` | Compose models, parsing, validation, normalization, referenced-file loading and digests; injectable file reader (`file.go`). Uses shared helpers. | No Docker operations or final application ServiceSpec conversion. Repository values stay literal; do not read controller environment variables for interpolation (`interpolation.go`, `docs/reconciler.md`). GitOps supplies revision-pinned reads and preparation policy. |
+| `internal/compose` | Compose models, parsing, validation, normalization, referenced-file loading and digests; injectable file reader (`file.go`). `compose.File` also carries service-scoped release descriptors outside effective Compose identity. Uses shared helpers. | No Docker operations or final application ServiceSpec conversion. Repository values stay literal; do not read controller environment variables for interpolation (`interpolation.go`, `docs/reconciler.md`). Release descriptors must not enter `compose.Service`, canonical Compose, or service digests. GitOps supplies revision-pinned reads and preparation policy. |
 | `internal/config`, `internal/configstore` | YAML types/loading/defaults/validation and accepted stack/network snapshots; ConfigStore coordinates reload and emits `ConfigurationChanged`. Config references hosting, alert, event and notification contract types. | Configuration does not execute synchronization/deployment. Preserve `StackProvider` and snapshot/readiness semantics; this is not a module-independent leaf package. Keep config docs/examples aligned with changes. |
 | `internal/storage`, `migrations/sqlite` | Shared SQLite connection, embedded Goose schema, context-aware transactions and projection helpers (`db.go`, `projection.go`). | Domain repositories own domain queries; services/handlers must not implement SQL. Reuse `storage.Database`, goqu and bound parameters. No parallel transaction infrastructure or sharing a transaction context across concurrent goroutines. Nested `WithinTransaction` calls join the active transaction without savepoints or independent rollback. |
 | `internal/registry` | `AuthManager` resolves Docker registry credentials; `ImageVersionResolver` resolves image digests and uses `swarm.ImageManager` for Docker Engine distribution inspection. Used by Deployments and Assistant. | No GitOps scheduling or deployment lifecycle. Keep credentials out of specs, events and logs. |

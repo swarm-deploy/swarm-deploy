@@ -195,6 +195,10 @@ deployments:
     # Maximum init job duration.
     maxDuration: 10m
 
+# Release descriptions embedded in service-scoped Compose extensions.
+releaseManagement:
+  enabled: false
+
 # UI and API web server address.
 web:
   # Single web server listen address for UI and API.

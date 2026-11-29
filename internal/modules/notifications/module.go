@@ -18,17 +18,30 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
+// ReleaseEnrichment configures optional snapshot-based deployment notification enrichment.
+type ReleaseEnrichment struct {
+	// Enabled activates release metadata lookup for DeploySuccess notifications.
+	Enabled bool
+	// Deployments loads persisted desired snapshots without reading Release Management tables.
+	Deployments eventnotify.DesiredReader
+}
+
 // InitModule registers notification subscribers before the Event worker starts.
 func InitModule(
 	ctx context.Context, spec config.NotificationSpec, origin, basePath string, language config.Language,
 	bus dispatcher.Dispatcher, outboxRepository *outbox.Repository, db storage.Database,
+	releaseOptions ...ReleaseEnrichment,
 ) error {
 	slog.InfoContext(ctx, "[notifications] init notification subscribers")
 	actionBuilder, err := actions.NewBuilder(origin, basePath, string(language.Effective()))
 	if err != nil {
 		return fmt.Errorf("init notification actions: %w", err)
 	}
-	if err = registerEventSubscribers(ctx, bus, spec, actionBuilder); err != nil {
+	var release ReleaseEnrichment
+	if len(releaseOptions) > 0 {
+		release = releaseOptions[0]
+	}
+	if err = registerEventSubscribers(ctx, bus, spec, actionBuilder, release); err != nil {
 		return fmt.Errorf("init notification subscribers: %w", err)
 	}
 	if err = alerts.Register(ctx, bus, outboxRepository, db, spec, actionBuilder); err != nil {
@@ -39,6 +52,7 @@ func InitModule(
 
 func registerEventSubscribers(
 	ctx context.Context, bus dispatcher.Dispatcher, spec config.NotificationSpec, actionBuilder actions.Builder,
+	release ReleaseEnrichment,
 ) error {
 	subscribersCount := 0
 	for eventType, routes := range spec.Events {
@@ -56,13 +70,13 @@ func registerEventSubscribers(
 			return fmt.Errorf("notification template is not defined for event type %q", eventType)
 		}
 		count, err := registerTelegramNotifications(
-			bus, eventType, spec.Messengers.Telegram, routes.Telegram, defaultTemplate, actionBuilder,
+			bus, eventType, spec.Messengers.Telegram, routes.Telegram, defaultTemplate, actionBuilder, release,
 		)
 		if err != nil {
 			return err
 		}
 		subscribersCount += count
-		if err = registerCustomNotifications(bus, eventType, routes.Custom, actionBuilder); err != nil {
+		if err = registerCustomNotifications(bus, eventType, routes.Custom, actionBuilder, release); err != nil {
 			return err
 		}
 		subscribersCount += len(routes.Custom)
@@ -85,6 +99,7 @@ func registerTelegramNotifications(
 	channels []config.TelegramChannel,
 	defaultTemplate string,
 	actionBuilder actions.Builder,
+	release ReleaseEnrichment,
 ) (int, error) {
 	count := 0
 	botID, _, _ := strings.Cut(string(telegram.BotToken.Content), ":")
@@ -105,7 +120,7 @@ func registerTelegramNotifications(
 			// Each rule has its own delivery, keyed by its physical destination across alias changes.
 			id := fmt.Sprintf("notification:telegram:%x:%s:%d:%d", botIdentity, chat.ID, chat.ThreadID, ruleIndex)
 			if err = bus.Subscribe(
-				eventType, id, dispatcher.External(eventnotify.NewSubscriber(notifier, actionBuilder)),
+				eventType, id, dispatcher.External(newEventSubscriber(notifier, actionBuilder, release)),
 			); err != nil {
 				return 0, err
 			}
@@ -117,7 +132,7 @@ func registerTelegramNotifications(
 
 func registerCustomNotifications(
 	bus dispatcher.Dispatcher, eventType events.TypeName, channels []config.CustomChannel,
-	actionBuilder actions.Builder,
+	actionBuilder actions.Builder, release ReleaseEnrichment,
 ) error {
 	for _, channel := range channels {
 		notifier := notifiers.NewCustomWebhookNotifier(
@@ -126,10 +141,21 @@ func registerCustomNotifications(
 		identity := sha256.Sum256([]byte(channel.Method + " " + channel.URL.Value.String()))
 		id := fmt.Sprintf("notification:custom:%s:%x", channel.Name, identity)
 		if err := bus.Subscribe(
-			eventType, id, dispatcher.External(eventnotify.NewSubscriber(notifier, actionBuilder)),
+			eventType, id, dispatcher.External(newEventSubscriber(notifier, actionBuilder, release)),
 		); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func newEventSubscriber(
+	notifier notifiers.Notifier,
+	actionBuilder actions.Builder,
+	release ReleaseEnrichment,
+) *eventnotify.Subscriber {
+	if release.Enabled {
+		return eventnotify.NewSubscriber(notifier, actionBuilder, release.Deployments)
+	}
+	return eventnotify.NewSubscriber(notifier, actionBuilder)
 }

@@ -24,6 +24,8 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 	assert.Contains(t, deploymentProfile.Tools, "git_repository_diagnostics")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_list")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_get")
+	assert.Contains(t, deploymentProfile.Tools, "release_list")
+	assert.Contains(t, deploymentProfile.Tools, "release_get")
 	assert.Contains(t, deploymentProfile.Tools, "history_event_list")
 
 	alertProfile, ok := capabilityProfile(CapabilityAlertManagement)
@@ -79,4 +81,10 @@ func TestRouterPromptRoutesServiceLinksToServiceContext(t *testing.T) {
 	assert.Contains(t, routerSystemPrompt,
 		`"Дай ссылку на графану" -> {"route":"services","capabilities":["service_context"],"operation":null}`)
 	assert.Contains(t, routerSystemPrompt, "Returning a configured service link is services, not lookups")
+}
+
+func TestRouterUsesDeploymentHistoryForReleases(t *testing.T) {
+	assert.Contains(t, routerSystemPrompt,
+		`"Что раскатилось в deployment-42?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}`)
+	assert.NotContains(t, routerSystemPrompt, "route: releases")
 }

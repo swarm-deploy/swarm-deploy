@@ -15,6 +15,8 @@ const (
 	AssistantToolNameAlertGet                           AssistantToolName = "alert_get"
 	AssistantToolNameDeploymentList                     AssistantToolName = "deployment_list"
 	AssistantToolNameDeploymentGet                      AssistantToolName = "deployment_get"
+	AssistantToolNameReleaseList                        AssistantToolName = "release_list"
+	AssistantToolNameReleaseGet                         AssistantToolName = "release_get"
 	AssistantToolNameDeploySyncTrigger                  AssistantToolName = "deploy_sync_trigger"
 	AssistantToolNameSyncPauseGet                       AssistantToolName = "sync_pause_get"
 	AssistantToolNameSyncPauseSet                       AssistantToolName = "sync_pause_set"

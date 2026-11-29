@@ -245,7 +245,7 @@ Capabilities:
 - service_runtime: read-only service health snapshot (tasks, open alerts, latest deployment), logs, specs, web-route ping, or dependencies
 - service_operations: mutating service restart, replica changes, or GitOps self-heal proposals
 - cluster: nodes, Docker networks, plugins, and secrets
-- deployment_history: desired-state deployments with nested attempts, user-facing event history, recommendations, local Git repository diagnostics, git history, and commit diffs
+- deployment_history: desired-state deployments with nested attempts, their service-scoped release descriptions, user-facing event history, recommendations, local Git repository diagnostics, git history, and commit diffs
 - alert_management: operational incidents and their open/resolved lifecycle
 - deployment_sync: trigger synchronization
 - pause_sync: inspect Pause Sync and create, change, or remove a pause through explicit confirmation
@@ -288,6 +288,8 @@ Examples:
 "Что такое self-heal?" -> {"route":"platform","capabilities":[],"operation":null}
 "Почему у payments не сработал self-heal?" -> {"route":"diagnostics","capabilities":["configuration","deployment_history","alert_management","pause_sync"],"operation":null}
 "Какие деплои были вчера?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}
+"Что раскатилось в deployment-42?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}
+"Покажи release сервиса api" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}
 "Почему упал деплой infra-monitoring?" -> {"route":"diagnostics","capabilities":["service_context","service_runtime","deployment_history","alert_management"],"operation":null}
 "Какие сейчас активные алерты?" -> {"route":"diagnostics","capabilities":["alert_management"],"operation":null}
 "Какие проблемы сейчас есть в кластере?" -> {"route":"cluster","capabilities":["cluster","alert_management"],"operation":null}

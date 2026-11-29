@@ -71,6 +71,8 @@ type Spec struct {
 	GitOps GitOpsSpec `yaml:"gitops"`
 	// Deployments contains deployment execution settings.
 	Deployments DeploymentsSpec `yaml:"deployments"`
+	// ReleaseManagement controls release projection and release-aware consumers.
+	ReleaseManagement ReleaseManagementSpec `yaml:"releaseManagement"`
 	// Event contains event module settings.
 	Event EventSpec `yaml:"event"`
 	// System contains installation-wide language, logging, and tracing settings.
@@ -85,6 +87,12 @@ type Spec struct {
 	Assistant AssistantSpec `yaml:"assistant"`
 	// Hostings contains shared Git hosting provider settings.
 	Hostings githosting.Config `yaml:"hostings"`
+}
+
+// ReleaseManagementSpec configures the optional Release Management module.
+type ReleaseManagementSpec struct {
+	// Enabled activates event projection, notification enrichment, and assistant tools.
+	Enabled bool `yaml:"enabled"`
 }
 
 type GitOpsSpec struct {

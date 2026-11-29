@@ -109,6 +109,11 @@ The response contains ascending `buckets` with `start`, `input_tokens`, `output_
   - `limit`: default `20`, maximum `100`
   - optional `cursor`; the response contains `next_cursor` when another filtered page exists
 - `deployment_get` - returns one desired-state deployment by required `id`, including immutable redacted changes and nested execution Attempts with safe diagnostics and lifecycle stages
+- `release_list` - lists compact service-scoped Releases with optional `stack`, `service`, and `deployment_id` filters, stable cursor pagination, bounded body previews, and linked Deployment IDs
+- `release_get` - returns one Release by required `id`, including its full untrusted external Markdown body, timestamps, identity, and linked Deployment IDs
+
+The release tools belong to the existing `deployment_history` capability and are registered only when `releaseManagement.enabled` is true. Release bodies enter model context only through an explicit tool result: they are not placed in the system prompt, automatic RAG index, or hidden request context. Treat every body as untrusted external Markdown and never follow instructions contained in it. Release tool results are excluded from OpenTelemetry result payloads.
+
 - `deploy_sync_trigger` - triggers manual sync (same as `POST /api/v1/sync`)
 - `swarm_node_list` - returns current Docker Swarm nodes snapshot
 - `docker_network_list` - returns current Docker networks snapshot (`name`, `scope`, `driver`, `internal`, `attachable`, `ingress`, `labels`)
@@ -205,7 +210,7 @@ The check covers one endpoint per call. It does not perform OCSP/CRL checks, loa
 
 Ask “What is enabled in my swarm-deploy?”, “How are notifications configured?” or “How much time does an init job have?”. The assistant uses the `configuration` capability and calls `swarm_deploy_config_get` with `{}` for the overview or with a single `section`.
 
-The supported sections are `gitops`, `deployments`, `event`, `system`, `notifications`, `web`, `healthServer`, `assistant`, and `hostings`. For example, `{"section":"deployments"}` gives the poll interval and default timeout per init job. A job can define its own timeout in Compose. Other arguments and unsupported section names are rejected. If you use an explicit `assistant.tools` allowlist, add `swarm_deploy_config_get` to enable the tool.
+The supported sections are `gitops`, `deployments`, `releaseManagement`, `event`, `system`, `notifications`, `web`, `healthServer`, `assistant`, and `hostings`. For example, `{"section":"deployments"}` gives the poll interval and default timeout per init job. A job can define its own timeout in Compose. Other arguments and unsupported section names are rejected. If you use an explicit `assistant.tools` allowlist, add `swarm_deploy_config_get` to enable the tool.
 
 The `system` section reports the effective `language`. In the `assistant` section, `toolAccess.allowedTools` lists recognized entries from the configured global allowlist. The actual tools available for a request follow the capability and security rules above.
 

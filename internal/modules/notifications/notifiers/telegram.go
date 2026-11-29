@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/avast/retry-go/v5"
 	"go.opentelemetry.io/otel/attribute"
@@ -67,9 +68,11 @@ type TelegramNotifier struct {
 const defaultTelegramRetries = 3
 
 const (
-	telegramSendEndpoint  = "sendMessage"
-	telegramEditEndpoint  = "editMessageText"
-	telegramResponseLimit = 64 * 1024
+	telegramSendEndpoint     = "sendMessage"
+	telegramEditEndpoint     = "editMessageText"
+	telegramResponseLimit    = 64 * 1024
+	telegramMessageLimit     = 4096
+	telegramTruncatedMessage = "\n\n[message truncated]"
 )
 
 func NewTelegramNotifier(name, token, chatID string, publisher interface {
@@ -451,7 +454,42 @@ func (n *TelegramNotifier) renderMessage(event Message) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("render telegram message template: %w", err)
 	}
-	return message, nil
+	// Event notifications use plain text. HTML alert templates bound their visible
+	// text before rendering so their markup remains syntactically complete.
+	if n.parseMode != "" {
+		return message, nil
+	}
+	return truncateTelegramMessage(message), nil
+}
+
+func truncateTelegramMessage(value string) string {
+	if telegramMessageLength(value) <= telegramMessageLimit {
+		return value
+	}
+	suffixLength := telegramMessageLength(telegramTruncatedMessage)
+	return takeTelegramMessage(value, telegramMessageLimit-suffixLength) + telegramTruncatedMessage
+}
+
+func takeTelegramMessage(value string, limit int) string {
+	result := make([]rune, 0, min(len([]rune(value)), limit))
+	length := 0
+	for _, character := range value {
+		characterLength := utf16.RuneLen(character)
+		if length+characterLength > limit {
+			break
+		}
+		result = append(result, character)
+		length += characterLength
+	}
+	return string(result)
+}
+
+func telegramMessageLength(value string) int {
+	length := 0
+	for _, character := range value {
+		length += utf16.RuneLen(character)
+	}
+	return length
 }
 
 func maskTelegramSendError(err error, token string) string {

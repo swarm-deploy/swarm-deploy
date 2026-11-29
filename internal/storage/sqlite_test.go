@@ -468,7 +468,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 11, appliedVersions)
+	assert.Equal(t, 12, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
@@ -535,6 +535,52 @@ func TestFreshDatabaseHasAlertIndexedSchema(t *testing.T) {
 	assert.True(t, notNull["kind"])
 	assert.True(t, notNull["resource_type"])
 	assert.True(t, notNull["resource_id"])
+}
+
+func TestReleaseManagementMigrationUpgradesPopulatedDatabase(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 11)
+	require.NoError(t, err)
+	now := time.Date(2026, time.November, 4, 10, 0, 0, 0, time.UTC)
+	_, err = db.Exec(t.Context(), `INSERT INTO deployments
+		(id,stack,"commit",status,error_code,phase,started_at,finished_at,
+		 desired_payload,details_payload,changes_payload)
+		VALUES (?,?,?,?,?,?,?,NULL,'{}','{}','[]')`,
+		"existing-deployment", "prod", "commit", "running", "", "apply", now)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+
+	var existing int
+	require.NoError(t, db.Get(t.Context(), &existing,
+		"SELECT count(*) FROM deployments WHERE id = 'existing-deployment'"))
+	assert.Equal(t, 1, existing)
+	for _, table := range []string{"releases", "release_deployments"} {
+		var count int
+		require.NoError(t, db.Get(t.Context(), &count,
+			"SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", table))
+		assert.Equal(t, 1, count)
+	}
+
+	_, err = db.Exec(t.Context(), `INSERT INTO releases
+		(id,stack_name,service_name,source,external_id,author,body,created_at,updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`, "release-1", "prod", "api", "github", "org/api@1", "alice", "body", now, now)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO release_deployments(release_id,deployment_id,linked_at)
+		VALUES (?,?,?)`, "release-1", "logical-missing-deployment", now)
+	require.NoError(t, err, "deployment_id is a logical cross-module reference without an FK")
+	_, err = db.Exec(t.Context(), `INSERT INTO release_deployments(release_id,deployment_id,linked_at)
+		VALUES (?,?,?)`, "missing-release", "deployment", now)
+	require.Error(t, err, "release link must reference an owned Release")
+	_, err = db.Exec(t.Context(), `INSERT INTO releases
+		(id,stack_name,service_name,source,external_id,author,body,created_at,updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`, "release-2", "prod", "api", "github", "org/api@1", "alice", "body", now, now)
+	require.Error(t, err, "release identity is unique within one stack service")
+
+	var foreignTables []string
+	require.NoError(t, db.Select(t.Context(), &foreignTables,
+		"SELECT [table] FROM pragma_foreign_key_list('release_deployments') ORDER BY id"))
+	assert.Equal(t, []string{"releases"}, foreignTables)
 }
 
 func TestNestedTransactions(t *testing.T) {

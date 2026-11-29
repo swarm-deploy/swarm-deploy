@@ -300,6 +300,26 @@ func TestTelegramUsesSourceDefaultTemplate(t *testing.T) {
 	assert.Equal(t, "source default", actual)
 }
 
+func TestTelegramBoundsRenderedMessageWithoutChangingPayload(t *testing.T) {
+	notifier, err := newTelegramNotifier(
+		"ops",
+		"12345:ABCDEF",
+		"-1001234567890",
+		&dispatcher.NopDispatcher{},
+		TelegramOptions{DefaultMessage: "{{ .message }}"},
+	)
+	require.NoError(t, err)
+	original := strings.Repeat("界", telegramMessageLimit) + "🙂tail"
+	payload := map[string]any{"message": original}
+
+	actual, err := notifier.renderMessage(Message{Payload: payload})
+	require.NoError(t, err)
+	assert.LessOrEqual(t, telegramMessageLength(actual), telegramMessageLimit)
+	assert.Equal(t, telegramMessageLimit, telegramMessageLength(actual))
+	assert.True(t, strings.HasSuffix(actual, telegramTruncatedMessage))
+	assert.Equal(t, original, payload["message"], "presentation truncation must not alter structured payload data")
+}
+
 type roundTripperFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
