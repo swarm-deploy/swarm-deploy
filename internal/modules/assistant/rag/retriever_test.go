@@ -35,6 +35,8 @@ type observerCapture struct {
 	reasons []string
 }
 
+func (o *observerCapture) RecordEmbeddingDocuments(_ string, _ int) {}
+
 func (o *observerCapture) RecordIndexRebuild(_ string, _ int, _ time.Duration, _ time.Time) {}
 
 func (o *observerCapture) RecordIndexRestore(_ string, _ int, _ time.Duration, _ time.Time) {}

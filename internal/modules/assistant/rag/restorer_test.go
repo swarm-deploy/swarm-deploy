@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -195,26 +194,33 @@ func TestServiceDocumentHashIgnoresUnindexedFields(t *testing.T) {
 	assert.Equal(t, builder.Hash(builder.Build(base)), builder.Hash(builder.Build(changed)))
 }
 
-func TestIndexRestorerAfterRebuildDoesNotEmbedAtStartup(t *testing.T) {
-	services := []model.Info{{
-		Stack: "app", Name: "api", Metadata: metadata.Metadata{Description: "public API"},
-	}}
+func TestIndexRestorerAfterIncrementalUpdatesDoesNotEmbedAtStartup(t *testing.T) {
+	services := []model.Info{
+		{Stack: "app", Name: "api", Metadata: metadata.Metadata{Description: "public API"}},
+		{Stack: "jobs", Name: "worker", Metadata: metadata.Metadata{Description: "background jobs"}},
+	}
 	repository, _ := newSQLRepository(t)
 	ctrl := gomock.NewController(t)
 	embedder := NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).
 		Return([][]float64{{1, 0}}, conversation.TokenUsage{}, nil).
-		Times(1)
+		Times(2)
 	rebuildObserver := NewMockObserver(ctrl)
-	rebuildObserver.EXPECT().RecordIndexRebuild("success", 1, gomock.Any(), gomock.Any())
+	for range 2 {
+		rebuildObserver.EXPECT().RecordEmbeddingDocuments(embeddingDocumentActionGenerated, 1)
+		rebuildObserver.EXPECT().RecordEmbeddingDocuments(embeddingDocumentActionReused, 0)
+	}
+	rebuildObserver.EXPECT().RecordIndexRebuild("success", 0, gomock.Any(), time.Time{})
+	rebuildObserver.EXPECT().RecordIndexRebuild("success", 2, gomock.Any(), gomock.Any())
 	rebuild := NewIndexSubscriber(
 		serviceStore(t, services), embedder, "model", testEmbeddingEndpoint, NewIndex(), repository, rebuildObserver,
 	)
-	require.NoError(t, rebuild.Handle(t.Context(), serviceCatalogUpdatedEnvelope()))
+	require.NoError(t, rebuild.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+	require.NoError(t, rebuild.Handle(t.Context(), serviceCatalogUpdatedEnvelope("jobs")))
 
 	// The embedder has no remaining expectation while a new index instance is restored.
 	restoreObserver := NewMockObserver(ctrl)
-	restoreObserver.EXPECT().RecordIndexRestore(restoreStatusSuccess, 1, gomock.Any(), gomock.Any())
+	restoreObserver.EXPECT().RecordIndexRestore(restoreStatusSuccess, 2, gomock.Any(), gomock.Any())
 	restored := NewIndex()
 	restorer := NewIndexRestorer(serviceStore(t, services), repository, "model", testEmbeddingEndpoint, restored, restoreObserver)
 	require.NoError(t, restorer.Restore(t.Context()))
@@ -229,8 +235,4 @@ func mutateEntries(entries []Embedding, mutate func([]Embedding)) []Embedding {
 	}
 	mutate(result)
 	return result
-}
-
-func serviceCatalogUpdatedEnvelope() events.Envelope {
-	return events.Envelope{Event: &events.ServiceCatalogUpdated{}}
 }

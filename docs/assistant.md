@@ -23,12 +23,25 @@ initialization instead of being treated as a cache miss.
 
 Changing the provider endpoint invalidates the cache even if `embeddingName` stays the same. Older
 cache entries without an endpoint fingerprint are also invalid. Invalid entries may remain in SQLite,
-but are not loaded into the semantic index. Lexical retrieval remains active until the next
-`ServiceCatalogUpdated` rebuild replaces the snapshot; invalidation never triggers a rebuild itself.
+but are not loaded into the semantic index. Invalidation never triggers an embedding request itself.
 
-`ServiceCatalogUpdated` still triggers a full rebuild for every current service in one embedding batch.
-The completed snapshot is atomically replaced in SQLite before it replaces the in-memory index. This is
-not incremental indexing; failed embedding or persistence attempts preserve the previous snapshot.
+`ServiceCatalogUpdated` incrementally updates only the stack named by the event. The Assistant rebuilds
+the exact RAG documents for that stack and sends one embedding batch containing only new, changed or
+invalid documents. Unchanged embeddings retain their vectors and update timestamps. The complete stack
+snapshot is atomically replaced in SQLite without changing entries from other stacks; removed services
+do not require an embedding request.
+
+After persistence, the global in-memory snapshot is assembled from the current Service Catalog and the
+persisted cache. Semantic retrieval is enabled only when every current service has a valid entry with
+compatible dimensions. An incomplete or logically invalid global cache clears the semantic index and
+uses lexical fallback without automatically generating embeddings for missing or invalid entries in
+other stacks. A later event for the affected stack can make the global snapshot complete again. Provider
+or persistence failures preserve the previous in-memory snapshot, and startup continues to make zero
+embedding-provider calls.
+
+`swarm_deploy_assistant_rag_embedding_documents_total{action="generated"}` and
+`swarm_deploy_assistant_rag_embedding_documents_total{action="reused"}` report the document-level
+provider usage and cache reuse of catalog updates without stack or service labels.
 
 ## Language
 

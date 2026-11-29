@@ -91,7 +91,7 @@ func TestNewServiceRAGCacheEndpointIdentity(t *testing.T) {
 
 			initial := newService(server.URL)
 			assert.Zero(t, providerCalls.Load(), "empty cache must not trigger embedding calls")
-			event := events.Envelope{Event: &events.ServiceCatalogUpdated{}}
+			event := events.Envelope{Event: &events.ServiceCatalogUpdated{StackName: "app"}}
 			require.NoError(t, initial.RAGIndexSubscriber().Handle(t.Context(), event))
 			require.Equal(t, int64(1), providerCalls.Load())
 			previousCache, err := repository.ReadAll(t.Context())
@@ -114,7 +114,7 @@ func TestNewServiceRAGCacheEndpointIdentity(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, previousCache, unchangedCache, "invalidation must not rewrite persisted embeddings")
 			require.NoError(t, restored.RAGIndexSubscriber().Handle(t.Context(), event))
-			assert.Equal(t, int64(2), providerCalls.Load(), "catalog update performs one full rebuild")
+			assert.Equal(t, int64(2), providerCalls.Load(), "catalog update refreshes the invalid stack entry")
 			newCache, err := repository.ReadAll(t.Context())
 			require.NoError(t, err)
 			require.Len(t, newCache, 1)
@@ -254,7 +254,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	)
 	require.NoError(t, err, "create assistant service")
 	require.NoError(t, serviceInstance.RAGIndexSubscriber().Handle(
-		t.Context(), events.Envelope{Event: &events.ServiceCatalogUpdated{}},
+		t.Context(), events.Envelope{Event: &events.ServiceCatalogUpdated{StackName: "app"}},
 	))
 
 	response := serviceInstance.Chat(context.Background(), ChatRequest{

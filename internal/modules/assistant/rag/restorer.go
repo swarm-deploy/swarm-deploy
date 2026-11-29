@@ -6,8 +6,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 )
 
 const (
@@ -20,13 +18,12 @@ const (
 
 // IndexRestorer restores an in-memory semantic index from persisted embeddings.
 type IndexRestorer struct {
-	store        ServiceStore
-	repository   EmbeddingRepository
-	modelName    string
-	endpointHash string
-	index        *Index
-	observer     Observer
-	documents    *ServiceDocumentBuilder
+	store      ServiceStore
+	repository EmbeddingRepository
+	modelName  string
+	index      *Index
+	observer   Observer
+	validator  *embeddingValidator
 }
 
 // NewIndexRestorer creates a startup semantic index restorer.
@@ -38,10 +35,13 @@ func NewIndexRestorer(
 	index *Index,
 	observer Observer,
 ) *IndexRestorer {
+	documents := NewServiceDocumentBuilder()
+	modelName = strings.TrimSpace(modelName)
+	endpointHash := embeddingEndpointHash(endpoint)
 	return &IndexRestorer{
-		store: store, repository: repository, modelName: strings.TrimSpace(modelName),
-		endpointHash: embeddingEndpointHash(endpoint),
-		index:        index, observer: observer, documents: NewServiceDocumentBuilder(),
+		store: store, repository: repository, modelName: modelName,
+		index: index, observer: observer,
+		validator: newEmbeddingValidator(modelName, endpointHash, documents),
 	}
 }
 
@@ -64,84 +64,18 @@ func (r *IndexRestorer) Restore(ctx context.Context) error {
 		return nil
 	}
 
-	vectors, updatedAt, status, reason := r.validateEntries(services, entries)
-	if status != restoreStatusSuccess {
-		return r.fallback(ctx, status, len(entries), startedAt, reason)
+	validated := r.validator.validateSnapshot(services, entries)
+	if validated.status != cacheValidationSuccess {
+		return r.fallback(ctx, string(validated.status), len(entries), startedAt, validated.reason)
 	}
 
-	if err = r.index.ReplaceAt(services, vectors, updatedAt); err != nil {
+	if err = r.index.ReplaceAt(services, validated.vectors, validated.updatedAt); err != nil {
 		return r.fallback(ctx, restoreStatusInvalid, len(entries), startedAt, "invalid_index_snapshot")
 	}
 
-	r.recordRestore(restoreStatusSuccess, len(services), startedAt, updatedAt)
+	r.recordRestore(restoreStatusSuccess, len(services), startedAt, validated.updatedAt)
 	r.logRestore(ctx, restoreStatusSuccess, len(services), "cache_valid")
 	return nil
-}
-
-func (r *IndexRestorer) validateEntries(
-	services []model.Info,
-	entries []Embedding,
-) ([][]float64, time.Time, string, string) {
-	if len(entries) == 0 {
-		return nil, time.Time{}, restoreStatusEmpty, "cache_empty"
-	}
-
-	byService := make(map[string]Embedding, len(entries))
-	for _, entry := range entries {
-		key := serviceKey(entry.Stack, entry.Service)
-		if _, exists := byService[key]; exists {
-			return nil, time.Time{}, restoreStatusInvalid, "duplicate_entry"
-		}
-		byService[key] = entry
-	}
-
-	vectors := make([][]float64, 0, len(services))
-	dimensions := 0
-	var updatedAt time.Time
-	for _, serviceInfo := range services {
-		entry, exists := byService[serviceKey(serviceInfo.Stack, serviceInfo.Name)]
-		if !exists {
-			return nil, time.Time{}, restoreStatusIncomplete, "missing_entry"
-		}
-		if reason := r.invalidEntryReason(serviceInfo, entry, dimensions); reason != "" {
-			return nil, time.Time{}, restoreStatusInvalid, reason
-		}
-		if dimensions == 0 {
-			dimensions = entry.Dimensions
-		}
-		if entry.UpdatedAt.After(updatedAt) {
-			updatedAt = entry.UpdatedAt
-		}
-		vectors = append(vectors, entry.Vector)
-	}
-
-	return vectors, updatedAt, restoreStatusSuccess, "cache_valid"
-}
-
-func (r *IndexRestorer) invalidEntryReason(
-	serviceInfo model.Info,
-	entry Embedding,
-	dimensions int,
-) string {
-	document := r.documents.Build(serviceInfo)
-	switch {
-	case entry.EmbeddingModel != r.modelName:
-		return "embedding_model_mismatch"
-	case entry.EndpointHash != r.endpointHash:
-		return "embedding_endpoint_mismatch"
-	case entry.DocumentVersion != ServiceDocumentVersion:
-		return "document_version_mismatch"
-	case entry.DocumentHash != r.documents.Hash(document):
-		return "document_hash_mismatch"
-	case len(entry.Vector) == 0:
-		return "empty_vector"
-	case entry.Dimensions != len(entry.Vector):
-		return "entry_dimensions_mismatch"
-	case dimensions != 0 && entry.Dimensions != dimensions:
-		return "snapshot_dimensions_mismatch"
-	default:
-		return ""
-	}
 }
 
 func (r *IndexRestorer) fallback(

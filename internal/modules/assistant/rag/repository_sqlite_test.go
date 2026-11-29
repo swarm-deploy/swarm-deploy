@@ -84,6 +84,49 @@ func TestSQLRepositoryReplaceIsCompleteAndTransactional(t *testing.T) {
 	assert.Empty(t, actual)
 }
 
+func TestSQLRepositoryReplaceStackIsScopedAndTransactional(t *testing.T) {
+	repository, _ := newSQLRepository(t)
+	now := time.Now().UTC()
+	appAPI := Embedding{
+		Stack: "app", Service: "api", EmbeddingModel: "model", EndpointHash: "endpoint",
+		DocumentVersion: 1, DocumentHash: "api-v1", Dimensions: 1,
+		Vector: []float64{1}, UpdatedAt: now,
+	}
+	appWorker := Embedding{
+		Stack: "app", Service: "worker", EmbeddingModel: "model", EndpointHash: "endpoint",
+		DocumentVersion: 1, DocumentHash: "worker-v1", Dimensions: 1,
+		Vector: []float64{2}, UpdatedAt: now,
+	}
+	jobsWorker := Embedding{
+		Stack: "jobs", Service: "worker", EmbeddingModel: "model", EndpointHash: "endpoint",
+		DocumentVersion: 1, DocumentHash: "jobs-v1", Dimensions: 1,
+		Vector: []float64{3}, UpdatedAt: now,
+	}
+	require.NoError(t, repository.Replace(t.Context(), []Embedding{appAPI, jobsWorker}))
+
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appWorker}))
+	actual, err := repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []Embedding{appWorker, jobsWorker}, actual, "other stacks must remain unchanged")
+
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", nil))
+	actual, err = repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []Embedding{jobsWorker}, actual, "empty snapshot must clear only the target stack")
+
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appAPI}))
+	duplicate := appWorker
+	require.Error(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appWorker, duplicate}))
+	actual, err = repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(
+		t,
+		[]Embedding{appAPI, jobsWorker},
+		actual,
+		"failed replacement must roll back the target delete and inserts",
+	)
+}
+
 func TestSQLRepositoryRejectsUndecodableStoredEmbedding(t *testing.T) {
 	repository, db := newSQLRepository(t)
 	_, err := db.Exec(t.Context(), `

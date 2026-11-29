@@ -79,27 +79,64 @@ func (r *SQLRepository) Replace(ctx context.Context, embeddings []Embedding) err
 		}
 
 		for _, embedding := range embeddings {
-			vector, marshalErr := json.Marshal(embedding.Vector)
-			if marshalErr != nil {
-				return fmt.Errorf("encode RAG embedding: %w", marshalErr)
-			}
-			query, args, insertErr := r.db.Dialect().Insert("assistant_rag_embeddings").Prepared(true).
-				Rows(goqu.Record{
-					"stack": embedding.Stack, "service": embedding.Service,
-					"embedding_model":  embedding.EmbeddingModel,
-					"endpoint_hash":    embedding.EndpointHash,
-					"document_version": embedding.DocumentVersion,
-					"document_hash":    embedding.DocumentHash, "dimensions": embedding.Dimensions,
-					"embedding": string(vector), "updated_at": embedding.UpdatedAt.UTC(),
-				}).ToSQL()
-			if insertErr != nil {
-				return insertErr
-			}
-			if _, err = r.db.Exec(ctx, query, args...); err != nil {
+			if err = r.insert(ctx, embedding); err != nil {
 				return err
 			}
 		}
 
 		return nil
 	})
+}
+
+// ReplaceStack atomically replaces one stack's complete persisted embedding snapshot.
+func (r *SQLRepository) ReplaceStack(ctx context.Context, stack string, embeddings []Embedding) error {
+	for _, embedding := range embeddings {
+		if embedding.Stack != stack {
+			return fmt.Errorf(
+				"replace RAG embedding stack %q: entry belongs to stack %q",
+				stack,
+				embedding.Stack,
+			)
+		}
+	}
+
+	return r.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		deleteQuery, deleteArgs, err := r.db.Dialect().Delete("assistant_rag_embeddings").Prepared(true).
+			Where(goqu.Ex{"stack": stack}).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = r.db.Exec(ctx, deleteQuery, deleteArgs...); err != nil {
+			return err
+		}
+
+		for _, embedding := range embeddings {
+			if err = r.insert(ctx, embedding); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+func (r *SQLRepository) insert(ctx context.Context, embedding Embedding) error {
+	vector, err := json.Marshal(embedding.Vector)
+	if err != nil {
+		return fmt.Errorf("encode RAG embedding: %w", err)
+	}
+	query, args, err := r.db.Dialect().Insert("assistant_rag_embeddings").Prepared(true).
+		Rows(goqu.Record{
+			"stack": embedding.Stack, "service": embedding.Service,
+			"embedding_model":  embedding.EmbeddingModel,
+			"endpoint_hash":    embedding.EndpointHash,
+			"document_version": embedding.DocumentVersion,
+			"document_hash":    embedding.DocumentHash, "dimensions": embedding.Dimensions,
+			"embedding": string(vector), "updated_at": embedding.UpdatedAt.UTC(),
+		}).ToSQL()
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(ctx, query, args...)
+	return err
 }
