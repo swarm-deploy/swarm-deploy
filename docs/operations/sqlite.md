@@ -55,6 +55,24 @@ collected empty output. Existing databases and historical Attempts require no
 backfill; they simply have no Init Job execution rows. The migration is additive,
 and older application versions ignore the new table.
 
+## Connections and concurrent access
+
+The SQLite adapter uses one writer connection and a separate read-only pool of up to
+four connections. `WithinTransaction` and standalone `Exec` calls share the writer.
+Concurrent writes wait for that connection through `database/sql`, respecting context
+cancellation and deadlines, instead of competing for SQLite's write lock inside the process.
+
+`Get` and `Select` outside a transaction use the read-only pool. WAL lets these readers
+observe committed state while a writer is active. All queries inside a transaction use
+that transaction's connection, including reads; nested `WithinTransaction` calls join it.
+Queries that write and return rows must run inside `WithinTransaction`.
+
+Write transactions still use `BEGIN IMMEDIATE`. The five-second SQLite busy timeout
+remains configured for locks held by other connections or processes. This does not
+remove the need to keep transactions short: queued writers still wait for a long-running
+transaction and may reach their own context deadline. The pools are owned by one storage
+instance; opening another instance for the same file does not share its writer queue.
+
 ## Consistent backup and incident evidence
 
 Do not copy only `swarm-deploy.sqlite` while the application is running: committed data may still be in
