@@ -85,8 +85,7 @@ watch(secretName, async (name, _, onCleanup) => {
     </AppTableEmpty>
 
     <template v-else-if="secret">
-      <AppPanel tag="section" class="secret-section secret-metadata" aria-labelledby="secret-summary-title">
-        <template #header><h3 id="secret-summary-title">{{ t('secrets.summary') }}</h3></template>
+      <AppPanel tag="section" class="secret-section secret-metadata" :aria-label="t('secrets.summary')">
         <AppTable summary fixed :aria-label="t('secrets.summary')">
           <template #colgroup><colgroup><col class="secret-metadata-label" /><col /></colgroup></template>
           <tr><th scope="row">ID</th><td><code>{{ secret.id }}</code></td></tr>

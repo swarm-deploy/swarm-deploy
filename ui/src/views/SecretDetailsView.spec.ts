@@ -51,6 +51,7 @@ describe("SecretDetailsView", () => {
     expect(fetchSecretByName).toHaveBeenCalledExactlyOnceWith("db-password");
     expect(router.currentRoute.value.fullPath).toBe("/secrets/db-password");
     expect(wrapper.find('a[href="/secrets"]').exists()).toBe(false);
+    expect(wrapper.find(".secret-metadata > .app-panel-header").exists()).toBe(false);
     const summary = wrapper.get('table[aria-label="Secret summary"]');
     for (const value of [
       "secret-id", "db-password", "Database password", "vault", "production/database", "12",
