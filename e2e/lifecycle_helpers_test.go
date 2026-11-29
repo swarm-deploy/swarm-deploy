@@ -74,7 +74,7 @@ func newLifecycleComponents(t *testing.T, base *externalSwarmFixture, cfg *confi
 		require.NoError(t, f.bus.Subscribe(typ, "e2e-history", f.history))
 	}
 	f.executor = deployments.NewController(deployments.NewService(db, f.bus), f.deployer, f.sw.Services,
-		pruner.NewServicePruner(f.sw.Services, f.bus, cfg.Spec.GitOps.Sync.Policy), &metrics.NopDeploys{})
+		pruner.NewServicePruner(f.sw.Services, f.bus, cfg.Spec.GitOps.Sync.Policy.Prune), &metrics.NopDeploys{})
 	rotator := stackloop.NewRotator()
 	f.reconciler = stackloop.New(cfg, f.executor, f.sw, f.bus, &metrics.NopDeploys{}, f.state,
 		preparation.New(cfg, repository, rotator), rotator, db)

@@ -31,7 +31,7 @@ func TestServicePrunerPrune(t *testing.T) {
 
 	tests := []struct {
 		name           string
-		syncCfg        config.SyncPolicySpec
+		globalPrune    bool
 		stackCfg       config.StackSpec
 		desired        []compose.Service
 		stackServices  []swarm.StackService
@@ -40,8 +40,8 @@ func TestServicePrunerPrune(t *testing.T) {
 		wantError      bool
 	}{
 		{
-			name:    "removes managed orphan services",
-			syncCfg: config.SyncPolicySpec{Prune: true},
+			name:        "removes managed orphan services",
+			globalPrune: true,
 			stackCfg: config.StackSpec{
 				Name: "app",
 			},
@@ -67,8 +67,8 @@ func TestServicePrunerPrune(t *testing.T) {
 			expectedPruned: []string{"worker"},
 		},
 		{
-			name:    "skips service when prune label disabled",
-			syncCfg: config.SyncPolicySpec{Prune: true},
+			name:        "skips service when prune label disabled",
+			globalPrune: true,
 			stackCfg: config.StackSpec{
 				Name: "app",
 			},
@@ -85,8 +85,8 @@ func TestServicePrunerPrune(t *testing.T) {
 			expectedPruned: []string{},
 		},
 		{
-			name:    "skips service when stack prune policy disabled",
-			syncCfg: config.SyncPolicySpec{Prune: true},
+			name:        "skips service when stack prune policy disabled",
+			globalPrune: true,
 			stackCfg: config.StackSpec{
 				Name: "app",
 				Sync: config.StackSyncSpec{
@@ -105,8 +105,8 @@ func TestServicePrunerPrune(t *testing.T) {
 			expectedPruned: []string{},
 		},
 		{
-			name:    "removes service when prune label enabled",
-			syncCfg: config.SyncPolicySpec{Prune: false},
+			name:        "removes service when prune label enabled",
+			globalPrune: false,
 			stackCfg: config.StackSpec{
 				Name: "app",
 			},
@@ -124,8 +124,8 @@ func TestServicePrunerPrune(t *testing.T) {
 			expectedPruned: []string{"worker"},
 		},
 		{
-			name:    "ignores service not found on remove",
-			syncCfg: config.SyncPolicySpec{Prune: true},
+			name:        "ignores service not found on remove",
+			globalPrune: true,
 			stackCfg: config.StackSpec{
 				Name: "app",
 			},
@@ -140,16 +140,16 @@ func TestServicePrunerPrune(t *testing.T) {
 			expectedPruned: []string{},
 		},
 		{
-			name:    "returns no pruned services when live state empty",
-			syncCfg: config.SyncPolicySpec{Prune: true},
+			name:        "returns no pruned services when live state empty",
+			globalPrune: true,
 			stackCfg: config.StackSpec{
 				Name: "app",
 			},
 			expectedPruned: []string{},
 		},
 		{
-			name:    "continues when remove fails",
-			syncCfg: config.SyncPolicySpec{Prune: true},
+			name:        "continues when remove fails",
+			globalPrune: true,
 			stackCfg: config.StackSpec{
 				Name: "app",
 			},
@@ -176,7 +176,7 @@ func TestServicePrunerPrune(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			serviceManager := swarm.NewMockServiceManager(ctrl)
 			eventDispatcher := dispatcher.NewMockDispatcher(ctrl)
-			pruner := NewServicePruner(serviceManager, eventDispatcher, tt.syncCfg)
+			pruner := NewServicePruner(serviceManager, eventDispatcher, tt.globalPrune)
 
 			for _, call := range tt.removeCalls {
 				serviceManager.EXPECT().Remove(gomock.Any(), call.serviceID).Return(call.err)
@@ -210,7 +210,7 @@ func TestServicePrunerPrune(t *testing.T) {
 func TestServicePrunerPreservesCallerSkippedServiceRemovedFromGit(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	serviceManager := swarm.NewMockServiceManager(ctrl)
-	pruner := NewServicePruner(serviceManager, dispatcher.NewMockDispatcher(ctrl), config.SyncPolicySpec{Prune: true})
+	pruner := NewServicePruner(serviceManager, dispatcher.NewMockDispatcher(ctrl), true)
 
 	pruned, err := pruner.Prune(t.Context(), PruneServicesRequest{
 		Stack: config.StackSpec{Name: "app"}, Commit: "commit-1",
@@ -230,7 +230,7 @@ func TestServicePrunerTracing(t *testing.T) {
 	tests := []struct {
 		name                 string
 		service              swarm.StackService
-		syncCfg              config.SyncPolicySpec
+		globalPrune          bool
 		removeErr            error
 		publishErr           error
 		expectRemove         bool
@@ -249,7 +249,7 @@ func TestServicePrunerTracing(t *testing.T) {
 				Name:   "worker",
 				Labels: map[string]string{labelsdict.ServiceManagedLabelKey: labelsdict.ServiceManagedLabelValue},
 			},
-			syncCfg:              config.SyncPolicySpec{Prune: true},
+			globalPrune:          true,
 			expectRemove:         true,
 			expectPublish:        true,
 			expectedPruned:       []string{"worker"},
@@ -264,7 +264,7 @@ func TestServicePrunerTracing(t *testing.T) {
 				ID:   "service-worker-id",
 				Name: "worker",
 			},
-			syncCfg:              config.SyncPolicySpec{Prune: true},
+			globalPrune:          true,
 			expectedPruned:       []string{},
 			expectedChildEvents:  []string{"Service skipped: service unmanaged"},
 			expectedChildStatus:  codes.Unset,
@@ -289,7 +289,7 @@ func TestServicePrunerTracing(t *testing.T) {
 				Name:   "worker",
 				Labels: map[string]string{labelsdict.ServiceManagedLabelKey: labelsdict.ServiceManagedLabelValue},
 			},
-			syncCfg:              config.SyncPolicySpec{Prune: true},
+			globalPrune:          true,
 			removeErr:            errRemoveFailed,
 			expectRemove:         true,
 			expectedPruned:       []string{},
@@ -305,7 +305,7 @@ func TestServicePrunerTracing(t *testing.T) {
 				Name:   "worker",
 				Labels: map[string]string{labelsdict.ServiceManagedLabelKey: labelsdict.ServiceManagedLabelValue},
 			},
-			syncCfg:              config.SyncPolicySpec{Prune: true},
+			globalPrune:          true,
 			publishErr:           errPublishFailed,
 			expectRemove:         true,
 			expectPublish:        true,
@@ -344,7 +344,7 @@ func TestServicePrunerTracing(t *testing.T) {
 				}).Return(tt.publishErr)
 			}
 
-			pruner := NewServicePruner(serviceManager, eventDispatcher, tt.syncCfg)
+			pruner := NewServicePruner(serviceManager, eventDispatcher, tt.globalPrune)
 			ctx, parent := provider.Tracer("test").Start(t.Context(), "parent")
 			prunedServices, err := pruner.Prune(ctx, PruneServicesRequest{
 				Stack:  config.StackSpec{Name: "app"},
