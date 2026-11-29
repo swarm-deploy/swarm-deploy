@@ -2,6 +2,7 @@
 import { formatDate } from "../utils/format";
 import { formatNumber, locale, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 
 import { fetchSecretManagers, fetchSecrets, syncSecretManager } from "../api/secrets";
 import type { SecretInfo, SecretManagerInfo, SecretManagerSyncResponse } from "../api/types";
@@ -11,7 +12,6 @@ import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import CreateSecretModal from "../components/secrets/CreateSecretModal.vue";
 import SecretManagerCard from "../components/secrets/SecretManagerCard.vue";
-import { useSecretDetailsStore } from "../stores/secretDetails";
 
 const props = withDefaults(defineProps<{ initialSearch?: string }>(), { initialSearch: "" });
 
@@ -24,7 +24,7 @@ const managerFeedback = ref<Record<string, { kind: "success" | "error"; message:
 const searchQuery = ref(props.initialSearch);
 const createModalOpen = ref(false);
 const createFeedback = ref("");
-const secretDetailsStore = useSecretDetailsStore();
+const router = useRouter();
 
 type SortKey = "name" | "description" | "createdAt" | "externalPath" | "externalVersionID";
 type SortDirection = "ascending" | "descending";
@@ -222,7 +222,7 @@ async function triggerManagerSync(manager: SecretManagerInfo) {
 }
 
 async function openSecretDetails(secretName: string) {
-  await secretDetailsStore.openSecretDetails(secretName);
+  await router.push({ name: "secret-details", params: { secret: secretName } });
 }
 
 async function handleSecretCreated(message?: string) {

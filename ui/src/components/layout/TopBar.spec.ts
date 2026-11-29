@@ -109,7 +109,7 @@ describe("TopBar search", () => {
     wrapper.unmount();
   });
 
-  it("opens a secret result on the filtered secrets page", async () => {
+  it("opens a secret result on its details page", async () => {
     vi.mocked(fetchSearch).mockResolvedValue({
       results: [
         {
@@ -125,7 +125,7 @@ describe("TopBar search", () => {
       history: createMemoryHistory(),
       routes: [
         { path: "/", component: { template: "<div />" } },
-        { path: "/secrets", name: "secrets", component: { template: "<div />" } },
+        { path: "/secrets/:secret", name: "secret-details", component: { template: "<div />" } },
       ],
     });
     await router.push("/");
@@ -142,8 +142,7 @@ describe("TopBar search", () => {
     await wrapper.get(".topbar-search-item").trigger("click");
     await flushPromises();
 
-    expect(router.currentRoute.value.path).toBe("/secrets");
-    expect(router.currentRoute.value.query.search).toBe("database-password");
+    expect(router.currentRoute.value.path).toBe("/secrets/database-password");
     wrapper.unmount();
   });
 

@@ -19,7 +19,6 @@ import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import ServiceSyncPauseModal from "../components/services/ServiceSyncPauseModal.vue";
 import { useOverviewStore } from "../stores/overview";
-import { useSecretDetailsStore } from "../stores/secretDetails";
 import { formatBytes, formatDate, formatNanoCPU } from "../utils/format";
 
 const repositoryIcons = new Map([
@@ -31,7 +30,6 @@ const repositoryIcons = new Map([
 
 const route = useRoute();
 const overviewStore = useOverviewStore();
-const secretDetailsStore = useSecretDetailsStore();
 
 const stackName = computed(() => String(route.params.stack ?? ""));
 const serviceName = computed(() => String(route.params.service ?? ""));
@@ -335,9 +333,9 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
                 </RouterLink>
               </li>
               <li v-for="secret in secrets" :key="`secret-${secret.secret_id || secret.secret_name}-${secret.target}`">
-                <button class="service-entity" type="button" aria-haspopup="dialog" @click="secretDetailsStore.openSecretDetails(secret.secret?.name || secret.secret_name)">
+                <RouterLink class="service-entity" :to="{ name: 'secret-details', params: { secret: secret.secret?.name || secret.secret_name } }">
                   <DeploymentIcon name="secret" /><span>{{ t('common.secret') }}</span><strong>{{ secret.secret?.name || secret.secret_name }}</strong><span aria-hidden="true">›</span>
-                </button>
+                </RouterLink>
               </li>
               <li v-for="config in configs" :key="`config-${config.config_id || config.config_name}-${config.target}`">
                 <RouterLink class="service-entity" :to="{ name: 'service-config', params: { stack: stackName, service: serviceName, config: config.config_id || config.config_name }, query: config.target ? { target: config.target } : undefined }">

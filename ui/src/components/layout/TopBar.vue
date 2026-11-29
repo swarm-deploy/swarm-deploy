@@ -65,6 +65,8 @@ const mobileTitle = computed(() => {
       return pageStore.title || t("common.network");
     case "secrets":
       return t("common.secrets");
+    case "secret-details":
+      return String(route.params.secret ?? t("secrets.details"));
     case "deployments":
       return t("deployments.title");
     case "recommendations":
@@ -172,7 +174,7 @@ async function selectSecret(item: SearchResult) {
   }
 
   closeSearch();
-  await router.push({ name: "secrets", query: { search: secretName } });
+  await router.push({ name: "secret-details", params: { secret: secretName } });
 }
 
 function handleDocumentClick(event: MouseEvent) {

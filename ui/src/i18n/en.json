@@ -1005,6 +1005,7 @@
     "noControllableManager": "No available, controllable Vault or Cloud.ru Secret Manager was discovered. Docker Swarm creation remains available.",
     "noDatabaseServices": "No database services found. Enter a DSN manually.",
     "noSearchMatches": "No secrets match your search.",
+    "notFound": "Secret {secret} is unavailable or no longer exists.",
     "openAtProvider": "Open secret in {provider}",
     "openDetails": "Open details for {secret}",
     "openManager": "Open in {manager}",

@@ -7,7 +7,6 @@ import { assistantQuery } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import { useCurrentUserStore } from "../../stores/currentUser";
 import { useOverviewStore } from "../../stores/overview";
-import { useSecretDetailsStore } from "../../stores/secretDetails";
 import { useUIStore } from "../../stores/ui";
 import AssistantDrawer from "../assistant/AssistantDrawer.vue";
 import MobileNavigation from "./MobileNavigation.vue";
@@ -17,12 +16,10 @@ import AlertDetailsModal from "../overview/AlertDetailsModal.vue";
 import CommitDetailsModal from "../overview/CommitDetailsModal.vue";
 import DeploymentDetailsModal from "../overview/DeploymentDetailsModal.vue";
 import StackManifestModal from "../overview/StackManifestModal.vue";
-import SecretDetailsModal from "../secrets/SecretDetailsModal.vue";
 
 const route = useRoute();
 const router = useRouter();
 const overviewStore = useOverviewStore();
-const secretDetailsStore = useSecretDetailsStore();
 const assistantStore = useAssistantStore();
 const currentUserStore = useCurrentUserStore();
 const uiStore = useUIStore();
@@ -39,7 +36,6 @@ watch(() => route.path, (path, previousPath) => {
   if (overviewStore.deploymentDetailsModalOpen) overviewStore.closeDeploymentDetailsModal();
   if (overviewStore.commitDetailsModalOpen) overviewStore.closeCommitDetailsModal();
   if (overviewStore.stackManifestModalOpen) overviewStore.closeStackManifestModal();
-  if (secretDetailsStore.modalOpen) secretDetailsStore.closeSecretDetails();
 }, { flush: "sync" });
 
 const linkedDeploymentID = computed(() => {
@@ -130,7 +126,6 @@ onMounted(() => {
     <DeploymentDetailsModal />
     <CommitDetailsModal />
     <StackManifestModal />
-    <SecretDetailsModal />
     <AssistantDrawer />
   </div>
 </template>

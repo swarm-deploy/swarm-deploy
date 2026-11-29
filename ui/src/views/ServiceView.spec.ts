@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import DeploymentDetailsModal from "../components/overview/DeploymentDetailsModal.vue";
-import SecretDetailsModal from "../components/secrets/SecretDetailsModal.vue";
+import SecretDetailsView from "./SecretDetailsView.vue";
 import ServiceConfigView from "./ServiceConfigView.vue";
 import ServiceView from "./ServiceView.vue";
 
@@ -76,6 +76,8 @@ async function mountPage(path = "/services/infra/api") {
     routes: [
       { path: "/services/:stack/:service", name: "service-details", component: ServiceView },
       { path: "/services/:stack/:service/configs/:config", name: "service-config", component: ServiceConfigView },
+      { path: "/secrets", name: "secrets", component: blank },
+      { path: "/secrets/:secret", name: "secret-details", component: SecretDetailsView },
       { path: "/networks/:network", name: "network-details", component: blank },
       { path: "/stacks/:stack", name: "stack-details", component: blank },
       { path: "/realtime", name: "realtime", component: blank },
@@ -84,8 +86,8 @@ async function mountPage(path = "/services/infra/api") {
   });
   await router.push(path);
   const wrapper = mount({
-    components: { DeploymentDetailsModal, SecretDetailsModal },
-    template: "<RouterView /><DeploymentDetailsModal /><SecretDetailsModal />",
+    components: { DeploymentDetailsModal },
+    template: "<RouterView /><DeploymentDetailsModal />",
   }, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
   cleanup.push(() => wrapper.unmount());
   await flushPromises();
@@ -264,12 +266,14 @@ describe("ServiceView", () => {
     expect(wrapper.find('[role="dialog"][aria-labelledby="network-details-title"]').exists()).toBe(false);
   });
 
-  it("opens the existing Secret details dialog", async () => {
+  it("links an attached secret to its canonical details page", async () => {
     const wrapper = await mountPage();
-    await wrapper.findAll("button.service-entity").find((button) => button.text().includes("api-token"))!.trigger("click");
+    const link = wrapper.findAll("a.service-entity").find((item) => item.text().includes("api-token"))!;
+    expect(link.attributes("href")).toBe("/secrets/api-token");
+    await link.trigger("click");
     await flushPromises();
     expect(api.fetchSecretByName).toHaveBeenCalledExactlyOnceWith("api-token");
-    expect(wrapper.findAll('.modal[aria-hidden="false"] [role="dialog"]').some((dialog) => dialog.isVisible() && dialog.text().includes("api-token"))).toBe(true);
+    expect(wrapper.get('table[aria-label="Secret summary"]').text()).toContain("api-token");
   });
 
   it("links to the Config page with the service mount path", async () => {

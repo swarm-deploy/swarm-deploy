@@ -1,6 +1,7 @@
 import { createPinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 
 import { createExternalSecret, fetchSecretManagers, fetchSecrets, syncSecretManager } from "../api/secrets";
 import type { SecretInfo } from "../api/types";
@@ -41,6 +42,18 @@ const secrets: SecretInfo[] = [
   },
 ];
 
+function testRouter() {
+  const blank = { template: "<div />" };
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", component: blank },
+      { path: "/secrets", name: "secrets", component: blank },
+      { path: "/secrets/:secret", name: "secret-details", component: blank },
+    ],
+  });
+}
+
 function renderedNames(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper.findAll("tbody tr td:first-child").map((cell) => cell.text());
 }
@@ -55,12 +68,28 @@ describe("SecretsView sorting", () => {
   it("filters secrets by the initial search value", async () => {
     const wrapper = mount(SecretsView, {
       props: { initialSearch: "Bravo" },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [createPinia(), testRouter()] },
     });
     await flushPromises();
 
     expect(wrapper.get<HTMLInputElement>(".secrets-search-input").element.value).toBe("Bravo");
     expect(renderedNames(wrapper)).toEqual(["Bravo"]);
+  });
+
+  it("opens a table row on the canonical secret details route", async () => {
+    const router = testRouter();
+    await router.push("/secrets");
+    const wrapper = mount(SecretsView, { global: { plugins: [createPinia(), router] } });
+    await flushPromises();
+
+    await wrapper.get("tbody tr").trigger("click");
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe("/secrets/Alpha");
+
+    router.back();
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe("/secrets");
   });
 
   it.each([
@@ -70,7 +99,7 @@ describe("SecretsView sorting", () => {
     { label: "External Path", ascending: ["Charlie", "Alpha", "Bravo"], descending: ["Bravo", "Alpha", "Charlie"] },
     { label: "External Version ID", ascending: ["Charlie", "Bravo", "Alpha"], descending: ["Alpha", "Bravo", "Charlie"] },
   ])("sorts the $label column in both directions", async ({ label, ascending, descending }) => {
-    const wrapper = mount(SecretsView, { global: { plugins: [createPinia()] } });
+    const wrapper = mount(SecretsView, { global: { plugins: [createPinia(), testRouter()] } });
     await flushPromises();
 
     const button = wrapper.findAll("thead button").find((item) => item.text().startsWith(label));
@@ -94,7 +123,7 @@ describe("SecretsView sorting", () => {
   });
 
   it("renders compact mobile rows and exposes every sort order", async () => {
-    const wrapper = mount(SecretsView, { global: { plugins: [createPinia()] } });
+    const wrapper = mount(SecretsView, { global: { plugins: [createPinia(), testRouter()] } });
     await flushPromises();
 
     const summaries = wrapper.findAll(".secrets-mobile-summary");
@@ -127,7 +156,7 @@ describe("SecretsView sorting", () => {
     });
     vi.mocked(createExternalSecret).mockResolvedValue({ path: "normalized/path" });
     vi.mocked(syncSecretManager).mockResolvedValue({ created: 1, updated: 0, removed: 0, unchanged: 0 });
-    const wrapper = mount(SecretsView, { global: { plugins: [createPinia()] } });
+    const wrapper = mount(SecretsView, { global: { plugins: [createPinia(), testRouter()] } });
     await flushPromises();
 
     await wrapper.get(".secrets-create-button").trigger("click");
