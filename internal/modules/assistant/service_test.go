@@ -81,7 +81,7 @@ func TestNewServiceRAGCacheEndpointIdentity(t *testing.T) {
 			newService := func(endpoint string) *Service {
 				t.Helper()
 				service, err := NewService(t.Context(), Config{
-					Localizer: testAssistantTexts(t, "en"), Enabled: true,
+					Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true,
 					ModelName: "chat-model", EmbeddingModelName: "embedding-model", BaseURL: endpoint,
 				}, store, repository, NewMockToolExecutor(gomock.NewController(t)),
 					&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
@@ -235,6 +235,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, "en"),
+			SystemTimezone:          time.UTC,
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
 			BaseURL:                 server.URL,
@@ -322,6 +323,7 @@ func TestServiceChatRejectsPromptInjection(t *testing.T) {
 				t.Context(),
 				Config{
 					Localizer:               testAssistantTexts(t, "en"),
+					SystemTimezone:          time.UTC,
 					Enabled:                 true,
 					ModelName:               "gpt-4o-mini",
 					BaseURL:                 "http://127.0.0.1:1",
@@ -424,6 +426,7 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, "en"),
+			SystemTimezone:          time.UTC,
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
 			BaseURL:                 server.URL,
@@ -539,6 +542,29 @@ func TestServiceReadOnlyChatCanContinueWithoutWritableTools(t *testing.T) {
 	require.Len(t, persisted.Turns, 4)
 }
 
+func TestServiceReadOnlyChatBlocksPauseSync(t *testing.T) {
+	tools := &fakeTools{definitions: []routing.ToolDefinition{
+		{Name: syncPauseSetTool, Writable: true, Terminal: true},
+	}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		writeChatResponse(t, w, `{"route":"services","capabilities":["pause_sync"],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":"2026-11-30T18:00:00+03:00"}}`, nil)
+	}))
+	defer server.Close()
+
+	service := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, nil)
+	response := service.Chat(t.Context(), ChatRequest{Message: "Pause prod/api until 18:00", ReadOnly: true})
+
+	require.Equal(t, StatusCompleted, response.Status)
+	assert.Equal(t, ChatOutcomeOperationBlocked, response.Outcome)
+	assert.Equal(t, ChatRestrictionReadOnly, response.Restriction)
+	assert.Equal(t, syncPauseSetTool, response.Operation)
+	assert.Nil(t, response.Selection)
+	assert.Empty(t, tools.calls)
+	_, pending := service.graph.operations.pending.get(response.ConversationID)
+	assert.False(t, pending)
+}
+
 func TestServiceChatCreatesReadOnlyAfterBusy(t *testing.T) {
 	history := newSQLHistory(t)
 	service := newRoutingTestServiceWithHistory(t, "", serviceStore(t, nil), &fakeTools{}, nil, history)
@@ -574,6 +600,7 @@ func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, "en"),
+			SystemTimezone:          time.UTC,
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
 			BaseURL:                 server.URL,
@@ -604,6 +631,7 @@ func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 		t.Context(),
 		Config{
 			Localizer:               testAssistantTexts(t, "en"),
+			SystemTimezone:          time.UTC,
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
 			BaseURL:                 "http://127.0.0.1:1",
@@ -631,7 +659,7 @@ func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 func TestServiceChatBindsRequestIDToConversationAndMessage(t *testing.T) {
 	serviceInstance, err := NewService(
 		t.Context(),
-		Config{Localizer: testAssistantTexts(t, "en"), Enabled: true, ConversationInMemoryTTL: time.Hour},
+		Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
 		serviceStore(t, nil),
 		newRAGRepository(t),
 		&fakeTools{},
@@ -667,7 +695,7 @@ func TestServiceChatBindsRequestIDToConversationAndMessage(t *testing.T) {
 func TestServiceChatRetriesStartWithoutConversationID(t *testing.T) {
 	serviceInstance, err := NewService(
 		t.Context(),
-		Config{Localizer: testAssistantTexts(t, "en"), Enabled: true, ConversationInMemoryTTL: time.Hour},
+		Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
 		serviceStore(t, nil),
 		newRAGRepository(t),
 		NewMockToolExecutor(gomock.NewController(t)),
@@ -725,7 +753,7 @@ func TestServiceChatDeduplicatesAtRunCapacity(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			serviceInstance, err := NewService(
 				t.Context(),
-				Config{Localizer: testAssistantTexts(t, "en"), Enabled: true, ConversationInMemoryTTL: time.Hour},
+				Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
 				serviceStore(t, nil),
 				newRAGRepository(t),
 				NewMockToolExecutor(gomock.NewController(t)),

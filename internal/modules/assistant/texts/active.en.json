@@ -79,6 +79,7 @@
   "operation.gitops_stack_changed": "The stack changed or is no longer managed by GitOps. Operation cancelled.",
   "operation.no_longer_pending": "The operation is already running or no longer awaiting confirmation.",
   "operation.pause_unavailable": "Pause Sync is unavailable.",
+  "operation.pause_expiration_future": "Specify a future Pause Sync expiration time.",
   "operation.remaining_pauses": {
     "one": "{{.Count}} direct service pause will remain active.",
     "other": "{{.Count}} direct service pauses will remain active."

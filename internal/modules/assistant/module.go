@@ -104,6 +104,7 @@ func InitModule(
 
 	service, err := NewService(ctx, Config{
 		Localizer:               localizer,
+		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
 		Enabled:                 cfg.Spec.Assistant.Enabled,
 		ModelName:               cfg.Spec.Assistant.Model.Name,
 		EmbeddingModelName:      cfg.Spec.Assistant.Model.EmbeddingName,

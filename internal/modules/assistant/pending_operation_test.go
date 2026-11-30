@@ -43,8 +43,9 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 		executeResult: `{"stack":"core","service":"api","replicas":2}`,
 	}
 	assistantService, err := NewService(t.Context(), Config{
-		Localizer: testAssistantTexts(t, "en"),
-		Enabled:   true, ModelName: "test-model", BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
+		Localizer:      testAssistantTexts(t, "en"),
+		SystemTimezone: time.UTC,
+		Enabled:        true, ModelName: "test-model", BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
 	}, serviceStore(t, []model.Info{{Stack: "core", Name: "api"}}), newRAGRepository(t), tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
@@ -85,7 +86,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 
 	history := newSQLHistory(t)
 	assistantService, err := NewService(t.Context(), Config{
-		Localizer: testAssistantTexts(t, "en"), Enabled: true, ModelName: "test-model",
+		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 	}, serviceStore(t, []model.Info{
@@ -423,6 +424,211 @@ func TestPendingPauseStackResumeWarnsThatServicePausesRemain(t *testing.T) {
 	assert.Equal(t, []string{syncPauseResumeTool}, tools.calls)
 }
 
+func TestPauseExpirationValidation(t *testing.T) {
+	now := time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)
+	testCases := []struct {
+		name            string
+		expiresAt       *time.Time
+		expectedAnswer  string
+		expectedPending bool
+	}{
+		{
+			name:            "future",
+			expiresAt:       timePointer(now.Add(time.Hour)),
+			expectedAnswer:  "until 2026-11-30T13:00:00Z (UTC)",
+			expectedPending: true,
+		},
+		{
+			name:           "equal",
+			expiresAt:      timePointer(now),
+			expectedAnswer: "Specify a future Pause Sync expiration time.",
+		},
+		{
+			name:           "past",
+			expiresAt:      timePointer(now.Add(-time.Second)),
+			expectedAnswer: "Specify a future Pause Sync expiration time.",
+		},
+		{
+			name:            "without expiration",
+			expectedAnswer:  "indefinitely",
+			expectedPending: true,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			tools := &fakeTools{definitions: assistantTestToolDefinitions()}
+			flow := newPendingTestFlow(t, serviceStore(t, nil), tools)
+			flow.pauseTargets = &fakePauseTargets{}
+			flow.now = func() time.Time { return now }
+			turn := flow.beginTurn("conversation")
+
+			answer, usage := turn.startPendingOperation(t.Context(), OperationIntent{
+				Type: OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: testCase.expiresAt,
+			})
+			assert.True(t, usage.IsZero())
+			assert.Contains(t, answer, testCase.expectedAnswer)
+			turn.publish()
+			_, pending := flow.pending.get("conversation")
+			assert.Equal(t, testCase.expectedPending, pending)
+			assert.Empty(t, tools.calls, "validation must not invoke a writable tool")
+		})
+	}
+}
+
+func TestPauseExpirationValidationIsLocalized(t *testing.T) {
+	now := time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)
+	for _, testCase := range []struct {
+		locale   string
+		expected string
+	}{
+		{locale: "en", expected: "Specify a future Pause Sync expiration time."},
+		{locale: "ru", expected: "Укажите срок Pause Sync в будущем."},
+	} {
+		t.Run(testCase.locale, func(t *testing.T) {
+			flow := newOperationFlow(Config{
+				Localizer: testAssistantTexts(t, testCase.locale), SystemTimezone: time.UTC,
+			}, nil, serviceStore(t, nil), &fakeTools{}, guard.NewInjectionChecker(), nil)
+			flow.now = func() time.Time { return now }
+
+			answer, _ := flow.beginTurn("conversation").startPendingOperation(t.Context(), OperationIntent{
+				Type: OperationSyncPauseSet, ExpiresAt: timePointer(now),
+			})
+			assert.Equal(t, testCase.expected, answer)
+		})
+	}
+}
+
+func TestPauseConfirmationUsesInstallationTimezoneAndPreservesInstant(t *testing.T) {
+	location, err := time.LoadLocation("Europe/Moscow")
+	require.NoError(t, err)
+	expiresAt := time.Date(2026, time.November, 30, 15, 0, 0, 123456789, time.UTC)
+	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
+	tools.executeFunc = func(request routing.Request) (string, error) {
+		payload, ok := request.Payload.(string)
+		require.True(t, ok)
+		var arguments struct {
+			ExpiresAt time.Time `json:"expires_at"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(payload), &arguments))
+		assert.True(t, arguments.ExpiresAt.Equal(expiresAt), "tool must receive the confirmed absolute instant")
+		assert.Equal(t, expiresAt.Nanosecond(), arguments.ExpiresAt.Nanosecond(), "tool payload must preserve precision")
+		return `{"scope":"service","stack":"app","service":"api","changed":true}`, nil
+	}
+	flow := newPendingTestFlow(t, serviceStore(t, nil), tools)
+	flow.systemTimezone = location
+	flow.pauseTargets = &fakePauseTargets{}
+	flow.now = func() time.Time { return expiresAt.Add(-time.Hour) }
+
+	turn := flow.beginTurn("conversation")
+	answer, _ := turn.startPendingOperation(t.Context(), OperationIntent{
+		Type: OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: &expiresAt,
+	})
+	assert.Contains(t, answer, "2026-11-30T18:00:00+03:00 (Europe/Moscow)")
+	turn.publish()
+
+	handled, _, _, err := flow.beginTurn("conversation").handlePendingOperation(t.Context(), "yes")
+	require.NoError(t, err)
+	assert.True(t, handled)
+	assert.Equal(t, []string{syncPauseSetTool}, tools.calls)
+}
+
+func TestPauseConfirmationUsesExpirationDSTOffset(t *testing.T) {
+	location, err := time.LoadLocation("Europe/Amsterdam")
+	require.NoError(t, err)
+	testCases := []struct {
+		name     string
+		expires  time.Time
+		expected string
+	}{
+		{
+			name:     "winter",
+			expires:  time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC),
+			expected: "2026-01-15T13:00:00+01:00 (Europe/Amsterdam)",
+		},
+		{
+			name:     "summer",
+			expires:  time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC),
+			expected: "2026-07-15T14:00:00+02:00 (Europe/Amsterdam)",
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			flow := newPendingTestFlow(t, serviceStore(t, nil), &fakeTools{})
+			flow.systemTimezone = location
+			flow.pauseTargets = &fakePauseTargets{}
+			flow.now = func() time.Time { return testCase.expires.Add(-time.Hour) }
+
+			answer, _ := flow.beginTurn("conversation").startPendingOperation(t.Context(), OperationIntent{
+				Type: OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: &testCase.expires,
+			})
+			assert.Contains(t, answer, testCase.expected)
+		})
+	}
+}
+
+func TestPauseWithoutExpirationKeepsConfirmationAndToolPayload(t *testing.T) {
+	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
+	tools.executeFunc = func(request routing.Request) (string, error) {
+		payload, ok := request.Payload.(string)
+		require.True(t, ok)
+		assert.JSONEq(t, `{"expires_at":null,"scope":"service","service":"api","stack":"app"}`, payload)
+		return `{"scope":"service","stack":"app","service":"api","changed":true}`, nil
+	}
+	flow := newPendingTestFlow(t, serviceStore(t, nil), tools)
+	flow.pauseTargets = &fakePauseTargets{}
+
+	turn := flow.beginTurn("conversation")
+	answer, _ := turn.startPendingOperation(t.Context(), OperationIntent{
+		Type: OperationSyncPauseSet, Scope: "service", Target: "app/api",
+	})
+	assert.Equal(t, "Pause Sync for service `api` in stack `app` indefinitely?", answer)
+	turn.publish()
+
+	handled, _, _, err := flow.beginTurn("conversation").handlePendingOperation(t.Context(), "yes")
+	require.NoError(t, err)
+	assert.True(t, handled)
+	assert.Equal(t, []string{syncPauseSetTool}, tools.calls)
+}
+
+func TestPendingOperationClaimRejectsChangedPauseExpiration(t *testing.T) {
+	flow := newPendingTestFlow(t, serviceStore(t, nil), &fakeTools{})
+	expiresAt := time.Date(2026, time.November, 30, 15, 0, 0, 0, time.UTC)
+	expected := PendingOperation{
+		Type: OperationSyncPauseSet, Stage: PendingOperationConfirmation,
+		Scope: "service", Stack: "app", Service: "api", PauseExpiresAt: &expiresAt,
+	}
+	flow.pending.set("conversation", expected)
+	changed := expected
+	changedExpiration := expiresAt.Add(time.Hour)
+	changed.PauseExpiresAt = &changedExpiration
+
+	assert.False(t, flow.pending.claim("conversation", changed))
+	_, pending := flow.pending.get("conversation")
+	assert.True(t, pending, "a mismatched claim must not consume the confirmed operation")
+}
+
+func TestPauseConfirmationRevalidatesTarget(t *testing.T) {
+	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
+	targets := &fakePauseTargets{}
+	flow := newPendingTestFlow(t, serviceStore(t, nil), tools)
+	flow.pauseTargets = targets
+
+	turn := flow.beginTurn("conversation")
+	_, _ = turn.startPendingOperation(t.Context(), OperationIntent{
+		Type: OperationSyncPauseSet, Scope: "service", Target: "app/api",
+	})
+	turn.publish()
+	targets.serviceErr = errors.New("service removed")
+
+	handled, answer, _, err := flow.beginTurn("conversation").handlePendingOperation(t.Context(), "yes")
+	require.NoError(t, err)
+	assert.True(t, handled)
+	assert.Contains(t, answer, "service changed")
+	assert.Empty(t, tools.calls)
+}
+
 func TestPendingPauseAndScaleFailureRetainsRetryForScaleOnly(t *testing.T) {
 	scaleCalls := 0
 	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
@@ -555,16 +761,20 @@ func (c *recordingCompleter) Complete(_ context.Context, request llm.Request) (l
 
 func newPendingTestFlow(t *testing.T, store *MockServiceStore, tools *fakeTools) *operationFlow {
 	return newOperationFlow(
-		Config{Localizer: testAssistantTexts(t, "en"), ConversationInMemoryTTL: time.Hour}, nil, store, tools, guard.NewInjectionChecker(), map[string]struct{}{},
+		Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, ConversationInMemoryTTL: time.Hour}, nil, store, tools, guard.NewInjectionChecker(), map[string]struct{}{},
 	)
 }
 
-type fakePauseTargets struct{ stackState syncpause.StackState }
+type fakePauseTargets struct {
+	stackState syncpause.StackState
+	stackErr   error
+	serviceErr error
+}
 
 func (f *fakePauseTargets) GetStack(context.Context, string) (syncpause.StackState, error) {
-	return f.stackState, nil
+	return f.stackState, f.stackErr
 }
 
 func (f *fakePauseTargets) GetService(context.Context, string, string) (syncpause.ServiceState, error) {
-	return syncpause.ServiceState{}, nil
+	return syncpause.ServiceState{}, f.serviceErr
 }
