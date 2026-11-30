@@ -9,14 +9,15 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
 
 func (g *graph) executeToolCall(
 	ctx context.Context,
-	toolCall llm.ToolCall,
+	toolCall provider.ToolCall,
 	effectiveToolSet map[string]struct{},
 ) (string, error) {
 	definition, declared := g.toolDefinition(toolCall.Name)
@@ -57,8 +58,8 @@ func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) [
 }
 
 // Guidance without live evidence only needs the built-in security report.
-func (g *graph) responseToolSet(route Route, capabilities []Capability) map[string]struct{} {
-	if route == RouteGeneral || (route == RoutePlatform && len(capabilities) == 0) {
+func (g *graph) responseToolSet(route router.Route, capabilities []router.Capability) map[string]struct{} {
+	if route == router.RouteGeneral || (route == router.RoutePlatform && len(capabilities) == 0) {
 		return map[string]struct{}{assistantPromptInjectionReportTool: {}}
 	}
 	return g.effectiveToolSet(capabilities)
@@ -83,15 +84,15 @@ func (g *graph) isTerminalToolResultCandidate(results []toolExecutionResult) boo
 	return ok && definition.Terminal
 }
 
-func (g *graph) effectiveToolSet(capabilities []Capability) map[string]struct{} {
+func (g *graph) effectiveToolSet(capabilities []router.Capability) map[string]struct{} {
 	return capabilityToolSet(g.allowedToolSet, capabilities)
 }
 
 // capabilityToolSet returns capability tools permitted by assistant.tools plus always-available built-ins.
-func capabilityToolSet(allowedToolSet map[string]struct{}, capabilities []Capability) map[string]struct{} {
+func capabilityToolSet(allowedToolSet map[string]struct{}, capabilities []router.Capability) map[string]struct{} {
 	toolSet := make(map[string]struct{})
 	for _, capability := range capabilities {
-		profile, ok := capabilityProfile(capability)
+		profile, ok := router.Profile(capability)
 		if !ok {
 			continue
 		}
@@ -118,9 +119,9 @@ func capabilityToolSet(allowedToolSet map[string]struct{}, capabilities []Capabi
 	return toolSet
 }
 
-func capabilitiesNeedServiceContext(capabilities []Capability) bool {
+func capabilitiesNeedServiceContext(capabilities []router.Capability) bool {
 	for _, capability := range capabilities {
-		profile, ok := capabilityProfile(capability)
+		profile, ok := router.Profile(capability)
 		if ok && profile.ServiceContext {
 			return true
 		}
@@ -147,7 +148,7 @@ func formatToolCallError(toolName string, runErr error) string {
 }
 
 // Preserve the call ID needed to send an error result, without echoing invalid arguments.
-func toolCallsForModelHistory(calls []llm.ToolCall) []llm.ToolCall {
+func toolCallsForModelHistory(calls []provider.ToolCall) []provider.ToolCall {
 	history := slices.Clone(calls)
 	for i, call := range history {
 		if isConfigurationTool(call.Name) {

@@ -1,4 +1,4 @@
-package assistant
+package router
 
 import (
 	"testing"
@@ -9,17 +9,17 @@ import (
 )
 
 func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
-	serviceContextProfile, ok := capabilityProfile(CapabilityServiceContext)
+	serviceContextProfile, ok := Profile(CapabilityServiceContext)
 	require.True(t, ok)
 	assert.Equal(t, []string{string(config.AssistantToolNameServiceList)}, serviceContextProfile.Tools)
 	assert.True(t, serviceContextProfile.ServiceContext)
 
-	serviceRuntimeProfile, ok := capabilityProfile(CapabilityServiceRuntime)
+	serviceRuntimeProfile, ok := Profile(CapabilityServiceRuntime)
 	require.True(t, ok)
 	assert.Contains(t, serviceRuntimeProfile.Tools, "service_task_list")
 	assert.Contains(t, serviceRuntimeProfile.Tools, "service_health_get")
 
-	deploymentProfile, ok := capabilityProfile(CapabilityDeploymentHistory)
+	deploymentProfile, ok := Profile(CapabilityDeploymentHistory)
 	require.True(t, ok)
 	assert.Contains(t, deploymentProfile.Tools, "git_repository_diagnostics")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_list")
@@ -28,7 +28,7 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 	assert.Contains(t, deploymentProfile.Tools, "release_get")
 	assert.Contains(t, deploymentProfile.Tools, "history_event_list")
 
-	alertProfile, ok := capabilityProfile(CapabilityAlertManagement)
+	alertProfile, ok := Profile(CapabilityAlertManagement)
 	require.True(t, ok)
 	assert.ElementsMatch(t, []string{"alert_list", "alert_get"}, alertProfile.Tools)
 
@@ -46,7 +46,7 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			actual := defaultCapabilitiesForRoute(testCase.route)
+			actual := DefaultCapabilities(testCase.route)
 			for _, capability := range testCase.capabilities {
 				assert.Contains(t, actual, capability)
 			}
@@ -55,43 +55,42 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 }
 
 func TestDeploymentReleaseLookupUsesServiceContext(t *testing.T) {
-	serviceProfile, ok := capabilityProfile(CapabilityServiceContext)
+	serviceProfile, ok := Profile(CapabilityServiceContext)
 	require.True(t, ok)
 	assert.True(t, serviceProfile.ServiceContext)
 	assert.Contains(t, serviceProfile.Tools, string(config.AssistantToolNameServiceList))
 
-	deploymentProfile, ok := capabilityProfile(CapabilityDeploymentHistory)
+	deploymentProfile, ok := Profile(CapabilityDeploymentHistory)
 	require.True(t, ok)
 	assert.NotContains(t, deploymentProfile.Tools, string(config.AssistantToolNameServiceList))
 	assert.Contains(t, deploymentProfile.Tools, "release_list")
 
-	assert.Contains(t, deploymentsPrompt, "retrieved service metadata first")
-	assert.Contains(t, deploymentsPrompt, "call `service_list`")
-	assert.Contains(t, deploymentsPrompt, "resolve the service identity and retry")
 	assert.Contains(t, routerSystemPrompt,
 		`"Покажи release сервиса api" -> {"route":"deployments","capabilities":["service_context","deployment_history"],"operation":null}`)
 }
 
 func TestTLSCapabilityDefaults(t *testing.T) {
-	profile, ok := capabilityProfile(CapabilityTLS)
+	profile, ok := Profile(CapabilityTLS)
 	require.True(t, ok)
 	assert.Equal(t, []string{string(config.AssistantToolNameTLSCertificateCheck)}, profile.Tools)
-	for route := range routeProfiles {
+	for _, route := range []Route{
+		RouteGeneral, RoutePlatform, RouteServices, RouteCluster, RouteDeployments, RouteDiagnostics, RouteLookups,
+	} {
 		assert.Equal(t, route == RouteLookups || route == RouteDiagnostics,
-			hasCapability(defaultCapabilitiesForRoute(route), CapabilityTLS), route)
+			HasCapability(DefaultCapabilities(route), CapabilityTLS), route)
 	}
 }
 
 func TestServiceDeploymentFailureCanComposeOperationalCapabilities(t *testing.T) {
-	capabilities, ok := normalizeCapabilities([]Capability{
+	capabilities, ok := NormalizeCapabilities([]Capability{
 		CapabilityServiceContext,
 		CapabilityServiceRuntime,
 		CapabilityDeploymentHistory,
 		CapabilityAlertManagement,
 	})
 	require.True(t, ok)
-	assert.True(t, hasCapability(capabilities, CapabilityDeploymentHistory))
-	assert.True(t, hasCapability(capabilities, CapabilityAlertManagement))
+	assert.True(t, HasCapability(capabilities, CapabilityDeploymentHistory))
+	assert.True(t, HasCapability(capabilities, CapabilityAlertManagement))
 	assert.Contains(t, routerSystemPrompt, "Почему упал деплой infra-monitoring?")
 }
 

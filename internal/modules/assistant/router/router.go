@@ -1,4 +1,4 @@
-package assistant
+package router
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
 )
 
 const (
@@ -18,42 +18,10 @@ const (
 	routerExtraMessages = 2
 )
 
-type Route string
-
-const (
-	RouteGeneral            Route = "general"
-	RouteOutOfScope         Route = "out_of_scope"
-	RouteNeedsClarification Route = "needs_clarification"
-	RoutePlatform           Route = "platform"
-	RouteServices           Route = "services"
-	RouteCluster            Route = "cluster"
-	RouteDeployments        Route = "deployments"
-	RouteDiagnostics        Route = "diagnostics"
-	RouteLookups            Route = "lookups"
-)
-
 var (
 	errInvalidRouterResponse = errors.New("invalid router response")
 	errUnknownRoute          = errors.New("unknown route")
 )
-
-type RouteRequest struct {
-	Message       string
-	RecentHistory []conversation.Turn
-}
-
-type RouteResult struct {
-	// Route is the selected route.
-	Route Route
-	// Capabilities are the context and tool groups needed for the supported request.
-	Capabilities []Capability
-	// Operation is the supported mutation to handle through the confirmation flow.
-	Operation *OperationIntent
-	// ScopedRequest contains the supported parts of a mixed request.
-	ScopedRequest string
-	// Usage is the token usage of the routing completion.
-	Usage conversation.TokenUsage
-}
 
 // RouteDecision is the structured decision returned by the router model.
 type RouteDecision struct {
@@ -68,24 +36,17 @@ type RouteDecision struct {
 	ScopedRequest string `json:"scoped_request"`
 }
 
-type Router interface {
-	Route(ctx context.Context, req RouteRequest) (RouteResult, error)
-}
-
-type modelCompleter interface {
-	// Complete returns the model response, including any usage reported on error.
-	Complete(ctx context.Context, req llm.Request) (llm.Response, error)
-}
-
-type llmRouter struct {
-	chat           modelCompleter
+// LLMRouter classifies requests with the configured model provider.
+type LLMRouter struct {
+	chat           provider.Completer
 	modelName      string
 	systemTimezone *time.Location
 	now            func() time.Time
 }
 
-func newLLMRouter(chat modelCompleter, modelName string, systemTimezone *time.Location) *llmRouter {
-	return &llmRouter{
+// New creates a model-backed assistant router.
+func New(chat provider.Completer, modelName string, systemTimezone *time.Location) *LLMRouter {
+	return &LLMRouter{
 		chat:           chat,
 		modelName:      strings.TrimSpace(modelName),
 		systemTimezone: systemTimezone,
@@ -93,46 +54,47 @@ func newLLMRouter(chat modelCompleter, modelName string, systemTimezone *time.Lo
 	}
 }
 
-func (r *llmRouter) Route(ctx context.Context, req RouteRequest) (RouteResult, error) {
+// Route returns a normalized routing decision.
+func (r *LLMRouter) Route(ctx context.Context, req Request) (Result, error) {
 	currentTime := r.now().In(r.systemTimezone)
-	messages := make([]llm.Message, 0, len(req.RecentHistory)+routerExtraMessages)
-	messages = append(messages, llm.Message{Role: "system", Content: routerPrompt(currentTime, r.systemTimezone)})
+	messages := make([]provider.Message, 0, len(req.RecentHistory)+routerExtraMessages)
+	messages = append(messages, provider.Message{Role: "system", Content: routerPrompt(currentTime, r.systemTimezone)})
 	for _, turn := range recentTurns(req.RecentHistory, routerHistoryTurns) {
-		messages = append(messages, modelMessageFromTurn(turn))
+		messages = append(messages, provider.MessageFromTurn(turn))
 	}
-	messages = append(messages, llm.Message{Role: "user", Content: strings.TrimSpace(req.Message)})
+	messages = append(messages, provider.Message{Role: "user", Content: strings.TrimSpace(req.Message)})
 
-	completion, err := r.chat.Complete(ctx, llm.Request{
+	completion, err := r.chat.Complete(ctx, provider.Request{
 		Model: r.modelName, Temperature: 0, MaxTokens: routerMaxTokens, Messages: messages,
 	})
 	if err != nil {
-		return RouteResult{Usage: completion.Usage}, fmt.Errorf("router completion: %w", err)
+		return Result{Usage: completion.Usage}, fmt.Errorf("router completion: %w", err)
 	}
 
 	decision, err := decodeRouteDecision(completion.Content)
 	if err != nil {
-		return RouteResult{Usage: completion.Usage}, err
+		return Result{Usage: completion.Usage}, err
 	}
 
 	rawRoute := strings.ToLower(strings.TrimSpace(string(decision.Route)))
 	route := Route(rawRoute)
-	if route == RouteGeneral || localRouteMessageID(route) != "" {
-		return RouteResult{Route: route, Usage: completion.Usage}, nil
+	if route == RouteGeneral || LocalMessageID(route) != "" {
+		return Result{Route: route, Usage: completion.Usage}, nil
 	}
-	if _, ok := routeProfiles[route]; !ok {
+	if !hasResponseProfile(route) {
 		if rawRoute != "" && !strings.ContainsAny(rawRoute, " \t\r\n") {
-			return RouteResult{Usage: completion.Usage}, fmt.Errorf("%w: %q", errUnknownRoute, completion.Content)
+			return Result{Usage: completion.Usage}, fmt.Errorf("%w: %q", errUnknownRoute, completion.Content)
 		}
-		return RouteResult{Usage: completion.Usage}, fmt.Errorf("%w: %q", errInvalidRouterResponse, completion.Content)
+		return Result{Usage: completion.Usage}, fmt.Errorf("%w: %q", errInvalidRouterResponse, completion.Content)
 	}
 
 	capabilities := decision.Capabilities
 	if capabilities == nil {
-		capabilities = defaultCapabilitiesForRoute(route)
+		capabilities = DefaultCapabilities(route)
 	}
-	normalizedCapabilities, ok := normalizeCapabilities(capabilities)
+	normalizedCapabilities, ok := NormalizeCapabilities(capabilities)
 	if !ok {
-		return RouteResult{Usage: completion.Usage}, fmt.Errorf(
+		return Result{Usage: completion.Usage}, fmt.Errorf(
 			"%w: unknown capability in %q",
 			errInvalidRouterResponse,
 			completion.Content,
@@ -144,16 +106,16 @@ func (r *llmRouter) Route(ctx context.Context, req RouteRequest) (RouteResult, e
 	}
 	if decision.Operation != nil {
 		capability := operationCapability(decision.Operation.Type)
-		if !hasCapability(normalizedCapabilities, capability) {
+		if !HasCapability(normalizedCapabilities, capability) {
 			normalizedCapabilities = append(normalizedCapabilities, capability)
 		}
 		if decision.Operation.Type == OperationSyncPauseSet && decision.Operation.Replicas != nil &&
-			!hasCapability(normalizedCapabilities, CapabilityServiceOperations) {
+			!HasCapability(normalizedCapabilities, CapabilityServiceOperations) {
 			normalizedCapabilities = append(normalizedCapabilities, CapabilityServiceOperations)
 		}
 	}
 
-	return RouteResult{
+	return Result{
 		Route:         route,
 		Capabilities:  normalizedCapabilities,
 		Operation:     decision.Operation,
@@ -171,7 +133,8 @@ func routerPrompt(currentTime time.Time, systemTimezone *time.Location) string {
 	)
 }
 
-func localRouteMessageID(route Route) string {
+// LocalMessageID returns the localized terminal response selected for a route.
+func LocalMessageID(route Route) string {
 	switch route { //nolint:exhaustive // Only terminal routes have a local reply.
 	case RouteOutOfScope:
 		return "router.scope"
@@ -222,7 +185,8 @@ func operationAllowedForRoute(route Route, operation OperationType) bool {
 	}
 }
 
-func routerFallbackReason(err error) string {
+// FallbackReason returns the stable metric reason for a routing failure.
+func FallbackReason(err error) string {
 	switch {
 	case errors.Is(err, errUnknownRoute):
 		return "unknown_route"
@@ -230,6 +194,15 @@ func routerFallbackReason(err error) string {
 		return "invalid_response"
 	default:
 		return "router_error"
+	}
+}
+
+func hasResponseProfile(route Route) bool {
+	switch route { //nolint:exhaustive // Only routes with generated responses have profiles.
+	case RoutePlatform, RouteServices, RouteCluster, RouteDeployments, RouteDiagnostics, RouteLookups:
+		return true
+	default:
+		return false
 	}
 }
 

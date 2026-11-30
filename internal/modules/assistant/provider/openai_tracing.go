@@ -1,4 +1,4 @@
-package llm
+package provider
 
 import (
 	"encoding/json"
@@ -100,7 +100,7 @@ func (e chatTraceExtractor) redactRequest(body otelhttp.JSONObject) bool {
 	for _, item := range messages {
 		message, _ := item.(otelhttp.JSONObject)
 		switch message["role"] {
-		case "assistant":
+		case roleAssistant:
 			changed = redactToolCalls(message, omittedResults) || changed
 		case "tool":
 			id, _ := message["tool_call_id"].(string)

@@ -1,13 +1,14 @@
-package assistant
+package router
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
 )
 
 func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) {
@@ -47,17 +48,17 @@ func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) 
 		t.Run(testCase.name, func(t *testing.T) {
 			location, err := time.LoadLocation(testCase.timezone)
 			require.NoError(t, err)
-			completer := &recordingCompleter{response: llm.Response{
+			completer := &recordingCompleter{response: provider.Response{
 				Content: `{"route":"platform","capabilities":[],"operation":null}`,
 			}}
-			router := newLLMRouter(completer, "test-model", location)
+			router := New(completer, "test-model", location)
 			nowCalls := 0
 			router.now = func() time.Time {
 				nowCalls++
 				return testCase.now
 			}
 
-			_, err = router.Route(t.Context(), RouteRequest{
+			_, err = router.Route(t.Context(), Request{
 				Message: "pause prod/api",
 				RecentHistory: []conversation.Turn{
 					{Role: "user", Content: "history marker"},
@@ -136,4 +137,14 @@ func TestDecodePauseExpirationIntent(t *testing.T) {
 
 func timePointer(value time.Time) *time.Time {
 	return &value
+}
+
+type recordingCompleter struct {
+	response provider.Response
+	requests []provider.Request
+}
+
+func (c *recordingCompleter) Complete(_ context.Context, request provider.Request) (provider.Response, error) {
+	c.requests = append(c.requests, request)
+	return c.response, nil
 }

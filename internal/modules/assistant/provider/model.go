@@ -1,9 +1,20 @@
-package llm
+package provider
 
 import (
+	"context"
+	"strings"
+
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
+
+const roleAssistant = "assistant"
+
+// Completer produces chat completion responses.
+type Completer interface {
+	// Complete returns the provider response, including any usage reported on error.
+	Complete(ctx context.Context, req Request) (Response, error)
+}
 
 // Message is a message sent to the chat completion provider.
 type Message struct {
@@ -51,4 +62,26 @@ type Response struct {
 	ToolCalls []ToolCall
 	// Usage is the token usage reported by the provider.
 	Usage conversation.TokenUsage
+}
+
+// MessageFromTurn converts a persisted conversation turn into provider input.
+func MessageFromTurn(turn conversation.Turn) Message {
+	message := Message{Role: turn.Role, Content: turn.Content}
+	if turn.Role != roleAssistant || len(turn.Artifacts) == 0 {
+		return message
+	}
+
+	var content strings.Builder
+	content.WriteString(turn.Content)
+	content.WriteString("\n\nArtifacts:")
+	for _, artifact := range turn.Artifacts {
+		content.WriteString("\n- ")
+		content.WriteString(artifact.Label)
+		if artifact.URL != "" {
+			content.WriteString(": ")
+			content.WriteString(artifact.URL)
+		}
+	}
+	message.Content = content.String()
+	return message
 }

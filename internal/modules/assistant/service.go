@@ -14,8 +14,9 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
@@ -80,7 +81,7 @@ func NewService(
 	eventDispatcher dispatcher.Dispatcher,
 	metrics metrics.Assistant,
 ) (*Service, error) {
-	modelClient := llm.NewOpenAIClient(
+	modelClient := provider.NewOpenAIClient(
 		config.BaseURL, config.APIToken, config.OrganizationID, customPromptSuffix(config.SystemPrompt),
 	)
 	embeddingModelName := config.EmbeddingModelName
@@ -108,7 +109,7 @@ func NewService(
 			guard.NewInjectionChecker(),
 			retriever,
 			modelClient,
-			newLLMRouter(modelClient, config.ModelName, config.SystemTimezone),
+			router.New(modelClient, config.ModelName, config.SystemTimezone),
 			tools,
 			allowedTools,
 			metrics,
