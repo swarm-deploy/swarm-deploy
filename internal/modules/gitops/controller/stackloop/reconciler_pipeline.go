@@ -73,8 +73,10 @@ func (r *Reconciler) attachPipeline() {
 
 	r.pipeline.Add(pipe.Step[*pipelinePayload]{
 		Name: "load live state",
-		When: pipe.When(func(payload *pipelinePayload) bool { return payload.Attempt == nil }),
-		Run:  r.loadLiveState,
+		When: pipe.When(func(payload *pipelinePayload) bool {
+			return payload.Attempt == nil && payload.ObservedAt.IsZero()
+		}),
+		Run: r.loadLiveState,
 	})
 
 	r.pipeline.Add(pipe.Step[*pipelinePayload]{

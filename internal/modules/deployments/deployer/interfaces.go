@@ -104,6 +104,8 @@ type StackRequest struct {
 	Desired compose.Compose
 	// PreservedServices are omitted from registry authentication refresh.
 	PreservedServices []string
+	// LiveServices is the current stack observation used only for registry authentication maintenance.
+	LiveServices []swarm.StackService
 	// Options controls recovery of previous failed updates.
 	Options StackOptions
 	// BeforeUpdate optionally records a service generation durably before Docker apply.

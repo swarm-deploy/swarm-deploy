@@ -69,6 +69,7 @@ Path: `internal/modules/deployments`.
 
 - `module.go` exposes the Deployment Store alongside `Controller`. `controller.go` exposes `Executor` (`Execute`, `ExecuteService`, `Recover`); `service.go` and `completion.go` persist lifecycle state and publish Event contracts through shared storage transactions.
 - `deployer/pipeline.go` consumes prepared in-memory Compose and Swarm manager interfaces; registry auth comes from `registry.AuthManager`. Single-service remediation does not create a stack Deployment or run Init Jobs.
+- For successful unchanged executions, `Controller` shares one live-service observation between registry credential maintenance and the GitOps pruning/drift pipeline through `ExecuteResult`; GitOps reads services itself only when no observation was returned.
 - Module wiring receives deployment-owned settings and explicit composition inputs. Docker operations use Swarm managers. It does not import the GitOps module.
 
 ### Architectural Invariants

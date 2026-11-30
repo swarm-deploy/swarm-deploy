@@ -1,7 +1,6 @@
 package registry
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
@@ -31,16 +30,6 @@ type AuthManager interface {
 	ResolveImage(image string) (string, error)
 }
 
-// AuthRevision is an opaque identity of the currently loaded registry credentials.
-// It is comparable but does not expose credential contents or their fingerprint.
-type AuthRevision struct {
-	digest     [sha256.Size]byte
-	configured bool
-}
-
-// Configured reports whether the revision contains at least one registry credential entry.
-func (r AuthRevision) Configured() bool { return r.configured }
-
 type DockerConfigAuthManager struct {
 	envConfig *dockerAuthConfigFile
 	envErr    error
@@ -56,7 +45,7 @@ type authCache struct {
 
 type NopAuthManager struct{}
 
-func NewAuthManager() *DockerConfigAuthManager {
+func NewAuthManager() AuthManager {
 	m := &DockerConfigAuthManager{}
 	if raw := strings.TrimSpace(os.Getenv("DOCKER_AUTH_CONFIG")); raw != "" {
 		config, err := decodeDockerAuthConfig([]byte(raw))
@@ -64,23 +53,6 @@ func NewAuthManager() *DockerConfigAuthManager {
 		m.envErr = err
 	}
 	return m
-}
-
-// Revision returns the identity of the currently loaded registry credentials.
-func (m *DockerConfigAuthManager) Revision() (AuthRevision, error) {
-	dockerConfig, err := m.loadConfig()
-	if err != nil {
-		return AuthRevision{}, fmt.Errorf("load docker registry auth: %w", err)
-	}
-	if len(dockerConfig.Auths) == 0 {
-		return AuthRevision{}, nil
-	}
-
-	encoded, err := json.Marshal(dockerConfig, json.Deterministic(true))
-	if err != nil {
-		return AuthRevision{}, fmt.Errorf("encode docker registry auth revision: %w", err)
-	}
-	return AuthRevision{digest: sha256.Sum256(encoded), configured: true}, nil
 }
 
 func (m *DockerConfigAuthManager) ResolveImage(image string) (string, error) {
