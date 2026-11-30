@@ -13,7 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -180,7 +181,7 @@ func TestToolCallWithoutExecutorDefinitionIsRejected(t *testing.T) {
 	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
 	g := &graph{tools: tools}
 
-	_, err := g.executeToolCall(t.Context(), llm.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
+	_, err := g.executeToolCall(t.Context(), provider.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
 		"undeclared_tool": {},
 	})
 
@@ -296,8 +297,8 @@ func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) 
 			},
 		},
 	}
-	request := llm.Request{
-		Messages: []llm.Message{
+	request := provider.Request{
+		Messages: []provider.Message{
 			{Role: "system", Content: "system"},
 			{Role: "user", Content: sensitiveText},
 			{Role: "tool", Content: "runtime-result", Name: "service_logs_get", ToolCallID: "tool-1"},
@@ -330,7 +331,7 @@ func newTerminalTestServer(
 		w.Header().Set("Content-Type", "application/json")
 		switch call {
 		case 1:
-			writeChatResponse(t, w, string(RouteServices), nil)
+			writeChatResponse(t, w, string(router.RouteServices), nil)
 		case 2:
 			writeChatResponse(t, w, "", toolCalls)
 		default:

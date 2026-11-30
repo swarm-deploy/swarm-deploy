@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"go.uber.org/mock/gomock"
 )
@@ -104,7 +105,7 @@ func TestAssistantConfirmsAndCancelsInBothLanguages(t *testing.T) {
 
 			for _, reply := range []struct{ input, answer string }{{tc.yes, tc.confirmed}, {tc.no, tc.cancelled}} {
 				turn := operation.beginTurn("chat")
-				question, _ := turn.startPendingOperation(t.Context(), OperationIntent{Type: OperationDeploySync})
+				question, _ := turn.startPendingOperation(t.Context(), router.OperationIntent{Type: router.OperationDeploySync})
 				assert.Equal(t, tc.question, question)
 				require.NotNil(t, turn.selection)
 				assert.Equal(t, []conversation.SelectionOption{

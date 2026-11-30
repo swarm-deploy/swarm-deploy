@@ -17,6 +17,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -372,7 +373,7 @@ func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
 				requests = append(requests, decodeCapturedChatRequest(t, req))
 				w.Header().Set("Content-Type", "application/json")
 				if len(requests) == 1 {
-					writeChatResponse(t, w, string(RoutePlatform), nil)
+					writeChatResponse(t, w, string(router.RoutePlatform), nil)
 					return
 				}
 				writeChatResponse(t, w, "done", nil)
@@ -824,7 +825,7 @@ func TestServiceChatLimitsConcurrentRuns(t *testing.T) {
 		requestStarted <- struct{}{}
 		<-release
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, string(RouteNeedsClarification), nil)
+		writeChatResponse(t, w, string(router.RouteNeedsClarification), nil)
 	}))
 	defer server.Close()
 	defer close(release)
@@ -901,7 +902,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "application/json")
 				if call == 1 {
-					writeChatResponse(t, w, string(RoutePlatform), nil)
+					writeChatResponse(t, w, string(router.RoutePlatform), nil)
 					return
 				}
 				userMessages := 0
@@ -1027,7 +1028,7 @@ func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if calls.Add(1) == 1 {
-			writeChatResponse(t, w, string(RoutePlatform), nil)
+			writeChatResponse(t, w, string(router.RoutePlatform), nil)
 			return
 		}
 		writeChatResponse(t, w, "Cluster is healthy", nil)
@@ -1142,7 +1143,7 @@ func TestServiceChatGenerationFailurePreservesUnread(t *testing.T) {
 			var routed atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if routed.CompareAndSwap(false, true) {
-					writeChatResponse(t, w, string(RoutePlatform), nil)
+					writeChatResponse(t, w, string(router.RoutePlatform), nil)
 					return
 				}
 				http.Error(w, "generation failed", http.StatusBadRequest)

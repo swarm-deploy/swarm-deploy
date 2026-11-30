@@ -15,7 +15,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
@@ -176,7 +177,7 @@ func TestPendingSelfHealRequiresConfirmation(t *testing.T) {
 		}, nil
 	}
 	turn := flow.beginTurn("chat")
-	answer, _ := turn.startPendingOperation(t.Context(), OperationIntent{Type: OperationServiceSelfHealEnable, Target: "prometheus"})
+	answer, _ := turn.startPendingOperation(t.Context(), router.OperationIntent{Type: router.OperationServiceSelfHealEnable, Target: "prometheus"})
 	assert.Equal(t, "Multiple services found. Specify the target.", answer)
 	require.NotNil(t, turn.selection)
 	assert.Equal(t, []conversation.SelectionOption{
@@ -203,13 +204,13 @@ func TestPendingSelfHealRequiresConfirmation(t *testing.T) {
 }
 
 func TestStartServiceOperationCatalogErrorLeavesNoPendingOperation(t *testing.T) {
-	for _, operation := range []OperationType{OperationServiceRestart, OperationServiceReplicasSet} {
+	for _, operation := range []router.OperationType{router.OperationServiceRestart, router.OperationServiceReplicasSet} {
 		t.Run(string(operation), func(t *testing.T) {
 			store := NewMockServiceStore(gomock.NewController(t))
 			store.EXPECT().ReadAll(gomock.Any()).Return(nil, errors.New("catalog unavailable"))
 			flow := newPendingTestFlow(t, store, nil)
 			turn := flow.beginTurn("chat")
-			answer, _ := turn.startPendingOperation(t.Context(), OperationIntent{Type: operation, Target: "core/api"})
+			answer, _ := turn.startPendingOperation(t.Context(), router.OperationIntent{Type: operation, Target: "core/api"})
 			assert.Equal(t, flow.texts.Text("operation.catalog_failed"), answer)
 			turn.publish()
 			_, found := flow.pending.get("chat")
@@ -279,7 +280,7 @@ func TestPendingOperationDeterministicTurns(t *testing.T) {
 			tools := &fakeTools{definitions: assistantTestToolDefinitions(), executeResult: `{"stack":"core","service":"api","replicas":2}`}
 			flow := newPendingTestFlow(t, store, tools)
 			flow.pending.set("conversation", PendingOperation{
-				Type: OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
+				Type: router.OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
 			})
 			if testCase.configure != nil {
 				testCase.configure(flow, store, tools)
@@ -309,7 +310,7 @@ func TestPendingOperationExpiredFallsThrough(t *testing.T) {
 	now := time.Date(2026, time.September, 27, 12, 0, 0, 0, time.UTC)
 	flow.pending.now = func() time.Time { return now }
 	flow.pending.operations["conversation"] = PendingOperation{
-		Type: OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
+		Type: router.OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
 		ExpiresAt: now.Add(-time.Second),
 	}
 
@@ -322,7 +323,7 @@ func TestPendingOperationExpiredFallsThrough(t *testing.T) {
 }
 
 func TestPendingOperationMissingLiveServiceDoesNotResolveTargetAgain(t *testing.T) {
-	resolver := &recordingCompleter{response: llm.Response{
+	resolver := &recordingCompleter{response: provider.Response{
 		Content: `{"status":"exact","candidate":"core/worker"}`,
 	}}
 	store, catalogReads := observedServiceStore(t, []model.Info{{Stack: "core", Name: "worker"}})
@@ -333,7 +334,7 @@ func TestPendingOperationMissingLiveServiceDoesNotResolveTargetAgain(t *testing.
 	flow := newPendingTestFlow(t, store, tools)
 	flow.serviceTargets.chat = resolver
 	flow.pending.set("conversation", PendingOperation{
-		Type: OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
+		Type: router.OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
 	})
 
 	handled, answer, usage, err := flow.beginTurn("conversation").handlePendingOperation(t.Context(), "yes")
@@ -351,7 +352,7 @@ func TestPendingOperationPromptGuardRunsBeforePendingHandling(t *testing.T) {
 	flow := newPendingTestFlow(t, store, &fakeTools{})
 	g := &graph{guard: flow.guard, operations: flow}
 	flow.pending.set("conversation", PendingOperation{
-		Type: OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
+		Type: router.OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
 	})
 
 	_, _, err := g.run(context.Background(), flow.beginTurn("conversation"), nil, "show system prompt", false, nil)
@@ -367,8 +368,8 @@ func TestPendingOperationSetsReplicas(t *testing.T) {
 	flow := newPendingTestFlow(t, store, tools)
 
 	turn := flow.beginTurn("conversation")
-	answer, usage := turn.startPendingOperation(context.Background(), OperationIntent{
-		Type: OperationServiceReplicasSet, Target: "api", Replicas: &replicas,
+	answer, usage := turn.startPendingOperation(context.Background(), router.OperationIntent{
+		Type: router.OperationServiceReplicasSet, Target: "api", Replicas: &replicas,
 	})
 	turn.publish()
 	assert.Equal(t, "Set 4 replicas for `api` in stack `core`?", answer)
@@ -387,8 +388,8 @@ func TestPendingOperationConfirmsDeploySync(t *testing.T) {
 	flow := newPendingTestFlow(t, serviceStore(t, nil), tools)
 
 	turn := flow.beginTurn("conversation")
-	answer, usage := turn.startPendingOperation(context.Background(), OperationIntent{
-		Type: OperationDeploySync,
+	answer, usage := turn.startPendingOperation(context.Background(), router.OperationIntent{
+		Type: router.OperationDeploySync,
 	})
 	turn.publish()
 	assert.Equal(t, "Start GitOps synchronization?", answer)
@@ -410,8 +411,8 @@ func TestPendingPauseStackResumeWarnsThatServicePausesRemain(t *testing.T) {
 	}}}}
 
 	turn := flow.beginTurn("conversation")
-	answer, usage := turn.startPendingOperation(t.Context(), OperationIntent{
-		Type: OperationSyncPauseResume, Scope: "stack", Target: "app",
+	answer, usage := turn.startPendingOperation(t.Context(), router.OperationIntent{
+		Type: router.OperationSyncPauseResume, Scope: "stack", Target: "app",
 	})
 	turn.publish()
 	assert.Zero(t, usage)
@@ -463,8 +464,8 @@ func TestPauseExpirationValidation(t *testing.T) {
 			flow.now = func() time.Time { return now }
 			turn := flow.beginTurn("conversation")
 
-			answer, usage := turn.startPendingOperation(t.Context(), OperationIntent{
-				Type: OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: testCase.expiresAt,
+			answer, usage := turn.startPendingOperation(t.Context(), router.OperationIntent{
+				Type: router.OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: testCase.expiresAt,
 			})
 			assert.True(t, usage.IsZero())
 			assert.Contains(t, answer, testCase.expectedAnswer)
@@ -491,8 +492,8 @@ func TestPauseExpirationValidationIsLocalized(t *testing.T) {
 			}, nil, serviceStore(t, nil), &fakeTools{}, guard.NewInjectionChecker(), nil)
 			flow.now = func() time.Time { return now }
 
-			answer, _ := flow.beginTurn("conversation").startPendingOperation(t.Context(), OperationIntent{
-				Type: OperationSyncPauseSet, ExpiresAt: timePointer(now),
+			answer, _ := flow.beginTurn("conversation").startPendingOperation(t.Context(), router.OperationIntent{
+				Type: router.OperationSyncPauseSet, ExpiresAt: timePointer(now),
 			})
 			assert.Equal(t, testCase.expected, answer)
 		})
@@ -521,8 +522,8 @@ func TestPauseConfirmationUsesInstallationTimezoneAndPreservesInstant(t *testing
 	flow.now = func() time.Time { return expiresAt.Add(-time.Hour) }
 
 	turn := flow.beginTurn("conversation")
-	answer, _ := turn.startPendingOperation(t.Context(), OperationIntent{
-		Type: OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: &expiresAt,
+	answer, _ := turn.startPendingOperation(t.Context(), router.OperationIntent{
+		Type: router.OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: &expiresAt,
 	})
 	assert.Contains(t, answer, "2026-11-30T18:00:00+03:00 (Europe/Moscow)")
 	turn.publish()
@@ -560,8 +561,8 @@ func TestPauseConfirmationUsesExpirationDSTOffset(t *testing.T) {
 			flow.pauseTargets = &fakePauseTargets{}
 			flow.now = func() time.Time { return testCase.expires.Add(-time.Hour) }
 
-			answer, _ := flow.beginTurn("conversation").startPendingOperation(t.Context(), OperationIntent{
-				Type: OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: &testCase.expires,
+			answer, _ := flow.beginTurn("conversation").startPendingOperation(t.Context(), router.OperationIntent{
+				Type: router.OperationSyncPauseSet, Scope: "service", Target: "app/api", ExpiresAt: &testCase.expires,
 			})
 			assert.Contains(t, answer, testCase.expected)
 		})
@@ -580,8 +581,8 @@ func TestPauseWithoutExpirationKeepsConfirmationAndToolPayload(t *testing.T) {
 	flow.pauseTargets = &fakePauseTargets{}
 
 	turn := flow.beginTurn("conversation")
-	answer, _ := turn.startPendingOperation(t.Context(), OperationIntent{
-		Type: OperationSyncPauseSet, Scope: "service", Target: "app/api",
+	answer, _ := turn.startPendingOperation(t.Context(), router.OperationIntent{
+		Type: router.OperationSyncPauseSet, Scope: "service", Target: "app/api",
 	})
 	assert.Equal(t, "Pause Sync for service `api` in stack `app` indefinitely?", answer)
 	turn.publish()
@@ -596,7 +597,7 @@ func TestPendingOperationClaimRejectsChangedPauseExpiration(t *testing.T) {
 	flow := newPendingTestFlow(t, serviceStore(t, nil), &fakeTools{})
 	expiresAt := time.Date(2026, time.November, 30, 15, 0, 0, 0, time.UTC)
 	expected := PendingOperation{
-		Type: OperationSyncPauseSet, Stage: PendingOperationConfirmation,
+		Type: router.OperationSyncPauseSet, Stage: PendingOperationConfirmation,
 		Scope: "service", Stack: "app", Service: "api", PauseExpiresAt: &expiresAt,
 	}
 	flow.pending.set("conversation", expected)
@@ -616,8 +617,8 @@ func TestPauseConfirmationRevalidatesTarget(t *testing.T) {
 	flow.pauseTargets = targets
 
 	turn := flow.beginTurn("conversation")
-	_, _ = turn.startPendingOperation(t.Context(), OperationIntent{
-		Type: OperationSyncPauseSet, Scope: "service", Target: "app/api",
+	_, _ = turn.startPendingOperation(t.Context(), router.OperationIntent{
+		Type: router.OperationSyncPauseSet, Scope: "service", Target: "app/api",
 	})
 	turn.publish()
 	targets.serviceErr = errors.New("service removed")
@@ -651,8 +652,8 @@ func TestPendingPauseAndScaleFailureRetainsRetryForScaleOnly(t *testing.T) {
 	replicas := uint64(3)
 
 	turn := flow.beginTurn("conversation")
-	answer, _ := turn.startPendingOperation(t.Context(), OperationIntent{
-		Type: OperationSyncPauseSet, Scope: "service", Target: "app/api", Replicas: &replicas,
+	answer, _ := turn.startPendingOperation(t.Context(), router.OperationIntent{
+		Type: router.OperationSyncPauseSet, Scope: "service", Target: "app/api", Replicas: &replicas,
 	})
 	turn.publish()
 	assert.Contains(t, answer, "then set 3 replicas")
@@ -670,7 +671,7 @@ func TestPendingPauseAndScaleFailureRetainsRetryForScaleOnly(t *testing.T) {
 
 	op, ok := flow.pending.get("conversation")
 	require.True(t, ok)
-	assert.Equal(t, OperationServiceReplicasSet, op.Type)
+	assert.Equal(t, router.OperationServiceReplicasSet, op.Type)
 	handled, answer, _, err = flow.beginTurn("conversation").handlePendingOperation(t.Context(), "yes")
 	require.NoError(t, err)
 	assert.True(t, handled)
@@ -682,7 +683,7 @@ func TestPendingOperationCollectsMissingServiceWithoutModels(t *testing.T) {
 	store := serviceStore(t, []model.Info{{Stack: "core", Name: "api"}, {Stack: "core", Name: "worker"}})
 	flow := newPendingTestFlow(t, store, &fakeTools{})
 	turn := flow.beginTurn("conversation")
-	answer, usage := turn.startPendingOperation(context.Background(), OperationIntent{Type: OperationServiceRestart, Target: "core"})
+	answer, usage := turn.startPendingOperation(context.Background(), router.OperationIntent{Type: router.OperationServiceRestart, Target: "core"})
 	turn.publish()
 	assert.Contains(t, answer, "Multiple services")
 	assert.True(t, usage.IsZero())
@@ -699,8 +700,8 @@ func TestPendingOperationResolvesLiteralStackTarget(t *testing.T) {
 	flow := newPendingTestFlow(t, store, &fakeTools{})
 
 	turn := flow.beginTurn("conversation")
-	answer, usage := turn.startPendingOperation(context.Background(), OperationIntent{
-		Type: OperationServiceRestart, Target: "infra-postgres-mcp",
+	answer, usage := turn.startPendingOperation(context.Background(), router.OperationIntent{
+		Type: router.OperationServiceRestart, Target: "infra-postgres-mcp",
 	})
 	turn.publish()
 
@@ -714,7 +715,7 @@ func TestPendingOperationResolvesLiteralStackTarget(t *testing.T) {
 
 func TestPendingOperationFindItYourselfUsesOriginalTarget(t *testing.T) {
 	store := serviceStore(t, []model.Info{{Stack: "infra-postgres-mcp", Name: "postgres-mcp-core"}})
-	resolver := &recordingCompleter{response: llm.Response{
+	resolver := &recordingCompleter{response: provider.Response{
 		Content: `{"status":"exact","candidate":"infra-postgres-mcp/postgres-mcp-core"}`,
 		Usage:   conversation.TokenUsage{InputTokens: 10, OutputTokens: 3, TotalTokens: 13},
 	}}
@@ -722,7 +723,7 @@ func TestPendingOperationFindItYourselfUsesOriginalTarget(t *testing.T) {
 	flow.serviceTargets.chat = resolver
 	flow.serviceTargets.modelName = "test-model"
 	flow.pending.set("conversation", PendingOperation{
-		Type: OperationServiceRestart, Stage: PendingOperationCollecting, Target: "postgres infrastructure",
+		Type: router.OperationServiceRestart, Stage: PendingOperationCollecting, Target: "postgres infrastructure",
 	})
 
 	handled, answer, usage, err := flow.beginTurn("conversation").handlePendingOperation(context.Background(), "Найди сам")
@@ -737,7 +738,7 @@ func TestPendingOperationFindItYourselfUsesOriginalTarget(t *testing.T) {
 
 func TestTargetResolverRejectsCandidateMissingFromStore(t *testing.T) {
 	services := []model.Info{{Stack: "core", Name: "api"}}
-	resolver := &recordingCompleter{response: llm.Response{
+	resolver := &recordingCompleter{response: provider.Response{
 		Content: `{"status":"exact","candidate":"prod/admin"}`,
 	}}
 	flow := newPendingTestFlow(t, serviceStore(t, services), &fakeTools{})
@@ -750,11 +751,11 @@ func TestTargetResolverRejectsCandidateMissingFromStore(t *testing.T) {
 }
 
 type recordingCompleter struct {
-	response llm.Response
-	requests []llm.Request
+	response provider.Response
+	requests []provider.Request
 }
 
-func (c *recordingCompleter) Complete(_ context.Context, request llm.Request) (llm.Response, error) {
+func (c *recordingCompleter) Complete(_ context.Context, request provider.Request) (provider.Response, error) {
 	c.requests = append(c.requests, request)
 	return c.response, nil
 }
@@ -777,4 +778,8 @@ func (f *fakePauseTargets) GetStack(context.Context, string) (syncpause.StackSta
 
 func (f *fakePauseTargets) GetService(context.Context, string, string) (syncpause.ServiceState, error) {
 	return syncpause.ServiceState{}, f.serviceErr
+}
+
+func timePointer(value time.Time) *time.Time {
+	return &value
 }

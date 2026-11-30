@@ -15,6 +15,8 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
@@ -50,7 +52,7 @@ type operationFlow struct {
 
 func newOperationFlow(
 	config Config,
-	chat modelCompleter,
+	chat provider.Completer,
 	store ServiceStore,
 	tools ToolExecutor,
 	injectionGuard *guard.InjectionChecker,
@@ -71,31 +73,9 @@ func newOperationFlow(
 	}
 }
 
-func (f *operationFlow) toolSet(capabilities []Capability) map[string]struct{} {
+func (f *operationFlow) toolSet(capabilities []router.Capability) map[string]struct{} {
 	return capabilityToolSet(f.allowedToolSet, capabilities)
 }
-
-// OperationType identifies a mutating operation handled by the deterministic backend flow.
-type OperationType string
-
-const (
-	// OperationServiceRestart restarts a service.
-	OperationServiceRestart OperationType = serviceRestartTriggerTool
-	// OperationServiceReplicasSet changes a service replica count.
-	OperationServiceReplicasSet OperationType = serviceReplicasSetTool
-	// OperationServiceSelfHealEnable proposes enabling GitOps self-heal.
-	OperationServiceSelfHealEnable OperationType = serviceSelfHealEnableTool
-	// OperationServiceSelfHealDisable proposes disabling GitOps self-heal.
-	OperationServiceSelfHealDisable OperationType = serviceSelfHealDisableTool
-	// OperationServiceImagePin proposes pinning the running image digest in Git.
-	OperationServiceImagePin OperationType = serviceImagePinTool
-	// OperationDeploySync triggers a GitOps synchronization.
-	OperationDeploySync OperationType = deploySyncTriggerTool
-	// OperationSyncPauseSet creates or changes a direct GitOps pause.
-	OperationSyncPauseSet OperationType = syncPauseSetTool
-	// OperationSyncPauseResume removes one direct GitOps pause.
-	OperationSyncPauseResume OperationType = syncPauseResumeTool
-)
 
 // PendingOperationStage identifies the next input required for an operation.
 type PendingOperationStage string
@@ -107,24 +87,10 @@ const (
 	PendingOperationConfirmation PendingOperationStage = "confirmation"
 )
 
-// OperationIntent is a supported operation candidate extracted by the router.
-type OperationIntent struct {
-	// Type is the requested operation.
-	Type OperationType `json:"type"`
-	// Target is the literal operation target from the user message.
-	Target string `json:"target,omitempty"`
-	// Replicas is the requested replica count, when present.
-	Replicas *uint64 `json:"replicas,omitempty"`
-	// Scope is stack or service for Pause Sync operations.
-	Scope string `json:"scope,omitempty"`
-	// ExpiresAt is the absolute pause expiration; nil means no expiration.
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-}
-
 // PendingOperation is conversation-scoped transient state for a mutating action.
 type PendingOperation struct {
 	// Type is the requested operation.
-	Type OperationType
+	Type router.OperationType
 	// Stage is the current deterministic workflow stage.
 	Stage PendingOperationStage
 	// Target is the original unresolved target extracted by the router.
@@ -240,7 +206,7 @@ type operationTurn struct {
 
 type blockedOperation struct {
 	restriction string
-	operation   OperationType
+	operation   router.OperationType
 }
 
 func (f *operationFlow) beginTurn(conversationID string) *operationTurn {
@@ -255,9 +221,9 @@ func (t *operationTurn) publish() {
 
 func (t *operationTurn) startPendingOperation(
 	ctx context.Context,
-	intent OperationIntent,
+	intent router.OperationIntent,
 ) (string, conversation.TokenUsage) {
-	if intent.Type == OperationSyncPauseSet && intent.ExpiresAt != nil && !intent.ExpiresAt.After(t.now()) {
+	if intent.Type == router.OperationSyncPauseSet && intent.ExpiresAt != nil && !intent.ExpiresAt.After(t.now()) {
 		return t.texts.Text("operation.pause_expiration_future"), conversation.TokenUsage{}
 	}
 	op := PendingOperation{
@@ -268,16 +234,16 @@ func (t *operationTurn) startPendingOperation(
 		Scope:          strings.TrimSpace(intent.Scope),
 		PauseExpiresAt: intent.ExpiresAt,
 	}
-	if op.Type.isSelfHeal() {
+	if isSelfHealOperation(op.Type) {
 		return t.collectSelfHeal(ctx, op, op.Target)
 	}
-	if op.Type == OperationServiceImagePin {
+	if op.Type == router.OperationServiceImagePin {
 		return t.collectImagePin(ctx, op, op.Target)
 	}
-	if op.Type == OperationDeploySync {
+	if op.Type == router.OperationDeploySync {
 		return t.confirmOperation(op), conversation.TokenUsage{}
 	}
-	if op.Type == OperationSyncPauseSet || op.Type == OperationSyncPauseResume {
+	if op.Type == router.OperationSyncPauseSet || op.Type == router.OperationSyncPauseResume {
 		return t.startPauseOperation(ctx, op)
 	}
 	resolution, usage, err := t.serviceTargets.resolve(ctx, op.Target)
@@ -290,7 +256,7 @@ func (t *operationTurn) startPendingOperation(
 		return resolution.message, usage
 	}
 	op.Stack, op.Service = resolution.stack, resolution.service
-	if op.Type == OperationServiceReplicasSet && op.Replicas == nil {
+	if op.Type == router.OperationServiceReplicasSet && op.Replicas == nil {
 		t.next = &op
 		return t.texts.Format("operation.ask_replicas", operationTargetData(op)), usage
 	}
@@ -322,7 +288,7 @@ func (t *operationTurn) startPauseOperation(
 		if err != nil {
 			return t.texts.Text("operation.stack_not_found"), conversation.TokenUsage{}
 		}
-		if op.Type == OperationSyncPauseResume {
+		if op.Type == router.OperationSyncPauseResume {
 			op.RemainingServicePauses = len(state.ServicePauses)
 		}
 	} else {
@@ -393,12 +359,12 @@ func (t *operationTurn) handlePendingCollection(
 		return false, "", conversation.TokenUsage{}, nil
 	}
 
-	if op.Type.isSelfHeal() {
+	if isSelfHealOperation(op.Type) {
 		target := op.replyTarget(message)
 		answer, usage := t.collectSelfHeal(ctx, op, target)
 		return true, answer, usage, nil
 	}
-	if op.Type == OperationServiceImagePin {
+	if op.Type == router.OperationServiceImagePin {
 		target := op.replyTarget(message)
 		answer, usage := t.collectImagePin(ctx, op, target)
 		return true, answer, usage, nil
@@ -417,7 +383,7 @@ func (t *operationTurn) handlePendingCollection(
 		}
 		op.Stack, op.Service = resolution.stack, resolution.service
 	}
-	if op.Type == OperationServiceReplicasSet && op.Replicas == nil {
+	if op.Type == router.OperationServiceReplicasSet && op.Replicas == nil {
 		replicas, replicasOK := parseReplicas(message)
 		if !replicasOK {
 			t.next = &op
@@ -463,10 +429,10 @@ func (t *operationTurn) executePendingOperation(
 		return "", fmt.Errorf("encode pending operation arguments: %w", err)
 	}
 	result, err := t.tools.Execute(ctx, routing.Request{ToolName: string(op.Type), Payload: string(payload)})
-	if op.Type == OperationServiceSelfHealDisable && errors.Is(err, selfheal.ErrPolicyChanged) {
+	if op.Type == router.OperationServiceSelfHealDisable && errors.Is(err, selfheal.ErrPolicyChanged) {
 		return t.prepareSelfHealOperation(ctx, op, op.SelfHealPlan.Stack, op.SelfHealPlan.Service), nil
 	}
-	if op.Type == OperationServiceImagePin && errors.Is(err, usecase.ErrImagePinPlanChanged) {
+	if op.Type == router.OperationServiceImagePin && errors.Is(err, usecase.ErrImagePinPlanChanged) {
 		return t.prepareImagePinOperation(ctx, op, op.ImagePinPlan.Stack, op.ImagePinPlan.Service), nil
 	}
 	if errors.Is(err, swarm.ErrServiceReplicaRestore) {
@@ -486,7 +452,7 @@ func (t *operationTurn) executePendingOperation(
 			Prompt: fmt.Sprintf("tool %q result contained prompt injection markers", op.Type),
 		}
 	}
-	if op.Type == OperationSyncPauseSet && op.Replicas != nil {
+	if op.Type == router.OperationSyncPauseSet && op.Replicas != nil {
 		return t.executeConfirmedPauseScale(ctx, op, result)
 	}
 	answer, err := finalizeTerminalToolResult(t.texts, string(op.Type), result)
@@ -501,23 +467,23 @@ func (t *operationTurn) executePendingOperation(
 func (f *operationFlow) pendingOperationArguments(
 	ctx context.Context,
 	op PendingOperation,
-) (Capability, any, string, error) {
+) (router.Capability, any, string, error) {
 	switch op.Type {
-	case OperationSyncPauseSet, OperationSyncPauseResume:
+	case router.OperationSyncPauseSet, router.OperationSyncPauseResume:
 		args, aborted := f.pauseOperationArguments(ctx, op)
-		return CapabilityPauseSync, args, aborted, nil
-	case OperationDeploySync:
-		return CapabilityDeploymentSync, map[string]any{}, "", nil
-	case OperationServiceSelfHealEnable, OperationServiceSelfHealDisable:
-		return CapabilityServiceOperations, op.SelfHealPlan, "", nil
-	case OperationServiceImagePin:
-		return CapabilityServiceOperations, op.ImagePinPlan, "", nil
-	case OperationServiceRestart, OperationServiceReplicasSet:
+		return router.CapabilityPauseSync, args, aborted, nil
+	case router.OperationDeploySync:
+		return router.CapabilityDeploymentSync, map[string]any{}, "", nil
+	case router.OperationServiceSelfHealEnable, router.OperationServiceSelfHealDisable:
+		return router.CapabilityServiceOperations, op.SelfHealPlan, "", nil
+	case router.OperationServiceImagePin:
+		return router.CapabilityServiceOperations, op.ImagePinPlan, "", nil
+	case router.OperationServiceRestart, router.OperationServiceReplicasSet:
 		args := map[string]any{"stack": op.Stack, "service": op.Service}
-		if op.Type == OperationServiceReplicasSet {
+		if op.Type == router.OperationServiceReplicasSet {
 			args["replicas"] = op.Replicas
 		}
-		return CapabilityServiceOperations, args, "", nil
+		return router.CapabilityServiceOperations, args, "", nil
 	default:
 		return "", nil, "", fmt.Errorf("unsupported pending operation %q", op.Type)
 	}
@@ -543,19 +509,19 @@ func (t *operationTurn) confirmationSelection() *conversation.Selection {
 	}}
 }
 
-func (f *operationFlow) operationAllowed(capability Capability, operation OperationType) bool {
-	if _, ok := f.toolSet([]Capability{capability})[string(operation)]; !ok {
+func (f *operationFlow) operationAllowed(capability router.Capability, operation router.OperationType) bool {
+	if _, ok := f.toolSet([]router.Capability{capability})[string(operation)]; !ok {
 		return false
 	}
-	if !operation.isSelfHeal() && operation != OperationServiceImagePin {
+	if !isSelfHealOperation(operation) && operation != router.OperationServiceImagePin {
 		return true
 	}
 	switch {
-	case operation.isSelfHeal():
+	case isSelfHealOperation(operation):
 		if f.prepareSelfHeal == nil {
 			return false
 		}
-	case operation == OperationServiceImagePin:
+	case operation == router.OperationServiceImagePin:
 		if f.prepareImagePin == nil {
 			return false
 		}
@@ -576,7 +542,7 @@ func (f *operationFlow) pauseOperationArguments(
 	if op.Scope == string(syncpause.ScopeService) {
 		arguments["service"] = op.Service
 	}
-	if op.Type == OperationSyncPauseSet {
+	if op.Type == router.OperationSyncPauseSet {
 		arguments["expires_at"] = op.PauseExpiresAt
 	}
 	if op.Scope == string(syncpause.ScopeStack) {
@@ -613,9 +579,9 @@ func (t *operationTurn) executeConfirmedPauseScale(
 	if op.Scope != string(syncpause.ScopeService) {
 		return t.texts.Format("operation.scale_scope_required", map[string]any{"PauseResult": pauseAnswer.text}), nil
 	}
-	retry := PendingOperation{Type: OperationServiceReplicasSet, Stage: PendingOperationConfirmation,
+	retry := PendingOperation{Type: router.OperationServiceReplicasSet, Stage: PendingOperationConfirmation,
 		Target: op.Stack + "/" + op.Service, Stack: op.Stack, Service: op.Service, Replicas: op.Replicas}
-	serviceTools := t.toolSet([]Capability{CapabilityServiceOperations})
+	serviceTools := t.toolSet([]router.Capability{router.CapabilityServiceOperations})
 	if _, ok := serviceTools[serviceReplicasSetTool]; !ok {
 		t.stageConfirmation(retry)
 		return t.texts.Format("operation.scale_forbidden", map[string]any{"PauseResult": pauseAnswer.text}), nil
@@ -659,13 +625,13 @@ func isSelfResolveRequest(message string) bool {
 func (f *operationFlow) confirmationMessage(op PendingOperation) string {
 	data := operationTargetData(op)
 	switch op.Type {
-	case OperationDeploySync:
+	case router.OperationDeploySync:
 		return f.texts.Text("operation.confirm_sync")
-	case OperationServiceReplicasSet:
+	case router.OperationServiceReplicasSet:
 		return f.confirmReplicaCount("operation.confirm_replicas", *op.Replicas, data)
-	case OperationSyncPauseSet:
+	case router.OperationSyncPauseSet:
 		return f.confirmPause(op, data)
-	case OperationSyncPauseResume:
+	case router.OperationSyncPauseResume:
 		if op.Scope == string(syncpause.ScopeService) {
 			return f.texts.Format("operation.confirm_resume_service", data)
 		}
@@ -674,13 +640,13 @@ func (f *operationFlow) confirmationMessage(op PendingOperation) string {
 			question += " " + f.texts.Plural("operation.remaining_pauses", count, map[string]any{"Count": count})
 		}
 		return question
-	case OperationServiceRestart:
+	case router.OperationServiceRestart:
 		return f.texts.Format("operation.confirm_restart", data)
-	case OperationServiceSelfHealEnable:
+	case router.OperationServiceSelfHealEnable:
 		return f.texts.Format("operation.confirm_self_heal", f.selfHealMessageData(op.SelfHealPlan))
-	case OperationServiceSelfHealDisable:
+	case router.OperationServiceSelfHealDisable:
 		return f.texts.Format("operation.confirm_self_heal_disable", f.selfHealMessageData(op.SelfHealPlan))
-	case OperationServiceImagePin:
+	case router.OperationServiceImagePin:
 		return f.texts.Format("operation.confirm_image_pin", imagePinMessageData(op.ImagePinPlan))
 	default:
 		return ""

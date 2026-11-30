@@ -5,18 +5,19 @@ import (
 	"errors"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
-func (op OperationType) isSelfHeal() bool {
-	return op == OperationServiceSelfHealEnable || op == OperationServiceSelfHealDisable
+func isSelfHealOperation(op router.OperationType) bool {
+	return op == router.OperationServiceSelfHealEnable || op == router.OperationServiceSelfHealDisable
 }
 
 func (t *operationTurn) collectSelfHeal(
 	ctx context.Context, op PendingOperation, target string,
 ) (string, conversation.TokenUsage) {
 	var usage conversation.TokenUsage
-	if !t.operationAllowed(CapabilityServiceOperations, op.Type) {
+	if !t.operationAllowed(router.CapabilityServiceOperations, op.Type) {
 		t.pending.delete(t.conversationID)
 		return t.texts.Text("operation.forbidden"), usage
 	}
@@ -40,7 +41,7 @@ func (t *operationTurn) collectSelfHeal(
 func (t *operationTurn) prepareSelfHealOperation(
 	ctx context.Context, op PendingOperation, stack, service string,
 ) string {
-	desiredEnabled := op.Type == OperationServiceSelfHealEnable
+	desiredEnabled := op.Type == router.OperationServiceSelfHealEnable
 	plan, err := t.prepareSelfHeal(ctx, stack, service, desiredEnabled)
 	if err != nil {
 		t.pending.delete(t.conversationID)
@@ -52,7 +53,7 @@ func (t *operationTurn) prepareSelfHealOperation(
 	if plan.Policy.Enabled == desiredEnabled {
 		t.pending.delete(t.conversationID)
 		message := "result.self_heal_enabled"
-		if op.Type == OperationServiceSelfHealDisable {
+		if op.Type == router.OperationServiceSelfHealDisable {
 			message = "result.self_heal_disabled"
 		}
 		return t.texts.Format(message, t.selfHealMessageData(plan))

@@ -5,7 +5,8 @@ import (
 	"encoding/json/v2"
 	"unicode/utf8"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel/attribute"
@@ -31,7 +32,7 @@ type modelRequestDiagnostics struct {
 }
 
 func calculateModelRequestDiagnostics(
-	req llm.Request,
+	req provider.Request,
 	prepared preparedRequestSizes,
 ) modelRequestDiagnostics {
 	historyChars := prepared.historyChars
@@ -54,7 +55,7 @@ func calculateModelRequestDiagnostics(
 
 func recordModelRequestDiagnostics(
 	ctx context.Context,
-	route Route,
+	route router.Route,
 	diagnostics modelRequestDiagnostics,
 ) {
 	attributes := []attribute.KeyValue{
@@ -80,7 +81,7 @@ func textChars(value string) int {
 	return utf8.RuneCountInString(value)
 }
 
-func modelMessageChars(message llm.Message) int {
+func modelMessageChars(message provider.Message) int {
 	chars := utf8.RuneCountInString(message.Content) +
 		utf8.RuneCountInString(message.Name) +
 		utf8.RuneCountInString(message.ToolCallID)

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 )
@@ -17,14 +17,14 @@ const targetResolverMaxTokens = 96
 type serviceTargetResolver struct {
 	texts     *texts.Localizer
 	modelName string
-	chat      modelCompleter
+	chat      provider.Completer
 	store     ServiceStore
 }
 
 func newServiceTargetResolver(
 	localizer *texts.Localizer,
 	modelName string,
-	chat modelCompleter,
+	chat provider.Completer,
 	store ServiceStore,
 ) *serviceTargetResolver {
 	return &serviceTargetResolver{
@@ -121,11 +121,11 @@ func (r *serviceTargetResolver) resolveFromServices(
 	}
 
 	candidates := model.QualifiedNames(services)
-	completion, err := r.chat.Complete(ctx, llm.Request{
+	completion, err := r.chat.Complete(ctx, provider.Request{
 		Model:       r.modelName,
 		Temperature: 0,
 		MaxTokens:   targetResolverMaxTokens,
-		Messages: []llm.Message{
+		Messages: []provider.Message{
 			{Role: "system", Content: targetResolverSystemPrompt},
 			{
 				Role:    "user",

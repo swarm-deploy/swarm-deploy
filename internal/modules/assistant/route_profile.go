@@ -1,6 +1,10 @@
 package assistant
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
+)
 
 var assistantUtilityTools = []string{
 	"date",
@@ -18,31 +22,31 @@ type RouteProfile struct {
 }
 
 //nolint:exhaustive // Terminal routes do not have a response profile.
-var routeProfiles = map[Route]RouteProfile{
-	RouteGeneral: {
+var routeProfiles = map[router.Route]RouteProfile{
+	router.RouteGeneral: {
 		Prompt: platformPrompt,
 	},
-	RoutePlatform: {
+	router.RoutePlatform: {
 		Prompt: platformPrompt,
 	},
-	RouteServices: {
+	router.RouteServices: {
 		Prompt: servicesPrompt,
 	},
-	RouteCluster: {
+	router.RouteCluster: {
 		Prompt: clusterPrompt,
 	},
-	RouteDeployments: {
+	router.RouteDeployments: {
 		Prompt: deploymentsPrompt,
 	},
-	RouteDiagnostics: {
+	router.RouteDiagnostics: {
 		Prompt: diagnosticsPrompt,
 	},
-	RouteLookups: {
+	router.RouteLookups: {
 		Prompt: lookupsPrompt,
 	},
 }
 
-func routeProfile(route Route) (RouteProfile, bool) {
+func routeProfile(route router.Route) (RouteProfile, bool) {
 	profile, ok := routeProfiles[route]
 	if !ok {
 		return RouteProfile{}, false

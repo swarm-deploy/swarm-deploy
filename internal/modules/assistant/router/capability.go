@@ -1,4 +1,4 @@
-package assistant
+package router
 
 import "github.com/swarm-deploy/swarm-deploy/internal/config"
 
@@ -38,7 +38,9 @@ const (
 
 // CapabilityProfile describes the context and tools enabled by a capability.
 type CapabilityProfile struct {
-	Tools          []string
+	// Tools contains the built-in tools enabled by the capability.
+	Tools []string
+	// ServiceContext reports whether the capability needs service RAG context.
 	ServiceContext bool
 }
 
@@ -65,9 +67,9 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 		Tools: []string{
 			"service_replicas_set",
 			"service_restart_trigger",
-			serviceSelfHealEnableTool,
-			serviceSelfHealDisableTool,
-			serviceImagePinTool,
+			string(config.AssistantToolNameServiceSelfHealEnable),
+			string(config.AssistantToolNameServiceSelfHealDisable),
+			string(config.AssistantToolNameServiceImagePin),
 		},
 	},
 	CapabilityPauseSync: {
@@ -130,7 +132,8 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 	},
 }
 
-func capabilityProfile(capability Capability) (CapabilityProfile, bool) {
+// Profile returns the tool and context profile for a capability.
+func Profile(capability Capability) (CapabilityProfile, bool) {
 	profile, ok := capabilityProfiles[capability]
 	if !ok {
 		return CapabilityProfile{}, false
@@ -139,7 +142,8 @@ func capabilityProfile(capability Capability) (CapabilityProfile, bool) {
 	return profile, true
 }
 
-func defaultCapabilitiesForRoute(route Route) []Capability {
+// DefaultCapabilities returns the legacy capability set for a route.
+func DefaultCapabilities(route Route) []Capability {
 	switch route {
 	case RouteGeneral, RouteOutOfScope, RouteNeedsClarification, RoutePlatform:
 		return nil
@@ -184,7 +188,8 @@ func defaultCapabilitiesForRoute(route Route) []Capability {
 	}
 }
 
-func normalizeCapabilities(capabilities []Capability) ([]Capability, bool) {
+// NormalizeCapabilities validates capabilities and removes duplicates while preserving order.
+func NormalizeCapabilities(capabilities []Capability) ([]Capability, bool) {
 	if len(capabilities) == 0 {
 		return nil, true
 	}
@@ -203,7 +208,8 @@ func normalizeCapabilities(capabilities []Capability) ([]Capability, bool) {
 	return result, true
 }
 
-func hasCapability(capabilities []Capability, target Capability) bool {
+// HasCapability reports whether the capability list contains target.
+func HasCapability(capabilities []Capability, target Capability) bool {
 	for _, capability := range capabilities {
 		if capability == target {
 			return true

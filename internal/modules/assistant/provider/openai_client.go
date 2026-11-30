@@ -1,4 +1,4 @@
-package llm
+package provider
 
 import (
 	"bytes"
@@ -224,7 +224,7 @@ func toOpenAIMessage(message Message) (openai.ChatCompletionMessageParamUnion, e
 		return openai.SystemMessage(message.Content), nil
 	case "user":
 		return openai.UserMessage(message.Content), nil
-	case "assistant":
+	case roleAssistant:
 		assistantMessage := openai.ChatCompletionAssistantMessageParam{}
 		if strings.TrimSpace(message.Content) != "" {
 			assistantMessage.Content.OfString = openai.String(message.Content)
