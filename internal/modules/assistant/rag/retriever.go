@@ -106,6 +106,10 @@ func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, con
 	if len(queryEmbeddings) != 1 {
 		return nil, usage, fmt.Errorf("invalid query embeddings size: got %d, expected 1", len(queryEmbeddings))
 	}
+	if len(queryEmbeddings[0]) != len(indexed.embeddings[0]) {
+		r.recordFallback("query_embedding_dimension_mismatch")
+		return plan, usage, nil
+	}
 
 	plan.indexed = indexed
 	plan.queryVector = queryEmbeddings[0]

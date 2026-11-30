@@ -111,6 +111,11 @@ func TestIndexSubscriberUnchangedAndRepeatedEventsDoNotEmbed(t *testing.T) {
 	)
 
 	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+	savedMetadata, err := repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, EmbeddingMetadata{EmbeddingModel: "model", EndpointHash: embeddingEndpointHash(testEmbeddingEndpoint),
+		DocumentVersion: ServiceDocumentVersion, Dimensions: 2}, savedMetadata)
+
 	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
 
 	assert.Equal(t, seed, readEmbeddings(t, repository))
@@ -396,27 +401,25 @@ func TestIndexSubscriberRetryAfterPersistedSnapshotDoesNotEmbedAgain(t *testing.
 
 	ctrl := gomock.NewController(t)
 	repository := NewMockEmbeddingRepository(ctrl)
-	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 	var persisted []Embedding
-	firstRead := repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil)
-	firstReplace := repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, entries []Embedding, _ EmbeddingMetadata) error {
-			persisted = append([]Embedding(nil), entries...)
-			return nil
-		},
-	).After(firstRead)
-	failedGlobalRead := repository.EXPECT().ReadAll(gomock.Any()).Return(nil, assert.AnError).After(firstReplace)
-	retryRead := repository.EXPECT().ReadAll(gomock.Any()).DoAndReturn(
-		func(context.Context) ([]Embedding, error) {
-			return append([]Embedding(nil), persisted...), nil
-		},
-	).After(failedGlobalRead)
-	retryReplace := repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).Return(nil).After(retryRead)
-	repository.EXPECT().ReadAll(gomock.Any()).DoAndReturn(
-		func(context.Context) ([]Embedding, error) {
-			return append([]Embedding(nil), persisted...), nil
-		},
-	).After(retryReplace)
+	var persistedMetadata EmbeddingMetadata
+	gomock.InOrder(
+		repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil),
+		repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil),
+		repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).DoAndReturn(
+			func(_ context.Context, _ string, entries []Embedding, metadata EmbeddingMetadata) error {
+				persisted, persistedMetadata = entries, metadata
+				return nil
+			},
+		),
+		repository.EXPECT().ReadAll(gomock.Any()).Return(nil, assert.AnError),
+		repository.EXPECT().ReadAll(gomock.Any()).DoAndReturn(
+			func(context.Context) ([]Embedding, error) { return persisted, nil },
+		),
+		repository.EXPECT().ReadMetadata(gomock.Any()).DoAndReturn(
+			func(context.Context) (EmbeddingMetadata, error) { return persistedMetadata, nil },
+		),
+	)
 
 	embedder := NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(

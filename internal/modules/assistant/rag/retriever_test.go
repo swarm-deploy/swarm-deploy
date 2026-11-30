@@ -152,6 +152,32 @@ func TestRetrieverFallsBackToLexicalSearchWhenQueryEmbeddingFails(t *testing.T) 
 	assert.Equal(t, []string{"query_embedding_error"}, observer.reasons, "expected fallback reason metric")
 }
 
+func TestRetrieverFallsBackWhenQueryDimensionsChange(t *testing.T) {
+	services := []model.Info{
+		{Stack: "prod", Name: "alpha"},
+		{Stack: "prod", Name: "zeta", Metadata: metadata.Metadata{Description: "billing"}},
+	}
+	index := NewIndex()
+	require.NoError(t, index.Replace(services, [][]float64{{1, 0}, {0, 1}}))
+	ctrl := gomock.NewController(t)
+	embedder := NewMockEmbedder(ctrl)
+	queryUsage := conversation.TokenUsage{InputTokens: 2, TotalTokens: 2}
+	embedder.EXPECT().Embed(gomock.Any(), "model", []string{"billing"}).
+		Return([][]float64{{1, 0, 0}}, queryUsage, nil)
+	observer := NewMockObserver(ctrl)
+	observer.EXPECT().RecordRetrieveFallback("query_embedding_dimension_mismatch")
+	retriever := NewRetriever(serviceStore(t, services), embedder, "model", index, observer)
+
+	plan, usage, err := retriever.Plan(t.Context(), "billing")
+	require.NoError(t, err)
+	require.Equal(t, RetrievalPlanBranchLexical, plan.Branch())
+	assert.Equal(t, queryUsage, usage)
+	selected, err := retriever.RetrieveLexical(plan)
+	require.NoError(t, err)
+	require.Len(t, selected, 2)
+	assert.Equal(t, "zeta", selected[0].Name)
+}
+
 func TestRetrieverLexicalMatchesWebRouteFields(t *testing.T) {
 	services := []model.Info{
 		{

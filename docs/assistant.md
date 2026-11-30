@@ -46,7 +46,9 @@ batch's vectors and commits the complete stack and new dimensions atomically. Fa
 or inconsistent dimensions between batches, preserves the previous cache and index. Other stacks' rows
 remain untouched; incompatible vectors are regenerated only on those stacks' own catalog-update events.
 Until all current entries match the expected dimensions, retrieval uses lexical fallback, including after
-restart. Repeated events for an already updated stack reuse its vectors.
+restart. If a query embedding has different dimensions from the index, that query uses lexical retrieval.
+Repeated events for an already updated stack refresh the in-memory index from the catalog and cache
+without rewriting an unchanged stack or its metadata in SQLite.
 
 Legacy caches without metadata establish expected dimensions only from mutually consistent valid entries.
 Conflicting legacy dimensions use lexical fallback on startup and regenerate the affected stack on its

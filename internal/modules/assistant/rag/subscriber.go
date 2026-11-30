@@ -118,27 +118,26 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 
 	s.observer.RecordEmbeddingDocuments(embeddingDocumentActionReused, plan.reused)
 
-	if persistErr := s.repository.ReplaceStack(ctx, stack, plan.entries, EmbeddingMetadata{
+	nextMetadata := EmbeddingMetadata{
 		EmbeddingModel: s.modelName, EndpointHash: s.endpointHash,
 		DocumentVersion: ServiceDocumentVersion, Dimensions: plan.dimensions,
-	}); persistErr != nil {
-		s.recordRebuild("error", 0, startedAt, time.Time{})
-		slog.ErrorContext(
-			ctx,
-			"[assistant-rag] failed to persist stack embedding cache",
-			slog.String("stack", stack),
-			slog.Any("err", persistErr),
-		)
-		return fmt.Errorf("persist RAG embedding cache for stack %s: %w", stack, persistErr)
+	}
+	metadataChanged := nextMetadata.Dimensions > 0 && nextMetadata != metadata
+	if generated > 0 || plan.removed > 0 || metadataChanged {
+		if err = s.repository.ReplaceStack(ctx, stack, plan.entries, nextMetadata); err != nil {
+			s.recordRebuild("error", 0, startedAt, time.Time{})
+			slog.ErrorContext(ctx, "[assistant-rag] failed to persist stack embedding cache",
+				slog.String("stack", stack), slog.Any("err", err))
+			return fmt.Errorf("persist RAG embedding cache for stack %s: %w", stack, err)
+		}
+		entries, readErr = s.repository.ReadAll(ctx)
+		if readErr != nil {
+			s.recordRebuild("error", 0, startedAt, time.Time{})
+			return fmt.Errorf("read updated RAG embedding cache: %w", readErr)
+		}
 	}
 
-	globalEntries, readErr := s.repository.ReadAll(ctx)
-	if readErr != nil {
-		s.recordRebuild("error", 0, startedAt, time.Time{})
-		return fmt.Errorf("read updated RAG embedding cache: %w", readErr)
-	}
-
-	mode, indexSize, indexUpdatedAt, metricStatus := s.replaceGlobalIndex(services, globalEntries, plan.dimensions)
+	mode, indexSize, indexUpdatedAt, metricStatus := s.replaceGlobalIndex(services, entries, plan.dimensions)
 
 	slog.InfoContext(
 		ctx,
