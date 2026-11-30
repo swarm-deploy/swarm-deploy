@@ -104,19 +104,19 @@ func TestSQLRepositoryReplaceStackIsScopedAndTransactional(t *testing.T) {
 	}
 	require.NoError(t, repository.Replace(t.Context(), []Embedding{appAPI, jobsWorker}))
 
-	require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appWorker}))
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appWorker}, EmbeddingMetadata{}))
 	actual, err := repository.ReadAll(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []Embedding{appWorker, jobsWorker}, actual, "other stacks must remain unchanged")
 
-	require.NoError(t, repository.ReplaceStack(t.Context(), "app", nil))
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", nil, EmbeddingMetadata{}))
 	actual, err = repository.ReadAll(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []Embedding{jobsWorker}, actual, "empty snapshot must clear only the target stack")
 
-	require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appAPI}))
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appAPI}, EmbeddingMetadata{}))
 	duplicate := appWorker
-	require.Error(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appWorker, duplicate}))
+	require.Error(t, repository.ReplaceStack(t.Context(), "app", []Embedding{appWorker, duplicate}, EmbeddingMetadata{}))
 	actual, err = repository.ReadAll(t.Context())
 	require.NoError(t, err)
 	assert.Equal(
@@ -140,4 +140,39 @@ func TestSQLRepositoryRejectsUndecodableStoredEmbedding(t *testing.T) {
 	_, err = repository.ReadAll(t.Context())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode RAG embedding")
+}
+
+func TestSQLRepositoryMetadataCommitsWithStackSnapshot(t *testing.T) {
+	repository, _ := newSQLRepository(t)
+	absent, err := repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Zero(t, absent)
+	old := Embedding{Stack: "app", Service: "api", EmbeddingModel: "model", EndpointHash: "endpoint",
+		DocumentVersion: 1, DocumentHash: "api", Dimensions: 2, Vector: []float64{1, 0}, UpdatedAt: time.Now().UTC()}
+	metadata := EmbeddingMetadata{EmbeddingModel: "model", EndpointHash: "endpoint", DocumentVersion: 1, Dimensions: 2}
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{old}, metadata))
+	replacement := old
+	replacement.Dimensions = 3
+	replacement.Vector = []float64{1, 0, 0}
+	nextMetadata := metadata
+	nextMetadata.Dimensions = 3
+	// The metadata upsert precedes insertion; a duplicate must roll back both.
+	require.Error(t, repository.ReplaceStack(t.Context(), "app", []Embedding{replacement, replacement}, nextMetadata))
+	actual, err := repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, metadata, actual)
+	assert.Equal(t, []Embedding{old}, readEmbeddings(t, repository))
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{replacement}, nextMetadata))
+	actual, err = repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, nextMetadata, actual)
+	// Deleting a stack must not forget the dimension adopted by other stacks.
+	require.NoError(t, repository.ReplaceStack(t.Context(), "app", nil, EmbeddingMetadata{}))
+	actual, err = repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, nextMetadata, actual)
+	require.NoError(t, repository.Replace(t.Context(), nil))
+	actual, err = repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Zero(t, actual)
 }

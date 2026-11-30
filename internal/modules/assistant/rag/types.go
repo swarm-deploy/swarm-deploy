@@ -26,10 +26,12 @@ type Embedder interface {
 type EmbeddingRepository interface {
 	// ReadAll returns all persisted embedding cache entries.
 	ReadAll(ctx context.Context) ([]Embedding, error)
+	// ReadMetadata returns the active embedding space, or a zero value for legacy caches.
+	ReadMetadata(ctx context.Context) (EmbeddingMetadata, error)
 	// Replace atomically replaces the complete embedding cache snapshot.
 	Replace(ctx context.Context, embeddings []Embedding) error
-	// ReplaceStack atomically replaces one stack's complete embedding cache snapshot.
-	ReplaceStack(ctx context.Context, stack string, embeddings []Embedding) error
+	// ReplaceStack atomically replaces one stack's snapshot and its active embedding metadata.
+	ReplaceStack(ctx context.Context, stack string, embeddings []Embedding, metadata EmbeddingMetadata) error
 }
 
 // Observer records retrieval/indexing telemetry.

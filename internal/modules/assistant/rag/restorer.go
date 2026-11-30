@@ -64,7 +64,12 @@ func (r *IndexRestorer) Restore(ctx context.Context) error {
 		return nil
 	}
 
-	validated := r.validator.validateSnapshot(services, entries)
+	metadata, err := r.repository.ReadMetadata(ctx)
+	if err != nil {
+		return r.restoreError(ctx, startedAt, len(entries), "cache_metadata_read_error", err)
+	}
+	dimensions := r.validator.expectedDimensions(metadata, services, entries)
+	validated := r.validator.validateSnapshot(services, entries, dimensions)
 	if validated.status != cacheValidationSuccess {
 		return r.fallback(ctx, string(validated.status), len(entries), startedAt, validated.reason)
 	}

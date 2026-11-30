@@ -40,6 +40,7 @@ func TestIndexRestorerRestoresValidCacheAndSemanticRetrieval(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	repository := NewMockEmbeddingRepository(ctrl)
+	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 	repository.EXPECT().ReadAll(gomock.Any()).Return(entries, nil)
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRestore(restoreStatusSuccess, 2, gomock.Any(), updatedAt)
@@ -107,6 +108,7 @@ func TestIndexRestorerUsesLexicalFallbackForUnavailableOrInvalidCache(t *testing
 		t.Run(testCase.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			repository := NewMockEmbeddingRepository(ctrl)
+			repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 			repository.EXPECT().ReadAll(gomock.Any()).Return(testCase.entries, nil)
 			observer := NewMockObserver(ctrl)
 			observer.EXPECT().RecordIndexRestore(testCase.status, 0, gomock.Any(), time.Time{})
@@ -140,6 +142,7 @@ func TestIndexRestorerIgnoresExtraCacheEntries(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	repository := NewMockEmbeddingRepository(ctrl)
+	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 	repository.EXPECT().ReadAll(gomock.Any()).Return(entries, nil)
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRestore(restoreStatusSuccess, 1, gomock.Any(), updatedAt)
@@ -152,6 +155,7 @@ func TestIndexRestorerIgnoresExtraCacheEntries(t *testing.T) {
 func TestIndexRestorerEmptyCatalogRestoresEmptyIndex(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	repository := NewMockEmbeddingRepository(ctrl)
+	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 	repository.EXPECT().ReadAll(gomock.Any()).Return([]Embedding{{Stack: "old", Service: "api"}}, nil)
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRestore(restoreStatusEmpty, 0, gomock.Any(), time.Time{})
@@ -167,6 +171,7 @@ func TestIndexRestorerReturnsInfrastructureErrors(t *testing.T) {
 	services := []model.Info{{Stack: "app", Name: "api"}}
 	ctrl := gomock.NewController(t)
 	repository := NewMockEmbeddingRepository(ctrl)
+	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 	repository.EXPECT().ReadAll(gomock.Any()).Return(nil, errors.New("database unavailable"))
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRestore(restoreStatusError, 0, gomock.Any(), time.Time{})

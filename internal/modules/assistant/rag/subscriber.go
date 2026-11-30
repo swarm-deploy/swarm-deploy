@@ -32,12 +32,12 @@ type IndexSubscriber struct {
 }
 
 type stackEmbeddingPlan struct {
-	entries          []Embedding
-	inputs           []string
-	positions        []int
-	reused           int
-	reusedDimensions int
-	removed          int
+	entries    []Embedding
+	inputs     []string
+	positions  []int
+	reused     int
+	dimensions int
+	removed    int
 }
 
 // NewIndexSubscriber creates a ServiceCatalogUpdated subscriber for RAG index updates.
@@ -99,8 +99,14 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 		return fmt.Errorf("read RAG embedding cache: %w", readErr)
 	}
 
+	metadata, readErr := s.repository.ReadMetadata(ctx)
+	if readErr != nil {
+		s.recordRebuild("error", 0, startedAt, time.Time{})
+		return fmt.Errorf("read RAG embedding metadata: %w", readErr)
+	}
+	dimensions := s.validator.expectedDimensions(metadata, services, entries)
 	targetServices := servicesForStack(services, stack)
-	plan := s.prepareStackSnapshot(targetServices, entries, stack)
+	plan := s.prepareStackSnapshot(targetServices, entries, stack, dimensions)
 	if err := s.generateEmbeddings(ctx, stack, targetServices, &plan); err != nil {
 		s.recordRebuild("error", 0, startedAt, time.Time{})
 		return err
@@ -110,7 +116,10 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 	s.observer.RecordEmbeddingDocuments(embeddingDocumentActionGenerated, generated)
 	s.observer.RecordEmbeddingDocuments(embeddingDocumentActionReused, plan.reused)
 
-	if err := s.repository.ReplaceStack(ctx, stack, plan.entries); err != nil {
+	if err := s.repository.ReplaceStack(ctx, stack, plan.entries, EmbeddingMetadata{
+		EmbeddingModel: s.modelName, EndpointHash: s.endpointHash,
+		DocumentVersion: ServiceDocumentVersion, Dimensions: plan.dimensions,
+	}); err != nil {
 		s.recordRebuild("error", 0, startedAt, time.Time{})
 		slog.ErrorContext(
 			ctx,
@@ -127,7 +136,7 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 		return fmt.Errorf("read updated RAG embedding cache: %w", readErr)
 	}
 
-	mode, indexSize, indexUpdatedAt, metricStatus := s.replaceGlobalIndex(services, globalEntries)
+	mode, indexSize, indexUpdatedAt, metricStatus := s.replaceGlobalIndex(services, globalEntries, plan.dimensions)
 
 	slog.InfoContext(
 		ctx,
@@ -150,6 +159,7 @@ func (s *IndexSubscriber) prepareStackSnapshot(
 	services []model.Info,
 	entries []Embedding,
 	stack string,
+	dimensions int,
 ) stackEmbeddingPlan {
 	current := make(map[string]struct{}, len(services))
 	for _, serviceInfo := range services {
@@ -174,27 +184,25 @@ func (s *IndexSubscriber) prepareStackSnapshot(
 	}
 
 	plan := stackEmbeddingPlan{
-		entries:   make([]Embedding, len(services)),
-		inputs:    make([]string, 0, len(services)),
-		positions: make([]int, 0, len(services)),
-		removed:   removed,
+		entries:    make([]Embedding, len(services)),
+		inputs:     make([]string, 0, len(services)),
+		positions:  make([]int, 0, len(services)),
+		removed:    removed,
+		dimensions: dimensions,
 	}
 	for idx, serviceInfo := range services {
 		document := s.documents.Build(serviceInfo)
 		key := serviceKey(serviceInfo.Stack, serviceInfo.Name)
 		entry, exists := cached[key]
 		_, duplicate := duplicates[key]
-		if exists && !duplicate && s.validator.invalidEntryReason(
+		if dimensions > 0 && exists && !duplicate && s.validator.invalidEntryReason(
 			serviceInfo,
 			s.documents.Hash(document),
 			entry,
-			plan.reusedDimensions,
+			plan.dimensions,
 		) == "" {
 			plan.entries[idx] = entry
 			plan.reused++
-			if plan.reusedDimensions == 0 {
-				plan.reusedDimensions = entry.Dimensions
-			}
 			continue
 		}
 		plan.inputs = append(plan.inputs, document)
@@ -210,59 +218,78 @@ func (s *IndexSubscriber) generateEmbeddings(
 	services []model.Info,
 	plan *stackEmbeddingPlan,
 ) error {
-	generated := len(plan.inputs)
-	if generated == 0 {
+	if len(plan.inputs) == 0 {
 		return nil
 	}
-
-	embeddings, _, err := s.embedder.Embed(ctx, s.modelName, plan.inputs)
+	dimensions, err := s.generateBatch(ctx, stack, services, plan.entries, plan.inputs, plan.positions)
 	if err != nil {
-		slog.WarnContext(
-			ctx,
-			"[assistant-rag] failed to update stack embeddings",
-			slog.String("stack", stack),
-			slog.Any("err", err),
-		)
-		return fmt.Errorf("build RAG embeddings for stack %s: %w", stack, err)
+		return err
 	}
+	if plan.dimensions != 0 && dimensions != plan.dimensions && plan.reused > 0 {
+		// Keep the fresh vectors and regenerate only entries reused from the old space.
+		inputs := make([]string, 0, plan.reused)
+		positions := make([]int, 0, plan.reused)
+		for idx, entry := range plan.entries {
+			if entry.Dimensions != dimensions {
+				inputs = append(inputs, s.documents.Build(services[idx]))
+				positions = append(positions, idx)
+			}
+		}
+		replacementDimensions, batchErr := s.generateBatch(ctx, stack, services, plan.entries, inputs, positions)
+		if batchErr != nil {
+			return batchErr
+		}
+		if replacementDimensions != dimensions {
+			return fmt.Errorf(
+				"embedding provider changed dimensions between batches: got %d, expected %d",
+				replacementDimensions, dimensions,
+			)
+		}
+		plan.inputs = append(plan.inputs, inputs...)
+		plan.reused = 0
+	}
+	plan.dimensions = dimensions
+	return nil
+}
 
-	dimensions, err := validateEmbeddings(generated, embeddings)
+func (s *IndexSubscriber) generateBatch(
+	ctx context.Context, stack string, services []model.Info, entries []Embedding,
+	inputs []string, positions []int,
+) (int, error) {
+	embeddings, _, err := s.embedder.Embed(ctx, s.modelName, inputs)
 	if err != nil {
-		return fmt.Errorf("validate RAG embeddings for stack %s: %w", stack, err)
+		slog.WarnContext(ctx, "[assistant-rag] failed to update stack embeddings",
+			slog.String("stack", stack), slog.Any("err", err))
+		return 0, fmt.Errorf("build RAG embeddings for stack %s: %w", stack, err)
 	}
-	if plan.reusedDimensions != 0 && dimensions != plan.reusedDimensions {
-		return fmt.Errorf(
-			"validate RAG embeddings for stack %s: generated dimensions %d do not match cached dimensions %d",
-			stack,
-			dimensions,
-			plan.reusedDimensions,
-		)
+	dimensions, err := validateEmbeddings(len(inputs), embeddings)
+	if err != nil {
+		return 0, fmt.Errorf("validate RAG embeddings for stack %s: %w", stack, err)
 	}
-
 	updatedAt := time.Now().UTC()
-	for idx, position := range plan.positions {
+	for idx, position := range positions {
 		serviceInfo := services[position]
-		plan.entries[position] = Embedding{
+		entries[position] = Embedding{
 			Stack: serviceInfo.Stack, Service: serviceInfo.Name, EmbeddingModel: s.modelName,
 			EndpointHash:    s.endpointHash,
-			DocumentVersion: ServiceDocumentVersion, DocumentHash: s.documents.Hash(plan.inputs[idx]),
+			DocumentVersion: ServiceDocumentVersion, DocumentHash: s.documents.Hash(inputs[idx]),
 			Dimensions: dimensions, Vector: embeddings[idx], UpdatedAt: updatedAt,
 		}
 	}
-
-	return nil
+	return dimensions, nil
 }
 
 func (s *IndexSubscriber) replaceGlobalIndex(
 	services []model.Info,
 	entries []Embedding,
+	dimensions int,
 ) (string, int, time.Time, string) {
 	if len(services) == 0 {
 		s.index.Clear()
 		return indexUpdateModeSemantic, 0, time.Time{}, "empty"
 	}
 
-	validated := s.validator.validateSnapshot(services, entries)
+	validated := s.validator.validateSnapshot(services, entries, dimensions)
 	if validated.status != cacheValidationSuccess {
 		s.index.Clear()
 		return indexUpdateModeLexicalFallback, 0, time.Time{}, string(cacheValidationSuccess)

@@ -41,6 +41,7 @@ func newEmbeddingValidator(
 func (v *embeddingValidator) validateSnapshot(
 	services []model.Info,
 	entries []Embedding,
+	dimensions int,
 ) validatedCacheSnapshot {
 	if len(entries) == 0 {
 		return validatedCacheSnapshot{status: cacheValidationEmpty, reason: "cache_empty"}
@@ -56,7 +57,6 @@ func (v *embeddingValidator) validateSnapshot(
 	}
 
 	vectors := make([][]float64, 0, len(services))
-	dimensions := 0
 	var updatedAt time.Time
 	for _, serviceInfo := range services {
 		entry, exists := byService[serviceKey(serviceInfo.Stack, serviceInfo.Name)]
@@ -112,4 +112,31 @@ func (v *embeddingValidator) invalidEntryReason(
 	default:
 		return ""
 	}
+}
+
+// expectedDimensions uses persisted metadata or unanimous valid legacy entries.
+// Conflicting legacy dimensions cannot establish an embedding space.
+func (v *embeddingValidator) expectedDimensions(
+	metadata EmbeddingMetadata, services []model.Info, entries []Embedding,
+) int {
+	if metadata.EmbeddingModel == v.modelName && metadata.EndpointHash == v.endpointHash &&
+		metadata.DocumentVersion == ServiceDocumentVersion && metadata.Dimensions > 0 {
+		return metadata.Dimensions
+	}
+	byService := make(map[string]Embedding, len(entries))
+	for _, entry := range entries {
+		byService[serviceKey(entry.Stack, entry.Service)] = entry
+	}
+	dimensions := 0
+	for _, serviceInfo := range services {
+		entry, exists := byService[serviceKey(serviceInfo.Stack, serviceInfo.Name)]
+		if !exists || v.invalidEntryReason(serviceInfo, v.documents.Hash(v.documents.Build(serviceInfo)), entry, 0) != "" {
+			continue
+		}
+		if dimensions != 0 && entry.Dimensions != dimensions {
+			return 0
+		}
+		dimensions = entry.Dimensions
+	}
+	return dimensions
 }

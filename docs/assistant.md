@@ -26,7 +26,7 @@ cache entries without an endpoint fingerprint are also invalid. Invalid entries 
 but are not loaded into the semantic index. Invalidation never triggers an embedding request itself.
 
 `ServiceCatalogUpdated` incrementally updates only the stack named by the event. The Assistant rebuilds
-the exact RAG documents for that stack and sends one embedding batch containing only new, changed or
+the exact RAG documents for that stack and normally sends one embedding batch containing only new, changed or
 invalid documents. Unchanged embeddings retain their vectors and update timestamps. The complete stack
 snapshot is atomically replaced in SQLite without changing entries from other stacks; removed services
 do not require an embedding request.
@@ -38,6 +38,19 @@ uses lexical fallback without automatically generating embeddings for missing or
 other stacks. A later event for the affected stack can make the global snapshot complete again. Provider
 or persistence failures preserve the previous in-memory snapshot, and startup continues to make zero
 embedding-provider calls.
+
+The cache also persists the expected vector dimensions for the active model, endpoint fingerprint and
+document version in `assistant_rag_metadata`. If a fresh batch changes dimensions, the subscriber requests
+one additional batch containing only the target stack's previously reused documents. It retains the first
+batch's vectors and commits the complete stack and new dimensions atomically. Failure of either batch,
+or inconsistent dimensions between batches, preserves the previous cache and index. Other stacks' rows
+remain untouched; incompatible vectors are regenerated only on those stacks' own catalog-update events.
+Until all current entries match the expected dimensions, retrieval uses lexical fallback, including after
+restart. Repeated events for an already updated stack reuse its vectors.
+
+Legacy caches without metadata establish expected dimensions only from mutually consistent valid entries.
+Conflicting legacy dimensions use lexical fallback on startup and regenerate the affected stack on its
+next catalog-update event. No provider request is made just to infer dimensions during startup.
 
 `swarm_deploy_assistant_rag_embedding_documents_total{action="generated"}` and
 `swarm_deploy_assistant_rag_embedding_documents_total{action="reused"}` report the document-level

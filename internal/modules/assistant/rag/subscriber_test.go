@@ -364,8 +364,9 @@ func TestIndexSubscriberPersistenceFailureKeepsIndex(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	repository := NewMockEmbeddingRepository(ctrl)
+	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 	repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil)
-	repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1)).Return(assert.AnError)
+	repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).Return(assert.AnError)
 	embedder := NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(
 		[][]float64{{0, 1}}, conversation.TokenUsage{}, nil,
@@ -395,10 +396,11 @@ func TestIndexSubscriberRetryAfterPersistedSnapshotDoesNotEmbedAgain(t *testing.
 
 	ctrl := gomock.NewController(t)
 	repository := NewMockEmbeddingRepository(ctrl)
+	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 	var persisted []Embedding
 	firstRead := repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil)
-	firstReplace := repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1)).DoAndReturn(
-		func(_ context.Context, _ string, entries []Embedding) error {
+	firstReplace := repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ string, entries []Embedding, _ EmbeddingMetadata) error {
 			persisted = append([]Embedding(nil), entries...)
 			return nil
 		},
@@ -409,7 +411,7 @@ func TestIndexSubscriberRetryAfterPersistedSnapshotDoesNotEmbedAgain(t *testing.
 			return append([]Embedding(nil), persisted...), nil
 		},
 	).After(failedGlobalRead)
-	retryReplace := repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1)).Return(nil).After(retryRead)
+	retryReplace := repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).Return(nil).After(retryRead)
 	repository.EXPECT().ReadAll(gomock.Any()).DoAndReturn(
 		func(context.Context) ([]Embedding, error) {
 			return append([]Embedding(nil), persisted...), nil
@@ -487,39 +489,6 @@ func TestIndexSubscriberIncompleteGlobalCacheFallsBackUntilMissingStackIsUpdated
 	plan, _, err := retriever.Plan(t.Context(), "jobs")
 	require.NoError(t, err)
 	assert.Equal(t, RetrievalPlanBranchSemantic, plan.Branch())
-}
-
-func TestIndexSubscriberRejectsGeneratedDimensionsIncompatibleWithReusedEntries(t *testing.T) {
-	api := model.Info{Stack: "app", Name: "api"}
-	worker := model.Info{Stack: "app", Name: "worker"}
-	oldEntry := validEmbedding(api, "model", []float64{1, 0}, time.Now().Add(-time.Hour).UTC())
-	repository, _ := newSQLRepository(t)
-	require.NoError(t, repository.Replace(t.Context(), []Embedding{oldEntry}))
-	index := NewIndex()
-	require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "service"}}, [][]float64{{1, 0}}))
-
-	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
-	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(
-		[][]float64{{0, 1, 0}}, conversation.TokenUsage{}, nil,
-	)
-	observer := NewMockObserver(ctrl)
-	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
-	subscriber := NewIndexSubscriber(
-		serviceStore(t, []model.Info{api, worker}),
-		embedder,
-		"model",
-		testEmbeddingEndpoint,
-		index,
-		repository,
-		observer,
-	)
-
-	err := subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app"))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "do not match cached dimensions")
-	assert.Equal(t, []Embedding{oldEntry}, readEmbeddings(t, repository))
-	assert.Equal(t, "old", index.get().services[0].Stack)
 }
 
 func TestIndexSubscriberReturnsCacheDecodeErrors(t *testing.T) {
