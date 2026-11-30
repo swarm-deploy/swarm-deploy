@@ -89,6 +89,7 @@
   "operation.gitops_stack_changed": "Стек изменился или больше не управляется GitOps. Операция отменена.",
   "operation.no_longer_pending": "Операция уже обрабатывается или больше не ожидает подтверждения.",
   "operation.pause_unavailable": "Pause Sync недоступна.",
+  "operation.pause_expiration_future": "Укажите срок Pause Sync в будущем.",
   "operation.remaining_pauses": {
     "few": "{{.Count}} прямые паузы сервисов останутся активными.",
     "many": "{{.Count}} прямых пауз сервисов останутся активными.",

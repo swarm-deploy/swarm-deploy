@@ -182,6 +182,8 @@ type ActiveChatRequest struct {
 type Config struct {
 	// Localizer renders new assistant responses in the installation language.
 	Localizer *texts.Localizer
+	// SystemTimezone is the validated installation-wide calendar timezone.
+	SystemTimezone *time.Location
 	// Enabled toggles assistant execution.
 	Enabled bool
 	// ModelName is the model identifier used for chat completion.

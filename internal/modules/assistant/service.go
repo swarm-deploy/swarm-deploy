@@ -108,7 +108,7 @@ func NewService(
 			guard.NewInjectionChecker(),
 			retriever,
 			modelClient,
-			newLLMRouter(modelClient, config.ModelName),
+			newLLMRouter(modelClient, config.ModelName, config.SystemTimezone),
 			tools,
 			allowedTools,
 			metrics,

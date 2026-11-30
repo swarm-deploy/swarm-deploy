@@ -36,6 +36,8 @@ type SyncPauseTargetResolver interface {
 // operationFlow runs the deterministic collect, confirm, and execute workflow for supported mutations.
 type operationFlow struct {
 	texts           *texts.Localizer
+	systemTimezone  *time.Location
+	now             func() time.Time
 	serviceTargets  *serviceTargetResolver
 	tools           ToolExecutor
 	guard           *guard.InjectionChecker
@@ -56,6 +58,8 @@ func newOperationFlow(
 ) *operationFlow {
 	return &operationFlow{
 		texts:           config.Localizer,
+		systemTimezone:  config.SystemTimezone,
+		now:             time.Now,
 		serviceTargets:  newServiceTargetResolver(config.Localizer, config.ModelName, chat, store),
 		tools:           tools,
 		guard:           injectionGuard,
@@ -253,6 +257,9 @@ func (t *operationTurn) startPendingOperation(
 	ctx context.Context,
 	intent OperationIntent,
 ) (string, conversation.TokenUsage) {
+	if intent.Type == OperationSyncPauseSet && intent.ExpiresAt != nil && !intent.ExpiresAt.After(t.now()) {
+		return t.texts.Text("operation.pause_expiration_future"), conversation.TokenUsage{}
+	}
 	op := PendingOperation{
 		Type:           intent.Type,
 		Stage:          PendingOperationCollecting,
@@ -687,7 +694,11 @@ func (f *operationFlow) confirmPause(op PendingOperation, data map[string]any) s
 	}
 	suffix := ""
 	if op.PauseExpiresAt != nil {
-		data["Until"] = op.PauseExpiresAt.UTC().Format(time.RFC3339)
+		data["Until"] = fmt.Sprintf(
+			"%s (%s)",
+			op.PauseExpiresAt.In(f.systemTimezone).Format(time.RFC3339),
+			f.systemTimezone.String(),
+		)
 		suffix = "_until"
 	}
 	if op.Replicas != nil {
