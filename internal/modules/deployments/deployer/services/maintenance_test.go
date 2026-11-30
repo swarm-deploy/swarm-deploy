@@ -37,9 +37,13 @@ func TestRegistryAuthMaintenanceRefreshesMatchingServices(t *testing.T) {
 				assert.Equal(t, token, auth.Password)
 				return nil
 			})
-		require.NoError(t, applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected}))
-		require.NoError(t, applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected}),
+		settled, err := applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected})
+		require.NoError(t, err)
+		assert.True(t, settled)
+		settled, err = applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected})
+		require.NoError(t, err,
 			"acknowledged credentials must not be written on every unchanged reconciliation")
+		assert.True(t, settled)
 	}
 }
 
@@ -69,12 +73,17 @@ func TestRegistryAuthMaintenanceNeverAppliesDriftOrStartsExecutions(t *testing.T
 				current.Spec.Labels[labelsdict.StackNamespace] = "other"
 			}
 			manager.EXPECT().Inspect(gomock.Any(), expected.Name).Return(current, inspectErr)
-			err := New(manager, registry.NewAuthManager()).RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected})
+			settled, err := New(manager, registry.NewAuthManager()).RefreshRegistryAuth(
+				t.Context(), "demo", []dockerswarm.ServiceSpec{expected},
+			)
 			if reason == "ownership" {
 				require.ErrorContains(t, err, "not owned")
 			} else {
 				require.NoError(t, err)
 			}
+			assert.Equal(t, reason == "paused" || reason == "failed" || reason == "rollback_completed" ||
+				reason == "replicated-job" || reason == "global-job" || reason == "none" ||
+				reason == "on-failure" || reason == "finite retries" || reason == "global none", settled)
 		})
 	}
 }
@@ -110,12 +119,15 @@ func TestRegistryAuthMaintenanceRechecksEveryGuardAfterConflict(t *testing.T) {
 			if change == "force update" {
 				manager.EXPECT().Update(gomock.Any(), newer.ID, newer.Version, newer.Spec, gomock.Any()).Return(nil)
 			}
-			err := New(manager, registry.NewAuthManager()).RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected})
+			settled, err := New(manager, registry.NewAuthManager()).RefreshRegistryAuth(
+				t.Context(), "demo", []dockerswarm.ServiceSpec{expected},
+			)
 			if change == "ownership" {
 				require.ErrorContains(t, err, "not owned")
 			} else {
 				require.NoError(t, err)
 			}
+			assert.Equal(t, change == "force update" || change == "paused", settled)
 		})
 	}
 }
@@ -137,10 +149,14 @@ func TestRegistryAuthMaintenanceDoesNotAcknowledgeLookupOrUpdateFailure(t *testi
 				manager.EXPECT().Update(gomock.Any(), current.ID, current.Version, current.Spec, gomock.Any()).Return(errors.New("synthetic API failure"))
 			}
 			applier := New(manager, registry.NewAuthManager())
-			require.Error(t, applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected}))
+			settled, err := applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected})
+			require.Error(t, err)
+			assert.False(t, settled)
 			t.Setenv("DOCKER_CONFIG", dir)
 			manager.EXPECT().Update(gomock.Any(), current.ID, current.Version, current.Spec, gomock.Any()).Return(nil)
-			require.NoError(t, applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected}))
+			settled, err = applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{expected})
+			require.NoError(t, err)
+			assert.True(t, settled)
 		})
 	}
 }
@@ -164,7 +180,9 @@ func TestRegistryAuthMaintenanceContinuesAfterIndependentFailures(t *testing.T) 
 				manager.EXPECT().Inspect(gomock.Any(), later.Spec.Name).Return(later, nil),
 				expectRegistryMaintenanceUpdate(t, manager, later, "old-token", nil),
 			)
-			require.NoError(t, applier.RefreshRegistryAuth(t.Context(), "demo", expected))
+			settled, err := applier.RefreshRegistryAuth(t.Context(), "demo", expected)
+			require.NoError(t, err)
+			assert.True(t, settled)
 			writeRegistryAuth(t, dir, "rotated-token")
 			apiFailure := errors.New("synthetic first-service API failure")
 			updateErr, attempts := apiFailure, 1
@@ -184,12 +202,13 @@ func TestRegistryAuthMaintenanceContinuesAfterIndependentFailures(t *testing.T) 
 					calls = append(calls, expectRegistryMaintenanceUpdate(t, manager, later, "rotated-token", nil))
 				}
 				gomock.InOrder(calls...)
-				err := applier.RefreshRegistryAuth(t.Context(), "demo", expected)
+				settled, err := applier.RefreshRegistryAuth(t.Context(), "demo", expected)
 				if failure == "API failure" {
 					require.ErrorIs(t, err, apiFailure)
 				} else {
 					require.ErrorContains(t, err, "version conflict after 3 attempts")
 				}
+				assert.False(t, settled)
 				assert.Equal(t, []string{later.Spec.Name, first.Spec.Name}, []string{expected[0].Name, expected[1].Name},
 					"deterministic processing must not reorder caller-owned specs")
 			}
@@ -218,9 +237,12 @@ func TestRegistryAuthMaintenanceJoinsErrorsWithoutStarvingLaterService(t *testin
 			calls = append(calls, expectRegistryMaintenanceUpdate(t, manager, later, "rotated-token", nil))
 		}
 		gomock.InOrder(calls...)
-		err := applier.RefreshRegistryAuth(t.Context(), "demo", []dockerswarm.ServiceSpec{later.Spec, second.Spec, first.Spec})
+		settled, err := applier.RefreshRegistryAuth(
+			t.Context(), "demo", []dockerswarm.ServiceSpec{later.Spec, second.Spec, first.Spec},
+		)
 		require.ErrorIs(t, err, firstFailure)
 		require.ErrorIs(t, err, secondFailure)
+		assert.False(t, settled)
 	}
 }
 

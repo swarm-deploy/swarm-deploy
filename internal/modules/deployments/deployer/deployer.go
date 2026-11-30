@@ -55,6 +55,10 @@ type Deployer struct {
 	converter      *converter.Converter
 	networks       *networks.Reconciler
 	serviceApplier *services.Applier
+	registryAuth   *registry.DockerConfigAuthManager
+
+	registryAuthMu        sync.Mutex
+	registryAuthRevisions map[string]registry.AuthRevision
 
 	deployStackPipe   *pipe.Pipeline[*deployStackPayload]
 	deployServicePipe *pipe.Pipeline[*deployServicePayload]
@@ -69,6 +73,7 @@ func NewDeployer(
 	initJobMetrics InitJobMetrics,
 	secretResolver *SecretResolver,
 ) StackDeployer {
+	authManager := registry.NewAuthManager()
 	d := &Deployer{
 		secretResolver: secretResolver,
 		services:       swarmService.Services,
@@ -85,9 +90,11 @@ func NewDeployer(
 			initJobPoll,
 			defaultServiceWaitTimeout,
 		),
-		converter:      converter.New(swarmService.Networks, swarmService.Configs, swarmService.Secrets),
-		networks:       networks.New(swarmService.Networks),
-		serviceApplier: services.New(swarmService.Services, registry.NewAuthManager()),
+		converter:             converter.New(swarmService.Networks, swarmService.Configs, swarmService.Secrets),
+		networks:              networks.New(swarmService.Networks),
+		serviceApplier:        services.New(swarmService.Services, authManager),
+		registryAuth:          authManager,
+		registryAuthRevisions: make(map[string]registry.AuthRevision),
 	}
 	d.attachPipelines()
 	return d
@@ -96,6 +103,11 @@ func NewDeployer(
 // RefreshRegistryAuth converts accepted desired state read-only and refreshes only matching live services.
 // It does not reconcile resources, run Init Jobs, or create deployment verification obligations.
 func (d *Deployer) RefreshRegistryAuth(ctx context.Context, request StackRequest) error {
+	revision, revisionErr := d.registryAuth.Revision()
+	if revisionErr == nil && !d.registryAuthRefreshRequired(request.StackName, revision) {
+		return nil
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, serviceApplyTimeout)
 	defer cancel()
 	ctx, span := otel.GetTracerProvider().Tracer(deployerTracerName).Start(
@@ -104,12 +116,21 @@ func (d *Deployer) RefreshRegistryAuth(ctx context.Context, request StackRequest
 		),
 	)
 	defer span.End()
-	desired := withoutPreservedServices(request.Desired, request.PreservedServices)
-	converted, err := d.converter.Convert(ctx, request.StackName, desired)
-	if err != nil {
-		err = fmt.Errorf("convert registry authentication targets: %w", err)
+	var err error
+	settled := false
+	if revisionErr != nil {
+		err = fmt.Errorf("inspect registry authentication source: %w", revisionErr)
 	} else {
-		err = d.serviceApplier.RefreshRegistryAuth(ctx, request.StackName, converted.Services)
+		desired := withoutPreservedServices(request.Desired, request.PreservedServices)
+		converted, convertErr := d.converter.Convert(ctx, request.StackName, desired)
+		if convertErr != nil {
+			err = fmt.Errorf("convert registry authentication targets: %w", convertErr)
+		} else {
+			settled, err = d.serviceApplier.RefreshRegistryAuth(ctx, request.StackName, converted.Services)
+		}
+	}
+	if err == nil && settled && len(request.PreservedServices) == 0 {
+		d.acknowledgeRegistryAuthRevision(request.StackName, revision)
 	}
 	if err != nil {
 		// Converter diagnostics are sanitized, so retain the maintenance context's
@@ -118,6 +139,22 @@ func (d *Deployer) RefreshRegistryAuth(ctx context.Context, request StackRequest
 		tracing.FailSpan(span, err)
 	}
 	return err
+}
+
+func (d *Deployer) registryAuthRefreshRequired(stack string, revision registry.AuthRevision) bool {
+	d.registryAuthMu.Lock()
+	defer d.registryAuthMu.Unlock()
+	previous, known := d.registryAuthRevisions[stack]
+	if !known {
+		return revision.Configured()
+	}
+	return previous != revision
+}
+
+func (d *Deployer) acknowledgeRegistryAuthRevision(stack string, revision registry.AuthRevision) {
+	d.registryAuthMu.Lock()
+	defer d.registryAuthMu.Unlock()
+	d.registryAuthRevisions[stack] = revision
 }
 
 // DeployStack runs the full stack deployment pipeline.

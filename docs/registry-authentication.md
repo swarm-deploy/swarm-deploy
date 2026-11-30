@@ -29,9 +29,21 @@ sends anonymous auth explicitly. If the process starts without configured creden
 Docker's existing service credentials are retained (`RegistryAuthFromSpec`).
 
 Successful, unchanged GitOps reconciliations also perform this credential maintenance.
-They inspect existing services against the converted desired specification and skip
-missing, drifted, or actively updating/failed services. Maintenance does not create
-Deployments or Attempts, repeat Init Jobs, reconcile resources, or repair drift.
+Before converting the stack or inspecting Docker resources, swarm-deploy compares an
+opaque in-memory revision of the loaded credential source with the last successfully
+checked revision for that stack. An unchanged revision skips the maintenance sweep.
+Each stack checks configured credentials once after process startup because Docker does
+not expose the pull auth stored for a service. A changed revision is acknowledged only
+after every refresh target is settled; lookup, conversion, Docker update, missing,
+drifted, or actively updating targets remain eligible for a later reconciliation.
+Services preserved by Pause Sync also keep the revision pending until they become eligible.
+Services whose update has already failed or whose execution policy makes an auth-only
+write unsafe remain deferred until their next intentional specification update.
+
+When a sweep is required, it inspects existing services against the converted desired
+specification and skips missing, drifted, or actively updating/failed services.
+Maintenance does not create Deployments or Attempts, repeat Init Jobs, reconcile
+resources, or repair drift.
 Credential lookup and Docker update failures are returned as maintenance errors and
 retried on later reconciliations; ordinary drift handling continues, and maintenance
 alone does not turn a successful deployment into a lifecycle or preparation failure.

@@ -101,63 +101,76 @@ func (a *Applier) Apply(
 
 // RefreshRegistryAuth maintains credentials only for existing services matching expected specs.
 // It never creates a service, repairs drift, starts a rollout, or resolves an image.
+// The boolean reports whether every target is settled for the current credential revision.
 func (a *Applier) RefreshRegistryAuth(
 	ctx context.Context, stackName string, specs []dockerswarm.ServiceSpec,
-) error {
+) (bool, error) {
 	expected := slices.Clone(specs)
 	slices.SortFunc(expected, func(left, right dockerswarm.ServiceSpec) int {
 		return strings.Compare(left.Name, right.Name)
 	})
+	settled := true
 	var refreshErrors []error
 	for _, spec := range expected {
-		if err := a.refreshRegistryAuth(ctx, stackName, spec); err != nil {
+		serviceSettled, err := a.refreshRegistryAuth(ctx, stackName, spec)
+		settled = settled && serviceSettled
+		if err != nil {
 			refreshErrors = append(refreshErrors, err)
 		}
 	}
-	return errors.Join(refreshErrors...)
+	return settled, errors.Join(refreshErrors...)
 }
 
-func (a *Applier) refreshRegistryAuth(ctx context.Context, stackName string, expected dockerswarm.ServiceSpec) error {
+func (a *Applier) refreshRegistryAuth(
+	ctx context.Context, stackName string, expected dockerswarm.ServiceSpec,
+) (bool, error) {
 	name := serviceName(stackName, expected.Name)
 	for range serviceUpdateAttempts {
 		current, err := a.manager.Inspect(ctx, expected.Name)
 		if errors.Is(err, swarm.ErrServiceNotFound) {
-			return nil // Missing services remain the responsibility of deployment and drift remediation.
+			return false, nil // Missing services remain the responsibility of deployment and drift remediation.
 		}
 		if err != nil {
-			return fmt.Errorf("inspect service %s for registry authentication: %w", name, err)
+			return false, fmt.Errorf("inspect service %s for registry authentication: %w", name, err)
 		}
 		if err = validateOwnership(stackName, expected.Name, current); err != nil {
-			return err
+			return false, err
 		}
-		if !registryAuthRefreshAllowed(current, expected) {
-			return nil
+		settled, allowed := registryAuthRefreshState(current, expected)
+		if !allowed {
+			return settled, nil
 		}
 		options, auth, err := a.updateOptions(current.ID, current.Spec)
 		if err != nil {
-			return fmt.Errorf("service %s registry authentication: %w", name, err)
+			return false, fmt.Errorf("service %s registry authentication: %w", name, err)
 		}
 		if !a.authRefreshRequired(current.ID, auth) {
-			return nil
+			return true, nil
 		}
 		err = a.manager.Update(ctx, current.ID, current.Version, cloneSpec(current.Spec), options)
 		if err == nil {
 			a.rememberAuth(current.ID, auth)
-			return nil
+			return true, nil
 		}
 		if !errors.Is(err, swarm.ErrServiceConflict) {
-			return fmt.Errorf("refresh service %s registry authentication: %w", name, err)
+			return false, fmt.Errorf("refresh service %s registry authentication: %w", name, err)
 		}
 	}
-	return fmt.Errorf("refresh service %s registry authentication: version conflict after %d attempts",
+	return false, fmt.Errorf("refresh service %s registry authentication: version conflict after %d attempts",
 		name, serviceUpdateAttempts)
 }
 
-func registryAuthRefreshAllowed(current dockerswarm.Service, expected dockerswarm.ServiceSpec) bool {
+func registryAuthRefreshState(current dockerswarm.Service, expected dockerswarm.ServiceSpec) (settled, allowed bool) {
 	if current.UpdateStatus != nil && current.UpdateStatus.State != dockerswarm.UpdateStateCompleted {
-		return false
+		return current.UpdateStatus.State != dockerswarm.UpdateStateUpdating, false
 	}
-	return authOnlyUpdateSafe(current.Spec) && SpecsEqual(current.Spec, expected)
+	if !SpecsEqual(current.Spec, expected) {
+		return false, false
+	}
+	if !authOnlyUpdateSafe(current.Spec) {
+		return true, false
+	}
+	return false, true
 }
 
 func (a *Applier) apply(
