@@ -137,6 +137,21 @@ func (mr *MockEmbeddingRepositoryMockRecorder) ReadAll(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadAll", reflect.TypeOf((*MockEmbeddingRepository)(nil).ReadAll), ctx)
 }
 
+// ReadMetadata mocks base method.
+func (m *MockEmbeddingRepository) ReadMetadata(ctx context.Context) (EmbeddingMetadata, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReadMetadata", ctx)
+	ret0, _ := ret[0].(EmbeddingMetadata)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReadMetadata indicates an expected call of ReadMetadata.
+func (mr *MockEmbeddingRepositoryMockRecorder) ReadMetadata(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadMetadata", reflect.TypeOf((*MockEmbeddingRepository)(nil).ReadMetadata), ctx)
+}
+
 // Replace mocks base method.
 func (m *MockEmbeddingRepository) Replace(ctx context.Context, embeddings []Embedding) error {
 	m.ctrl.T.Helper()
@@ -149,6 +164,20 @@ func (m *MockEmbeddingRepository) Replace(ctx context.Context, embeddings []Embe
 func (mr *MockEmbeddingRepositoryMockRecorder) Replace(ctx, embeddings any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Replace", reflect.TypeOf((*MockEmbeddingRepository)(nil).Replace), ctx, embeddings)
+}
+
+// ReplaceStack mocks base method.
+func (m *MockEmbeddingRepository) ReplaceStack(ctx context.Context, stack string, embeddings []Embedding, metadata EmbeddingMetadata) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReplaceStack", ctx, stack, embeddings, metadata)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ReplaceStack indicates an expected call of ReplaceStack.
+func (mr *MockEmbeddingRepositoryMockRecorder) ReplaceStack(ctx, stack, embeddings, metadata any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceStack", reflect.TypeOf((*MockEmbeddingRepository)(nil).ReplaceStack), ctx, stack, embeddings, metadata)
 }
 
 // MockObserver is a mock of Observer interface.
@@ -173,6 +202,18 @@ func NewMockObserver(ctrl *gomock.Controller) *MockObserver {
 // EXPECT returns an object that allows the caller to indicate expected use.
 func (m *MockObserver) EXPECT() *MockObserverMockRecorder {
 	return m.recorder
+}
+
+// RecordEmbeddingDocuments mocks base method.
+func (m *MockObserver) RecordEmbeddingDocuments(action string, count int) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "RecordEmbeddingDocuments", action, count)
+}
+
+// RecordEmbeddingDocuments indicates an expected call of RecordEmbeddingDocuments.
+func (mr *MockObserverMockRecorder) RecordEmbeddingDocuments(action, count any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordEmbeddingDocuments", reflect.TypeOf((*MockObserver)(nil).RecordEmbeddingDocuments), action, count)
 }
 
 // RecordIndexRebuild mocks base method.

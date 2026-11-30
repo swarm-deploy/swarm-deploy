@@ -39,3 +39,15 @@ func embeddingEndpointHash(endpoint string) string {
 	digest := sha256.Sum256([]byte(normalized))
 	return hex.EncodeToString(digest[:])
 }
+
+// EmbeddingMetadata records the active embedding space shared by every stack.
+type EmbeddingMetadata struct {
+	// EmbeddingModel identifies the provider model.
+	EmbeddingModel string `db:"embedding_model"`
+	// EndpointHash identifies the provider endpoint.
+	EndpointHash string `db:"endpoint_hash"`
+	// DocumentVersion identifies the indexed document format.
+	DocumentVersion int `db:"document_version"`
+	// Dimensions is the expected vector size; zero means metadata is absent.
+	Dimensions int `db:"dimensions"`
+}

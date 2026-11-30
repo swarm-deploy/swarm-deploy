@@ -427,7 +427,7 @@ func TestRAGEndpointMigrationPreservesLegacyCache(t *testing.T) {
 		VALUES ('app','api','model',1,'hash',2,'[1,0]',0)`)
 	require.NoError(t, err)
 
-	_, err = provider.Up(t.Context())
+	_, err = provider.UpTo(t.Context(), 14)
 	require.NoError(t, err)
 	var entry struct {
 		EndpointHash string `db:"endpoint_hash"`
@@ -488,7 +488,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	require.Error(t, err, "SQL timestamps must be stored as INTEGER")
 
 	for _, table := range []string{
-		"notification_messages", "alert_failure_streaks", "assistant_rag_embeddings",
+		"notification_messages", "alert_failure_streaks", "assistant_rag_embeddings", "assistant_rag_metadata",
 	} {
 		var count int
 		require.NoError(t, db.Get(t.Context(), &count,
@@ -498,7 +498,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 14, appliedVersions)
+	assert.Equal(t, 15, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
@@ -932,4 +932,25 @@ func TestOpenIgnoresLegacyJSONFiles(t *testing.T) {
 		t.Context(), &legacyTableCount, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='legacy_imports'",
 	))
 	assert.Zero(t, legacyTableCount)
+}
+
+func TestRAGMetadataMigrationPreservesLegacyCache(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 14)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO assistant_rag_embeddings
+  (stack,service,embedding_model,endpoint_hash,document_version,document_hash,dimensions,embedding,updated_at)
+  VALUES ('app','api','model','endpoint',1,'hash',2,'[1,0]',0)`)
+	require.NoError(t, err)
+	_, err = provider.UpTo(t.Context(), 15)
+	require.NoError(t, err)
+	var count int
+	require.NoError(t, db.Get(t.Context(), &count, "SELECT count(*) FROM assistant_rag_metadata"))
+	assert.Zero(t, count, "migration must not guess the embedding space")
+	_, err = provider.Down(t.Context())
+	require.NoError(t, err)
+	var embedding string
+	require.NoError(t, db.Get(t.Context(), &embedding,
+		"SELECT embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Equal(t, "[1,0]", embedding)
 }

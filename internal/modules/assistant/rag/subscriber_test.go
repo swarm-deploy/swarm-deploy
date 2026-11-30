@@ -2,7 +2,6 @@ package rag
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,152 +11,542 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
 	"go.uber.org/mock/gomock"
 )
 
-type countingEmbedder struct {
-	inputs [][]string
-	result [][]float64
-}
-
-func (c *countingEmbedder) Embed(_ context.Context, _ string, inputs []string) ([][]float64, conversation.TokenUsage, error) {
-	copied := make([]string, len(inputs))
-	copy(copied, inputs)
-	c.inputs = append(c.inputs, copied)
-	return c.result, conversation.TokenUsage{}, nil
-}
-
-type subscriberObserverCapture struct {
-	rebuildStatuses []string
-}
-
-func (o *subscriberObserverCapture) RecordIndexRebuild(
-	status string,
-	_ int,
-	_ time.Duration,
-	_ time.Time,
-) {
-	o.rebuildStatuses = append(o.rebuildStatuses, status)
-}
-
-func (*subscriberObserverCapture) RecordIndexRestore(string, int, time.Duration, time.Time) {}
-
-func (*subscriberObserverCapture) RecordRetrieveFallback(string) {}
-
-func TestIndexSubscriberBuildsIndexOnDeploySuccess(t *testing.T) {
-	services := []model.Info{
+func TestIndexSubscriberUpdatesOnlyChangedStackDocuments(t *testing.T) {
+	oldUpdatedAt := time.Date(2026, time.November, 29, 20, 0, 0, 0, time.UTC)
+	oldServices := []model.Info{
 		{
-			Name:     "api",
-			Stack:    "app",
-			Metadata: metadata.Metadata{Type: "application"},
-			Image:    "example/api:v1",
-			WebRoutes: []webroute.WebRoute{
-				{
-					From: webroute.Address{
-						Domain:  "api.example.com",
-						Address: "api.example.com/v1",
-						Port:    "8080",
-					},
-				},
-			},
+			Stack: "app", Name: "api", Image: "example/api:v1",
+			Metadata: metadata.Metadata{Type: "application", Description: "public API"},
 		},
 		{
-			Name:     "db",
-			Stack:    "app",
-			Metadata: metadata.Metadata{Type: "database"},
-			Image:    "postgres:16",
+			Stack: "app", Name: "db", Image: "postgres:16",
+			Metadata: metadata.Metadata{Type: "database", Description: "old database"},
+		},
+		{
+			Stack: "jobs", Name: "worker", Image: "example/worker:v1",
+			Metadata: metadata.Metadata{Type: "application", Description: "background jobs"},
 		},
 	}
-	store := serviceStore(t, services)
-	embedder := &countingEmbedder{
-		result: [][]float64{{0.2, 0.1}, {0.8, 0.1}},
+	services := append([]model.Info(nil), oldServices...)
+	services[1].Description = "primary database"
+	services[1].WebRoutes = []webroute.WebRoute{{From: webroute.Address{Address: "db.internal:5432"}}}
+
+	repository, _ := newSQLRepository(t)
+	seed := []Embedding{
+		validEmbedding(oldServices[0], "model", []float64{1, 0}, oldUpdatedAt),
+		validEmbedding(oldServices[1], "model", []float64{0, 1}, oldUpdatedAt),
+		validEmbedding(oldServices[2], "model", []float64{0.5, 0.5}, oldUpdatedAt),
 	}
-
-	index := NewIndex()
-	observer := &subscriberObserverCapture{}
-	repository := NewMockEmbeddingRepository(gomock.NewController(t))
-	repository.EXPECT().Replace(gomock.Any(), gomock.Len(2)).DoAndReturn(
-		func(_ context.Context, entries []Embedding) error {
-			assert.Equal(t, "app", entries[0].Stack)
-			assert.Equal(t, "api", entries[0].Service)
-			assert.Equal(t, "model", entries[0].EmbeddingModel)
-			assert.Equal(t, embeddingEndpointHash(testEmbeddingEndpoint), entries[0].EndpointHash)
-			assert.Equal(t, ServiceDocumentVersion, entries[0].DocumentVersion)
-			assert.Equal(t, 2, entries[0].Dimensions)
-			assert.Equal(t, embedder.result[0], entries[0].Vector)
-			assert.NotEmpty(t, entries[0].DocumentHash)
-			assert.False(t, entries[0].UpdatedAt.IsZero())
-			return nil
-		},
-	)
-	subscriber := NewIndexSubscriber(store, embedder, "model", testEmbeddingEndpoint, index, repository, observer)
-
-	err := subscriber.Handle(context.Background(), events.Envelope{ID: "deploy", Event: &events.ServiceCatalogUpdated{
-		StackName: "app",
-	}})
-	require.NoError(t, err, "handle DeploySuccess")
-	assert.Equal(t, []string{"success"}, observer.rebuildStatuses, "expected rebuild metric")
-	require.Len(t, embedder.inputs, 1, "expected index embeddings build")
-	assert.Len(t, embedder.inputs[0], 2, "expected one embedding input per service")
-	assert.True(
-		t,
-		strings.Contains(embedder.inputs[0][0], "web_route_address=api.example.com/v1"),
-		"expected web route fields in embedding document",
-	)
-
-	retriever := NewRetriever(
-		store,
-		&fakeEmbedder{
-			embedFn: func(_ context.Context, _ string, inputs []string) ([][]float64, error) {
-				require.Equal(t, []string{"database"}, inputs, "expected query-only embedding")
-				return [][]float64{{1, 0}}, nil
-			},
-		},
-		"model",
-		index,
-		nil,
-	)
-
-	selected := runPlan(t, retriever, "database")
-	assert.Equal(t, "db", selected[0].Name, "expected nearest by precomputed index")
-}
-
-func TestIndexSubscriberClearsPersistentAndInMemoryCacheForEmptyCatalog(t *testing.T) {
-	index := NewIndex()
-	require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "api"}}, [][]float64{{1, 0}}))
+	require.NoError(t, repository.Replace(t.Context(), seed))
 
 	ctrl := gomock.NewController(t)
-	repository := NewMockEmbeddingRepository(ctrl)
-	repository.EXPECT().Replace(gomock.Any(), gomock.Len(0)).Return(nil)
 	embedder := NewMockEmbedder(ctrl)
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).DoAndReturn(
+		func(_ context.Context, _ string, inputs []string) ([][]float64, conversation.TokenUsage, error) {
+			require.Contains(t, inputs[0], "service=db")
+			require.Contains(t, inputs[0], "description=primary database")
+			require.NotContains(t, inputs[0], "service=api")
+			require.NotContains(t, inputs[0], "service=worker")
+			return [][]float64{{0.2, 0.8}}, conversation.TokenUsage{}, nil
+		})
 	observer := NewMockObserver(ctrl)
-	observer.EXPECT().RecordIndexRebuild("empty", 0, gomock.Any(), time.Time{})
+	expectDocumentMetrics(observer, 1, 1)
+	observer.EXPECT().RecordIndexRebuild("success", 3, gomock.Any(), gomock.Any())
+	index := NewIndex()
+	subscriber := NewIndexSubscriber(
+		serviceStore(t, services), embedder, "model", testEmbeddingEndpoint, index, repository, observer,
+	)
 
-	subscriber := NewIndexSubscriber(serviceStore(t, nil), embedder, "model", testEmbeddingEndpoint, index, repository, observer)
-	err := subscriber.Handle(t.Context(), events.Envelope{Event: &events.ServiceCatalogUpdated{}})
-	require.NoError(t, err)
-	assert.Empty(t, index.get().services)
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+
+	actual := readEmbeddings(t, repository)
+	assert.Equal(t, seed[0], embeddingFor(t, actual, "app", "api"), "unchanged entry must be reused exactly")
+	assert.Equal(t, seed[2], embeddingFor(t, actual, "jobs", "worker"), "other stack must remain unchanged")
+	updatedDB := embeddingFor(t, actual, "app", "db")
+	assert.Equal(t, []float64{0.2, 0.8}, updatedDB.Vector)
+	assert.True(t, updatedDB.UpdatedAt.After(oldUpdatedAt))
+	assert.Equal(t, services, index.get().services)
+	assert.Len(t, index.get().embeddings, 3)
 }
 
-func TestIndexSubscriberCacheFailureKeepsPreviousIndex(t *testing.T) {
-	oldServices := []model.Info{{Stack: "old", Name: "api"}}
+func TestIndexSubscriberUnchangedAndRepeatedEventsDoNotEmbed(t *testing.T) {
+	updatedAt := time.Date(2026, time.November, 29, 20, 0, 0, 0, time.UTC)
+	indexed := model.Info{
+		Stack: "app", Name: "api", Image: "example/api:v1",
+		Metadata: metadata.Metadata{Description: "public API"},
+	}
+	current := indexed
+	current.Environment = map[string]string{"TOKEN": "changed-but-not-indexed"}
+	current.Spec = swarm.ServiceSpec{Image: "different", Replicas: 7}
+	other := model.Info{Stack: "jobs", Name: "worker", Image: "worker:v1"}
+
+	repository, _ := newSQLRepository(t)
+	seed := []Embedding{
+		validEmbedding(indexed, "model", []float64{1, 0}, updatedAt),
+		validEmbedding(other, "model", []float64{0, 1}, updatedAt),
+	}
+	require.NoError(t, repository.Replace(t.Context(), seed))
+
+	ctrl := gomock.NewController(t)
+	embedder := NewMockEmbedder(ctrl)
+	observer := NewMockObserver(ctrl)
+	for range 2 {
+		expectDocumentMetrics(observer, 0, 1)
+		observer.EXPECT().RecordIndexRebuild("success", 2, gomock.Any(), updatedAt)
+	}
+	index := NewIndex()
+	subscriber := NewIndexSubscriber(
+		serviceStore(t, []model.Info{current, other}),
+		embedder,
+		"model",
+		testEmbeddingEndpoint,
+		index,
+		repository,
+		observer,
+	)
+
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+	savedMetadata, err := repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, EmbeddingMetadata{EmbeddingModel: "model", EndpointHash: embeddingEndpointHash(testEmbeddingEndpoint),
+		DocumentVersion: ServiceDocumentVersion, Dimensions: 2}, savedMetadata)
+
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+
+	assert.Equal(t, seed, readEmbeddings(t, repository))
+	assert.Equal(t, current.Environment, index.get().services[0].Environment)
+	assert.Equal(t, current.Spec, index.get().services[0].Spec)
+	assert.Equal(t, updatedAt, index.get().updatedAt, "cache reuse must preserve the last embedding time")
+}
+
+func TestIndexSubscriberEmbedsOnlyNewService(t *testing.T) {
+	updatedAt := time.Date(2026, time.November, 29, 20, 0, 0, 0, time.UTC)
+	api := model.Info{Stack: "app", Name: "api", Image: "api:v1"}
+	worker := model.Info{Stack: "app", Name: "worker", Image: "worker:v1"}
+	jobs := model.Info{Stack: "jobs", Name: "scheduler", Image: "scheduler:v1"}
+	repository, _ := newSQLRepository(t)
+	require.NoError(t, repository.Replace(t.Context(), []Embedding{
+		validEmbedding(api, "model", []float64{1, 0}, updatedAt),
+		validEmbedding(jobs, "model", []float64{0, 1}, updatedAt),
+	}))
+
+	ctrl := gomock.NewController(t)
+	embedder := NewMockEmbedder(ctrl)
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).DoAndReturn(
+		func(_ context.Context, _ string, inputs []string) ([][]float64, conversation.TokenUsage, error) {
+			require.Contains(t, inputs[0], "service=worker")
+			return [][]float64{{0.5, 0.5}}, conversation.TokenUsage{}, nil
+		})
+	observer := NewMockObserver(ctrl)
+	expectDocumentMetrics(observer, 1, 1)
+	observer.EXPECT().RecordIndexRebuild("success", 3, gomock.Any(), gomock.Any())
+	subscriber := NewIndexSubscriber(
+		serviceStore(t, []model.Info{api, worker, jobs}),
+		embedder,
+		"model",
+		testEmbeddingEndpoint,
+		NewIndex(),
+		repository,
+		observer,
+	)
+
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+	assert.Len(t, readEmbeddings(t, repository), 3)
+}
+
+func TestIndexSubscriberDeletesServicesWithoutEmbedding(t *testing.T) {
+	updatedAt := time.Now().Add(-time.Hour).UTC()
+	api := model.Info{Stack: "app", Name: "api"}
+	db := model.Info{Stack: "app", Name: "db"}
+	worker := model.Info{Stack: "jobs", Name: "worker"}
+
+	testCases := []struct {
+		name             string
+		services         []model.Info
+		seed             []Embedding
+		expected         []model.Info
+		expectedReused   int
+		expectedRemoved  string
+		expectedStatus   string
+		expectedIndexLen int
+	}{
+		{
+			name: "one service", services: []model.Info{api, worker},
+			seed: []Embedding{
+				validEmbedding(api, "model", []float64{1, 0}, updatedAt),
+				validEmbedding(db, "model", []float64{0.5, 0.5}, updatedAt),
+				validEmbedding(worker, "model", []float64{0, 1}, updatedAt),
+			},
+			expected: []model.Info{api, worker}, expectedReused: 1,
+			expectedRemoved: "app\x00db", expectedStatus: "success", expectedIndexLen: 2,
+		},
+		{
+			name: "all services in target stack", services: []model.Info{worker},
+			seed: []Embedding{
+				validEmbedding(api, "model", []float64{1, 0}, updatedAt),
+				validEmbedding(worker, "model", []float64{0, 1}, updatedAt),
+			},
+			expected: []model.Info{worker}, expectedReused: 0,
+			expectedRemoved: "app\x00api", expectedStatus: "success", expectedIndexLen: 1,
+		},
+		{
+			name: "last service in catalog", services: nil,
+			seed:     []Embedding{validEmbedding(api, "model", []float64{1, 0}, updatedAt)},
+			expected: nil, expectedReused: 0,
+			expectedRemoved: "app\x00api", expectedStatus: "empty", expectedIndexLen: 0,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			repository, _ := newSQLRepository(t)
+			require.NoError(t, repository.Replace(t.Context(), testCase.seed))
+			ctrl := gomock.NewController(t)
+			embedder := NewMockEmbedder(ctrl)
+			observer := NewMockObserver(ctrl)
+			expectDocumentMetrics(observer, 0, testCase.expectedReused)
+			observer.EXPECT().RecordIndexRebuild(
+				testCase.expectedStatus,
+				testCase.expectedIndexLen,
+				gomock.Any(),
+				gomock.Any(),
+			)
+			index := NewIndex()
+			require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "service"}}, [][]float64{{1, 0}}))
+			subscriber := NewIndexSubscriber(
+				serviceStore(t, testCase.services),
+				embedder,
+				"model",
+				testEmbeddingEndpoint,
+				index,
+				repository,
+				observer,
+			)
+
+			require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+			actual := readEmbeddings(t, repository)
+			assert.Len(t, actual, len(testCase.expected))
+			for _, entry := range actual {
+				assert.NotEqual(t, testCase.expectedRemoved, serviceKey(entry.Stack, entry.Service))
+			}
+			if testCase.expected == nil {
+				assert.Empty(t, index.get().services)
+			} else {
+				assert.Equal(t, testCase.expected, index.get().services)
+			}
+		})
+	}
+}
+
+func TestIndexSubscriberInvalidatesOnlyTargetStackEntries(t *testing.T) {
+	serviceInfo := model.Info{Stack: "app", Name: "api", Image: "api:v1"}
+	other := model.Info{Stack: "jobs", Name: "worker", Image: "worker:v1"}
+	updatedAt := time.Date(2026, time.November, 29, 20, 0, 0, 0, time.UTC)
+
+	testCases := []struct {
+		name     string
+		model    string
+		endpoint string
+		mutate   func(*Embedding)
+	}{
+		{name: "embedding model", model: "new-model", endpoint: testEmbeddingEndpoint},
+		{name: "endpoint hash", model: "model", endpoint: "https://other.example/v1"},
+		{name: "document version", model: "model", endpoint: testEmbeddingEndpoint, mutate: func(entry *Embedding) {
+			entry.DocumentVersion++
+		}},
+		{name: "document hash", model: "model", endpoint: testEmbeddingEndpoint, mutate: func(entry *Embedding) {
+			entry.DocumentHash = "stale"
+		}},
+		{name: "empty vector", model: "model", endpoint: testEmbeddingEndpoint, mutate: func(entry *Embedding) {
+			entry.Vector = nil
+		}},
+		{name: "damaged dimensions", model: "model", endpoint: testEmbeddingEndpoint, mutate: func(entry *Embedding) {
+			entry.Dimensions++
+		}},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			target := validEmbedding(serviceInfo, "model", []float64{1, 0}, updatedAt)
+			if testCase.mutate != nil {
+				testCase.mutate(&target)
+			}
+			otherEntry := validEmbedding(other, "model", []float64{0, 1}, updatedAt)
+			repository, _ := newSQLRepository(t)
+			require.NoError(t, repository.Replace(t.Context(), []Embedding{target, otherEntry}))
+
+			ctrl := gomock.NewController(t)
+			embedder := NewMockEmbedder(ctrl)
+			embedder.EXPECT().Embed(gomock.Any(), testCase.model, gomock.Len(1)).Return(
+				[][]float64{{0.75, 0.25}}, conversation.TokenUsage{}, nil,
+			)
+			observer := NewMockObserver(ctrl)
+			expectDocumentMetrics(observer, 1, 0)
+			observer.EXPECT().RecordIndexRebuild(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
+			subscriber := NewIndexSubscriber(
+				serviceStore(t, []model.Info{serviceInfo, other}),
+				embedder,
+				testCase.model,
+				testCase.endpoint,
+				NewIndex(),
+				repository,
+				observer,
+			)
+
+			require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+			actual := readEmbeddings(t, repository)
+			assert.Equal(t, otherEntry, embeddingFor(t, actual, "jobs", "worker"))
+			updated := embeddingFor(t, actual, "app", "api")
+			assert.Equal(t, testCase.model, updated.EmbeddingModel)
+			assert.Equal(t, embeddingEndpointHash(testCase.endpoint), updated.EndpointHash)
+			assert.Equal(t, ServiceDocumentVersion, updated.DocumentVersion)
+			assert.Equal(t, []float64{0.75, 0.25}, updated.Vector)
+		})
+	}
+}
+
+func TestIndexSubscriberRejectsEmptyStackBeforeSideEffects(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	subscriber := NewIndexSubscriber(
+		NewMockServiceStore(ctrl),
+		NewMockEmbedder(ctrl),
+		"model",
+		testEmbeddingEndpoint,
+		NewIndex(),
+		NewMockEmbeddingRepository(ctrl),
+		NewMockObserver(ctrl),
+	)
+
+	err := subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope(" "))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "stack name is required")
+}
+
+func TestIndexSubscriberProviderFailureKeepsCacheAndIndex(t *testing.T) {
+	oldService := model.Info{Stack: "app", Name: "api", Image: "api:v1"}
+	current := oldService
+	current.Image = "api:v2"
+	oldEntry := validEmbedding(oldService, "model", []float64{1, 0}, time.Now().Add(-time.Hour).UTC())
+	repository, _ := newSQLRepository(t)
+	require.NoError(t, repository.Replace(t.Context(), []Embedding{oldEntry}))
+	index := NewIndex()
+	require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "service"}}, [][]float64{{0, 1}}))
+	oldSnapshot := index.get()
+
+	ctrl := gomock.NewController(t)
+	embedder := NewMockEmbedder(ctrl)
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(
+		nil, conversation.TokenUsage{}, assert.AnError,
+	)
+	observer := NewMockObserver(ctrl)
+	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
+	subscriber := NewIndexSubscriber(
+		serviceStore(t, []model.Info{current}),
+		embedder,
+		"model",
+		testEmbeddingEndpoint,
+		index,
+		repository,
+		observer,
+	)
+
+	err := subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app"))
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, []Embedding{oldEntry}, readEmbeddings(t, repository))
+	assert.Equal(t, oldSnapshot, index.get())
+}
+
+func TestIndexSubscriberPersistenceFailureKeepsIndex(t *testing.T) {
+	serviceInfo := model.Info{Stack: "app", Name: "api"}
+	oldServices := []model.Info{{Stack: "old", Name: "service"}}
 	index := NewIndex()
 	require.NoError(t, index.Replace(oldServices, [][]float64{{1, 0}}))
 
-	services := []model.Info{{Stack: "new", Name: "worker"}}
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
-	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).
-		Return([][]float64{{0, 1}}, conversation.TokenUsage{}, nil)
 	repository := NewMockEmbeddingRepository(ctrl)
-	repository.EXPECT().Replace(gomock.Any(), gomock.Len(1)).Return(assert.AnError)
+	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
+	repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil)
+	repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).Return(assert.AnError)
+	embedder := NewMockEmbedder(ctrl)
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(
+		[][]float64{{0, 1}}, conversation.TokenUsage{}, nil,
+	)
 	observer := NewMockObserver(ctrl)
+	expectDocumentMetrics(observer, 1, 0)
 	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
+	subscriber := NewIndexSubscriber(
+		serviceStore(t, []model.Info{serviceInfo}),
+		embedder,
+		"model",
+		testEmbeddingEndpoint,
+		index,
+		repository,
+		observer,
+	)
 
-	subscriber := NewIndexSubscriber(serviceStore(t, services), embedder, "model", testEmbeddingEndpoint, index, repository, observer)
-	err := subscriber.Handle(t.Context(), events.Envelope{Event: &events.ServiceCatalogUpdated{}})
+	err := subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app"))
 	require.ErrorIs(t, err, assert.AnError)
 	assert.Equal(t, oldServices, index.get().services)
-	assert.Equal(t, [][]float64{{1, 0}}, index.get().embeddings)
+}
+
+func TestIndexSubscriberRetryAfterPersistedSnapshotDoesNotEmbedAgain(t *testing.T) {
+	serviceInfo := model.Info{Stack: "app", Name: "api", Image: "api:v1"}
+	index := NewIndex()
+	require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "service"}}, [][]float64{{1, 0}}))
+
+	ctrl := gomock.NewController(t)
+	repository := NewMockEmbeddingRepository(ctrl)
+	var persisted []Embedding
+	var persistedMetadata EmbeddingMetadata
+	gomock.InOrder(
+		repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil),
+		repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil),
+		repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).DoAndReturn(
+			func(_ context.Context, _ string, entries []Embedding, metadata EmbeddingMetadata) error {
+				persisted, persistedMetadata = entries, metadata
+				return nil
+			},
+		),
+		repository.EXPECT().ReadAll(gomock.Any()).Return(nil, assert.AnError),
+		repository.EXPECT().ReadAll(gomock.Any()).DoAndReturn(
+			func(context.Context) ([]Embedding, error) { return persisted, nil },
+		),
+		repository.EXPECT().ReadMetadata(gomock.Any()).DoAndReturn(
+			func(context.Context) (EmbeddingMetadata, error) { return persistedMetadata, nil },
+		),
+	)
+
+	embedder := NewMockEmbedder(ctrl)
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(
+		[][]float64{{0, 1}}, conversation.TokenUsage{}, nil,
+	).Times(1)
+	observer := NewMockObserver(ctrl)
+	expectDocumentMetrics(observer, 1, 0)
+	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
+	expectDocumentMetrics(observer, 0, 1)
+	observer.EXPECT().RecordIndexRebuild("success", 1, gomock.Any(), gomock.Any())
+	subscriber := NewIndexSubscriber(
+		serviceStore(t, []model.Info{serviceInfo}),
+		embedder,
+		"model",
+		testEmbeddingEndpoint,
+		index,
+		repository,
+		observer,
+	)
+
+	err := subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app"))
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, "old", index.get().services[0].Stack, "failed global read must not replace the index")
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+	assert.Equal(t, []model.Info{serviceInfo}, index.get().services)
+}
+
+func TestIndexSubscriberIncompleteGlobalCacheFallsBackUntilMissingStackIsUpdated(t *testing.T) {
+	app := model.Info{Stack: "app", Name: "api", Metadata: metadata.Metadata{Description: "public API"}}
+	jobs := model.Info{Stack: "jobs", Name: "worker", Metadata: metadata.Metadata{Description: "background jobs"}}
+	updatedAt := time.Now().Add(-time.Hour).UTC()
+	repository, _ := newSQLRepository(t)
+	require.NoError(t, repository.Replace(t.Context(), []Embedding{
+		validEmbedding(app, "model", []float64{1, 0}, updatedAt),
+	}))
+	index := NewIndex()
+	require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "service"}}, [][]float64{{1, 0}}))
+
+	ctrl := gomock.NewController(t)
+	embedder := NewMockEmbedder(ctrl)
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).DoAndReturn(
+		func(_ context.Context, _ string, inputs []string) ([][]float64, conversation.TokenUsage, error) {
+			require.Contains(t, inputs[0], "service=worker")
+			return [][]float64{{0, 1}}, conversation.TokenUsage{}, nil
+		})
+	observer := NewMockObserver(ctrl)
+	expectDocumentMetrics(observer, 0, 1)
+	observer.EXPECT().RecordIndexRebuild("success", 0, gomock.Any(), time.Time{})
+	expectDocumentMetrics(observer, 1, 0)
+	observer.EXPECT().RecordIndexRebuild("success", 2, gomock.Any(), gomock.Any())
+	subscriber := NewIndexSubscriber(
+		serviceStore(t, []model.Info{app, jobs}),
+		embedder,
+		"model",
+		testEmbeddingEndpoint,
+		index,
+		repository,
+		observer,
+	)
+
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
+	assert.Empty(t, index.get().services, "partial semantic indexes must not be served")
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("jobs")))
+	assert.Equal(t, []model.Info{app, jobs}, index.get().services)
+
+	embedder.EXPECT().Embed(gomock.Any(), "model", []string{"jobs"}).Return(
+		[][]float64{{0, 1}}, conversation.TokenUsage{}, nil,
+	)
+	retriever := NewRetriever(serviceStore(t, []model.Info{app, jobs}), embedder, "model", index, observer)
+	plan, _, err := retriever.Plan(t.Context(), "jobs")
+	require.NoError(t, err)
+	assert.Equal(t, RetrievalPlanBranchSemantic, plan.Branch())
+}
+
+func TestIndexSubscriberReturnsCacheDecodeErrors(t *testing.T) {
+	serviceInfo := model.Info{Stack: "app", Name: "api"}
+	repository, db := newSQLRepository(t)
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO assistant_rag_embeddings
+		(stack,service,embedding_model,endpoint_hash,document_version,document_hash,dimensions,embedding,updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`,
+		"app", "api", "model", embeddingEndpointHash(testEmbeddingEndpoint),
+		ServiceDocumentVersion, "hash", 1, `{"value":1}`, time.Now().UTC(),
+	)
+	require.NoError(t, err)
+
+	ctrl := gomock.NewController(t)
+	observer := NewMockObserver(ctrl)
+	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
+	subscriber := NewIndexSubscriber(
+		serviceStore(t, []model.Info{serviceInfo}),
+		NewMockEmbedder(ctrl),
+		"model",
+		testEmbeddingEndpoint,
+		NewIndex(),
+		repository,
+		observer,
+	)
+
+	err = subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode RAG embedding")
+}
+
+func expectDocumentMetrics(observer *MockObserver, generated int, reused int) {
+	observer.EXPECT().RecordEmbeddingDocuments(embeddingDocumentActionGenerated, generated)
+	observer.EXPECT().RecordEmbeddingDocuments(embeddingDocumentActionReused, reused)
+}
+
+func readEmbeddings(t *testing.T, repository EmbeddingRepository) []Embedding {
+	t.Helper()
+	entries, err := repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	return entries
+}
+
+func embeddingFor(t *testing.T, entries []Embedding, stack string, service string) Embedding {
+	t.Helper()
+	for _, entry := range entries {
+		if entry.Stack == stack && entry.Service == service {
+			return entry
+		}
+	}
+	require.FailNow(t, "embedding not found", "stack=%s service=%s", stack, service)
+	return Embedding{}
+}
+
+func serviceCatalogUpdatedEnvelope(stack string) events.Envelope {
+	return events.Envelope{Event: &events.ServiceCatalogUpdated{StackName: stack}}
 }
