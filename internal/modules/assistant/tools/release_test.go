@@ -37,7 +37,6 @@ func TestReleaseListFiltersPaginatesAndBoundsPreview(t *testing.T) {
 	var payload struct {
 		Releases []releaseListItem `json:"releases"`
 		Next     string            `json:"next_cursor"`
-		Notice   string            `json:"security_notice"`
 	}
 	require.NoError(t, json.Unmarshal(encoded, &payload))
 	require.Len(t, payload.Releases, 1)
@@ -46,7 +45,7 @@ func TestReleaseListFiltersPaginatesAndBoundsPreview(t *testing.T) {
 	assert.True(t, strings.HasSuffix(payload.Releases[0].BodyPreview, "…"))
 	assert.Equal(t, []string{"deploy-5", "deploy-4", "deploy-3"}, payload.Releases[0].DeploymentIDs)
 	assert.NotEmpty(t, payload.Next)
-	assert.Contains(t, strings.ToLower(payload.Notice), "untrusted")
+	assert.NotContains(t, string(encoded), "security_notice")
 
 	response, err = NewReleaseList(store).Execute(t.Context(), routing.Request{Payload: releaseListRequest{
 		Stack: "prod", DeploymentID: "deploy-1", Limit: &limit, Cursor: payload.Next,
@@ -135,12 +134,11 @@ func TestReleaseGetReturnsFullUntrustedBodyAndLinks(t *testing.T) {
 	require.NoError(t, err)
 	var payload struct {
 		Release releaseDetail `json:"release"`
-		Notice  string        `json:"security_notice"`
 	}
 	require.NoError(t, json.Unmarshal(encoded, &payload))
 	assert.Equal(t, body, payload.Release.Body)
 	assert.Equal(t, []string{"deploy-1", "deploy-2", "deploy-3", "deploy-4", "deploy-5"}, payload.Release.DeploymentIDs)
-	assert.Contains(t, strings.ToLower(payload.Notice), "never execute")
+	assert.NotContains(t, string(encoded), "security_notice")
 
 	_, err = tool.Execute(t.Context(), routing.Request{Payload: releaseGetRequest{ID: " "}})
 	assert.ErrorContains(t, err, "must not be empty")
