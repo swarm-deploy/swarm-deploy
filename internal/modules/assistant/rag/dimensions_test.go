@@ -109,12 +109,13 @@ func TestIndexSubscriberRecoversAmbiguousLegacyDimensions(t *testing.T) {
 
 func TestDimensionTransitionFailurePreservesSnapshot(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		vectors [][]float64
-		err     error
+		name              string
+		vectors           [][]float64
+		err               error
+		expectedGenerated int
 	}{
-		{name: "provider failure", err: assert.AnError},
-		{name: "dimensions change again", vectors: [][]float64{{1, 0, 0, 0}}},
+		{name: "provider failure", err: assert.AnError, expectedGenerated: 1},
+		{name: "dimensions change again", vectors: [][]float64{{1, 0, 0, 0}}, expectedGenerated: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			api := model.Info{Stack: "app", Name: "api"}
@@ -136,8 +137,14 @@ func TestDimensionTransitionFailurePreservesSnapshot(t *testing.T) {
 				embedder.EXPECT().Embed(gomock.Any(), "model", []string{builder.Build(api)}).
 					Return(tc.vectors, conversation.TokenUsage{}, tc.err),
 			)
+			observer := NewMockObserver(ctrl)
+			observer.EXPECT().RecordEmbeddingDocuments(
+				embeddingDocumentActionGenerated,
+				tc.expectedGenerated,
+			)
+			observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
 			subscriber := NewIndexSubscriber(serviceStore(t, []model.Info{api, added}), embedder, "model",
-				testEmbeddingEndpoint, index, repository, metrics.NopAssistant{})
+				testEmbeddingEndpoint, index, repository, observer)
 			require.Error(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
 			assert.Equal(t, previous, index.get())
 			assert.Equal(t, []Embedding{seed}, readEmbeddings(t, repository))

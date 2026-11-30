@@ -107,27 +107,29 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 	dimensions := s.validator.expectedDimensions(metadata, services, entries)
 	targetServices := servicesForStack(services, stack)
 	plan := s.prepareStackSnapshot(targetServices, entries, stack, dimensions)
-	if err := s.generateEmbeddings(ctx, stack, targetServices, &plan); err != nil {
+	generated, err := s.generateEmbeddings(ctx, stack, targetServices, &plan)
+	if err == nil || generated > 0 {
+		s.observer.RecordEmbeddingDocuments(embeddingDocumentActionGenerated, generated)
+	}
+	if err != nil {
 		s.recordRebuild("error", 0, startedAt, time.Time{})
 		return err
 	}
 
-	generated := len(plan.inputs)
-	s.observer.RecordEmbeddingDocuments(embeddingDocumentActionGenerated, generated)
 	s.observer.RecordEmbeddingDocuments(embeddingDocumentActionReused, plan.reused)
 
-	if err := s.repository.ReplaceStack(ctx, stack, plan.entries, EmbeddingMetadata{
+	if persistErr := s.repository.ReplaceStack(ctx, stack, plan.entries, EmbeddingMetadata{
 		EmbeddingModel: s.modelName, EndpointHash: s.endpointHash,
 		DocumentVersion: ServiceDocumentVersion, Dimensions: plan.dimensions,
-	}); err != nil {
+	}); persistErr != nil {
 		s.recordRebuild("error", 0, startedAt, time.Time{})
 		slog.ErrorContext(
 			ctx,
 			"[assistant-rag] failed to persist stack embedding cache",
 			slog.String("stack", stack),
-			slog.Any("err", err),
+			slog.Any("err", persistErr),
 		)
-		return fmt.Errorf("persist RAG embedding cache for stack %s: %w", stack, err)
+		return fmt.Errorf("persist RAG embedding cache for stack %s: %w", stack, persistErr)
 	}
 
 	globalEntries, readErr := s.repository.ReadAll(ctx)
@@ -217,14 +219,15 @@ func (s *IndexSubscriber) generateEmbeddings(
 	stack string,
 	services []model.Info,
 	plan *stackEmbeddingPlan,
-) error {
+) (int, error) {
 	if len(plan.inputs) == 0 {
-		return nil
+		return 0, nil
 	}
 	dimensions, err := s.generateBatch(ctx, stack, services, plan.entries, plan.inputs, plan.positions)
 	if err != nil {
-		return err
+		return 0, err
 	}
+	generated := len(plan.inputs)
 	if plan.dimensions != 0 && dimensions != plan.dimensions && plan.reused > 0 {
 		// Keep the fresh vectors and regenerate only entries reused from the old space.
 		inputs := make([]string, 0, plan.reused)
@@ -237,19 +240,19 @@ func (s *IndexSubscriber) generateEmbeddings(
 		}
 		replacementDimensions, batchErr := s.generateBatch(ctx, stack, services, plan.entries, inputs, positions)
 		if batchErr != nil {
-			return batchErr
+			return generated, batchErr
 		}
+		generated += len(inputs)
 		if replacementDimensions != dimensions {
-			return fmt.Errorf(
+			return generated, fmt.Errorf(
 				"embedding provider changed dimensions between batches: got %d, expected %d",
 				replacementDimensions, dimensions,
 			)
 		}
-		plan.inputs = append(plan.inputs, inputs...)
 		plan.reused = 0
 	}
 	plan.dimensions = dimensions
-	return nil
+	return generated, nil
 }
 
 func (s *IndexSubscriber) generateBatch(
