@@ -105,12 +105,21 @@ func (d *Deployer) RefreshRegistryAuth(ctx context.Context, request StackRequest
 	)
 	defer span.End()
 	desired := withoutPreservedServices(request.Desired, request.PreservedServices)
-	converted, err := d.converter.Convert(ctx, request.StackName, desired)
-	if err != nil {
-		err = fmt.Errorf("convert registry authentication targets: %w", err)
-	} else {
-		err = d.serviceApplier.RefreshRegistryAuth(ctx, request.StackName, converted.Services)
+	targets, lookupErr := d.serviceApplier.RegistryAuthTargets(request.StackName, desired.Services, request.LiveServices)
+	var err error
+	if len(targets) > 0 {
+		desired, err = stack.TargetServicesCompose(desired, targets)
+		if err == nil {
+			var converted *converter.StackSpec
+			converted, err = d.converter.Convert(ctx, request.StackName, desired)
+			if err == nil {
+				err = d.serviceApplier.RefreshRegistryAuth(ctx, request.StackName, converted.Services)
+			} else {
+				err = fmt.Errorf("convert registry authentication targets: %w", err)
+			}
+		}
 	}
+	err = errors.Join(lookupErr, err)
 	if err != nil {
 		// Converter diagnostics are sanitized, so retain the maintenance context's
 		// cancellation classification without exposing the original API request.

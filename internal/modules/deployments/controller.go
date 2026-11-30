@@ -95,7 +95,7 @@ type ExecuteResult struct {
 	RetryDeferred bool
 	// UnresolvedServices must not be automatically retried by independent self-heal.
 	UnresolvedServices []string
-	// LiveServices is the post-apply stack observation.
+	// LiveServices is the stack observation shared with GitOps for pruning and drift analysis.
 	LiveServices []swarm.StackService
 	// ObservedAt is set after live state was read successfully.
 	ObservedAt time.Time
@@ -294,9 +294,15 @@ func (c *Controller) unchangedResult(ctx context.Context, req ExecuteRequest) (E
 		result.UnresolvedServices = deferredServices(latest, req.Desired)
 	}
 	if latest.Status == deploymentmodel.Succeeded {
+		// Share this observation with GitOps instead of making a second service-list request.
+		result.LiveServices, err = c.services.ListServices(ctx, swarm.ListServicesFilter{Stack: req.Stack.Name})
+		if err != nil {
+			return result, fmt.Errorf("%w: list stack services: %w", ErrRegistryAuthRefresh, err)
+		}
+		result.ObservedAt = time.Now().UTC()
 		err = c.deployer.RefreshRegistryAuth(ctx, deployer.StackRequest{
 			StackName: req.Stack.Name, SourceComposePath: req.Desired.Path, Desired: req.Desired.Compose,
-			PreservedServices: req.PreservedServices,
+			PreservedServices: req.PreservedServices, LiveServices: result.LiveServices,
 		})
 		if err != nil {
 			return result, fmt.Errorf("%w: %w", ErrRegistryAuthRefresh, err)

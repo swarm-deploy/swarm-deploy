@@ -955,7 +955,8 @@ services:
 	})
 	require.NoError(t, reconcileErr, "first reconcile")
 	stackDeployer.EXPECT().RefreshRegistryAuth(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
-		return req.StackName == "app" && req.SourceComposePath == filepath.Join(repoDir, "app.yaml")
+		return req.StackName == "app" && req.SourceComposePath == filepath.Join(repoDir, "app.yaml") &&
+			len(req.LiveServices) == 1 && req.LiveServices[0].Name == "api"
 	})).Return(nil)
 
 	reconcileErr = reconciler.Reconcile(context.Background(), ReconciliationRequest{

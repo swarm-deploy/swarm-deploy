@@ -29,14 +29,14 @@ const (
 type Applier struct {
 	manager     swarm.ServiceManager
 	authManager registry.AuthManager
-	// Auth acknowledgements are process-local and contain only fingerprints of successful writes.
+	// Auth acknowledgements are grouped by stack and Docker service ID; only successful-write fingerprints are retained.
 	authMu sync.Mutex
-	auth   map[string][sha256.Size]byte
+	auth   map[string]map[string][sha256.Size]byte
 }
 
 // New creates a native Docker service applier.
 func New(manager swarm.ServiceManager, authManager registry.AuthManager) *Applier {
-	return &Applier{manager: manager, authManager: authManager, auth: make(map[string][sha256.Size]byte)}
+	return &Applier{manager: manager, authManager: authManager, auth: make(map[string]map[string][sha256.Size]byte)}
 }
 
 // ApplyOptions controls recovery when a deployment is retried.
@@ -133,16 +133,16 @@ func (a *Applier) refreshRegistryAuth(ctx context.Context, stackName string, exp
 		if !registryAuthRefreshAllowed(current, expected) {
 			return nil
 		}
-		options, auth, err := a.updateOptions(current.ID, current.Spec)
+		options, auth, err := a.updateOptions(stackName, current.ID, current.Spec)
 		if err != nil {
 			return fmt.Errorf("service %s registry authentication: %w", name, err)
 		}
-		if !a.authRefreshRequired(current.ID, auth) {
+		if !a.authRefreshRequired(stackName, current.ID, auth) {
 			return nil
 		}
 		err = a.manager.Update(ctx, current.ID, current.Version, cloneSpec(current.Spec), options)
 		if err == nil {
-			a.rememberAuth(current.ID, auth)
+			a.rememberAuth(stackName, current.ID, auth)
 			return nil
 		}
 		if !errors.Is(err, swarm.ErrServiceConflict) {
@@ -177,7 +177,7 @@ func (a *Applier) apply(
 		return displayName, created, err
 	}
 	options.RetryFailedUpdates = options.RetryFailedUpdates && managed
-	required, err := a.updateRequired(ctx, displayName, desired, current, options.RetryFailedUpdates)
+	required, err := a.updateRequired(ctx, stackName, displayName, desired, current, options.RetryFailedUpdates)
 	if err != nil || !required {
 		return displayName, false, err
 	}
@@ -189,7 +189,7 @@ func (a *Applier) apply(
 }
 
 func (a *Applier) updateRequired(
-	ctx context.Context, displayName string, desired dockerswarm.ServiceSpec,
+	ctx context.Context, stackName, displayName string, desired dockerswarm.ServiceSpec,
 	current dockerswarm.Service, retryFailed bool,
 ) (bool, error) {
 	if !SpecsEqual(current.Spec, desired) {
@@ -206,7 +206,7 @@ func (a *Applier) updateRequired(
 	if err != nil {
 		return false, fmt.Errorf("service %s registry authentication: %w", displayName, err)
 	}
-	return a.authRefreshRequired(current.ID, auth), nil
+	return a.authRefreshRequired(stackName, current.ID, auth), nil
 }
 
 func (a *Applier) inspectOrCreate(
@@ -222,7 +222,7 @@ func (a *Applier) inspectOrCreate(
 			return current, false, fmt.Errorf("service %s registry authentication: %w", displayName, optionsErr)
 		}
 		if id, createErr := a.manager.Create(ctx, desired, options); createErr == nil {
-			a.rememberAuth(id, options.EncodedRegistryAuth)
+			a.rememberAuth(stackName, id, options.EncodedRegistryAuth)
 			return dockerswarm.Service{ID: id, Spec: desired}, true, nil
 		} else if !errors.Is(createErr, swarm.ErrServiceConflict) {
 			return current, false, fmt.Errorf("create service %s: %w", displayName, createErr)
@@ -285,7 +285,7 @@ func (a *Applier) updateAttempt(
 	if err != nil {
 		return current, false, err
 	}
-	updateOptions, auth, err := a.updateOptions(current.ID, applied)
+	updateOptions, auth, err := a.updateOptions(stackName, current.ID, applied)
 	if err != nil {
 		return current, false, fmt.Errorf("service %s registry authentication: %w", displayName, err)
 	}
@@ -301,7 +301,7 @@ func (a *Applier) updateAttempt(
 	generations[displayName] = generation
 	err = a.manager.Update(ctx, current.ID, current.Version, applied, updateOptions)
 	if err == nil {
-		a.rememberAuth(current.ID, auth)
+		a.rememberAuth(stackName, current.ID, auth)
 		return current, true, nil
 	}
 	if swarm.ServiceUpdateRejected(err) {
@@ -350,7 +350,7 @@ func (a *Applier) refreshConcurrentUpdate(
 		if authErr != nil {
 			return current, false, fmt.Errorf("service %s registry authentication: %w", displayName, authErr)
 		}
-		authPending = a.authRefreshRequired(current.ID, auth)
+		authPending = a.authRefreshRequired(stackName, current.ID, auth)
 	}
 	if SpecsEqual(current.Spec, desired) && !retry && !authPending {
 		// A concurrent writer already accepted the expected managed fields.
@@ -421,14 +421,14 @@ func (a *Applier) createOptions(spec dockerswarm.ServiceSpec) (dockerswarm.Servi
 }
 
 func (a *Applier) updateOptions(
-	serviceID string, spec dockerswarm.ServiceSpec,
+	stackName, serviceID string, spec dockerswarm.ServiceSpec,
 ) (dockerswarm.ServiceUpdateOptions, string, error) {
 	auth, err := a.resolveAuth(spec)
 	if err != nil {
 		return dockerswarm.ServiceUpdateOptions{}, "", err
 	}
 	encoded := auth
-	if auth == "" && a.authRefreshRequired(serviceID, auth) {
+	if auth == "" && a.authRefreshRequired(stackName, serviceID, auth) {
 		// An empty header with RegistryAuthFromSpec preserves Engine's old credentials.
 		// A nonempty encoding of anonymous auth replaces a known removed credential.
 		encoded, err = dockerregistry.EncodeAuthConfig(dockerregistry.AuthConfig{})
@@ -467,17 +467,20 @@ func authOnlyUpdateSafe(spec dockerswarm.ServiceSpec) bool {
 // authRefreshRequired forces one write for unknown nonempty credentials after restart.
 // Unknown anonymous state retains Docker's RegistryAuthFromSpec behavior; a known
 // credential removal is sent explicitly. Engine does not expose its stored pull auth.
-func (a *Applier) authRefreshRequired(serviceID, auth string) bool {
+func (a *Applier) authRefreshRequired(stackName, serviceID, auth string) bool {
 	a.authMu.Lock()
 	defer a.authMu.Unlock()
-	previous, known := a.auth[serviceID]
+	previous, known := a.auth[stackName][serviceID]
 	return (known || auth != "") && (!known || previous != sha256.Sum256([]byte(auth)))
 }
 
-func (a *Applier) rememberAuth(serviceID, auth string) {
+func (a *Applier) rememberAuth(stackName, serviceID, auth string) {
 	a.authMu.Lock()
 	defer a.authMu.Unlock()
-	a.auth[serviceID] = sha256.Sum256([]byte(auth))
+	if a.auth[stackName] == nil {
+		a.auth[stackName] = make(map[string][sha256.Size]byte)
+	}
+	a.auth[stackName][serviceID] = sha256.Sum256([]byte(auth))
 }
 
 func validateOwnership(stackName, desiredName string, current dockerswarm.Service) error {

@@ -122,7 +122,7 @@ func TestControllerExecuteCompletesSuccessAndAvoidsDuplicateExecution(t *testing
 		Return(deployer.Result{
 			Verification: deploymentmodel.Verification{Known: true}, VerificationPerformed: true,
 		}, nil)
-	services.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(nil, nil)
+	services.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(nil, nil).Times(2)
 
 	result, err := controller.Execute(t.Context(), req)
 	require.NoError(t, err)
@@ -139,6 +139,7 @@ func TestControllerExecuteCompletesSuccessAndAvoidsDuplicateExecution(t *testing
 	unchanged, err := controller.Execute(t.Context(), req)
 	require.NoError(t, err)
 	assert.Nil(t, unchanged.Attempt)
+	assert.False(t, unchanged.ObservedAt.IsZero())
 }
 
 func TestControllerExecutePersistsSkippedVerificationForInitJobOnlyChange(t *testing.T) {
@@ -400,7 +401,10 @@ func TestSuccessfulUnchangedDeploymentMaintenanceDoesNotChangeLifecycle(t *testi
 	before, err := store.Get(t.Context(), attempt.DeploymentID)
 	require.NoError(t, err)
 	req.SourceChanged = false
-	request := deployer.StackRequest{StackName: req.Stack.Name, SourceComposePath: req.Desired.Path, Desired: req.Desired.Compose}
+	live := []swarm.StackService{{ID: "api-id", Name: "api"}}
+	manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(live, nil).Times(2)
+	request := deployer.StackRequest{StackName: req.Stack.Name, SourceComposePath: req.Desired.Path,
+		Desired: req.Desired.Compose, LiveServices: live}
 	failure := errors.New("synthetic maintenance failure")
 	gomock.InOrder(
 		stackDeployer.EXPECT().RefreshRegistryAuth(gomock.Any(), request).Return(failure),
@@ -410,6 +414,8 @@ func TestSuccessfulUnchangedDeploymentMaintenanceDoesNotChangeLifecycle(t *testi
 	require.ErrorIs(t, err, ErrRegistryAuthRefresh)
 	require.ErrorIs(t, err, failure)
 	assert.Nil(t, result.Attempt)
+	assert.Equal(t, live, result.LiveServices)
+	assert.False(t, result.ObservedAt.IsZero(), "maintenance failures must still preserve the shared observation")
 	assert.Equal(t, deploymentmodel.Succeeded, result.Status)
 	assert.Empty(t, result.ErrorCode)
 	assert.False(t, result.RetryDeferred)
