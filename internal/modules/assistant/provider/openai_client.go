@@ -77,14 +77,28 @@ func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, err
 		}
 	}
 
-	var httpResponse *http.Response
-	response, err := c.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
+	params := openai.ChatCompletionNewParams{
 		Model:       strings.TrimSpace(req.Model),
 		Messages:    messages,
 		Temperature: openai.Float(req.Temperature),
 		MaxTokens:   openai.Int(int64(req.MaxTokens)),
 		Tools:       tools,
-	}, option.WithResponseInto(&httpResponse))
+	}
+	if req.JSONSchemaOutput != nil {
+		params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
+			OfJSONSchema: &openai.ResponseFormatJSONSchemaParam{
+				JSONSchema: openai.ResponseFormatJSONSchemaJSONSchemaParam{
+					Name:        req.JSONSchemaOutput.Name,
+					Description: openai.String(req.JSONSchemaOutput.Description),
+					Schema:      req.JSONSchemaOutput.Schema,
+					Strict:      openai.Bool(true),
+				},
+			},
+		}
+	}
+
+	var httpResponse *http.Response
+	response, err := c.client.Chat.Completions.New(ctx, params, option.WithResponseInto(&httpResponse))
 	var result Response
 	if response != nil {
 		result.Usage = providerTokenUsage(
@@ -94,7 +108,7 @@ func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, err
 		result.Usage = httpErrorTokenUsage(httpResponse)
 	}
 	if err != nil {
-		return result, safeChatCompletionError(err)
+		return result, safeChatCompletionError(err, req.JSONSchemaOutput != nil)
 	}
 	if response == nil || len(response.Choices) == 0 {
 		return result, fmt.Errorf("chat completion response does not contain choices")
@@ -116,12 +130,33 @@ func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, err
 
 	result.Content = strings.TrimSpace(message.Content)
 	result.ToolCalls = toolCalls
+	result.Refusal = strings.TrimSpace(message.Refusal)
+	result.FinishReason = strings.TrimSpace(response.Choices[0].FinishReason)
 	return result, nil
 }
 
 // Provider and transport errors can include arbitrary response content and URLs.
-func safeChatCompletionError(err error) error {
+func safeChatCompletionError(err error, hasJSONSchemaOutput bool) error {
+	if hasJSONSchemaOutput && isUnsupportedJSONSchemaOutput(err) {
+		return errors.New("chat completion provider does not support strict JSON schema response format")
+	}
 	return safeProviderError("chat completion", err)
+}
+
+func isUnsupportedJSONSchemaOutput(err error) bool {
+	var apiError *openai.Error
+	if !errors.As(err, &apiError) ||
+		(apiError.Code != "unsupported_parameter" && apiError.Code != "unsupported_value") {
+		return false
+	}
+
+	return mentionsResponseFormat(apiError.Param) || mentionsResponseFormat(apiError.Message)
+}
+
+func mentionsResponseFormat(value string) bool {
+	value = strings.ToLower(value)
+	return strings.Contains(value, "response_format") || strings.Contains(value, "response format") ||
+		strings.Contains(value, "json_schema") || strings.Contains(value, "json schema")
 }
 
 func safeProviderError(operation string, err error) error {

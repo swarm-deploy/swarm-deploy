@@ -50,7 +50,7 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 				call := len(requests)
 				switch {
 				case call == 1:
-					writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null}`, nil)
+					writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
 				case call <= len(testCase.toolNames)+1:
 					index := call - 2
 					round := strconv.Itoa(index + 1)
@@ -101,7 +101,7 @@ func TestAssistantToolExecutionLimitDoesNotExecuteFourthRound(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch len(requests) {
 		case 1:
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null}`, nil)
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
 		case 2, 3, 4:
 			name := toolNames[len(requests)-2]
 			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("tool-limit", name)})
@@ -147,7 +147,7 @@ func TestAssistantAlertDeploymentToolChain(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch len(requests) {
 		case 1:
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["service_context","deployment_history","alert_management"],"operation":null}`, nil)
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["service_context","deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
 		case 2:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "alert-list-1", "type": "function", "function": map[string]any{
@@ -198,7 +198,7 @@ func TestAssistantAlertWithoutDeploymentDoesNotInventAttempt(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch len(requests) {
 		case 1:
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null}`, nil)
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
 		case 2:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "alert-list-1", "type": "function", "function": map[string]any{

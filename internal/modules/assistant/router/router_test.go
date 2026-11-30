@@ -49,7 +49,7 @@ func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) 
 			location, err := time.LoadLocation(testCase.timezone)
 			require.NoError(t, err)
 			completer := &recordingCompleter{response: provider.Response{
-				Content: `{"route":"platform","capabilities":[],"operation":null}`,
+				Content: `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`,
 			}}
 			router := New(completer, "test-model", location)
 			nowCalls := 0
@@ -80,6 +80,9 @@ func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) 
 			assert.Equal(t, "history marker", messages[1].Content)
 			assert.Equal(t, "history reply", messages[2].Content)
 			assert.Equal(t, "pause prod/api", messages[3].Content)
+			require.NotNil(t, completer.requests[0].JSONSchemaOutput)
+			assert.Equal(t, routeDecisionSchemaName, completer.requests[0].JSONSchemaOutput.Name)
+			assert.Equal(t, routeDecisionSchema, completer.requests[0].JSONSchemaOutput.Schema)
 		})
 	}
 }
@@ -94,26 +97,26 @@ func TestDecodePauseExpirationIntent(t *testing.T) {
 	}{
 		{
 			name:            "absolute UTC",
-			content:         `{"route":"services","operation":{"type":"sync_pause_set","expires_at":"2026-11-30T15:00:00Z"}}`,
+			content:         `{"route":"services","capabilities":[],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":"2026-11-30T15:00:00Z","replicas":null},"scoped_request":""}`,
 			expectedType:    OperationSyncPauseSet,
 			expectedInstant: timePointer(time.Date(2026, time.November, 30, 15, 0, 0, 0, time.UTC)),
 			expectedOffset:  "2026-11-30T15:00:00Z",
 		},
 		{
 			name:            "absolute offset",
-			content:         `{"route":"services","operation":{"type":"sync_pause_set","expires_at":"2026-11-30T18:00:00+03:00"}}`,
+			content:         `{"route":"services","capabilities":[],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":"2026-11-30T18:00:00+03:00","replicas":null},"scoped_request":""}`,
 			expectedType:    OperationSyncPauseSet,
 			expectedInstant: timePointer(time.Date(2026, time.November, 30, 15, 0, 0, 0, time.UTC)),
 			expectedOffset:  "2026-11-30T18:00:00+03:00",
 		},
 		{
 			name:         "no expiration",
-			content:      `{"route":"services","operation":{"type":"sync_pause_set","expires_at":null}}`,
+			content:      `{"route":"services","capabilities":[],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":null,"replicas":null},"scoped_request":""}`,
 			expectedType: OperationSyncPauseSet,
 		},
 		{
 			name:         "other operation",
-			content:      `{"route":"services","operation":{"type":"service_restart_trigger","target":"prod/api"}}`,
+			content:      `{"route":"services","capabilities":[],"operation":{"type":"service_restart_trigger","target":"prod/api"},"scoped_request":""}`,
 			expectedType: OperationServiceRestart,
 		},
 	}
@@ -133,6 +136,165 @@ func TestDecodePauseExpirationIntent(t *testing.T) {
 			assert.Equal(t, testCase.expectedOffset, decision.Operation.ExpiresAt.Format(time.RFC3339))
 		})
 	}
+}
+
+func TestRouteValidatesStructuredResponse(t *testing.T) {
+	testCases := []struct {
+		name           string
+		response       provider.Response
+		expectedReason string
+	}{
+		{
+			name: "markdown code fence",
+			response: provider.Response{Content: "```json\n" +
+				`{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}` + "\n```"},
+			expectedReason: "invalid_response",
+		},
+		{name: "bare route", response: provider.Response{Content: "platform"}, expectedReason: "invalid_response"},
+		{name: "empty response", response: provider.Response{}, expectedReason: "empty_response"},
+		{name: "refusal", response: provider.Response{Refusal: "private refusal"}, expectedReason: "refusal"},
+		{
+			name: "length",
+			response: provider.Response{
+				Content:      `{"route":"platform","scoped_request":""}`,
+				FinishReason: "length",
+			},
+			expectedReason: "incomplete_response",
+		},
+		{
+			name: "unknown route",
+			response: provider.Response{
+				Content: `{"route":"other","capabilities":[],"operation":null,"scoped_request":""}`,
+			},
+			expectedReason: "unknown_route",
+		},
+		{
+			name: "unknown capability",
+			response: provider.Response{
+				Content: `{"route":"platform","capabilities":["other"],"operation":null,"scoped_request":""}`,
+			},
+			expectedReason: "invalid_response",
+		},
+		{
+			name: "operation forbidden for route",
+			response: provider.Response{
+				Content: `{"route":"cluster","capabilities":[],"operation":{"type":"service_restart_trigger","target":"api"},"scoped_request":""}`,
+			},
+			expectedReason: "invalid_response",
+		},
+		{
+			name: "missing capabilities",
+			response: provider.Response{
+				Content: `{"route":"platform","operation":null,"scoped_request":""}`,
+			},
+			expectedReason: "invalid_response",
+		},
+		{
+			name: "missing scoped request",
+			response: provider.Response{
+				Content: `{"route":"platform","capabilities":[],"operation":null}`,
+			},
+			expectedReason: "invalid_response",
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			router := New(&recordingCompleter{response: testCase.response}, "test-model", time.UTC)
+			_, err := router.Route(t.Context(), Request{Message: "test"})
+			require.Error(t, err)
+			assert.Equal(t, testCase.expectedReason, FallbackReason(err))
+			assert.NotContains(t, err.Error(), "private")
+		})
+	}
+}
+
+func TestRouteNormalizesStructuredDecision(t *testing.T) {
+	completer := &recordingCompleter{response: provider.Response{
+		Content:      `{"route":"services","capabilities":["service_context","service_context"],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":null,"replicas":2},"scoped_request":"Уменьши prod/api до двух реплик"}`,
+		FinishReason: "stop",
+	}}
+	router := New(completer, "test-model", time.UTC)
+
+	result, err := router.Route(t.Context(), Request{Message: "mixed request"})
+	require.NoError(t, err)
+	assert.Equal(t, RouteServices, result.Route)
+	assert.Equal(t, []Capability{
+		CapabilityServiceContext,
+		CapabilityPauseSync,
+		CapabilityServiceOperations,
+	}, result.Capabilities)
+	require.NotNil(t, result.Operation)
+	assert.Equal(t, OperationSyncPauseSet, result.Operation.Type)
+	assert.Equal(t, uint64(2), *result.Operation.Replicas)
+	assert.Equal(t, "Уменьши prod/api до двух реплик", result.ScopedRequest)
+}
+
+func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
+	properties := requireSchemaMap(t, routeDecisionSchema["properties"])
+	routeSchema := requireSchemaMap(t, properties["route"])
+	assert.ElementsMatch(t, stringEnum([]Route{
+		RouteGeneral,
+		RouteOutOfScope,
+		RouteNeedsClarification,
+		RoutePlatform,
+		RouteServices,
+		RouteCluster,
+		RouteDeployments,
+		RouteDiagnostics,
+		RouteLookups,
+	}), routeSchema["enum"])
+
+	capabilitiesSchema := requireSchemaMap(t, properties["capabilities"])
+	capabilityItems := requireSchemaMap(t, capabilitiesSchema["items"])
+	assert.ElementsMatch(t, stringEnum([]Capability{
+		CapabilityServiceContext,
+		CapabilityServiceRuntime,
+		CapabilityServiceOperations,
+		CapabilityCluster,
+		CapabilityDeploymentHistory,
+		CapabilityAlertManagement,
+		CapabilityDeploymentSync,
+		CapabilityPauseSync,
+		CapabilityRegistry,
+		CapabilityExternalRelease,
+		CapabilityDNS,
+		CapabilityTLS,
+		CapabilityMetrics,
+		CapabilityConfiguration,
+	}), capabilityItems["enum"])
+
+	operationSchema := requireSchemaMap(t, properties["operation"])
+	variants, ok := operationSchema["anyOf"].([]any)
+	require.True(t, ok)
+	operations := make([]string, 0, len(allOperationTypes))
+	for _, variant := range variants[1:] {
+		variantProperties := requireSchemaMap(t, requireSchemaMap(t, variant)["properties"])
+		typeSchema := requireSchemaMap(t, variantProperties["type"])
+		values, enumOK := typeSchema["enum"].([]string)
+		require.True(t, enumOK)
+		operations = append(operations, values...)
+		assert.Equal(t, false, requireSchemaMap(t, variant)["additionalProperties"])
+	}
+	assert.ElementsMatch(t, stringEnum([]OperationType{
+		OperationServiceRestart,
+		OperationServiceSelfHealEnable,
+		OperationServiceSelfHealDisable,
+		OperationServiceImagePin,
+		OperationServiceReplicasSet,
+		OperationDeploySync,
+		OperationSyncPauseSet,
+		OperationSyncPauseResume,
+	}), operations)
+	assert.Equal(t, false, routeDecisionSchema["additionalProperties"])
+	assert.Equal(t, []string{"route", "capabilities", "operation", "scoped_request"}, routeDecisionSchema["required"])
+}
+
+func requireSchemaMap(t *testing.T, value any) map[string]any {
+	t.Helper()
+	result, ok := value.(map[string]any)
+	require.True(t, ok)
+	return result
 }
 
 func timePointer(value time.Time) *time.Time {

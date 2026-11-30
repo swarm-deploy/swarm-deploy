@@ -8,7 +8,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 )
 
-func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
+func TestOperationalToolCapabilities(t *testing.T) {
 	serviceContextProfile, ok := Profile(CapabilityServiceContext)
 	require.True(t, ok)
 	assert.Equal(t, []string{string(config.AssistantToolNameServiceList)}, serviceContextProfile.Tools)
@@ -31,27 +31,6 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 	alertProfile, ok := Profile(CapabilityAlertManagement)
 	require.True(t, ok)
 	assert.ElementsMatch(t, []string{"alert_list", "alert_get"}, alertProfile.Tools)
-
-	testCases := []struct {
-		name         string
-		route        Route
-		capabilities []Capability
-	}{
-		{name: "deployments", route: RouteDeployments,
-			capabilities: []Capability{CapabilityDeploymentHistory, CapabilityAlertManagement}},
-		{name: "diagnostics", route: RouteDiagnostics,
-			capabilities: []Capability{CapabilityDeploymentHistory, CapabilityAlertManagement}},
-		{name: "cluster", route: RouteCluster,
-			capabilities: []Capability{CapabilityAlertManagement}},
-	}
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			actual := DefaultCapabilities(testCase.route)
-			for _, capability := range testCase.capabilities {
-				assert.Contains(t, actual, capability)
-			}
-		})
-	}
 }
 
 func TestDeploymentReleaseLookupUsesServiceContext(t *testing.T) {
@@ -66,19 +45,13 @@ func TestDeploymentReleaseLookupUsesServiceContext(t *testing.T) {
 	assert.Contains(t, deploymentProfile.Tools, "release_list")
 
 	assert.Contains(t, routerSystemPrompt,
-		`"Покажи release сервиса api" -> {"route":"deployments","capabilities":["service_context","deployment_history"],"operation":null}`)
+		`"Покажи release сервиса api" -> deployments; service_context + deployment_history`)
 }
 
-func TestTLSCapabilityDefaults(t *testing.T) {
+func TestTLSCapability(t *testing.T) {
 	profile, ok := Profile(CapabilityTLS)
 	require.True(t, ok)
 	assert.Equal(t, []string{string(config.AssistantToolNameTLSCertificateCheck)}, profile.Tools)
-	for _, route := range []Route{
-		RouteGeneral, RoutePlatform, RouteServices, RouteCluster, RouteDeployments, RouteDiagnostics, RouteLookups,
-	} {
-		assert.Equal(t, route == RouteLookups || route == RouteDiagnostics,
-			HasCapability(DefaultCapabilities(route), CapabilityTLS), route)
-	}
 }
 
 func TestServiceDeploymentFailureCanComposeOperationalCapabilities(t *testing.T) {
@@ -96,12 +69,12 @@ func TestServiceDeploymentFailureCanComposeOperationalCapabilities(t *testing.T)
 
 func TestRouterPromptRoutesServiceLinksToServiceContext(t *testing.T) {
 	assert.Contains(t, routerSystemPrompt,
-		`"Дай ссылку на графану" -> {"route":"services","capabilities":["service_context"],"operation":null}`)
+		`"Дай ссылку на графану" -> services; service_context`)
 	assert.Contains(t, routerSystemPrompt, "Returning a configured service link is services, not lookups")
 }
 
 func TestRouterUsesDeploymentHistoryForReleases(t *testing.T) {
 	assert.Contains(t, routerSystemPrompt,
-		`"Что раскатилось в deployment-42?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}`)
+		`"Что раскатилось в deployment-42?" -> deployments; deployment_history`)
 	assert.NotContains(t, routerSystemPrompt, "route: releases")
 }

@@ -72,7 +72,9 @@ The `date` tool returns the current time in `system.timezone` when called withou
 
 ## Request routing
 
-For a regular chat turn the configured model classifies the user's goal using the current message and up to six recent messages without calling tools. The assistant handles swarm-deploy usage and practical infrastructure tasks, including deployment, configuration, observability, operations, and troubleshooting. Supported tasks use the `platform`, `services`, `cluster`, `deployments`, `diagnostics`, or `lookups` profile. Exact greetings and acknowledgements use a local fast path. An invalid router response fails the request.
+For a regular chat turn the configured model classifies the user's goal using the current message and up to six recent messages without calling tools. The assistant handles swarm-deploy usage and practical infrastructure tasks, including deployment, configuration, observability, operations, and troubleshooting. Supported tasks use the `platform`, `services`, `cluster`, `deployments`, `diagnostics`, or `lookups` profile. Exact greetings and acknowledgements use a local fast path.
+
+The model router uses a strict OpenAI-compatible Structured Output with `response_format.type=json_schema` and `strict: true`. The configured assistant model and provider must support that contract. An invalid response, a model refusal, or an incomplete response fails the request. The router does not retry without the schema and has no prompt-only or JSON-mode fallback. Other assistant model calls continue to use their existing completion contracts.
 
 The `general` route generates a reply using the conversation history and platform guidance. Its only available tool is the built-in security report. The `out_of_scope` and `needs_clarification` routes still finish locally with a description of the assistant's specialization or a clarifying question. For mixed requests, the router selects capabilities and passes the supported part to service retrieval and the response model. The original request text is stored in the conversation.
 

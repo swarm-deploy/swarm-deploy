@@ -86,12 +86,12 @@ func TestConfigurationThroughChat(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			spec := configurationChatSpec()
 			spec.Assistant.Tools = tt.allowedTools
-			route := `{"route":"platform","capabilities":["configuration"],"operation":null}`
+			route := `{"route":"platform","capabilities":["configuration"],"operation":null,"scoped_request":""}`
 			if tt.diagnostic {
-				route = `{"route":"diagnostics","capabilities":["configuration","alert_management","pause_sync"],"operation":null}`
+				route = `{"route":"diagnostics","capabilities":["configuration","alert_management","pause_sync"],"operation":null,"scoped_request":""}`
 			}
 			if tt.concept {
-				route = `{"route":"platform","capabilities":[],"operation":null}`
+				route = `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`
 			}
 			spanOffset := len(recorder.Ended())
 			loggerOffset := logs.Len()

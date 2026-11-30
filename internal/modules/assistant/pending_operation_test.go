@@ -33,7 +33,7 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 		requests++
 		w.Header().Set("Content-Type", "application/json")
 		require.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","operation":{"type":"service_restart_trigger","target":"core/api"}}`}}},
+			"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_restart_trigger","target":"core/api"},"scoped_request":""}`}}},
 			"usage":   map[string]any{"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
 		}))
 	}))
@@ -80,7 +80,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		require.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","operation":{"type":"service_restart_trigger","target":"prometheus"}}`}}},
+			"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_restart_trigger","target":"prometheus"},"scoped_request":""}`}}},
 		}))
 	}))
 	defer server.Close()

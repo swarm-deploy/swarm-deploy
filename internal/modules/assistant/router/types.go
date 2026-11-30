@@ -23,6 +23,18 @@ const (
 	RouteLookups            Route = "lookups"
 )
 
+var allRoutes = []Route{
+	RouteGeneral,
+	RouteOutOfScope,
+	RouteNeedsClarification,
+	RoutePlatform,
+	RouteServices,
+	RouteCluster,
+	RouteDeployments,
+	RouteDiagnostics,
+	RouteLookups,
+}
+
 // OperationType identifies a mutating operation extracted by the router.
 type OperationType string
 
@@ -36,6 +48,17 @@ const (
 	OperationSyncPauseSet           OperationType = OperationType(config.AssistantToolNameSyncPauseSet)
 	OperationSyncPauseResume        OperationType = OperationType(config.AssistantToolNameSyncPauseResume)
 )
+
+var allOperationTypes = []OperationType{
+	OperationServiceRestart,
+	OperationServiceSelfHealEnable,
+	OperationServiceSelfHealDisable,
+	OperationServiceImagePin,
+	OperationServiceReplicasSet,
+	OperationDeploySync,
+	OperationSyncPauseSet,
+	OperationSyncPauseResume,
+}
 
 // OperationIntent is a supported operation candidate extracted by the router.
 type OperationIntent struct {

@@ -35,7 +35,7 @@ func TestAssistantSendsInstallationLanguageToProviderForExistingChat(t *testing.
 				w.Header().Set("Content-Type", "application/json")
 				answer := tc.answer
 				if len(requests) == 1 {
-					answer = `{"route":"platform","capabilities":[],"operation":null}`
+					answer = `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`
 				}
 				writeChatResponse(t, w, answer, nil)
 			}))

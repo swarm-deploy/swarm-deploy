@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -331,7 +330,7 @@ func newTerminalTestServer(
 		w.Header().Set("Content-Type", "application/json")
 		switch call {
 		case 1:
-			writeChatResponse(t, w, string(router.RouteServices), nil)
+			writeChatResponse(t, w, `{"route":"services","capabilities":[],"operation":null,"scoped_request":""}`, nil)
 		case 2:
 			writeChatResponse(t, w, "", toolCalls)
 		default:

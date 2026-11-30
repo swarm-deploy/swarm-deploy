@@ -33,7 +33,7 @@ func newOpenAITracing(customPromptSuffix string) option.Middleware {
 				response, err := next(req)
 				if err != nil {
 					transportErr = err
-					return response, safeChatCompletionError(err)
+					return response, safeChatCompletionError(err, false)
 				}
 				return response, nil
 			})
