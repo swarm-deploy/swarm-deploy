@@ -27,6 +27,7 @@ import (
 const (
 	defaultServiceLogsLimit  = 200
 	dockerLogFrameHeaderSize = 8
+	dockerLogErrorMaxBytes   = 4 << 10
 	serviceLogsMaxBytes      = 4 << 20
 	serviceLogsMaxLineBytes  = 1 << 20
 
@@ -735,7 +736,7 @@ func (c *boundedLogLineCollector) appendLinePart(part []byte) {
 }
 
 func (c *boundedLogLineCollector) finishLine() {
-	line := strings.TrimSpace(string(c.line))
+	line := string(bytes.TrimSpace(c.line))
 	c.line = c.line[:0]
 	if line == "" {
 		return
@@ -794,14 +795,28 @@ func copyPlainDockerLogStream(writer io.Writer, header []byte, reader io.Reader)
 }
 
 func copyDockerLogFrame(reader io.Reader, header []byte, stdout, stderr io.Writer) error {
+	frameSize := int64(binary.BigEndian.Uint32(header[4:dockerLogFrameHeaderSize]))
+	if header[0] == dockerSystemerrStreamID {
+		return readDockerLogSystemError(reader, frameSize)
+	}
+
 	frameWriter := stdout
 	if dockerLogStreamName(header[0]) == stderrLogStream {
 		frameWriter = stderr
 	}
-	frameSize := int64(binary.BigEndian.Uint32(header[4:dockerLogFrameHeaderSize]))
-
 	_, err := io.CopyN(frameWriter, reader, frameSize)
 	return err
+}
+
+func readDockerLogSystemError(reader io.Reader, frameSize int64) error {
+	message := make([]byte, min(frameSize, dockerLogErrorMaxBytes))
+	if _, err := io.ReadFull(reader, message); err != nil {
+		return err
+	}
+	if frameSize > int64(len(message)) {
+		return fmt.Errorf("error from daemon in stream (truncated): %s", message)
+	}
+	return fmt.Errorf("error from daemon in stream: %s", message)
 }
 
 type dockerLogEntryWriter struct {
@@ -887,8 +902,9 @@ const (
 	defaultLogStream = "stdout"
 	stderrLogStream  = "stderr"
 
-	dockerStdoutStreamID byte = 1
-	dockerStderrStreamID byte = 2
+	dockerStdoutStreamID    byte = 1
+	dockerStderrStreamID    byte = 2
+	dockerSystemerrStreamID byte = 3
 )
 
 func isDockerLogFrameHeader(header []byte) bool {
@@ -900,7 +916,7 @@ func isDockerLogFrameHeader(header []byte) bool {
 		return false
 	}
 
-	return header[0] == dockerStdoutStreamID || header[0] == dockerStderrStreamID
+	return header[0] == dockerStdoutStreamID || header[0] == dockerStderrStreamID || header[0] == dockerSystemerrStreamID
 }
 
 func dockerLogStreamName(stream byte) string {
