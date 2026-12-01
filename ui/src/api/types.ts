@@ -616,6 +616,10 @@ export interface AssistantChatsResponse {
   chats: AssistantChatSummary[];
 }
 
+export interface AssistantChatTitleResponse {
+  title: string;
+}
+
 export interface AssistantSuggestion {
   id: string;
   title: string;

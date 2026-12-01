@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { assistantQuery, openNewAssistantChat } from "../../router/assistant";
 import { getAssistantSuggestions } from "../../api/assistant";
 import { useShare } from "../../composables/useShare";
-import { formatNumber, locale, t } from "../../i18n";
-import type { AssistantSelectionOption, AssistantSuggestion } from "../../api/types";
+import { locale, t } from "../../i18n";
+import type { AssistantChatSummary, AssistantSelectionOption, AssistantSuggestion } from "../../api/types";
 import { useAssistantStore, type AssistantMessage } from "../../stores/assistant";
 import { useUIStore } from "../../stores/ui";
 import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { escapeHtml } from "../../utils/escape";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AssistantArtifacts from "./AssistantArtifacts.vue";
+import AssistantChatActionsPopover from "./AssistantChatActionsPopover.vue";
+import AssistantChatActionsSheet from "./AssistantChatActionsSheet.vue";
+import AssistantChatRenameModal from "./AssistantChatRenameModal.vue";
 
 const AssistantUsage = defineAsyncComponent(() => import("./AssistantUsage.vue"));
 const tokenUsageIconPath = "M4 19V10M10 19V5M16 19v-7M22 19H2";
@@ -79,7 +82,12 @@ const historyOpen = computed(() => assistantStore.historyOpen && !usageOpen.valu
 const chatOpen = computed(() => !historyOpen.value && !usageOpen.value);
 const historyLoading = computed(() => assistantStore.historyLoading);
 const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
-const usageOpenChatID = ref("");
+const actionsChatID = ref("");
+const actionsAnchor = ref<HTMLElement | null>(null);
+const renameChat = ref<AssistantChatSummary | null>(null);
+const mobileActionsMedia = window.matchMedia("(max-width: 640px)");
+const mobileActions = ref(mobileActionsMedia.matches);
+const selectedActionsChat = computed(() => chats.value.find((chat) => chat.id === actionsChatID.value));
 const linkedReplySequence = computed(() => {
   const reply = route.query.reply;
   if (typeof reply !== "string" || !/^\d+$/.test(reply)) return undefined;
@@ -382,16 +390,32 @@ async function shareReply(message: AssistantMessage) {
   }
 }
 
-function toggleChatUsage(chatID: string) {
-  usageOpenChatID.value = usageOpenChatID.value === chatID ? "" : chatID;
+function updateMobileActions(event: MediaQueryListEvent): void {
+  mobileActions.value = event.matches;
 }
 
-function formatTokens(value: number | undefined): string {
-  if (value === undefined) {
-    return "—";
-  }
+function closeChatActions(): void {
+  const trigger = actionsAnchor.value;
+  actionsChatID.value = "";
+  if (trigger?.isConnected) void nextTick(() => trigger.isConnected && trigger.focus());
+}
 
-  return formatNumber(value);
+function toggleChatActions(chatID: string, event: MouseEvent): void {
+  const trigger = event.currentTarget as HTMLElement;
+  if (actionsChatID.value === chatID) {
+    closeChatActions();
+    return;
+  }
+  actionsAnchor.value = trigger;
+  actionsChatID.value = chatID;
+}
+
+async function openRenameChat(): Promise<void> {
+  const chat = selectedActionsChat.value;
+  if (!chat) return;
+  closeChatActions();
+  await nextTick();
+  renameChat.value = chat;
 }
 
 async function openHistory() {
@@ -403,6 +427,7 @@ async function openChat(chatID: string) {
     return;
   }
 
+  closeChatActions();
   await router.push({ query: assistantQuery(route.query, chatID) });
 }
 
@@ -415,7 +440,8 @@ async function newChat() {
 }
 
 async function closeDrawer() {
-  usageOpenChatID.value = "";
+  closeChatActions();
+  renameChat.value = null;
   uiStore.closeAssistantDrawer();
   await router.push({ query: assistantQuery(route.query), hash: route.hash });
 }
@@ -423,7 +449,7 @@ async function closeDrawer() {
 async function toggleSearch() {
   searchOpen.value = !searchOpen.value;
   searchQuery.value = "";
-  usageOpenChatID.value = "";
+  closeChatActions();
   await nextTick();
   if (searchOpen.value) {
     searchRef.value?.focus();
@@ -436,6 +462,20 @@ function clearSearch() {
   searchQuery.value = "";
   searchRef.value?.focus();
 }
+
+onMounted(() => mobileActionsMedia.addEventListener?.("change", updateMobileActions));
+onBeforeUnmount(() => mobileActionsMedia.removeEventListener?.("change", updateMobileActions));
+
+watch([isOpen, historyOpen, searchOpen], ([opened, history, search]) => {
+  if (!opened || !history || search) closeChatActions();
+  if (!opened || !history) renameChat.value = null;
+});
+
+watch(() => route.fullPath, () => {
+  closeChatActions();
+  renameChat.value = null;
+});
+watch(mobileActions, closeChatActions);
 
 function handleEscape() {
   if (searchOpen.value) {
@@ -772,38 +812,21 @@ function renderMessageText(role: string, text: string): string {
               :artifacts="[chat.primary_artifact]"
               compact
             />
-            <div class="assistant-history-usage">
-              <button
-                type="button"
-                class="assistant-history-stats"
-                :class="{ active: usageOpenChatID === chat.id }"
-                :aria-expanded="usageOpenChatID === chat.id"
-                :aria-label="t('assistant.tokenUsage')"
-                :title="t('assistant.tokenUsage')"
-                @click.stop="toggleChatUsage(chat.id)"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path :d="tokenUsageIconPath" />
-                </svg>
-              </button>
-              <div v-if="usageOpenChatID === chat.id" class="assistant-history-usage-popover">
-                <strong>{{ t('assistant.tokenUsage') }}</strong>
-                <dl>
-                  <div>
-                    <dt>{{ t('assistant.total') }}</dt>
-                    <dd>{{ formatTokens(chat.token_usage?.total_tokens) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('assistant.input') }}</dt>
-                    <dd>{{ formatTokens(chat.token_usage?.input_tokens) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('assistant.output') }}</dt>
-                    <dd>{{ formatTokens(chat.token_usage?.output_tokens) }}</dd>
-                  </div>
-                </dl>
-              </div>
-            </div>
+            <button
+              type="button"
+              class="assistant-history-actions-trigger"
+              :class="{ active: actionsChatID === chat.id }"
+              :aria-expanded="actionsChatID === chat.id"
+              aria-haspopup="dialog"
+              :aria-label="t('assistant.chatActions', { title: chat.title })"
+              @click.stop="toggleChatActions(chat.id, $event)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="19" cy="12" r="1.7" />
+              </svg>
+            </button>
           </div>
         </section>
       </div>
@@ -994,5 +1017,26 @@ function renderMessageText(role: string, text: string): string {
         </div>
       </form>
     </section>
+
+    <AssistantChatActionsPopover
+      v-if="selectedActionsChat && !mobileActions"
+      open
+      :chat="selectedActionsChat"
+      :anchor="actionsAnchor"
+      @close="closeChatActions"
+      @rename="openRenameChat"
+    />
+    <AssistantChatActionsSheet
+      v-if="selectedActionsChat && mobileActions"
+      :chat="selectedActionsChat"
+      @close="closeChatActions"
+      @rename="openRenameChat"
+    />
+    <AssistantChatRenameModal
+      v-if="renameChat"
+      open
+      :chat="renameChat"
+      @close="renameChat = null"
+    />
   </div>
 </template>
