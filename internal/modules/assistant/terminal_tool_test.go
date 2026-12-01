@@ -281,7 +281,11 @@ func TestTerminalToolResultInjectionIsGuardedBeforeFinalization(t *testing.T) {
 	chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
 	require.NoError(t, err)
 	require.True(t, found)
-	assert.Equal(t, []conversation.Turn{{Role: "user", Content: "Confirmed restart"}}, chat.Turns)
+	require.Len(t, chat.Turns, 1)
+	assert.False(t, chat.Turns[0].CreatedAt.IsZero())
+	assert.Equal(t, conversation.Turn{
+		CreatedAt: chat.Turns[0].CreatedAt, Role: "user", Content: "Confirmed restart",
+	}, chat.Turns[0])
 	assert.Equal(t, &conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8}, chat.Usage)
 }
 

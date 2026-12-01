@@ -1490,6 +1490,12 @@ func (s *AssistantChatMessage) encodeFields(e *jx.Encoder) {
 		e.Int(s.Sequence)
 	}
 	{
+		if s.CreatedAt.Set {
+			e.FieldStart("created_at")
+			s.CreatedAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
 		e.FieldStart("role")
 		s.Role.Encode(e)
 	}
@@ -1525,13 +1531,14 @@ func (s *AssistantChatMessage) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantChatMessage = [6]string{
+var jsonFieldsNameOfAssistantChatMessage = [7]string{
 	0: "sequence",
-	1: "role",
-	2: "content",
-	3: "activity",
-	4: "selection",
-	5: "artifacts",
+	1: "created_at",
+	2: "role",
+	3: "content",
+	4: "activity",
+	5: "selection",
+	6: "artifacts",
 }
 
 // Decode decodes AssistantChatMessage from json.
@@ -1555,8 +1562,18 @@ func (s *AssistantChatMessage) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"sequence\"")
 			}
+		case "created_at":
+			if err := func() error {
+				s.CreatedAt.Reset()
+				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_at\"")
+			}
 		case "role":
-			requiredBitSet[0] |= 1 << 1
+			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
 				if err := s.Role.Decode(d); err != nil {
 					return err
@@ -1566,7 +1583,7 @@ func (s *AssistantChatMessage) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"role\"")
 			}
 		case "content":
-			requiredBitSet[0] |= 1 << 2
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.Content = string(v)
@@ -1633,7 +1650,7 @@ func (s *AssistantChatMessage) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000111,
+		0b00001101,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

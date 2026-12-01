@@ -101,6 +101,8 @@ type Artifact = conversation.Artifact
 type ChatMessage struct {
 	// Sequence identifies this persisted turn within its chat.
 	Sequence int `json:"sequence"`
+	// CreatedAt is the message timestamp, or zero for legacy messages without one.
+	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Role is a participant role.
 	Role string `json:"role"`
 	// Content is the message text.

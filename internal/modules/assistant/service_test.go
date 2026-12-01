@@ -942,7 +942,11 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			visible, found, err := service.GetChat(t.Context(), started.ConversationID)
 			require.NoError(t, err)
 			require.True(t, found)
-			assert.Equal(t, ChatMessage{Sequence: len(testCase.previous), Role: "user", Content: question}, visible.Messages[len(visible.Messages)-1])
+			message := visible.Messages[len(visible.Messages)-1]
+			assert.False(t, message.CreatedAt.IsZero())
+			assert.Equal(t, ChatMessage{
+				Sequence: len(testCase.previous), CreatedAt: message.CreatedAt, Role: "user", Content: question,
+			}, message)
 			assert.Len(t, visible.Messages, len(testCase.previous)+1)
 			require.NotNil(t, visible.ActiveRequest)
 			assert.Equal(t, started.RequestID, visible.ActiveRequest.RequestID)
@@ -1158,7 +1162,11 @@ func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
 	chat, found, err := service.GetChat(t.Context(), response.ConversationID)
 	require.NoError(t, err)
 	require.True(t, found)
-	assert.Equal(t, []ChatMessage{{Role: "user", Content: "Check the cluster"}}, chat.Messages)
+	require.Len(t, chat.Messages, 1)
+	assert.False(t, chat.Messages[0].CreatedAt.IsZero())
+	assert.Equal(t, ChatMessage{
+		CreatedAt: chat.Messages[0].CreatedAt, Role: "user", Content: "Check the cluster",
+	}, chat.Messages[0])
 	assert.False(t, chat.Unread)
 	assert.Nil(t, response.AnswerSequence)
 	assert.Nil(t, chat.ActiveRequest)
@@ -1186,7 +1194,11 @@ func TestServiceChatDiscardsUnpublishedConfirmation(t *testing.T) {
 	chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
 	require.NoError(t, err)
 	require.True(t, found)
-	require.Equal(t, []conversation.Turn{{Role: "user", Content: "Run sync now"}}, chat.Turns)
+	require.Len(t, chat.Turns, 1)
+	require.False(t, chat.Turns[0].CreatedAt.IsZero())
+	require.Equal(t, conversation.Turn{
+		CreatedAt: chat.Turns[0].CreatedAt, Role: "user", Content: "Run sync now",
+	}, chat.Turns[0])
 	_, pending := service.graph.operations.pending.get(chat.ID)
 	assert.False(t, pending, "only a saved reply can offer an operation for confirmation")
 }

@@ -6,6 +6,8 @@ import "time"
 type Turn struct {
 	// Sequence is assigned by the history repository and omitted from the stored payload.
 	Sequence int `json:"-"`
+	// CreatedAt is the persisted message timestamp, or zero for legacy messages without one.
+	CreatedAt time.Time `json:"-"`
 	// Role is a participant role ("user", "assistant", or "system").
 	Role string `json:"role"`
 	// Content is a raw message text.

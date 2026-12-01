@@ -44,6 +44,7 @@ func (h *handler) GetAssistantChat(
 	for _, message := range chat.Messages {
 		messages = append(messages, generated.AssistantChatMessage{
 			Sequence:  message.Sequence,
+			CreatedAt: toOptDateTime(message.CreatedAt),
 			Role:      toGeneratedAssistantChatMessageRole(message.Role),
 			Content:   message.Content,
 			Activity:  append([]string(nil), message.Activity...),
