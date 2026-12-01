@@ -373,7 +373,7 @@ func TestSwarmCronjob116OnRealSwarm(t *testing.T) {
 	// Logs confirm discovery; service and task observations prove execution.
 	f.poll(t, "real scheduler discovered job", func() bool {
 		logs, logErr := f.sw.Services.Logs(f.ctx, swarm.NewServiceReference(f.stack, "cron"), swarm.ServiceLogsOptions{Limit: 200})
-		joined := strings.Join(logs, "\n")
+		joined := strings.Join(logs.Lines, "\n")
 		return logErr == nil && strings.Contains(joined, f.stack+"_job") && strings.Contains(joined, "Add cronjob")
 	})
 	f.running(t, 1)
