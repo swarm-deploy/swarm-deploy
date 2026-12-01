@@ -21,6 +21,9 @@ type ToolDefinition struct {
 	Writable bool
 	// Terminal marks a tool whose single successful result can finish a request without another model completion.
 	Terminal bool
+	// IncidentInvestigation indicates that executing this tool is evidence
+	// of an incident investigation in the current conversation.
+	IncidentInvestigation bool
 }
 
 // Request describes an input payload for tool execution.

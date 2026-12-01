@@ -609,15 +609,16 @@ func (s *AssistantArtifact) SetURL(val OptString) {
 
 // Ref: #/components/schemas/AssistantChatHistory
 type AssistantChatHistory struct {
-	ID            string                        `json:"id"`
-	Title         string                        `json:"title"`
-	CreatedAt     time.Time                     `json:"created_at"`
-	UpdatedAt     time.Time                     `json:"updated_at"`
-	Unread        bool                          `json:"unread"`
-	ReadOnly      bool                          `json:"read_only"`
-	TokenUsage    OptAssistantTokenUsage        `json:"token_usage"`
-	Messages      []AssistantChatMessage        `json:"messages"`
-	ActiveRequest OptAssistantActiveChatRequest `json:"active_request"`
+	ID                    string                        `json:"id"`
+	Title                 string                        `json:"title"`
+	CreatedAt             time.Time                     `json:"created_at"`
+	UpdatedAt             time.Time                     `json:"updated_at"`
+	Unread                bool                          `json:"unread"`
+	ReadOnly              bool                          `json:"read_only"`
+	IncidentInvestigation bool                          `json:"incident_investigation"`
+	TokenUsage            OptAssistantTokenUsage        `json:"token_usage"`
+	Messages              []AssistantChatMessage        `json:"messages"`
+	ActiveRequest         OptAssistantActiveChatRequest `json:"active_request"`
 }
 
 // GetID returns the value of ID.
@@ -648,6 +649,11 @@ func (s *AssistantChatHistory) GetUnread() bool {
 // GetReadOnly returns the value of ReadOnly.
 func (s *AssistantChatHistory) GetReadOnly() bool {
 	return s.ReadOnly
+}
+
+// GetIncidentInvestigation returns the value of IncidentInvestigation.
+func (s *AssistantChatHistory) GetIncidentInvestigation() bool {
+	return s.IncidentInvestigation
 }
 
 // GetTokenUsage returns the value of TokenUsage.
@@ -693,6 +699,11 @@ func (s *AssistantChatHistory) SetUnread(val bool) {
 // SetReadOnly sets the value of ReadOnly.
 func (s *AssistantChatHistory) SetReadOnly(val bool) {
 	s.ReadOnly = val
+}
+
+// SetIncidentInvestigation sets the value of IncidentInvestigation.
+func (s *AssistantChatHistory) SetIncidentInvestigation(val bool) {
+	s.IncidentInvestigation = val
 }
 
 // SetTokenUsage sets the value of TokenUsage.
@@ -1132,14 +1143,15 @@ func (s *AssistantChatResponseStatus) UnmarshalText(data []byte) error {
 
 // Ref: #/components/schemas/AssistantChatSummary
 type AssistantChatSummary struct {
-	ID              string                 `json:"id"`
-	Title           string                 `json:"title"`
-	CreatedAt       time.Time              `json:"created_at"`
-	UpdatedAt       time.Time              `json:"updated_at"`
-	Unread          bool                   `json:"unread"`
-	ReadOnly        bool                   `json:"read_only"`
-	TokenUsage      OptAssistantTokenUsage `json:"token_usage"`
-	PrimaryArtifact OptAssistantArtifact   `json:"primary_artifact"`
+	ID                    string                 `json:"id"`
+	Title                 string                 `json:"title"`
+	CreatedAt             time.Time              `json:"created_at"`
+	UpdatedAt             time.Time              `json:"updated_at"`
+	Unread                bool                   `json:"unread"`
+	ReadOnly              bool                   `json:"read_only"`
+	IncidentInvestigation bool                   `json:"incident_investigation"`
+	TokenUsage            OptAssistantTokenUsage `json:"token_usage"`
+	PrimaryArtifact       OptAssistantArtifact   `json:"primary_artifact"`
 }
 
 // GetID returns the value of ID.
@@ -1170,6 +1182,11 @@ func (s *AssistantChatSummary) GetUnread() bool {
 // GetReadOnly returns the value of ReadOnly.
 func (s *AssistantChatSummary) GetReadOnly() bool {
 	return s.ReadOnly
+}
+
+// GetIncidentInvestigation returns the value of IncidentInvestigation.
+func (s *AssistantChatSummary) GetIncidentInvestigation() bool {
+	return s.IncidentInvestigation
 }
 
 // GetTokenUsage returns the value of TokenUsage.
@@ -1210,6 +1227,11 @@ func (s *AssistantChatSummary) SetUnread(val bool) {
 // SetReadOnly sets the value of ReadOnly.
 func (s *AssistantChatSummary) SetReadOnly(val bool) {
 	s.ReadOnly = val
+}
+
+// SetIncidentInvestigation sets the value of IncidentInvestigation.
+func (s *AssistantChatSummary) SetIncidentInvestigation(val bool) {
+	s.IncidentInvestigation = val
 }
 
 // SetTokenUsage sets the value of TokenUsage.

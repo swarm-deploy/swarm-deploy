@@ -1267,6 +1267,10 @@ func (s *AssistantChatHistory) encodeFields(e *jx.Encoder) {
 		e.Bool(s.ReadOnly)
 	}
 	{
+		e.FieldStart("incident_investigation")
+		e.Bool(s.IncidentInvestigation)
+	}
+	{
 		if s.TokenUsage.Set {
 			e.FieldStart("token_usage")
 			s.TokenUsage.Encode(e)
@@ -1288,16 +1292,17 @@ func (s *AssistantChatHistory) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantChatHistory = [9]string{
+var jsonFieldsNameOfAssistantChatHistory = [10]string{
 	0: "id",
 	1: "title",
 	2: "created_at",
 	3: "updated_at",
 	4: "unread",
 	5: "read_only",
-	6: "token_usage",
-	7: "messages",
-	8: "active_request",
+	6: "incident_investigation",
+	7: "token_usage",
+	8: "messages",
+	9: "active_request",
 }
 
 // Decode decodes AssistantChatHistory from json.
@@ -1381,6 +1386,18 @@ func (s *AssistantChatHistory) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"read_only\"")
 			}
+		case "incident_investigation":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Bool()
+				s.IncidentInvestigation = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"incident_investigation\"")
+			}
 		case "token_usage":
 			if err := func() error {
 				s.TokenUsage.Reset()
@@ -1392,7 +1409,7 @@ func (s *AssistantChatHistory) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"token_usage\"")
 			}
 		case "messages":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				s.Messages = make([]AssistantChatMessage, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -1429,8 +1446,8 @@ func (s *AssistantChatHistory) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b10111111,
-		0b00000000,
+		0b01111111,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -2369,6 +2386,10 @@ func (s *AssistantChatSummary) encodeFields(e *jx.Encoder) {
 		e.Bool(s.ReadOnly)
 	}
 	{
+		e.FieldStart("incident_investigation")
+		e.Bool(s.IncidentInvestigation)
+	}
+	{
 		if s.TokenUsage.Set {
 			e.FieldStart("token_usage")
 			s.TokenUsage.Encode(e)
@@ -2382,15 +2403,16 @@ func (s *AssistantChatSummary) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantChatSummary = [8]string{
+var jsonFieldsNameOfAssistantChatSummary = [9]string{
 	0: "id",
 	1: "title",
 	2: "created_at",
 	3: "updated_at",
 	4: "unread",
 	5: "read_only",
-	6: "token_usage",
-	7: "primary_artifact",
+	6: "incident_investigation",
+	7: "token_usage",
+	8: "primary_artifact",
 }
 
 // Decode decodes AssistantChatSummary from json.
@@ -2398,7 +2420,7 @@ func (s *AssistantChatSummary) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode AssistantChatSummary to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -2474,6 +2496,18 @@ func (s *AssistantChatSummary) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"read_only\"")
 			}
+		case "incident_investigation":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Bool()
+				s.IncidentInvestigation = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"incident_investigation\"")
+			}
 		case "token_usage":
 			if err := func() error {
 				s.TokenUsage.Reset()
@@ -2503,8 +2537,9 @@ func (s *AssistantChatSummary) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
-		0b00111111,
+	for i, mask := range [2]uint8{
+		0b01111111,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

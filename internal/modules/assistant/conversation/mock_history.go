@@ -41,6 +41,20 @@ func (m *MockHistoryStorage) EXPECT() *MockHistoryStorageMockRecorder {
 	return m.recorder
 }
 
+// MarkIncidentInvestigation mocks base method.
+func (m *MockHistoryStorage) MarkIncidentInvestigation(ctx context.Context, id string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkIncidentInvestigation", ctx, id)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// MarkIncidentInvestigation indicates an expected call of MarkIncidentInvestigation.
+func (mr *MockHistoryStorageMockRecorder) MarkIncidentInvestigation(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkIncidentInvestigation", reflect.TypeOf((*MockHistoryStorage)(nil).MarkIncidentInvestigation), ctx, id)
+}
+
 // MarkRead mocks base method.
 func (m *MockHistoryStorage) MarkRead(ctx context.Context, id string, sequence int) error {
 	m.ctrl.T.Helper()

@@ -19,16 +19,16 @@ func (g *graph) executeToolCall(
 	ctx context.Context,
 	toolCall provider.ToolCall,
 	effectiveToolSet map[string]struct{},
-) (string, error) {
+) (string, bool, error) {
 	definition, declared := g.toolDefinition(toolCall.Name)
 	if !declared {
-		return "", errors.New("tool is not available to the assistant")
+		return "", false, errors.New("tool is not available to the assistant")
 	}
 	if definition.Writable {
-		return "", errors.New("mutating tools require deterministic confirmation")
+		return "", false, errors.New("mutating tools require deterministic confirmation")
 	}
 	if _, ok := effectiveToolSet[toolCall.Name]; !ok {
-		return "", errors.New("tool is not allowed by the selected assistant capabilities")
+		return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
 	}
 
 	result, runErr := g.tools.Execute(ctx, routing.Request{
@@ -37,10 +37,10 @@ func (g *graph) executeToolCall(
 		Payload:    toolCall.Arguments,
 	})
 	if runErr != nil {
-		return "", runErr
+		return "", definition.IncidentInvestigation, runErr
 	}
 
-	return result, nil
+	return result, definition.IncidentInvestigation, nil
 }
 
 func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) []routing.ToolDefinition {
