@@ -5,9 +5,64 @@ intentional breaking change: data from the previous JSON repositories is not mig
 
 At startup, swarm-deploy:
 
-1. creates or opens `<dataDir>/swarm-deploy.sqlite`;
-2. applies embedded Goose migrations;
-3. initializes modules and workers against that database.
+1. creates or opens the configured default SQLite file (or `<dataDir>/swarm-deploy.sqlite` when `database` is absent);
+2. opens the assistant SQLite file when it is different from the default file;
+3. applies the default and assistant Goose migration streams;
+4. initializes modules and workers against those databases.
+
+## Database configuration
+
+Omit `database` to preserve the original behavior. Both roles then use
+`<dataDir>/swarm-deploy.sqlite`:
+
+```yaml
+# database is absent
+```
+
+The short form assigns one file to both roles:
+
+```yaml
+database:
+  dsn: /data/swarm-deploy.sqlite
+```
+
+Its equivalent named form is:
+
+```yaml
+database:
+  default:
+    dsn: /data/swarm-deploy.sqlite
+```
+
+When `database.assistant` is omitted, it inherits `database.default`. To use a
+separate assistant file:
+
+```yaml
+database:
+  default:
+    dsn: /data/swarm-deploy.sqlite
+  assistant:
+    dsn: /data/swarm-deploy-assistant.sqlite
+```
+
+Relative paths are resolved from the directory containing the runtime config.
+Each `dsn` must be a non-empty SQLite file path; directories and SQLite URIs are
+not accepted. The short and named forms cannot be combined, and the named form
+requires `default`. Database settings are read only at startup and require a
+restart to change.
+
+The default database owns the Outbox and Event History, Deployments and Attempts,
+GitOps state, Resources, Alerts, Notifications, Recommendations, Release
+Management, and all other non-assistant projections. The assistant database owns
+only `assistant_chats`, `assistant_turns`, `assistant_rag_embeddings`, and
+`assistant_rag_metadata`. `ServiceCatalogUpdated` remains in the default database's
+Outbox; the assistant RAG subscriber reads the Resources catalog through its module
+interface and persists the resulting index in the assistant database.
+
+If the normalized paths identify the same file, swarm-deploy opens one storage
+instance with one writer pool and one reader pool. If they differ, each file gets
+independent pools. The controller lock always remains in the working `dataDir`; a
+custom assistant path does not change lock ownership or lifetime.
 
 It does not inspect, parse, import, update or delete old files such as
 `controller.state.json`, `event-history.json`, `alerts.state.json`,
@@ -22,14 +77,32 @@ from the current Docker Swarm state.
 
 ## Schema lifecycle
 
-The complete initial schema is in `migrations/sqlite/0001_initial.sql`. Goose applies it on a new database and records
+The complete initial default schema is in `migrations/sqlite/0001_initial.sql`. Goose applies it on a new database and records
 version 1 in `goose_db_version`. Restarting with an existing database preserves
 its state and applies only pending future migrations. This squashed baseline does not
 upgrade databases that stopped at an older schema version; migrate those databases
 through the previous release before deploying this one.
 
-Back up the complete data directory before rollout. Do not delete the SQLite database
+Assistant-owned schema changes use `migrations/assistant` and the separate
+`assistant_goose_db_version` table. Its baseline creates the four current assistant
+tables in a new assistant file and safely adopts compatible tables already created
+by the default migration history in a shared file. Startup rejects an incompatible
+existing assistant schema instead of recording it as compatible. The default
+migrations run before the assistant stream. Future assistant schema changes must be
+added only to the assistant stream.
+
+Back up every configured SQLite file before rollout. In split mode, a backup is
+complete only when it contains both the default and assistant files. Do not delete a SQLite database
 or edit Goose migration history to bypass a startup failure.
+
+Changing `database.assistant.dsn` does not copy, merge, or delete data. A new empty
+assistant file starts with empty chat history and RAG cache and continues with lexical
+fallback until catalog events populate the cache; startup does not call the embedding
+API to rebuild it. Moving existing assistant data between files is a separate offline
+operation. When switching to split mode, legacy assistant tables remain in the default
+database for rollback compatibility but are no longer used. Switching back to a shared
+file resumes using the assistant tables in that selected shared file; data from the
+other file is not merged automatically.
 
 Migration `0002_deployment_attempts.sql` is forward-only and strictly additive. It
 only creates `deployment_attempts` and its indexes; it does not alter or backfill
@@ -75,13 +148,16 @@ instance; opening another instance for the same file does not share its writer q
 
 ## Consistent backup and incident evidence
 
-Do not copy only `swarm-deploy.sqlite` while the application is running: committed data may still be in
-`swarm-deploy.sqlite-wal`. Prefer SQLite's online backup API, for example from a host with `sqlite3`:
+Do not copy only a configured `.sqlite` file while the application is running: committed data may still be in
+its matching `-wal` file. Prefer SQLite's online backup API, for example from a host with `sqlite3`:
 
 ```shell
 sqlite3 /path/to/data/swarm-deploy.sqlite ".backup '/safe/path/swarm-deploy-before-upgrade.sqlite'"
 sqlite3 /safe/path/swarm-deploy-before-upgrade.sqlite "PRAGMA integrity_check;"
 ```
+
+Repeat the online backup and integrity check for the assistant file when it is
+separate. Keep the two backups from the same maintenance window.
 
 If an online backup is unavailable, stop the process cleanly and copy the database together with any `-wal` and `-shm`
 files as one set before it is restarted. Retain the original files unchanged. Run diagnostic queries against the backup,
@@ -103,7 +179,7 @@ commit, timestamps, logs, and persisted status.
 
 ## Controller ownership and recovery
 
-The deployment controller holds `swarm-deploy-controller.lock` beside the SQLite database for its entire active
+The deployment controller holds `swarm-deploy-controller.lock` in the working `dataDir` for its entire active
 lifetime. A second `start-first` task may serve health/UI traffic, but it cannot reconcile, apply, or interrupt a
 deployment until it owns that lock. Clean shutdown keeps the lock while an in-flight reconciliation gets a bounded
 grace period. Process exit closes the descriptor automatically; the next owner then atomically marks genuine orphaned

@@ -34,8 +34,8 @@ type Module struct {
 
 // Container supplies dependencies required by the assistant module.
 type Container interface {
-	// GetStorage returns the shared database.
-	GetStorage() storage.Database
+	// GetAssistantStorage returns the database for assistant-owned persistence.
+	GetAssistantStorage() storage.Database
 	GetMetrics() *metrics.Group
 	GetSwarm() *swarm.Swarm
 	// GetTaskLogs returns the shared task log parsing and filtering service.
@@ -116,11 +116,11 @@ func InitModule(
 		SystemPrompt:            cfg.Spec.Assistant.SystemPrompt,
 		AllowedTools:            cfg.Spec.Assistant.Tools,
 		ConversationInMemoryTTL: cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value,
-		ConversationHistory:     conversation.NewSQLHistoryStorage(cnt.GetStorage()),
+		ConversationHistory:     conversation.NewSQLHistoryStorage(cnt.GetAssistantStorage()),
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
-	}, resourcesModule.ServiceStore, rag.NewSQLRepository(cnt.GetStorage()), toolExecutor,
+	}, resourcesModule.ServiceStore, rag.NewSQLRepository(cnt.GetAssistantStorage()), toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 	if err != nil {
 		return nil, err

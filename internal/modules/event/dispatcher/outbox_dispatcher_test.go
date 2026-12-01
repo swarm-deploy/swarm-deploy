@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,28 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
+
+func TestServiceCatalogUpdatedOutboxRemainsInDefaultDatabase(t *testing.T) {
+	dir := t.TempDir()
+	databases, err := storage.OpenSQLiteDatabases(
+		t.Context(), filepath.Join(dir, "default.sqlite"), filepath.Join(dir, "assistant.sqlite"),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databases.Close()) })
+
+	bus := NewOutboxDispatcher(outbox.New(databases.Default))
+	subscriber := NewMockSubscriber(gomock.NewController(t))
+	require.NoError(t, bus.Subscribe(events.TypeNameServiceCatalogUpdated, "assistant-rag-index", subscriber))
+	require.NoError(t, bus.Publish(t.Context(), &events.ServiceCatalogUpdated{StackName: "app"}))
+	assert.Equal(t, 1, rows(t, databases.Default, "outbox_events"))
+
+	var assistantOutboxTables int
+	require.NoError(t, databases.Assistant.Get(
+		t.Context(), &assistantOutboxTables,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'outbox_events'",
+	))
+	assert.Zero(t, assistantOutboxTables)
+}
 
 func setup(t *testing.T) (storage.Database, *OutboxDispatcher) {
 	t.Helper()

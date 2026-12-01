@@ -67,6 +67,8 @@ type Config struct {
 type Spec struct {
 	// DataDir is an internal working directory derived from config location.
 	DataDir string `yaml:"-"`
+	// Database contains normalized SQLite file paths for application data roles.
+	Database *DatabaseSpec `yaml:"database"`
 	// GitOps contains desired-state sources and reconciliation settings.
 	GitOps GitOpsSpec `yaml:"gitops"`
 	// Deployments contains deployment execution settings.
@@ -87,6 +89,23 @@ type Spec struct {
 	Assistant AssistantSpec `yaml:"assistant"`
 	// Hostings contains shared Git hosting provider settings.
 	Hostings githosting.Config `yaml:"hostings"`
+}
+
+// DatabaseSpec configures SQLite files used by logical application data roles.
+// After loading, Default and Assistant are always populated and DSN is cleared.
+type DatabaseSpec struct {
+	// DSN is the short form assigning one SQLite file to all database roles.
+	DSN *string `yaml:"dsn,omitempty"`
+	// Default configures the primary application database.
+	Default *DatabaseConnectionSpec `yaml:"default,omitempty"`
+	// Assistant configures assistant-owned persistence.
+	Assistant *DatabaseConnectionSpec `yaml:"assistant,omitempty"`
+}
+
+// DatabaseConnectionSpec configures one SQLite database role.
+type DatabaseConnectionSpec struct {
+	// DSN is an absolute path to a SQLite file after configuration normalization.
+	DSN string `yaml:"dsn"`
 }
 
 // ReleaseManagementSpec configures the optional Release Management module.
@@ -319,6 +338,9 @@ type ResourceRotationCleanupSpec struct {
 
 func (c *Config) applyDefaults(configDir string) error {
 	c.Spec.DataDir = filepath.Join(configDir, ".swarm-deploy")
+	if err := c.normalizeDatabase(configDir); err != nil {
+		return err
+	}
 	c.applyGitAndSyncDefaults()
 	c.applyWebhookDefaults()
 	c.applyWebAndHealthDefaults()
@@ -334,6 +356,89 @@ func (c *Config) applyDefaults(configDir string) error {
 	}
 
 	return nil
+}
+
+func (c *Config) normalizeDatabase(configDir string) error {
+	if c.Spec.Database == nil {
+		path, err := normalizeDatabasePath(configDir, filepath.Join(".swarm-deploy", "swarm-deploy.sqlite"))
+		if err != nil {
+			return err
+		}
+		c.Spec.Database = sharedDatabaseSpec(path)
+		return nil
+	}
+
+	database := c.Spec.Database
+	shortForm := database.DSN != nil
+	namedForm := database.Default != nil || database.Assistant != nil
+	if shortForm && namedForm {
+		return errors.New("database.dsn cannot be combined with database.default or database.assistant")
+	}
+
+	if shortForm {
+		path, err := normalizeDatabasePath(configDir, *database.DSN)
+		if err != nil {
+			return fmt.Errorf("database.dsn: %w", err)
+		}
+		c.Spec.Database = sharedDatabaseSpec(path)
+		return nil
+	}
+
+	if database.Default == nil {
+		return errors.New("database.default.dsn is required in named form")
+	}
+	defaultPath, err := normalizeDatabasePath(configDir, database.Default.DSN)
+	if err != nil {
+		return fmt.Errorf("database.default.dsn: %w", err)
+	}
+	assistantPath := defaultPath
+	if database.Assistant != nil {
+		assistantPath, err = normalizeDatabasePath(configDir, database.Assistant.DSN)
+		if err != nil {
+			return fmt.Errorf("database.assistant.dsn: %w", err)
+		}
+	}
+	c.Spec.Database = &DatabaseSpec{
+		Default:   &DatabaseConnectionSpec{DSN: defaultPath},
+		Assistant: &DatabaseConnectionSpec{DSN: assistantPath},
+	}
+	return nil
+}
+
+func sharedDatabaseSpec(path string) *DatabaseSpec {
+	return &DatabaseSpec{
+		Default:   &DatabaseConnectionSpec{DSN: path},
+		Assistant: &DatabaseConnectionSpec{DSN: path},
+	}
+}
+
+func normalizeDatabasePath(configDir, dsn string) (string, error) {
+	dsn = strings.TrimSpace(dsn)
+	if dsn == "" {
+		return "", errors.New("must not be empty")
+	}
+	parsedDSN, parseErr := url.Parse(dsn)
+	if dsn == ":memory:" || (parseErr == nil && parsedDSN.Scheme != "") {
+		return "", errors.New("must be a SQLite file path, not a URI")
+	}
+	if strings.HasSuffix(dsn, string(filepath.Separator)) {
+		return "", errors.New("must be a SQLite file path, not a directory")
+	}
+	if !filepath.IsAbs(dsn) {
+		dsn = filepath.Join(configDir, dsn)
+	}
+	path, err := filepath.Abs(filepath.Clean(dsn))
+	if err != nil {
+		return "", fmt.Errorf("resolve absolute path: %w", err)
+	}
+	info, err := os.Stat(path)
+	if err == nil && info.IsDir() {
+		return "", errors.New("must be a SQLite file path, not a directory")
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("inspect path: %w", err)
+	}
+	return path, nil
 }
 
 func (c *Config) applyGitAndSyncDefaults() {

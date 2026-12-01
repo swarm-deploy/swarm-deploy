@@ -455,3 +455,25 @@ func TestSQLChatUnreadMigration(t *testing.T) {
 	assert.Empty(t, chat.Turns[0].Artifacts)
 	assert.Nil(t, chat.PrimaryArtifact)
 }
+
+func TestSQLHistoryStorageUsesAssistantDatabaseWhenSplit(t *testing.T) {
+	dir := t.TempDir()
+	databases, err := storage.OpenSQLiteDatabases(
+		t.Context(), filepath.Join(dir, "default.sqlite"), filepath.Join(dir, "assistant.sqlite"),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databases.Close()) })
+
+	history := NewSQLHistoryStorage(databases.Assistant)
+	require.NoError(t, history.Append(t.Context(), "split-chat", Turn{Role: "user", Content: "hello"}))
+
+	var defaultCount, assistantCount int
+	require.NoError(t, databases.Default.Get(
+		t.Context(), &defaultCount, "SELECT COUNT(*) FROM assistant_chats WHERE id = ?", "split-chat",
+	))
+	require.NoError(t, databases.Assistant.Get(
+		t.Context(), &assistantCount, "SELECT COUNT(*) FROM assistant_chats WHERE id = ?", "split-chat",
+	))
+	assert.Zero(t, defaultCount)
+	assert.Equal(t, 1, assistantCount)
+}

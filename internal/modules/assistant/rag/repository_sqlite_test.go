@@ -1,6 +1,7 @@
 package rag
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -8,6 +9,33 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
+
+func TestSQLRepositoryUsesAssistantDatabaseWhenSplit(t *testing.T) {
+	dir := t.TempDir()
+	databases, err := storage.OpenSQLiteDatabases(
+		t.Context(), filepath.Join(dir, "default.sqlite"), filepath.Join(dir, "assistant.sqlite"),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databases.Close()) })
+
+	repository := NewSQLRepository(databases.Assistant)
+	entry := Embedding{
+		Stack: "app", Service: "api", EmbeddingModel: "model", EndpointHash: "endpoint",
+		DocumentVersion: 1, DocumentHash: "hash", Dimensions: 2, Vector: []float64{1, 0},
+		UpdatedAt: time.Now().UTC(),
+	}
+	require.NoError(t, repository.Replace(t.Context(), []Embedding{entry}))
+
+	var defaultCount, assistantCount int
+	require.NoError(t, databases.Default.Get(
+		t.Context(), &defaultCount, "SELECT COUNT(*) FROM assistant_rag_embeddings",
+	))
+	require.NoError(t, databases.Assistant.Get(
+		t.Context(), &assistantCount, "SELECT COUNT(*) FROM assistant_rag_embeddings",
+	))
+	assert.Zero(t, defaultCount)
+	assert.Equal(t, 1, assistantCount)
+}
 
 func newSQLRepository(t *testing.T) (*SQLRepository, storage.Database) {
 	t.Helper()
