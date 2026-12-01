@@ -1442,6 +1442,53 @@ describe("Assistant chat actions", () => {
     wrapper.unmount();
   });
 
+  it("shares the selected chat URL through the existing Web Share flow", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { share });
+    const { first } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const { wrapper } = await mountDrawer("/?assistant=chats&stack=demo", "/swarm/production");
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    const shareAction = document.querySelector<HTMLButtonElement>(".assistant-chat-actions-share")!;
+    const renameAction = document.querySelector<HTMLButtonElement>(".assistant-chat-actions-rename")!;
+    expect(shareAction.textContent?.trim()).toBe("Share");
+
+    renameAction.focus();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(shareAction);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(renameAction);
+
+    shareAction.click();
+    expect(share).toHaveBeenCalledExactlyOnceWith({
+      title: first.title,
+      url: `${window.location.origin}/swarm/production/overview?assistant=${first.id}`,
+    });
+    await flushPromises();
+    expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("keeps chat actions open and shows a localized Web Share error", async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException("Blocked", "NotAllowedError"));
+    vi.stubGlobal("navigator", { share });
+    const { first } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>(".assistant-chat-actions-share")!.click();
+    await flushPromises();
+
+    const popover = document.querySelector<HTMLElement>(".assistant-chat-actions-popover")!;
+    expect(popover).not.toBeNull();
+    expect(popover.querySelector('[role="alert"]')?.textContent).toBe("Could not share this chat. Try again.");
+    wrapper.unmount();
+  });
+
   it("closes the desktop popover on outside click, Escape, scroll and resize and restores focus", async () => {
     const { first } = chats();
     vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });

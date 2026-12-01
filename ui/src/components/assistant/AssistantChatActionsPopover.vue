@@ -8,8 +8,10 @@ const props = defineProps<{
   open: boolean;
   chat: AssistantChatSummary;
   anchor: HTMLElement | null;
+  shareSupported: boolean;
+  shareFailed: boolean;
 }>();
-const emit = defineEmits<{ close: []; rename: [] }>();
+const emit = defineEmits<{ close: []; rename: []; share: [] }>();
 
 const panel = ref<HTMLElement | null>(null);
 const position = ref({ top: "8px", left: "8px" });
@@ -56,11 +58,19 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
   if (event.key === "Tab") {
-    const action = panel.value?.querySelector<HTMLButtonElement>("button:not(:disabled)");
-    if (!action) return;
-    if (!panel.value?.contains(document.activeElement) || document.activeElement === action) {
+    const actions = [...(panel.value?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+    const first = actions[0];
+    const last = actions.at(-1);
+    if (!first || !last) return;
+    if (!panel.value?.contains(document.activeElement)) {
       event.preventDefault();
-      action.focus();
+      first.focus();
+    } else if (event.shiftKey && (document.activeElement === panel.value || document.activeElement === first)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
     }
   }
 }
@@ -112,7 +122,13 @@ onBeforeUnmount(() => {
       :style="position"
     >
       <h2 id="assistant-chat-actions-popover-title" :title="chat.title">{{ chat.title }}</h2>
-      <AssistantChatActions :chat="chat" @rename="emit('rename')" />
+      <AssistantChatActions
+        :chat="chat"
+        :share-supported="shareSupported"
+        :share-failed="shareFailed"
+        @rename="emit('rename')"
+        @share="emit('share')"
+      />
     </section>
   </Teleport>
 </template>

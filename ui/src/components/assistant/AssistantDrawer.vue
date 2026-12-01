@@ -84,6 +84,7 @@ const historyLoading = computed(() => assistantStore.historyLoading);
 const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
 const actionsChatID = ref("");
 const actionsAnchor = ref<HTMLElement | null>(null);
+const shareErrorChatID = ref("");
 const renameChat = ref<AssistantChatSummary | null>(null);
 const mobileActionsMedia = window.matchMedia("(max-width: 640px)");
 const mobileActions = ref(mobileActionsMedia.matches);
@@ -397,6 +398,7 @@ function updateMobileActions(event: MediaQueryListEvent): void {
 function closeChatActions(): void {
   const trigger = actionsAnchor.value;
   actionsChatID.value = "";
+  shareErrorChatID.value = "";
   if (trigger?.isConnected) void nextTick(() => trigger.isConnected && trigger.focus());
 }
 
@@ -408,6 +410,24 @@ function toggleChatActions(chatID: string, event: MouseEvent): void {
   }
   actionsAnchor.value = trigger;
   actionsChatID.value = chatID;
+  shareErrorChatID.value = "";
+}
+
+async function shareChat(): Promise<void> {
+  const chat = selectedActionsChat.value;
+  if (!chat) return;
+
+  shareErrorChatID.value = "";
+  const { href } = router.resolve({ name: "overview", query: { assistant: chat.id } });
+  try {
+    await share({
+      title: chat.title,
+      url: new URL(href, window.location.origin).href,
+    });
+    closeChatActions();
+  } catch {
+    if (actionsChatID.value === chat.id) shareErrorChatID.value = chat.id;
+  }
 }
 
 async function openRenameChat(): Promise<void> {
@@ -1023,14 +1043,20 @@ function renderMessageText(role: string, text: string): string {
       open
       :chat="selectedActionsChat"
       :anchor="actionsAnchor"
+      :share-supported="shareSupported"
+      :share-failed="shareErrorChatID === selectedActionsChat.id"
       @close="closeChatActions"
       @rename="openRenameChat"
+      @share="shareChat"
     />
     <AssistantChatActionsSheet
       v-if="selectedActionsChat && mobileActions"
       :chat="selectedActionsChat"
+      :share-supported="shareSupported"
+      :share-failed="shareErrorChatID === selectedActionsChat.id"
       @close="closeChatActions"
       @rename="openRenameChat"
+      @share="shareChat"
     />
     <AssistantChatRenameModal
       v-if="renameChat"
