@@ -180,7 +180,9 @@ The release tools belong to the existing `deployment_history` capability and are
 - `service_list` - returns compact service catalog entries in stack/name order
   - optional `stack` filter; `limit` defaults to `50` and is capped at `100`; use `next_offset` as `offset` to access more services
   - each entry contains `stack`, `name`, `type`, `description`, and resolved public `web_routes` when available
-- `service_logs_get` - returns bounded recent logs for a stack service
+- `service_logs_get` - returns recent logs for a stack service, retaining up to 4 MiB of decoded output;
+  `truncated`, `truncation_reason`, and `applied_byte_limit` report byte-budget truncation, while
+  `has_more` and `next_until` continue pagination from the oldest retained line
 - `service_task_list` - returns all Docker Swarm task states for a stack service, newest first
   - requires `stack_name` and `service_name`; `limit` defaults to `20` and is capped at `100`; use `next_offset` as `offset` to access older tasks
   - each task contains `id`, `node`, `state`, `error`, `created_at`, and `updated_at`; terminal states such as `failed`, `rejected`, and `shutdown` are retained

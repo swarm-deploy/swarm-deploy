@@ -25,10 +25,11 @@ import (
 )
 
 const (
-	defaultServiceLogsLimit           = 200
-	dockerLogFrameHeaderSize          = 8
-	serviceLogsScannerInitialBufSize  = 64 * 1024
-	serviceLogsScannerMaxTokenBufSize = 1 << 20
+	defaultServiceLogsLimit  = 200
+	dockerLogFrameHeaderSize = 8
+	dockerLogErrorMaxBytes   = 4 << 10
+	serviceLogsMaxBytes      = 4 << 20
+	serviceLogsMaxLineBytes  = 1 << 20
 
 	stackNamespaceLabelKey = "com.docker.stack.namespace"
 )
@@ -549,46 +550,29 @@ func (m *serviceManager) Logs(
 	ctx context.Context,
 	serviceRef ServiceReference,
 	options ServiceLogsOptions,
-) ([]string, error) {
+) (ServiceLogsResult, error) {
 	fullServiceName := serviceRef.Name()
 
 	reader, err := m.dockerClient.ServiceLogs(ctx, fullServiceName, buildDockerServiceLogsOptions(options))
 	if err != nil {
 		if isNotFoundErr(err) {
-			return nil, fmt.Errorf("%w: %w", ErrServiceNotFound, err)
+			return ServiceLogsResult{}, fmt.Errorf("%w: %w", ErrServiceNotFound, err)
 		}
 
-		return nil, fmt.Errorf("read logs for service %s: %w", fullServiceName, classifyDockerError(err))
+		return ServiceLogsResult{}, fmt.Errorf("read logs for service %s: %w", fullServiceName, classifyDockerError(err))
 	}
 	defer reader.Close()
 
-	rawLogs, err := io.ReadAll(reader)
+	result, err := readServiceLogLines(reader, serviceLogsMaxBytes, serviceLogsMaxLineBytes)
 	if err != nil {
-		return nil, fmt.Errorf("read logs stream for service %s: %w", fullServiceName, classifyDockerError(err))
+		return ServiceLogsResult{}, fmt.Errorf(
+			"read logs stream for service %s: %w",
+			fullServiceName,
+			classifyDockerError(err),
+		)
 	}
 
-	decodedLogs := demultiplexDockerLogStream(rawLogs)
-
-	logs := make([]string, 0)
-
-	scanner := bufio.NewScanner(bytes.NewReader(decodedLogs))
-	scanner.Buffer(
-		make([]byte, 0, serviceLogsScannerInitialBufSize),
-		serviceLogsScannerMaxTokenBufSize,
-	)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-
-		logs = append(logs, line)
-	}
-	if scanErr := scanner.Err(); scanErr != nil {
-		return nil, fmt.Errorf("scan logs for service %s: %w", fullServiceName, classifyDockerError(scanErr))
-	}
-
-	return logs, nil
+	return result, nil
 }
 
 // TaskLogs streams normalized logs for a Docker Swarm task.
@@ -669,154 +653,259 @@ func buildDockerTaskLogsOptions(options TaskLogsOptions) container.LogsOptions {
 	return logsOptions
 }
 
-func demultiplexDockerLogStream(raw []byte) []byte {
-	// Docker multiplexed logs use 8-byte frame headers:
-	// [stream(1)][0][0][0][payload_size_be_uint32].
-	// If payload is shorter than a single header, treat it as plain text.
-	if len(raw) < dockerLogFrameHeaderSize {
-		return raw
+func readServiceLogLines(reader io.Reader, byteLimit, lineByteLimit int) (ServiceLogsResult, error) {
+	collector := newBoundedLogLineCollector(byteLimit, lineByteLimit)
+	if err := copyDockerLogStream(reader, collector, collector); err != nil {
+		return ServiceLogsResult{}, err
 	}
+	collector.Flush()
 
-	decoded := bytes.NewBuffer(make([]byte, 0, len(raw)))
-	cursor := 0
-	parsedFrames := false
-
-	for cursor+dockerLogFrameHeaderSize <= len(raw) {
-		header := raw[cursor : cursor+dockerLogFrameHeaderSize]
-		// Non-zero reserved bytes mean this is not a Docker multiplexed frame.
-		// If this happens before any parsed frame, keep stream untouched.
-		// If we already parsed something, append the remainder as best-effort.
-		if header[1] != 0 || header[2] != 0 || header[3] != 0 {
-			if !parsedFrames {
-				return raw
-			}
-
-			decoded.Write(raw[cursor:])
-			return decoded.Bytes()
-		}
-
-		frameSize := int(binary.BigEndian.Uint32(header[4:dockerLogFrameHeaderSize]))
-		cursor += dockerLogFrameHeaderSize
-
-		// Broken frame length: keep behavior safe and non-destructive.
-		if frameSize < 0 || cursor+frameSize > len(raw) {
-			if !parsedFrames {
-				return raw
-			}
-
-			decoded.Write(raw[cursor-dockerLogFrameHeaderSize:])
-			return decoded.Bytes()
-		}
-
-		if frameSize > 0 {
-			decoded.Write(raw[cursor : cursor+frameSize])
-		}
-		cursor += frameSize
-		parsedFrames = true
-	}
-
-	// Preserve trailing bytes that don't form a full header.
-	if cursor < len(raw) {
-		decoded.Write(raw[cursor:])
-	}
-	// If we did not recognize a single frame, return original stream.
-	if !parsedFrames {
-		return raw
-	}
-
-	return decoded.Bytes()
+	return ServiceLogsResult{
+		Lines:            collector.Lines(),
+		Truncated:        collector.Truncated(),
+		AppliedByteLimit: byteLimit,
+	}, nil
 }
 
-func readDockerLogEntries(ctx context.Context, reader io.Reader, entries chan<- LogEntry) error {
+type boundedLogLineCollector struct {
+	byteLimit     int
+	lineByteLimit int
+	lines         []string
+	line          []byte
+	retainedBytes int
+	truncated     bool
+}
+
+func newBoundedLogLineCollector(byteLimit, lineByteLimit int) *boundedLogLineCollector {
+	if lineByteLimit > byteLimit {
+		lineByteLimit = byteLimit
+	}
+
+	return &boundedLogLineCollector{
+		byteLimit:     byteLimit,
+		lineByteLimit: lineByteLimit,
+	}
+}
+
+func (c *boundedLogLineCollector) Write(payload []byte) (int, error) {
+	written := len(payload)
+	for len(payload) > 0 {
+		newlineIndex := bytes.IndexByte(payload, '\n')
+		if newlineIndex < 0 {
+			c.appendLinePart(payload)
+			break
+		}
+
+		c.appendLinePart(payload[:newlineIndex])
+		c.finishLine()
+		payload = payload[newlineIndex+1:]
+	}
+
+	return written, nil
+}
+
+func (c *boundedLogLineCollector) Flush() {
+	if len(c.line) > 0 {
+		c.finishLine()
+	}
+}
+
+func (c *boundedLogLineCollector) Lines() []string {
+	return c.lines
+}
+
+func (c *boundedLogLineCollector) Truncated() bool {
+	return c.truncated
+}
+
+func (c *boundedLogLineCollector) appendLinePart(part []byte) {
+	remaining := c.lineByteLimit - len(c.line)
+	if remaining <= 0 {
+		if len(part) > 0 {
+			c.truncated = true
+		}
+		return
+	}
+	if len(part) > remaining {
+		c.line = append(c.line, part[:remaining]...)
+		c.truncated = true
+		return
+	}
+
+	c.line = append(c.line, part...)
+}
+
+func (c *boundedLogLineCollector) finishLine() {
+	line := string(bytes.TrimSpace(c.line))
+	c.line = c.line[:0]
+	if line == "" {
+		return
+	}
+
+	lineBytes := len(line) + 1
+	c.lines = append(c.lines, line)
+	c.retainedBytes += lineBytes
+	for c.retainedBytes > c.byteLimit && len(c.lines) > 0 {
+		c.retainedBytes -= len(c.lines[0]) + 1
+		c.lines[0] = ""
+		c.lines = c.lines[1:]
+		c.truncated = true
+	}
+}
+
+func copyDockerLogStream(reader io.Reader, stdout, stderr io.Writer) error {
 	bufReader := bufio.NewReader(reader)
-	plainReader, err := readDockerLogFrames(ctx, bufReader, entries)
-	if err != nil {
+	header := make([]byte, dockerLogFrameHeaderSize)
+
+	for {
+		n, err := io.ReadFull(bufReader, header)
+		if err != nil {
+			return handleDockerLogHeaderReadError(stdout, header[:n], err)
+		}
+
+		if !isDockerLogFrameHeader(header) {
+			return copyPlainDockerLogStream(stdout, header, bufReader)
+		}
+
+		if err = copyDockerLogFrame(bufReader, header, stdout, stderr); err != nil {
+			return err
+		}
+	}
+}
+
+func handleDockerLogHeaderReadError(writer io.Writer, headerPart []byte, err error) error {
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
 		return err
 	}
-	if plainReader == nil {
+
+	_, err = writer.Write(headerPart)
+	return err
+}
+
+func copyPlainDockerLogStream(writer io.Writer, header []byte, reader io.Reader) error {
+	if _, err := writer.Write(header); err != nil {
+		return err
+	}
+
+	_, err := io.Copy(writer, reader)
+	return err
+}
+
+func copyDockerLogFrame(reader io.Reader, header []byte, stdout, stderr io.Writer) error {
+	frameSize := int64(binary.BigEndian.Uint32(header[4:dockerLogFrameHeaderSize]))
+	if header[0] == dockerSystemerrStreamID {
+		return readDockerLogSystemError(reader, frameSize)
+	}
+
+	frameWriter := stdout
+	if dockerLogStreamName(header[0]) == stderrLogStream {
+		frameWriter = stderr
+	}
+	_, err := io.CopyN(frameWriter, reader, frameSize)
+	return err
+}
+
+func readDockerLogSystemError(reader io.Reader, frameSize int64) error {
+	message := make([]byte, min(frameSize, dockerLogErrorMaxBytes))
+	if _, err := io.ReadFull(reader, message); err != nil {
+		return err
+	}
+	if frameSize > int64(len(message)) {
+		return fmt.Errorf("error from daemon in stream (truncated): %s", message)
+	}
+	return fmt.Errorf("error from daemon in stream: %s", message)
+}
+
+type dockerLogEntryWriter struct {
+	ctx           context.Context
+	stream        string
+	entries       chan<- LogEntry
+	line          []byte
+	lineByteLimit int
+}
+
+func newDockerLogEntryWriter(
+	ctx context.Context,
+	stream string,
+	entries chan<- LogEntry,
+	lineByteLimit int,
+) *dockerLogEntryWriter {
+	return &dockerLogEntryWriter{
+		ctx:           ctx,
+		stream:        stream,
+		entries:       entries,
+		lineByteLimit: lineByteLimit,
+	}
+}
+
+func (w *dockerLogEntryWriter) Write(payload []byte) (int, error) {
+	written := 0
+	for len(payload) > 0 {
+		newlineIndex := bytes.IndexByte(payload, '\n')
+		partLength := len(payload)
+		if newlineIndex >= 0 {
+			partLength = newlineIndex
+		}
+		if len(w.line)+partLength > w.lineByteLimit {
+			return written, fmt.Errorf("docker log line exceeds %d bytes", w.lineByteLimit)
+		}
+
+		w.line = append(w.line, payload[:partLength]...)
+		written += partLength
+		payload = payload[partLength:]
+		if newlineIndex < 0 {
+			continue
+		}
+
+		written++
+		payload = payload[1:]
+		if err := w.flushLine(); err != nil {
+			return written, err
+		}
+	}
+
+	return written, nil
+}
+
+func (w *dockerLogEntryWriter) Flush() error {
+	if len(w.line) == 0 {
 		return nil
 	}
 
-	return scanDockerLogLines(ctx, plainReader, defaultLogStream, entries)
+	return w.flushLine()
+}
+
+func (w *dockerLogEntryWriter) flushLine() error {
+	line := string(w.line)
+	w.line = w.line[:0]
+
+	return sendDockerLogLine(w.ctx, w.stream, line, w.entries)
+}
+
+func readDockerLogEntries(ctx context.Context, reader io.Reader, entries chan<- LogEntry) error {
+	stdout := newDockerLogEntryWriter(ctx, defaultLogStream, entries, serviceLogsMaxLineBytes)
+	stderr := newDockerLogEntryWriter(ctx, stderrLogStream, entries, serviceLogsMaxLineBytes)
+	if err := copyDockerLogStream(reader, stdout, stderr); err != nil {
+		return err
+	}
+	if err := stdout.Flush(); err != nil {
+		return err
+	}
+
+	return stderr.Flush()
 }
 
 const (
 	defaultLogStream = "stdout"
 	stderrLogStream  = "stderr"
 
-	dockerStdoutStreamID byte = 1
-	dockerStderrStreamID byte = 2
+	dockerStdoutStreamID    byte = 1
+	dockerStderrStreamID    byte = 2
+	dockerSystemerrStreamID byte = 3
 )
-
-func readDockerLogFrames(
-	ctx context.Context,
-	reader *bufio.Reader,
-	entries chan<- LogEntry,
-) (io.Reader, error) {
-	buffers := map[string]*bytes.Buffer{
-		defaultLogStream: {},
-		stderrLogStream:  {},
-	}
-	parsedFrames := false
-
-	for {
-		header := make([]byte, dockerLogFrameHeaderSize)
-		n, err := io.ReadFull(reader, header)
-		if err != nil {
-			return handleDockerLogHeaderReadError(ctx, header[:n], err, parsedFrames, buffers, entries)
-		}
-
-		if !isDockerLogFrameHeader(header) {
-			return io.MultiReader(bytes.NewReader(header), reader), nil
-		}
-
-		frameSize := int(binary.BigEndian.Uint32(header[4:dockerLogFrameHeaderSize]))
-		payload := make([]byte, frameSize)
-		if _, err = io.ReadFull(reader, payload); err != nil {
-			return nil, err
-		}
-
-		stream := dockerLogStreamName(header[0])
-		if err = appendDockerLogPayload(ctx, buffers[stream], stream, payload, entries); err != nil {
-			return nil, err
-		}
-		parsedFrames = true
-	}
-}
-
-func handleDockerLogHeaderReadError(
-	ctx context.Context,
-	headerPart []byte,
-	err error,
-	parsedFrames bool,
-	buffers map[string]*bytes.Buffer,
-	entries chan<- LogEntry,
-) (io.Reader, error) {
-	if errors.Is(err, io.EOF) {
-		return nil, flushDockerLogLineBuffers(ctx, buffers, entries)
-	}
-	if !errors.Is(err, io.ErrUnexpectedEOF) {
-		return nil, err
-	}
-	if !parsedFrames && len(headerPart) > 0 {
-		return bytes.NewReader(headerPart), nil
-	}
-	if len(headerPart) == 0 {
-		return nil, flushDockerLogLineBuffers(ctx, buffers, entries)
-	}
-
-	if appendErr := appendDockerLogPayload(
-		ctx,
-		buffers[defaultLogStream],
-		defaultLogStream,
-		headerPart,
-		entries,
-	); appendErr != nil {
-		return nil, appendErr
-	}
-
-	return nil, flushDockerLogLineBuffers(ctx, buffers, entries)
-}
 
 func isDockerLogFrameHeader(header []byte) bool {
 	if len(header) != dockerLogFrameHeaderSize {
@@ -827,7 +916,7 @@ func isDockerLogFrameHeader(header []byte) bool {
 		return false
 	}
 
-	return header[0] == dockerStdoutStreamID || header[0] == dockerStderrStreamID
+	return header[0] == dockerStdoutStreamID || header[0] == dockerStderrStreamID || header[0] == dockerSystemerrStreamID
 }
 
 func dockerLogStreamName(stream byte) string {
@@ -836,68 +925,6 @@ func dockerLogStreamName(stream byte) string {
 	}
 
 	return defaultLogStream
-}
-
-func appendDockerLogPayload(
-	ctx context.Context,
-	buffer *bytes.Buffer,
-	stream string,
-	payload []byte,
-	entries chan<- LogEntry,
-) error {
-	buffer.Write(payload)
-
-	for {
-		line, err := buffer.ReadString('\n')
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				buffer.WriteString(line)
-				return nil
-			}
-
-			return err
-		}
-
-		if err = sendDockerLogLine(ctx, stream, line, entries); err != nil {
-			return err
-		}
-	}
-}
-
-func flushDockerLogLineBuffers(
-	ctx context.Context,
-	buffers map[string]*bytes.Buffer,
-	entries chan<- LogEntry,
-) error {
-	for stream, buffer := range buffers {
-		if buffer.Len() == 0 {
-			continue
-		}
-
-		if err := sendDockerLogLine(ctx, stream, buffer.String(), entries); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func scanDockerLogLines(ctx context.Context, reader io.Reader, stream string, entries chan<- LogEntry) error {
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(
-		make([]byte, 0, serviceLogsScannerInitialBufSize),
-		serviceLogsScannerMaxTokenBufSize,
-	)
-	for scanner.Scan() {
-		if err := sendDockerLogLine(ctx, stream, scanner.Text(), entries); err != nil {
-			return err
-		}
-	}
-	if scanErr := scanner.Err(); scanErr != nil {
-		return scanErr
-	}
-
-	return nil
 }
 
 func sendDockerLogLine(ctx context.Context, stream string, rawLine string, entries chan<- LogEntry) error {
