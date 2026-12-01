@@ -1067,7 +1067,7 @@ describe("Assistant unread replies", () => {
     const { wrapper, router } = await mountDrawer("/?assistant=chats");
     expect(wrapper.get(".assistant-history-title").classes()).toContain("unread");
     expect(wrapper.find(".assistant-history-unread-dot").exists()).toBe(true);
-    expect(wrapper.find(".assistant-history-stats").exists()).toBe(true);
+    expect(wrapper.find(".assistant-history-actions-trigger").exists()).toBe(true);
 
     await wrapper.get(".assistant-history-open").trigger("click");
     await flushPromises();
@@ -1388,11 +1388,256 @@ describe("Assistant reply sharing", () => {
   });
 });
 
+describe("Assistant chat actions", () => {
+  function chats() {
+    const first = {
+      ...savedChat(),
+      token_usage: { total_tokens: 21600, input_tokens: 18200, output_tokens: 3400 },
+    };
+    const second = {
+      ...savedChat(),
+      id: "chat-2",
+      title: "Outbox status",
+      updated_at: "2026-11-20T10:00:00Z",
+      token_usage: undefined,
+    };
+    return { first, second };
+  }
+
+  it("replaces per-chat usage icons with one anchored actions dialog using loaded usage", async () => {
+    const { first, second } = chats();
+    const list = vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first, second] });
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+
+    expect(wrapper.find('[aria-label="Assistant usage"]').exists()).toBe(true);
+    expect(wrapper.find(".assistant-history-stats").exists()).toBe(false);
+    const triggers = wrapper.findAll(".assistant-history-actions-trigger");
+    expect(triggers).toHaveLength(2);
+    expect(triggers[0]!.attributes("aria-haspopup")).toBe("dialog");
+    expect(triggers[0]!.attributes("aria-expanded")).toBe("false");
+
+    await triggers[0]!.trigger("click");
+    await flushPromises();
+    const popover = document.querySelector<HTMLElement>(".assistant-chat-actions-popover")!;
+    expect(popover).not.toBeNull();
+    expect(popover.getAttribute("role")).toBe("dialog");
+    expect(popover.textContent).toContain(first.title);
+    expect([...popover.querySelectorAll("dt")].map((node) => node.textContent)).toEqual([
+      "Total tokens", "Input", "Output",
+    ]);
+    expect([...popover.querySelectorAll("dd")].map((node) => node.textContent)).toEqual([
+      "21,600", "18,200", "3,400",
+    ]);
+    expect(popover.textContent).not.toContain("Token usage");
+    expect(popover.textContent).not.toContain("Delete");
+    expect(document.querySelector(".app-drawer-backdrop")).toBeNull();
+    expect(list).toHaveBeenCalledOnce();
+
+    await triggers[1]!.trigger("click");
+    await flushPromises();
+    expect(document.querySelectorAll(".assistant-chat-actions-popover")).toHaveLength(1);
+    const secondPopover = document.querySelector<HTMLElement>(".assistant-chat-actions-popover")!;
+    expect(secondPopover.textContent).toContain(second.title);
+    expect([...secondPopover.querySelectorAll("dd")].map((node) => node.textContent)).toEqual(["—", "—", "—"]);
+    wrapper.unmount();
+  });
+
+  it("closes the desktop popover on outside click, Escape, scroll and resize and restores focus", async () => {
+    const { first } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+    const trigger = wrapper.get<HTMLButtonElement>(".assistant-history-actions-trigger");
+
+    const open = async () => {
+      await trigger.trigger("click");
+      await flushPromises();
+      expect(document.querySelector(".assistant-chat-actions-popover")).not.toBeNull();
+    };
+
+    await open();
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
+    expect(document.activeElement).toBe(trigger.element);
+
+    await open();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
+
+    await open();
+    window.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
+
+    await open();
+    window.dispatchEvent(new Event("resize"));
+    await flushPromises();
+    expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("uses a viewport-edge mobile bottom sheet and closes it through AppDrawer", async () => {
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    const mobileQuery = {
+      matches: true,
+      media: "(max-width: 640px)",
+      addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => { listeners.add(listener); },
+      removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => { listeners.delete(listener); },
+    } as unknown as MediaQueryList;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => query === mobileQuery.media
+      ? mobileQuery
+      : { ...mobileQuery, matches: false, media: query } as MediaQueryList);
+    const { first } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    const layer = document.querySelector<HTMLElement>(".app-drawer-layer")!;
+    expect(layer).not.toBeNull();
+    expect(layer.classList).toContain("app-drawer-layer--mobile-viewport-edge");
+    expect(layer.parentElement).toBe(document.body);
+    expect(layer.querySelector(".app-drawer-backdrop")).not.toBeNull();
+    expect(layer.querySelector(".assistant-chat-actions-sheet")).not.toBeNull();
+    expect(wrapper.find(".assistant-history-form .assistant-composer").exists()).toBe(true);
+    expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
+
+    (layer.querySelector(".app-drawer-backdrop") as HTMLElement).click();
+    await flushPromises();
+    expect(document.querySelector(".app-drawer-layer")).toBeNull();
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(document.querySelector(".app-drawer-layer")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("closes actions when the responsive presentation changes instead of keeping a hidden dialog", async () => {
+    let mobile = false;
+    let listener: ((event: MediaQueryListEvent) => void) | undefined;
+    const query = {
+      get matches() { return mobile; },
+      media: "(max-width: 640px)",
+      addEventListener: (_: string, callback: (event: MediaQueryListEvent) => void) => { listener = callback; },
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList;
+    vi.spyOn(window, "matchMedia").mockImplementation((value) => value === query.media
+      ? query
+      : { ...query, matches: false, media: value } as MediaQueryList);
+    const { first } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    mobile = true;
+    listener?.({ matches: true } as MediaQueryListEvent);
+    await flushPromises();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it("validates Unicode titles and applies the server title without reloading or reordering chats", async () => {
+    const { first, second } = chats();
+    const originalUpdatedAt = first.updated_at;
+    const list = vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first, second] });
+    const rename = vi.spyOn(assistantApi, "renameAssistantChat").mockResolvedValue({ title: "Server title" });
+    const { wrapper, store } = await mountDrawer("/?assistant=chats");
+    store.conversationID = first.id;
+    store.conversationTitle = first.title;
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    (document.querySelector(".assistant-chat-actions-rename") as HTMLButtonElement).click();
+    await flushPromises();
+
+    const input = document.querySelector<HTMLInputElement>(".assistant-chat-rename-input")!;
+    const save = () => document.querySelector<HTMLButtonElement>('.assistant-chat-rename-card button[type="submit"]')!;
+    const form = document.querySelector<HTMLFormElement>(".assistant-chat-rename-card")!;
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(first.title.length);
+    expect(save().disabled).toBe(true);
+
+    input.value = "   ";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+    expect(save().disabled).toBe(true);
+
+    input.value = "😀".repeat(61);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+    expect(save().disabled).toBe(true);
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("60");
+
+    input.value = "😀".repeat(40);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+    expect(save().disabled).toBe(false);
+
+    input.value = "  Renamed 😀  ";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await flushPromises();
+
+    expect(rename).toHaveBeenCalledExactlyOnceWith(first.id, "Renamed 😀");
+    expect(store.chats.map((chat) => chat.id)).toEqual([first.id, second.id]);
+    expect(store.chats[0]!.title).toBe("Server title");
+    expect(store.chats[0]!.updated_at).toBe(originalUpdatedAt);
+    expect(store.conversationTitle).toBe("Server title");
+    expect(list).toHaveBeenCalledOnce();
+    expect(document.querySelector(".assistant-chat-rename-card")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("keeps rename errors and input for retry, blocks duplicate submits and does not change another chat header", async () => {
+    const { first, second } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first, second] });
+    let rejectRename!: (reason: Error) => void;
+    const rename = vi.spyOn(assistantApi, "renameAssistantChat")
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectRename = reject; }))
+      .mockResolvedValueOnce({ title: "Retry title" });
+    const { wrapper, store } = await mountDrawer("/?assistant=chats");
+    store.conversationID = second.id;
+    store.conversationTitle = second.title;
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    (document.querySelector(".assistant-chat-actions-rename") as HTMLButtonElement).click();
+    await flushPromises();
+    const input = document.querySelector<HTMLInputElement>(".assistant-chat-rename-input")!;
+    const form = document.querySelector<HTMLFormElement>(".assistant-chat-rename-card")!;
+    input.value = "Retry title";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(rename).toHaveBeenCalledOnce();
+    expect(document.querySelector<HTMLButtonElement>('.assistant-chat-rename-card button[type="submit"]')!.disabled).toBe(true);
+
+    rejectRename(new Error("Rename conflict"));
+    await flushPromises();
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Rename conflict");
+    expect(input.value).toBe("Retry title");
+
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(rename).toHaveBeenCalledTimes(2);
+    expect(store.chats[0]!.title).toBe("Retry title");
+    expect(store.conversationTitle).toBe(second.title);
+    wrapper.unmount();
+  });
+});
+
 async function mountDrawer(path: string, base?: string) {
   const pinia = createPinia();
   const router = createRouter({ history: createMemoryHistory(base), routes });
   await router.push(path);
-  const wrapper = mount(AssistantDrawer, { global: { plugins: [pinia, router] } });
+  const wrapper = mount(AssistantDrawer, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return { wrapper, router, store: useAssistantStore(pinia) };
 }

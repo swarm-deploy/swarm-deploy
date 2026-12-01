@@ -3,6 +3,7 @@ import type {
   AssistantChatHistory,
   AssistantChatRequest,
   AssistantChatResponse,
+  AssistantChatTitleResponse,
   AssistantChatsResponse,
   AssistantSuggestionsResponse,
   AssistantUsageQuery,
@@ -37,6 +38,17 @@ export function markAssistantChatRead(conversationID: string, sequence: number):
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sequence }),
   });
+}
+
+export function renameAssistantChat(conversationID: string, title: string): Promise<AssistantChatTitleResponse> {
+  return apiRequest<AssistantChatTitleResponse>(
+    `/api/v1/assistant/chats/${encodeURIComponent(conversationID)}/title`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    },
+  );
 }
 
 export function getAssistantUsage(
