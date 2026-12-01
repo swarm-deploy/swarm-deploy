@@ -332,25 +332,85 @@ func newTestDockerClient(t *testing.T, server *httptest.Server) *client.Client {
 	return dockerClient
 }
 
-func TestDemultiplexDockerLogStreamReturnsRawOnPlainText(t *testing.T) {
-	raw := []byte("2026-04-18T12:00:00Z hello\n2026-04-18T12:00:01Z warning\n")
+func TestReadServiceLogLines(t *testing.T) {
+	t.Parallel()
 
-	decoded := demultiplexDockerLogStream(raw)
+	tests := []struct {
+		name          string
+		stream        []byte
+		byteLimit     int
+		lineByteLimit int
+		wantLines     []string
+		wantTruncated bool
+	}{
+		{
+			name:          "plain text",
+			stream:        []byte("first\nsecond\n"),
+			byteLimit:     64,
+			lineByteLimit: 32,
+			wantLines:     []string{"first", "second"},
+		},
+		{
+			name: "multiplexed frames",
+			stream: append(
+				encodeDockerLogFrame(dockerStdoutStreamID, []byte("stdout line\n")),
+				encodeDockerLogFrame(dockerStderrStreamID, []byte("stderr line\n"))...,
+			),
+			byteLimit:     64,
+			lineByteLimit: 32,
+			wantLines:     []string{"stdout line", "stderr line"},
+		},
+		{
+			name: "line across frames",
+			stream: append(
+				encodeDockerLogFrame(dockerStdoutStreamID, []byte("partial ")),
+				encodeDockerLogFrame(dockerStdoutStreamID, []byte("line\n"))...,
+			),
+			byteLimit:     64,
+			lineByteLimit: 32,
+			wantLines:     []string{"partial line"},
+		},
+		{
+			name: "retains newest complete framed lines",
+			stream: append(
+				encodeDockerLogFrame(dockerStdoutStreamID, []byte("old\n")),
+				encodeDockerLogFrame(dockerStderrStreamID, []byte("newest\n"))...,
+			),
+			byteLimit:     len("newest\n"),
+			lineByteLimit: 32,
+			wantLines:     []string{"newest"},
+			wantTruncated: true,
+		},
+		{
+			name:          "truncates oversized decoded line",
+			stream:        encodeDockerLogFrame(dockerStdoutStreamID, []byte("abcdefgh\nlatest\n")),
+			byteLimit:     64,
+			lineByteLimit: 5,
+			wantLines:     []string{"abcde", "lates"},
+			wantTruncated: true,
+		},
+	}
 
-	assert.Equal(t, raw, decoded, "plain-text stream must stay unchanged")
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			result, err := readServiceLogLines(bytes.NewReader(test.stream), test.byteLimit, test.lineByteLimit)
+			require.NoError(t, err, "read service log lines")
+			assert.Equal(t, test.wantLines, result.Lines, "unexpected retained lines")
+			assert.Equal(t, test.wantTruncated, result.Truncated, "unexpected truncation marker")
+			assert.Equal(t, test.byteLimit, result.AppliedByteLimit, "unexpected applied byte limit")
+		})
+	}
 }
 
-func TestDemultiplexDockerLogStreamDemultiplexesFrames(t *testing.T) {
-	frame1 := []byte("2026-04-18T12:00:00Z stdout hello\n")
-	frame2 := []byte("2026-04-18T12:00:01Z stderr warning\n")
+func TestReadServiceLogLinesRejectsTruncatedFrame(t *testing.T) {
+	frame := encodeDockerLogFrame(dockerStdoutStreamID, []byte("partial"))
+	binary.BigEndian.PutUint32(frame[4:dockerLogFrameHeaderSize], uint32(len(frame)))
 
-	raw := append(encodeDockerLogFrame(1, frame1), encodeDockerLogFrame(2, frame2)...)
-	expected := append([]byte{}, frame1...)
-	expected = append(expected, frame2...)
+	_, err := readServiceLogLines(bytes.NewReader(frame), 64, 32)
 
-	decoded := demultiplexDockerLogStream(raw)
-
-	assert.Equal(t, expected, decoded, "multiplexed stream must be demultiplexed")
+	require.Error(t, err, "truncated frame must fail")
 }
 
 func TestBuildDockerServiceLogsOptionsDefaults(t *testing.T) {
@@ -452,6 +512,20 @@ func TestReadDockerLogEntriesKeepsShortPlainText(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, defaultLogStream, got[0].Stream)
 	assert.Equal(t, "ready", got[0].Message)
+}
+
+func TestReadDockerLogEntriesRejectsOversizedMultiplexedLine(t *testing.T) {
+	payload := append(bytes.Repeat([]byte("x"), serviceLogsMaxLineBytes+1), '\n')
+	entries := make(chan LogEntry, 1)
+
+	err := readDockerLogEntries(
+		context.Background(),
+		bytes.NewReader(encodeDockerLogFrame(dockerStdoutStreamID, payload)),
+		entries,
+	)
+
+	require.Error(t, err, "oversized task log line must fail")
+	assert.Contains(t, err.Error(), "docker log line exceeds 1048576 bytes", "unexpected error")
 }
 
 func TestToServiceConfigRefsMapsReferencesWithoutPayload(t *testing.T) {

@@ -234,6 +234,16 @@ type ServiceLogsOptions struct {
 	Until *time.Time
 }
 
+// ServiceLogsResult contains bounded recent service logs.
+type ServiceLogsResult struct {
+	// Lines contains the most recent log lines that fit within AppliedByteLimit.
+	Lines []string
+	// Truncated reports that older content or an oversized line was omitted.
+	Truncated bool
+	// AppliedByteLimit is the maximum number of decoded log bytes retained by the request.
+	AppliedByteLimit int
+}
+
 // TaskLogsOptions configures task logs stream query.
 type TaskLogsOptions struct {
 	// Follow keeps the task logs stream open for new log lines.

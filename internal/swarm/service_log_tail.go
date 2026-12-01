@@ -6,7 +6,6 @@ import (
 	"io"
 
 	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/pkg/stdcopy"
 )
 
 // LogTail collects original service output with bounded memory and the caller's cancellation.
@@ -19,7 +18,7 @@ func (m *serviceManager) LogTail(ctx context.Context, serviceID string, byteLimi
 	}
 	defer reader.Close()
 	tail := newTailBuffer(byteLimit)
-	if _, err = stdcopy.StdCopy(tail, tail, reader); err != nil {
+	if err = copyDockerLogStream(reader, tail, tail); err != nil {
 		return nil, false, fmt.Errorf("read logs stream for service %s: %w", serviceID, classifyDockerError(err))
 	}
 	return tail.Bytes(), tail.Truncated(), nil

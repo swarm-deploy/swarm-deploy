@@ -1,9 +1,12 @@
 package swarm
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestTailBufferKeepsExactLastBytes(t *testing.T) {
@@ -14,4 +17,22 @@ func TestTailBufferKeepsExactLastBytes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []byte{2, 3, 4, 5}, buffer.Bytes())
 	assert.True(t, buffer.Truncated())
+}
+
+func TestServiceManagerLogTailStreamsDockerFrames(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, err := w.Write(append(
+			encodeDockerLogFrame(dockerStdoutStreamID, []byte("first")),
+			encodeDockerLogFrame(dockerStderrStreamID, []byte("second"))...,
+		))
+		require.NoError(t, err, "write Docker log frames")
+	}))
+	t.Cleanup(server.Close)
+	manager := newServiceManager(newTestDockerClient(t, server))
+
+	logs, truncated, err := manager.LogTail(t.Context(), "service-id", 5)
+
+	require.NoError(t, err, "read service log tail")
+	assert.Equal(t, []byte("econd"), logs, "unexpected bounded log tail")
+	assert.True(t, truncated, "combined frames must exceed the tail limit")
 }

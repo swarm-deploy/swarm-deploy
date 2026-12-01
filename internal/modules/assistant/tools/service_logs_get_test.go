@@ -24,10 +24,13 @@ func TestGetServiceLogsExecuteAppliesTimePagination(t *testing.T) {
 	}
 	logInspector.EXPECT().
 		Logs(gomock.Any(), expectedServiceRef, expectedOptions).
-		Return([]string{
-			"2026-04-18T12:00:00Z stdout oldest",
-			"2026-04-18T12:00:01Z stdout middle",
-			"2026-04-18T12:00:02Z stdout latest",
+		Return(swarm.ServiceLogsResult{
+			Lines: []string{
+				"2026-04-18T12:00:00Z stdout oldest",
+				"2026-04-18T12:00:01Z stdout middle",
+				"2026-04-18T12:00:02Z stdout latest",
+			},
+			AppliedByteLimit: 4 << 20,
 		}, nil)
 
 	response, err := tool.Execute(context.Background(), routing.Request{
@@ -40,14 +43,16 @@ func TestGetServiceLogsExecuteAppliesTimePagination(t *testing.T) {
 	require.NoError(t, err, "execute service_logs_get")
 
 	var payload struct {
-		StackName    string   `json:"stack_name"`
-		ServiceName  string   `json:"service_name"`
-		Logs         []string `json:"logs"`
-		Count        int      `json:"count"`
-		AppliedSince string   `json:"applied_since"`
-		AppliedUntil string   `json:"applied_until"`
-		HasMore      bool     `json:"has_more"`
-		NextUntil    string   `json:"next_until"`
+		StackName        string   `json:"stack_name"`
+		ServiceName      string   `json:"service_name"`
+		Logs             []string `json:"logs"`
+		Count            int      `json:"count"`
+		AppliedSince     string   `json:"applied_since"`
+		AppliedUntil     string   `json:"applied_until"`
+		HasMore          bool     `json:"has_more"`
+		NextUntil        string   `json:"next_until"`
+		Truncated        bool     `json:"truncated"`
+		AppliedByteLimit int      `json:"applied_byte_limit"`
 	}
 
 	encoded, err := json.Marshal(response.Payload)
@@ -65,6 +70,8 @@ func TestGetServiceLogsExecuteAppliesTimePagination(t *testing.T) {
 	assert.Empty(t, payload.AppliedUntil, "unexpected applied_until")
 	assert.True(t, payload.HasMore, "expected older logs availability")
 	assert.Equal(t, "2026-04-18T12:00:01Z", payload.NextUntil, "unexpected next_until")
+	assert.False(t, payload.Truncated, "logs must not be truncated")
+	assert.Equal(t, 4<<20, payload.AppliedByteLimit, "unexpected byte limit")
 }
 
 func TestGetServiceLogsExecuteWithSinceUntil(t *testing.T) {
@@ -82,12 +89,15 @@ func TestGetServiceLogsExecuteWithSinceUntil(t *testing.T) {
 			_ context.Context,
 			serviceRef swarm.ServiceReference,
 			options swarm.ServiceLogsOptions,
-		) ([]string, error) {
+		) (swarm.ServiceLogsResult, error) {
 			actualServiceRef = serviceRef
 			actualOptions = options
 
-			return []string{
-				"2026-04-18T12:00:01Z stdout one",
+			return swarm.ServiceLogsResult{
+				Lines: []string{
+					"2026-04-18T12:00:01Z stdout one",
+				},
+				AppliedByteLimit: 4 << 20,
 			}, nil
 		})
 
@@ -133,6 +143,49 @@ func TestGetServiceLogsExecuteWithSinceUntil(t *testing.T) {
 		"unexpected exclusive inspector until",
 	)
 	assert.Equal(t, 6, actualOptions.Limit, "unexpected inspector limit")
+}
+
+func TestGetServiceLogsExecuteReportsByteTruncation(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	logInspector := swarm.NewMockServiceManager(ctrl)
+	tool := NewGetServiceLogs(logInspector)
+
+	logInspector.EXPECT().
+		Logs(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(swarm.ServiceLogsResult{
+			Lines: []string{
+				"2026-04-18T12:00:01Z stdout oldest retained",
+				"2026-04-18T12:00:02Z stdout latest",
+			},
+			Truncated:        true,
+			AppliedByteLimit: 4 << 20,
+		}, nil)
+
+	response, err := tool.Execute(context.Background(), routing.Request{
+		Payload: getServiceLogsRequest{
+			StackName:   "core",
+			ServiceName: "api",
+			Limit:       intPointer(5),
+		},
+	})
+	require.NoError(t, err, "execute truncated service_logs_get")
+
+	var payload struct {
+		HasMore          bool   `json:"has_more"`
+		NextUntil        string `json:"next_until"`
+		Truncated        bool   `json:"truncated"`
+		TruncationReason string `json:"truncation_reason"`
+		AppliedByteLimit int    `json:"applied_byte_limit"`
+	}
+	encoded, err := json.Marshal(response.Payload)
+	require.NoError(t, err, "encode response payload")
+	require.NoError(t, json.Unmarshal(encoded, &payload), "decode response payload")
+
+	assert.True(t, payload.HasMore, "truncation must report older logs availability")
+	assert.Equal(t, "2026-04-18T12:00:01Z", payload.NextUntil, "unexpected next_until")
+	assert.True(t, payload.Truncated, "expected truncation marker")
+	assert.Equal(t, "byte_limit", payload.TruncationReason, "unexpected truncation reason")
+	assert.Equal(t, 4<<20, payload.AppliedByteLimit, "unexpected byte limit")
 }
 
 func TestGetServiceLogsExecuteRequiresStackName(t *testing.T) {
@@ -229,10 +282,10 @@ func TestGetServiceLogsExecuteFailsWhenOldestLogHasNoTimestamp(t *testing.T) {
 
 	logInspector.EXPECT().
 		Logs(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return([]string{
+		Return(swarm.ServiceLogsResult{Lines: []string{
 			"2026-04-18T12:00:00Z stdout older",
 			"broken-log-line",
-		}, nil)
+		}}, nil)
 
 	_, err := tool.Execute(context.Background(), routing.Request{
 		Payload: getServiceLogsRequest{
@@ -252,7 +305,7 @@ func TestGetServiceLogsExecuteReturnsInspectorError(t *testing.T) {
 
 	logInspector.EXPECT().
 		Logs(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil, assert.AnError)
+		Return(swarm.ServiceLogsResult{}, assert.AnError)
 
 	_, err := tool.Execute(context.Background(), routing.Request{
 		Payload: getServiceLogsRequest{
