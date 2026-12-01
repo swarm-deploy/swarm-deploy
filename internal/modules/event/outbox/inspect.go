@@ -3,6 +3,7 @@ package outbox
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
@@ -40,7 +41,7 @@ type StatusSnapshot struct {
 	ProblemGroups []StatusProblemGroup
 	// Samples contains bounded individual deliveries requiring attention.
 	Samples []StatusProblemSample
-	// ProblemGroupsTruncated reports that additional raw subscription groups were omitted.
+	// ProblemGroupsTruncated reports that additional sanitized destination groups were omitted.
 	ProblemGroupsTruncated bool
 	// SamplesTruncated reports that additional individual problem deliveries were omitted.
 	SamplesTruncated bool
@@ -68,10 +69,10 @@ type StatusDeliveryCounts struct {
 	Failed int
 }
 
-// StatusProblemGroup aggregates one raw subscription's problem deliveries.
+// StatusProblemGroup aggregates problem deliveries by safe destination class.
 type StatusProblemGroup struct {
-	// SubscriptionID identifies the durable destination. Consumers must sanitize it before user-facing output.
-	SubscriptionID string
+	// Destination identifies a safe destination class without recipient identities.
+	Destination string
 	// EventType identifies the safe event type.
 	EventType events.TypeName
 	// Status identifies the persisted delivery state.
@@ -90,8 +91,8 @@ type StatusProblemGroup struct {
 type StatusProblemSample struct {
 	// EventID identifies the retained publication.
 	EventID string
-	// SubscriptionID identifies the durable destination. Consumers must sanitize it before user-facing output.
-	SubscriptionID string
+	// Destination identifies a safe destination class without recipient identities.
+	Destination string
 	// EventType identifies the safe event type.
 	EventType events.TypeName
 	// Status identifies the persisted delivery state.
@@ -106,102 +107,129 @@ type StatusProblemSample struct {
 	UpdatedAt time.Time
 }
 
-type statusCountsRow struct {
-	Publications   int `db:"publications"`
-	Total          int `db:"total"`
-	Pending        int `db:"pending"`
-	Due            int `db:"due"`
-	StaleDue       int `db:"stale_due"`
-	ScheduledRetry int `db:"scheduled_retry"`
-	Processing     int `db:"processing"`
-	ExpiredLeases  int `db:"expired_leases"`
-	Delivered      int `db:"delivered"`
-	Failed         int `db:"failed"`
+type statusSnapshotRow struct {
+	Publications   int           `db:"publications"`
+	Total          int           `db:"total"`
+	Pending        int           `db:"pending"`
+	Due            int           `db:"due"`
+	StaleDue       int           `db:"stale_due"`
+	ScheduledRetry int           `db:"scheduled_retry"`
+	Processing     int           `db:"processing"`
+	ExpiredLeases  int           `db:"expired_leases"`
+	Delivered      int           `db:"delivered"`
+	Failed         int           `db:"failed"`
+	OldestRetained sql.NullInt64 `db:"oldest_retained"`
+	OldestDue      sql.NullInt64 `db:"oldest_due"`
+	OldestFailed   sql.NullInt64 `db:"oldest_failed"`
+	Groups         string        `db:"groups"`
+	Samples        string        `db:"samples"`
 }
 
 type statusProblemGroupRow struct {
-	SubscriptionID        string          `db:"subscription_id"`
-	EventType             events.TypeName `db:"event_type"`
-	Status                DeliveryStatus  `db:"status"`
-	LastError             string          `db:"last_error"`
-	Count                 int             `db:"count"`
-	MaxAttempts           int             `db:"max_attempts"`
-	OldestOccurredAtNanos int64           `db:"oldest_occurred_at"`
+	Destination           string          `json:"destination"`
+	EventType             events.TypeName `json:"event_type"`
+	Status                DeliveryStatus  `json:"status"`
+	LastError             string          `json:"last_error"`
+	Count                 int             `json:"count"`
+	MaxAttempts           int             `json:"max_attempts"`
+	OldestOccurredAtNanos int64           `json:"oldest_occurred_at"`
 }
 
 type statusProblemSampleRow struct {
-	EventID        string          `db:"event_id"`
-	SubscriptionID string          `db:"subscription_id"`
-	EventType      events.TypeName `db:"event_type"`
-	Status         DeliveryStatus  `db:"status"`
-	Attempts       int             `db:"attempts"`
-	LastError      string          `db:"last_error"`
-	OccurredAt     time.Time       `db:"occurred_at"`
-	UpdatedAt      time.Time       `db:"updated_at"`
+	EventID     string          `json:"event_id"`
+	Destination string          `json:"destination"`
+	EventType   events.TypeName `json:"event_type"`
+	Status      DeliveryStatus  `json:"status"`
+	Attempts    int             `json:"attempts"`
+	LastError   string          `json:"last_error"`
+	OccurredAt  int64           `json:"occurred_at"`
+	UpdatedAt   int64           `json:"updated_at"`
 }
 
-// InspectStatus returns bounded queue state without decoding or exposing event payloads.
+// InspectStatus reads one consistent, bounded snapshot without decoding event payloads or locking the writer.
 func (r *Repository) InspectStatus(ctx context.Context, now time.Time, sampleLimit int) (StatusSnapshot, error) {
 	now = now.UTC()
 	if sampleLimit <= 0 {
 		sampleLimit = defaultStatusSampleLimit
 	}
 
-	snapshot := StatusSnapshot{ObservedAt: now}
-	counts, err := r.statusCounts(ctx, now)
+	query, args, err := r.statusQuery(now, sampleLimit).ToSQL()
 	if err != nil {
-		return StatusSnapshot{}, fmt.Errorf("read outbox status counts: %w", err)
+		return StatusSnapshot{}, fmt.Errorf("build outbox status query: %w", err)
 	}
-	snapshot.Publications = counts.Publications
-	snapshot.Deliveries = StatusDeliveryCounts{
-		Total: counts.Total, Pending: counts.Pending, Due: counts.Due, StaleDue: counts.StaleDue,
-		ScheduledRetry: counts.ScheduledRetry, Processing: counts.Processing,
-		ExpiredLeases: counts.ExpiredLeases, Delivered: counts.Delivered, Failed: counts.Failed,
+	var row statusSnapshotRow
+	if err = r.db.Get(ctx, &row, query, args...); err != nil {
+		return StatusSnapshot{}, fmt.Errorf("read outbox status: %w", err)
 	}
+	return row.snapshot(now, sampleLimit)
+}
 
-	oldest, found, err := r.oldestStatusTime(ctx, "outbox_events", "occurred_at", nil)
-	if err != nil {
-		return StatusSnapshot{}, fmt.Errorf("read oldest retained outbox publication: %w", err)
+func (row statusSnapshotRow) snapshot(now time.Time, limit int) (StatusSnapshot, error) {
+	var groups []statusProblemGroupRow
+	if err := json.Unmarshal([]byte(row.Groups), &groups); err != nil {
+		return StatusSnapshot{}, fmt.Errorf("decode outbox problem groups: %w", err)
 	}
-	if found {
-		snapshot.OldestRetainedAt = statusTimePointer(oldest)
+	var samples []statusProblemSampleRow
+	if err := json.Unmarshal([]byte(row.Samples), &samples); err != nil {
+		return StatusSnapshot{}, fmt.Errorf("decode outbox problem samples: %w", err)
 	}
-	due := goqu.And(goqu.I("status").Eq(DeliveryStatusPending), goqu.I("available_at").Lte(now))
-	oldest, found, err = r.oldestStatusTime(
-		ctx, "outbox_deliveries", "available_at", due,
-	)
-	if err != nil {
-		return StatusSnapshot{}, fmt.Errorf("read oldest due outbox delivery: %w", err)
+	snapshot := StatusSnapshot{
+		ObservedAt: now, Publications: row.Publications,
+		Deliveries: StatusDeliveryCounts{
+			Total: row.Total, Pending: row.Pending, Due: row.Due, StaleDue: row.StaleDue,
+			ScheduledRetry: row.ScheduledRetry, Processing: row.Processing,
+			ExpiredLeases: row.ExpiredLeases, Delivered: row.Delivered, Failed: row.Failed,
+		},
+		OldestRetainedAt: statusTimePointer(row.OldestRetained),
+		OldestDueAt:      statusTimePointer(row.OldestDue), OldestFailedAt: statusTimePointer(row.OldestFailed),
+		ProblemGroups: []StatusProblemGroup{}, Samples: []StatusProblemSample{},
+		ProblemGroupsTruncated: len(groups) > limit, SamplesTruncated: len(samples) > limit,
 	}
-	if found {
-		snapshot.OldestDueAt = statusTimePointer(oldest)
+	for _, group := range groups[:min(len(groups), limit)] {
+		snapshot.ProblemGroups = append(snapshot.ProblemGroups, StatusProblemGroup{
+			Destination: group.Destination, EventType: group.EventType, Status: group.Status,
+			LastError: group.LastError, Count: group.Count, MaxAttempts: group.MaxAttempts,
+			OldestOccurredAt: time.Unix(0, group.OldestOccurredAtNanos).UTC(),
+		})
 	}
-	oldest, found, err = r.oldestStatusTime(
-		ctx, "outbox_deliveries", "updated_at", goqu.I("status").Eq(DeliveryStatusFailed),
-	)
-	if err != nil {
-		return StatusSnapshot{}, fmt.Errorf("read oldest failed outbox delivery: %w", err)
+	for _, sample := range samples[:min(len(samples), limit)] {
+		snapshot.Samples = append(snapshot.Samples, StatusProblemSample{
+			EventID: sample.EventID, Destination: sample.Destination, EventType: sample.EventType,
+			Status: sample.Status, Attempts: sample.Attempts, LastError: sample.LastError,
+			OccurredAt: time.Unix(0, sample.OccurredAt).UTC(), UpdatedAt: time.Unix(0, sample.UpdatedAt).UTC(),
+		})
 	}
-	if found {
-		snapshot.OldestFailedAt = statusTimePointer(oldest)
-	}
-
-	groups, truncated, err := r.statusProblemGroups(ctx, now, sampleLimit)
-	if err != nil {
-		return StatusSnapshot{}, fmt.Errorf("read outbox problem groups: %w", err)
-	}
-	snapshot.ProblemGroups, snapshot.ProblemGroupsTruncated = groups, truncated
-	samples, truncated, err := r.statusProblemSamples(ctx, now, sampleLimit)
-	if err != nil {
-		return StatusSnapshot{}, fmt.Errorf("read outbox problem samples: %w", err)
-	}
-	snapshot.Samples, snapshot.SamplesTruncated = samples, truncated
 	return snapshot, nil
 }
 
-func statusTimePointer(value time.Time) *time.Time { return &value }
+func statusTimePointer(value sql.NullInt64) *time.Time {
+	if !value.Valid {
+		return nil
+	}
+	result := time.Unix(0, value.Int64).UTC()
+	return &result
+}
 
-func (r *Repository) statusCounts(ctx context.Context, now time.Time) (statusCountsRow, error) {
+func (r *Repository) statusQuery(now time.Time, limit int) *goqu.SelectDataset {
+	// Both bounded detail arrays and the aggregates are evaluated by one SELECT, so
+	// concurrent claims, acknowledgements and failures cannot mix database snapshots.
+	problems := r.db.Dialect().From(goqu.T("outbox_deliveries").As("d")).
+		Join(goqu.T("outbox_events").As("e"), goqu.On(goqu.I("e.id").Eq(goqu.I("d.event_id")))).
+		Select(
+			goqu.I("d.event_id"), goqu.I("d.subscription_id"), statusDestination().As("destination"),
+			goqu.I("e.event_type"), goqu.I("d.status"), goqu.I("d.attempts"),
+			goqu.COALESCE(goqu.I("d.last_error"), "").As("last_error"),
+			goqu.I("e.occurred_at"), goqu.I("d.updated_at"),
+		).
+		Where(statusProblemCondition(now))
+	groups := r.statusProblemGroups(limit)
+	samples := r.statusProblemSamples(limit)
+	return r.statusCounts(now).With("problems", problems).SelectAppend(
+		groups.As("groups"), samples.As("samples"),
+	)
+}
+
+func (r *Repository) statusCounts(now time.Time) *goqu.SelectDataset {
 	status := goqu.I("d.status")
 	availableAt := goqu.I("d.available_at")
 	leaseUntil := goqu.I("d.lease_until")
@@ -215,161 +243,86 @@ func (r *Repository) statusCounts(ctx context.Context, now time.Time) (statusCou
 	count := func(condition exp.Expression, alias string) exp.AliasedExpression {
 		return goqu.COALESCE(goqu.SUM(goqu.Case().When(condition, 1).Else(0)), 0).As(alias)
 	}
-	query, args, err := r.db.Dialect().From(goqu.T("outbox_deliveries").As("d")).Prepared(true).
+	return r.db.Dialect().From(goqu.T("outbox_deliveries").As("d")).Prepared(true).
 		Join(goqu.T("outbox_events").As("e"), goqu.On(goqu.I("e.id").Eq(goqu.I("d.event_id")))).
 		Select(
 			goqu.L("COUNT(DISTINCT ?)", goqu.I("e.id")).As("publications"),
 			goqu.COUNT("*").As("total"),
-			count(pending, "pending"),
-			count(due, "due"),
-			count(staleDue, "stale_due"),
-			count(scheduledRetry, "scheduled_retry"),
-			count(processing, "processing"),
+			count(pending, "pending"), count(due, "due"), count(staleDue, "stale_due"),
+			count(scheduledRetry, "scheduled_retry"), count(processing, "processing"),
 			count(goqu.And(processing, leaseUntil.Lte(now)), "expired_leases"),
 			count(status.Eq(DeliveryStatusDelivered), "delivered"),
 			count(status.Eq(DeliveryStatusFailed), "failed"),
-		).
-		ToSQL()
-	if err != nil {
-		return statusCountsRow{}, fmt.Errorf("build query: %w", err)
-	}
-	var row statusCountsRow
-	if err = r.db.Get(ctx, &row, query, args...); err != nil {
-		return statusCountsRow{}, err
-	}
-	return row, nil
-}
-
-func (r *Repository) oldestStatusTime(
-	ctx context.Context,
-	table string,
-	column string,
-	condition exp.Expression,
-) (time.Time, bool, error) {
-	dataset := r.db.Dialect().From(table).Prepared(true).Select(column).Order(goqu.I(column).Asc()).Limit(1)
-	if condition != nil {
-		dataset = dataset.Where(condition)
-	}
-	query, args, err := dataset.ToSQL()
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("build query: %w", err)
-	}
-	var value time.Time
-	if err = r.db.Get(ctx, &value, query, args...); errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, false, nil
-	} else if err != nil {
-		return time.Time{}, false, err
-	}
-	value = value.UTC()
-	return value, true, nil
+			goqu.MIN(goqu.I("e.occurred_at")).As("oldest_retained"),
+			goqu.MIN(goqu.Case().When(due, availableAt)).As("oldest_due"),
+			goqu.MIN(goqu.Case().When(status.Eq(DeliveryStatusFailed), goqu.I("d.updated_at"))).As("oldest_failed"),
+		)
 }
 
 func statusProblemCondition(now time.Time) exp.Expression {
 	return goqu.Or(
 		goqu.I("d.status").Eq(DeliveryStatusFailed),
-		goqu.And(
-			goqu.I("d.status").Eq(DeliveryStatusProcessing),
-			goqu.I("d.lease_until").Lte(now),
-		),
-		goqu.And(
-			goqu.I("d.status").Eq(DeliveryStatusPending),
-			goqu.I("d.available_at").Lte(now.Add(-defaultLease)),
-		),
+		goqu.And(goqu.I("d.status").Eq(DeliveryStatusProcessing), goqu.I("d.lease_until").Lte(now)),
+		goqu.And(goqu.I("d.status").Eq(DeliveryStatusPending), goqu.I("d.available_at").Lte(now.Add(-defaultLease))),
 	)
 }
 
-func statusProblemOrder() []exp.OrderedExpression {
-	priority := goqu.Case().
-		When(goqu.I("d.status").Eq(DeliveryStatusFailed), statusProblemPriorityFailed).
-		When(goqu.I("d.status").Eq(DeliveryStatusProcessing), statusProblemPriorityProcessing).
+func statusProblemPriority() exp.CaseExpression {
+	return goqu.Case().
+		When(goqu.I("status").Eq(DeliveryStatusFailed), statusProblemPriorityFailed).
+		When(goqu.I("status").Eq(DeliveryStatusProcessing), statusProblemPriorityProcessing).
 		Else(statusProblemPriorityPending)
-	return []exp.OrderedExpression{priority.Asc(), goqu.I("e.occurred_at").Asc()}
 }
 
-func statusProblemGroupOrder() []exp.OrderedExpression {
-	priority := goqu.Case().
-		When(goqu.I("d.status").Eq(DeliveryStatusFailed), statusProblemPriorityFailed).
-		When(goqu.I("d.status").Eq(DeliveryStatusProcessing), statusProblemPriorityProcessing).
-		Else(statusProblemPriorityPending)
-	return []exp.OrderedExpression{priority.Asc(), goqu.I("oldest_occurred_at").Asc()}
-}
-
-func (r *Repository) statusProblemGroups(
-	ctx context.Context, now time.Time, limit int,
-) ([]StatusProblemGroup, bool, error) {
-	dataset := r.db.Dialect().From(goqu.T("outbox_deliveries").As("d")).Prepared(true).
-		Join(goqu.T("outbox_events").As("e"), goqu.On(goqu.I("e.id").Eq(goqu.I("d.event_id")))).
-		Select(
-			goqu.I("d.subscription_id"), goqu.I("e.event_type"), goqu.I("d.status"),
-			goqu.COALESCE(goqu.I("d.last_error"), "").As("last_error"),
-			goqu.COUNT("*").As("count"), goqu.MAX(goqu.I("d.attempts")).As("max_attempts"),
-			goqu.MIN(goqu.I("e.occurred_at")).As("oldest_occurred_at"),
-		).
-		Where(statusProblemCondition(now)).
-		GroupBy(
-			goqu.I("d.subscription_id"), goqu.I("e.event_type"), goqu.I("d.status"),
-			goqu.I("d.last_error"),
-		).
-		Order(statusProblemGroupOrder()...).
+func (r *Repository) statusProblemGroups(limit int) *goqu.SelectDataset {
+	// Group by the public key before limiting: many physical recipients can share
+	// a destination class, and every returned group's counts must remain complete.
+	groups := r.db.Dialect().From("problems").Select(
+		goqu.I("destination"), goqu.I("event_type"), goqu.I("status"), goqu.I("last_error"),
+		goqu.COUNT("*").As("count"), goqu.MAX(goqu.I("attempts")).As("max_attempts"),
+		goqu.MIN(goqu.I("occurred_at")).As("oldest_occurred_at"),
+	).
+		GroupBy("destination", "event_type", "status", "last_error").
+		Order(statusProblemPriority().Asc(), goqu.I("oldest_occurred_at").Asc(),
+			goqu.I("destination").Asc(), goqu.I("event_type").Asc(), goqu.I("last_error").Asc()).
 		Limit(uint(limit + 1))
-	query, args, err := dataset.ToSQL()
-	if err != nil {
-		return nil, false, fmt.Errorf("build query: %w", err)
-	}
-	var rows []statusProblemGroupRow
-	if err = r.db.Select(ctx, &rows, query, args...); err != nil {
-		return nil, false, err
-	}
-	truncated := len(rows) > limit
-	if truncated {
-		rows = rows[:limit]
-	}
-	groups := make([]StatusProblemGroup, 0, len(rows))
-	for _, row := range rows {
-		groups = append(groups, StatusProblemGroup{
-			SubscriptionID: row.SubscriptionID, EventType: row.EventType, Status: row.Status,
-			LastError: row.LastError, Count: row.Count, MaxAttempts: row.MaxAttempts,
-			OldestOccurredAt: time.Unix(0, row.OldestOccurredAtNanos).UTC(),
-		})
-	}
-	return groups, truncated, nil
+	return r.db.Dialect().From(groups.As("bounded_groups")).Select(goqu.Func("json_group_array", goqu.Func("json_object",
+		"destination", goqu.I("destination"), "event_type", goqu.I("event_type"),
+		"status", goqu.I("status"), "last_error", goqu.I("last_error"),
+		"count", goqu.I("count"), "max_attempts", goqu.I("max_attempts"),
+		"oldest_occurred_at", goqu.I("oldest_occurred_at"),
+	)))
 }
 
-func (r *Repository) statusProblemSamples(
-	ctx context.Context, now time.Time, limit int,
-) ([]StatusProblemSample, bool, error) {
-	dataset := r.db.Dialect().From(goqu.T("outbox_deliveries").As("d")).Prepared(true).
-		Join(goqu.T("outbox_events").As("e"), goqu.On(goqu.I("e.id").Eq(goqu.I("d.event_id")))).
-		Select(
-			goqu.I("d.event_id"), goqu.I("d.subscription_id"), goqu.I("e.event_type"),
-			goqu.I("d.status"), goqu.I("d.attempts"),
-			goqu.COALESCE(goqu.I("d.last_error"), "").As("last_error"),
-			goqu.I("e.occurred_at"), goqu.I("d.updated_at"),
-		).
-		Where(statusProblemCondition(now)).
-		Order(statusProblemOrder()...).
+func (r *Repository) statusProblemSamples(limit int) *goqu.SelectDataset {
+	samples := r.db.Dialect().From("problems").Select(
+		"event_id", "destination", "event_type", "status", "attempts", "last_error", "occurred_at", "updated_at",
+	).
+		Order(statusProblemPriority().Asc(), goqu.I("occurred_at").Asc(),
+			goqu.I("event_id").Asc(), goqu.I("subscription_id").Asc()).
 		Limit(uint(limit + 1))
-	query, args, err := dataset.ToSQL()
-	if err != nil {
-		return nil, false, fmt.Errorf("build query: %w", err)
-	}
-	var rows []statusProblemSampleRow
-	if err = r.db.Select(ctx, &rows, query, args...); err != nil {
-		return nil, false, err
-	}
-	truncated := len(rows) > limit
-	if truncated {
-		rows = rows[:limit]
-	}
-	samples := make([]StatusProblemSample, 0, len(rows))
-	for _, row := range rows {
-		samples = append(samples, StatusProblemSample{
-			EventID: row.EventID, SubscriptionID: row.SubscriptionID, EventType: row.EventType,
-			Status: row.Status, Attempts: row.Attempts, LastError: row.LastError,
-			OccurredAt: row.OccurredAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(),
-		})
-	}
-	return samples, truncated, nil
+	return r.db.Dialect().From(samples.As("bounded_samples")).Select(goqu.Func("json_group_array", goqu.Func("json_object",
+		"event_id", goqu.I("event_id"), "destination", goqu.I("destination"),
+		"event_type", goqu.I("event_type"), "status", goqu.I("status"),
+		"attempts", goqu.I("attempts"), "last_error", goqu.I("last_error"),
+		"occurred_at", goqu.I("occurred_at"), "updated_at", goqu.I("updated_at"),
+	)))
+}
+
+func statusDestination() exp.CaseExpression {
+	subscription := goqu.I("d.subscription_id")
+	return goqu.Case().
+		When(subscription.Eq("event-history"), "event_history").
+		When(subscription.Eq("event-metrics"), "event_metrics").
+		When(subscription.Eq("alert-management"), "alert_management").
+		When(subscription.Eq("release-management"), "release_management").
+		When(subscription.Eq("recommendations"), "recommendations").
+		When(subscription.Eq("gitops-runtime"), "gitops_runtime").
+		When(subscription.Eq("service-metadata"), "service_catalog").
+		When(subscription.Eq("assistant-rag-index"), "assistant_rag").
+		When(goqu.Func("substr", subscription, 1, len("alert:telegram:")).Eq("alert:telegram:"), "alert_notification").
+		When(goqu.Func("substr", subscription, 1, len("notification:")).Eq("notification:"), "event_notification").
+		Else("other")
 }
 
 // ListFilter restricts retained outbox publications.

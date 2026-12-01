@@ -2,8 +2,6 @@ package tools
 
 import (
 	"context"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
@@ -13,12 +11,6 @@ import (
 )
 
 const outboxStatusSampleLimit = 10
-
-const (
-	outboxProblemPriorityFailed = iota
-	outboxProblemPriorityProcessing
-	outboxProblemPriorityOther
-)
 
 // OutboxStatusGet returns safe, bounded delivery diagnostics for the durable event Outbox.
 type OutboxStatusGet struct {
@@ -84,13 +76,6 @@ type outboxStatusProblemSample struct {
 	LastError   string                `json:"last_error,omitempty"`
 	OccurredAt  time.Time             `json:"occurred_at"`
 	UpdatedAt   time.Time             `json:"updated_at"`
-}
-
-type outboxStatusProblemGroupKey struct {
-	destination string
-	eventType   events.TypeName
-	status      outbox.DeliveryStatus
-	lastError   string
 }
 
 // NewOutboxStatusGet creates the outbox_status_get tool.
@@ -192,43 +177,14 @@ func ageSeconds(observedAt time.Time, value *time.Time) *int64 {
 }
 
 func mapOutboxProblemGroups(groups []outbox.StatusProblemGroup) []outboxStatusProblemGroup {
-	merged := make(map[outboxStatusProblemGroupKey]outboxStatusProblemGroup, len(groups))
+	result := make([]outboxStatusProblemGroup, 0, len(groups))
 	for _, group := range groups {
-		key := outboxStatusProblemGroupKey{
-			destination: safeOutboxDestination(group.SubscriptionID), eventType: group.EventType,
-			status: group.Status, lastError: group.LastError,
-		}
-		mapped, ok := merged[key]
-		if !ok {
-			mapped = outboxStatusProblemGroup{
-				Destination: key.destination, EventType: key.eventType, Status: key.status,
-				LastError: key.lastError, OldestOccurredAt: group.OldestOccurredAt,
-			}
-		}
-		mapped.Count += group.Count
-		mapped.MaxAttempts = max(mapped.MaxAttempts, group.MaxAttempts)
-		if group.OldestOccurredAt.Before(mapped.OldestOccurredAt) {
-			mapped.OldestOccurredAt = group.OldestOccurredAt
-		}
-		merged[key] = mapped
+		result = append(result, outboxStatusProblemGroup{
+			Destination: group.Destination, EventType: group.EventType, Status: group.Status,
+			Count: group.Count, MaxAttempts: group.MaxAttempts, LastError: group.LastError,
+			OldestOccurredAt: group.OldestOccurredAt,
+		})
 	}
-	result := make([]outboxStatusProblemGroup, 0, len(merged))
-	for _, group := range merged {
-		result = append(result, group)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		left, right := result[i], result[j]
-		if outboxProblemPriority(left.Status) != outboxProblemPriority(right.Status) {
-			return outboxProblemPriority(left.Status) < outboxProblemPriority(right.Status)
-		}
-		if !left.OldestOccurredAt.Equal(right.OldestOccurredAt) {
-			return left.OldestOccurredAt.Before(right.OldestOccurredAt)
-		}
-		if left.Destination != right.Destination {
-			return left.Destination < right.Destination
-		}
-		return left.EventType < right.EventType
-	})
 	return result
 }
 
@@ -237,50 +193,10 @@ func mapOutboxProblemSamples(samples []outbox.StatusProblemSample) []outboxStatu
 	for _, sample := range samples {
 		result = append(result, outboxStatusProblemSample{
 			EventID: sample.EventID, EventType: sample.EventType,
-			Destination: safeOutboxDestination(sample.SubscriptionID), Status: sample.Status,
+			Destination: sample.Destination, Status: sample.Status,
 			Attempts: sample.Attempts, LastError: sample.LastError,
 			OccurredAt: sample.OccurredAt, UpdatedAt: sample.UpdatedAt,
 		})
 	}
 	return result
-}
-
-func outboxProblemPriority(status outbox.DeliveryStatus) int {
-	switch status {
-	case outbox.DeliveryStatusFailed:
-		return outboxProblemPriorityFailed
-	case outbox.DeliveryStatusProcessing:
-		return outboxProblemPriorityProcessing
-	case outbox.DeliveryStatusPending, outbox.DeliveryStatusDelivered:
-		return outboxProblemPriorityOther
-	}
-	return outboxProblemPriorityOther
-}
-
-func safeOutboxDestination(subscriptionID string) string {
-	switch subscriptionID {
-	case "event-history":
-		return "event_history"
-	case "event-metrics":
-		return "event_metrics"
-	case "alert-management":
-		return "alert_management"
-	case "release-management":
-		return "release_management"
-	case "recommendations":
-		return "recommendations"
-	case "gitops-runtime":
-		return "gitops_runtime"
-	case "service-metadata":
-		return "service_catalog"
-	case "assistant-rag-index":
-		return "assistant_rag"
-	}
-	if strings.HasPrefix(subscriptionID, "alert:telegram:") {
-		return "alert_notification"
-	}
-	if strings.HasPrefix(subscriptionID, "notification:") {
-		return "event_notification"
-	}
-	return "other"
 }

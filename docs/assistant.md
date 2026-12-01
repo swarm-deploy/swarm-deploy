@@ -214,7 +214,7 @@ The release tools belong to the existing `deployment_history` capability and are
 - `self_metrics_list` - returns structured snapshot of internal Prometheus metrics (`swarm_deploy_*`)
 - `outbox_status_get` - returns a safe bounded point-in-time snapshot of durable event delivery health
   - reports retained publication and delivery counts, due and stale work, scheduled retries, processing deliveries, expired leases, and terminal failures
-  - returns deterministic findings plus at most 10 sanitized problem groups and delivery samples; Outbox payloads, raw subscription IDs, notification recipient identities, lease tokens, and raw handler errors are never exposed
+  - reads all fields in one SQL statement and returns deterministic findings plus at most 10 sanitized problem groups and delivery samples; group counts include all matching recipients before the group limit is applied; Outbox payloads, raw subscription IDs, notification recipient identities, lease tokens, and raw handler errors are never exposed
   - `healthy` means no terminal failures, expired leases, or deliveries due for at least the five-minute default lease; `degraded` means stale due work or expired leases, and `failing` means terminal failures require replay or discard
   - this is a current database snapshot: it does not establish that the queue is growing or that worker goroutines are alive
 
