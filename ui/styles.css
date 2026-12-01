@@ -730,7 +730,7 @@ button:hover,
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 80%, var(--card));
   padding: 9px 12px;
   font-size: 0.8rem;
   font-weight: 600;
