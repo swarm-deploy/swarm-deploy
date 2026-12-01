@@ -98,7 +98,8 @@ func NewServiceHealthGet(
 // Definition returns tool metadata visible to the model.
 func (g *ServiceHealthGet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameServiceHealthGet,
+		Name:                  config.AssistantToolNameServiceHealthGet,
+		IncidentInvestigation: true,
 		Description: "Entry point for diagnosing one stack service. Returns the current health snapshot: overall " +
 			"status, health flags with severity and phase, open alerts with findings, the latest deployment " +
 			"containing the service (plus the last succeeded one when the latest failed), and failures of " +

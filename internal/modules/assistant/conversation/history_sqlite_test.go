@@ -126,6 +126,50 @@ func TestSQLReadOnlyChatKeepsModeWhenAppendingTurns(t *testing.T) {
 	assert.True(t, summaries[0].ReadOnly)
 }
 
+func TestSQLMarkIncidentInvestigationIsMonotonic(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{CreatedBy: "alice", ReadOnly: true},
+		TokenUsage{InputTokens: 7, TotalTokens: 7}, Turn{Role: "user", Content: "Investigate api"})
+	require.NoError(t, err)
+	before, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.False(t, before.IncidentInvestigation)
+
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "chat"))
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "chat"), "repeated marking must be idempotent")
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "missing"))
+
+	metadata, found, err := repo.ReadChatMetadata(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, metadata.IncidentInvestigation)
+	assert.Equal(t, before.UpdatedAt, metadata.UpdatedAt)
+	assert.Equal(t, before.Title, metadata.Title)
+	assert.Equal(t, before.Unread, metadata.Unread)
+	assert.Equal(t, before.ReadOnly, metadata.ReadOnly)
+	assert.Equal(t, before.Usage, metadata.Usage)
+	assert.Equal(t, before.PrimaryArtifact, metadata.PrimaryArtifact)
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{},
+		Turn{Role: "assistant", Content: "The service is healthy"})
+	require.NoError(t, err)
+	chat, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, chat.IncidentInvestigation, "saving messages must not clear the marker")
+
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.True(t, summaries[0].IncidentInvestigation)
+}
+
 func TestSQLUpdateChatTitleChangesOnlyTitle(t *testing.T) {
 	ctx := t.Context()
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
@@ -506,4 +550,34 @@ func TestSQLChatUnreadMigration(t *testing.T) {
 	assert.Equal(t, "Existing reply", chat.Turns[0].Content)
 	assert.Empty(t, chat.Turns[0].Artifacts)
 	assert.Nil(t, chat.PrimaryArtifact)
+}
+
+func TestSQLIncidentInvestigationMigrationDefaultsExistingChatsToFalse(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	legacy, err := sql.Open("sqlite", filepath.Join(dir, "swarm-deploy.sqlite"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = legacy.Close() })
+	migrations, err := goose.NewProvider(goose.DialectSQLite3, legacy, sqlitemigrations.Files)
+	require.NoError(t, err)
+	_, err = migrations.UpTo(ctx, 15)
+	require.NoError(t, err)
+	now := time.Now().UnixNano()
+	_, err = legacy.ExecContext(ctx,
+		"INSERT INTO assistant_chats (id, title, created_at, updated_at) VALUES ('old', 'Old', ?, ?)", now, now)
+	require.NoError(t, err)
+	require.NoError(t, legacy.Close())
+
+	db, err := storage.OpenSQLite(ctx, dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	chat, found, err := repo.ReadChat(ctx, "old")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.False(t, chat.IncidentInvestigation)
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.False(t, summaries[0].IncidentInvestigation)
 }

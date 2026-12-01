@@ -58,6 +58,8 @@ type Chat struct {
 	Unread bool `json:"unread"`
 	// ReadOnly disables writable assistant tools for the chat.
 	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption for chat requests.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
 	// PrimaryArtifact is the latest pull request, or the latest other artifact when no pull request exists.
@@ -89,6 +91,8 @@ type ChatSummary struct {
 	Unread bool `json:"unread"`
 	// ReadOnly indicates that writable assistant tools are disabled for the chat.
 	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption for the chat.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
 	// PrimaryArtifact is the latest pull request, or the latest other artifact when no pull request exists.
@@ -107,6 +111,8 @@ type HistoryStorage interface {
 	ReadChat(ctx context.Context, id string) (Chat, bool, error)
 	// MarkRead clears unread if sequence identifies the latest assistant reply.
 	MarkRead(ctx context.Context, id string, sequence int) error
+	// MarkIncidentInvestigation marks an existing chat as containing an incident investigation.
+	MarkIncidentInvestigation(ctx context.Context, id string) error
 	// UpdateTitle changes only the title of an existing chat and reports whether it exists.
 	UpdateTitle(ctx context.Context, id, title string) (bool, error)
 	// SaveTurns appends turns and accumulates model token usage atomically. Turns may be omitted.

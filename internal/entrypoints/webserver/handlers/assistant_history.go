@@ -53,15 +53,16 @@ func (h *handler) GetAssistantChat(
 	}
 
 	return &generated.AssistantChatHistory{
-		ID:            chat.ID,
-		Title:         chat.Title,
-		CreatedAt:     chat.CreatedAt,
-		UpdatedAt:     chat.UpdatedAt,
-		Unread:        chat.Unread,
-		ReadOnly:      chat.ReadOnly,
-		TokenUsage:    toGeneratedAssistantTokenUsage(chat.Usage),
-		Messages:      messages,
-		ActiveRequest: toGeneratedAssistantActiveChatRequest(chat.ActiveRequest),
+		ID:                    chat.ID,
+		Title:                 chat.Title,
+		CreatedAt:             chat.CreatedAt,
+		UpdatedAt:             chat.UpdatedAt,
+		Unread:                chat.Unread,
+		ReadOnly:              chat.ReadOnly,
+		IncidentInvestigation: chat.IncidentInvestigation,
+		TokenUsage:            toGeneratedAssistantTokenUsage(chat.Usage),
+		Messages:              messages,
+		ActiveRequest:         toGeneratedAssistantActiveChatRequest(chat.ActiveRequest),
 	}, nil
 }
 
@@ -158,14 +159,15 @@ func (h *handler) GetAssistantUsage(
 
 func toGeneratedAssistantChatSummary(chat assistant.ChatSummary) generated.AssistantChatSummary {
 	return generated.AssistantChatSummary{
-		ID:              chat.ID,
-		Title:           chat.Title,
-		CreatedAt:       chat.CreatedAt,
-		UpdatedAt:       chat.UpdatedAt,
-		Unread:          chat.Unread,
-		ReadOnly:        chat.ReadOnly,
-		TokenUsage:      toGeneratedAssistantTokenUsage(chat.Usage),
-		PrimaryArtifact: toGeneratedAssistantArtifact(chat.PrimaryArtifact),
+		ID:                    chat.ID,
+		Title:                 chat.Title,
+		CreatedAt:             chat.CreatedAt,
+		UpdatedAt:             chat.UpdatedAt,
+		Unread:                chat.Unread,
+		ReadOnly:              chat.ReadOnly,
+		IncidentInvestigation: chat.IncidentInvestigation,
+		TokenUsage:            toGeneratedAssistantTokenUsage(chat.Usage),
+		PrimaryArtifact:       toGeneratedAssistantArtifact(chat.PrimaryArtifact),
 	}
 }
 
