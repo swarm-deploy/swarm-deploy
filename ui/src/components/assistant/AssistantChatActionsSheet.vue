@@ -3,8 +3,12 @@ import type { AssistantChatSummary } from "../../api/types";
 import AppDrawer from "../common/AppDrawer.vue";
 import AssistantChatActions from "./AssistantChatActions.vue";
 
-defineProps<{ chat: AssistantChatSummary }>();
-const emit = defineEmits<{ close: []; rename: [] }>();
+defineProps<{
+  chat: AssistantChatSummary;
+  shareSupported: boolean;
+  shareFailed: boolean;
+}>();
+const emit = defineEmits<{ close: []; rename: []; share: [] }>();
 </script>
 
 <template>
@@ -19,7 +23,13 @@ const emit = defineEmits<{ close: []; rename: [] }>();
       <template #title>
         <h2 id="assistant-chat-actions-sheet-title" :title="chat.title">{{ chat.title }}</h2>
       </template>
-      <AssistantChatActions :chat="chat" @rename="emit('rename')" />
+      <AssistantChatActions
+        :chat="chat"
+        :share-supported="shareSupported"
+        :share-failed="shareFailed"
+        @rename="emit('rename')"
+        @share="emit('share')"
+      />
     </AppDrawer>
   </Teleport>
 </template>

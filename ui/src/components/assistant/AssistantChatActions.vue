@@ -2,8 +2,12 @@
 import { formatNumber, t } from "../../i18n";
 import type { AssistantChatSummary } from "../../api/types";
 
-defineProps<{ chat: AssistantChatSummary }>();
-const emit = defineEmits<{ rename: [] }>();
+defineProps<{
+  chat: AssistantChatSummary;
+  shareSupported: boolean;
+  shareFailed: boolean;
+}>();
+const emit = defineEmits<{ rename: []; share: [] }>();
 
 function formatTokens(value: number | undefined): string {
   return value === undefined ? "—" : formatNumber(value);
@@ -27,7 +31,24 @@ function formatTokens(value: number | undefined): string {
       </div>
     </dl>
     <div class="assistant-chat-actions-divider" />
-    <button type="button" class="assistant-chat-actions-rename" @click="emit('rename')">
+    <button
+      v-if="shareSupported"
+      type="button"
+      class="assistant-chat-actions-action assistant-chat-actions-share"
+      @click="emit('share')"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="18" cy="5" r="3" />
+        <circle cx="6" cy="12" r="3" />
+        <circle cx="18" cy="19" r="3" />
+        <path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4" />
+      </svg>
+      <span>{{ t('assistant.share') }}</span>
+    </button>
+    <p v-if="shareFailed" class="assistant-chat-actions-error" role="alert">
+      {{ t('assistant.shareChatFailed') }}
+    </p>
+    <button type="button" class="assistant-chat-actions-action assistant-chat-actions-rename" @click="emit('rename')">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="m4 20 4.25-1 10.5-10.5a2.12 2.12 0 0 0-3-3L5.25 16 4 20Z" />
         <path d="m14.5 6.75 2.75 2.75" />
@@ -82,7 +103,7 @@ function formatTokens(value: number | undefined): string {
   background: var(--line);
 }
 
-.assistant-chat-actions-rename {
+.assistant-chat-actions-action {
   width: 100%;
   display: flex;
   align-items: center;
@@ -96,18 +117,18 @@ function formatTokens(value: number | undefined): string {
   text-align: left;
 }
 
-.assistant-chat-actions-rename:hover {
+.assistant-chat-actions-action:hover {
   background: var(--surface-hover-strong);
   transform: none;
   filter: none;
 }
 
-.assistant-chat-actions-rename:focus-visible {
+.assistant-chat-actions-action:focus-visible {
   outline: 2px solid var(--accent-focus);
   outline-offset: 1px;
 }
 
-.assistant-chat-actions-rename svg {
+.assistant-chat-actions-action svg {
   width: 18px;
   height: 18px;
   flex: 0 0 18px;
@@ -116,5 +137,12 @@ function formatTokens(value: number | undefined): string {
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.assistant-chat-actions-error {
+  margin: 2px 8px 6px 36px;
+  color: var(--error);
+  font-size: 0.75rem;
+  line-height: 1.35;
 }
 </style>

@@ -154,6 +154,8 @@
     "searchChats": "Search chats",
     "send": "Send message",
     "sending": "Sending message",
+    "share": "Share",
+    "shareChatFailed": "Could not share this chat. Try again.",
     "shareFailed": "Could not share this reply. Try again.",
     "shareReply": "Share reply",
     "startChatFailed": "Could not start a chat. Try again.",
