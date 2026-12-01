@@ -144,6 +144,8 @@ type ChatSummary struct {
 	Unread bool `json:"unread"`
 	// ReadOnly indicates that writable assistant tools are disabled for the chat.
 	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption when reported by the model provider.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
 	// PrimaryArtifact is the latest pull request, or the latest other artifact when no pull request exists.
@@ -164,6 +166,8 @@ type ChatHistory struct {
 	Unread bool `json:"unread"`
 	// ReadOnly indicates that writable assistant tools are disabled for the chat.
 	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption when reported by the model provider.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
 	// Messages contains the full persisted user-visible history.

@@ -181,7 +181,7 @@ func TestToolCallWithoutExecutorDefinitionIsRejected(t *testing.T) {
 	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
 	g := &graph{tools: tools}
 
-	_, err := g.executeToolCall(t.Context(), provider.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
+	_, _, err := g.executeToolCall(t.Context(), provider.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
 		"undeclared_tool": {},
 	})
 

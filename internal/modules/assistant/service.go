@@ -299,7 +299,16 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 
 	run.addActivity(s.config.Localizer.Text("progress.analyze"))
 	turn := s.graph.operations.beginTurn(conversationID)
-	answer, usage, err := s.graph.run(runCtx, turn, history, run.message, run.readOnly, run.addActivity)
+	result, err := s.graph.run(runCtx, turn, history, run.message, run.readOnly, run.addActivity)
+	if result.incidentInvestigation {
+		if markErr := s.markIncidentInvestigation(ctx, conversationID); markErr != nil {
+			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
+			s.conversationStorage.Append(conversationID, run.readOnly, question)
+			_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
+			run.finish(StatusFailed, s.config.Localizer.Text("chat.save_response_failed"))
+			return
+		}
+	}
 	if err != nil {
 		// The saved question stays in history, so the model sees what the user sees.
 		s.conversationStorage.Append(conversationID, run.readOnly, question)
@@ -311,12 +320,12 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 			}
 
 			s.publishPromptRejection(runCtx, rejectedPrompt)
-			_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, usage)
+			_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
 			run.finish(StatusRejected, s.config.Localizer.Text("chat.rejected"))
 			return
 		}
 
-		_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, usage)
+		_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
 		slog.ErrorContext(
 			runCtx,
 			"[assistant] failed to generate response",
@@ -328,7 +337,7 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 		return
 	}
 
-	answer = strings.TrimSpace(answer)
+	answer := strings.TrimSpace(result.answer)
 	if answer == "" {
 		answer = s.config.Localizer.Text("chat.no_answer")
 	}
@@ -342,7 +351,7 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 	unlock, err := s.lockChatHistory(ctx, conversationID)
 	if err == nil {
 		defer unlock()
-		sequence, err = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, usage, reply)
+		sequence, err = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage, reply)
 	}
 	if err != nil {
 		// Keep the model context equal to the saved history: the question stays, the lost reply does not.
@@ -358,6 +367,24 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 		answerSequence = &sequence
 	}
 	run.complete(answer, answerSequence, turn.selection, turn.artifacts, turn.blocked)
+}
+
+func (s *Service) markIncidentInvestigation(ctx context.Context, conversationID string) error {
+	if s.conversationHistory == nil {
+		return nil
+	}
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), conversationPersistenceTimeout)
+	defer cancel()
+	if err := s.conversationHistory.MarkIncidentInvestigation(persistCtx, conversationID); err != nil {
+		slog.ErrorContext(
+			ctx,
+			"[assistant] failed to persist incident investigation metadata",
+			slog.String("conversation_id", conversationID),
+			slog.Any("err", err),
+		)
+		return err
+	}
+	return nil
 }
 
 func (s *Service) persistConversation(
@@ -586,7 +613,8 @@ func (s *Service) ListChats(ctx context.Context) ([]ChatSummary, error) {
 	for _, chat := range chats {
 		result = append(result, ChatSummary{
 			ID: chat.ID, Title: chat.Title, CreatedAt: chat.CreatedAt, UpdatedAt: chat.UpdatedAt,
-			Unread: chat.Unread, ReadOnly: chat.ReadOnly, Usage: chat.Usage, PrimaryArtifact: chat.PrimaryArtifact,
+			Unread: chat.Unread, ReadOnly: chat.ReadOnly, IncidentInvestigation: chat.IncidentInvestigation,
+			Usage: chat.Usage, PrimaryArtifact: chat.PrimaryArtifact,
 		})
 	}
 	return result, nil
@@ -693,7 +721,8 @@ func (s *Service) GetChat(ctx context.Context, id string) (ChatHistory, bool, er
 
 	history := ChatHistory{
 		ID: chat.ID, Title: chat.Title, CreatedAt: chat.CreatedAt, UpdatedAt: chat.UpdatedAt,
-		Unread: chat.Unread, ReadOnly: chat.ReadOnly, Usage: chat.Usage, Messages: messages,
+		Unread: chat.Unread, ReadOnly: chat.ReadOnly, IncidentInvestigation: chat.IncidentInvestigation,
+		Usage: chat.Usage, Messages: messages,
 	}
 	if active != nil {
 		history.ActiveRequest = &ActiveChatRequest{RequestID: active.requestID, Activity: active.activitySnapshot()}

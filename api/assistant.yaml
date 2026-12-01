@@ -247,7 +247,7 @@ components:
           minimum: 0
     AssistantChatSummary:
       type: object
-      required: [id, title, created_at, updated_at, unread, read_only]
+      required: [id, title, created_at, updated_at, unread, read_only, incident_investigation]
       properties:
         id:
           type: string
@@ -262,6 +262,8 @@ components:
         unread:
           type: boolean
         read_only:
+          type: boolean
+        incident_investigation:
           type: boolean
         token_usage:
           $ref: '#/components/schemas/AssistantTokenUsage'
@@ -350,7 +352,7 @@ components:
           minLength: 1
     AssistantChatHistory:
       type: object
-      required: [id, title, created_at, updated_at, unread, read_only, messages]
+      required: [id, title, created_at, updated_at, unread, read_only, incident_investigation, messages]
       properties:
         id:
           type: string
@@ -365,6 +367,8 @@ components:
         unread:
           type: boolean
         read_only:
+          type: boolean
+        incident_investigation:
           type: boolean
         token_usage:
           $ref: '#/components/schemas/AssistantTokenUsage'

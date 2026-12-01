@@ -45,8 +45,9 @@ func (g *GetServiceLogs) Definition() routing.ToolDefinition {
 	)
 
 	return routing.ToolDefinition{
-		Name:        config.AssistantToolNameServiceLogsGet,
-		Description: "Returns recent logs from a specific stack service.",
+		Name:                  config.AssistantToolNameServiceLogsGet,
+		Description:           "Returns recent logs from a specific stack service.",
+		IncidentInvestigation: true,
 		ParametersJSONSchema: map[string]any{
 			"type": "object",
 			"required": []string{

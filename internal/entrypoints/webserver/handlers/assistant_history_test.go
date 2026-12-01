@@ -36,6 +36,7 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Len(t, persisted.Turns, 1)
+	require.NoError(t, history.MarkIncidentInvestigation(ctx, "chat"))
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
@@ -63,6 +64,7 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 		require.Len(t, list.Chats, 1)
 		assert.Equal(t, want, list.Chats[0].Unread)
 		assert.True(t, list.Chats[0].ReadOnly)
+		assert.True(t, list.Chats[0].IncidentInvestigation)
 		primary, ok := list.Chats[0].PrimaryArtifact.Get()
 		require.True(t, ok)
 		assert.Equal(t, "PR #42", primary.Label)
@@ -79,6 +81,7 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	assert.Equal(t, "PR #42", chat.Messages[0].Artifacts[0].Label)
 	assert.True(t, chat.Unread)
 	assert.True(t, chat.ReadOnly)
+	assert.True(t, chat.IncidentInvestigation)
 	readUnread(true)
 
 	request(http.MethodPut, chatsPath+"/chat/read", `{}`, http.StatusBadRequest)

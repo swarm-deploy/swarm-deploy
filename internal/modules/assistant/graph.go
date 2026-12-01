@@ -93,7 +93,14 @@ type graphExecutionState struct {
 	terminalTool            string
 	securityReportAttempted bool
 	routeCompleted          bool
+	incidentInvestigation   bool
 	reportActivity          func(string)
+}
+
+type graphResult struct {
+	answer                string
+	usage                 conversation.TokenUsage
+	incidentInvestigation bool
 }
 
 type toolExecutionResult struct {
@@ -133,16 +140,16 @@ func (g *graph) run(
 	userMessage string,
 	readOnly bool,
 	reportActivity func(string),
-) (string, conversation.TokenUsage, error) {
+) (graphResult, error) {
 	if g.guard.Check(userMessage) {
-		return "", conversation.TokenUsage{}, &guard.PromptInjectionError{Prompt: strings.TrimSpace(userMessage)}
+		return graphResult{}, &guard.PromptInjectionError{Prompt: strings.TrimSpace(userMessage)}
 	}
 	handled, pendingAnswer, pendingUsage, err := turn.handlePendingOperation(ctx, userMessage)
 	if handled || err != nil {
-		return pendingAnswer, pendingUsage, err
+		return graphResult{answer: pendingAnswer, usage: pendingUsage}, err
 	}
 	if id, ok := fastConversationMessageIDs[strings.ToLower(strings.TrimSpace(userMessage))]; ok {
-		return g.config.Localizer.Text(id), conversation.TokenUsage{}, nil
+		return graphResult{answer: g.config.Localizer.Text(id)}, nil
 	}
 	executionState := &graphExecutionState{
 		operationTurn:  turn,
@@ -154,20 +161,32 @@ func (g *graph) run(
 
 	runnable, err := g.compile(executionState)
 	if err != nil {
-		return "", executionState.usage, err
+		return executionState.result(), err
 	}
 
 	if _, invokeErr := runnable.Invoke(ctx, nil); invokeErr != nil {
 		if errors.Is(invokeErr, guard.ErrPromptInjection) {
-			return "", executionState.usage, &guard.PromptInjectionError{
+			return executionState.result(), &guard.PromptInjectionError{
 				Prompt: strings.TrimSpace(executionState.rejectedPrompt),
 			}
 		}
 
-		return "", executionState.usage, invokeErr
+		return executionState.result(), invokeErr
 	}
 
-	return executionState.answer, executionState.usage, nil
+	return executionState.result(), nil
+}
+
+func (s *graphExecutionState) result() graphResult {
+	return graphResult{
+		answer: s.answer, usage: s.usage, incidentInvestigation: s.incidentInvestigation,
+	}
+}
+
+func (s *graphExecutionState) recordIncidentInvestigation(executed bool) {
+	if executed {
+		s.incidentInvestigation = true
+	}
 }
 
 func (s *graphExecutionState) report(message string) {
@@ -536,7 +555,10 @@ func (g *graph) executeMCPNode(
 			executionState.report(g.config.Localizer.Format("progress.run_tool", map[string]any{"Tool": toolCall.Name}))
 			startedAt := time.Now()
 
-			toolResultMessage, err := g.executeToolCall(ctx, toolCall, executionState.effectiveToolSet)
+			toolResultMessage, incidentInvestigation, err := g.executeToolCall(
+				ctx, toolCall, executionState.effectiveToolSet,
+			)
+			executionState.recordIncidentInvestigation(incidentInvestigation)
 			success := err == nil
 			g.reportToolActivity(executionState, toolCall.Name, time.Since(startedAt), err)
 			if err != nil {

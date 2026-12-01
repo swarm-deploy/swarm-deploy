@@ -498,7 +498,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 16, appliedVersions)
+	assert.Equal(t, 17, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {

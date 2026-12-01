@@ -86,7 +86,8 @@ func NewOutboxStatusGet(repository *outbox.Repository) *OutboxStatusGet {
 // Definition returns tool metadata visible to the model.
 func (g *OutboxStatusGet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameOutboxStatusGet,
+		Name:                  config.AssistantToolNameOutboxStatusGet,
+		IncidentInvestigation: true,
 		Description: "Returns a safe bounded snapshot of swarm-deploy durable Outbox delivery health. " +
 			"Use it to investigate delayed or missing events and notifications. It reports queue counts, stale due work, " +
 			"expired leases, terminal failures, sanitized destination classes, and stable error codes. " +

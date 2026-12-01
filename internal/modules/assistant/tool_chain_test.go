@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -14,6 +15,137 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"go.uber.org/mock/gomock"
 )
+
+func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
+	testCases := []struct {
+		name         string
+		capabilities string
+		toolNames    []string
+		execute      []string
+		executeError bool
+		want         bool
+	}{
+		{
+			name: "successful diagnostic tool", capabilities: `["alert_management"]`,
+			toolNames: []string{"alert_get"}, execute: []string{"alert_get"}, want: true,
+		},
+		{
+			name: "failed diagnostic tool", capabilities: `["alert_management"]`,
+			toolNames: []string{"alert_get"}, execute: []string{"alert_get"}, executeError: true, want: true,
+		},
+		{
+			name: "diagnostic tool rejected before execution", capabilities: `["deployment_history"]`,
+			toolNames: []string{"alert_get"}, want: false,
+		},
+		{
+			name: "ordinary tool", capabilities: `["alert_management"]`,
+			toolNames: []string{"alert_list"}, execute: []string{"alert_list"}, want: false,
+		},
+		{
+			name: "multiple ordinary tools", capabilities: `["alert_management","deployment_history"]`,
+			toolNames: []string{"alert_list", "deployment_list"},
+			execute:   []string{"alert_list", "deployment_list"},
+			want:      false,
+		},
+		{
+			name: "diagnostic tool among ordinary tools", capabilities: `["alert_management","deployment_history"]`,
+			toolNames: []string{"alert_list", "alert_get", "deployment_list"},
+			execute:   []string{"alert_list", "alert_get", "deployment_list"},
+			want:      true,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			controller := gomock.NewController(t)
+			toolExecutor := NewMockToolExecutor(controller)
+			toolExecutor.EXPECT().Definitions().Return([]routing.ToolDefinition{
+				{Name: config.AssistantToolNameAlertList, ParametersJSONSchema: map[string]any{"type": "object"}},
+				{Name: config.AssistantToolNameAlertGet, ParametersJSONSchema: map[string]any{"type": "object"},
+					IncidentInvestigation: true},
+				{Name: config.AssistantToolNameDeploymentList, ParametersJSONSchema: map[string]any{"type": "object"}},
+			}).AnyTimes()
+			for _, toolName := range testCase.execute {
+				call := toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{
+					ToolName: toolName, ToolCallID: "call-" + toolName, Payload: `{}`,
+				})
+				if testCase.executeError {
+					call.Return("", errors.New("diagnostic source unavailable"))
+				} else {
+					call.Return(`{"ok":true}`, nil)
+				}
+			}
+
+			requestCount := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requestCount++
+				w.Header().Set("Content-Type", "application/json")
+				switch requestCount {
+				case 1:
+					writeChatResponse(t, w,
+						`{"route":"diagnostics","capabilities":`+testCase.capabilities+`,"operation":null}`, nil)
+				case 2:
+					calls := make([]map[string]any, 0, len(testCase.toolNames))
+					for _, toolName := range testCase.toolNames {
+						calls = append(calls, modelFunctionToolCall("call-"+toolName, toolName))
+					}
+					writeChatResponse(t, w, "", calls)
+				default:
+					writeChatResponse(t, w, "final answer", nil)
+				}
+			}))
+			defer server.Close()
+
+			history := newSQLHistory(t)
+			service := newRoutingTestServiceWithHistory(
+				t, server.URL, serviceStore(t, nil), toolExecutor, nil, history,
+			)
+			response := service.Chat(t.Context(), ChatRequest{Message: "Investigate the incident"})
+			require.Equal(t, StatusCompleted, response.Status)
+			chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, testCase.want, chat.IncidentInvestigation)
+		})
+	}
+}
+
+func TestAssistantPreservesIncidentInvestigationWhenGraphFailsAfterToolExecution(t *testing.T) {
+	controller := gomock.NewController(t)
+	toolExecutor := NewMockToolExecutor(controller)
+	toolExecutor.EXPECT().Definitions().Return([]routing.ToolDefinition{{
+		Name: config.AssistantToolNameAlertGet, ParametersJSONSchema: map[string]any{"type": "object"},
+		IncidentInvestigation: true,
+	}}).AnyTimes()
+	toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{
+		ToolName: "alert_get", ToolCallID: "call-alert_get", Payload: `{}`,
+	}).Return(`{"ok":true}`, nil)
+
+	requestCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requestCount++
+		w.Header().Set("Content-Type", "application/json")
+		switch requestCount {
+		case 1:
+			writeChatResponse(t, w,
+				`{"route":"diagnostics","capabilities":["alert_management"],"operation":null}`, nil)
+		case 2:
+			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("call-alert_get", "alert_get")})
+		default:
+			http.Error(w, "provider unavailable", http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
+
+	history := newSQLHistory(t)
+	service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), toolExecutor, nil, history)
+	response := service.Chat(t.Context(), ChatRequest{Message: "Investigate the incident"})
+	require.Equal(t, StatusFailed, response.Status)
+	chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, chat.IncidentInvestigation)
+}
 
 func TestAssistantToolExecutionRounds(t *testing.T) {
 	testCases := []struct {
