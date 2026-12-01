@@ -32,6 +32,8 @@ const (
 	CapabilityTLS Capability = "tls"
 	// CapabilityMetrics enables application metrics lookup.
 	CapabilityMetrics Capability = "metrics"
+	// CapabilityPlatformDiagnostics enables read-only swarm-deploy control-plane diagnostics.
+	CapabilityPlatformDiagnostics Capability = "platform_diagnostics"
 	// CapabilityConfiguration enables read-only global configuration lookup.
 	CapabilityConfiguration Capability = "configuration"
 )
@@ -130,6 +132,9 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 			"self_metrics_list",
 		},
 	},
+	CapabilityPlatformDiagnostics: {
+		Tools: []string{string(config.AssistantToolNameOutboxStatusGet)},
+	},
 }
 
 // Profile returns the tool and context profile for a capability.
@@ -174,6 +179,7 @@ func DefaultCapabilities(route Route) []Capability {
 			CapabilityDNS,
 			CapabilityTLS,
 			CapabilityMetrics,
+			CapabilityPlatformDiagnostics,
 		}
 	case RouteLookups:
 		return []Capability{
