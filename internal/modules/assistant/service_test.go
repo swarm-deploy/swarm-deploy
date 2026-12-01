@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,29 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
+
+func TestNewServiceEmptySplitAssistantDatabaseDoesNotEmbed(t *testing.T) {
+	var providerCalls atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		providerCalls.Add(1)
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	databases, err := storage.OpenSQLiteDatabases(
+		t.Context(), filepath.Join(dir, "default.sqlite"), filepath.Join(dir, "assistant.sqlite"),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databases.Close()) })
+
+	_, err = NewService(t.Context(), Config{
+		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true,
+		ModelName: "chat-model", EmbeddingModelName: "embedding-model", BaseURL: server.URL,
+	}, serviceStore(t, nil), rag.NewSQLRepository(databases.Assistant),
+		NewMockToolExecutor(gomock.NewController(t)), &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	require.NoError(t, err)
+	assert.Zero(t, providerCalls.Load())
+}
 
 func serviceStore(t *testing.T, services []model.Info) *MockServiceStore {
 	t.Helper()

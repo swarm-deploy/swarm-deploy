@@ -1,3 +1,11 @@
+# Optional: keep assistant chat/RAG persistence in a dedicated SQLite file.
+# Both paths must be backed up. Changing assistant.dsn does not copy existing data.
+# database:
+#   default:
+#     dsn: /etc/swarm-deploy/.swarm-deploy/swarm-deploy.sqlite
+#   assistant:
+#     dsn: /etc/swarm-deploy/.swarm-deploy/swarm-deploy-assistant.sqlite
+
 gitops:
   # Git repository settings for stack manifests.
   git:

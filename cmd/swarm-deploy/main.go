@@ -227,16 +227,19 @@ func main() {
 
 	metricsGroup.BuildInfo.Set(Version, BuildDate)
 
-	db, err := storage.OpenSQLite(ctx, cfg.Spec.DataDir)
+	databases, err := storage.OpenSQLiteDatabases(
+		ctx, cfg.Spec.Database.Default.DSN, cfg.Spec.Database.Assistant.DSN,
+	)
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to open database", slog.Any("err", err))
+		slog.ErrorContext(ctx, "failed to open databases", slog.Any("err", err))
 		os.Exit(1)
 	}
 	cnt := &container{
-		Storage:        db,
-		FileSystem:     fs.TraceOS(),
-		Metrics:        metricsGroup,
-		AssistantTexts: assistantTexts,
+		Storage:          databases.Default,
+		AssistantStorage: databases.Assistant,
+		FileSystem:       fs.TraceOS(),
+		Metrics:          metricsGroup,
+		AssistantTexts:   assistantTexts,
 	}
 
 	dockerClient, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
@@ -357,8 +360,8 @@ func main() {
 		slog.Bool("assistant.enabled", cfg.Spec.Assistant.Enabled),
 	)
 	err = runner.Run()
-	if closeErr := db.Close(); closeErr != nil {
-		slog.ErrorContext(ctx, "failed to close database", slog.Any("err", closeErr))
+	if closeErr := databases.Close(); closeErr != nil {
+		slog.ErrorContext(ctx, "failed to close databases", slog.Any("err", closeErr))
 		if err == nil {
 			err = closeErr
 		}
@@ -404,8 +407,10 @@ type module struct {
 }
 
 type container struct {
-	// Storage owns the shared database and transactor.
+	// Storage owns the primary application database and transactor.
 	Storage storage.Database
+	// AssistantStorage owns assistant persistence and may reference Storage.
+	AssistantStorage storage.Database
 	// DockerClient is the shared Docker API client.
 	DockerClient *client.Client
 
@@ -434,6 +439,9 @@ type container struct {
 
 // GetStorage returns the shared application database.
 func (c *container) GetStorage() storage.Database { return c.Storage }
+
+// GetAssistantStorage returns the database for assistant-owned persistence.
+func (c *container) GetAssistantStorage() storage.Database { return c.AssistantStorage }
 
 // GetDockerClient returns the shared Docker API client.
 func (c *container) GetDockerClient() *client.Client { return c.DockerClient }
