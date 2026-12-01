@@ -1123,6 +1123,7 @@
   "stack": {
     "changedResources": "{count} resource changed | {count} resources changed",
     "commitLabel": "Commit:",
+    "compareAction": "Compare",
     "compareState": "Compare state",
     "composeLabel": "Compose:",
     "desired": "Desired",
@@ -1168,6 +1169,7 @@
     "loadFailed": "Failed to load Pause Sync state",
     "loading": "Loading Pause Sync state...",
     "noExpiration": "No expiration",
+    "pauseAction": "Pause",
     "pauseDuration": "Pause duration",
     "pauseStack": "Pause entire stack",
     "pauseStackHint": "Independent service pauses remain active when the entire stack is paused.",
@@ -1176,6 +1178,7 @@
     "removeServicePause": "Remove service pause",
     "removeServicePauseShort": "Remove service pause",
     "resumeStack": "Resume stack sync",
+    "resumeAction": "Resume",
     "resumeStackHint": "Removing the stack pause does not remove independent service pauses. Listed services remain paused.",
     "serviceExpires": "Service pause expires {expiration}.",
     "serviceIndefinite": "Service pause expires never.",
