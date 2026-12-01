@@ -10,7 +10,8 @@ import (
 )
 
 const (
-	chatTitleMaxRunes = 60
+	// ChatTitleMaxRunes is the maximum persisted assistant chat title length.
+	ChatTitleMaxRunes = 60
 	defaultChatTitle  = "New chat"
 )
 
@@ -43,7 +44,7 @@ func (u TokenUsage) IsZero() bool {
 type Chat struct {
 	// ID identifies the conversation.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the timestamp when the chat was first persisted.
 	CreatedAt time.Time `json:"created_at"`
@@ -78,7 +79,7 @@ func (c *Chat) addUsage(usage TokenUsage) {
 type ChatSummary struct {
 	// ID identifies the conversation.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the timestamp when the chat was first persisted.
 	CreatedAt time.Time `json:"created_at"`
@@ -106,6 +107,8 @@ type HistoryStorage interface {
 	ReadChat(ctx context.Context, id string) (Chat, bool, error)
 	// MarkRead clears unread if sequence identifies the latest assistant reply.
 	MarkRead(ctx context.Context, id string, sequence int) error
+	// UpdateTitle changes only the title of an existing chat and reports whether it exists.
+	UpdateTitle(ctx context.Context, id, title string) (bool, error)
 	// SaveTurns appends turns and accumulates model token usage atomically. Turns may be omitted.
 	// Creation options are recorded only when the chat is first inserted.
 	// On success it returns the last appended turn sequence, or -1 when no turns were appended.
@@ -129,11 +132,11 @@ func buildChatTitle(turns []Turn) string {
 		if title == "" {
 			continue
 		}
-		if utf8.RuneCountInString(title) <= chatTitleMaxRunes {
+		if utf8.RuneCountInString(title) <= ChatTitleMaxRunes {
 			return title
 		}
 		runes := []rune(title)
-		return strings.TrimSpace(string(runes[:chatTitleMaxRunes])) + "…"
+		return strings.TrimSpace(string(runes[:ChatTitleMaxRunes])) + "…"
 	}
 	return defaultChatTitle
 }

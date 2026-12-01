@@ -1222,6 +1222,40 @@ func (s *AssistantChatSummary) SetPrimaryArtifact(val OptAssistantArtifact) {
 	s.PrimaryArtifact = val
 }
 
+// Ref: #/components/schemas/AssistantChatTitleRequest
+type AssistantChatTitleRequest struct {
+	// Chat title. The server trims surrounding whitespace and preserves internal whitespace.
+	Title string `json:"title"`
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantChatTitleRequest) GetTitle() string {
+	return s.Title
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantChatTitleRequest) SetTitle(val string) {
+	s.Title = val
+}
+
+// Ref: #/components/schemas/AssistantChatTitleResponse
+type AssistantChatTitleResponse struct {
+	// Normalized title persisted by the server.
+	Title string `json:"title"`
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantChatTitleResponse) GetTitle() string {
+	return s.Title
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantChatTitleResponse) SetTitle(val string) {
+	s.Title = val
+}
+
+func (*AssistantChatTitleResponse) renameAssistantChatRes() {}
+
 // Ref: #/components/schemas/AssistantChatsResponse
 type AssistantChatsResponse struct {
 	Chats []AssistantChatSummary `json:"chats"`
@@ -6665,6 +6699,21 @@ func (s *RecommendationsResponse) GetRecommendations() []Recommendation {
 func (s *RecommendationsResponse) SetRecommendations(val []Recommendation) {
 	s.Recommendations = val
 }
+
+// RenameAssistantChatBadRequest is response for RenameAssistantChat operation.
+type RenameAssistantChatBadRequest struct{}
+
+func (*RenameAssistantChatBadRequest) renameAssistantChatRes() {}
+
+// RenameAssistantChatInternalServerError is response for RenameAssistantChat operation.
+type RenameAssistantChatInternalServerError struct{}
+
+func (*RenameAssistantChatInternalServerError) renameAssistantChatRes() {}
+
+// RenameAssistantChatNotFound is response for RenameAssistantChat operation.
+type RenameAssistantChatNotFound struct{}
+
+func (*RenameAssistantChatNotFound) renameAssistantChatRes() {}
 
 // RestartSwarmServiceNoContent is response for RestartSwarmService operation.
 type RestartSwarmServiceNoContent struct{}

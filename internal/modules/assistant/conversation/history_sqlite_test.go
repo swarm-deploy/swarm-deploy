@@ -126,6 +126,58 @@ func TestSQLReadOnlyChatKeepsModeWhenAppendingTurns(t *testing.T) {
 	assert.True(t, summaries[0].ReadOnly)
 }
 
+func TestSQLUpdateChatTitleChangesOnlyTitle(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	artifact := Artifact{Type: ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42"}
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{CreatedBy: "alice", ReadOnly: true},
+		TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
+		Turn{Role: "user", Content: "Original title"},
+		Turn{Role: "assistant", Content: "Reply", Artifacts: []Artifact{artifact}})
+	require.NoError(t, err)
+	before, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	recentAt := before.UpdatedAt.Add(time.Hour)
+	require.NoError(t, repo.Save(ctx, Chat{
+		ID: "recent", Title: "Recent chat", CreatedAt: recentAt, UpdatedAt: recentAt,
+	}))
+	beforeRename, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, beforeRename, 2)
+	assert.Equal(t, []string{"recent", "chat"}, []string{beforeRename[0].ID, beforeRename[1].ID})
+
+	found, err = repo.UpdateTitle(ctx, "chat", "Renamed chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	after, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	want := before
+	want.Title = "Renamed chat"
+	assert.Equal(t, want, after)
+	assert.Equal(t, before.UpdatedAt, after.UpdatedAt)
+
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 2)
+	assert.Equal(t, []string{"recent", "chat"}, []string{summaries[0].ID, summaries[1].ID})
+	assert.Equal(t, "Renamed chat", summaries[1].Title)
+	assert.Equal(t, before.UpdatedAt, summaries[1].UpdatedAt)
+	assert.Equal(t, before.Unread, summaries[1].Unread)
+	assert.Equal(t, before.ReadOnly, summaries[1].ReadOnly)
+	assert.Equal(t, before.Usage, summaries[1].Usage)
+	assert.Equal(t, before.PrimaryArtifact, summaries[1].PrimaryArtifact)
+
+	found, err = repo.UpdateTitle(ctx, "missing", "New title")
+	require.NoError(t, err)
+	assert.False(t, found)
+}
+
 func TestSQLChatAppendsAfterLastSequenceWithoutReplacingHistory(t *testing.T) {
 	ctx := t.Context()
 	db, err := storage.OpenSQLite(ctx, t.TempDir())

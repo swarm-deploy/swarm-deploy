@@ -54,6 +54,7 @@ const (
 	MarkAssistantChatReadOperation      OperationName = "MarkAssistantChatRead"
 	PutServiceSyncPauseOperation        OperationName = "PutServiceSyncPause"
 	PutStackSyncPauseOperation          OperationName = "PutStackSyncPause"
+	RenameAssistantChatOperation        OperationName = "RenameAssistantChat"
 	RestartSwarmServiceOperation        OperationName = "RestartSwarmService"
 	ScaleSwarmServiceOperation          OperationName = "ScaleSwarmService"
 	SearchOperation                     OperationName = "Search"

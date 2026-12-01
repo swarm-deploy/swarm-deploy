@@ -17,6 +17,8 @@ type Assistant interface {
 	GetChat(ctx context.Context, id string) (ChatHistory, bool, error)
 	// MarkChatRead clears unread if sequence identifies the latest assistant reply.
 	MarkChatRead(ctx context.Context, id string, sequence int) error
+	// RenameChat changes the title of an existing persisted chat.
+	RenameChat(ctx context.Context, id, title string) (normalizedTitle string, found bool, err error)
 	// GetUsage returns recorded token consumption across chats.
 	GetUsage(ctx context.Context, from, to time.Time, interval UsageInterval) ([]UsageBucket, error)
 }
@@ -54,6 +56,11 @@ func (*DisabledAssistant) GetChat(_ context.Context, _ string) (ChatHistory, boo
 // MarkChatRead does nothing when the assistant is disabled.
 func (*DisabledAssistant) MarkChatRead(_ context.Context, _ string, _ int) error {
 	return nil
+}
+
+// RenameChat reports that chats do not exist when the assistant is disabled.
+func (*DisabledAssistant) RenameChat(_ context.Context, _, _ string) (string, bool, error) {
+	return "", false, nil
 }
 
 // GetUsage returns no usage for a disabled assistant.

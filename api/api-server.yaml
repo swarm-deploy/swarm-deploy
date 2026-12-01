@@ -44,6 +44,8 @@ paths:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats'
   /api/v1/assistant/chats/{conversationID}:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}'
+  /api/v1/assistant/chats/{conversationID}/title:
+    $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1title'
   /api/v1/assistant/chats/{conversationID}/read:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1read'
   /api/v1/assistant/usage:

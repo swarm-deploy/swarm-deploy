@@ -136,3 +136,18 @@ func (mr *MockHistoryStorageMockRecorder) SaveTurns(ctx, id, options, usage any,
 	varargs := append([]any{ctx, id, options, usage}, turns...)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveTurns", reflect.TypeOf((*MockHistoryStorage)(nil).SaveTurns), varargs...)
 }
+
+// UpdateTitle mocks base method.
+func (m *MockHistoryStorage) UpdateTitle(ctx context.Context, id, title string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateTitle", ctx, id, title)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateTitle indicates an expected call of UpdateTitle.
+func (mr *MockHistoryStorageMockRecorder) UpdateTitle(ctx, id, title any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateTitle", reflect.TypeOf((*MockHistoryStorage)(nil).UpdateTitle), ctx, id, title)
+}

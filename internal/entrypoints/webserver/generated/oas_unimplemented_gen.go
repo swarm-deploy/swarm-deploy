@@ -359,6 +359,13 @@ func (UnimplementedHandler) PutStackSyncPause(ctx context.Context, req *SyncPaus
 	return r, ht.ErrNotImplemented
 }
 
+// RenameAssistantChat implements renameAssistantChat operation.
+//
+// PUT /api/v1/assistant/chats/{conversationID}/title
+func (UnimplementedHandler) RenameAssistantChat(ctx context.Context, req *AssistantChatTitleRequest, params RenameAssistantChatParams) (r RenameAssistantChatRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // RestartSwarmService implements restartSwarmService operation.
 //
 // Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
