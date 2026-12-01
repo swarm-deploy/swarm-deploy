@@ -468,9 +468,13 @@ onBeforeUnmount(() => mobileActionsMedia.removeEventListener?.("change", updateM
 
 watch([isOpen, historyOpen, searchOpen], ([opened, history, search]) => {
   if (!opened || !history || search) closeChatActions();
+  if (!opened || !history) renameChat.value = null;
 });
 
-watch(() => route.fullPath, closeChatActions);
+watch(() => route.fullPath, () => {
+  closeChatActions();
+  renameChat.value = null;
+});
 watch(mobileActions, closeChatActions);
 
 function handleEscape() {

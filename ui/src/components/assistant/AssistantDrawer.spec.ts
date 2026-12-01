@@ -1541,6 +1541,37 @@ describe("Assistant chat actions", () => {
     wrapper.unmount();
   });
 
+  it.each(["leave assistant", "change page", "close drawer", "disable assistant"])(
+    "dismisses the rename dialog on %s and does not restore it when the assistant reopens",
+    async (action) => {
+      const { first } = chats();
+      vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+      const { wrapper, router, store } = await mountDrawer("/?assistant=chats");
+      const uiStore = useUIStore();
+
+      await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+      await flushPromises();
+      (document.querySelector(".assistant-chat-actions-rename") as HTMLButtonElement).click();
+      await flushPromises();
+      expect(document.querySelector(".assistant-chat-rename-card")).not.toBeNull();
+
+      if (action === "leave assistant") await router.push("/overview");
+      else if (action === "change page") await router.push("/overview?assistant=chats");
+      else if (action === "close drawer") uiStore.closeAssistantDrawer();
+      else store.setEnabled(false);
+      await flushPromises();
+      expect(document.querySelector(".assistant-chat-rename-card")).toBeNull();
+
+      store.setEnabled(true);
+      await router.push("/?assistant=chats");
+      uiStore.openAssistantDrawer();
+      await flushPromises();
+      expect(wrapper.classes()).toContain("open");
+      expect(document.querySelector(".assistant-chat-rename-card")).toBeNull();
+      wrapper.unmount();
+    },
+  );
+
   it("validates Unicode titles and applies the server title without reloading or reordering chats", async () => {
     const { first, second } = chats();
     const originalUpdatedAt = first.updated_at;
