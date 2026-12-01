@@ -120,8 +120,8 @@ const stackAnchor = computed(() => `stack-${encodeURIComponent(props.stack.name)
 .overview-stack-card-action { pointer-events: auto; }
 .overview-stack-card-action + .overview-stack-card-action { border-left: 1px solid var(--surface-hover-strong); }
 .overview-stack-card-action-icon {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   flex: none;
   fill: none;
   stroke: currentColor;
