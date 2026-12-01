@@ -3,11 +3,13 @@ package assistant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	appconfig "github.com/swarm-deploy/swarm-deploy/internal/config"
@@ -43,6 +45,12 @@ var (
 	errRequestIDConflict = errors.New("request_id is already bound to another assistant request")
 	errConversationBusy  = errors.New("assistant conversation already has an active request")
 	errReadOnlyCreation  = errors.New("read-only can only be set when creating an assistant chat")
+	// ErrConversationIDRequired indicates that a chat operation has no conversation ID.
+	ErrConversationIDRequired = errors.New("assistant conversation id is required")
+	// ErrChatTitleRequired indicates that a chat title is empty after trimming surrounding whitespace.
+	ErrChatTitleRequired = errors.New("assistant chat title is required")
+	// ErrChatTitleTooLong indicates that a chat title exceeds the Unicode code point limit.
+	ErrChatTitleTooLong = errors.New("assistant chat title is too long")
 )
 
 // Service provides assistant chat workflow with start/poll semantics.
@@ -590,6 +598,36 @@ func (s *Service) MarkChatRead(ctx context.Context, id string, sequence int) err
 		return nil
 	}
 	return s.conversationHistory.MarkRead(ctx, id, sequence)
+}
+
+// RenameChat changes the title of an existing persisted chat.
+func (s *Service) RenameChat(ctx context.Context, id, title string) (string, bool, error) {
+	if strings.TrimSpace(id) == "" {
+		return "", false, ErrConversationIDRequired
+	}
+
+	normalizedTitle := strings.TrimSpace(title)
+	if normalizedTitle == "" {
+		return "", false, ErrChatTitleRequired
+	}
+	if utf8.RuneCountInString(normalizedTitle) > conversation.ChatTitleMaxRunes {
+		return "", false, ErrChatTitleTooLong
+	}
+	if s.conversationHistory == nil {
+		return normalizedTitle, false, nil
+	}
+
+	unlock, err := s.lockChatHistory(ctx, id)
+	if err != nil {
+		return "", false, err
+	}
+	defer unlock()
+
+	found, err := s.conversationHistory.UpdateTitle(ctx, id, normalizedTitle)
+	if err != nil {
+		return "", false, fmt.Errorf("update assistant chat title: %w", err)
+	}
+	return normalizedTitle, found, nil
 }
 
 // GetUsage returns recorded token consumption across chats.

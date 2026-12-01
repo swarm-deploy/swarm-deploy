@@ -140,6 +140,24 @@ func (s *SQLHistoryStorage) MarkRead(ctx context.Context, id string, sequence in
 	return err
 }
 
+// UpdateTitle changes only the title of an existing chat and reports whether it exists.
+func (s *SQLHistoryStorage) UpdateTitle(ctx context.Context, id, title string) (bool, error) {
+	query, args, err := s.db.Dialect().Update("assistant_chats").Prepared(true).
+		Set(goqu.Record{"title": title}).Where(goqu.Ex{"id": id}).ToSQL()
+	if err != nil {
+		return false, err
+	}
+	result, err := s.db.Exec(ctx, query, args...)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
 // SaveTurns appends turns and usage atomically, creating metadata lazily.
 // The creator is recorded only on the first insert.
 func (s *SQLHistoryStorage) SaveTurns(

@@ -84,3 +84,78 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	request(http.MethodPut, chatsPath+"/chat/read", `{"sequence":0}`, http.StatusNoContent)
 	readUnread(true)
 }
+
+func TestAssistantChatRenameHTTP(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	history := conversation.NewSQLHistoryStorage(db)
+	artifact := conversation.Artifact{
+		Type: conversation.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
+	}
+	_, err = history.SaveTurns(ctx, "chat", conversation.SaveOptions{CreatedBy: "alice", ReadOnly: true},
+		conversation.TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
+		conversation.Turn{Role: "user", Content: "Original title"},
+		conversation.Turn{Role: "assistant", Content: "Reply", Artifacts: []conversation.Artifact{artifact}})
+	require.NoError(t, err)
+	before, found, err := history.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+
+	service, err := assistant.NewService(ctx, assistant.Config{
+		Localizer: newTestAssistantTexts(t, "en"),
+		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
+	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), nil,
+		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
+	require.NoError(t, err)
+	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+
+	request := func(path, body string, status int) []byte {
+		t.Helper()
+		req := httptest.NewRequestWithContext(ctx, http.MethodPut, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		server.ServeHTTP(res, req)
+		require.Equal(t, status, res.Code, res.Body.String())
+		return res.Body.Bytes()
+	}
+
+	var response generated.AssistantChatTitleResponse
+	require.NoError(t, json.Unmarshal(request(
+		"/api/v1/assistant/chats/chat/title",
+		`{"title":"  Outbox  diagnostics  "}`,
+		http.StatusOK,
+	), &response))
+	assert.Equal(t, "Outbox  diagnostics", response.Title)
+
+	after, found, err := history.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	want := before
+	want.Title = "Outbox  diagnostics"
+	assert.Equal(t, want, after)
+	assert.Equal(t, before.UpdatedAt, after.UpdatedAt)
+	summaries, err := history.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.Equal(t, "Outbox  diagnostics", summaries[0].Title)
+	assert.Equal(t, before.UpdatedAt, summaries[0].UpdatedAt)
+
+	request("/api/v1/assistant/chats/chat/title", `{}`, http.StatusBadRequest)
+	request("/api/v1/assistant/chats/chat/title", `{"title":""}`, http.StatusBadRequest)
+	request("/api/v1/assistant/chats/chat/title", `{"title":"   "}`, http.StatusBadRequest)
+	tooLong, err := json.Marshal(map[string]string{"title": strings.Repeat("я", 61)})
+	require.NoError(t, err)
+	request("/api/v1/assistant/chats/chat/title", string(tooLong), http.StatusBadRequest)
+	request("/api/v1/assistant/chats/missing/title", `{"title":"Title"}`, http.StatusNotFound)
+
+	_, err = db.Exec(ctx, "CREATE TRIGGER reject_chat_title BEFORE UPDATE OF title ON assistant_chats "+
+		"BEGIN SELECT RAISE(ABORT, 'sensitive storage error'); END")
+	require.NoError(t, err)
+	body := request("/api/v1/assistant/chats/chat/title", `{"title":"Another title"}`, http.StatusInternalServerError)
+	assert.Contains(t, string(body), "Could not rename the assistant chat")
+	assert.NotContains(t, string(body), "sensitive storage error")
+}

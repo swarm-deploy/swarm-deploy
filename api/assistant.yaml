@@ -52,6 +52,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssistantChatHistory'
+  /api/v1/assistant/chats/{conversationID}/title:
+    put:
+      operationId: renameAssistantChat
+      parameters:
+        - in: path
+          name: conversationID
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantChatTitleRequest'
+      responses:
+        '200':
+          description: Assistant chat title updated without changing chat activity metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantChatTitleResponse'
+        '400':
+          description: The title is empty after trimming or exceeds 60 Unicode code points.
+        '404':
+          description: The assistant chat does not exist.
+        '500':
+          description: The assistant chat title could not be updated.
   /api/v1/assistant/chats/{conversationID}/read:
     put:
       operationId: markAssistantChatRead
@@ -246,6 +275,24 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AssistantChatSummary'
+    AssistantChatTitleRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Chat title. The server trims surrounding whitespace and preserves internal whitespace.
+    AssistantChatTitleResponse:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Normalized title persisted by the server.
     AssistantChatReadRequest:
       type: object
       required: [sequence]

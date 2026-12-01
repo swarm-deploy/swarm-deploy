@@ -132,7 +132,7 @@ type UsageBucket = conversation.UsageBucket
 type ChatSummary struct {
 	// ID identifies the chat.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the chat creation timestamp.
 	CreatedAt time.Time `json:"created_at"`
@@ -152,7 +152,7 @@ type ChatSummary struct {
 type ChatHistory struct {
 	// ID identifies the chat.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the chat creation timestamp.
 	CreatedAt time.Time `json:"created_at"`
