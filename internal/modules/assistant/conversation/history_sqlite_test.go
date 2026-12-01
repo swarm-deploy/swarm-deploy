@@ -96,6 +96,32 @@ func TestSQLChatTransactionsAndRestart(t *testing.T) {
 	assert.Equal(t, chat, unchanged)
 }
 
+func TestSQLChatPersistsTurnCreatedAt(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	before := time.Now().UTC()
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{}, Turn{Role: "user", Content: "Hello"})
+	require.NoError(t, err)
+	after := time.Now().UTC()
+
+	chat, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, chat.Turns, 1)
+	assert.False(t, chat.Turns[0].CreatedAt.Before(before))
+	assert.False(t, chat.Turns[0].CreatedAt.After(after))
+
+	var stored sql.NullTime
+	require.NoError(t, db.Get(ctx, &stored,
+		"SELECT created_at FROM assistant_turns WHERE chat_id = ? AND sequence = ?", "chat", 0))
+	require.True(t, stored.Valid)
+	assert.Equal(t, chat.Turns[0].CreatedAt, stored.Time.UTC())
+}
+
 func TestSQLReadOnlyChatKeepsModeWhenAppendingTurns(t *testing.T) {
 	ctx := t.Context()
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
@@ -312,7 +338,11 @@ func TestSQLChatReadDoesNotWaitForWriter(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, "Original", chat.Title)
-	assert.Equal(t, []Turn{{Sequence: 0, Role: "user", Content: "Original"}}, chat.Turns)
+	require.Len(t, chat.Turns, 1)
+	assert.Equal(t, 0, chat.Turns[0].Sequence)
+	assert.False(t, chat.Turns[0].CreatedAt.IsZero())
+	assert.Equal(t, "user", chat.Turns[0].Role)
+	assert.Equal(t, "Original", chat.Turns[0].Content)
 
 	release()
 	require.ErrorIs(t, <-writerDone, assert.AnError)
@@ -547,9 +577,14 @@ func TestSQLChatUnreadMigration(t *testing.T) {
 	assert.False(t, chat.Unread)
 	require.Len(t, chat.Turns, 1)
 	assert.Equal(t, 7, chat.Turns[0].Sequence)
+	assert.True(t, chat.Turns[0].CreatedAt.IsZero())
 	assert.Equal(t, "Existing reply", chat.Turns[0].Content)
 	assert.Empty(t, chat.Turns[0].Artifacts)
 	assert.Nil(t, chat.PrimaryArtifact)
+	var createdAt sql.NullInt64
+	require.NoError(t, db.Get(ctx, &createdAt,
+		"SELECT created_at FROM assistant_turns WHERE chat_id = ? AND sequence = ?", "old", 7))
+	assert.False(t, createdAt.Valid)
 }
 
 func TestSQLIncidentInvestigationMigrationDefaultsExistingChatsToFalse(t *testing.T) {
