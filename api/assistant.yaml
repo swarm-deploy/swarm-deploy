@@ -310,6 +310,10 @@ components:
         sequence:
           type: integer
           minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          description: Message creation timestamp. Omitted for messages persisted before timestamp tracking was introduced.
         role:
           type: string
           enum: [user, assistant, system]

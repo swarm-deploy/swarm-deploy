@@ -813,7 +813,11 @@ func TestAssistantRouterFailureStopsMainRequest(t *testing.T) {
 			chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
 			require.NoError(t, err)
 			require.True(t, found, "the question is saved before the router runs")
-			question := conversation.Turn{Role: "user", Content: "Inspect runtime"}
+			require.Len(t, chat.Turns, 1)
+			require.False(t, chat.Turns[0].CreatedAt.IsZero())
+			question := conversation.Turn{
+				CreatedAt: chat.Turns[0].CreatedAt, Role: "user", Content: "Inspect runtime",
+			}
 			assert.Equal(t, []conversation.Turn{question}, chat.Turns)
 			if testCase.missingUsage {
 				assert.Nil(t, chat.Usage)
@@ -833,7 +837,9 @@ func TestAssistantRouterFailureStopsMainRequest(t *testing.T) {
 			modelHistory, ok := assistantService.conversationStorage.Get(chat.ID)
 			require.True(t, ok)
 			require.Len(t, modelHistory.Turns, 3)
-			assert.Equal(t, question, modelHistory.Turns[0], "the unanswered question stays in model history")
+			modelQuestion := question
+			modelQuestion.CreatedAt = time.Time{}
+			assert.Equal(t, modelQuestion, modelHistory.Turns[0], "the unanswered question stays in model history")
 		})
 	}
 }

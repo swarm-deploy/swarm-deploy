@@ -713,7 +713,7 @@ func (s *Service) GetChat(ctx context.Context, id string) (ChatHistory, bool, er
 	messages := make([]ChatMessage, 0, len(chat.Turns))
 	for _, turn := range chat.Turns {
 		messages = append(messages, ChatMessage{
-			Sequence: turn.Sequence, Role: turn.Role, Content: turn.Content,
+			Sequence: turn.Sequence, CreatedAt: turn.CreatedAt, Role: turn.Role, Content: turn.Content,
 			Activity: append([]string(nil), turn.Activity...), Selection: turn.Selection,
 			Artifacts: append([]Artifact(nil), turn.Artifacts...),
 		})

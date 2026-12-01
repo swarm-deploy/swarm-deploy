@@ -723,7 +723,10 @@ func (s *AssistantChatHistory) SetActiveRequest(val OptAssistantActiveChatReques
 
 // Ref: #/components/schemas/AssistantChatMessage
 type AssistantChatMessage struct {
-	Sequence  int                      `json:"sequence"`
+	Sequence int `json:"sequence"`
+	// Message creation timestamp. Omitted for messages persisted before timestamp tracking was
+	// introduced.
+	CreatedAt OptDateTime              `json:"created_at"`
 	Role      AssistantChatMessageRole `json:"role"`
 	Content   string                   `json:"content"`
 	Activity  []string                 `json:"activity"`
@@ -734,6 +737,11 @@ type AssistantChatMessage struct {
 // GetSequence returns the value of Sequence.
 func (s *AssistantChatMessage) GetSequence() int {
 	return s.Sequence
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantChatMessage) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
 }
 
 // GetRole returns the value of Role.
@@ -764,6 +772,11 @@ func (s *AssistantChatMessage) GetArtifacts() []AssistantArtifact {
 // SetSequence sets the value of Sequence.
 func (s *AssistantChatMessage) SetSequence(val int) {
 	s.Sequence = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantChatMessage) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
 }
 
 // SetRole sets the value of Role.

@@ -32,6 +32,10 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	}}}
 	_, err = history.SaveTurns(ctx, "chat", conversation.SaveOptions{ReadOnly: true}, conversation.TokenUsage{}, reply)
 	require.NoError(t, err)
+	persisted, found, err := history.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, persisted.Turns, 1)
 	require.NoError(t, history.MarkIncidentInvestigation(ctx, "chat"))
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
@@ -70,6 +74,9 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(request(http.MethodGet, chatsPath+"/chat", "", http.StatusOK), &chat))
 	require.Len(t, chat.Messages, 1)
 	assert.Zero(t, chat.Messages[0].Sequence)
+	createdAt, ok := chat.Messages[0].CreatedAt.Get()
+	require.True(t, ok)
+	assert.Equal(t, persisted.Turns[0].CreatedAt.Truncate(time.Second), createdAt)
 	require.Len(t, chat.Messages[0].Artifacts, 1)
 	assert.Equal(t, "PR #42", chat.Messages[0].Artifacts[0].Label)
 	assert.True(t, chat.Unread)
@@ -86,6 +93,39 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	require.NoError(t, history.Append(ctx, "chat", reply))
 	request(http.MethodPut, chatsPath+"/chat/read", `{"sequence":0}`, http.StatusNoContent)
 	readUnread(true)
+}
+
+func TestAssistantChatReadOmitsLegacyMessageCreatedAt(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	history := conversation.NewSQLHistoryStorage(db)
+	now := time.Now().UTC()
+	require.NoError(t, history.Save(ctx, conversation.Chat{
+		ID: "legacy", Title: "Legacy", CreatedAt: now, UpdatedAt: now,
+		Turns: []conversation.Turn{{Role: "user", Content: "Before timestamps"}},
+	}))
+	service, err := assistant.NewService(ctx, assistant.Config{
+		Localizer: newTestAssistantTexts(t, "en"),
+		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
+	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), nil,
+		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
+	require.NoError(t, err)
+	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/assistant/chats/legacy", nil)
+	res := httptest.NewRecorder()
+	server.ServeHTTP(res, req)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	assert.NotContains(t, res.Body.String(), "created_at\":null")
+
+	var chat generated.AssistantChatHistory
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &chat))
+	require.Len(t, chat.Messages, 1)
+	assert.False(t, chat.Messages[0].CreatedAt.IsSet())
 }
 
 func TestAssistantChatRenameHTTP(t *testing.T) {

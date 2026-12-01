@@ -63,6 +63,7 @@ func (s *SQLHistoryStorage) ReadChat(ctx context.Context, id string) (Chat, bool
 			goqu.I("chat.read_only").As("read_only"),
 			goqu.I("chat.incident_investigation").As("incident_investigation"),
 			goqu.I("turn.sequence").As("turn_sequence"),
+			goqu.I("turn.created_at").As("turn_created_at"),
 			goqu.I("turn.payload").As("turn_payload"),
 		).
 		Where(goqu.I("chat.id").Eq(id)).
@@ -97,6 +98,9 @@ func (s *SQLHistoryStorage) ReadChat(ctx context.Context, id string) (Chat, bool
 			return Chat{}, false, err
 		}
 		turn.Sequence = int(row.TurnSequence.Int64)
+		if row.TurnCreatedAt.Valid {
+			turn.CreatedAt = row.TurnCreatedAt.Time.UTC()
+		}
 		chat.Turns = append(chat.Turns, turn)
 	}
 	return chat, true, nil
@@ -215,15 +219,16 @@ func (s *SQLHistoryStorage) SaveTurns(
 			chat.Title = buildChatTitle(turns)
 		}
 		chat.UpdatedAt = now
-		chat.Unread = chat.Unread || slices.ContainsFunc(turns, func(turn Turn) bool {
+		persistedTurns := turnsCreatedAt(turns, now)
+		chat.Unread = chat.Unread || slices.ContainsFunc(persistedTurns, func(turn Turn) bool {
 			return turn.Role == "assistant"
 		})
-		chat.PrimaryArtifact = selectPrimaryArtifact(chat.PrimaryArtifact, turns)
+		chat.PrimaryArtifact = selectPrimaryArtifact(chat.PrimaryArtifact, persistedTurns)
 		if err = s.saveChatSummary(ctx, chat); err != nil {
 			return err
 		}
-		sequence = next + len(turns) - 1
-		return s.insertTurns(ctx, id, next, turns)
+		sequence = next + len(persistedTurns) - 1
+		return s.insertTurns(ctx, id, next, persistedTurns)
 	})
 	return sequence, err
 }
@@ -318,13 +323,27 @@ func (s *SQLHistoryStorage) insertTurns(ctx context.Context, chatID string, next
 	return nil
 }
 
+func turnsCreatedAt(turns []Turn, createdAt time.Time) []Turn {
+	result := slices.Clone(turns)
+	for i := range result {
+		result[i].CreatedAt = createdAt
+	}
+	return result
+}
+
 func (s *SQLHistoryStorage) saveTurn(ctx context.Context, chatID string, sequence int, turn Turn) error {
 	payload, err := json.Marshal(turn)
 	if err != nil {
 		return err
 	}
+	var createdAt any
+	if !turn.CreatedAt.IsZero() {
+		createdAt = turn.CreatedAt.UTC()
+	}
 	query, args, err := s.db.Dialect().Insert("assistant_turns").Prepared(true).
-		Rows(goqu.Record{"chat_id": chatID, "sequence": sequence, "payload": string(payload)}).ToSQL()
+		Rows(goqu.Record{
+			"chat_id": chatID, "sequence": sequence, "created_at": createdAt, "payload": string(payload),
+		}).ToSQL()
 	if err != nil {
 		return err
 	}
@@ -354,8 +373,9 @@ type chatRow struct {
 
 type chatTurnRow struct {
 	chatRow
-	TurnSequence sql.NullInt64 `db:"turn_sequence"`
-	TurnPayload  []byte        `db:"turn_payload"`
+	TurnSequence  sql.NullInt64 `db:"turn_sequence"`
+	TurnCreatedAt sql.NullTime  `db:"turn_created_at"`
+	TurnPayload   []byte        `db:"turn_payload"`
 }
 
 func (r chatRow) summary() (ChatSummary, error) {
