@@ -100,6 +100,7 @@ func NewExecutor(
 		NewGetExternalRepositoryLatestRelease(hostingProviders),
 		NewDate(spec.System.Timezone.Location()),
 		NewSelfMetricsList(prometheus.DefaultGatherer, selfMetricsNamePrefix),
+		NewOutboxStatusGet(eventModule.Outbox),
 		NewReportPromptInjection(eventModule.Dispatcher),
 	}
 	toolComponents = appendReleaseTools(toolComponents, releaseReaders)

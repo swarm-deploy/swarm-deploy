@@ -245,6 +245,7 @@ Capabilities:
 - dns: DNS resolution
 - tls: live certificate, chain, expiry, or negotiated TLS checks for a specific endpoint. Use lookups for a focused check and diagnostics when investigating a failure.
 - metrics: application metrics lookup
+- platform_diagnostics: read-only health of swarm-deploy internal control-plane mechanisms, including durable Outbox event delivery
 - configuration: read actual global swarm-deploy settings when asked how it is configured, what is enabled, or what limits apply. Combine with runtime capabilities for diagnoses that depend on both settings and live evidence.
 For supported explanations and how-to questions choose platform with empty capabilities and null operation unless the answer needs actual environment data.
 Do not add capabilities merely because a route commonly uses them. Add only what this request needs.
@@ -272,6 +273,7 @@ Examples:
 "Проверь DNS у публичных урлов сервиса web-gateway-http" -> {"route":"lookups","capabilities":["service_context","dns"],"operation":null}
 "Посмотри логи api и были ли перед этим деплои" -> {"route":"diagnostics","capabilities":["service_context","service_runtime","deployment_history"],"operation":null}
 "Доступен ли Git-репозиторий?" -> {"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null}
+"Почему события не уходят из outbox?" -> {"route":"diagnostics","capabilities":["platform_diagnostics"],"operation":null}
 "Как у меня настроены уведомления?" -> {"route":"platform","capabilities":["configuration"],"operation":null}
 "Что включено в моём swarm-deploy?" -> {"route":"platform","capabilities":["configuration"],"operation":null}
 "Сколько времени отведено init job?" -> {"route":"platform","capabilities":["configuration"],"operation":null}

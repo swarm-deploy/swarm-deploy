@@ -126,6 +126,121 @@ func TestListDeliveries(t *testing.T) {
 	}
 }
 
+func TestInspectStatus(t *testing.T) {
+	now := time.Date(2026, time.December, 1, 19, 30, 0, 0, time.UTC)
+	testCases := []struct {
+		name  string
+		setup func(t *testing.T, repository *Repository)
+		check func(t *testing.T, snapshot StatusSnapshot)
+	}{
+		{
+			name: "empty",
+			check: func(t *testing.T, snapshot StatusSnapshot) {
+				assert.Equal(t, now, snapshot.ObservedAt)
+				assert.Zero(t, snapshot.Publications)
+				assert.Equal(t, StatusDeliveryCounts{}, snapshot.Deliveries)
+				assert.Nil(t, snapshot.OldestRetainedAt)
+				assert.Nil(t, snapshot.OldestDueAt)
+				assert.Nil(t, snapshot.OldestFailedAt)
+				assert.Empty(t, snapshot.ProblemGroups)
+				assert.Empty(t, snapshot.Samples)
+			},
+		},
+		{
+			name: "mixed delivery states",
+			setup: func(t *testing.T, repository *Repository) {
+				db := repository.db
+				require.NoError(t, repository.Publish(t.Context(), &events.NodeJoined{
+					NodeID: "stale", NodeName: "stale", Role: "worker",
+				}, []string{"event-history"}, now.Add(-10*time.Minute)))
+				require.NoError(t, repository.Publish(t.Context(), &events.NodeJoined{
+					NodeID: "retry", NodeName: "retry", Role: "worker",
+				}, []string{"notification:telegram:private"}, now.Add(-4*time.Minute)))
+				_, err := db.Exec(t.Context(), `UPDATE outbox_deliveries
+					SET attempts=2, available_at=?, updated_at=? WHERE subscription_id=?`,
+					now.Add(time.Minute), now.Add(-time.Minute), "notification:telegram:private")
+				require.NoError(t, err)
+
+				require.NoError(t, repository.Publish(t.Context(), &events.NodeJoined{
+					NodeID: "processing", NodeName: "processing", Role: "worker",
+				}, []string{"service-metadata"}, now.Add(-6*time.Minute)))
+				_, err = db.Exec(t.Context(), `UPDATE outbox_deliveries
+					SET status='processing', attempts=1, lease_token='token', lease_until=?, updated_at=?
+					WHERE subscription_id='service-metadata'`, now.Add(-time.Minute), now.Add(-2*time.Minute))
+				require.NoError(t, err)
+
+				require.NoError(t, repository.Publish(t.Context(), &events.NodeJoined{
+					NodeID: "failed", NodeName: "failed", Role: "worker",
+				}, []string{"alert:telegram:bot:private-chat:42", "event-metrics"}, now.Add(-7*time.Minute)))
+				_, err = db.Exec(t.Context(), `UPDATE outbox_deliveries
+					SET status='failed', attempts=12, last_error='handler_failed', updated_at=?
+					WHERE subscription_id='alert:telegram:bot:private-chat:42'`, now.Add(-2*time.Minute))
+				require.NoError(t, err)
+				_, err = db.Exec(t.Context(), `UPDATE outbox_deliveries SET status='delivered'
+					WHERE subscription_id='event-metrics'`)
+				require.NoError(t, err)
+
+				require.NoError(t, repository.Publish(t.Context(), &events.NodeJoined{
+					NodeID: "fresh", NodeName: "fresh", Role: "worker",
+				}, []string{"alert-management"}, now.Add(-time.Minute)))
+			},
+			check: func(t *testing.T, snapshot StatusSnapshot) {
+				assert.Equal(t, 5, snapshot.Publications)
+				assert.Equal(t, StatusDeliveryCounts{
+					Total: 6, Pending: 3, Due: 2, StaleDue: 1, ScheduledRetry: 1,
+					Processing: 1, ExpiredLeases: 1, Delivered: 1, Failed: 1,
+				}, snapshot.Deliveries)
+				require.NotNil(t, snapshot.OldestRetainedAt)
+				assert.Equal(t, now.Add(-10*time.Minute), *snapshot.OldestRetainedAt)
+				require.NotNil(t, snapshot.OldestDueAt)
+				assert.Equal(t, now.Add(-10*time.Minute), *snapshot.OldestDueAt)
+				require.NotNil(t, snapshot.OldestFailedAt)
+				assert.Equal(t, now.Add(-2*time.Minute), *snapshot.OldestFailedAt)
+				assert.Len(t, snapshot.ProblemGroups, 3)
+				assert.Len(t, snapshot.Samples, 3)
+				assert.False(t, snapshot.ProblemGroupsTruncated)
+				assert.False(t, snapshot.SamplesTruncated)
+				assert.Equal(t, DeliveryStatusFailed, snapshot.Samples[0].Status)
+				assert.Equal(t, "handler_failed", snapshot.Samples[0].LastError)
+			},
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			repository := New(testutil.OpenSQLite(t))
+			if testCase.setup != nil {
+				testCase.setup(t, repository)
+			}
+			snapshot, err := repository.InspectStatus(t.Context(), now, 10)
+			require.NoError(t, err)
+			testCase.check(t, snapshot)
+		})
+	}
+}
+
+func TestInspectStatusBoundsProblemsWithoutDecodingPayload(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	repository := New(db)
+	now := time.Date(2026, time.December, 1, 19, 30, 0, 0, time.UTC)
+	for index := range 3 {
+		require.NoError(t, repository.Publish(t.Context(), &events.NodeJoined{
+			NodeID: "node", NodeName: "node", Role: "worker",
+		}, []string{"subscriber-" + string(rune('a'+index))}, now.Add(-10*time.Minute)))
+	}
+	_, err := db.Exec(t.Context(), "UPDATE outbox_events SET payload='[]'")
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), "UPDATE outbox_deliveries SET status='failed', last_error='handler_failed'")
+	require.NoError(t, err)
+
+	snapshot, err := repository.InspectStatus(t.Context(), now, 2)
+	require.NoError(t, err)
+	assert.Equal(t, 3, snapshot.Deliveries.Failed)
+	assert.Len(t, snapshot.ProblemGroups, 2)
+	assert.Len(t, snapshot.Samples, 2)
+	assert.True(t, snapshot.ProblemGroupsTruncated)
+	assert.True(t, snapshot.SamplesTruncated)
+}
+
 func TestAlertOpeningRecipients(t *testing.T) {
 	recipients := []events.AlertRecipient{{BotIdentity: "bot", ChatID: "chat", ThreadID: 3}}
 	testCases := []struct {

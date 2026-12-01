@@ -103,6 +103,13 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			expectRAG:      true,
 		},
 		{
+			name:           "outbox diagnostics",
+			message:        "Почему события не уходят из outbox?",
+			routerDecision: `{"route":"diagnostics","capabilities":["platform_diagnostics"],"operation":null}`,
+			expectedTools:  []string{"outbox_status_get"},
+			excludedTools:  []string{"self_metrics_list", "history_event_list", "service_logs_get"},
+		},
+		{
 			name:           "deployments",
 			message:        "Покажи историю деплоев",
 			routerDecision: `{"route":"deployments","capabilities":["deployment_history","alert_management"],"operation":null}`,
@@ -992,6 +999,7 @@ func assistantTestToolDefinitions() []routing.ToolDefinition {
 		"dns_name_resolve",
 		"date",
 		"self_metrics_list",
+		"outbox_status_get",
 		"assistant_prompt_injection_report",
 	}
 	writable := map[string]struct{}{

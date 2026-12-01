@@ -32,6 +32,10 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 	require.True(t, ok)
 	assert.ElementsMatch(t, []string{"alert_list", "alert_get"}, alertProfile.Tools)
 
+	platformDiagnosticsProfile, ok := Profile(CapabilityPlatformDiagnostics)
+	require.True(t, ok)
+	assert.Equal(t, []string{string(config.AssistantToolNameOutboxStatusGet)}, platformDiagnosticsProfile.Tools)
+
 	testCases := []struct {
 		name         string
 		route        Route
@@ -40,7 +44,9 @@ func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
 		{name: "deployments", route: RouteDeployments,
 			capabilities: []Capability{CapabilityDeploymentHistory, CapabilityAlertManagement}},
 		{name: "diagnostics", route: RouteDiagnostics,
-			capabilities: []Capability{CapabilityDeploymentHistory, CapabilityAlertManagement}},
+			capabilities: []Capability{
+				CapabilityDeploymentHistory, CapabilityAlertManagement, CapabilityPlatformDiagnostics,
+			}},
 		{name: "cluster", route: RouteCluster,
 			capabilities: []Capability{CapabilityAlertManagement}},
 	}

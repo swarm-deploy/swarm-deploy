@@ -212,6 +212,11 @@ The release tools belong to the existing `deployment_history` capability and are
 - `git_repository_diagnostics` - reads local GitOps repository metrics, last confirmed remote availability, and the active repository alert; see the contract below
 - `git_commit_list` - returns latest git commits from repository history (`limit` optional, default 10)
 - `self_metrics_list` - returns structured snapshot of internal Prometheus metrics (`swarm_deploy_*`)
+- `outbox_status_get` - returns a safe bounded point-in-time snapshot of durable event delivery health
+  - reports retained publication and delivery counts, due and stale work, scheduled retries, processing deliveries, expired leases, and terminal failures
+  - returns deterministic findings plus at most 10 sanitized problem groups and delivery samples; Outbox payloads, raw subscription IDs, notification recipient identities, lease tokens, and raw handler errors are never exposed
+  - `healthy` means no terminal failures, expired leases, or deliveries due for at least the five-minute default lease; `degraded` means stale due work or expired leases, and `failing` means terminal failures require replay or discard
+  - this is a current database snapshot: it does not establish that the queue is growing or that worker goroutines are alive
 
 `history_event_list` is the user-facing event timeline and is not the source of truth for every deployment failure. `alert_list`/`alert_get` expose operational incident lifecycle, while `deployment_list`/`deployment_get` expose desired states and their persisted execution Attempts. A `succeeded` deployment means its latest Attempt completed its applicable pipeline, including convergence verification for services that require it. It is not a continuous health guarantee: an unchanged no-op does not recheck task health, externally managed replicated services can use specification-only verification, and services may fail after deployment completion. See [native deployment verification](native-deployment-compatibility.md#convergence-failures-and-retries) and [external replica ownership](drift.md#replica-ownership-during-deployments).
 
