@@ -52,7 +52,7 @@ func operationSchemas() []any {
 			map[string]any{
 				"type":     operationTypeSchema(OperationServiceReplicasSet),
 				"target":   map[string]any{"type": "string"},
-				"replicas": nonNegativeIntegerSchema(),
+				"replicas": nullableNonNegativeIntegerSchema(),
 			},
 			[]string{"type", "target", "replicas"},
 		),
@@ -74,12 +74,7 @@ func operationSchemas() []any {
 						map[string]any{"type": "null"},
 					},
 				},
-				"replicas": map[string]any{
-					"anyOf": []any{
-						nonNegativeIntegerSchema(),
-						map[string]any{"type": "null"},
-					},
-				},
+				"replicas": nullableNonNegativeIntegerSchema(),
 			},
 			[]string{"type", "target", "scope", "expires_at", "replicas"},
 		),
@@ -112,6 +107,15 @@ func operationTypeSchema(operation OperationType) map[string]any {
 
 func nonNegativeIntegerSchema() map[string]any {
 	return map[string]any{"type": "integer", "minimum": 0}
+}
+
+func nullableNonNegativeIntegerSchema() map[string]any {
+	return map[string]any{
+		"anyOf": []any{
+			nonNegativeIntegerSchema(),
+			map[string]any{"type": "null"},
+		},
+	}
 }
 
 func stringEnum[T ~string](values []T) []string {

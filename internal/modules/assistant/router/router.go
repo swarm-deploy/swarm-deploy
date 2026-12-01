@@ -290,7 +290,7 @@ Do not add capabilities merely because a route commonly uses them. Add only what
 For deployment or release questions about a named service, combine service_context with deployment_history so retrieved service metadata can resolve the exact stack and Compose service identity.
 Date/time uses the cross-cutting date tool and needs no capability.
 For restart, operation is {"type":"service_restart_trigger","target":"literal target or empty"}; include service_operations.
-For replica changes, operation is {"type":"service_replicas_set","target":"literal target or empty","replicas":non-negative integer}; include service_operations.
+For replica changes, operation is {"type":"service_replicas_set","target":"literal target or empty","replicas":non-negative integer or null}; include service_operations. Use null when the user requests a replica change without specifying the count; the backend will ask for it while preserving the resolved service target.
 For an explicit request to enable or disable self-heal for a service, use services with service_operations and operation {"type":"service_self_heal_enable|service_self_heal_disable","target":"literal target or empty"}, choosing the operation for the requested policy value.
 A self-heal change is a GitOps proposal. Never route it as a restart, replica change, Pause Sync, or manual sync. Self-heal policy questions have null operation.
 For an explicit request to pin in Git the image currently running for a service, use services with service_operations and operation {"type":"service_image_pin","target":"literal target or empty"}.

@@ -76,6 +76,67 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 	assert.Equal(t, int64(4), chats[0].Usage.TotalTokens, "zero-usage confirmation must preserve prior usage")
 }
 
+func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testing.T) {
+	var requests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.MarshalWrite(w, map[string]any{
+			"choices": []map[string]any{{
+				"message": map[string]any{
+					"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_replicas_set","target":"prod/api","replicas":null},"scoped_request":""}`,
+				},
+				"finish_reason": "stop",
+			}},
+			"usage": map[string]any{"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
+		}))
+	}))
+	defer server.Close()
+
+	tools := &fakeTools{
+		definitions:   assistantTestToolDefinitions(),
+		executeResult: `{"stack":"prod","service":"api","replicas":4}`,
+	}
+	assistantService, err := NewService(t.Context(), Config{
+		Localizer:      testAssistantTexts(t, "ru"),
+		SystemTimezone: time.UTC,
+		Enabled:        true, ModelName: "test-model", BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
+		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
+	}, serviceStore(t, []model.Info{{Stack: "prod", Name: "api"}}), newRAGRepository(t), tools,
+		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	require.NoError(t, err)
+
+	first := assistantService.Chat(t.Context(), ChatRequest{Message: "Измени количество реплик у prod/api"})
+	require.Equal(t, StatusCompleted, first.Status)
+	assert.Equal(t, "Сколько реплик установить для `api` в стеке `prod`?", first.Answer)
+	assert.Nil(t, first.Selection)
+	assert.Equal(t, 1, requests, "initial turn must call only the router")
+	assert.Empty(t, tools.calls)
+
+	second := assistantService.Chat(t.Context(), ChatRequest{
+		ConversationID: first.ConversationID,
+		Message:        "4",
+	})
+	require.Equal(t, StatusCompleted, second.Status)
+	assert.Equal(t, "Установить 4 реплики для `api` в стеке `prod`?", second.Answer)
+	require.NotNil(t, second.Selection)
+	assert.Equal(t, []conversation.SelectionOption{
+		{Label: "Да", Value: "Да"},
+		{Label: "Нет", Value: "Нет"},
+	}, second.Selection.Options)
+	assert.Equal(t, 1, requests, "replica collection must not call the model")
+	assert.Empty(t, tools.calls)
+
+	third := assistantService.Chat(t.Context(), ChatRequest{
+		ConversationID: first.ConversationID,
+		Message:        "Да",
+	})
+	require.Equal(t, StatusCompleted, third.Status)
+	assert.Contains(t, third.Answer, "изменено на 4")
+	assert.Equal(t, 1, requests, "confirmation must not call the model")
+	assert.Equal(t, []string{serviceReplicasSetTool}, tools.calls)
+}
+
 func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

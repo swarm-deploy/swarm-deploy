@@ -276,6 +276,15 @@ func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
 		operations = append(operations, values...)
 		assert.Equal(t, false, requireSchemaMap(t, variant)["additionalProperties"])
 	}
+	replicasVariant := requireSchemaMap(t, variants[2])
+	replicasProperties := requireSchemaMap(t, replicasVariant["properties"])
+	replicasSchema := requireSchemaMap(t, replicasProperties["replicas"])
+	replicasOptions, optionsOK := replicasSchema["anyOf"].([]any)
+	require.True(t, optionsOK)
+	require.Len(t, replicasOptions, 2)
+	assert.Equal(t, map[string]any{"type": "integer", "minimum": 0}, requireSchemaMap(t, replicasOptions[0]))
+	assert.Equal(t, map[string]any{"type": "null"}, requireSchemaMap(t, replicasOptions[1]))
+	assert.Contains(t, replicasVariant["required"], "replicas")
 	assert.ElementsMatch(t, stringEnum([]OperationType{
 		OperationServiceRestart,
 		OperationServiceSelfHealEnable,
