@@ -36,6 +36,8 @@ const (
 	CapabilityPlatformDiagnostics Capability = "platform_diagnostics"
 	// CapabilityConfiguration enables read-only global configuration lookup.
 	CapabilityConfiguration Capability = "configuration"
+	// CapabilityIncidentHistory enables saved postmortem generation and lookup.
+	CapabilityIncidentHistory Capability = "incident_history"
 )
 
 // CapabilityProfile describes the context and tools enabled by a capability.
@@ -134,6 +136,13 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 	},
 	CapabilityPlatformDiagnostics: {
 		Tools: []string{string(config.AssistantToolNameOutboxStatusGet)},
+	},
+	CapabilityIncidentHistory: {
+		Tools: []string{
+			string(config.AssistantToolNamePostmortemSearch),
+			string(config.AssistantToolNamePostmortemGet),
+			string(config.AssistantToolNamePostmortemGenerate),
+		},
 	},
 }
 

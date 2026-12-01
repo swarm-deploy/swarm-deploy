@@ -6,6 +6,25 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 )
 
+type executionContextKey struct{}
+
+// ExecutionContext contains trusted request-scoped values unavailable to the model.
+type ExecutionContext struct {
+	// ConversationID identifies the current assistant chat.
+	ConversationID string
+}
+
+// WithExecutionContext attaches trusted assistant execution context to a tool call.
+func WithExecutionContext(ctx context.Context, execution ExecutionContext) context.Context {
+	return context.WithValue(ctx, executionContextKey{}, execution)
+}
+
+// ExecutionContextFrom returns trusted assistant execution context when available.
+func ExecutionContextFrom(ctx context.Context) (ExecutionContext, bool) {
+	execution, ok := ctx.Value(executionContextKey{}).(ExecutionContext)
+	return execution, ok
+}
+
 // ToolDefinition describes an executable tool visible to the model.
 type ToolDefinition struct {
 	// Name is a unique tool name.

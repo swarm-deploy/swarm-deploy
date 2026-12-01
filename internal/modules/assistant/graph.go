@@ -94,13 +94,17 @@ type graphExecutionState struct {
 	securityReportAttempted bool
 	routeCompleted          bool
 	incidentInvestigation   bool
+	toolCalls               []conversation.ToolCall
+	persistedReplySequence  *int
 	reportActivity          func(string)
 }
 
 type graphResult struct {
-	answer                string
-	usage                 conversation.TokenUsage
-	incidentInvestigation bool
+	answer                 string
+	usage                  conversation.TokenUsage
+	incidentInvestigation  bool
+	toolCalls              []conversation.ToolCall
+	persistedReplySequence *int
 }
 
 type toolExecutionResult struct {
@@ -180,7 +184,19 @@ func (g *graph) run(
 func (s *graphExecutionState) result() graphResult {
 	return graphResult{
 		answer: s.answer, usage: s.usage, incidentInvestigation: s.incidentInvestigation,
+		toolCalls:              append([]conversation.ToolCall(nil), s.toolCalls...),
+		persistedReplySequence: s.persistedReplySequence,
 	}
+}
+
+func (s *graphExecutionState) recordToolCall(call provider.ToolCall, result string, runErr error) {
+	record := conversation.ToolCall{Name: call.Name, Arguments: call.Arguments}
+	if runErr != nil {
+		record.Error = result
+	} else {
+		record.Result = result
+	}
+	s.toolCalls = append(s.toolCalls, record)
 }
 
 func (s *graphExecutionState) recordIncidentInvestigation(executed bool) {
@@ -556,7 +572,7 @@ func (g *graph) executeMCPNode(
 			startedAt := time.Now()
 
 			toolResultMessage, incidentInvestigation, err := g.executeToolCall(
-				ctx, toolCall, executionState.effectiveToolSet,
+				ctx, toolCall, executionState.effectiveToolSet, executionState.operationTurn.conversationID,
 			)
 			executionState.recordIncidentInvestigation(incidentInvestigation)
 			success := err == nil
@@ -564,6 +580,7 @@ func (g *graph) executeMCPNode(
 			if err != nil {
 				toolResultMessage = toolCallFailure(ctx, toolCall.Name, err)
 			}
+			executionState.recordToolCall(toolCall, toolResultMessage, err)
 
 			if strings.TrimSpace(toolResultMessage) == "" {
 				toolResultMessage = "MCP tool returned empty content."
@@ -620,6 +637,7 @@ func (g *graph) finalizeTerminalResultNode(
 
 		executionState.answer = answer.text
 		executionState.operationTurn.artifacts = append([]conversation.Artifact(nil), answer.artifacts...)
+		executionState.persistedReplySequence = answer.persistedReplySequence
 		executionState.terminalTool = result.toolName
 		recordTerminalTool(ctx, result.toolName)
 		return messages, nil

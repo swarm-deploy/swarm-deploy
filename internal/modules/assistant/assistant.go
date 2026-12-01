@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
+	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 )
 
@@ -21,6 +23,12 @@ type Assistant interface {
 	RenameChat(ctx context.Context, id, title string) (normalizedTitle string, found bool, err error)
 	// GetUsage returns recorded token consumption across chats.
 	GetUsage(ctx context.Context, from, to time.Time, interval UsageInterval) ([]UsageBucket, error)
+	// GeneratePostmortem creates or regenerates a postmortem from one investigated chat.
+	GeneratePostmortem(ctx context.Context, sourceChatID string) (postmortem.GenerationResult, error)
+	// GetPostmortem returns one full saved postmortem.
+	GetPostmortem(ctx context.Context, id string) (postmortemmodel.Postmortem, error)
+	// SearchPostmortems returns compact saved incident history.
+	SearchPostmortems(ctx context.Context, filter postmortemmodel.SearchFilter) ([]postmortemmodel.Summary, error)
 }
 
 // DisabledAssistant is used when assistant support is disabled.
@@ -66,4 +74,23 @@ func (*DisabledAssistant) RenameChat(_ context.Context, _, _ string) (string, bo
 // GetUsage returns no usage for a disabled assistant.
 func (*DisabledAssistant) GetUsage(_ context.Context, _, _ time.Time, _ UsageInterval) ([]UsageBucket, error) {
 	return []UsageBucket{}, nil
+}
+
+// GeneratePostmortem reports that the source chat is unavailable when the assistant is disabled.
+func (*DisabledAssistant) GeneratePostmortem(
+	_ context.Context, _ string,
+) (postmortem.GenerationResult, error) {
+	return postmortem.GenerationResult{}, postmortem.ErrChatNotFound
+}
+
+// GetPostmortem reports that no saved postmortem is available when the assistant is disabled.
+func (*DisabledAssistant) GetPostmortem(_ context.Context, _ string) (postmortemmodel.Postmortem, error) {
+	return postmortemmodel.Postmortem{}, postmortem.ErrPostmortemNotFound
+}
+
+// SearchPostmortems returns no saved postmortems when the assistant is disabled.
+func (*DisabledAssistant) SearchPostmortems(
+	_ context.Context, _ postmortemmodel.SearchFilter,
+) ([]postmortemmodel.Summary, error) {
+	return []postmortemmodel.Summary{}, nil
 }

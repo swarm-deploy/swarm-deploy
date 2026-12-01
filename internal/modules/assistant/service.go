@@ -16,6 +16,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
+	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
@@ -69,6 +71,7 @@ type Service struct {
 
 	conversationStorage conversation.Storage
 	conversationHistory conversation.HistoryStorage
+	postmortems         *postmortem.Service
 
 	event        dispatcher.Dispatcher
 	chatObserver metrics.Assistant
@@ -132,10 +135,28 @@ func NewService(
 			maxConversationTurns,
 		),
 		conversationHistory: conversationHistory,
+		postmortems:         config.Postmortems,
 		event:               eventDispatcher,
 		chatObserver:        metrics,
 		tracer:              otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"),
 	}, nil
+}
+
+// GeneratePostmortem creates or regenerates a postmortem from one investigated chat.
+func (s *Service) GeneratePostmortem(ctx context.Context, sourceChatID string) (postmortem.GenerationResult, error) {
+	return s.postmortems.Generate(ctx, sourceChatID)
+}
+
+// GetPostmortem returns one full saved postmortem.
+func (s *Service) GetPostmortem(ctx context.Context, id string) (postmortemmodel.Postmortem, error) {
+	return s.postmortems.Get(ctx, id)
+}
+
+// SearchPostmortems returns compact saved incident history.
+func (s *Service) SearchPostmortems(
+	ctx context.Context, filter postmortemmodel.SearchFilter,
+) ([]postmortemmodel.Summary, error) {
+	return s.postmortems.Search(ctx, filter)
 }
 
 // RAGIndexSubscriber returns the subscriber that rebuilds the RAG index from ServiceCatalogUpdated events.
@@ -345,19 +366,30 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 	reply := conversation.Turn{
 		Role: "assistant", Content: answer, Activity: run.activitySnapshot(), Selection: turn.selection,
 		Artifacts: append([]conversation.Artifact(nil), turn.artifacts...),
+		ToolCalls: append([]conversation.ToolCall(nil), result.toolCalls...),
 	}
 
 	var sequence int
-	unlock, err := s.lockChatHistory(ctx, conversationID)
-	if err == nil {
-		defer unlock()
-		sequence, err = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage, reply)
-	}
-	if err != nil {
-		// Keep the model context equal to the saved history: the question stays, the lost reply does not.
-		s.conversationStorage.Append(conversationID, run.readOnly, question)
-		run.finish(StatusFailed, s.config.Localizer.Text("chat.save_response_failed"))
-		return
+	if result.persistedReplySequence != nil {
+		sequence = *result.persistedReplySequence
+		// The postmortem application service already saved this exact reply and artifact atomically.
+		reply.Activity = nil
+		reply.ToolCalls = nil
+		_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
+	} else {
+		unlock, lockErr := s.lockChatHistory(ctx, conversationID)
+		if lockErr == nil {
+			defer unlock()
+			sequence, err = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage, reply)
+		} else {
+			err = lockErr
+		}
+		if err != nil {
+			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
+			s.conversationStorage.Append(conversationID, run.readOnly, question)
+			run.finish(StatusFailed, s.config.Localizer.Text("chat.save_response_failed"))
+			return
+		}
 	}
 	turn.publish()
 	s.conversationStorage.Append(conversationID, run.readOnly, question, reply)

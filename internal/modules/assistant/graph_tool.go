@@ -19,6 +19,7 @@ func (g *graph) executeToolCall(
 	ctx context.Context,
 	toolCall provider.ToolCall,
 	effectiveToolSet map[string]struct{},
+	conversationID string,
 ) (string, bool, error) {
 	definition, declared := g.toolDefinition(toolCall.Name)
 	if !declared {
@@ -31,6 +32,7 @@ func (g *graph) executeToolCall(
 		return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
 	}
 
+	ctx = routing.WithExecutionContext(ctx, routing.ExecutionContext{ConversationID: conversationID})
 	result, runErr := g.tools.Execute(ctx, routing.Request{
 		ToolName:   toolCall.Name,
 		ToolCallID: toolCall.ID,

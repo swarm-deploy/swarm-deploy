@@ -51,6 +51,9 @@ const (
 	AssistantToolNameOutboxStatusGet                    AssistantToolName = "outbox_status_get"
 	AssistantToolNameAssistantPromptInjectionReport     AssistantToolName = "assistant_prompt_injection_report"
 	AssistantToolNameSwarmDeployConfigGet               AssistantToolName = "swarm_deploy_config_get"
+	AssistantToolNamePostmortemSearch                   AssistantToolName = "postmortem_search"
+	AssistantToolNamePostmortemGet                      AssistantToolName = "postmortem_get"
+	AssistantToolNamePostmortemGenerate                 AssistantToolName = "postmortem_generate"
 )
 
 // NormalizeAssistantToolAllowlist returns the configured tool names. An empty set permits every tool.

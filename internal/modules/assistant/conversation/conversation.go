@@ -18,6 +18,21 @@ type Turn struct {
 	Selection *Selection `json:"selection,omitempty"`
 	// Artifacts contains structured outputs produced by an assistant operation.
 	Artifacts []Artifact `json:"artifacts,omitempty"`
+	// ToolCalls contains safe tool evidence retained for postmortem generation.
+	// It is persisted with the turn but is not exposed by the chat HTTP API.
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+}
+
+// ToolCall contains one tool invocation and its safe result or error.
+type ToolCall struct {
+	// Name identifies the executed tool.
+	Name string `json:"name"`
+	// Arguments contains the model-supplied JSON arguments.
+	Arguments string `json:"arguments,omitempty"`
+	// Result contains the safe JSON result returned to the model.
+	Result string `json:"result,omitempty"`
+	// Error contains the safe error result returned to the model.
+	Error string `json:"error,omitempty"`
 }
 
 // ArtifactType identifies the presentation kind of an assistant artifact.
@@ -28,6 +43,8 @@ const (
 	ArtifactTypePullRequest ArtifactType = "pull_request"
 	// ArtifactTypeGitBranch identifies a published Git branch.
 	ArtifactTypeGitBranch ArtifactType = "git_branch"
+	// ArtifactTypePostmortem identifies a saved incident postmortem.
+	ArtifactTypePostmortem ArtifactType = "postmortem"
 )
 
 // Artifact describes a durable output produced by an assistant operation.
@@ -38,6 +55,16 @@ type Artifact struct {
 	Label string `json:"label"`
 	// URL opens the artifact in its external system when available.
 	URL string `json:"url,omitempty"`
+	// PostmortemID identifies the saved postmortem for postmortem artifacts.
+	PostmortemID string `json:"postmortem_id,omitempty"`
+	// Title is the postmortem title for postmortem artifacts.
+	Title string `json:"title,omitempty"`
+	// Summary is the compact incident description for postmortem artifacts.
+	Summary string `json:"summary,omitempty"`
+	// SourceChatID identifies the chat from which a postmortem was generated.
+	SourceChatID string `json:"source_chat_id,omitempty"`
+	// CreatedAt is when the postmortem was first created.
+	CreatedAt *time.Time `json:"created_at,omitempty"`
 }
 
 // Selection contains a single-choice prompt attached to an assistant turn.

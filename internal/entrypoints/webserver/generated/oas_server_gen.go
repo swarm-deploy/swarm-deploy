@@ -37,6 +37,10 @@ type Handler interface {
 	//
 	// DELETE /api/v1/stacks/{stack}/sync-pause
 	DeleteStackSyncPause(ctx context.Context, params DeleteStackSyncPauseParams) error
+	// GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
+	//
+	// POST /api/v1/assistant/chats/{conversationID}/postmortem
+	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (*AssistantPostmortem, error)
 	// GetAlert implements getAlert operation.
 	//
 	// GET /api/v1/alerts/{id}
@@ -45,6 +49,10 @@ type Handler interface {
 	//
 	// GET /api/v1/assistant/chats/{conversationID}
 	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (*AssistantChatHistory, error)
+	// GetAssistantPostmortem implements getAssistantPostmortem operation.
+	//
+	// GET /api/v1/assistant/postmortems/{postmortemID}
+	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (*AssistantPostmortem, error)
 	// GetAssistantSuggestions implements getAssistantSuggestions operation.
 	//
 	// GET /api/assistant/suggestions
@@ -229,6 +237,10 @@ type Handler interface {
 	//
 	// GET /api/v1/search
 	Search(ctx context.Context, params SearchParams) (*SearchResponse, error)
+	// SearchAssistantPostmortems implements searchAssistantPostmortems operation.
+	//
+	// GET /api/v1/assistant/postmortems
+	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error)
 	// SyncSecretManager implements syncSecretManager operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/sync

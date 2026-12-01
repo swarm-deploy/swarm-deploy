@@ -247,6 +247,7 @@ Capabilities:
 - metrics: application metrics lookup
 - platform_diagnostics: read-only health of swarm-deploy internal control-plane mechanisms, including durable Outbox event delivery
 - configuration: read actual global swarm-deploy settings when asked how it is configured, what is enabled, or what limits apply. Combine with runtime capabilities for diagnoses that depend on both settings and live evidence.
+- incident_history: create a postmortem for the current investigated chat, or search and read saved postmortems from past incidents. In diagnostics, add it only when known symptoms, an alert, stack, or service make comparison with past incidents useful; do not add it to every diagnostic request.
 For supported explanations and how-to questions choose platform with empty capabilities and null operation unless the answer needs actual environment data.
 Do not add capabilities merely because a route commonly uses them. Add only what this request needs.
 For deployment or release questions about a named service, combine service_context with deployment_history so retrieved service metadata can resolve the exact stack and Compose service identity.
@@ -289,5 +290,8 @@ Examples:
 "Почему упал деплой infra-monitoring?" -> {"route":"diagnostics","capabilities":["service_context","service_runtime","deployment_history","alert_management"],"operation":null}
 "Какие сейчас активные алерты?" -> {"route":"diagnostics","capabilities":["alert_management"],"operation":null}
 "Какие проблемы сейчас есть в кластере?" -> {"route":"cluster","capabilities":["cluster","alert_management"],"operation":null}
+"Составь postmortem" -> {"route":"diagnostics","capabilities":["incident_history"],"operation":null}
+"Покажи прошлые инциденты с prod/api" -> {"route":"diagnostics","capabilities":["incident_history"],"operation":null}
+"Такое уже происходило с prod/api?" -> {"route":"diagnostics","capabilities":["incident_history"],"operation":null}
 "Какой сегодня день?" -> {"route":"lookups","capabilities":[],"operation":null}
 Use recent conversation to resolve follow-ups, including objections to the previous answer. Re-read the original user goal and consider that the previous assistant may have misunderstood it. Pending operation confirmation is handled by the backend.`

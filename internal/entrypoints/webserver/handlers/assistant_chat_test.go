@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -71,4 +72,21 @@ func TestGeneratedAssistantChatResponseIncludesSelection(t *testing.T) {
 	assert.Equal(t, assistant.ChatOutcomeOperationBlocked, response.Outcome.Value)
 	assert.Equal(t, assistant.ChatRestrictionReadOnly, response.Restriction.Value)
 	assert.Equal(t, "deploy_sync_trigger", response.Operation.Value)
+}
+
+func TestGeneratedAssistantPostmortemArtifactIsCompact(t *testing.T) {
+	createdAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	artifacts := toGeneratedAssistantArtifacts([]assistant.Artifact{{
+		Type: conversation.ArtifactTypePostmortem, Label: "API outage", PostmortemID: "postmortem-1",
+		Title: "API outage", Summary: "Requests failed", SourceChatID: "chat-1", CreatedAt: &createdAt,
+	}})
+
+	require.Len(t, artifacts, 1)
+	assert.Equal(t, "postmortem", artifacts[0].Type)
+	assert.Equal(t, "postmortem-1", artifacts[0].PostmortemID.Value)
+	assert.Equal(t, "API outage", artifacts[0].Title.Value)
+	assert.Equal(t, "Requests failed", artifacts[0].Summary.Value)
+	assert.Equal(t, "chat-1", artifacts[0].SourceChatID.Value)
+	assert.Equal(t, createdAt, artifacts[0].CreatedAt.Value)
+	assert.False(t, artifacts[0].URL.IsSet())
 }
