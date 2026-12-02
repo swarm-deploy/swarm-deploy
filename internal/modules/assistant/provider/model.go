@@ -42,6 +42,16 @@ type ToolCall struct {
 	Arguments string
 }
 
+// JSONSchemaOutput describes a strict provider-independent JSON Schema response.
+type JSONSchemaOutput struct {
+	// Name identifies the response schema.
+	Name string
+	// Description explains the response schema to the model.
+	Description string
+	// Schema is the JSON Schema the response must satisfy.
+	Schema map[string]any
+}
+
 // Request contains the messages and settings for a chat completion.
 type Request struct {
 	// Model identifies the provider model.
@@ -54,6 +64,8 @@ type Request struct {
 	Messages []Message
 	// Tools defines the tools available to the provider for this request.
 	Tools []routing.ToolDefinition
+	// JSONSchemaOutput requests a strict JSON Schema response when present.
+	JSONSchemaOutput *JSONSchemaOutput
 }
 
 // Response contains the result of a chat completion.
@@ -62,6 +74,10 @@ type Response struct {
 	Content string
 	// ToolCalls are the calls requested by the provider.
 	ToolCalls []ToolCall
+	// Refusal is the model refusal, when present.
+	Refusal string
+	// FinishReason reports why generation stopped.
+	FinishReason string
 	// Usage is the token usage reported by the provider.
 	Usage conversation.TokenUsage
 }

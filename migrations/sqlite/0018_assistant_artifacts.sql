@@ -7,6 +7,7 @@ CREATE TABLE assistant_artifacts (
     logical_key TEXT,
     label TEXT NOT NULL,
     summary TEXT NOT NULL DEFAULT '',
+    search_text TEXT NOT NULL DEFAULT '',
     url TEXT NOT NULL DEFAULT '',
     payload TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload) AND json_type(payload) = 'object'),
     occurred_at TIMESTAMP CHECK (occurred_at IS NULL OR typeof(occurred_at) = 'integer'),

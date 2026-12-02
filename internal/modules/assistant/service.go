@@ -144,7 +144,26 @@ func NewService(
 
 // GeneratePostmortem creates or regenerates a postmortem from one investigated chat.
 func (s *Service) GeneratePostmortem(ctx context.Context, sourceChatID string) (postmortem.GenerationResult, error) {
-	return s.postmortems.Generate(ctx, sourceChatID)
+	unlock, err := s.lockChatHistory(ctx, sourceChatID)
+	if err != nil {
+		return postmortem.GenerationResult{}, err
+	}
+	defer unlock()
+	if s.getActiveRun(sourceChatID) != nil {
+		return postmortem.GenerationResult{}, postmortem.ErrChatBusy
+	}
+
+	result, err := s.postmortems.Generate(ctx, sourceChatID)
+	if err != nil {
+		return postmortem.GenerationResult{}, err
+	}
+	if cached, ok := s.conversationStorage.Get(sourceChatID); ok {
+		s.conversationStorage.Append(sourceChatID, cached.ReadOnly, conversation.Turn{
+			Role: "assistant", Content: result.Answer, CreatedAt: result.Postmortem.UpdatedAt,
+			Artifacts: []conversation.Artifact{result.Artifact},
+		})
+	}
+	return result, nil
 }
 
 // GetPostmortem returns one full saved postmortem.
@@ -271,18 +290,11 @@ func (s *Service) startRun(ctx context.Context, run *chatRun, createdBy string) 
 	}()
 }
 
-// prepareRun rejects prompt injection, reads model history and saves the question.
-// History is read first, so the saved question is passed to the model only once.
+// prepareRun rejects prompt injection, then reads model history and saves the question under one chat lock.
 func (s *Service) prepareRun(ctx context.Context, run *chatRun, createdBy string) ([]conversation.Turn, bool) {
 	if s.graph.guard.Check(run.message) {
 		s.publishPromptRejection(ctx, run.message)
 		run.finish(StatusRejected, s.config.Localizer.Text("chat.rejected"))
-		return nil, false
-	}
-
-	history, err := s.getConversation(ctx, run.conversationID)
-	if err != nil {
-		run.finish(StatusFailed, s.config.Localizer.Text("chat.history_read_failed"))
 		return nil, false
 	}
 
@@ -292,6 +304,12 @@ func (s *Service) prepareRun(ctx context.Context, run *chatRun, createdBy string
 		return nil, false
 	}
 	defer unlock()
+
+	history, err := s.getConversation(ctx, run.conversationID)
+	if err != nil {
+		run.finish(StatusFailed, s.config.Localizer.Text("chat.history_read_failed"))
+		return nil, false
+	}
 
 	question := conversation.Turn{Role: "user", Content: run.message}
 	_, err = s.persistConversation(
@@ -567,6 +585,12 @@ func (s *Service) getStartedRun(conversationID string) *chatRun {
 		return nil
 	}
 	return run
+}
+
+func (s *Service) getActiveRun(conversationID string) *chatRun {
+	s.runsMu.RLock()
+	defer s.runsMu.RUnlock()
+	return s.activeRunLocked(conversationID)
 }
 
 func (s *Service) pruneRunsLocked() {

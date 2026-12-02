@@ -2,6 +2,7 @@ package postmortem
 
 import (
 	"context"
+	"encoding/json/v2"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,8 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, request provider.Request) (provider.Response, error) {
 			require.Len(t, request.Messages, 2)
+			require.NotNil(t, request.JSONSchemaOutput)
+			assert.Equal(t, "assistant_postmortem", request.JSONSchemaOutput.Name)
 			assert.Contains(t, request.Messages[1].Content, `"name":"alert_get"`)
 			assert.Contains(t, request.Messages[1].Content, "deployment_id")
 			assert.Contains(t, request.Messages[1].Content, "deployment-1")
@@ -48,6 +51,40 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 	assert.Nil(t, generated.IncidentEndedAt)
 	assert.Equal(t, []string{"deployment-1"}, generated.References.DeploymentIDs)
 	assert.False(t, strings.Contains(generated.Markdown, chatCreatedAt.Format(time.RFC3339)))
+}
+
+func TestEvidenceFromChatDoesNotTreatAttemptIDAsDeploymentID(t *testing.T) {
+	evidence := evidenceFromChat(conversation.Chat{Turns: []conversation.Turn{{
+		Role: "assistant", Content: "Deployment details", ToolCalls: []conversation.ToolCall{{
+			Name: "deployment_get", Arguments: `{"id":"deployment-1"}`,
+			Result: `{"deployment":{"id":"deployment-1","attempts":[` +
+				`{"id":"attempt-2","deployment_id":"deployment-1"}]}}`,
+		}},
+	}}})
+
+	assert.Equal(t, []string{"deployment-1"}, evidence.KnownIdentifiers.DeploymentIDs)
+}
+
+func TestEvidenceFromChatBoundsProviderPayload(t *testing.T) {
+	turns := []conversation.Turn{{Role: "user", Content: "initial incident report"}}
+	for index := 0; index < 30; index++ {
+		turns = append(turns, conversation.Turn{
+			Role: "assistant", Content: strings.Repeat("x", maxEvidenceMessageBytes),
+		})
+	}
+	turns = append(turns, conversation.Turn{
+		Role: "assistant", Content: "latest evidence " + strings.Repeat("y", maxEvidenceMessageBytes),
+	})
+
+	evidence := evidenceFromChat(conversation.Chat{Turns: turns})
+	encoded, err := json.Marshal(evidence)
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(encoded), maxEvidenceBytes)
+	assert.True(t, evidence.Truncated)
+	assert.Positive(t, evidence.OmittedMessages)
+	require.NotEmpty(t, evidence.Messages)
+	assert.Equal(t, "initial incident report", evidence.Messages[0].Content)
+	assert.Contains(t, evidence.Messages[len(evidence.Messages)-1].Content, "latest evidence")
 }
 
 func TestEvidenceFromChatIncludesOnlyPersistedMessageTimes(t *testing.T) {

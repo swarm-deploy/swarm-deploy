@@ -143,6 +143,7 @@ func TestServiceSearchFiltersTextResourcesAndLimit(t *testing.T) {
 		postmortemFixture("one", "chat-one", "API outage", "network failure", model.Resource{Stack: "prod", Service: "api"}, base.Add(3*time.Hour)),
 		postmortemFixture("two", "chat-two", "Worker latency", "queue latency", model.Resource{Stack: "prod", Service: "worker"}, base.Add(2*time.Hour)),
 		postmortemFixture("three", "chat-three", "API auth", "token error", model.Resource{Stack: "stage", Service: "api"}, base.Add(time.Hour)),
+		postmortemFixture("four", "chat-four", "Падение API", "ошибка сети", model.Resource{Stack: "stage", Service: "frontend"}, base.Add(30*time.Minute)),
 	}
 	for _, item := range items {
 		saveInvestigatedChat(t, history, item.SourceChatID, true)
@@ -156,6 +157,11 @@ func TestServiceSearchFiltersTextResourcesAndLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, textResults, 1)
 	assert.Equal(t, "two", textResults[0].ID)
+
+	cyrillicResults, err := service.Search(t.Context(), model.SearchFilter{Query: "падение"})
+	require.NoError(t, err)
+	require.Len(t, cyrillicResults, 1)
+	assert.Equal(t, "four", cyrillicResults[0].ID)
 
 	resourceResults, err := service.Search(t.Context(), model.SearchFilter{Stack: "prod", Service: "api"})
 	require.NoError(t, err)

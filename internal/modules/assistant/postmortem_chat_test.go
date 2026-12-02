@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -99,4 +100,56 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 	assert.Equal(t, "Postmortem created.", chat.Turns[3].Content)
 	require.Len(t, chat.Turns[3].Artifacts, 1)
 	assert.Equal(t, response.Artifacts[0], chat.Turns[3].Artifacts[0])
+}
+
+func TestGeneratePostmortemUpdatesWarmConversationCache(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	history := conversation.NewSQLHistoryStorage(db)
+	_, err := history.SaveTurns(t.Context(), "incident-chat", conversation.SaveOptions{}, conversation.TokenUsage{},
+		conversation.Turn{Role: "user", Content: "Investigate api"},
+		conversation.Turn{Role: "assistant", Content: "Network failure"},
+	)
+	require.NoError(t, err)
+	require.NoError(t, history.MarkIncidentInvestigation(t.Context(), "incident-chat"))
+
+	generator := postmortem.NewMockGenerator(gomock.NewController(t))
+	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(postmortem.Generated{
+		Title: "API outage", Summary: "summary", Resources: []postmortemmodel.Resource{{Stack: "prod", Service: "api"}},
+		Timeline: []postmortemmodel.TimelineEntry{}, CorrectiveActions: []postmortemmodel.CorrectiveAction{},
+		References: postmortemmodel.References{AlertIDs: []string{}, DeploymentIDs: []string{}},
+		Markdown:   "# API outage",
+	}, conversation.TokenUsage{}, nil)
+	postmortemService := postmortem.NewService(
+		postmortemstore.NewSQLRepository(db), history, generator, db, "Postmortem created.",
+	)
+	memory := conversation.NewInMemoryStorage(time.Hour, maxConversationTurns)
+	chat, found, err := history.ReadChat(t.Context(), "incident-chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	memory.Append(chat.ID, chat.ReadOnly, chat.Turns...)
+	service := &Service{
+		conversationStorage: memory, postmortems: postmortemService,
+		runs: map[string]*chatRun{}, historyLocks: map[string]chan struct{}{},
+	}
+
+	result, err := service.GeneratePostmortem(t.Context(), "incident-chat")
+	require.NoError(t, err)
+	cached, found := memory.Get("incident-chat")
+	require.True(t, found)
+	require.Len(t, cached.Turns, 3)
+	assert.Equal(t, result.Answer, cached.Turns[2].Content)
+	assert.Equal(t, []conversation.Artifact{result.Artifact}, cached.Turns[2].Artifacts)
+}
+
+func TestGeneratePostmortemRejectsActiveChatRun(t *testing.T) {
+	service := &Service{
+		conversationStorage: conversation.NewInMemoryStorage(time.Hour, maxConversationTurns),
+		runs: map[string]*chatRun{
+			"request": newChatRun("request", "incident-chat", "continue", false, false),
+		},
+		historyLocks: map[string]chan struct{}{},
+	}
+
+	_, err := service.GeneratePostmortem(t.Context(), "incident-chat")
+	require.ErrorIs(t, err, postmortem.ErrChatBusy)
 }

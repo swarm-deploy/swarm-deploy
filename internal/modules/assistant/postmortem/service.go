@@ -35,6 +35,8 @@ const (
 	ErrorCodePostmortemNotFound ErrorCode = "postmortem_not_found"
 	// ErrorCodeInvalidTimeRange indicates a non-increasing search period.
 	ErrorCodeInvalidTimeRange ErrorCode = "invalid_time_range"
+	// ErrorCodeChatBusy indicates that the source chat is currently generating another reply.
+	ErrorCodeChatBusy ErrorCode = "chat_busy"
 )
 
 // DomainError is a typed postmortem application error.
@@ -52,6 +54,8 @@ var (
 	ErrPostmortemNotFound = &DomainError{Code: ErrorCodePostmortemNotFound}
 	// ErrInvalidTimeRange indicates a non-increasing search period.
 	ErrInvalidTimeRange = &DomainError{Code: ErrorCodeInvalidTimeRange}
+	// ErrChatBusy indicates that the source chat is currently generating another reply.
+	ErrChatBusy = &DomainError{Code: ErrorCodeChatBusy}
 )
 
 // Transactioner provides the existing context-aware storage transaction boundary.

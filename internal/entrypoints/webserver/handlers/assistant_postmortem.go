@@ -28,6 +28,11 @@ func (h *handler) GenerateAssistantPostmortem(
 			http.StatusConflict,
 			errors.New(h.assistantTexts.Text("http.postmortem_investigation_required")),
 		)
+	case postmortem.IsDomainError(err, postmortem.ErrorCodeChatBusy):
+		return nil, withStatusError(
+			http.StatusConflict,
+			errors.New(h.assistantTexts.Text("http.postmortem_chat_busy")),
+		)
 	case err != nil:
 		slog.ErrorContext(ctx, "[assistant] failed to generate postmortem",
 			slog.String("conversation_id", params.ConversationID), slog.Any("err", err))

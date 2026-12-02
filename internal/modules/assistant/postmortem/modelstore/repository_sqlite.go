@@ -56,6 +56,7 @@ func (r *SQLRepository) Upsert(ctx context.Context, postmortem model.Postmortem)
 		"id": postmortem.ID, "chat_id": postmortem.SourceChatID,
 		"type": postmortemArtifactType, "logical_key": postmortemLogicalKey,
 		"label": postmortem.Title, "summary": postmortem.Summary, "payload": string(payload),
+		"search_text": postmortemSearchText(postmortem),
 		"occurred_at": optionalTime(postmortem.IncidentStartedAt),
 		"created_at":  postmortem.CreatedAt.UTC(), "updated_at": postmortem.UpdatedAt.UTC(),
 	}
@@ -135,14 +136,7 @@ func (r *SQLRepository) Search(ctx context.Context, filter model.SearchFilter) (
 	conditions := []goqu.Expression{goqu.I("artifact.type").Eq(postmortemArtifactType)}
 	if query := strings.TrimSpace(filter.Query); query != "" {
 		pattern := "%" + escapeLike(strings.ToLower(query)) + "%"
-		conditions = append(conditions, goqu.L(
-			"LOWER(artifact.label || ' ' || artifact.summary || ' ' || "+
-				"COALESCE(json_extract(artifact.payload, '$.impact'), '') || ' ' || "+
-				"COALESCE(json_extract(artifact.payload, '$.root_cause'), '') || ' ' || "+
-				"COALESCE(json_extract(artifact.payload, '$.resolution'), '') || ' ' || "+
-				"COALESCE(json_extract(artifact.payload, '$.markdown'), '')) LIKE ? ESCAPE '!'",
-			pattern,
-		))
+		conditions = append(conditions, goqu.L("artifact.search_text LIKE ? ESCAPE '!'", pattern))
 	}
 	stack, service := strings.TrimSpace(filter.Stack), strings.TrimSpace(filter.Service)
 	if stack != "" || service != "" {
@@ -259,6 +253,13 @@ func optionalTime(value *time.Time) any {
 
 func escapeLike(value string) string {
 	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(value)
+}
+
+func postmortemSearchText(postmortem model.Postmortem) string {
+	return strings.ToLower(strings.Join([]string{
+		postmortem.Title, postmortem.Summary, postmortem.Impact,
+		postmortem.RootCause, postmortem.Resolution, postmortem.Markdown,
+	}, " "))
 }
 
 var postmortemColumns = []any{
