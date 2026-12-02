@@ -151,8 +151,9 @@ func (g *PostmortemGenerate) Definition() routing.ToolDefinition {
 		ParametersJSONSchema: map[string]any{
 			"type": "object", "additionalProperties": false,
 		},
-		Request:  struct{}{},
-		Terminal: true,
+		Request:         struct{}{},
+		Terminal:        true,
+		TerminalOnError: true,
 	}
 }
 

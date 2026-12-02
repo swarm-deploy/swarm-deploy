@@ -626,6 +626,16 @@ func (g *graph) finalizeTerminalResultNode(
 		}
 
 		result := executionState.lastToolResults[0]
+		if !result.success {
+			answer, err := finalizeTerminalToolError(g.config.Localizer, result.toolName)
+			if err != nil {
+				return messages, err
+			}
+			executionState.answer = answer.text
+			executionState.terminalTool = result.toolName
+			recordTerminalTool(ctx, result.toolName)
+			return messages, nil
+		}
 		answer, err := finalizeTerminalToolResult(g.config.Localizer, result.toolName, result.content)
 		if err != nil {
 			slog.ErrorContext(ctx, "[assistant] failed to finalize terminal tool result, falling back to generation",

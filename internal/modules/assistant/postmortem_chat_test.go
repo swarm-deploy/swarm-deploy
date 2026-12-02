@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -61,7 +62,8 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 	toolExecutor := NewMockToolExecutor(gomock.NewController(t))
 	definition := routing.ToolDefinition{
 		Name: config.AssistantToolNamePostmortemGenerate, Description: "Generate postmortem",
-		ParametersJSONSchema: map[string]any{"type": "object"}, Request: struct{}{}, Terminal: true,
+		ParametersJSONSchema: map[string]any{"type": "object"}, Request: struct{}{},
+		Terminal: true, TerminalOnError: true,
 	}
 	toolExecutor.EXPECT().Definitions().Return([]routing.ToolDefinition{definition}).AnyTimes()
 	toolExecutor.EXPECT().Execute(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -100,6 +102,43 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 	assert.Equal(t, "Postmortem created.", chat.Turns[3].Content)
 	require.Len(t, chat.Turns[3].Artifacts, 1)
 	assert.Equal(t, response.Artifacts[0], chat.Turns[3].Artifacts[0])
+}
+
+func TestPostmortemToolFailureDoesNotFallBackToModelGeneration(t *testing.T) {
+	var chatCalls atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch chatCalls.Add(1) {
+		case 1:
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["incident_history"],"operation":null}`, nil)
+		case 2:
+			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
+		default:
+			t.Fatal("failed postmortem tool must not fall back to model generation")
+		}
+	}))
+	defer server.Close()
+
+	toolExecutor := NewMockToolExecutor(gomock.NewController(t))
+	definition := routing.ToolDefinition{
+		Name: config.AssistantToolNamePostmortemGenerate, Description: "Generate postmortem",
+		ParametersJSONSchema: map[string]any{"type": "object"}, Request: struct{}{},
+		Terminal: true, TerminalOnError: true,
+	}
+	toolExecutor.EXPECT().Definitions().Return([]routing.ToolDefinition{definition}).AnyTimes()
+	toolExecutor.EXPECT().Execute(gomock.Any(), gomock.Any()).Return(
+		"", errors.New("postmortem generation did not finish: length"),
+	)
+
+	assistantService := newRoutingTestService(
+		t, server.URL, serviceStore(t, nil), toolExecutor, []string{"postmortem_generate"},
+	)
+	response := assistantService.Chat(t.Context(), ChatRequest{Message: "Create a postmortem"})
+
+	require.Equal(t, StatusCompleted, response.Status)
+	assert.Equal(t, "Could not create the postmortem. Try again.", response.Answer)
+	assert.Empty(t, response.Artifacts)
+	assert.Equal(t, int64(2), chatCalls.Load())
 }
 
 func TestGeneratePostmortemUpdatesWarmConversationCache(t *testing.T) {

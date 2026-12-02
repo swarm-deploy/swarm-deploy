@@ -77,13 +77,13 @@ func (g *graph) toolDefinition(toolName string) (routing.ToolDefinition, bool) {
 	return routing.ToolDefinition{}, false
 }
 
-// isTerminalToolResultCandidate reports whether one successful terminal tool result can finish the request.
+// isTerminalToolResultCandidate reports whether one terminal tool result can finish the request.
 func (g *graph) isTerminalToolResultCandidate(results []toolExecutionResult) bool {
-	if len(results) != 1 || !results[0].success {
+	if len(results) != 1 {
 		return false
 	}
 	definition, ok := g.toolDefinition(results[0].toolName)
-	return ok && definition.Terminal
+	return ok && definition.Terminal && (results[0].success || definition.TerminalOnError)
 }
 
 func (g *graph) effectiveToolSet(capabilities []router.Capability) map[string]struct{} {

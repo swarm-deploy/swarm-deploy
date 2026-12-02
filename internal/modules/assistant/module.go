@@ -92,7 +92,10 @@ func InitModule(
 		postmortemstore.NewSQLRepository(cnt.GetStorage()),
 		history,
 		postmortem.NewProviderGenerator(
-			postmortemProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
+			postmortemProvider,
+			cfg.Spec.Assistant.Model.Name,
+			cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
+			postmortem.NewMarkdownRenderer(localizer.Text),
 		),
 		cnt.GetStorage(),
 		localizer.Text("result.postmortem_created"),

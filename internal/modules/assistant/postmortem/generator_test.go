@@ -21,6 +21,9 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 			require.Len(t, request.Messages, 2)
 			require.NotNil(t, request.JSONSchemaOutput)
 			assert.Equal(t, "assistant_postmortem", request.JSONSchemaOutput.Name)
+			properties, ok := request.JSONSchemaOutput.Schema["properties"].(map[string]any)
+			require.True(t, ok)
+			assert.NotContains(t, properties, "markdown")
 			assert.Contains(t, request.Messages[1].Content, `"name":"alert_get"`)
 			assert.Contains(t, request.Messages[1].Content, "deployment_id")
 			assert.Contains(t, request.Messages[1].Content, "deployment-1")
@@ -32,11 +35,11 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 				"title":"API outage","summary":"summary","resources":[],"impact":"","timeline":[],
 				"root_cause":"","resolution":"","corrective_actions":[],
 				"references":{"alert_ids":["alert-1"],"deployment_ids":["deployment-1"]},
-				"markdown":"# API outage","incident_started_at":null,"incident_ended_at":null
+				"incident_started_at":null,"incident_ended_at":null
 			}`}, nil
 		},
 	)
-	generator := NewProviderGenerator(completer, "test-model", 2048)
+	generator := NewProviderGenerator(completer, "test-model", 2048, newTestMarkdownRenderer(t))
 	chatCreatedAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	evidence := evidenceFromChat(conversation.Chat{CreatedAt: chatCreatedAt, Turns: []conversation.Turn{
 		{Role: "user", Content: "Investigate api"},
@@ -50,6 +53,7 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 	assert.Nil(t, generated.IncidentStartedAt)
 	assert.Nil(t, generated.IncidentEndedAt)
 	assert.Equal(t, []string{"deployment-1"}, generated.References.DeploymentIDs)
+	assert.Contains(t, generated.Markdown, "# API outage")
 	assert.False(t, strings.Contains(generated.Markdown, chatCreatedAt.Format(time.RFC3339)))
 }
 

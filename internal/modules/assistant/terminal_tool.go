@@ -36,6 +36,13 @@ type terminalToolResult struct {
 	persistedReplySequence *int
 }
 
+func finalizeTerminalToolError(localizer *texts.Localizer, toolName string) (terminalToolResult, error) {
+	if toolName == postmortemGenerateTool {
+		return terminalText(localizer.Text("result.postmortem_failed")), nil
+	}
+	return terminalToolResult{}, fmt.Errorf("terminal error formatter is not configured for tool %q", toolName)
+}
+
 // finalizeTerminalToolResult formats the user-facing answer for a successful terminal tool result.
 func finalizeTerminalToolResult(localizer *texts.Localizer, toolName, result string) (terminalToolResult, error) {
 	switch toolName {

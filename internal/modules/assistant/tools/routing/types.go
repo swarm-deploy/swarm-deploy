@@ -40,6 +40,9 @@ type ToolDefinition struct {
 	Writable bool
 	// Terminal marks a tool whose single successful result can finish a request without another model completion.
 	Terminal bool
+	// TerminalOnError prevents another model completion after this terminal tool fails. The graph returns a
+	// deterministic tool-specific failure response instead.
+	TerminalOnError bool
 	// IncidentInvestigation indicates that executing this tool is evidence
 	// of an incident investigation in the current conversation.
 	IncidentInvestigation bool

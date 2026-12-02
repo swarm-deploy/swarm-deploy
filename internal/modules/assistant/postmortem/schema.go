@@ -4,7 +4,7 @@ var generatorJSONSchema = map[string]any{
 	"type": "object", "additionalProperties": false,
 	"required": []string{
 		"title", "summary", "resources", "impact", "timeline", "root_cause", "resolution",
-		"corrective_actions", "references", "markdown", "incident_started_at", "incident_ended_at",
+		"corrective_actions", "references", "incident_started_at", "incident_ended_at",
 	},
 	"properties": map[string]any{
 		"title":   map[string]any{"type": "string"},
@@ -45,7 +45,6 @@ var generatorJSONSchema = map[string]any{
 				"deployment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 			},
 		},
-		"markdown":            map[string]any{"type": "string"},
 		"incident_started_at": nullableDateTimeSchema(),
 		"incident_ended_at":   nullableDateTimeSchema(),
 	},
