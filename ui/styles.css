@@ -567,7 +567,9 @@ button:hover,
 
 .overview-stack-card:hover {
   border-color: var(--surface-muted-strong);
-  background: var(--surface-hover);
+  background:
+    linear-gradient(var(--surface-hover), var(--surface-hover)),
+    var(--card);
 }
 
 .overview-stack-card-header {
