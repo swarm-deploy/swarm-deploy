@@ -195,8 +195,7 @@ func IsDomainError(err error, code ErrorCode) bool {
 func artifactFromPostmortem(postmortem model.Postmortem) conversation.Artifact {
 	createdAt := postmortem.CreatedAt
 	return conversation.Artifact{
-		Type: conversation.ArtifactTypePostmortem, Label: postmortem.Title,
-		PostmortemID: postmortem.ID, Title: postmortem.Title, Summary: postmortem.Summary,
-		SourceChatID: postmortem.SourceChatID, CreatedAt: &createdAt,
+		ID: postmortem.ID, Type: conversation.ArtifactTypePostmortem, Label: postmortem.Title,
+		Summary: postmortem.Summary, CreatedAt: &createdAt,
 	}
 }

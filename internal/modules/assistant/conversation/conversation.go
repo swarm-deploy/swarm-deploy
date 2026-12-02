@@ -49,21 +49,17 @@ const (
 
 // Artifact describes a durable output produced by an assistant operation.
 type Artifact struct {
+	// ID identifies the artifact in the durable artifact registry when available.
+	ID string `json:"id,omitempty"`
 	// Type identifies how clients present the artifact.
 	Type ArtifactType `json:"type"`
 	// Label is the user-visible artifact name.
 	Label string `json:"label"`
 	// URL opens the artifact in its external system when available.
 	URL string `json:"url,omitempty"`
-	// PostmortemID identifies the saved postmortem for postmortem artifacts.
-	PostmortemID string `json:"postmortem_id,omitempty"`
-	// Title is the postmortem title for postmortem artifacts.
-	Title string `json:"title,omitempty"`
-	// Summary is the compact incident description for postmortem artifacts.
+	// Summary is an optional compact artifact description.
 	Summary string `json:"summary,omitempty"`
-	// SourceChatID identifies the chat from which a postmortem was generated.
-	SourceChatID string `json:"source_chat_id,omitempty"`
-	// CreatedAt is when the postmortem was first created.
+	// CreatedAt is when the artifact was first created when known.
 	CreatedAt *time.Time `json:"created_at,omitempty"`
 }
 

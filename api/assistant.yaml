@@ -296,22 +296,19 @@ components:
       type: object
       required: [type, label]
       properties:
+        id:
+          type: string
+          description: Durable artifact identifier. Omitted for legacy artifacts that only exist in chat history.
         type:
           type: string
           minLength: 1
-          description: Extensible artifact kind. Initial values are pull_request and git_branch.
+          description: Extensible artifact kind. Initial values are pull_request, git_branch, and postmortem.
         label:
           type: string
           minLength: 1
         url:
           type: string
-        postmortem_id:
-          type: string
-        title:
-          type: string
         summary:
-          type: string
-        source_chat_id:
           type: string
         created_at:
           type: string

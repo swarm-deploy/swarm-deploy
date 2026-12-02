@@ -387,6 +387,27 @@ func TestSQLChatPrimaryArtifactSelection(t *testing.T) {
 	require.Len(t, chat.Turns, len(steps))
 	assert.Equal(t, []Artifact{branchA}, chat.Turns[0].Artifacts)
 	assert.Equal(t, &pullRequest43, chat.PrimaryArtifact)
+
+	var stored []struct {
+		ID           string `db:"id"`
+		Type         string `db:"type"`
+		Label        string `db:"label"`
+		TurnSequence int    `db:"turn_sequence"`
+	}
+	require.NoError(t, db.Select(ctx, &stored,
+		"SELECT id, type, label, turn_sequence FROM assistant_artifacts WHERE chat_id = ? ORDER BY turn_sequence",
+		"chat",
+	))
+	require.Len(t, stored, 4)
+	for _, artifact := range stored {
+		assert.NotEmpty(t, artifact.ID)
+	}
+	assert.Equal(t, []string{"branch-a", "PR #42", "branch-b", "PR #43"}, []string{
+		stored[0].Label, stored[1].Label, stored[2].Label, stored[3].Label,
+	})
+	assert.Equal(t, []int{0, 1, 3, 4}, []int{
+		stored[0].TurnSequence, stored[1].TurnSequence, stored[2].TurnSequence, stored[3].TurnSequence,
+	})
 }
 
 func TestSQLChatFullSaveRebuildsPrimaryArtifact(t *testing.T) {

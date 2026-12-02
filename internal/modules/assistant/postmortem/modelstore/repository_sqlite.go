@@ -17,6 +17,11 @@ import (
 // SQLRepository stores postmortems in SQLite.
 type SQLRepository struct{ db storage.Database }
 
+const (
+	postmortemArtifactType = "postmortem"
+	postmortemLogicalKey   = "current"
+)
+
 // NewSQLRepository creates a SQLite postmortem repository.
 func NewSQLRepository(db storage.Database) *SQLRepository { return &SQLRepository{db: db} }
 
@@ -26,17 +31,9 @@ func (r *SQLRepository) Upsert(ctx context.Context, postmortem model.Postmortem)
 	if timelineEntries == nil {
 		timelineEntries = []model.TimelineEntry{}
 	}
-	timeline, err := json.Marshal(timelineEntries)
-	if err != nil {
-		return model.Postmortem{}, fmt.Errorf("encode postmortem timeline: %w", err)
-	}
 	correctiveActions := postmortem.CorrectiveActions
 	if correctiveActions == nil {
 		correctiveActions = []model.CorrectiveAction{}
-	}
-	actions, err := json.Marshal(correctiveActions)
-	if err != nil {
-		return model.Postmortem{}, fmt.Errorf("encode postmortem corrective actions: %w", err)
 	}
 	referencesValue := postmortem.References
 	if referencesValue.AlertIDs == nil {
@@ -45,37 +42,32 @@ func (r *SQLRepository) Upsert(ctx context.Context, postmortem model.Postmortem)
 	if referencesValue.DeploymentIDs == nil {
 		referencesValue.DeploymentIDs = []string{}
 	}
-	references, err := json.Marshal(referencesValue)
+	payload, err := json.Marshal(postmortemPayload{
+		Impact: postmortem.Impact, Timeline: timelineEntries,
+		RootCause: postmortem.RootCause, Resolution: postmortem.Resolution,
+		CorrectiveActions: correctiveActions, References: referencesValue, Markdown: postmortem.Markdown,
+		IncidentEndedAt: utcTime(postmortem.IncidentEndedAt),
+	})
 	if err != nil {
-		return model.Postmortem{}, fmt.Errorf("encode postmortem references: %w", err)
+		return model.Postmortem{}, fmt.Errorf("encode postmortem artifact payload: %w", err)
 	}
 
 	record := goqu.Record{
-		"id":                         postmortem.ID,
-		"source_chat_id":             postmortem.SourceChatID,
-		"title":                      postmortem.Title,
-		"summary":                    postmortem.Summary,
-		"impact":                     postmortem.Impact,
-		"timeline_payload":           string(timeline),
-		"root_cause":                 postmortem.RootCause,
-		"resolution":                 postmortem.Resolution,
-		"corrective_actions_payload": string(actions),
-		"references_payload":         string(references),
-		"markdown":                   postmortem.Markdown,
-		"incident_started_at":        optionalTime(postmortem.IncidentStartedAt),
-		"incident_ended_at":          optionalTime(postmortem.IncidentEndedAt),
-		"created_at":                 postmortem.CreatedAt.UTC(),
-		"updated_at":                 postmortem.UpdatedAt.UTC(),
+		"id": postmortem.ID, "chat_id": postmortem.SourceChatID,
+		"type": postmortemArtifactType, "logical_key": postmortemLogicalKey,
+		"label": postmortem.Title, "summary": postmortem.Summary, "payload": string(payload),
+		"occurred_at": optionalTime(postmortem.IncidentStartedAt),
+		"created_at":  postmortem.CreatedAt.UTC(), "updated_at": postmortem.UpdatedAt.UTC(),
 	}
 	updates := goqu.Record{}
 	for key := range record {
-		if key == "id" || key == "source_chat_id" || key == "created_at" {
+		if key == "id" || key == "chat_id" || key == "type" || key == "logical_key" || key == "created_at" {
 			continue
 		}
 		updates[key] = goqu.I("excluded." + key)
 	}
-	query, args, err := r.db.Dialect().Insert("assistant_postmortems").Prepared(true).
-		Rows(record).OnConflict(goqu.DoUpdate("source_chat_id", updates)).ToSQL()
+	query, args, err := r.db.Dialect().Insert("assistant_artifacts").Prepared(true).
+		Rows(record).OnConflict(goqu.DoUpdate("chat_id,type,logical_key", updates)).ToSQL()
 	if err != nil {
 		return model.Postmortem{}, err
 	}
@@ -99,8 +91,10 @@ func (r *SQLRepository) Upsert(ctx context.Context, postmortem model.Postmortem)
 
 // Get returns one postmortem by ID.
 func (r *SQLRepository) Get(ctx context.Context, id string) (model.Postmortem, bool, error) {
-	query, args, err := r.db.Dialect().From("assistant_postmortems").Prepared(true).
-		Select(postmortemColumns...).Where(goqu.Ex{"id": strings.TrimSpace(id)}).ToSQL()
+	query, args, err := r.db.Dialect().From("assistant_artifacts").Prepared(true).
+		Select(postmortemColumns...).Where(goqu.Ex{
+		"id": strings.TrimSpace(id), "type": postmortemArtifactType,
+	}).ToSQL()
 	if err != nil {
 		return model.Postmortem{}, false, err
 	}
@@ -110,8 +104,10 @@ func (r *SQLRepository) Get(ctx context.Context, id string) (model.Postmortem, b
 func (r *SQLRepository) getBySourceChat(
 	ctx context.Context, sourceChatID string,
 ) (model.Postmortem, bool, error) {
-	query, args, err := r.db.Dialect().From("assistant_postmortems").Prepared(true).
-		Select(postmortemColumns...).Where(goqu.Ex{"source_chat_id": sourceChatID}).ToSQL()
+	query, args, err := r.db.Dialect().From("assistant_artifacts").Prepared(true).
+		Select(postmortemColumns...).Where(goqu.Ex{
+		"chat_id": sourceChatID, "type": postmortemArtifactType, "logical_key": postmortemLogicalKey,
+	}).ToSQL()
 	if err != nil {
 		return model.Postmortem{}, false, err
 	}
@@ -135,20 +131,23 @@ func (r *SQLRepository) get(ctx context.Context, query string, args ...any) (mod
 
 // Search returns compact matching records ordered newest first.
 func (r *SQLRepository) Search(ctx context.Context, filter model.SearchFilter) ([]model.Summary, error) {
-	dataset := r.db.Dialect().From(goqu.T("assistant_postmortems").As("postmortem")).Prepared(true)
-	var conditions []goqu.Expression
+	dataset := r.db.Dialect().From(goqu.T("assistant_artifacts").As("artifact")).Prepared(true)
+	conditions := []goqu.Expression{goqu.I("artifact.type").Eq(postmortemArtifactType)}
 	if query := strings.TrimSpace(filter.Query); query != "" {
 		pattern := "%" + escapeLike(strings.ToLower(query)) + "%"
 		conditions = append(conditions, goqu.L(
-			"LOWER(postmortem.title || ' ' || postmortem.summary || ' ' || postmortem.impact || ' ' || "+
-				"postmortem.root_cause || ' ' || postmortem.resolution || ' ' || postmortem.markdown) LIKE ? ESCAPE '!'",
+			"LOWER(artifact.label || ' ' || artifact.summary || ' ' || "+
+				"COALESCE(json_extract(artifact.payload, '$.impact'), '') || ' ' || "+
+				"COALESCE(json_extract(artifact.payload, '$.root_cause'), '') || ' ' || "+
+				"COALESCE(json_extract(artifact.payload, '$.resolution'), '') || ' ' || "+
+				"COALESCE(json_extract(artifact.payload, '$.markdown'), '')) LIKE ? ESCAPE '!'",
 			pattern,
 		))
 	}
 	stack, service := strings.TrimSpace(filter.Stack), strings.TrimSpace(filter.Service)
 	if stack != "" || service != "" {
-		resource := r.db.Dialect().From(goqu.T("assistant_postmortem_resources").As("resource")).
-			Select(goqu.L("1")).Where(goqu.I("resource.postmortem_id").Eq(goqu.I("postmortem.id")))
+		resource := r.db.Dialect().From(goqu.T("assistant_artifact_resources").As("resource")).
+			Select(goqu.L("1")).Where(goqu.I("resource.artifact_id").Eq(goqu.I("artifact.id")))
 		if stack != "" {
 			resource = resource.Where(goqu.I("resource.stack").Eq(stack))
 		}
@@ -157,18 +156,16 @@ func (r *SQLRepository) Search(ctx context.Context, filter model.SearchFilter) (
 		}
 		conditions = append(conditions, goqu.L("EXISTS ?", resource))
 	}
-	occurrence := goqu.COALESCE(goqu.I("postmortem.incident_started_at"), goqu.I("postmortem.created_at"))
+	occurrence := goqu.COALESCE(goqu.I("artifact.occurred_at"), goqu.I("artifact.created_at"))
 	if filter.From != nil {
 		conditions = append(conditions, occurrence.Gte(filter.From.UTC()))
 	}
 	if filter.To != nil {
 		conditions = append(conditions, occurrence.Lt(filter.To.UTC()))
 	}
-	if len(conditions) > 0 {
-		dataset = dataset.Where(conditions...)
-	}
+	dataset = dataset.Where(conditions...)
 	query, args, err := dataset.Select(prefixedPostmortemColumns...).
-		Order(occurrence.Desc(), goqu.I("postmortem.id").Asc()).Limit(uint(filter.Limit)).ToSQL()
+		Order(occurrence.Desc(), goqu.I("artifact.id").Asc()).Limit(uint(filter.Limit)).ToSQL()
 	if err != nil {
 		return nil, err
 	}
@@ -196,8 +193,8 @@ func (r *SQLRepository) Search(ctx context.Context, filter model.SearchFilter) (
 }
 
 func (r *SQLRepository) replaceResources(ctx context.Context, postmortemID string, resources []model.Resource) error {
-	query, args, err := r.db.Dialect().Delete("assistant_postmortem_resources").Prepared(true).
-		Where(goqu.Ex{"postmortem_id": postmortemID}).ToSQL()
+	query, args, err := r.db.Dialect().Delete("assistant_artifact_resources").Prepared(true).
+		Where(goqu.Ex{"artifact_id": postmortemID}).ToSQL()
 	if err != nil {
 		return err
 	}
@@ -205,8 +202,8 @@ func (r *SQLRepository) replaceResources(ctx context.Context, postmortemID strin
 		return err
 	}
 	for _, resource := range normalizeResources(resources) {
-		query, args, err = r.db.Dialect().Insert("assistant_postmortem_resources").Prepared(true).
-			Rows(goqu.Record{"postmortem_id": postmortemID, "stack": resource.Stack, "service": resource.Service}).ToSQL()
+		query, args, err = r.db.Dialect().Insert("assistant_artifact_resources").Prepared(true).
+			Rows(goqu.Record{"artifact_id": postmortemID, "stack": resource.Stack, "service": resource.Service}).ToSQL()
 		if err != nil {
 			return err
 		}
@@ -218,8 +215,8 @@ func (r *SQLRepository) replaceResources(ctx context.Context, postmortemID strin
 }
 
 func (r *SQLRepository) readResources(ctx context.Context, postmortemID string) ([]model.Resource, error) {
-	query, args, err := r.db.Dialect().From("assistant_postmortem_resources").Prepared(true).
-		Select("stack", "service").Where(goqu.Ex{"postmortem_id": postmortemID}).
+	query, args, err := r.db.Dialect().From("assistant_artifact_resources").Prepared(true).
+		Select("stack", "service").Where(goqu.Ex{"artifact_id": postmortemID}).
 		Order(goqu.I("stack").Asc(), goqu.I("service").Asc()).ToSQL()
 	if err != nil {
 		return nil, err
@@ -264,65 +261,52 @@ func escapeLike(value string) string {
 	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(value)
 }
 
-var postmortemColumnNames = []string{
-	"id", "source_chat_id", "title", "summary", "impact", "timeline_payload", "root_cause", "resolution",
-	"corrective_actions_payload", "references_payload", "markdown", "incident_started_at", "incident_ended_at",
-	"created_at", "updated_at",
+var postmortemColumns = []any{
+	"id", goqu.I("chat_id").As("source_chat_id"), goqu.I("label").As("title"), "summary", "payload",
+	goqu.I("occurred_at").As("incident_started_at"), "created_at", "updated_at",
 }
 
-var postmortemColumns = func() []any {
-	columns := make([]any, 0, len(postmortemColumnNames))
-	for _, name := range postmortemColumnNames {
-		columns = append(columns, name)
-	}
-	return columns
-}()
-
-var prefixedPostmortemColumns = func() []any {
-	columns := make([]any, 0, len(postmortemColumnNames))
-	for _, name := range postmortemColumnNames {
-		columns = append(columns, goqu.I("postmortem."+name).As(name))
-	}
-	return columns
-}()
+var prefixedPostmortemColumns = []any{
+	goqu.I("artifact.id").As("id"), goqu.I("artifact.chat_id").As("source_chat_id"),
+	goqu.I("artifact.label").As("title"), goqu.I("artifact.summary").As("summary"),
+	goqu.I("artifact.payload").As("payload"), goqu.I("artifact.occurred_at").As("incident_started_at"),
+	goqu.I("artifact.created_at").As("created_at"), goqu.I("artifact.updated_at").As("updated_at"),
+}
 
 type postmortemRow struct {
-	ID                       string       `db:"id"`
-	SourceChatID             string       `db:"source_chat_id"`
-	Title                    string       `db:"title"`
-	Summary                  string       `db:"summary"`
-	Impact                   string       `db:"impact"`
-	TimelinePayload          []byte       `db:"timeline_payload"`
-	RootCause                string       `db:"root_cause"`
-	Resolution               string       `db:"resolution"`
-	CorrectiveActionsPayload []byte       `db:"corrective_actions_payload"`
-	ReferencesPayload        []byte       `db:"references_payload"`
-	Markdown                 string       `db:"markdown"`
-	IncidentStartedAt        sql.NullTime `db:"incident_started_at"`
-	IncidentEndedAt          sql.NullTime `db:"incident_ended_at"`
-	CreatedAt                time.Time    `db:"created_at"`
-	UpdatedAt                time.Time    `db:"updated_at"`
+	ID                string       `db:"id"`
+	SourceChatID      string       `db:"source_chat_id"`
+	Title             string       `db:"title"`
+	Summary           string       `db:"summary"`
+	Payload           []byte       `db:"payload"`
+	IncidentStartedAt sql.NullTime `db:"incident_started_at"`
+	CreatedAt         time.Time    `db:"created_at"`
+	UpdatedAt         time.Time    `db:"updated_at"`
 }
 
 func (r postmortemRow) postmortem() (model.Postmortem, error) {
-	var timeline []model.TimelineEntry
-	if err := json.Unmarshal(r.TimelinePayload, &timeline); err != nil {
-		return model.Postmortem{}, fmt.Errorf("decode postmortem timeline: %w", err)
-	}
-	var actions []model.CorrectiveAction
-	if err := json.Unmarshal(r.CorrectiveActionsPayload, &actions); err != nil {
-		return model.Postmortem{}, fmt.Errorf("decode postmortem corrective actions: %w", err)
-	}
-	var references model.References
-	if err := json.Unmarshal(r.ReferencesPayload, &references); err != nil {
-		return model.Postmortem{}, fmt.Errorf("decode postmortem references: %w", err)
+	var payload postmortemPayload
+	if err := json.Unmarshal(r.Payload, &payload); err != nil {
+		return model.Postmortem{}, fmt.Errorf("decode postmortem artifact payload: %w", err)
 	}
 	return model.Postmortem{
-		ID: r.ID, SourceChatID: r.SourceChatID, Title: r.Title, Summary: r.Summary, Impact: r.Impact,
-		Timeline: timeline, RootCause: r.RootCause, Resolution: r.Resolution, CorrectiveActions: actions,
-		References: references, Markdown: r.Markdown, IncidentStartedAt: nullTime(r.IncidentStartedAt),
-		IncidentEndedAt: nullTime(r.IncidentEndedAt), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		ID: r.ID, SourceChatID: r.SourceChatID, Title: r.Title, Summary: r.Summary, Impact: payload.Impact,
+		Timeline: payload.Timeline, RootCause: payload.RootCause, Resolution: payload.Resolution,
+		CorrectiveActions: payload.CorrectiveActions, References: payload.References, Markdown: payload.Markdown,
+		IncidentStartedAt: nullTime(r.IncidentStartedAt), IncidentEndedAt: utcTime(payload.IncidentEndedAt),
+		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}, nil
+}
+
+type postmortemPayload struct {
+	Impact            string                   `json:"impact"`
+	Timeline          []model.TimelineEntry    `json:"timeline"`
+	RootCause         string                   `json:"root_cause"`
+	Resolution        string                   `json:"resolution"`
+	CorrectiveActions []model.CorrectiveAction `json:"corrective_actions"`
+	References        model.References         `json:"references"`
+	Markdown          string                   `json:"markdown"`
+	IncidentEndedAt   *time.Time               `json:"incident_ended_at,omitempty"`
 }
 
 func nullTime(value sql.NullTime) *time.Time {
@@ -330,5 +314,13 @@ func nullTime(value sql.NullTime) *time.Time {
 		return nil
 	}
 	result := value.Time.UTC()
+	return &result
+}
+
+func utcTime(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	result := value.UTC()
 	return &result
 }

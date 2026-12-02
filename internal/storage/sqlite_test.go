@@ -69,6 +69,46 @@ func openAtMigration1(t *testing.T) (*SQLXDatabase, *goose.Provider) {
 	return db, provider
 }
 
+func TestAssistantArtifactsMigrationBackfillsChatArtifactsWithoutInventingTime(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 17)
+	require.NoError(t, err)
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	_, err = db.Exec(t.Context(),
+		"INSERT INTO assistant_chats(id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+		"chat", "Incident", now, now,
+	)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(),
+		"INSERT INTO assistant_turns(chat_id, sequence, payload) VALUES (?, ?, ?)",
+		"chat", 3,
+		`{"role":"assistant","content":"Published","artifacts":[{"type":"pull_request","label":"PR #42","url":"https://example.com/pull/42"}]}`,
+	)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+
+	var artifact struct {
+		ID           string       `db:"id"`
+		ChatID       string       `db:"chat_id"`
+		TurnSequence int          `db:"turn_sequence"`
+		Type         string       `db:"type"`
+		Label        string       `db:"label"`
+		URL          string       `db:"url"`
+		CreatedAt    sql.NullTime `db:"created_at"`
+	}
+	require.NoError(t, db.Get(t.Context(), &artifact,
+		"SELECT id, chat_id, turn_sequence, type, label, url, created_at FROM assistant_artifacts",
+	))
+	assert.NotEmpty(t, artifact.ID)
+	assert.Equal(t, "chat", artifact.ChatID)
+	assert.Equal(t, 3, artifact.TurnSequence)
+	assert.Equal(t, "pull_request", artifact.Type)
+	assert.Equal(t, "PR #42", artifact.Label)
+	assert.Equal(t, "https://example.com/pull/42", artifact.URL)
+	assert.False(t, artifact.CreatedAt.Valid, "legacy turns must not receive an invented artifact timestamp")
+}
+
 func TestDeploymentAttemptMigrationPreservesPopulatedV1Database(t *testing.T) {
 	db, provider := openAtMigration1(t)
 	finished := time.Date(2026, 10, 18, 10, 0, 0, 0, time.UTC)
@@ -489,7 +529,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 
 	for _, table := range []string{
 		"notification_messages", "alert_failure_streaks", "assistant_rag_embeddings", "assistant_rag_metadata",
-		"assistant_postmortems", "assistant_postmortem_resources",
+		"assistant_artifacts", "assistant_artifact_resources",
 	} {
 		var count int
 		require.NoError(t, db.Get(t.Context(), &count,

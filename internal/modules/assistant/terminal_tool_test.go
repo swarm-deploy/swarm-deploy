@@ -112,6 +112,10 @@ func TestFinalizeGitPublicationArtifacts(t *testing.T) {
 			result, err := finalizeTerminalToolResult(testAssistantTexts(t, "en"), testCase.toolName, testCase.result)
 			require.NoError(t, err)
 			assert.Contains(t, result.text, testCase.wantText)
+			for index := range result.artifacts {
+				assert.NotEmpty(t, result.artifacts[index].ID)
+				result.artifacts[index].ID = ""
+			}
 			assert.Equal(t, testCase.artifacts, result.artifacts)
 		})
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
@@ -65,7 +66,7 @@ func finalizePostmortemGeneration(result string) (terminalToolResult, error) {
 	if generated.AnswerSequence < 0 {
 		return terminalToolResult{}, errors.New("postmortem generation result does not contain answer sequence")
 	}
-	if generated.Artifact.Type != conversation.ArtifactTypePostmortem || generated.Artifact.PostmortemID == "" {
+	if generated.Artifact.Type != conversation.ArtifactTypePostmortem || generated.Artifact.ID == "" {
 		return terminalToolResult{}, errors.New("postmortem generation result does not contain artifact")
 	}
 	sequence := generated.AnswerSequence
@@ -148,11 +149,11 @@ func gitPublicationArtifacts(branch, branchURL, pullRequestURL string, pullReque
 			label = fmt.Sprintf("PR #%d", pullRequestNumber)
 		}
 		artifacts = append(artifacts, conversation.Artifact{
-			Type: conversation.ArtifactTypePullRequest, Label: label, URL: pullRequestURL,
+			ID: uuid.NewString(), Type: conversation.ArtifactTypePullRequest, Label: label, URL: pullRequestURL,
 		})
 	}
 	return append(artifacts, conversation.Artifact{
-		Type: conversation.ArtifactTypeGitBranch, Label: branch, URL: branchURL,
+		ID: uuid.NewString(), Type: conversation.ArtifactTypeGitBranch, Label: branch, URL: branchURL,
 	})
 }
 

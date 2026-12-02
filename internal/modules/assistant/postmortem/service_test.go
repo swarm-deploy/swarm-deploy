@@ -60,7 +60,7 @@ func TestServiceGeneratePersistsPostmortemAndArtifactAtomically(t *testing.T) {
 	result, err := service.Generate(t.Context(), "chat")
 	require.NoError(t, err)
 	assert.Equal(t, "chat", result.Postmortem.SourceChatID)
-	assert.Equal(t, result.Postmortem.ID, result.Artifact.PostmortemID)
+	assert.Equal(t, result.Postmortem.ID, result.Artifact.ID)
 	assert.Equal(t, conversation.ArtifactTypePostmortem, result.Artifact.Type)
 
 	chat, found, err := history.ReadChat(t.Context(), "chat")
@@ -100,7 +100,8 @@ func TestServiceRegenerateUpdatesOnePostmortem(t *testing.T) {
 	assert.Equal(t, "Updated", second.Postmortem.Title)
 
 	var count int
-	require.NoError(t, db.Get(t.Context(), &count, "SELECT COUNT(*) FROM assistant_postmortems"))
+	require.NoError(t, db.Get(t.Context(), &count,
+		"SELECT COUNT(*) FROM assistant_artifacts WHERE type = 'postmortem'"))
 	assert.Equal(t, 1, count)
 }
 
@@ -208,7 +209,8 @@ func assertPostmortemAndTurnCounts(t *testing.T, db interface {
 }, postmortems, turns int) {
 	t.Helper()
 	var postmortemCount, turnCount int
-	require.NoError(t, db.Get(t.Context(), &postmortemCount, "SELECT COUNT(*) FROM assistant_postmortems"))
+	require.NoError(t, db.Get(t.Context(), &postmortemCount,
+		"SELECT COUNT(*) FROM assistant_artifacts WHERE type = 'postmortem'"))
 	require.NoError(t, db.Get(t.Context(), &turnCount, "SELECT COUNT(*) FROM assistant_turns"))
 	assert.Equal(t, postmortems, postmortemCount)
 	assert.Equal(t, turns, turnCount)

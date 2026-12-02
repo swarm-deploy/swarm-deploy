@@ -52,8 +52,8 @@ func TestPostmortemGenerateUsesTrustedCurrentConversation(t *testing.T) {
 	service := NewMockPostmortemService(gomock.NewController(t))
 	createdAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	artifact := conversation.Artifact{
-		Type: conversation.ArtifactTypePostmortem, Label: "API outage", PostmortemID: "postmortem-1",
-		Title: "API outage", Summary: "summary", SourceChatID: "trusted-chat", CreatedAt: &createdAt,
+		ID: "postmortem-1", Type: conversation.ArtifactTypePostmortem, Label: "API outage",
+		Summary: "summary", CreatedAt: &createdAt,
 	}
 	service.EXPECT().Generate(gomock.Any(), "trusted-chat").Return(postmortem.GenerationResult{
 		Postmortem: postmortemmodel.Postmortem{ID: "postmortem-1"}, Artifact: artifact,
@@ -67,7 +67,7 @@ func TestPostmortemGenerateUsesTrustedCurrentConversation(t *testing.T) {
 	require.NoError(t, err)
 	result, ok := response.Payload.(postmortem.GenerationResult)
 	require.True(t, ok)
-	assert.Equal(t, "trusted-chat", result.Artifact.SourceChatID)
+	assert.Equal(t, "postmortem-1", result.Artifact.ID)
 	encoded, err := json.Marshal(response.Payload)
 	require.NoError(t, err)
 	assert.NotContains(t, string(encoded), "postmortem\":")

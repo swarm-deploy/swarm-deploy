@@ -77,16 +77,15 @@ func TestGeneratedAssistantChatResponseIncludesSelection(t *testing.T) {
 func TestGeneratedAssistantPostmortemArtifactIsCompact(t *testing.T) {
 	createdAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	artifacts := toGeneratedAssistantArtifacts([]assistant.Artifact{{
-		Type: conversation.ArtifactTypePostmortem, Label: "API outage", PostmortemID: "postmortem-1",
-		Title: "API outage", Summary: "Requests failed", SourceChatID: "chat-1", CreatedAt: &createdAt,
+		ID: "postmortem-1", Type: conversation.ArtifactTypePostmortem, Label: "API outage",
+		Summary: "Requests failed", CreatedAt: &createdAt,
 	}})
 
 	require.Len(t, artifacts, 1)
 	assert.Equal(t, "postmortem", artifacts[0].Type)
-	assert.Equal(t, "postmortem-1", artifacts[0].PostmortemID.Value)
-	assert.Equal(t, "API outage", artifacts[0].Title.Value)
+	assert.Equal(t, "postmortem-1", artifacts[0].ID.Value)
+	assert.Equal(t, "API outage", artifacts[0].Label)
 	assert.Equal(t, "Requests failed", artifacts[0].Summary.Value)
-	assert.Equal(t, "chat-1", artifacts[0].SourceChatID.Value)
 	assert.Equal(t, createdAt, artifacts[0].CreatedAt.Value)
 	assert.False(t, artifacts[0].URL.IsSet())
 }

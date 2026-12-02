@@ -78,9 +78,8 @@ func toGeneratedAssistantArtifacts(artifacts []assistant.Artifact) []generated.A
 	result := make([]generated.AssistantArtifact, 0, len(artifacts))
 	for _, artifact := range artifacts {
 		generatedArtifact := generated.AssistantArtifact{
-			Type: string(artifact.Type), Label: artifact.Label, URL: toOptString(artifact.URL),
-			PostmortemID: toOptString(artifact.PostmortemID), Title: toOptString(artifact.Title),
-			Summary: toOptString(artifact.Summary), SourceChatID: toOptString(artifact.SourceChatID),
+			ID: toOptString(artifact.ID), Type: string(artifact.Type), Label: artifact.Label,
+			URL: toOptString(artifact.URL), Summary: toOptString(artifact.Summary),
 		}
 		if artifact.CreatedAt != nil {
 			generatedArtifact.CreatedAt = generated.NewOptDateTime(*artifact.CreatedAt)

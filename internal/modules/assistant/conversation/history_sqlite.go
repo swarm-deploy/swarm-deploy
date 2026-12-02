@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/google/uuid"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -145,6 +146,54 @@ func (s *SQLHistoryStorage) MarkRead(ctx context.Context, id string, sequence in
 	return err
 }
 
+func (s *SQLHistoryStorage) saveArtifacts(
+	ctx context.Context,
+	chatID string,
+	sequence int,
+	turnCreatedAt time.Time,
+	artifacts []Artifact,
+) error {
+	for index, artifact := range artifacts {
+		artifactID := strings.TrimSpace(artifact.ID)
+		if artifactID == "" {
+			artifactID = uuid.NewSHA1(
+				uuid.NameSpaceOID,
+				[]byte(fmt.Sprintf("%s\x00%d\x00%d", chatID, sequence, index)),
+			).String()
+		}
+		createdAt := turnCreatedAt
+		if artifact.CreatedAt != nil {
+			createdAt = artifact.CreatedAt.UTC()
+		}
+		record := goqu.Record{
+			"id": artifactID, "chat_id": chatID, "turn_sequence": sequence,
+			"type": string(artifact.Type), "label": artifact.Label, "summary": artifact.Summary,
+			"url": artifact.URL, "created_at": optionalArtifactTime(createdAt),
+			"updated_at": optionalArtifactTime(createdAt),
+		}
+		query, args, err := s.db.Dialect().Insert("assistant_artifacts").Prepared(true).
+			Rows(record).OnConflict(goqu.DoUpdate("id", goqu.Record{
+			"chat_id": goqu.I("excluded.chat_id"), "turn_sequence": goqu.I("excluded.turn_sequence"),
+			"type": goqu.I("excluded.type"), "label": goqu.I("excluded.label"),
+			"summary": goqu.I("excluded.summary"), "url": goqu.I("excluded.url"),
+		})).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = s.db.Exec(ctx, query, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func optionalArtifactTime(value time.Time) any {
+	if value.IsZero() {
+		return nil
+	}
+	return value.UTC()
+}
+
 // MarkIncidentInvestigation atomically marks an existing chat as containing an incident investigation.
 func (s *SQLHistoryStorage) MarkIncidentInvestigation(ctx context.Context, id string) error {
 	query, args, err := s.db.Dialect().Update("assistant_chats").Prepared(true).
@@ -254,6 +303,23 @@ func (s *SQLHistoryStorage) Save(ctx context.Context, chat Chat) error {
 		if _, err = s.db.Exec(ctx, deleteQuery, deleteArgs...); err != nil {
 			return err
 		}
+		deleteQuery, deleteArgs, err = s.db.Dialect().Delete("assistant_artifacts").Prepared(true).
+			Where(goqu.Ex{"chat_id": chat.ID, "logical_key": nil}).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = s.db.Exec(ctx, deleteQuery, deleteArgs...); err != nil {
+			return err
+		}
+		resetQuery, resetArgs, err := s.db.Dialect().Update("assistant_artifacts").Prepared(true).
+			Set(goqu.Record{"turn_sequence": nil}).
+			Where(goqu.Ex{"chat_id": chat.ID}, goqu.I("logical_key").IsNotNull()).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = s.db.Exec(ctx, resetQuery, resetArgs...); err != nil {
+			return err
+		}
 		return s.insertTurns(ctx, chat.ID, 0, chat.Turns)
 	})
 }
@@ -347,8 +413,10 @@ func (s *SQLHistoryStorage) saveTurn(ctx context.Context, chatID string, sequenc
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, query, args...)
-	return err
+	if _, err = s.db.Exec(ctx, query, args...); err != nil {
+		return err
+	}
+	return s.saveArtifacts(ctx, chatID, sequence, turn.CreatedAt, turn.Artifacts)
 }
 
 var chatColumns = []any{

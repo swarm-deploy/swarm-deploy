@@ -1113,6 +1113,12 @@ func (s *AssistantArtifact) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *AssistantArtifact) encodeFields(e *jx.Encoder) {
 	{
+		if s.ID.Set {
+			e.FieldStart("id")
+			s.ID.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("type")
 		e.Str(s.Type)
 	}
@@ -1127,27 +1133,9 @@ func (s *AssistantArtifact) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.PostmortemID.Set {
-			e.FieldStart("postmortem_id")
-			s.PostmortemID.Encode(e)
-		}
-	}
-	{
-		if s.Title.Set {
-			e.FieldStart("title")
-			s.Title.Encode(e)
-		}
-	}
-	{
 		if s.Summary.Set {
 			e.FieldStart("summary")
 			s.Summary.Encode(e)
-		}
-	}
-	{
-		if s.SourceChatID.Set {
-			e.FieldStart("source_chat_id")
-			s.SourceChatID.Encode(e)
 		}
 	}
 	{
@@ -1158,15 +1146,13 @@ func (s *AssistantArtifact) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantArtifact = [8]string{
-	0: "type",
-	1: "label",
-	2: "url",
-	3: "postmortem_id",
-	4: "title",
-	5: "summary",
-	6: "source_chat_id",
-	7: "created_at",
+var jsonFieldsNameOfAssistantArtifact = [6]string{
+	0: "id",
+	1: "type",
+	2: "label",
+	3: "url",
+	4: "summary",
+	5: "created_at",
 }
 
 // Decode decodes AssistantArtifact from json.
@@ -1178,8 +1164,18 @@ func (s *AssistantArtifact) Decode(d *jx.Decoder) error {
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
+		case "id":
+			if err := func() error {
+				s.ID.Reset()
+				if err := s.ID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
 		case "type":
-			requiredBitSet[0] |= 1 << 0
+			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.Type = string(v)
@@ -1191,7 +1187,7 @@ func (s *AssistantArtifact) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"type\"")
 			}
 		case "label":
-			requiredBitSet[0] |= 1 << 1
+			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.Label = string(v)
@@ -1212,26 +1208,6 @@ func (s *AssistantArtifact) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
-		case "postmortem_id":
-			if err := func() error {
-				s.PostmortemID.Reset()
-				if err := s.PostmortemID.Decode(d); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"postmortem_id\"")
-			}
-		case "title":
-			if err := func() error {
-				s.Title.Reset()
-				if err := s.Title.Decode(d); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"title\"")
-			}
 		case "summary":
 			if err := func() error {
 				s.Summary.Reset()
@@ -1241,16 +1217,6 @@ func (s *AssistantArtifact) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"summary\"")
-			}
-		case "source_chat_id":
-			if err := func() error {
-				s.SourceChatID.Reset()
-				if err := s.SourceChatID.Decode(d); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"source_chat_id\"")
 			}
 		case "created_at":
 			if err := func() error {
@@ -1272,7 +1238,7 @@ func (s *AssistantArtifact) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000011,
+		0b00000110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

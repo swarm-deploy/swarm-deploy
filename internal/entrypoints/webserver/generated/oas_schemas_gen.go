@@ -571,15 +571,19 @@ func (s *AssistantActiveChatRequest) SetActivity(val []string) {
 
 // Ref: #/components/schemas/AssistantArtifact
 type AssistantArtifact struct {
-	// Extensible artifact kind. Initial values are pull_request and git_branch.
-	Type         string      `json:"type"`
-	Label        string      `json:"label"`
-	URL          OptString   `json:"url"`
-	PostmortemID OptString   `json:"postmortem_id"`
-	Title        OptString   `json:"title"`
-	Summary      OptString   `json:"summary"`
-	SourceChatID OptString   `json:"source_chat_id"`
-	CreatedAt    OptDateTime `json:"created_at"`
+	// Durable artifact identifier. Omitted for legacy artifacts that only exist in chat history.
+	ID OptString `json:"id"`
+	// Extensible artifact kind. Initial values are pull_request, git_branch, and postmortem.
+	Type      string      `json:"type"`
+	Label     string      `json:"label"`
+	URL       OptString   `json:"url"`
+	Summary   OptString   `json:"summary"`
+	CreatedAt OptDateTime `json:"created_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantArtifact) GetID() OptString {
+	return s.ID
 }
 
 // GetType returns the value of Type.
@@ -597,29 +601,19 @@ func (s *AssistantArtifact) GetURL() OptString {
 	return s.URL
 }
 
-// GetPostmortemID returns the value of PostmortemID.
-func (s *AssistantArtifact) GetPostmortemID() OptString {
-	return s.PostmortemID
-}
-
-// GetTitle returns the value of Title.
-func (s *AssistantArtifact) GetTitle() OptString {
-	return s.Title
-}
-
 // GetSummary returns the value of Summary.
 func (s *AssistantArtifact) GetSummary() OptString {
 	return s.Summary
 }
 
-// GetSourceChatID returns the value of SourceChatID.
-func (s *AssistantArtifact) GetSourceChatID() OptString {
-	return s.SourceChatID
-}
-
 // GetCreatedAt returns the value of CreatedAt.
 func (s *AssistantArtifact) GetCreatedAt() OptDateTime {
 	return s.CreatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantArtifact) SetID(val OptString) {
+	s.ID = val
 }
 
 // SetType sets the value of Type.
@@ -637,24 +631,9 @@ func (s *AssistantArtifact) SetURL(val OptString) {
 	s.URL = val
 }
 
-// SetPostmortemID sets the value of PostmortemID.
-func (s *AssistantArtifact) SetPostmortemID(val OptString) {
-	s.PostmortemID = val
-}
-
-// SetTitle sets the value of Title.
-func (s *AssistantArtifact) SetTitle(val OptString) {
-	s.Title = val
-}
-
 // SetSummary sets the value of Summary.
 func (s *AssistantArtifact) SetSummary(val OptString) {
 	s.Summary = val
-}
-
-// SetSourceChatID sets the value of SourceChatID.
-func (s *AssistantArtifact) SetSourceChatID(val OptString) {
-	s.SourceChatID = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
