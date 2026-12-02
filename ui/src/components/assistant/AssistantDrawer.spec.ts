@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +37,15 @@ const routes = [
 ];
 
 describe("Assistant Drawer", () => {
+  it("keeps every history actions trigger in a fixed-width flex column", () => {
+    const stylesheet = readFileSync("src/style.css", "utf8");
+    const rule = stylesheet.match(/\.assistant-history-actions-trigger\s*\{([^}]*)\}/)?.[1];
+
+    expect(rule).toContain("flex-grow: 0");
+    expect(rule).toContain("flex-shrink: 0");
+    expect(rule).toContain("flex-basis: 28px");
+  });
+
   it.each([
     { device: "mobile", coarsePointer: true, autoFocus: false },
     { device: "desktop", coarsePointer: false, autoFocus: true },

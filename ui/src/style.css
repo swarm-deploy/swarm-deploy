@@ -1379,6 +1379,9 @@ body {
 .assistant-history-actions-trigger {
   width: 28px;
   height: 28px;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1900,6 +1903,7 @@ body {
 
   .assistant-history-actions-trigger {
     width: 36px;
+    flex-basis: 36px;
   }
 
   .assistant-history-form {
