@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,6 +38,18 @@ beforeEach(() => {
 });
 
 describe("Assistant artifact list", () => {
+  it("uses the same compact outer spacing as assistant usage", () => {
+    const artifactSource = readFileSync("src/components/assistant/AssistantArtifactList.vue", "utf8");
+    const usageSource = readFileSync("src/components/assistant/AssistantUsage.vue", "utf8");
+    const artifactRule = artifactSource.match(/\.assistant-artifact-list\s*\{([^}]*)\}/)?.[1];
+    const usageRule = usageSource.match(/\.assistant-usage\s*\{([^}]*)\}/)?.[1];
+    const catalogRule = artifactSource.match(/\.assistant-artifact-catalog\s*\{([^}]*)\}/)?.[1];
+
+    expect(artifactRule?.match(/padding:\s*([^;]+);/)?.[1])
+      .toBe(usageRule?.match(/padding:\s*([^;]+);/)?.[1]);
+    expect(catalogRule).not.toContain("padding:");
+  });
+
   it("groups known types, keeps unknown types, and exposes artifact actions", async () => {
     const wrapper = mountList();
     await flushPromises();

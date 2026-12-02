@@ -160,11 +160,11 @@ function artifactTimestamp(artifact: AssistantArtifactCatalogItem): string | und
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  padding: 12px 16px 16px;
 }
 
 .assistant-artifact-catalog {
   min-width: 0;
-  padding: 12px 16px 18px;
 }
 
 .assistant-artifact-state {
@@ -335,17 +335,7 @@ function artifactTimestamp(artifact: AssistantArtifactCatalogItem): string | und
 
 :deep(.assistant-artifact-pagination) {
   justify-content: space-between;
-  margin: 0;
-  padding: 0 16px 16px;
-}
-
-@media (max-width: 640px) {
-  .assistant-artifact-catalog {
-    padding-inline: 12px;
-  }
-
-  :deep(.assistant-artifact-pagination) {
-    padding-inline: 12px;
-  }
+  margin: 12px 0 0;
+  padding: 0;
 }
 </style>
