@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,50 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCompleteSendsStrictJSONSchemaOutput(t *testing.T) {
+	requests := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request map[string]any
+		require.NoError(t, json.UnmarshalRead(r.Body, &request))
+		requests <- request
+		w.Header().Set("Content-Type", "application/json")
+		_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}`)
+		assert.NoError(t, err)
+	}))
+	defer server.Close()
+
+	schema := map[string]any{
+		"type":                 "object",
+		"properties":           map[string]any{"value": map[string]any{"type": "string"}},
+		"required":             []string{"value"},
+		"additionalProperties": false,
+	}
+	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
+	_, err := client.Complete(t.Context(), Request{
+		Model:    "test-model",
+		Messages: []Message{{Role: "user", Content: "test"}},
+		JSONSchemaOutput: &JSONSchemaOutput{
+			Name: "assistant_postmortem", Description: "Incident postmortem", Schema: schema,
+		},
+	})
+	require.NoError(t, err)
+
+	request := <-requests
+	responseFormat := requireMap(t, request["response_format"])
+	assert.Equal(t, "json_schema", responseFormat["type"])
+	jsonSchema := requireMap(t, responseFormat["json_schema"])
+	assert.Equal(t, "assistant_postmortem", jsonSchema["name"])
+	assert.Equal(t, "Incident postmortem", jsonSchema["description"])
+	assert.Equal(t, true, jsonSchema["strict"])
+}
+
+func requireMap(t *testing.T, value any) map[string]any {
+	t.Helper()
+	result, ok := value.(map[string]any)
+	require.True(t, ok)
+	return result
+}
 
 func TestEmbedOmitsProviderErrorContentAndPreservesUsage(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +139,7 @@ func TestSafeChatCompletionError(t *testing.T) {
 				Code:       tt.code,
 				Message:    "provider error message may contain request data",
 			}
-			require.EqualError(t, safeChatCompletionError(err), tt.want)
+			require.EqualError(t, safeChatCompletionError(err, false), tt.want)
 		})
 	}
 }

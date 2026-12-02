@@ -64,6 +64,13 @@ func (UnimplementedHandler) DeleteStackSyncPause(ctx context.Context, params Del
 	return ht.ErrNotImplemented
 }
 
+// GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
+//
+// POST /api/v1/assistant/chats/{conversationID}/postmortem
+func (UnimplementedHandler) GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (r *AssistantPostmortem, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetAlert implements getAlert operation.
 //
 // GET /api/v1/alerts/{id}
@@ -75,6 +82,13 @@ func (UnimplementedHandler) GetAlert(ctx context.Context, params GetAlertParams)
 //
 // GET /api/v1/assistant/chats/{conversationID}
 func (UnimplementedHandler) GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (r *AssistantChatHistory, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAssistantPostmortem implements getAssistantPostmortem operation.
+//
+// GET /api/v1/assistant/postmortems/{postmortemID}
+func (UnimplementedHandler) GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (r *AssistantPostmortem, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -396,6 +410,13 @@ func (UnimplementedHandler) ScaleSwarmService(ctx context.Context, req *ScaleSwa
 //
 // GET /api/v1/search
 func (UnimplementedHandler) Search(ctx context.Context, params SearchParams) (r *SearchResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SearchAssistantPostmortems implements searchAssistantPostmortems operation.
+//
+// GET /api/v1/assistant/postmortems
+func (UnimplementedHandler) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (r *AssistantPostmortemsResponse, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

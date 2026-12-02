@@ -111,3 +111,20 @@ func TestRouterUsesDeploymentHistoryForReleases(t *testing.T) {
 		`"Что раскатилось в deployment-42?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}`)
 	assert.NotContains(t, routerSystemPrompt, "route: releases")
 }
+
+func TestIncidentHistoryCapabilityUsesExistingDiagnosticsRoute(t *testing.T) {
+	profile, ok := Profile(CapabilityIncidentHistory)
+	require.True(t, ok)
+	assert.ElementsMatch(t, []string{
+		string(config.AssistantToolNamePostmortemSearch),
+		string(config.AssistantToolNamePostmortemGet),
+		string(config.AssistantToolNamePostmortemGenerate),
+	}, profile.Tools)
+	assert.NotContains(t, DefaultCapabilities(RouteDiagnostics), CapabilityIncidentHistory,
+		"incident history must only be selected when comparison with saved incidents is useful")
+	assert.Contains(t, routerSystemPrompt,
+		`"Составь postmortem" -> {"route":"diagnostics","capabilities":["incident_history"],"operation":null}`)
+	assert.Contains(t, routerSystemPrompt,
+		`"Покажи прошлые инциденты с prod/api" -> {"route":"diagnostics","capabilities":["incident_history"],"operation":null}`)
+	assert.NotContains(t, routerSystemPrompt, "route: postmortem")
+}

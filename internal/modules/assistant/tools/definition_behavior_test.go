@@ -14,6 +14,7 @@ func TestToolDefinitionsDeclareWritableAndTerminalBehavior(t *testing.T) {
 		tool                  routing.Tool
 		writable              bool
 		terminal              bool
+		terminalOnError       bool
 		incidentInvestigation bool
 	}{
 		{name: "deploy sync", tool: NewSync(nil), writable: true, terminal: true},
@@ -23,6 +24,7 @@ func TestToolDefinitionsDeclareWritableAndTerminalBehavior(t *testing.T) {
 		{name: "pause resume", tool: NewSyncPauseResume(nil), writable: true, terminal: true},
 		{name: "pause get", tool: NewSyncPauseGet(nil)},
 		{name: "prompt injection report", tool: NewReportPromptInjection(nil), terminal: true},
+		{name: "postmortem generate", tool: NewPostmortemGenerate(nil), terminal: true, terminalOnError: true},
 		{name: "service spec", tool: NewGetServiceSpec(nil)},
 		{name: "date", tool: NewDate(time.UTC)},
 		{name: "alert get", tool: NewAlertGet(nil), incidentInvestigation: true},
@@ -43,6 +45,7 @@ func TestToolDefinitionsDeclareWritableAndTerminalBehavior(t *testing.T) {
 			definition := testCase.tool.Definition()
 			assert.Equal(t, testCase.writable, definition.Writable, "writable flag")
 			assert.Equal(t, testCase.terminal, definition.Terminal, "terminal flag")
+			assert.Equal(t, testCase.terminalOnError, definition.TerminalOnError, "terminal on error flag")
 			assert.Equal(t, testCase.incidentInvestigation, definition.IncidentInvestigation,
 				"incident investigation flag")
 		})

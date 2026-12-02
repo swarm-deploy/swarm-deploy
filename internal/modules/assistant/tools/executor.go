@@ -154,6 +154,19 @@ func appendReleaseTools(components []routing.Tool, readers []ReleaseReader) []ro
 	return append(components, NewReleaseList(readers[0]), NewReleaseGet(readers[0]))
 }
 
+// RegisterPostmortemTools adds the postmortem application service tools before assistant execution starts.
+func (e *Executor) RegisterPostmortemTools(service PostmortemService) {
+	for _, tool := range []routing.Tool{
+		NewPostmortemSearch(service), NewPostmortemGet(service), NewPostmortemGenerate(service),
+	} {
+		definition := tool.Definition()
+		toolName := string(definition.Name)
+		e.tools[toolName] = tool
+		e.requests[toolName] = definition.Request
+		e.definitions = append(e.definitions, definition)
+	}
+}
+
 // Definitions returns available assistant tool metadata.
 func (e *Executor) Definitions() []routing.ToolDefinition {
 	return e.definitions

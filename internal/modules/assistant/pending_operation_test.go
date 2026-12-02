@@ -197,6 +197,9 @@ func TestPendingSelfHealRequiresConfirmation(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, handled)
 	assert.Contains(t, answer, "Published the service self-heal proposal to Git.")
+	require.Len(t, turn.artifacts, 1)
+	assert.NotEmpty(t, turn.artifacts[0].ID)
+	turn.artifacts[0].ID = ""
 	assert.Equal(t, []conversation.Artifact{{
 		Type: conversation.ArtifactTypeGitBranch, Label: "proposal", URL: "https://example.com/branch",
 	}}, turn.artifacts)

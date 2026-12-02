@@ -48,6 +48,12 @@ paths:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1title'
   /api/v1/assistant/chats/{conversationID}/read:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1read'
+  /api/v1/assistant/chats/{conversationID}/postmortem:
+    $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1postmortem'
+  /api/v1/assistant/postmortems:
+    $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1postmortems'
+  /api/v1/assistant/postmortems/{postmortemID}:
+    $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1postmortems~1{postmortemID}'
   /api/v1/assistant/usage:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1usage'
   /api/v1/events:
@@ -134,6 +140,12 @@ components:
       $ref: './assistant.yaml#/components/schemas/AssistantChatMessage'
     AssistantChatHistory:
       $ref: './assistant.yaml#/components/schemas/AssistantChatHistory'
+    AssistantPostmortem:
+      $ref: './assistant.yaml#/components/schemas/AssistantPostmortem'
+    AssistantPostmortemSummary:
+      $ref: './assistant.yaml#/components/schemas/AssistantPostmortemSummary'
+    AssistantPostmortemsResponse:
+      $ref: './assistant.yaml#/components/schemas/AssistantPostmortemsResponse'
     AssistantActiveChatRequest:
       $ref: './assistant.yaml#/components/schemas/AssistantActiveChatRequest'
     QueueResponse:
