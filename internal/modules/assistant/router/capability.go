@@ -36,6 +36,8 @@ const (
 	CapabilityPlatformDiagnostics Capability = "platform_diagnostics"
 	// CapabilityConfiguration enables read-only global configuration lookup.
 	CapabilityConfiguration Capability = "configuration"
+	// CapabilityArtifactHistory enables lookup of durable assistant-produced artifacts.
+	CapabilityArtifactHistory Capability = "artifact_history"
 	// CapabilityIncidentHistory enables saved postmortem generation and lookup.
 	CapabilityIncidentHistory Capability = "incident_history"
 )
@@ -136,6 +138,9 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 	},
 	CapabilityPlatformDiagnostics: {
 		Tools: []string{string(config.AssistantToolNameOutboxStatusGet)},
+	},
+	CapabilityArtifactHistory: {
+		Tools: []string{string(config.AssistantToolNameArtifactSearch)},
 	},
 	CapabilityIncidentHistory: {
 		Tools: []string{

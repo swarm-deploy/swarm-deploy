@@ -122,8 +122,8 @@ func InitModule(
 		cfg.Spec,
 		releaseReaders...,
 	)
+	toolExecutor.RegisterArtifactTools(artifact.NewSQLRepository(cnt.GetStorage()))
 	toolExecutor.RegisterPostmortemTools(postmortemService)
-
 	service, err := NewService(ctx, Config{
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),

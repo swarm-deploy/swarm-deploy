@@ -128,3 +128,15 @@ func TestIncidentHistoryCapabilityUsesExistingDiagnosticsRoute(t *testing.T) {
 		`"Покажи прошлые инциденты с prod/api" -> {"route":"diagnostics","capabilities":["incident_history"],"operation":null}`)
 	assert.NotContains(t, routerSystemPrompt, "route: postmortem")
 }
+
+func TestArtifactHistoryCapabilityUsesExistingPlatformRoute(t *testing.T) {
+	profile, ok := Profile(CapabilityArtifactHistory)
+	require.True(t, ok)
+	assert.Equal(t, []string{string(config.AssistantToolNameArtifactSearch)}, profile.Tools)
+	assert.NotContains(t, DefaultCapabilities(RoutePlatform), CapabilityArtifactHistory,
+		"artifact history must only be selected for explicit prior-work lookup")
+	assert.Contains(t, routerSystemPrompt,
+		`"Найди PR, который ассистент создавал для Pause Sync" -> {"route":"platform","capabilities":["artifact_history"],"operation":null}`)
+	assert.Contains(t, routerSystemPrompt,
+		`"Покажи ветку из прошлого чата про self-heal" -> {"route":"platform","capabilities":["artifact_history"],"operation":null}`)
+}

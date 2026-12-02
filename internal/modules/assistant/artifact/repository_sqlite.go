@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
@@ -17,6 +18,10 @@ const (
 	defaultListLimit = 20
 	maxListLimit     = 100
 	cursorVersion    = 1
+	// DefaultSearchLimit is the default compact artifact result count.
+	DefaultSearchLimit = 20
+	// MaxSearchLimit is the hard compact artifact result count.
+	MaxSearchLimit = 50
 )
 
 // ErrInvalidCursor means an artifact list cursor is malformed or unsupported.
@@ -101,6 +106,115 @@ func (r *SQLRepository) List(ctx context.Context, filter ListFilter) (Page, erro
 	return page, nil
 }
 
+// Search returns compact matching artifacts ordered newest first with undated artifacts last.
+func (r *SQLRepository) Search(ctx context.Context, filter SearchFilter) ([]Item, error) {
+	artifactTable := goqu.T("assistant_artifacts").As("artifact")
+	chatTable := goqu.T("assistant_chats").As("chat")
+	sortAt := goqu.COALESCE(
+		goqu.I("artifact.occurred_at"),
+		goqu.I("artifact.created_at"),
+		goqu.I("artifact.updated_at"),
+	)
+	dataset := r.db.Dialect().From(artifactTable).Prepared(true).
+		Join(chatTable, goqu.On(goqu.I("chat.id").Eq(goqu.I("artifact.chat_id")))).
+		Select(
+			goqu.I("artifact.id").As("id"),
+			goqu.I("artifact.type").As("type"),
+			goqu.I("artifact.label").As("label"),
+			goqu.I("artifact.summary").As("summary"),
+			goqu.I("artifact.url").As("url"),
+			goqu.I("artifact.chat_id").As("source_chat_id"),
+			goqu.I("chat.title").As("source_chat_title"),
+			goqu.I("artifact.turn_sequence").As("turn_sequence"),
+			goqu.I("artifact.occurred_at").As("occurred_at"),
+			goqu.I("artifact.created_at").As("created_at"),
+			goqu.I("artifact.updated_at").As("updated_at"),
+			sortAt.As("sort_at"),
+		)
+
+	if query := strings.TrimSpace(filter.Query); query != "" {
+		pattern := "%" + escapeSearchLike(strings.ToLower(query)) + "%"
+		dataset = dataset.Where(goqu.Or(
+			goqu.L("LOWER(artifact.search_text) LIKE ? ESCAPE '!'", pattern),
+			goqu.L("LOWER(artifact.label) LIKE ? ESCAPE '!'", pattern),
+			goqu.L("LOWER(artifact.summary) LIKE ? ESCAPE '!'", pattern),
+			goqu.L("LOWER(artifact.url) LIKE ? ESCAPE '!'", pattern),
+			goqu.L("LOWER(chat.title) LIKE ? ESCAPE '!'", pattern),
+		))
+	}
+	if types := normalizeTypes(filter.Types); len(types) > 0 {
+		dataset = dataset.Where(goqu.I("artifact.type").In(types))
+	}
+	stack, service := strings.TrimSpace(filter.Stack), strings.TrimSpace(filter.Service)
+	if stack != "" || service != "" {
+		resource := r.db.Dialect().From(goqu.T("assistant_artifact_resources").As("resource")).
+			Select(goqu.L("1")).Where(goqu.I("resource.artifact_id").Eq(goqu.I("artifact.id")))
+		if stack != "" {
+			resource = resource.Where(goqu.I("resource.stack").Eq(stack))
+		}
+		if service != "" {
+			resource = resource.Where(goqu.I("resource.service").Eq(service))
+		}
+		dataset = dataset.Where(goqu.L("EXISTS ?", resource))
+	}
+	if filter.From != nil {
+		dataset = dataset.Where(sortAt.Gte(filter.From.UTC()))
+	}
+	if filter.To != nil {
+		dataset = dataset.Where(sortAt.Lt(filter.To.UTC()))
+	}
+
+	limit := filter.Limit
+	if limit < 1 || limit > MaxSearchLimit {
+		limit = DefaultSearchLimit
+	}
+	nullRank := goqu.Case().When(sortAt.IsNull(), 1).Else(0)
+	dataset = dataset.Order(nullRank.Asc(), sortAt.Desc(), goqu.I("artifact.id").Asc()).Limit(uint(limit))
+	query, args, err := dataset.ToSQL()
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]artifactRow, 0)
+	if err = r.db.Select(ctx, &rows, query, args...); err != nil {
+		return nil, fmt.Errorf("search assistant artifacts: %w", err)
+	}
+	items := make([]Item, 0, len(rows))
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, row.item())
+		ids = append(ids, row.ID)
+	}
+	resources, err := r.readResources(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for index := range items {
+		items[index].Resources = resources[items[index].ID]
+	}
+	return items, nil
+}
+
+func (r *SQLRepository) readResources(ctx context.Context, artifactIDs []string) (map[string][]Resource, error) {
+	result := make(map[string][]Resource, len(artifactIDs))
+	if len(artifactIDs) == 0 {
+		return result, nil
+	}
+	query, args, err := r.db.Dialect().From("assistant_artifact_resources").Prepared(true).
+		Select("artifact_id", "stack", "service").Where(goqu.I("artifact_id").In(artifactIDs)).
+		Order(goqu.I("artifact_id").Asc(), goqu.I("stack").Asc(), goqu.I("service").Asc()).ToSQL()
+	if err != nil {
+		return nil, err
+	}
+	var rows []artifactResourceRow
+	if err = r.db.Select(ctx, &rows, query, args...); err != nil {
+		return nil, fmt.Errorf("read assistant artifact resources: %w", err)
+	}
+	for _, row := range rows {
+		result[row.ArtifactID] = append(result[row.ArtifactID], Resource{Stack: row.Stack, Service: row.Service})
+	}
+	return result, nil
+}
+
 type artifactRow struct {
 	ID              string        `db:"id"`
 	Type            string        `db:"type"`
@@ -114,6 +228,12 @@ type artifactRow struct {
 	CreatedAt       sql.NullTime  `db:"created_at"`
 	UpdatedAt       sql.NullTime  `db:"updated_at"`
 	SortAt          sql.NullInt64 `db:"sort_at"`
+}
+
+type artifactResourceRow struct {
+	ArtifactID string `db:"artifact_id"`
+	Stack      string `db:"stack"`
+	Service    string `db:"service"`
 }
 
 func (r artifactRow) item() Item {
@@ -167,4 +287,25 @@ func optionalTime(value sql.NullTime) *time.Time {
 	}
 	result := value.Time.UTC()
 	return &result
+}
+
+func normalizeTypes(types []string) []string {
+	result := make([]string, 0, len(types))
+	seen := make(map[string]struct{}, len(types))
+	for _, artifactType := range types {
+		artifactType = strings.TrimSpace(artifactType)
+		if artifactType == "" {
+			continue
+		}
+		if _, ok := seen[artifactType]; ok {
+			continue
+		}
+		seen[artifactType] = struct{}{}
+		result = append(result, artifactType)
+	}
+	return result
+}
+
+func escapeSearchLike(value string) string {
+	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(value)
 }

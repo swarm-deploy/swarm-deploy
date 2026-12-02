@@ -27,6 +27,16 @@ type Item struct {
 	CreatedAt *time.Time `json:"created_at,omitempty"`
 	// UpdatedAt is the artifact update time when known.
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	// Resources contains stack and service identities associated with the artifact.
+	Resources []Resource `json:"resources,omitempty"`
+}
+
+// Resource identifies a stack or service associated with an artifact.
+type Resource struct {
+	// Stack is the stack name when known.
+	Stack string `json:"stack"`
+	// Service is the Compose service name when known.
+	Service string `json:"service,omitempty"`
 }
 
 // ListFilter selects a stable page of artifacts.
@@ -35,6 +45,24 @@ type ListFilter struct {
 	Limit int
 	// Cursor continues a previous newest-first page.
 	Cursor string
+}
+
+// SearchFilter selects compact artifacts for assistant project-history lookup.
+type SearchFilter struct {
+	// Query performs lexical matching over artifact metadata and the source chat title.
+	Query string
+	// Types selects exact artifact kinds.
+	Types []string
+	// Stack selects an exact associated stack.
+	Stack string
+	// Service selects an exact associated service.
+	Service string
+	// From selects artifacts at or after this time.
+	From *time.Time
+	// To selects artifacts before this time.
+	To *time.Time
+	// Limit bounds the result count.
+	Limit int
 }
 
 // Page is one stable cursor page of artifacts.
