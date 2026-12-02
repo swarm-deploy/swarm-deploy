@@ -81,9 +81,8 @@ function selectionSelected(index: number, option: AssistantSelectionOption): boo
 const chats = computed(() => assistantStore.chats);
 const artifactID = computed(() => typeof route.query.artifact === "string" ? route.query.artifact : "");
 const artifactOpen = computed(() => isOpen.value && artifactID.value !== "");
-const artifactListOpen = computed(
-  () => isOpen.value && route.query.assistant === "artifacts" && !artifactOpen.value,
-);
+const artifactCatalogOpen = computed(() => isOpen.value && route.query.assistant === "artifacts");
+const artifactListOpen = computed(() => artifactCatalogOpen.value && !artifactOpen.value);
 const usageOpen = computed(() => isOpen.value && route.query.assistant === "usage" && !artifactOpen.value);
 const historyOpen = computed(
   () => assistantStore.historyOpen && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
@@ -891,6 +890,14 @@ function renderMessageText(role: string, text: string): string {
         </div>
       </header>
 
+      <!-- Keep the catalog mounted during artifact viewing to preserve pagination and scroll. -->
+      <AssistantArtifactList
+        v-if="artifactCatalogOpen"
+        v-show="artifactListOpen"
+        class="assistant-drawer-body"
+        @open-artifact="openArtifact"
+        @open-chat="openChat"
+      />
       <AssistantPostmortemView
         v-if="artifactOpen"
         :artifact-id="artifactID"
@@ -924,12 +931,6 @@ function renderMessageText(role: string, text: string): string {
         </template>
       </AssistantPostmortemView>
       <AssistantUsage v-else-if="usageOpen" class="assistant-drawer-body" />
-      <AssistantArtifactList
-        v-else-if="artifactListOpen"
-        class="assistant-drawer-body"
-        @open-artifact="openArtifact"
-        @open-chat="openChat"
-      />
       <div v-else-if="historyOpen" class="assistant-history">
         <button
           type="button"
@@ -993,7 +994,7 @@ function renderMessageText(role: string, text: string): string {
       </div>
 
       <div
-        v-else
+        v-else-if="chatOpen"
         ref="bodyRef"
         class="assistant-drawer-body"
       >

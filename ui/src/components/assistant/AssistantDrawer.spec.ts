@@ -1120,6 +1120,56 @@ describe("Assistant artifacts", () => {
     wrapper.unmount();
   });
 
+  it.each(["button", "browser"])("preserves the catalog page and focus when returning by %s", async (back) => {
+    const item = {
+      id: "postmortem-1", type: "postmortem", label: "API outage", summary: "Requests failed", url: "",
+      source_chat_id: "chat-1", source_chat_title: "API investigation",
+    };
+    const list = vi.spyOn(assistantApi, "listAssistantArtifacts").mockImplementation(async (query) => query?.cursor
+      ? { artifacts: [item] }
+      : { artifacts: [{ ...item, id: "recent", label: "Recent outage" }], next_cursor: "older" });
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [] });
+    vi.spyOn(assistantApi, "getAssistantPostmortem").mockResolvedValue(savedPostmortem());
+    const { wrapper, router } = await mountDrawer("/?assistant=artifacts");
+
+    await wrapper.findAll(".app-pagination button")[1].trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".app-pagination").text()).toContain("Page 2");
+    const catalog = wrapper.get<HTMLElement>(".assistant-artifact-list");
+    catalog.element.scrollTop = 120;
+
+    await wrapper.get('[aria-label="Open API outage"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".assistant-postmortem h2").text()).toBe("API outage");
+    expect(wrapper.find(".assistant-chat-form").exists()).toBe(false);
+    expect(wrapper.get(".assistant-artifact-list").isVisible()).toBe(false);
+
+    if (back === "browser") router.back();
+    else await wrapper.get('[aria-label="Back from artifact"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get(".app-pagination").text()).toContain("Page 2");
+    expect(wrapper.get(".assistant-artifact-list").isVisible()).toBe(true);
+    expect(wrapper.get<HTMLElement>(".assistant-artifact-list").element.scrollTop).toBe(120);
+    expect((document.activeElement as HTMLElement)?.dataset.assistantArtifactId).toBe(item.id);
+    expect(list).toHaveBeenCalledTimes(2);
+
+    await wrapper.findAll(".app-pagination button")[0].trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".app-pagination").text()).toContain("Page 1");
+    expect(list).toHaveBeenLastCalledWith({ limit: 20, cursor: undefined });
+
+    await wrapper.findAll(".app-pagination button")[1].trigger("click");
+    await flushPromises();
+    await router.push("/?assistant=chats");
+    await flushPromises();
+    await router.push("/?assistant=artifacts");
+    await flushPromises();
+    expect(wrapper.get(".app-pagination").text()).toContain("Page 1");
+    expect(list).toHaveBeenLastCalledWith({ limit: 20, cursor: undefined });
+    wrapper.unmount();
+  });
+
   it("opens a postmortem from a message and returns to the source chat without reply state", async () => {
     const chat = savedChat();
     chat.messages.push({
