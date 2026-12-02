@@ -595,6 +595,8 @@ button:hover,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 12px;
 }
 
 .overview-stack-status-badge {
