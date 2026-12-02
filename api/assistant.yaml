@@ -117,6 +117,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssistantPostmortem'
+  /api/v1/assistant/artifacts:
+    get:
+      operationId: listAssistantArtifacts
+      parameters:
+        - in: query
+          name: cursor
+          description: Opaque cursor returned by the previous page.
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Durable assistant artifacts ordered newest first, with undated artifacts last.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantArtifactsResponse'
   /api/v1/assistant/postmortems:
     get:
       operationId: searchAssistantPostmortems
@@ -313,6 +337,49 @@ components:
         created_at:
           type: string
           format: date-time
+    AssistantArtifactCatalogItem:
+      type: object
+      required: [id, type, label, summary, url, source_chat_id, source_chat_title]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          minLength: 1
+          description: Extensible artifact kind. Clients must preserve and display unknown values.
+        label:
+          type: string
+          minLength: 1
+        summary:
+          type: string
+        url:
+          type: string
+        source_chat_id:
+          type: string
+        source_chat_title:
+          type: string
+        turn_sequence:
+          type: integer
+          minimum: 0
+        occurred_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AssistantArtifactsResponse:
+      type: object
+      required: [artifacts]
+      properties:
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantArtifactCatalogItem'
+        next_cursor:
+          type: string
     AssistantTokenUsage:
       type: object
       required: [input_tokens, output_tokens, total_tokens]

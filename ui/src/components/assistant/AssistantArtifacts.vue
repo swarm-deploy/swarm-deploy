@@ -7,16 +7,19 @@ defineProps<{
   artifacts: AssistantArtifact[];
   compact?: boolean;
 }>();
+const emit = defineEmits<{ openArtifact: [artifactID: string] }>();
 
 function artifactClass(artifact: AssistantArtifact): string {
   if (artifact.type === "pull_request") return "pull-request";
   if (artifact.type === "git_branch") return "git-branch";
+  if (artifact.type === "postmortem") return "postmortem";
   return "unknown";
 }
 
 function artifactTypeLabel(artifact: AssistantArtifact): string {
   if (artifact.type === "pull_request") return t("assistant.artifactPullRequest");
   if (artifact.type === "git_branch") return t("assistant.artifactBranch");
+  if (artifact.type === "postmortem") return t("assistant.artifactPostmortem");
   return t("assistant.artifact");
 }
 </script>
@@ -43,14 +46,33 @@ function artifactTypeLabel(artifact: AssistantArtifact): string {
           <circle cx="6" cy="19" r="2" />
           <path d="M6 7v10M8 13h3a7 7 0 0 0 7-4" />
         </svg>
+        <svg v-else-if="artifact.type === 'postmortem'" viewBox="0 0 24 24">
+          <path d="M7 3h7l4 4v14H7z" />
+          <path d="M14 3v5h5M10 12h5M10 16h5" />
+        </svg>
         <svg v-else viewBox="0 0 24 24">
           <path d="M8 12h8M12 8v8" />
           <circle cx="12" cy="12" r="8" />
         </svg>
       </span>
 
+      <button
+        v-if="artifact.type === 'postmortem' && artifact.id"
+        type="button"
+        class="assistant-artifact-label assistant-artifact-internal"
+        :data-assistant-artifact-id="artifact.id"
+        :title="artifact.label"
+        :aria-label="t('assistant.openArtifact', { label: artifact.label })"
+        @click="emit('openArtifact', artifact.id)"
+      >
+        <span v-if="!compact" class="assistant-artifact-type">{{ artifactTypeLabel(artifact) }}</span>
+        <span class="assistant-artifact-value">
+          <span class="assistant-artifact-value-text">{{ artifact.label }}</span>
+        </span>
+        <span v-if="artifact.summary && !compact" class="assistant-artifact-summary">{{ artifact.summary }}</span>
+      </button>
       <a
-        v-if="artifact.url"
+        v-else-if="artifact.url"
         class="assistant-artifact-label"
         :href="artifact.url"
         target="_blank"
@@ -158,6 +180,19 @@ a.assistant-artifact-label {
   text-decoration: none;
 }
 
+button.assistant-artifact-label {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+}
+
+.assistant-artifact-internal {
+  color: var(--interactive-primary);
+}
+
 .assistant-artifact-type {
   color: var(--muted);
   font-size: 0.72rem;
@@ -188,6 +223,15 @@ a.assistant-artifact-label {
   font-weight: 500;
 }
 
+.assistant-artifact-summary {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .assistant-artifact-pull-request .assistant-artifact-value {
   font-size: 0.88rem;
   font-weight: 650;
@@ -199,11 +243,12 @@ a.assistant-artifact-label {
   flex: 0 0 auto;
 }
 
-a.assistant-artifact-label:hover .assistant-artifact-value {
+a.assistant-artifact-label:hover .assistant-artifact-value,
+button.assistant-artifact-label:hover .assistant-artifact-value {
   text-decoration: underline;
 }
 
-a.assistant-artifact-label:focus-visible {
+.assistant-artifact-label:focus-visible {
   border-radius: 4px;
   outline: 2px solid var(--accent-focus);
   outline-offset: 2px;

@@ -1,14 +1,41 @@
 import { apiRequest } from "./client";
 import type {
+  AssistantArtifactsResponse,
   AssistantChatHistory,
   AssistantChatRequest,
   AssistantChatResponse,
   AssistantChatTitleResponse,
   AssistantChatsResponse,
+  AssistantPostmortem,
   AssistantSuggestionsResponse,
   AssistantUsageQuery,
   AssistantUsageResponse,
 } from "./types";
+
+export function listAssistantArtifacts(
+  query: { cursor?: string; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<AssistantArtifactsResponse> {
+  const params = new URLSearchParams();
+  if (query.cursor) params.set("cursor", query.cursor);
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  const suffix = params.size > 0 ? `?${params}` : "";
+  return apiRequest<AssistantArtifactsResponse>(`/api/v1/assistant/artifacts${suffix}`, { signal });
+}
+
+export function generateAssistantPostmortem(conversationID: string): Promise<AssistantPostmortem> {
+  return apiRequest<AssistantPostmortem>(
+    `/api/v1/assistant/chats/${encodeURIComponent(conversationID)}/postmortem`,
+    { method: "POST" },
+  );
+}
+
+export function getAssistantPostmortem(postmortemID: string, signal?: AbortSignal): Promise<AssistantPostmortem> {
+  return apiRequest<AssistantPostmortem>(
+    `/api/v1/assistant/postmortems/${encodeURIComponent(postmortemID)}`,
+    { signal },
+  );
+}
 
 export function getAssistantSuggestions(): Promise<AssistantSuggestionsResponse> {
   return apiRequest<AssistantSuggestionsResponse>("/api/assistant/suggestions");

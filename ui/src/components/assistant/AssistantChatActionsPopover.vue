@@ -10,8 +10,10 @@ const props = defineProps<{
   anchor: HTMLElement | null;
   shareSupported: boolean;
   shareFailed: boolean;
+  generatingPostmortem?: boolean;
+  postmortemError?: string;
 }>();
-const emit = defineEmits<{ close: []; rename: []; share: [] }>();
+const emit = defineEmits<{ close: []; rename: []; share: []; generatePostmortem: [] }>();
 
 const panel = ref<HTMLElement | null>(null);
 const position = ref({ top: "8px", left: "8px" });
@@ -126,8 +128,11 @@ onBeforeUnmount(() => {
         :chat="chat"
         :share-supported="shareSupported"
         :share-failed="shareFailed"
+        :generating-postmortem="generatingPostmortem"
+        :postmortem-error="postmortemError"
         @rename="emit('rename')"
         @share="emit('share')"
+        @generate-postmortem="emit('generatePostmortem')"
       />
     </section>
   </Teleport>

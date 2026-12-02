@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
@@ -215,6 +216,8 @@ type Config struct {
 	ConversationInMemoryTTL time.Duration
 	// ConversationHistory optionally supplies persistent chat storage; production uses SQLite.
 	ConversationHistory conversation.HistoryStorage
+	// Artifacts supplies the neutral durable artifact catalog.
+	Artifacts artifact.Repository
 	// Postmortems supplies the shared postmortem application service.
 	Postmortems *postmortem.Service
 	// SyncPauses optionally supplies GitOps Pause Sync state for pending operation target validation.

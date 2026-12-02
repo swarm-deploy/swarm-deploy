@@ -6,8 +6,10 @@ defineProps<{
   chat: AssistantChatSummary;
   shareSupported: boolean;
   shareFailed: boolean;
+  generatingPostmortem?: boolean;
+  postmortemError?: string;
 }>();
-const emit = defineEmits<{ rename: []; share: [] }>();
+const emit = defineEmits<{ rename: []; share: []; generatePostmortem: [] }>();
 
 function formatTokens(value: number | undefined): string {
   return value === undefined ? "—" : formatNumber(value);
@@ -31,6 +33,24 @@ function formatTokens(value: number | undefined): string {
       </div>
     </dl>
     <div class="assistant-chat-actions-divider" />
+    <button
+      v-if="chat.incident_investigation"
+      type="button"
+      class="assistant-chat-actions-action assistant-chat-actions-postmortem"
+      :disabled="generatingPostmortem"
+      :aria-busy="generatingPostmortem"
+      @click="emit('generatePostmortem')"
+    >
+      <span v-if="generatingPostmortem" class="assistant-chat-actions-spinner" aria-hidden="true" />
+      <svg v-else viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 3h7l4 4v14H7z" />
+        <path d="M14 3v5h5M10 12h5M10 16h5" />
+      </svg>
+      <span>{{ generatingPostmortem ? t('assistant.generatingPostmortem') : t('assistant.generatePostmortem') }}</span>
+    </button>
+    <p v-if="postmortemError" class="assistant-chat-actions-error" role="alert">
+      {{ postmortemError }}
+    </p>
     <button
       v-if="shareSupported"
       type="button"
@@ -123,6 +143,11 @@ function formatTokens(value: number | undefined): string {
   filter: none;
 }
 
+.assistant-chat-actions-action:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .assistant-chat-actions-action:focus-visible {
   outline: 2px solid var(--accent-focus);
   outline-offset: 1px;
@@ -144,5 +169,19 @@ function formatTokens(value: number | undefined): string {
   color: var(--error);
   font-size: 0.75rem;
   line-height: 1.35;
+}
+
+.assistant-chat-actions-spinner {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: assistant-chat-actions-spin 700ms linear infinite;
+}
+
+@keyframes assistant-chat-actions-spin {
+  to { transform: rotate(360deg); }
 }
 </style>

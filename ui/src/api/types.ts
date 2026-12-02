@@ -574,9 +574,31 @@ export interface AssistantChatResponse {
 }
 
 export interface AssistantArtifact {
+  id?: string;
   type: string;
   label: string;
   url?: string;
+  summary?: string;
+  created_at?: string;
+}
+
+export interface AssistantArtifactCatalogItem {
+  id: string;
+  type: string;
+  label: string;
+  summary: string;
+  url: string;
+  source_chat_id: string;
+  source_chat_title: string;
+  turn_sequence?: number;
+  occurred_at?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AssistantArtifactsResponse {
+  artifacts: AssistantArtifactCatalogItem[];
+  next_cursor?: string;
 }
 
 export interface AssistantTokenUsage {
@@ -605,6 +627,7 @@ export interface AssistantChatSummary {
   id: string;
   unread: boolean;
   read_only: boolean;
+  incident_investigation: boolean;
   title: string;
   created_at: string;
   updated_at: string;
@@ -632,6 +655,7 @@ export interface AssistantSuggestionsResponse {
 
 export interface AssistantChatMessage {
   sequence: number;
+  created_at?: string;
   role: "user" | "assistant" | "system";
   content: string;
   activity?: string[];
@@ -657,6 +681,65 @@ export interface AssistantActiveChatRequest {
 export interface AssistantChatHistory extends AssistantChatSummary {
   messages: AssistantChatMessage[];
   active_request?: AssistantActiveChatRequest;
+}
+
+export interface AssistantPostmortemResource {
+  stack: string;
+  service: string;
+}
+
+export interface AssistantPostmortemTimelineEntry {
+  at?: string;
+  description: string;
+  assumption: boolean;
+}
+
+export type AssistantPostmortemCorrectiveActionStatus = "unknown" | "planned" | "in_progress" | "completed";
+
+export interface AssistantPostmortemCorrectiveAction {
+  description: string;
+  status: AssistantPostmortemCorrectiveActionStatus;
+  owner?: string;
+  due_at?: string;
+}
+
+export interface AssistantPostmortemReferences {
+  alert_ids: string[];
+  deployment_ids: string[];
+}
+
+export interface AssistantPostmortem {
+  id: string;
+  source_chat_id: string;
+  title: string;
+  summary: string;
+  resources: AssistantPostmortemResource[];
+  impact: string;
+  timeline: AssistantPostmortemTimelineEntry[];
+  root_cause: string;
+  resolution: string;
+  corrective_actions: AssistantPostmortemCorrectiveAction[];
+  references: AssistantPostmortemReferences;
+  markdown: string;
+  incident_started_at?: string;
+  incident_ended_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AssistantPostmortemSummary {
+  id: string;
+  source_chat_id: string;
+  title: string;
+  summary: string;
+  resources: AssistantPostmortemResource[];
+  incident_started_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AssistantPostmortemsResponse {
+  postmortems: AssistantPostmortemSummary[];
 }
 export type DeploymentStatus = "running" | "succeeded" | "failed" | "interrupted" | "superseded";
 export type DeploymentPhase = "apply" | "verification" | "cleanup" | "completed";

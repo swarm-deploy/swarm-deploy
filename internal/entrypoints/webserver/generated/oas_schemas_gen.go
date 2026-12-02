@@ -641,6 +641,158 @@ func (s *AssistantArtifact) SetCreatedAt(val OptDateTime) {
 	s.CreatedAt = val
 }
 
+// Ref: #/components/schemas/AssistantArtifactCatalogItem
+type AssistantArtifactCatalogItem struct {
+	ID string `json:"id"`
+	// Extensible artifact kind. Clients must preserve and display unknown values.
+	Type            string      `json:"type"`
+	Label           string      `json:"label"`
+	Summary         string      `json:"summary"`
+	URL             string      `json:"url"`
+	SourceChatID    string      `json:"source_chat_id"`
+	SourceChatTitle string      `json:"source_chat_title"`
+	TurnSequence    OptInt      `json:"turn_sequence"`
+	OccurredAt      OptDateTime `json:"occurred_at"`
+	CreatedAt       OptDateTime `json:"created_at"`
+	UpdatedAt       OptDateTime `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantArtifactCatalogItem) GetID() string {
+	return s.ID
+}
+
+// GetType returns the value of Type.
+func (s *AssistantArtifactCatalogItem) GetType() string {
+	return s.Type
+}
+
+// GetLabel returns the value of Label.
+func (s *AssistantArtifactCatalogItem) GetLabel() string {
+	return s.Label
+}
+
+// GetSummary returns the value of Summary.
+func (s *AssistantArtifactCatalogItem) GetSummary() string {
+	return s.Summary
+}
+
+// GetURL returns the value of URL.
+func (s *AssistantArtifactCatalogItem) GetURL() string {
+	return s.URL
+}
+
+// GetSourceChatID returns the value of SourceChatID.
+func (s *AssistantArtifactCatalogItem) GetSourceChatID() string {
+	return s.SourceChatID
+}
+
+// GetSourceChatTitle returns the value of SourceChatTitle.
+func (s *AssistantArtifactCatalogItem) GetSourceChatTitle() string {
+	return s.SourceChatTitle
+}
+
+// GetTurnSequence returns the value of TurnSequence.
+func (s *AssistantArtifactCatalogItem) GetTurnSequence() OptInt {
+	return s.TurnSequence
+}
+
+// GetOccurredAt returns the value of OccurredAt.
+func (s *AssistantArtifactCatalogItem) GetOccurredAt() OptDateTime {
+	return s.OccurredAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantArtifactCatalogItem) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AssistantArtifactCatalogItem) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantArtifactCatalogItem) SetID(val string) {
+	s.ID = val
+}
+
+// SetType sets the value of Type.
+func (s *AssistantArtifactCatalogItem) SetType(val string) {
+	s.Type = val
+}
+
+// SetLabel sets the value of Label.
+func (s *AssistantArtifactCatalogItem) SetLabel(val string) {
+	s.Label = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AssistantArtifactCatalogItem) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetURL sets the value of URL.
+func (s *AssistantArtifactCatalogItem) SetURL(val string) {
+	s.URL = val
+}
+
+// SetSourceChatID sets the value of SourceChatID.
+func (s *AssistantArtifactCatalogItem) SetSourceChatID(val string) {
+	s.SourceChatID = val
+}
+
+// SetSourceChatTitle sets the value of SourceChatTitle.
+func (s *AssistantArtifactCatalogItem) SetSourceChatTitle(val string) {
+	s.SourceChatTitle = val
+}
+
+// SetTurnSequence sets the value of TurnSequence.
+func (s *AssistantArtifactCatalogItem) SetTurnSequence(val OptInt) {
+	s.TurnSequence = val
+}
+
+// SetOccurredAt sets the value of OccurredAt.
+func (s *AssistantArtifactCatalogItem) SetOccurredAt(val OptDateTime) {
+	s.OccurredAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantArtifactCatalogItem) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AssistantArtifactCatalogItem) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantArtifactsResponse
+type AssistantArtifactsResponse struct {
+	Artifacts  []AssistantArtifactCatalogItem `json:"artifacts"`
+	NextCursor OptString                      `json:"next_cursor"`
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *AssistantArtifactsResponse) GetArtifacts() []AssistantArtifactCatalogItem {
+	return s.Artifacts
+}
+
+// GetNextCursor returns the value of NextCursor.
+func (s *AssistantArtifactsResponse) GetNextCursor() OptString {
+	return s.NextCursor
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *AssistantArtifactsResponse) SetArtifacts(val []AssistantArtifactCatalogItem) {
+	s.Artifacts = val
+}
+
+// SetNextCursor sets the value of NextCursor.
+func (s *AssistantArtifactsResponse) SetNextCursor(val OptString) {
+	s.NextCursor = val
+}
+
 // Ref: #/components/schemas/AssistantChatHistory
 type AssistantChatHistory struct {
 	ID                    string                        `json:"id"`
