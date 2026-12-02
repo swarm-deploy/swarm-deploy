@@ -114,12 +114,76 @@ func TestSQLRepositoryLimitCursorAndEmptyBehavior(t *testing.T) {
 	})
 }
 
+func TestSQLRepositorySearchesArtifactMetadataAndResources(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	createArtifactChat(t, db, "delivery", "Pause Sync delivery")
+	createArtifactChat(t, db, "incident", "API incident")
+	repository := NewSQLRepository(db)
+	newest := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	older := newest.Add(-2 * time.Hour)
+
+	insertArtifact(t, db, artifactFixture{
+		ID: "pull-request", ChatID: "delivery", Type: "pull_request", Label: "PR #42",
+		Summary: "Add pause support", URL: "https://example.com/pull/42", CreatedAt: &newest,
+	})
+	insertArtifact(t, db, artifactFixture{
+		ID: "branch", ChatID: "delivery", Type: "git_branch", Label: "feature/pause-sync", CreatedAt: &older,
+	})
+	insertArtifact(t, db, artifactFixture{
+		ID: "postmortem", ChatID: "incident", Type: "postmortem", Label: "API outage",
+		Summary: "Registry timeout", SearchText: "image pull timeout", OccurredAt: &older, CreatedAt: &older,
+	})
+	_, err := db.Exec(t.Context(), `INSERT INTO assistant_artifact_resources (artifact_id, stack, service)
+		VALUES (?, ?, ?)`, "postmortem", "prod", "api")
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name     string
+		filter   SearchFilter
+		expected []string
+	}{
+		{
+			name:     "query and type use artifact and chat metadata",
+			filter:   SearchFilter{Query: "pause sync", Types: []string{" pull_request ", "pull_request"}},
+			expected: []string{"pull-request"},
+		},
+		{
+			name:     "query uses dedicated search text",
+			filter:   SearchFilter{Query: "image pull"},
+			expected: []string{"postmortem"},
+		},
+		{
+			name:     "resource filters are exact",
+			filter:   SearchFilter{Stack: "prod", Service: "api"},
+			expected: []string{"postmortem"},
+		},
+		{
+			name:     "time range is inclusive then exclusive",
+			filter:   SearchFilter{From: &newest, To: timePointer(newest.Add(time.Minute))},
+			expected: []string{"pull-request"},
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			items, searchErr := repository.Search(t.Context(), testCase.filter)
+			require.NoError(t, searchErr)
+			assert.Equal(t, testCase.expected, artifactIDs(items))
+		})
+	}
+
+	items, err := repository.Search(t.Context(), SearchFilter{Stack: "prod", Service: "api"})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, []Resource{{Stack: "prod", Service: "api"}}, items[0].Resources)
+}
+
 type artifactFixture struct {
 	ID           string
 	ChatID       string
 	Type         string
 	Label        string
 	Summary      string
+	SearchText   string
 	URL          string
 	TurnSequence *int
 	OccurredAt   *time.Time
@@ -143,7 +207,7 @@ func insertArtifact(t *testing.T, db storage.Database, fixture artifactFixture) 
 		id, chat_id, turn_sequence, type, label, summary, search_text, url, payload, occurred_at, created_at, updated_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?)`,
 		fixture.ID, fixture.ChatID, fixture.TurnSequence, fixture.Type, fixture.Label, fixture.Summary,
-		"private search text", fixture.URL, fixture.OccurredAt, fixture.CreatedAt, fixture.UpdatedAt)
+		fixture.SearchText, fixture.URL, fixture.OccurredAt, fixture.CreatedAt, fixture.UpdatedAt)
 	require.NoError(t, err)
 }
 
@@ -156,3 +220,5 @@ func artifactIDs(items []Item) []string {
 }
 
 func intPointer(value int) *int { return &value }
+
+func timePointer(value time.Time) *time.Time { return &value }

@@ -51,6 +51,7 @@ const (
 	AssistantToolNameOutboxStatusGet                    AssistantToolName = "outbox_status_get"
 	AssistantToolNameAssistantPromptInjectionReport     AssistantToolName = "assistant_prompt_injection_report"
 	AssistantToolNameSwarmDeployConfigGet               AssistantToolName = "swarm_deploy_config_get"
+	AssistantToolNameArtifactSearch                     AssistantToolName = "artifact_search"
 	AssistantToolNamePostmortemSearch                   AssistantToolName = "postmortem_search"
 	AssistantToolNamePostmortemGet                      AssistantToolName = "postmortem_get"
 	AssistantToolNamePostmortemGenerate                 AssistantToolName = "postmortem_generate"

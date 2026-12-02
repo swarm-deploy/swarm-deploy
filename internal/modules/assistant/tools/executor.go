@@ -17,6 +17,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
@@ -154,11 +155,20 @@ func appendReleaseTools(components []routing.Tool, readers []ReleaseReader) []ro
 	return append(components, NewReleaseList(readers[0]), NewReleaseGet(readers[0]))
 }
 
+// RegisterArtifactTools adds durable artifact catalog tools before assistant execution starts.
+func (e *Executor) RegisterArtifactTools(repository artifact.Repository) {
+	e.registerTools(NewArtifactSearch(repository))
+}
+
 // RegisterPostmortemTools adds the postmortem application service tools before assistant execution starts.
 func (e *Executor) RegisterPostmortemTools(service PostmortemService) {
-	for _, tool := range []routing.Tool{
+	e.registerTools(
 		NewPostmortemSearch(service), NewPostmortemGet(service), NewPostmortemGenerate(service),
-	} {
+	)
+}
+
+func (e *Executor) registerTools(components ...routing.Tool) {
+	for _, tool := range components {
 		definition := tool.Definition()
 		toolName := string(definition.Name)
 		e.tools[toolName] = tool

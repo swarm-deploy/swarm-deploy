@@ -157,6 +157,11 @@ The response contains ascending `buckets` with `start`, `input_tokens`, `output_
 
 - `swarm_deploy_config_get` - reads the running global configuration. Omit `section` for an overview.
 - `date` - returns the current time in effective `system.timezone`, with an optional explicit IANA timezone override
+- `artifact_search` - searches compact durable artifacts produced by the assistant without loading raw source chats
+  - optional lexical `query` matches artifact metadata and the current source-chat title
+  - optional exact filters: `types`, `stack`, `service`, and the `[from, to)` time range
+  - `limit`: default `20`, maximum `50`
+  - results contain artifact metadata, external links, associated resources, and source-chat identity; use `postmortem_get` for complete incident content
 - `history_event_list` - returns recent events from event history
 - `alert_list` - returns Alert Management incidents ordered by latest update
   - `status`: `open` (default), `resolved`, or `all`
