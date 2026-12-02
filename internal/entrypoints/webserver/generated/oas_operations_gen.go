@@ -39,6 +39,7 @@ const (
 	GetSwarmTaskOperation                OperationName = "GetSwarmTask"
 	GetTaskLogsOperation                 OperationName = "GetTaskLogs"
 	ListAlertsOperation                  OperationName = "ListAlerts"
+	ListAssistantArtifactsOperation      OperationName = "ListAssistantArtifacts"
 	ListAssistantChatsOperation          OperationName = "ListAssistantChats"
 	ListDSNSuggestionsOperation          OperationName = "ListDSNSuggestions"
 	ListDeploymentsOperation             OperationName = "ListDeployments"

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	appconfig "github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
@@ -71,6 +72,7 @@ type Service struct {
 
 	conversationStorage conversation.Storage
 	conversationHistory conversation.HistoryStorage
+	artifacts           artifact.Repository
 	postmortems         *postmortem.Service
 
 	event        dispatcher.Dispatcher
@@ -135,11 +137,17 @@ func NewService(
 			maxConversationTurns,
 		),
 		conversationHistory: conversationHistory,
+		artifacts:           config.Artifacts,
 		postmortems:         config.Postmortems,
 		event:               eventDispatcher,
 		chatObserver:        metrics,
 		tracer:              otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"),
 	}, nil
+}
+
+// ListArtifacts returns one stable page of durable assistant artifacts.
+func (s *Service) ListArtifacts(ctx context.Context, filter artifact.ListFilter) (artifact.Page, error) {
+	return s.artifacts.List(ctx, filter)
 }
 
 // GeneratePostmortem creates or regenerates a postmortem from one investigated chat.

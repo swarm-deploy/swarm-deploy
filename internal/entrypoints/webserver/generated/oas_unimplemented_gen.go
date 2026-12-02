@@ -254,6 +254,13 @@ func (UnimplementedHandler) ListAlerts(ctx context.Context, params ListAlertsPar
 	return r, ht.ErrNotImplemented
 }
 
+// ListAssistantArtifacts implements listAssistantArtifacts operation.
+//
+// GET /api/v1/assistant/artifacts
+func (UnimplementedHandler) ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (r *AssistantArtifactsResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListAssistantChats implements listAssistantChats operation.
 //
 // GET /api/v1/assistant/chats

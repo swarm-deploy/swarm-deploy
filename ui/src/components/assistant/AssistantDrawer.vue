@@ -2,8 +2,8 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { assistantQuery, openNewAssistantChat } from "../../router/assistant";
-import { getAssistantSuggestions } from "../../api/assistant";
+import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "../../router/assistant";
+import { generateAssistantPostmortem, getAssistantSuggestions } from "../../api/assistant";
 import { useShare } from "../../composables/useShare";
 import { locale, t } from "../../i18n";
 import type { AssistantChatSummary, AssistantSelectionOption, AssistantSuggestion } from "../../api/types";
@@ -13,9 +13,11 @@ import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { escapeHtml } from "../../utils/escape";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AssistantArtifacts from "./AssistantArtifacts.vue";
+import AssistantArtifactList from "./AssistantArtifactList.vue";
 import AssistantChatActionsPopover from "./AssistantChatActionsPopover.vue";
 import AssistantChatActionsSheet from "./AssistantChatActionsSheet.vue";
 import AssistantChatRenameModal from "./AssistantChatRenameModal.vue";
+import AssistantPostmortemView from "./AssistantPostmortemView.vue";
 
 const AssistantUsage = defineAsyncComponent(() => import("./AssistantUsage.vue"));
 const tokenUsageIconPath = "M4 19V10M10 19V5M16 19v-7M22 19H2";
@@ -77,14 +79,29 @@ function selectionSelected(index: number, option: AssistantSelectionOption): boo
   return selectionResponse(index) === option.value;
 }
 const chats = computed(() => assistantStore.chats);
-const usageOpen = computed(() => isOpen.value && route.query.assistant === "usage");
-const historyOpen = computed(() => assistantStore.historyOpen && !usageOpen.value);
-const chatOpen = computed(() => !historyOpen.value && !usageOpen.value);
+const artifactID = computed(() => typeof route.query.artifact === "string" ? route.query.artifact : "");
+const artifactOpen = computed(() => isOpen.value && artifactID.value !== "");
+const artifactListOpen = computed(
+  () => isOpen.value && route.query.assistant === "artifacts" && !artifactOpen.value,
+);
+const usageOpen = computed(() => isOpen.value && route.query.assistant === "usage" && !artifactOpen.value);
+const historyOpen = computed(
+  () => assistantStore.historyOpen && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
+);
+const chatOpen = computed(
+  () => !historyOpen.value && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
+);
 const historyLoading = computed(() => assistantStore.historyLoading);
 const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
+const artifactsRoute = computed(() => ({ query: assistantQuery(route.query, "artifacts"), hash: route.hash }));
 const actionsChatID = ref("");
 const actionsAnchor = ref<HTMLElement | null>(null);
 const shareErrorChatID = ref("");
+const postmortemGeneratingChatID = ref("");
+const postmortemError = ref("");
+const artifactReturnID = ref("");
+let artifactFocusObserver: MutationObserver | undefined;
+let artifactFocusTimer: number | undefined;
 const renameChat = ref<AssistantChatSummary | null>(null);
 const mobileActionsMedia = window.matchMedia("(max-width: 640px)");
 const mobileActions = ref(mobileActionsMedia.matches);
@@ -99,7 +116,8 @@ const linkedReplySequence = computed(() => {
 const loadingChatID = ref("");
 const existingChatLoading = computed(() => {
   const assistant = typeof route.query.assistant === "string" ? route.query.assistant : "";
-  return assistant !== "" && assistant !== "new" && assistant !== "chats" &&
+  return assistant !== "" && assistant !== "new" && assistant !== "chats" && assistant !== "artifacts" &&
+    assistant !== "usage" &&
     (assistantStore.conversationID !== assistant || loadingChatID.value === assistant);
 });
 
@@ -399,6 +417,7 @@ function closeChatActions(): void {
   const trigger = actionsAnchor.value;
   actionsChatID.value = "";
   shareErrorChatID.value = "";
+  postmortemError.value = "";
   if (trigger?.isConnected) void nextTick(() => trigger.isConnected && trigger.focus());
 }
 
@@ -411,6 +430,7 @@ function toggleChatActions(chatID: string, event: MouseEvent): void {
   actionsAnchor.value = trigger;
   actionsChatID.value = chatID;
   shareErrorChatID.value = "";
+  postmortemError.value = "";
 }
 
 async function shareChat(): Promise<void> {
@@ -448,7 +468,40 @@ async function openChat(chatID: string) {
   }
 
   closeChatActions();
-  await router.push({ query: assistantQuery(route.query, chatID) });
+  await router.push({ query: assistantQuery(route.query, chatID), hash: route.hash });
+}
+
+async function openArtifact(artifact: string, sourceChatID?: string) {
+  artifactReturnID.value = artifact;
+  const query = sourceChatID ? assistantQuery(route.query, sourceChatID) : route.query;
+  await router.push({ query: assistantArtifactQuery(query, artifact), hash: route.hash });
+}
+
+async function closeArtifact() {
+  await router.push({ query: assistantArtifactQuery(route.query), hash: route.hash });
+}
+
+async function generatePostmortem(): Promise<void> {
+  const chat = selectedActionsChat.value;
+  if (!chat?.incident_investigation || postmortemGeneratingChatID.value) return;
+
+  postmortemError.value = "";
+  postmortemGeneratingChatID.value = chat.id;
+  try {
+    const result = await generateAssistantPostmortem(chat.id);
+    await assistantStore.loadChats(false);
+    await assistantStore.refreshChat(chat.id);
+    closeChatActions();
+    await openArtifact(result.id, chat.id);
+  } catch (reason) {
+    if (actionsChatID.value === chat.id) {
+      postmortemError.value = reason instanceof Error && reason.message
+        ? reason.message
+        : t('assistant.generatePostmortemFailed');
+    }
+  } finally {
+    postmortemGeneratingChatID.value = "";
+  }
 }
 
 async function newChat() {
@@ -484,7 +537,11 @@ function clearSearch() {
 }
 
 onMounted(() => mobileActionsMedia.addEventListener?.("change", updateMobileActions));
-onBeforeUnmount(() => mobileActionsMedia.removeEventListener?.("change", updateMobileActions));
+onBeforeUnmount(() => {
+  mobileActionsMedia.removeEventListener?.("change", updateMobileActions);
+  artifactFocusObserver?.disconnect();
+  window.clearTimeout(artifactFocusTimer);
+});
 
 watch([isOpen, historyOpen, searchOpen], ([opened, history, search]) => {
   if (!opened || !history || search) closeChatActions();
@@ -497,8 +554,38 @@ watch(() => route.fullPath, () => {
 });
 watch(mobileActions, closeChatActions);
 
+watch(artifactOpen, async (opened, wasOpen) => {
+  artifactFocusObserver?.disconnect();
+  window.clearTimeout(artifactFocusTimer);
+  if (opened) {
+    artifactReturnID.value = artifactID.value;
+    return;
+  }
+  if (!wasOpen || !artifactReturnID.value) return;
+  await nextTick();
+  const restore = () => {
+    const target = [...document.querySelectorAll<HTMLElement>("[data-assistant-artifact-id]")]
+      .find((element) => element.dataset.assistantArtifactId === artifactReturnID.value);
+    if (!target?.isConnected) return false;
+    target.focus();
+    artifactReturnID.value = "";
+    artifactFocusObserver?.disconnect();
+    window.clearTimeout(artifactFocusTimer);
+    return true;
+  };
+  if (restore()) return;
+  artifactFocusObserver = new MutationObserver(restore);
+  artifactFocusObserver.observe(document.body, { childList: true, subtree: true });
+  artifactFocusTimer = window.setTimeout(() => {
+    artifactFocusObserver?.disconnect();
+    artifactReturnID.value = "";
+  }, 2000);
+}, { flush: "post" });
+
 function handleEscape() {
-  if (searchOpen.value) {
+  if (artifactOpen.value) {
+    void closeArtifact();
+  } else if (searchOpen.value) {
     void toggleSearch();
   } else {
     void closeDrawer();
@@ -522,7 +609,7 @@ watch(
 
     uiStore.openAssistantDrawer();
 
-    if (value === "usage") return;
+    if (value === "usage" || value === "artifacts") return;
 
     if (value === "chats") {
       if (!assistantStore.historyOpen) {
@@ -659,7 +746,7 @@ function renderMessageText(role: string, text: string): string {
   >
     <div class="assistant-drawer-overlay" @click="closeDrawer" />
     <section class="assistant-drawer" :aria-label="t('assistant.drawer')" :inert="!isOpen">
-      <header class="assistant-drawer-header">
+      <header v-if="!artifactOpen" class="assistant-drawer-header">
         <template v-if="historyOpen">
           <div v-if="searchOpen" class="assistant-history-search">
             <input
@@ -707,6 +794,9 @@ function renderMessageText(role: string, text: string): string {
               </svg>
             </button>
             <h2 v-if="usageOpen" id="assistant-usage-title" class="assistant-chat-title">{{ t('assistant.usage') }}</h2>
+            <h2 v-else-if="artifactListOpen" id="assistant-artifacts-title" class="assistant-chat-title">
+              {{ t('assistant.artifacts') }}
+            </h2>
             <template v-else>
               <span class="assistant-avatar assistant-avatar-small" aria-hidden="true">AI</span>
               <h2 class="assistant-chat-title" :title="currentChatTitle">{{ currentChatTitle || t('assistant.newChat') }}</h2>
@@ -743,6 +833,18 @@ function renderMessageText(role: string, text: string): string {
               <path d="m15 15 4 4" />
             </svg>
           </button>
+          <RouterLink
+            v-if="historyOpen"
+            :to="artifactsRoute"
+            class="assistant-icon-button"
+            :aria-label="t('assistant.artifacts')"
+            :title="t('assistant.artifacts')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 3h7l4 4v14H7z" />
+              <path d="M14 3v5h5M10 12h5M10 16h5" />
+            </svg>
+          </RouterLink>
           <RouterLink
             v-if="historyOpen"
             :to="usageRoute"
@@ -789,7 +891,45 @@ function renderMessageText(role: string, text: string): string {
         </div>
       </header>
 
-      <AssistantUsage v-if="usageOpen" class="assistant-drawer-body" />
+      <AssistantPostmortemView
+        v-if="artifactOpen"
+        :artifact-id="artifactID"
+        @back="closeArtifact"
+        @open-chat="openChat"
+      >
+        <template #drawerActions>
+          <button
+            type="button"
+            class="assistant-icon-button assistant-pin-button"
+            :class="{ active: uiStore.assistantPinned }"
+            :aria-pressed="uiStore.assistantPinned"
+            :aria-label="uiStore.assistantPinned ? t('assistant.unpin') : t('assistant.pin')"
+            :title="uiStore.assistantPinned ? t('assistant.overlayMode') : t('assistant.keepOpen')"
+            @click="uiStore.toggleAssistantPinned"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 3h6l-1 5 3 3v2H7v-2l3-3-1-5Z" />
+              <path d="M12 13v8" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="assistant-icon-button"
+            :aria-label="t('assistant.close')"
+            :title="t('common.close')"
+            @click="closeDrawer"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </template>
+      </AssistantPostmortemView>
+      <AssistantUsage v-else-if="usageOpen" class="assistant-drawer-body" />
+      <AssistantArtifactList
+        v-else-if="artifactListOpen"
+        class="assistant-drawer-body"
+        @open-artifact="openArtifact"
+        @open-chat="openChat"
+      />
       <div v-else-if="historyOpen" class="assistant-history">
         <button
           type="button"
@@ -831,6 +971,7 @@ function renderMessageText(role: string, text: string): string {
               v-if="chat.primary_artifact"
               :artifacts="[chat.primary_artifact]"
               compact
+              @open-artifact="openArtifact($event, chat.id)"
             />
             <button
               type="button"
@@ -896,6 +1037,7 @@ function renderMessageText(role: string, text: string): string {
               <AssistantArtifacts
                 v-if="message.artifacts?.length"
                 :artifacts="message.artifacts"
+                @open-artifact="openArtifact($event, assistantStore.conversationID)"
               />
               <div
                 v-if="message.selection?.options.length"
@@ -1045,18 +1187,24 @@ function renderMessageText(role: string, text: string): string {
       :anchor="actionsAnchor"
       :share-supported="shareSupported"
       :share-failed="shareErrorChatID === selectedActionsChat.id"
+      :generating-postmortem="postmortemGeneratingChatID === selectedActionsChat.id"
+      :postmortem-error="postmortemError"
       @close="closeChatActions"
       @rename="openRenameChat"
       @share="shareChat"
+      @generate-postmortem="generatePostmortem"
     />
     <AssistantChatActionsSheet
       v-if="selectedActionsChat && mobileActions"
       :chat="selectedActionsChat"
       :share-supported="shareSupported"
       :share-failed="shareErrorChatID === selectedActionsChat.id"
+      :generating-postmortem="postmortemGeneratingChatID === selectedActionsChat.id"
+      :postmortem-error="postmortemError"
       @close="closeChatActions"
       @rename="openRenameChat"
       @share="shareChat"
+      @generate-postmortem="generatePostmortem"
     />
     <AssistantChatRenameModal
       v-if="renameChat"

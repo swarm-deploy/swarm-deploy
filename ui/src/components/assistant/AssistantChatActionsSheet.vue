@@ -7,8 +7,10 @@ defineProps<{
   chat: AssistantChatSummary;
   shareSupported: boolean;
   shareFailed: boolean;
+  generatingPostmortem?: boolean;
+  postmortemError?: string;
 }>();
-const emit = defineEmits<{ close: []; rename: []; share: [] }>();
+const emit = defineEmits<{ close: []; rename: []; share: []; generatePostmortem: [] }>();
 </script>
 
 <template>
@@ -27,8 +29,11 @@ const emit = defineEmits<{ close: []; rename: []; share: [] }>();
         :chat="chat"
         :share-supported="shareSupported"
         :share-failed="shareFailed"
+        :generating-postmortem="generatingPostmortem"
+        :postmortem-error="postmortemError"
         @rename="emit('rename')"
         @share="emit('share')"
+        @generate-postmortem="emit('generatePostmortem')"
       />
     </AppDrawer>
   </Teleport>
