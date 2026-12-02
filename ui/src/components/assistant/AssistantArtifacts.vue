@@ -3,7 +3,7 @@ import type { AssistantArtifact } from "../../api/types";
 import { t } from "../../i18n";
 import AppCopyButton from "../common/AppCopyButton.vue";
 
-defineProps<{
+const props = defineProps<{
   artifacts: AssistantArtifact[];
   compact?: boolean;
 }>();
@@ -21,6 +21,11 @@ function artifactTypeLabel(artifact: AssistantArtifact): string {
   if (artifact.type === "git_branch") return t("assistant.artifactBranch");
   if (artifact.type === "postmortem") return t("assistant.artifactPostmortem");
   return t("assistant.artifact");
+}
+
+function artifactDisplayLabel(artifact: AssistantArtifact): string {
+  if (props.compact && artifact.type === "postmortem") return artifactTypeLabel(artifact);
+  return artifact.label;
 }
 </script>
 
@@ -67,7 +72,7 @@ function artifactTypeLabel(artifact: AssistantArtifact): string {
       >
         <span v-if="!compact" class="assistant-artifact-type">{{ artifactTypeLabel(artifact) }}</span>
         <span class="assistant-artifact-value">
-          <span class="assistant-artifact-value-text">{{ artifact.label }}</span>
+          <span class="assistant-artifact-value-text">{{ artifactDisplayLabel(artifact) }}</span>
         </span>
         <span v-if="artifact.summary && !compact" class="assistant-artifact-summary">{{ artifact.summary }}</span>
       </button>
@@ -82,7 +87,7 @@ function artifactTypeLabel(artifact: AssistantArtifact): string {
       >
         <span v-if="!compact" class="assistant-artifact-type">{{ artifactTypeLabel(artifact) }}</span>
         <span class="assistant-artifact-value" :class="{ code: artifact.type === 'git_branch' && !compact }">
-          <span class="assistant-artifact-value-text">{{ artifact.label }}</span>
+          <span class="assistant-artifact-value-text">{{ artifactDisplayLabel(artifact) }}</span>
           <svg v-if="!compact" class="assistant-artifact-external" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M14 5h5v5" />
             <path d="m19 5-9 9" />
@@ -97,7 +102,7 @@ function artifactTypeLabel(artifact: AssistantArtifact): string {
       >
         <span v-if="!compact" class="assistant-artifact-type">{{ artifactTypeLabel(artifact) }}</span>
         <span class="assistant-artifact-value" :class="{ code: artifact.type === 'git_branch' && !compact }">
-          <span class="assistant-artifact-value-text">{{ artifact.label }}</span>
+          <span class="assistant-artifact-value-text">{{ artifactDisplayLabel(artifact) }}</span>
         </span>
       </span>
 
