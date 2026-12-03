@@ -36,6 +36,7 @@ interface OverviewState {
   stackManifestLoading: boolean;
   stackManifestError: string;
   stackManifestStack: string;
+  stackManifestComposeFile: string;
   stackManifestDesired: string;
   stackManifestLive: string;
   deploymentDetailsModalOpen: boolean;
@@ -69,6 +70,7 @@ export const useOverviewStore = defineStore("overview", {
     stackManifestLoading: false,
     stackManifestError: "",
     stackManifestStack: "",
+    stackManifestComposeFile: "",
     stackManifestDesired: "",
     stackManifestLive: "",
     deploymentDetailsModalOpen: false,
@@ -155,7 +157,7 @@ export const useOverviewStore = defineStore("overview", {
       this.commitDetailsError = "";
       this.commitDetailsHash = "";
     },
-    async openStackManifestModal(stackName: string) {
+    async openStackManifestModal(stackName: string, composeFile?: string) {
       const stack = String(stackName || "").trim();
       if (!stack) {
         return;
@@ -165,6 +167,7 @@ export const useOverviewStore = defineStore("overview", {
       this.stackManifestLoading = true;
       this.stackManifestError = "";
       this.stackManifestStack = stack;
+      this.stackManifestComposeFile = String(composeFile || "").trim();
       this.stackManifestDesired = "";
       this.stackManifestLive = "";
 
@@ -183,6 +186,7 @@ export const useOverviewStore = defineStore("overview", {
       this.stackManifestLoading = false;
       this.stackManifestError = "";
       this.stackManifestStack = "";
+      this.stackManifestComposeFile = "";
       this.stackManifestDesired = "";
       this.stackManifestLive = "";
     },

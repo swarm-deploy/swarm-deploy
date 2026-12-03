@@ -14,7 +14,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  compare: [stackName: string];
+  compare: [stackName: string, composeFile: string | undefined];
   commit: [commitHash: string];
   pause: [stackName: string];
 }>();
@@ -103,7 +103,7 @@ function formatLastDeploy(raw: string | undefined): string {
         class="overview-stack-card-action app-tooltip"
         :aria-label="t('stack.compareState')"
         :data-tooltip="t('stack.compareState')"
-        @click.stop="emit('compare', stack.name)"
+        @click.stop="emit('compare', stack.name, stack.compose_file)"
       >
         <svg class="overview-stack-card-action-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M14 2H6a2 2 0 0 0-2 2v16h7" />

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { enumLabel, plural, t } from "../i18n";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import { fetchNetworks } from "../api/cluster";
 import { fetchServiceDeployments, fetchServiceStatus } from "../api/overview";
 import { fetchServices, fetchSwarmServices } from "../api/services";
 import type { NetworkInfo, ServiceDeploymentStatus, ServiceDeploymentResponse, ServiceInfo, ServiceStatusResponse, SwarmService } from "../api/types";
+import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
 import AppModal from "../components/common/AppModal.vue";
@@ -46,16 +47,8 @@ const networks = ref<NetworkInfo[]>([]);
 const deployments = ref<ServiceDeploymentResponse[]>([]);
 const deploymentsLoading = ref(true);
 const deploymentsError = ref("");
-const menu = ref<HTMLDetailsElement | null>(null);
 const labelsModalOpen = ref(false);
 const syncPauseOpen = ref(false);
-
-function handleDocumentClick(event: MouseEvent) {
-  if (menu.value && !menu.value.contains(event.target as Node)) menu.value.open = false;
-}
-
-onMounted(() => document.addEventListener("click", handleDocumentClick, true));
-onUnmounted(() => document.removeEventListener("click", handleDocumentClick, true));
 
 const spec = computed(() => serviceStatus.value?.spec);
 const liveService = computed(() => swarmServices.value?.find((service) =>
@@ -138,8 +131,8 @@ const attachedNetworks = computed(() => networkTargets.value.map((target) => ({
 const configs = computed(() => spec.value?.configs ?? []);
 const secrets = computed(() => spec.value?.secrets ?? []);
 
-function openPause() {
-  if (menu.value) menu.value.open = false;
+function openPause(closeMenu: () => void) {
+  closeMenu();
   syncPauseOpen.value = true;
 }
 
@@ -163,7 +156,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   deploymentsError.value = "";
   labelsModalOpen.value = false;
   syncPauseOpen.value = false;
-  if (menu.value) menu.value.open = false;
 
   void fetchServiceStatus(stack, service).then((status) => {
     if (current) serviceStatus.value = status;
@@ -216,12 +208,11 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
         <AppButton :to="realtimeRoute" variant="secondary" compact class="service-realtime-link" :aria-label="t('service.openRealtime', { service: serviceName })" :title="t('common.realtime')">
           <SidebarIcon name="realtime" /><span>{{ t('common.realtime') }}</span>
         </AppButton>
-        <details v-if="serviceStatus" ref="menu" class="service-actions" @keydown.esc="menu && (menu.open = false)">
-          <summary :aria-label="t('service.actions')" :title="t('service.actions')">⋯</summary>
-          <div class="service-actions-items">
-            <button type="button" @click="openPause">{{ t('common.pauseSync') }}</button>
-          </div>
-        </details>
+        <AppActionMenu v-if="serviceStatus" :label="t('service.actions')">
+          <template #default="{ close }">
+            <button type="button" @click="openPause(close)">{{ t('common.pauseSync') }}</button>
+          </template>
+        </AppActionMenu>
       </div>
     </header>
 
@@ -494,66 +485,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   height: 17px;
   stroke: currentColor;
   stroke-width: 1.7;
-}
-
-.service-actions {
-  position: relative;
-}
-
-.service-actions > summary {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--surface-control);
-  cursor: pointer;
-  list-style: none;
-}
-
-.service-actions > summary::-webkit-details-marker {
-  display: none;
-}
-
-.service-actions-items {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 6px);
-  right: 0;
-  display: grid;
-  width: max-content;
-  min-width: 150px;
-  padding: 4px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--shell-chrome-bg);
-}
-
-.service-actions-items > button {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text);
-  font: inherit;
-  font-size: .8rem;
-  text-align: left;
-}
-
-.service-actions-items > button:hover {
-  background: var(--surface-hover);
-  transform: none;
-  filter: none;
-}
-
-.service-actions-items > button:focus-visible {
-  outline: 2px solid var(--accent-focus);
-  outline-offset: -2px;
 }
 
 .service-dossier {

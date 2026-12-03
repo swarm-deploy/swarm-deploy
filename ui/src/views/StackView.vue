@@ -7,11 +7,13 @@ import { useRoute } from "vue-router";
 import { fetchAlerts, fetchDeployments, fetchStackResources, fetchStacks } from "../api/overview";
 import { fetchServices } from "../api/services";
 import type { Alert, DeploymentSummary, NetworkInfo, ServiceInfo, StackResourceInfo, StackView } from "../api/types";
+import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import RecentDeploymentsPanel from "../components/overview/RecentDeploymentsPanel.vue";
 import ServicesTable from "../components/overview/ServicesTable.vue";
+import SyncPauseModal from "../components/overview/SyncPauseModal.vue";
 import DeploymentActivityChart from "../components/stack/DeploymentActivityChart.vue";
 import { useOverviewStore } from "../stores/overview";
 import { alertTitle } from "../utils/alertPresentation";
@@ -33,7 +35,9 @@ const error = ref("");
 const deploymentsError = ref("");
 const alertsError = ref("");
 const resourcesError = ref("");
+const syncPauseOpen = ref(false);
 const syncStatus = computed(() => stackSyncStatus(stack.value?.status));
+const syncActionLabel = computed(() => stack.value?.stack_pause_active ? t("syncPause.resumeStack") : t("common.pauseSync"));
 let request = 0;
 
 function errorMessage(reason: unknown): string {
@@ -105,6 +109,15 @@ async function load() {
   loading.value = false;
 }
 
+function openPause(closeMenu: () => void): void {
+  closeMenu();
+  syncPauseOpen.value = true;
+}
+
+async function pauseChanged(): Promise<void> {
+  await load();
+}
+
 watch(stackName, () => { void load(); }, { immediate: true });
 onUnmounted(() => { request++; });
 </script>
@@ -121,7 +134,6 @@ onUnmounted(() => { request++; });
           </span>
         </div>
         <dl v-if="stack && !error" class="stack-hero-metadata">
-          <div><dt>{{ t('stack.composeLabel') }}</dt><dd>{{ stack.compose_file || t('common.notApplicable') }}</dd></div>
           <div><dt>{{ t('stack.updatedLabel') }}</dt><dd>{{ formatDate(stack.last_deploy_at) }}</dd></div>
           <div><dt>{{ t('stack.commitLabel') }}</dt><dd>
             <button v-if="stack.last_commit" type="button" class="stack-commit-button"
@@ -133,7 +145,28 @@ onUnmounted(() => { request++; });
           </dd></div>
         </dl>
       </div>
-      <AppButton v-if="stack && !error" variant="secondary" class="stack-compare-button" @click="store.openStackManifestModal(stack.name)">{{ t('stack.compareState') }}</AppButton>
+      <div v-if="stack && !error" class="stack-hero-actions">
+        <button
+          type="button"
+          class="stack-action-button stack-compare-button"
+          :aria-label="t('stack.compareState')"
+          :title="t('stack.compareState')"
+          @click="store.openStackManifestModal(stack.name, stack.compose_file)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16h7" />
+            <path d="M14 2v4h4M14 2l4 4v5" />
+            <path d="M8 9h6M8 12h3" />
+            <circle cx="15" cy="15" r="4.5" />
+            <path d="m18.25 18.25 3.25 3.25" />
+          </svg>
+        </button>
+        <AppActionMenu :label="t('stack.actions')">
+          <template #default="{ close }">
+            <button type="button" @click="openPause(close)">{{ syncActionLabel }}</button>
+          </template>
+        </AppActionMenu>
+      </div>
     </header>
 
     <AppTableEmpty v-if="loading" role="status" :message="t('stack.loadingStack')" />
@@ -220,6 +253,7 @@ onUnmounted(() => { request++; });
       <DeploymentActivityChart :stack="stack.name" />
 
     </template>
+    <SyncPauseModal :open="syncPauseOpen" :stack="stackName" @close="syncPauseOpen = false" @changed="pauseChanged" />
   </section>
 </template>
 
@@ -243,8 +277,10 @@ onUnmounted(() => { request++; });
 .stack-hero-metadata > div + div::before { content: ""; width: 1px; height: 14px; margin: 0 16px; background: var(--border-subtle); }
 .stack-hero-metadata dt, .stack-hero-metadata dd { margin: 0; }
 .stack-hero-metadata dd { color: var(--text); }
-.stack-compare-button { border: 1px solid var(--border-default); background: var(--surface-control); color: var(--text); box-shadow: none; }
-.stack-compare-button:hover { border-color: var(--accent-border); background: var(--surface-hover-strong); filter: none; }
+.stack-hero-actions { display: flex; align-items: center; gap: 6px; }
+.stack-action-button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-control); color: var(--text); box-shadow: none; }
+.stack-action-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.stack-compare-button:hover { transform: none; filter: none; }
 .stack-compare-button:focus-visible, .stack-commit-button:focus-visible, .stack-alert-row:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
 .stack-compare-button:active, .stack-commit-button:active { transform: translateY(1px); }
 .stack-compare-button:disabled, .stack-commit-button:disabled, .stack-alert-row:disabled { color: var(--muted); background: var(--surface-muted); opacity: .65; cursor: not-allowed; }
@@ -295,21 +331,18 @@ onUnmounted(() => { request++; });
 }
 @media (max-width: 720px) {
   .stack-details-page { gap: 12px; }
-  .stack-hero { grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 8px; }
-  .stack-hero-icon { grid-column: 1; grid-row: 1; width: 28px; height: 28px; border: 0; border-radius: 0; background: transparent; }
-  .stack-hero-icon :deep(svg) { width: 28px; height: 28px; }
-  .stack-hero-copy, .stack-hero-title { display: contents; }
-  .stack-hero-title h2 { grid-column: 2; grid-row: 1; min-width: 0; }
-  .stack-state { grid-column: 3; grid-row: 1; min-height: 24px; justify-self: end; padding: 2px 8px; font-size: .75rem; }
+  .stack-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; row-gap: 8px; }
+  .stack-hero-icon { display: none; }
+  .stack-hero-copy { grid-column: 1; min-width: 0; }
+  .stack-hero-title { gap: 8px; }
+  .stack-hero-title h2 { min-width: 0; }
+  .stack-state { min-height: 24px; padding: 2px 8px; font-size: .75rem; }
   .stack-state-dot { width: 6px; height: 6px; }
-  .stack-hero-metadata { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; min-width: 0; padding-top: 2px; }
+  .stack-hero-metadata { display: flex; gap: 4px 8px; min-width: 0; padding-top: 2px; }
   .stack-hero-metadata > div { min-width: 0; }
-  .stack-hero-metadata > div:first-child { grid-column: 1 / -1; }
-  .stack-hero-metadata > div:nth-child(2) { grid-column: 1; }
-  .stack-hero-metadata > div:nth-child(3) { grid-column: 2; justify-self: end; }
   .stack-hero-metadata > div + div::before { display: none; }
   .stack-hero-metadata dd { min-width: 0; overflow-wrap: break-word; }
-  .stack-compare-button { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
+  .stack-hero-actions { grid-column: 2; grid-row: 1; }
   .stack-summary { grid-template-columns: minmax(0, 1fr); }
   .stack-summary > div { min-height: 64px; }
   .stack-summary > div + div { border-top: 1px solid var(--border-subtle); border-left: 0; }

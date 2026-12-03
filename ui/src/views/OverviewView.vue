@@ -160,13 +160,13 @@ async function openCommitDetails(commitHash: string | undefined) {
   await overviewStore.openCommitDetailsModal(hash);
 }
 
-async function openStackManifest(stackName: string) {
+async function openStackManifest(stackName: string, composeFile?: string) {
   const stack = String(stackName || "").trim();
   if (!stack) {
     return;
   }
 
-  await overviewStore.openStackManifestModal(stack);
+  await overviewStore.openStackManifestModal(stack, composeFile);
 }
 
 function openPauseSync(stackName: string) { pauseStack.value = stackName; }

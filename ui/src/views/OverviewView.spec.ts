@@ -103,7 +103,7 @@ describe("Overview stack navigation", () => {
     await actions[0].trigger("click");
     await card.get(".overview-stack-commit-badge").trigger("click");
     await flushPromises();
-    expect(store.openStackManifestModal).toHaveBeenCalledWith(stackName);
+    expect(store.openStackManifestModal).toHaveBeenCalledWith(stackName, "app.yaml");
     expect(store.openCommitDetailsModal).toHaveBeenCalledWith("abcdef123");
     expect(router.currentRoute.value.path).toBe("/overview");
     await link.trigger("click");
