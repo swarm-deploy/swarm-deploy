@@ -13,15 +13,6 @@ gitops:
   stacks:
     file: stacks.yaml
 
-assistant:
-  enabled: true
-  model:
-    name: gpt-4o-mini
-    embeddingName: text-embedding-3-small
-    openai:
-      baseUrl: https://api.openai.com/v1
-      apiTokenPath: /run/secrets/openai_api_token
-
 system:
   tracing:
     transport: http
