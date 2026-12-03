@@ -13,9 +13,8 @@ import (
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
+	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
@@ -47,12 +46,12 @@ func TestAssistantArtifactsHTTPReturnsCompactUniversalCatalog(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	repository := artifact.NewSQLRepository(db)
+	repository := assistantrepository.NewArtifactRepository(db)
 	completer, embedder := newTestModelDependencies(t)
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"), Enabled: true,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history, Artifacts: repository,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
+	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}

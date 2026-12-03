@@ -9,12 +9,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
+	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
-	postmortemstore "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
@@ -82,22 +80,23 @@ func InitModule(
 	resourcesModule := cnt.GetResourcesModule()
 	gitopsModule := cnt.GetGitOpsModule()
 	eventModule := cnt.GetEventModule()
-	history := conversation.NewSQLHistoryStorage(cnt.GetStorage())
+	db := cnt.GetStorage()
+	artifactRepository := assistantrepository.NewArtifactRepository(db)
+	embeddingRepository := assistantrepository.NewEmbeddingRepository(db)
+	postmortemRepository := assistantrepository.NewPostmortemRepository(db)
+	history := conversation.NewSQLHistoryStorage(db)
 	modelProvider := llmprovider.NewOpenAI(
 		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
 		string(cfg.Spec.Assistant.Model.OpenAI.APIToken.Content),
 		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
 		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
 	)
-	postmortemService := postmortem.NewService(
-		postmortemstore.NewSQLRepository(cnt.GetStorage()),
-		history,
+	postmortemService := postmortem.NewService(postmortemRepository, history,
 		postmortem.NewProviderGenerator(
 			modelProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
 			postmortem.NewMarkdownRenderer(localizer.Text),
 		),
-		cnt.GetStorage(),
-		localizer.Text("result.postmortem_created"),
+		db, localizer.Text("result.postmortem_created"),
 	)
 
 	var releaseReaders []tools.ReleaseReader
@@ -122,7 +121,7 @@ func InitModule(
 		cfg.Spec,
 		releaseReaders...,
 	)
-	toolExecutor.RegisterArtifactTools(artifact.NewSQLRepository(cnt.GetStorage()))
+	toolExecutor.RegisterArtifactTools(artifactRepository)
 	toolExecutor.RegisterPostmortemTools(postmortemService)
 	service, err := NewService(ctx, Config{
 		Localizer:               localizer,
@@ -137,12 +136,12 @@ func InitModule(
 		AllowedTools:            cfg.Spec.Assistant.Tools,
 		ConversationInMemoryTTL: cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value,
 		ConversationHistory:     history,
-		Artifacts:               artifact.NewSQLRepository(cnt.GetStorage()),
+		Artifacts:               artifactRepository,
 		Postmortems:             postmortemService,
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
-	}, resourcesModule.ServiceStore, rag.NewSQLRepository(cnt.GetStorage()), modelProvider, modelProvider, toolExecutor,
+	}, resourcesModule.ServiceStore, embeddingRepository, modelProvider, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 	if err != nil {
 		return nil, err

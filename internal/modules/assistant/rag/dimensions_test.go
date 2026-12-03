@@ -10,7 +10,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
 
@@ -19,11 +18,8 @@ func TestIndexSubscriberDimensionTransitionSurvivesRestart(t *testing.T) {
 	added := model.Info{Stack: "app", Name: "new"}
 	worker := model.Info{Stack: "jobs", Name: "worker"}
 	services := []model.Info{api, added, worker}
-	directory := t.TempDir()
-	db, err := storage.OpenSQLite(t.Context(), directory)
-	require.NoError(t, err)
-	repository := NewSQLRepository(db)
-	t.Cleanup(func() { _ = db.Close() })
+	state := &embeddingRepositoryState{}
+	repository := newMemoryEmbeddingRepositoryWithState(t, state)
 	seed := []Embedding{
 		validEmbedding(api, "model", []float64{1, 0}, time.Now().UTC()),
 		validEmbedding(worker, "model", []float64{0, 1}, time.Now().UTC()),
@@ -53,12 +49,8 @@ func TestIndexSubscriberDimensionTransitionSurvivesRestart(t *testing.T) {
 	assert.Equal(t, 3, metadata.Dimensions)
 	assert.Empty(t, index.get().services)
 
-	// Reopen SQLite as a new process would. Restoration must not invoke Embed.
-	require.NoError(t, db.Close())
-	reopenedDB, err := storage.OpenSQLite(t.Context(), directory)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, reopenedDB.Close()) })
-	reopened := NewSQLRepository(reopenedDB)
+	// Recreate the repository client as a new process would. Restoration must not invoke Embed.
+	reopened := newMemoryEmbeddingRepositoryWithState(t, state)
 	index = NewIndex()
 	require.NoError(t, NewIndexRestorer(serviceStore(t, services), reopened, "model", testEmbeddingEndpoint,
 		index, metrics.NopAssistant{}).Restore(t.Context()))
@@ -85,7 +77,7 @@ func TestIndexSubscriberRecoversAmbiguousLegacyDimensions(t *testing.T) {
 	api := model.Info{Stack: "app", Name: "api"}
 	worker := model.Info{Stack: "jobs", Name: "worker"}
 	services := []model.Info{api, worker}
-	repository, _ := newSQLRepository(t)
+	repository := newMemoryEmbeddingRepository(t)
 	seed := []Embedding{
 		validEmbedding(api, "model", []float64{1, 0}, time.Now().UTC()),
 		validEmbedding(worker, "model", []float64{0, 1, 0}, time.Now().UTC()),
@@ -123,7 +115,7 @@ func TestDimensionTransitionFailurePreservesSnapshot(t *testing.T) {
 			seed := validEmbedding(api, "model", []float64{1, 0}, time.Now().UTC())
 			metadata := EmbeddingMetadata{EmbeddingModel: "model", EndpointHash: seed.EndpointHash,
 				DocumentVersion: ServiceDocumentVersion, Dimensions: 2}
-			repository, _ := newSQLRepository(t)
+			repository := newMemoryEmbeddingRepository(t)
 			require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{seed}, metadata))
 			index := NewIndex()
 			require.NoError(t, index.Replace([]model.Info{api}, [][]float64{seed.Vector}))

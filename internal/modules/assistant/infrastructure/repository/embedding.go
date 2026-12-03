@@ -1,4 +1,4 @@
-package rag
+package repository
 
 import (
 	"context"
@@ -9,11 +9,14 @@ import (
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
-// SQLRepository persists RAG embeddings in the Assistant-owned SQLite table.
-type SQLRepository struct {
+var _ rag.EmbeddingRepository = (*EmbeddingRepository)(nil)
+
+// EmbeddingRepository persists RAG embeddings in the Assistant-owned database tables.
+type EmbeddingRepository struct {
 	db storage.Database
 }
 
@@ -29,13 +32,13 @@ type embeddingRow struct {
 	UpdatedAt       time.Time `db:"updated_at"`
 }
 
-// NewSQLRepository creates an Assistant RAG embedding repository.
-func NewSQLRepository(db storage.Database) *SQLRepository {
-	return &SQLRepository{db: db}
+// NewEmbeddingRepository creates an Assistant RAG embedding repository.
+func NewEmbeddingRepository(db storage.Database) *EmbeddingRepository {
+	return &EmbeddingRepository{db: db}
 }
 
 // ReadAll returns persisted embeddings in stable stack/service order.
-func (r *SQLRepository) ReadAll(ctx context.Context) ([]Embedding, error) {
+func (r *EmbeddingRepository) ReadAll(ctx context.Context) ([]rag.Embedding, error) {
 	query, args, err := r.db.Dialect().From("assistant_rag_embeddings").Prepared(true).
 		Select(
 			"stack", "service", "embedding_model", "endpoint_hash", "document_version", "document_hash",
@@ -52,13 +55,13 @@ func (r *SQLRepository) ReadAll(ctx context.Context) ([]Embedding, error) {
 		return nil, err
 	}
 
-	result := make([]Embedding, 0, len(rows))
+	result := make([]rag.Embedding, 0, len(rows))
 	for _, row := range rows {
 		var vector []float64
 		if err = json.Unmarshal(row.Embedding, &vector); err != nil {
 			return nil, fmt.Errorf("decode RAG embedding: %w", err)
 		}
-		result = append(result, Embedding{
+		result = append(result, rag.Embedding{
 			Stack: row.Stack, Service: row.Service, EmbeddingModel: row.EmbeddingModel,
 			EndpointHash:    row.EndpointHash,
 			DocumentVersion: row.DocumentVersion, DocumentHash: row.DocumentHash,
@@ -70,23 +73,23 @@ func (r *SQLRepository) ReadAll(ctx context.Context) ([]Embedding, error) {
 }
 
 // ReadMetadata returns the active embedding space, or a zero value for legacy caches.
-func (r *SQLRepository) ReadMetadata(ctx context.Context) (EmbeddingMetadata, error) {
+func (r *EmbeddingRepository) ReadMetadata(ctx context.Context) (rag.EmbeddingMetadata, error) {
 	query, args, err := r.db.Dialect().From("assistant_rag_metadata").Prepared(true).
 		Select("embedding_model", "endpoint_hash", "document_version", "dimensions").
 		Where(goqu.Ex{"id": 1}).ToSQL()
 	if err != nil {
-		return EmbeddingMetadata{}, err
+		return rag.EmbeddingMetadata{}, err
 	}
-	var metadata EmbeddingMetadata
+	var metadata rag.EmbeddingMetadata
 	err = r.db.Get(ctx, &metadata, query, args...)
 	if errors.Is(err, sql.ErrNoRows) {
-		return EmbeddingMetadata{}, nil
+		return rag.EmbeddingMetadata{}, nil
 	}
 	return metadata, err
 }
 
 // Replace atomically replaces the complete persisted embedding snapshot.
-func (r *SQLRepository) Replace(ctx context.Context, embeddings []Embedding) error {
+func (r *EmbeddingRepository) Replace(ctx context.Context, embeddings []rag.Embedding) error {
 	return r.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		deleteQuery, deleteArgs, err := r.db.Dialect().Delete("assistant_rag_embeddings").Prepared(true).ToSQL()
 		if err != nil {
@@ -113,8 +116,8 @@ func (r *SQLRepository) Replace(ctx context.Context, embeddings []Embedding) err
 
 // ReplaceStack atomically replaces one stack's snapshot and active metadata.
 // Zero dimensions preserve metadata when an empty legacy stack is removed.
-func (r *SQLRepository) ReplaceStack(
-	ctx context.Context, stack string, embeddings []Embedding, metadata EmbeddingMetadata,
+func (r *EmbeddingRepository) ReplaceStack(
+	ctx context.Context, stack string, embeddings []rag.Embedding, metadata rag.EmbeddingMetadata,
 ) error {
 	for _, embedding := range embeddings {
 		if embedding.Stack != stack {
@@ -162,7 +165,7 @@ func (r *SQLRepository) ReplaceStack(
 	})
 }
 
-func (r *SQLRepository) insert(ctx context.Context, embedding Embedding) error {
+func (r *EmbeddingRepository) insert(ctx context.Context, embedding rag.Embedding) error {
 	vector, err := json.Marshal(embedding.Vector)
 	if err != nil {
 		return fmt.Errorf("encode RAG embedding: %w", err)

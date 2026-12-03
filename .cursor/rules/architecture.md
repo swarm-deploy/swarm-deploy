@@ -248,8 +248,11 @@ Path: `internal/modules/assistant`.
 ### Dependencies and Interactions
 
 - `module.go` assembles the `Assistant` service and tools; `internal/modules/assistant/tools/types.go` defines narrow consumer interfaces for readers, sync triggering, Git, registry, and hosting capabilities.
+- `infrastructure/llmprovider` implements the LLM ports owned by `llm` and the provider-neutral conversation contracts.
+- `infrastructure/repository` contains the concrete database repositories for artifacts, RAG embeddings, and postmortems. Their repository interfaces remain in the corresponding functional packages (`artifact`, `rag`, and `postmortem`).
 - Tools query module repositories, trigger GitOps `Manual`, or use Swarm managers for scale/restart/inspection. These runtime operations are distinct from Git-driven deployments and do not edit Git.
 - `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Conversation history uses shared SQLite; active requests, pending operations, and the index also have process-local state.
+- Conversation persistence remains in `conversation`; moving it into infrastructure is intentionally deferred to a separate refactoring stage.
 
 ### Architectural Invariants
 

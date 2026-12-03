@@ -1,4 +1,4 @@
-package artifact
+package repository
 
 import (
 	"fmt"
@@ -7,16 +7,17 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
-func TestSQLRepositoryListsAllTypesNewestFirstAndUndatedLast(t *testing.T) {
+func TestArtifactRepositoryListsAllTypesNewestFirstAndUndatedLast(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	createArtifactChat(t, db, "incident", "API investigation")
 	createArtifactChat(t, db, "delivery", "Delivery changes")
-	repository := NewSQLRepository(db)
+	repository := NewArtifactRepository(db)
 	newest := time.Date(2026, 12, 2, 9, 10, 0, 0, time.UTC)
 	older := newest.Add(-time.Hour)
 
@@ -38,7 +39,7 @@ func TestSQLRepositoryListsAllTypesNewestFirstAndUndatedLast(t *testing.T) {
 		ID: "e-legacy", ChatID: "incident", Type: "git_branch", Label: "legacy/branch",
 	})
 
-	page, err := repository.List(t.Context(), ListFilter{Limit: 20})
+	page, err := repository.List(t.Context(), artifact.ListFilter{Limit: 20})
 	require.NoError(t, err)
 	require.Len(t, page.Artifacts, 5)
 	assert.Equal(t, []string{
@@ -54,10 +55,10 @@ func TestSQLRepositoryListsAllTypesNewestFirstAndUndatedLast(t *testing.T) {
 	assert.Empty(t, page.NextCursor)
 }
 
-func TestSQLRepositoryCursorPaginationIsStableAcrossDatedAndUndatedArtifacts(t *testing.T) {
+func TestArtifactRepositoryCursorPaginationIsStableAcrossDatedAndUndatedArtifacts(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	createArtifactChat(t, db, "chat", "Artifacts")
-	repository := NewSQLRepository(db)
+	repository := NewArtifactRepository(db)
 	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 	for index, id := range []string{"a", "b", "c", "d", "e"} {
 		fixture := artifactFixture{ID: id, ChatID: "chat", Type: "git_branch", Label: id}
@@ -67,13 +68,13 @@ func TestSQLRepositoryCursorPaginationIsStableAcrossDatedAndUndatedArtifacts(t *
 		insertArtifact(t, db, fixture)
 	}
 
-	first, err := repository.List(t.Context(), ListFilter{Limit: 2})
+	first, err := repository.List(t.Context(), artifact.ListFilter{Limit: 2})
 	require.NoError(t, err)
 	require.NotEmpty(t, first.NextCursor)
-	second, err := repository.List(t.Context(), ListFilter{Limit: 2, Cursor: first.NextCursor})
+	second, err := repository.List(t.Context(), artifact.ListFilter{Limit: 2, Cursor: first.NextCursor})
 	require.NoError(t, err)
 	require.NotEmpty(t, second.NextCursor)
-	third, err := repository.List(t.Context(), ListFilter{Limit: 2, Cursor: second.NextCursor})
+	third, err := repository.List(t.Context(), artifact.ListFilter{Limit: 2, Cursor: second.NextCursor})
 	require.NoError(t, err)
 	assert.Empty(t, third.NextCursor)
 
@@ -83,7 +84,7 @@ func TestSQLRepositoryCursorPaginationIsStableAcrossDatedAndUndatedArtifacts(t *
 	assert.Len(t, map[string]struct{}{"a": {}, "b": {}, "c": {}, "d": {}, "e": {}}, len(ids))
 }
 
-func TestSQLRepositoryLimitCursorAndEmptyBehavior(t *testing.T) {
+func TestArtifactRepositoryLimitCursorAndEmptyBehavior(t *testing.T) {
 	t.Run("hard maximum falls back to default", func(t *testing.T) {
 		db := testutil.OpenSQLite(t)
 		createArtifactChat(t, db, "chat", "Artifacts")
@@ -94,7 +95,7 @@ func TestSQLRepositoryLimitCursorAndEmptyBehavior(t *testing.T) {
 				ID: id, ChatID: "chat", Type: "git_branch", Label: id, CreatedAt: &at,
 			})
 		}
-		page, err := NewSQLRepository(db).List(t.Context(), ListFilter{Limit: maxListLimit + 1})
+		page, err := NewArtifactRepository(db).List(t.Context(), artifact.ListFilter{Limit: maxListLimit + 1})
 		require.NoError(t, err)
 		assert.Len(t, page.Artifacts, defaultListLimit)
 		assert.NotEmpty(t, page.NextCursor)
@@ -102,23 +103,23 @@ func TestSQLRepositoryLimitCursorAndEmptyBehavior(t *testing.T) {
 
 	t.Run("invalid cursor", func(t *testing.T) {
 		db := testutil.OpenSQLite(t)
-		_, err := NewSQLRepository(db).List(t.Context(), ListFilter{Cursor: "not-a-cursor"})
-		assert.ErrorIs(t, err, ErrInvalidCursor)
+		_, err := NewArtifactRepository(db).List(t.Context(), artifact.ListFilter{Cursor: "not-a-cursor"})
+		assert.ErrorIs(t, err, artifact.ErrInvalidCursor)
 	})
 
 	t.Run("empty list", func(t *testing.T) {
-		page, err := NewSQLRepository(testutil.OpenSQLite(t)).List(t.Context(), ListFilter{})
+		page, err := NewArtifactRepository(testutil.OpenSQLite(t)).List(t.Context(), artifact.ListFilter{})
 		require.NoError(t, err)
 		assert.Empty(t, page.Artifacts)
 		assert.Empty(t, page.NextCursor)
 	})
 }
 
-func TestSQLRepositorySearchesArtifactMetadataAndResources(t *testing.T) {
+func TestArtifactRepositorySearchesArtifactMetadataAndResources(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	createArtifactChat(t, db, "delivery", "Pause Sync delivery")
 	createArtifactChat(t, db, "incident", "API incident")
-	repository := NewSQLRepository(db)
+	repository := NewArtifactRepository(db)
 	newest := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	older := newest.Add(-2 * time.Hour)
 
@@ -139,27 +140,27 @@ func TestSQLRepositorySearchesArtifactMetadataAndResources(t *testing.T) {
 
 	testCases := []struct {
 		name     string
-		filter   SearchFilter
+		filter   artifact.SearchFilter
 		expected []string
 	}{
 		{
 			name:     "query and type use artifact and chat metadata",
-			filter:   SearchFilter{Query: "pause sync", Types: []string{" pull_request ", "pull_request"}},
+			filter:   artifact.SearchFilter{Query: "pause sync", Types: []string{" pull_request ", "pull_request"}},
 			expected: []string{"pull-request"},
 		},
 		{
 			name:     "query uses dedicated search text",
-			filter:   SearchFilter{Query: "image pull"},
+			filter:   artifact.SearchFilter{Query: "image pull"},
 			expected: []string{"postmortem"},
 		},
 		{
 			name:     "resource filters are exact",
-			filter:   SearchFilter{Stack: "prod", Service: "api"},
+			filter:   artifact.SearchFilter{Stack: "prod", Service: "api"},
 			expected: []string{"postmortem"},
 		},
 		{
 			name:     "time range is inclusive then exclusive",
-			filter:   SearchFilter{From: &newest, To: timePointer(newest.Add(time.Minute))},
+			filter:   artifact.SearchFilter{From: &newest, To: timePointer(newest.Add(time.Minute))},
 			expected: []string{"pull-request"},
 		},
 	}
@@ -171,10 +172,15 @@ func TestSQLRepositorySearchesArtifactMetadataAndResources(t *testing.T) {
 		})
 	}
 
-	items, err := repository.Search(t.Context(), SearchFilter{Stack: "prod", Service: "api"})
+	items, err := repository.Search(t.Context(), artifact.SearchFilter{Stack: "prod", Service: "api"})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
-	assert.Equal(t, []Resource{{Stack: "prod", Service: "api"}}, items[0].Resources)
+	assert.Equal(t, []artifact.Resource{{Stack: "prod", Service: "api"}}, items[0].Resources)
+
+	limited, err := repository.Search(t.Context(), artifact.SearchFilter{Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, limited, 1)
+	assert.Equal(t, "pull-request", limited[0].ID)
 }
 
 type artifactFixture struct {
@@ -211,7 +217,7 @@ func insertArtifact(t *testing.T, db storage.Database, fixture artifactFixture) 
 	require.NoError(t, err)
 }
 
-func artifactIDs(items []Item) []string {
+func artifactIDs(items []artifact.Item) []string {
 	ids := make([]string, 0, len(items))
 	for _, item := range items {
 		ids = append(ids, item.ID)

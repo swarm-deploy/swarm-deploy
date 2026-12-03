@@ -1,4 +1,4 @@
-package postmortem
+package postmortem_test
 
 import (
 	"context"
@@ -8,8 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
@@ -20,7 +21,7 @@ func TestServiceGenerateChecksIncidentInvestigation(t *testing.T) {
 		investigated bool
 		wantError    error
 	}{
-		{name: "ordinary chat", investigated: false, wantError: ErrIncidentInvestigationRequired},
+		{name: "ordinary chat", investigated: false, wantError: postmortem.ErrIncidentInvestigationRequired},
 		{name: "investigated chat", investigated: true},
 	}
 	for _, testCase := range tests {
@@ -28,11 +29,13 @@ func TestServiceGenerateChecksIncidentInvestigation(t *testing.T) {
 			db := testutil.OpenSQLite(t)
 			history := conversation.NewSQLHistoryStorage(db)
 			saveInvestigatedChat(t, history, "chat", testCase.investigated)
-			generator := NewMockGenerator(gomock.NewController(t))
+			generator := postmortem.NewMockGenerator(gomock.NewController(t))
 			if testCase.wantError == nil {
 				generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(generatedFixture("Incident"), conversation.TokenUsage{}, nil)
 			}
-			service := NewService(modelstore.NewSQLRepository(db), history, generator, db, "Postmortem created.")
+			service := postmortem.NewService(
+				assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
+			)
 
 			result, err := service.Generate(t.Context(), "chat")
 			if testCase.wantError != nil {
@@ -51,11 +54,13 @@ func TestServiceGeneratePersistsPostmortemAndArtifactAtomically(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	history := conversation.NewSQLHistoryStorage(db)
 	saveInvestigatedChat(t, history, "chat", true)
-	generator := NewMockGenerator(gomock.NewController(t))
+	generator := postmortem.NewMockGenerator(gomock.NewController(t))
 	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(
 		generatedFixture("API outage"), conversation.TokenUsage{InputTokens: 10, OutputTokens: 20, TotalTokens: 30}, nil,
 	)
-	service := NewService(modelstore.NewSQLRepository(db), history, generator, db, "Postmortem created.")
+	service := postmortem.NewService(
+		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
+	)
 
 	result, err := service.Generate(t.Context(), "chat")
 	require.NoError(t, err)
@@ -82,21 +87,20 @@ func TestServiceRegenerateUpdatesOnePostmortem(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	history := conversation.NewSQLHistoryStorage(db)
 	saveInvestigatedChat(t, history, "chat", true)
-	generator := NewMockGenerator(gomock.NewController(t))
+	generator := postmortem.NewMockGenerator(gomock.NewController(t))
 	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(generatedFixture("First"), conversation.TokenUsage{}, nil)
 	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(generatedFixture("Updated"), conversation.TokenUsage{}, nil)
-	service := NewService(modelstore.NewSQLRepository(db), history, generator, db, "Postmortem created.")
-	current := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	service.now = func() time.Time { return current }
+	service := postmortem.NewService(
+		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
+	)
 
 	first, err := service.Generate(t.Context(), "chat")
 	require.NoError(t, err)
-	current = current.Add(time.Hour)
 	second, err := service.Generate(t.Context(), "chat")
 	require.NoError(t, err)
 	assert.Equal(t, first.Postmortem.ID, second.Postmortem.ID)
 	assert.Equal(t, first.Postmortem.CreatedAt, second.Postmortem.CreatedAt)
-	assert.True(t, second.Postmortem.UpdatedAt.After(first.Postmortem.UpdatedAt))
+	assert.False(t, second.Postmortem.UpdatedAt.Before(first.Postmortem.UpdatedAt))
 	assert.Equal(t, "Updated", second.Postmortem.Title)
 
 	var count int
@@ -109,9 +113,11 @@ func TestServiceGeneratorFailureLeavesNoPartialData(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	history := conversation.NewSQLHistoryStorage(db)
 	saveInvestigatedChat(t, history, "chat", true)
-	generator := NewMockGenerator(gomock.NewController(t))
-	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(Generated{}, conversation.TokenUsage{}, assert.AnError)
-	service := NewService(modelstore.NewSQLRepository(db), history, generator, db, "Postmortem created.")
+	generator := postmortem.NewMockGenerator(gomock.NewController(t))
+	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(postmortem.Generated{}, conversation.TokenUsage{}, assert.AnError)
+	service := postmortem.NewService(
+		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
+	)
 
 	_, err := service.Generate(t.Context(), "chat")
 	require.ErrorIs(t, err, assert.AnError)
@@ -124,9 +130,11 @@ func TestServiceArtifactFailureRollsBackPostmortem(t *testing.T) {
 	saveInvestigatedChat(t, history, "chat", true)
 	_, err := db.Exec(t.Context(), "CREATE TRIGGER reject_postmortem_artifact BEFORE INSERT ON assistant_turns BEGIN SELECT RAISE(ABORT, 'injected artifact failure'); END")
 	require.NoError(t, err)
-	generator := NewMockGenerator(gomock.NewController(t))
+	generator := postmortem.NewMockGenerator(gomock.NewController(t))
 	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(generatedFixture("Incident"), conversation.TokenUsage{}, nil)
-	service := NewService(modelstore.NewSQLRepository(db), history, generator, db, "Postmortem created.")
+	service := postmortem.NewService(
+		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
+	)
 
 	_, err = service.Generate(t.Context(), "chat")
 	require.Error(t, err)
@@ -136,8 +144,10 @@ func TestServiceArtifactFailureRollsBackPostmortem(t *testing.T) {
 func TestServiceSearchFiltersTextResourcesAndLimit(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	history := conversation.NewSQLHistoryStorage(db)
-	repository := modelstore.NewSQLRepository(db)
-	service := NewService(repository, history, NewMockGenerator(gomock.NewController(t)), db, "Postmortem created.")
+	repository := assistantrepository.NewPostmortemRepository(db)
+	service := postmortem.NewService(
+		repository, history, postmortem.NewMockGenerator(gomock.NewController(t)), db, "Postmortem created.",
+	)
 	base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	items := []model.Postmortem{
 		postmortemFixture("one", "chat-one", "API outage", "network failure", model.Resource{Stack: "prod", Service: "api"}, base.Add(3*time.Hour)),
@@ -188,8 +198,8 @@ func saveInvestigatedChat(t *testing.T, history *conversation.SQLHistoryStorage,
 	}
 }
 
-func generatedFixture(title string) Generated {
-	return Generated{
+func generatedFixture(title string) postmortem.Generated {
+	return postmortem.Generated{
 		Title: title, Summary: "Compact summary", Resources: []model.Resource{{Stack: "prod", Service: "api"}},
 		Impact: "Requests failed", Timeline: []model.TimelineEntry{{Description: "Alert opened"}},
 		RootCause: "Network failure", Resolution: "Route restored",

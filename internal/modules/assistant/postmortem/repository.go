@@ -1,5 +1,4 @@
-// Package modelstore persists assistant postmortem domain models.
-package modelstore
+package postmortem
 
 import (
 	"context"

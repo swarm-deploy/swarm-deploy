@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
-	postmortemstore "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
@@ -56,7 +56,7 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 		Markdown:   "# API outage",
 	}, conversation.TokenUsage{}, nil)
 	postmortemService := postmortem.NewService(
-		postmortemstore.NewSQLRepository(db), history, postmortemGenerator, db, "Postmortem created.",
+		assistantrepository.NewPostmortemRepository(db), history, postmortemGenerator, db, "Postmortem created.",
 	)
 
 	toolExecutor := NewMockToolExecutor(gomock.NewController(t))
@@ -159,7 +159,7 @@ func TestGeneratePostmortemUpdatesWarmConversationCache(t *testing.T) {
 		Markdown:   "# API outage",
 	}, conversation.TokenUsage{}, nil)
 	postmortemService := postmortem.NewService(
-		postmortemstore.NewSQLRepository(db), history, generator, db, "Postmortem created.",
+		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 	memory := conversation.NewInMemoryStorage(time.Hour, maxConversationTurns)
 	chat, found, err := history.ReadChat(t.Context(), "incident-chat")

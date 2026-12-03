@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/modelstore"
 )
 
 const (
@@ -78,7 +77,7 @@ type GenerationResult struct {
 
 // Service is the single postmortem application service used by HTTP and assistant tools.
 type Service struct {
-	repository modelstore.Repository
+	repository Repository
 	history    conversation.HistoryStorage
 	generator  Generator
 	tx         Transactioner
@@ -88,7 +87,7 @@ type Service struct {
 
 // NewService creates the postmortem application service.
 func NewService(
-	repository modelstore.Repository,
+	repository Repository,
 	history conversation.HistoryStorage,
 	generator Generator,
 	tx Transactioner,
