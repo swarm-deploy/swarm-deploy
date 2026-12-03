@@ -53,6 +53,8 @@ type ChatRequest struct {
 	CreatedBy string
 	// ReadOnly creates a chat where writable assistant tools are disabled.
 	ReadOnly bool
+	// IncidentInvestigation marks a newly created chat as an incident investigation.
+	IncidentInvestigation bool
 	// WaitTimeoutMS is a server-side long-poll wait timeout in milliseconds.
 	WaitTimeoutMS int
 }

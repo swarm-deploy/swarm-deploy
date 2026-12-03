@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { enumLabel, formatNumber, plural, t } from "../../i18n";
 
@@ -7,9 +7,7 @@ import AppButton from "../common/AppButton.vue";
 import AppModal from "../common/AppModal.vue";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";
-import { generateAssistantPostmortem, getAssistantPostmortem, searchAssistantPostmortems } from "../../api/assistant";
-import type { AssistantPostmortem } from "../../api/types";
-import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "../../router/assistant";
+import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
 import {
@@ -22,10 +20,6 @@ const router = useRouter();
 const assistantStore = useAssistantStore();
 const overviewStore = useOverviewStore();
 const modal = ref<InstanceType<typeof AppModal> | null>(null);
-const postmortem = ref<AssistantPostmortem>();
-const postmortemChecking = ref(false);
-const postmortemActionPending = ref(false);
-const postmortemError = ref("");
 
 const timestampOptions: Intl.DateTimeFormatOptions = {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
@@ -55,42 +49,9 @@ const serviceTarget = computed(() => {
   };
 });
 const resourceTarget = computed(() => stackTarget.value ?? serviceTarget.value);
-const postmortemActionLabel = computed(() => {
-  if (postmortemChecking.value) return t("alerts.checkingPostmortem");
-  if (postmortem.value) return t("alerts.openPostmortem");
-  return isResolved.value ? t("alerts.createPostmortem") : t("alerts.investigateWithAssistant");
-});
-
-watch(
-  [() => overviewStore.alertDetailsModalOpen, () => alert.value?.id, isResolved],
-  async ([open, alertID, resolved], _, onCleanup) => {
-    postmortem.value = undefined;
-    postmortemChecking.value = false;
-    postmortemError.value = "";
-    if (!open || !alertID || !resolved || !assistantStore.enabled) return;
-
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    postmortemChecking.value = true;
-    try {
-      const matches = await searchAssistantPostmortems({ query: alertID, limit: 5 }, controller.signal);
-      for (const match of matches.postmortems) {
-        const candidate = await getAssistantPostmortem(match.id, controller.signal);
-        if (candidate.references.alert_ids.includes(alertID)) {
-          postmortem.value = candidate;
-          break;
-        }
-      }
-    } catch {
-      if (!controller.signal.aborted) {
-        postmortemError.value = t("alerts.postmortemLookupFailed");
-      }
-    } finally {
-      if (!controller.signal.aborted) postmortemChecking.value = false;
-    }
-  },
-  { immediate: true },
-);
+const assistantActionLabel = computed(() => (
+  isResolved.value ? t("alerts.createPostmortem") : t("alerts.investigateWithAssistant")
+));
 
 function closeAlertDetailsModal() {
   overviewStore.closeAlertDetailsModal();
@@ -120,48 +81,42 @@ function assistantDestinationQuery() {
   return query;
 }
 
-async function openPostmortem(item: AssistantPostmortem) {
-  modal.value?.forgetReturnFocus();
-  const query = assistantQuery(assistantDestinationQuery(), item.source_chat_id);
-  await router.push({ query: assistantArtifactQuery(query, item.id), hash: router.currentRoute.value.hash });
-  closeAlertDetailsModal();
+function alertPromptContext() {
+  const currentAlert = alert.value;
+  if (!currentAlert) return "{}";
+  return JSON.stringify({
+    id: currentAlert.id,
+    kind: currentAlert.kind,
+    status: currentAlert.status,
+    resource_type: currentAlert.resourceType,
+    resource_id: currentAlert.resourceId,
+    title: currentAlert.title,
+    message: currentAlert.message,
+    error_code: currentAlert.errorCode,
+    occurrences: currentAlert.occurrences,
+    opened_at: currentAlert.openedAt,
+    updated_at: currentAlert.updatedAt,
+    resolved_at: currentAlert.resolvedAt,
+    resolution: currentAlert.resolution,
+    findings: currentAlert.findings,
+    deployment_id: currentAlert.deploymentId,
+    commit: currentAlert.commit,
+  }, null, 2);
 }
 
-async function handlePostmortemAction() {
+async function handleAssistantAction() {
   const currentAlert = alert.value;
-  if (!currentAlert || !assistantStore.enabled || assistantStore.pending || postmortemActionPending.value) return;
-  if (postmortem.value) {
-    await openPostmortem(postmortem.value);
-    return;
-  }
-  if (postmortemError.value) return;
-
-  postmortemActionPending.value = true;
-  const resolved = currentAlert.status === "resolved";
-  const query = assistantDestinationQuery();
+  if (!currentAlert || !assistantStore.enabled || assistantStore.pending) return;
+  const promptKey = currentAlert.status === "resolved"
+    ? "assistant.createAlertPostmortemPrompt"
+    : "assistant.investigateAlertPrompt";
+  const prompt = t(promptKey, { alert: alertPromptContext() });
   modal.value?.forgetReturnFocus();
-  if (!await openNewAssistantChat(router, query)) {
-    postmortemActionPending.value = false;
-    return;
-  }
+  if (!await openNewAssistantChat(router, assistantDestinationQuery())) return;
   closeAlertDetailsModal();
-  await assistantStore.sendMessage(t("assistant.investigateAlertPrompt", { alert: currentAlert.id }));
-  postmortemActionPending.value = false;
-
-  if (!resolved) return;
-  const conversationID = assistantStore.conversationID;
-  if (!conversationID) {
-    assistantStore.pushMessage("system", t("assistant.generatePostmortemFailed"));
-    return;
-  }
-  try {
-    const result = await generateAssistantPostmortem(conversationID);
-    await assistantStore.refreshChat(conversationID);
-    const artifactQuery = assistantArtifactQuery(assistantQuery(query, conversationID), result.id);
-    await router.push({ query: artifactQuery, hash: router.currentRoute.value.hash });
-  } catch {
-    assistantStore.pushMessage("system", t("assistant.generatePostmortemFailed"));
-  }
+  await assistantStore.sendMessage(prompt, {
+    incidentInvestigation: true,
+  });
 }
 </script>
 
@@ -287,17 +242,16 @@ async function handlePostmortemAction() {
           <AppButton
             v-if="assistantStore.enabled"
             compact
-            :disabled="postmortemChecking || postmortemActionPending || assistantStore.pending || Boolean(postmortemError)"
-            @click="handlePostmortemAction"
+            :disabled="assistantStore.pending"
+            @click="handleAssistantAction"
           >
-            {{ postmortemActionLabel }}
+            {{ assistantActionLabel }}
           </AppButton>
           <AppButton v-if="stackTarget" :to="stackTarget" variant="secondary" compact @click="closeOnResourceNavigation">{{ t('alerts.viewStack') }}</AppButton>
           <AppButton v-if="alert.deploymentId" variant="secondary" compact @click="openDeployment">
             {{ t('alerts.viewDeployment') }} <span aria-hidden="true">↗</span>
           </AppButton>
         </nav>
-        <p v-if="postmortemError" class="alert-details-action-error" role="alert">{{ postmortemError }}</p>
       </footer>
     </template>
   </AppModal>
@@ -485,8 +439,6 @@ async function handlePostmortemAction() {
   font-size: 12.5px;
   font-weight: 700;
 }
-.alert-details-action-error { flex-basis: 100%; margin: 0; color: var(--error); font-size: 11.5px; }
-
 @media (max-height: 760px) {
   :deep(.alert-details-header) { min-height: 54px; }
   :deep(.alert-details-header .modal-close) { top: 9px; }

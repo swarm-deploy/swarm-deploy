@@ -7,7 +7,6 @@ import type {
   AssistantChatTitleResponse,
   AssistantChatsResponse,
   AssistantPostmortem,
-  AssistantPostmortemsResponse,
   AssistantSuggestionsResponse,
   AssistantUsageQuery,
   AssistantUsageResponse,
@@ -36,17 +35,6 @@ export function getAssistantPostmortem(postmortemID: string, signal?: AbortSigna
     `/api/v1/assistant/postmortems/${encodeURIComponent(postmortemID)}`,
     { signal },
   );
-}
-
-export function searchAssistantPostmortems(
-  query: { query?: string; limit?: number } = {},
-  signal?: AbortSignal,
-): Promise<AssistantPostmortemsResponse> {
-  const params = new URLSearchParams();
-  if (query.query) params.set("query", query.query);
-  if (query.limit !== undefined) params.set("limit", String(query.limit));
-  const suffix = params.size > 0 ? `?${params}` : "";
-  return apiRequest<AssistantPostmortemsResponse>(`/api/v1/assistant/postmortems${suffix}`, { signal });
 }
 
 export function getAssistantSuggestions(): Promise<AssistantSuggestionsResponse> {

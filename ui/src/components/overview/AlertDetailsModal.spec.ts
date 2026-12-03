@@ -4,8 +4,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
-import * as assistantAPI from "../../api/assistant";
-import type { Alert, AlertFinding, AssistantPostmortem } from "../../api/types";
+import type { Alert, AlertFinding } from "../../api/types";
 import { i18n } from "../../i18n";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
@@ -17,12 +16,6 @@ vi.hoisted(() => {
     value: vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn() }),
   });
 });
-
-vi.mock("../../api/assistant", () => ({
-  generateAssistantPostmortem: vi.fn(),
-  getAssistantPostmortem: vi.fn(),
-  searchAssistantPostmortems: vi.fn(),
-}));
 
 const openedAt = "2026-10-10T10:00:00Z";
 const updatedAt = "2026-10-10T10:05:00Z";
@@ -36,14 +29,6 @@ const alert: Alert = {
 
 const imageFinding: AlertFinding = {
   code: "image_not_found", summary: "No such image: api:1", detectedAt: openedAt,
-};
-
-const savedPostmortem: AssistantPostmortem = {
-  id: "postmortem-1", source_chat_id: "chat-1", title: "Synchronization incident", summary: "Sync failed",
-  resources: [{ stack: "app", service: "" }], impact: "Deployment delayed", timeline: [], root_cause: "Git unavailable",
-  resolution: "Git access recovered", corrective_actions: [],
-  references: { alert_ids: [alert.id], deployment_ids: [] }, markdown: "# Synchronization incident",
-  created_at: openedAt, updated_at: updatedAt,
 };
 
 function testRouter() {
@@ -66,9 +51,6 @@ function mountAlert(overrides: Partial<Alert> = {}) {
 describe("Alert details modal", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    vi.mocked(assistantAPI.searchAssistantPostmortems).mockResolvedValue({ postmortems: [] });
-    vi.mocked(assistantAPI.getAssistantPostmortem).mockResolvedValue(savedPostmortem);
-    vi.mocked(assistantAPI.generateAssistantPostmortem).mockResolvedValue(savedPostmortem);
   });
   afterEach(() => {
     i18n.global.locale.value = "en";
@@ -209,60 +191,36 @@ describe("Alert details modal", () => {
     wrapper.unmount();
   });
 
-  it("investigates an active alert in a new assistant chat without generating a postmortem", async () => {
+  it("opens an incident chat and sends the active alert to the assistant", async () => {
     const { store, wrapper } = mountAlert();
     const assistantStore = useAssistantStore();
-    const send = vi.spyOn(assistantStore, "sendMessage").mockImplementation(async (message) => {
-      assistantStore.conversationID = "chat-1";
-      assistantStore.pushMessage("user", message);
-    });
+    const send = vi.spyOn(assistantStore, "sendMessage").mockResolvedValue();
 
     await wrapper.get(".alert-details-actions button").trigger("click");
     await flushPromises();
 
-    expect(send).toHaveBeenCalledWith(expect.stringContaining(alert.id));
-    expect(assistantAPI.generateAssistantPostmortem).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`${alert.id}[\\s\\S]*${alert.message}`)),
+      { incidentInvestigation: true },
+    );
     expect(store.alertDetailsModalOpen).toBe(false);
     wrapper.unmount();
   });
 
-  it("investigates a resolved alert, generates a postmortem, and opens it", async () => {
-    const { router, store, wrapper } = mountAlert({ status: "resolved", resolvedAt: updatedAt });
-    await flushPromises();
+  it("asks the assistant to create a postmortem in a new incident chat", async () => {
+    const { store, wrapper } = mountAlert({ status: "resolved", resolvedAt: updatedAt });
     const assistantStore = useAssistantStore();
-    vi.spyOn(assistantStore, "sendMessage").mockImplementation(async (message) => {
-      assistantStore.conversationID = "chat-1";
-      assistantStore.pushMessage("user", message);
-    });
-    vi.spyOn(assistantStore, "refreshChat").mockResolvedValue(true);
+    const send = vi.spyOn(assistantStore, "sendMessage").mockResolvedValue();
 
     expect(wrapper.get(".alert-details-actions button").text()).toBe("Create postmortem");
     await wrapper.get(".alert-details-actions button").trigger("click");
     await flushPromises();
 
-    expect(assistantAPI.generateAssistantPostmortem).toHaveBeenCalledWith("chat-1");
+    expect(send).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`Create a postmortem[\\s\\S]*${alert.id}`)),
+      { incidentInvestigation: true },
+    );
     expect(store.alertDetailsModalOpen).toBe(false);
-    expect(router.currentRoute.value.query).toEqual({ assistant: "chat-1", artifact: "postmortem-1" });
-    wrapper.unmount();
-  });
-
-  it("opens an existing postmortem for the alert instead of creating another chat", async () => {
-    vi.mocked(assistantAPI.searchAssistantPostmortems).mockResolvedValue({ postmortems: [{
-      id: savedPostmortem.id, source_chat_id: savedPostmortem.source_chat_id, title: savedPostmortem.title,
-      summary: savedPostmortem.summary, resources: savedPostmortem.resources,
-      created_at: savedPostmortem.created_at, updated_at: savedPostmortem.updated_at,
-    }] });
-    const { router, wrapper } = mountAlert({ status: "resolved", resolvedAt: updatedAt });
-    await flushPromises();
-    const send = vi.spyOn(useAssistantStore(), "sendMessage");
-
-    expect(wrapper.get(".alert-details-actions button").text()).toBe("Open postmortem");
-    await wrapper.get(".alert-details-actions button").trigger("click");
-    await flushPromises();
-
-    expect(send).not.toHaveBeenCalled();
-    expect(assistantAPI.generateAssistantPostmortem).not.toHaveBeenCalled();
-    expect(router.currentRoute.value.query).toEqual({ assistant: "chat-1", artifact: "postmortem-1" });
     wrapper.unmount();
   });
 });
