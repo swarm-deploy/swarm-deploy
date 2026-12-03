@@ -141,7 +141,9 @@ Alert suggestions use the alert kind and selected metadata, including the alert 
 
 ## Chat history
 
-User/assistant turns are persisted in the `assistant_chats` and `assistant_turns` tables of `<dataDir>/swarm-deploy.sqlite`. A user question is saved before the model is called, and the reply is appended when it is ready; a chat therefore appears in history as soon as its first question is accepted. If the question cannot be saved, the request fails without calling the model. If the reply cannot be saved, the request fails with a save error and the reply is not added to model context. An operation becomes eligible for confirmation once its confirmation prompt is saved. Questions rejected by prompt injection protection before generation are not saved. A question whose reply failed stays in the chat and in subsequent model context, and the UI marks it as having no reply. Assistant turns may also contain an optional `activity` array with the safe execution trace shown by the UI. The chat list reads metadata from SQLite without loading full message histories. The UI derives the title from the first user message and can reopen older chats.
+User/assistant turns are persisted in the `assistant_chats` and `assistant_turns` tables of `<dataDir>/swarm-deploy.sqlite`. A user question is saved before the model is called, and the reply is appended when it is ready; a chat therefore appears in history as soon as its first question is accepted. If the question cannot be saved, the request fails without calling the model. If the reply cannot be saved, the request fails with a save error and the reply is not added to model context. An operation becomes eligible for confirmation once its confirmation prompt is saved. Questions rejected by prompt injection protection before generation are not saved. A question whose reply failed stays in the chat and in subsequent model context, and the UI marks it as having no reply. Assistant turns may also contain an optional `activity` array with the safe execution trace shown by the UI. The chat list reads metadata from SQLite without loading full message histories. A chat initially derives its title from the first user message; the title can later be changed through the dedicated rename API without changing its activity time. Older chats can be reopened from persisted history.
+
+A chat is marked as an incident investigation after the assistant actually executes a tool whose definition has `IncidentInvestigation=true`, including failed execution attempts. The value is monotonic: once set, later message persistence cannot clear it. This metadata supports contextual actions for incident chats. The router does not participate in this classification.
 
 A chat accepts one request at a time: a new message while a reply is being generated fails with an error. While a reply is running, the chat history endpoint returns `active_request` with its `request_id` and activity, so the UI continues polling after a page reload. Reopening a chat after a connection failure reloads its history and resumes any running reply. Active requests are kept in process memory, so a reply that was running during a restart is lost and its question stays unanswered. When an older chat is continued after the in-memory context cache expires or the process restarts, recent turns are restored from the persisted SQLite history.
 
@@ -157,6 +159,11 @@ The response contains ascending `buckets` with `start`, `input_tokens`, `output_
 
 - `swarm_deploy_config_get` - reads the running global configuration. Omit `section` for an overview.
 - `date` - returns the current time in effective `system.timezone`, with an optional explicit IANA timezone override
+- `artifact_search` - searches compact durable artifacts produced by the assistant without loading raw source chats
+  - optional lexical `query` matches artifact metadata and the current source-chat title
+  - optional exact filters: `types`, `stack`, `service`, and the `[from, to)` time range
+  - `limit`: default `20`, maximum `50`
+  - results contain artifact metadata, external links, associated resources, and source-chat identity; use `postmortem_get` for complete incident content
 - `history_event_list` - returns recent events from event history
 - `alert_list` - returns Alert Management incidents ordered by latest update
   - `status`: `open` (default), `resolved`, or `all`
@@ -214,6 +221,11 @@ The release tools belong to the existing `deployment_history` capability and are
 - `git_repository_diagnostics` - reads local GitOps repository metrics, last confirmed remote availability, and the active repository alert; see the contract below
 - `git_commit_list` - returns latest git commits from repository history (`limit` optional, default 10)
 - `self_metrics_list` - returns structured snapshot of internal Prometheus metrics (`swarm_deploy_*`)
+- `outbox_status_get` - returns a safe bounded point-in-time snapshot of durable event delivery health
+  - reports retained publication and delivery counts, due and stale work, scheduled retries, processing deliveries, expired leases, and terminal failures
+  - reads all fields in one SQL statement and returns deterministic findings plus at most 10 sanitized problem groups and delivery samples; group counts include all matching recipients before the group limit is applied; Outbox payloads, raw subscription IDs, notification recipient identities, lease tokens, and raw handler errors are never exposed
+  - `healthy` means no terminal failures, expired leases, or deliveries due for at least the five-minute default lease; `degraded` means stale due work or expired leases, and `failing` means terminal failures require replay or discard
+  - this is a current database snapshot: it does not establish that the queue is growing or that worker goroutines are alive
 
 `history_event_list` is the user-facing event timeline and is not the source of truth for every deployment failure. `alert_list`/`alert_get` expose operational incident lifecycle, while `deployment_list`/`deployment_get` expose desired states and their persisted execution Attempts. A `succeeded` deployment means its latest Attempt completed its applicable pipeline, including convergence verification for services that require it. It is not a continuous health guarantee: an unchanged no-op does not recheck task health, externally managed replicated services can use specification-only verification, and services may fail after deployment completion. See [native deployment verification](native-deployment-compatibility.md#convergence-failures-and-retries) and [external replica ownership](drift.md#replica-ownership-during-deployments).
 

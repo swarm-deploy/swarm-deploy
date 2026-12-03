@@ -45,8 +45,10 @@ func NewPingWebRoutes(services ServicesReader) *PingWebRoutes {
 // Definition returns tool metadata visible to the model.
 func (p *PingWebRoutes) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name:        config.AssistantToolNameServiceWebRoutePing,
-		Description: "Checks web routes for a specific service from service.store and returns HTTP results for each route.",
+		Name: config.AssistantToolNameServiceWebRoutePing,
+		Description: "Checks web routes for a specific service from service.store and returns HTTP results " +
+			"for each route.",
+		IncidentInvestigation: true,
 		ParametersJSONSchema: map[string]any{
 			"type": "object",
 			"required": []string{

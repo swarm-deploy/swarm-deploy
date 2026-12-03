@@ -284,7 +284,10 @@ Capabilities:
 - dns: DNS resolution
 - tls: live certificate, chain, expiry, or negotiated TLS checks for a specific endpoint. Use lookups for a focused check and diagnostics when investigating a failure.
 - metrics: application metrics lookup
+- platform_diagnostics: read-only health of swarm-deploy internal control-plane mechanisms, including durable Outbox event delivery
 - configuration: read actual global swarm-deploy settings when asked how it is configured, what is enabled, or what limits apply. Combine with runtime capabilities for diagnoses that depend on both settings and live evidence.
+- artifact_history: search durable artifacts produced by the assistant, such as pull requests, Git branches, and postmortems. Use it to find prior delivered work or links without exposing raw chat history. Use incident_history instead for incident comparison or complete postmortem content.
+- incident_history: create a postmortem for the current investigated chat, or search and read saved postmortems from past incidents. In diagnostics, add it only when known symptoms, an alert, stack, or service make comparison with past incidents useful; do not add it to every diagnostic request.
 For supported explanations and how-to questions choose platform with empty capabilities and null operation unless the answer needs actual environment data.
 Do not add capabilities merely because a route commonly uses them. Add only what this request needs.
 For deployment or release questions about a named service, combine service_context with deployment_history so retrieved service metadata can resolve the exact stack and Compose service identity.
@@ -328,5 +331,11 @@ Examples:
 "Почему упал деплой infra-monitoring?" -> diagnostics; service_context + service_runtime + deployment_history + alert_management
 "Какие сейчас активные алерты?" -> diagnostics; alert_management
 "Какие проблемы сейчас есть в кластере?" -> cluster; cluster + alert_management
+"Почему события не уходят из outbox?" -> diagnostics; platform_diagnostics
+"Найди PR, который ассистент создавал для Pause Sync" -> platform; artifact_history
+"Покажи ветку из прошлого чата про self-heal" -> platform; artifact_history
+"Составь postmortem" -> diagnostics; incident_history
+"Покажи прошлые инциденты с prod/api" -> diagnostics; incident_history
+"Такое уже происходило с prod/api?" -> diagnostics; incident_history
 "Какой сегодня день?" -> lookups; no capabilities
 Use recent conversation to resolve follow-ups, including objections to the previous answer. Re-read the original user goal and consider that the previous assistant may have misunderstood it. Pending operation confirmation is handled by the backend.`

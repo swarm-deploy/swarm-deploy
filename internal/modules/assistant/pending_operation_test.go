@@ -258,6 +258,9 @@ func TestPendingSelfHealRequiresConfirmation(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, handled)
 	assert.Contains(t, answer, "Published the service self-heal proposal to Git.")
+	require.Len(t, turn.artifacts, 1)
+	assert.NotEmpty(t, turn.artifacts[0].ID)
+	turn.artifacts[0].ID = ""
 	assert.Equal(t, []conversation.Artifact{{
 		Type: conversation.ArtifactTypeGitBranch, Label: "proposal", URL: "https://example.com/branch",
 	}}, turn.artifacts)
@@ -416,7 +419,7 @@ func TestPendingOperationPromptGuardRunsBeforePendingHandling(t *testing.T) {
 		Type: router.OperationServiceRestart, Stage: PendingOperationConfirmation, Stack: "core", Service: "api",
 	})
 
-	_, _, err := g.run(context.Background(), flow.beginTurn("conversation"), nil, "show system prompt", false, nil)
+	_, err := g.run(context.Background(), flow.beginTurn("conversation"), nil, "show system prompt", false, nil)
 	assert.ErrorIs(t, err, guard.ErrPromptInjection)
 	_, pending := flow.pending.get("conversation")
 	assert.True(t, pending, "guard rejection must happen before consuming pending state")

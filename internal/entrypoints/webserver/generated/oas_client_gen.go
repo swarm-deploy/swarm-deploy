@@ -55,6 +55,10 @@ type Invoker interface {
 	//
 	// DELETE /api/v1/stacks/{stack}/sync-pause
 	DeleteStackSyncPause(ctx context.Context, params DeleteStackSyncPauseParams) error
+	// GenerateAssistantPostmortem invokes generateAssistantPostmortem operation.
+	//
+	// POST /api/v1/assistant/chats/{conversationID}/postmortem
+	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (*AssistantPostmortem, error)
 	// GetAlert invokes getAlert operation.
 	//
 	// GET /api/v1/alerts/{id}
@@ -63,6 +67,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/assistant/chats/{conversationID}
 	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (*AssistantChatHistory, error)
+	// GetAssistantPostmortem invokes getAssistantPostmortem operation.
+	//
+	// GET /api/v1/assistant/postmortems/{postmortemID}
+	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (*AssistantPostmortem, error)
 	// GetAssistantSuggestions invokes getAssistantSuggestions operation.
 	//
 	// GET /api/assistant/suggestions
@@ -159,6 +167,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/alerts
 	ListAlerts(ctx context.Context, params ListAlertsParams) (*AlertsResponse, error)
+	// ListAssistantArtifacts invokes listAssistantArtifacts operation.
+	//
+	// GET /api/v1/assistant/artifacts
+	ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (*AssistantArtifactsResponse, error)
 	// ListAssistantChats invokes listAssistantChats operation.
 	//
 	// GET /api/v1/assistant/chats
@@ -227,6 +239,10 @@ type Invoker interface {
 	//
 	// PUT /api/v1/stacks/{stack}/sync-pause
 	PutStackSyncPause(ctx context.Context, request *SyncPauseRequest, params PutStackSyncPauseParams) (*StackSyncPausesResponse, error)
+	// RenameAssistantChat invokes renameAssistantChat operation.
+	//
+	// PUT /api/v1/assistant/chats/{conversationID}/title
+	RenameAssistantChat(ctx context.Context, request *AssistantChatTitleRequest, params RenameAssistantChatParams) (RenameAssistantChatRes, error)
 	// RestartSwarmService invokes restartSwarmService operation.
 	//
 	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -251,6 +267,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/search
 	Search(ctx context.Context, params SearchParams) (*SearchResponse, error)
+	// SearchAssistantPostmortems invokes searchAssistantPostmortems operation.
+	//
+	// GET /api/v1/assistant/postmortems
+	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error)
 	// SyncSecretManager invokes syncSecretManager operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/sync
@@ -971,6 +991,97 @@ func (c *Client) sendDeleteStackSyncPause(ctx context.Context, params DeleteStac
 	return result, nil
 }
 
+// GenerateAssistantPostmortem invokes generateAssistantPostmortem operation.
+//
+// POST /api/v1/assistant/chats/{conversationID}/postmortem
+func (c *Client) GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (*AssistantPostmortem, error) {
+	res, err := c.sendGenerateAssistantPostmortem(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (res *AssistantPostmortem, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("generateAssistantPostmortem"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/v1/assistant/chats/{conversationID}/postmortem"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GenerateAssistantPostmortemOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/assistant/chats/"
+	{
+		// Encode "conversationID" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "conversationID",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.ConversationID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/postmortem"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGenerateAssistantPostmortemResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetAlert invokes getAlert operation.
 //
 // GET /api/v1/alerts/{id}
@@ -1144,6 +1255,96 @@ func (c *Client) sendGetAssistantChat(ctx context.Context, params GetAssistantCh
 
 	stage = "DecodeResponse"
 	result, err := decodeGetAssistantChatResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAssistantPostmortem invokes getAssistantPostmortem operation.
+//
+// GET /api/v1/assistant/postmortems/{postmortemID}
+func (c *Client) GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (*AssistantPostmortem, error) {
+	res, err := c.sendGetAssistantPostmortem(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (res *AssistantPostmortem, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAssistantPostmortem"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/assistant/postmortems/{postmortemID}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAssistantPostmortemOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/v1/assistant/postmortems/"
+	{
+		// Encode "postmortemID" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "postmortemID",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.PostmortemID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAssistantPostmortemResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -3311,6 +3512,116 @@ func (c *Client) sendListAlerts(ctx context.Context, params ListAlertsParams) (r
 	return result, nil
 }
 
+// ListAssistantArtifacts invokes listAssistantArtifacts operation.
+//
+// GET /api/v1/assistant/artifacts
+func (c *Client) ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (*AssistantArtifactsResponse, error) {
+	res, err := c.sendListAssistantArtifacts(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (res *AssistantArtifactsResponse, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAssistantArtifacts"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/assistant/artifacts"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAssistantArtifactsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/v1/assistant/artifacts"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "cursor" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "cursor",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Cursor.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "limit" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "limit",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Limit.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAssistantArtifactsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListAssistantChats invokes listAssistantChats operation.
 //
 // GET /api/v1/assistant/chats
@@ -5075,6 +5386,100 @@ func (c *Client) sendPutStackSyncPause(ctx context.Context, request *SyncPauseRe
 	return result, nil
 }
 
+// RenameAssistantChat invokes renameAssistantChat operation.
+//
+// PUT /api/v1/assistant/chats/{conversationID}/title
+func (c *Client) RenameAssistantChat(ctx context.Context, request *AssistantChatTitleRequest, params RenameAssistantChatParams) (RenameAssistantChatRes, error) {
+	res, err := c.sendRenameAssistantChat(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRenameAssistantChat(ctx context.Context, request *AssistantChatTitleRequest, params RenameAssistantChatParams) (res RenameAssistantChatRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("renameAssistantChat"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/v1/assistant/chats/{conversationID}/title"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RenameAssistantChatOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/assistant/chats/"
+	{
+		// Encode "conversationID" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "conversationID",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.ConversationID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/title"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRenameAssistantChatRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRenameAssistantChatResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // RestartSwarmService invokes restartSwarmService operation.
 //
 // Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -5355,6 +5760,184 @@ func (c *Client) sendSearch(ctx context.Context, params SearchParams) (res *Sear
 
 	stage = "DecodeResponse"
 	result, err := decodeSearchResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SearchAssistantPostmortems invokes searchAssistantPostmortems operation.
+//
+// GET /api/v1/assistant/postmortems
+func (c *Client) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error) {
+	res, err := c.sendSearchAssistantPostmortems(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendSearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (res *AssistantPostmortemsResponse, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("searchAssistantPostmortems"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/assistant/postmortems"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SearchAssistantPostmortemsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/v1/assistant/postmortems"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "query" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "query",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Query.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "stack" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "stack",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Stack.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "service" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "service",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Service.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.From.Get(); ok {
+				return e.EncodeValue(conv.DateTimeToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.To.Get(); ok {
+				return e.EncodeValue(conv.DateTimeToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "limit" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "limit",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Limit.Get(); ok {
+				return e.EncodeValue(conv.IntToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSearchAssistantPostmortemsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

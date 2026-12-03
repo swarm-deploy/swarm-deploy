@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   keepMounted?: boolean;
   busy?: boolean;
   initialFocus?: string;
+  mobileViewportEdge?: boolean;
 }>(), {
   closeLabel: t("common.closeModal"),
   closeOnEscape: true,
@@ -92,7 +93,7 @@ defineExpose({ forgetReturnFocus });
   <div
     v-if="open || keepMounted"
     class="app-drawer-layer"
-    :class="{ hidden: !open }"
+    :class="{ hidden: !open, 'app-drawer-layer--mobile-viewport-edge': mobileViewportEdge }"
     :aria-hidden="!open || inactive"
     :inert="inactive || undefined"
   >
@@ -255,6 +256,10 @@ defineExpose({ forgetReturnFocus });
 @media (max-width: 650px) {
   .app-drawer-layer {
     inset: 0 0 var(--mobile-navigation-height);
+  }
+
+  .app-drawer-layer--mobile-viewport-edge {
+    inset: 0;
   }
 
   .app-drawer-panel {

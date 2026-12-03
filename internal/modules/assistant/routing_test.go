@@ -104,6 +104,13 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			expectRAG:      true,
 		},
 		{
+			name:           "outbox diagnostics",
+			message:        "Почему события не уходят из outbox?",
+			routerDecision: `{"route":"diagnostics","capabilities":["platform_diagnostics"],"operation":null,"scoped_request":""}`,
+			expectedTools:  []string{"outbox_status_get"},
+			excludedTools:  []string{"self_metrics_list", "history_event_list", "service_logs_get"},
+		},
+		{
 			name:           "deployments",
 			message:        "Покажи историю деплоев",
 			routerDecision: `{"route":"deployments","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`,
@@ -811,7 +818,11 @@ func TestAssistantRouterFailureStopsMainRequest(t *testing.T) {
 			chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
 			require.NoError(t, err)
 			require.True(t, found, "the question is saved before the router runs")
-			question := conversation.Turn{Role: "user", Content: "Inspect runtime"}
+			require.Len(t, chat.Turns, 1)
+			require.False(t, chat.Turns[0].CreatedAt.IsZero())
+			question := conversation.Turn{
+				CreatedAt: chat.Turns[0].CreatedAt, Role: "user", Content: "Inspect runtime",
+			}
 			assert.Equal(t, []conversation.Turn{question}, chat.Turns)
 			if testCase.missingUsage {
 				assert.Nil(t, chat.Usage)
@@ -831,7 +842,9 @@ func TestAssistantRouterFailureStopsMainRequest(t *testing.T) {
 			modelHistory, ok := assistantService.conversationStorage.Get(chat.ID)
 			require.True(t, ok)
 			require.Len(t, modelHistory.Turns, 3)
-			assert.Equal(t, question, modelHistory.Turns[0], "the unanswered question stays in model history")
+			modelQuestion := question
+			modelQuestion.CreatedAt = time.Time{}
+			assert.Equal(t, modelQuestion, modelHistory.Turns[0], "the unanswered question stays in model history")
 		})
 	}
 }
@@ -997,6 +1010,7 @@ func assistantTestToolDefinitions() []routing.ToolDefinition {
 		"dns_name_resolve",
 		"date",
 		"self_metrics_list",
+		"outbox_status_get",
 		"assistant_prompt_injection_report",
 	}
 	writable := map[string]struct{}{

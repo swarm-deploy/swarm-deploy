@@ -265,7 +265,10 @@ func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
 		CapabilityDNS,
 		CapabilityTLS,
 		CapabilityMetrics,
+		CapabilityPlatformDiagnostics,
 		CapabilityConfiguration,
+		CapabilityArtifactHistory,
+		CapabilityIncidentHistory,
 	}), capabilityItems["enum"])
 
 	operationSchema := requireSchemaMap(t, requireSchemaProperty(t, properties, "operation"))

@@ -93,7 +93,18 @@ type graphExecutionState struct {
 	terminalTool            string
 	securityReportAttempted bool
 	routeCompleted          bool
+	incidentInvestigation   bool
+	toolCalls               []conversation.ToolCall
+	persistedReplySequence  *int
 	reportActivity          func(string)
+}
+
+type graphResult struct {
+	answer                 string
+	usage                  conversation.TokenUsage
+	incidentInvestigation  bool
+	toolCalls              []conversation.ToolCall
+	persistedReplySequence *int
 }
 
 type toolExecutionResult struct {
@@ -133,16 +144,16 @@ func (g *graph) run(
 	userMessage string,
 	readOnly bool,
 	reportActivity func(string),
-) (string, conversation.TokenUsage, error) {
+) (graphResult, error) {
 	if g.guard.Check(userMessage) {
-		return "", conversation.TokenUsage{}, &guard.PromptInjectionError{Prompt: strings.TrimSpace(userMessage)}
+		return graphResult{}, &guard.PromptInjectionError{Prompt: strings.TrimSpace(userMessage)}
 	}
 	handled, pendingAnswer, pendingUsage, err := turn.handlePendingOperation(ctx, userMessage)
 	if handled || err != nil {
-		return pendingAnswer, pendingUsage, err
+		return graphResult{answer: pendingAnswer, usage: pendingUsage}, err
 	}
 	if id, ok := fastConversationMessageIDs[strings.ToLower(strings.TrimSpace(userMessage))]; ok {
-		return g.config.Localizer.Text(id), conversation.TokenUsage{}, nil
+		return graphResult{answer: g.config.Localizer.Text(id)}, nil
 	}
 	executionState := &graphExecutionState{
 		operationTurn:  turn,
@@ -154,20 +165,44 @@ func (g *graph) run(
 
 	runnable, err := g.compile(executionState)
 	if err != nil {
-		return "", executionState.usage, err
+		return executionState.result(), err
 	}
 
 	if _, invokeErr := runnable.Invoke(ctx, nil); invokeErr != nil {
 		if errors.Is(invokeErr, guard.ErrPromptInjection) {
-			return "", executionState.usage, &guard.PromptInjectionError{
+			return executionState.result(), &guard.PromptInjectionError{
 				Prompt: strings.TrimSpace(executionState.rejectedPrompt),
 			}
 		}
 
-		return "", executionState.usage, invokeErr
+		return executionState.result(), invokeErr
 	}
 
-	return executionState.answer, executionState.usage, nil
+	return executionState.result(), nil
+}
+
+func (s *graphExecutionState) result() graphResult {
+	return graphResult{
+		answer: s.answer, usage: s.usage, incidentInvestigation: s.incidentInvestigation,
+		toolCalls:              append([]conversation.ToolCall(nil), s.toolCalls...),
+		persistedReplySequence: s.persistedReplySequence,
+	}
+}
+
+func (s *graphExecutionState) recordToolCall(call provider.ToolCall, result string, runErr error) {
+	record := conversation.ToolCall{Name: call.Name, Arguments: call.Arguments}
+	if runErr != nil {
+		record.Error = result
+	} else {
+		record.Result = result
+	}
+	s.toolCalls = append(s.toolCalls, record)
+}
+
+func (s *graphExecutionState) recordIncidentInvestigation(executed bool) {
+	if executed {
+		s.incidentInvestigation = true
+	}
 }
 
 func (s *graphExecutionState) report(message string) {
@@ -536,12 +571,16 @@ func (g *graph) executeMCPNode(
 			executionState.report(g.config.Localizer.Format("progress.run_tool", map[string]any{"Tool": toolCall.Name}))
 			startedAt := time.Now()
 
-			toolResultMessage, err := g.executeToolCall(ctx, toolCall, executionState.effectiveToolSet)
+			toolResultMessage, incidentInvestigation, err := g.executeToolCall(
+				ctx, toolCall, executionState.effectiveToolSet, executionState.operationTurn.conversationID,
+			)
+			executionState.recordIncidentInvestigation(incidentInvestigation)
 			success := err == nil
 			g.reportToolActivity(executionState, toolCall.Name, time.Since(startedAt), err)
 			if err != nil {
 				toolResultMessage = toolCallFailure(ctx, toolCall.Name, err)
 			}
+			executionState.recordToolCall(toolCall, toolResultMessage, err)
 
 			if strings.TrimSpace(toolResultMessage) == "" {
 				toolResultMessage = "MCP tool returned empty content."
@@ -587,6 +626,16 @@ func (g *graph) finalizeTerminalResultNode(
 		}
 
 		result := executionState.lastToolResults[0]
+		if !result.success {
+			answer, err := finalizeTerminalToolError(g.config.Localizer, result.toolName)
+			if err != nil {
+				return messages, err
+			}
+			executionState.answer = answer.text
+			executionState.terminalTool = result.toolName
+			recordTerminalTool(ctx, result.toolName)
+			return messages, nil
+		}
 		answer, err := finalizeTerminalToolResult(g.config.Localizer, result.toolName, result.content)
 		if err != nil {
 			slog.ErrorContext(ctx, "[assistant] failed to finalize terminal tool result, falling back to generation",
@@ -598,6 +647,7 @@ func (g *graph) finalizeTerminalResultNode(
 
 		executionState.answer = answer.text
 		executionState.operationTurn.artifacts = append([]conversation.Artifact(nil), answer.artifacts...)
+		executionState.persistedReplySequence = answer.persistedReplySequence
 		executionState.terminalTool = result.toolName
 		recordTerminalTool(ctx, result.toolName)
 		return messages, nil

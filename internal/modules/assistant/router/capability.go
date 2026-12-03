@@ -36,8 +36,14 @@ const (
 	CapabilityTLS Capability = "tls"
 	// CapabilityMetrics enables application metrics lookup.
 	CapabilityMetrics Capability = "metrics"
+	// CapabilityPlatformDiagnostics enables read-only swarm-deploy control-plane diagnostics.
+	CapabilityPlatformDiagnostics Capability = "platform_diagnostics"
 	// CapabilityConfiguration enables read-only global configuration lookup.
 	CapabilityConfiguration Capability = "configuration"
+	// CapabilityArtifactHistory enables lookup of durable assistant-produced artifacts.
+	CapabilityArtifactHistory Capability = "artifact_history"
+	// CapabilityIncidentHistory enables saved postmortem generation and lookup.
+	CapabilityIncidentHistory Capability = "incident_history"
 )
 
 var allCapabilities = []Capability{
@@ -54,7 +60,10 @@ var allCapabilities = []Capability{
 	CapabilityDNS,
 	CapabilityTLS,
 	CapabilityMetrics,
+	CapabilityPlatformDiagnostics,
 	CapabilityConfiguration,
+	CapabilityArtifactHistory,
+	CapabilityIncidentHistory,
 }
 
 // CapabilityProfile describes the context and tools enabled by a capability.
@@ -151,6 +160,19 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 			"self_metrics_list",
 		},
 	},
+	CapabilityPlatformDiagnostics: {
+		Tools: []string{string(config.AssistantToolNameOutboxStatusGet)},
+	},
+	CapabilityArtifactHistory: {
+		Tools: []string{string(config.AssistantToolNameArtifactSearch)},
+	},
+	CapabilityIncidentHistory: {
+		Tools: []string{
+			string(config.AssistantToolNamePostmortemSearch),
+			string(config.AssistantToolNamePostmortemGet),
+			string(config.AssistantToolNamePostmortemGenerate),
+		},
+	},
 }
 
 // Profile returns the tool and context profile for a capability.
@@ -161,6 +183,53 @@ func Profile(capability Capability) (CapabilityProfile, bool) {
 	}
 	profile.Tools = append([]string(nil), profile.Tools...)
 	return profile, true
+}
+
+// DefaultCapabilities returns the legacy capability set for a route.
+func DefaultCapabilities(route Route) []Capability {
+	switch route {
+	case RouteGeneral, RouteOutOfScope, RouteNeedsClarification, RoutePlatform:
+		return nil
+	case RouteServices:
+		return []Capability{
+			CapabilityServiceContext,
+			CapabilityServiceRuntime,
+			CapabilityServiceOperations,
+			CapabilityPauseSync,
+			CapabilityRegistry,
+			CapabilityExternalRelease,
+		}
+	case RouteCluster:
+		return []Capability{CapabilityCluster, CapabilityAlertManagement}
+	case RouteDeployments:
+		return []Capability{
+			CapabilityDeploymentHistory, CapabilityAlertManagement, CapabilityDeploymentSync, CapabilityPauseSync,
+		}
+	case RouteDiagnostics:
+		return []Capability{
+			CapabilityServiceContext,
+			CapabilityServiceRuntime,
+			CapabilityDeploymentHistory,
+			CapabilityAlertManagement,
+			CapabilityCluster,
+			CapabilityRegistry,
+			CapabilityExternalRelease,
+			CapabilityDNS,
+			CapabilityTLS,
+			CapabilityMetrics,
+			CapabilityPlatformDiagnostics,
+		}
+	case RouteLookups:
+		return []Capability{
+			CapabilityRegistry,
+			CapabilityExternalRelease,
+			CapabilityDNS,
+			CapabilityTLS,
+			CapabilityMetrics,
+		}
+	default:
+		return nil
+	}
 }
 
 // NormalizeCapabilities validates capabilities and removes duplicates while preserving order.

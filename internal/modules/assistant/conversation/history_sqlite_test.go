@@ -96,6 +96,32 @@ func TestSQLChatTransactionsAndRestart(t *testing.T) {
 	assert.Equal(t, chat, unchanged)
 }
 
+func TestSQLChatPersistsTurnCreatedAt(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	before := time.Now().UTC()
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{}, Turn{Role: "user", Content: "Hello"})
+	require.NoError(t, err)
+	after := time.Now().UTC()
+
+	chat, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, chat.Turns, 1)
+	assert.False(t, chat.Turns[0].CreatedAt.Before(before))
+	assert.False(t, chat.Turns[0].CreatedAt.After(after))
+
+	var stored sql.NullTime
+	require.NoError(t, db.Get(ctx, &stored,
+		"SELECT created_at FROM assistant_turns WHERE chat_id = ? AND sequence = ?", "chat", 0))
+	require.True(t, stored.Valid)
+	assert.Equal(t, chat.Turns[0].CreatedAt, stored.Time.UTC())
+}
+
 func TestSQLReadOnlyChatKeepsModeWhenAppendingTurns(t *testing.T) {
 	ctx := t.Context()
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
@@ -124,6 +150,102 @@ func TestSQLReadOnlyChatKeepsModeWhenAppendingTurns(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, summaries, 1)
 	assert.True(t, summaries[0].ReadOnly)
+}
+
+func TestSQLMarkIncidentInvestigationIsMonotonic(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{CreatedBy: "alice", ReadOnly: true},
+		TokenUsage{InputTokens: 7, TotalTokens: 7}, Turn{Role: "user", Content: "Investigate api"})
+	require.NoError(t, err)
+	before, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.False(t, before.IncidentInvestigation)
+
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "chat"))
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "chat"), "repeated marking must be idempotent")
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "missing"))
+
+	metadata, found, err := repo.ReadChatMetadata(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, metadata.IncidentInvestigation)
+	assert.Equal(t, before.UpdatedAt, metadata.UpdatedAt)
+	assert.Equal(t, before.Title, metadata.Title)
+	assert.Equal(t, before.Unread, metadata.Unread)
+	assert.Equal(t, before.ReadOnly, metadata.ReadOnly)
+	assert.Equal(t, before.Usage, metadata.Usage)
+	assert.Equal(t, before.PrimaryArtifact, metadata.PrimaryArtifact)
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{},
+		Turn{Role: "assistant", Content: "The service is healthy"})
+	require.NoError(t, err)
+	chat, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, chat.IncidentInvestigation, "saving messages must not clear the marker")
+
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.True(t, summaries[0].IncidentInvestigation)
+}
+
+func TestSQLUpdateChatTitleChangesOnlyTitle(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	artifact := Artifact{Type: ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42"}
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{CreatedBy: "alice", ReadOnly: true},
+		TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
+		Turn{Role: "user", Content: "Original title"},
+		Turn{Role: "assistant", Content: "Reply", Artifacts: []Artifact{artifact}})
+	require.NoError(t, err)
+	before, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	recentAt := before.UpdatedAt.Add(time.Hour)
+	require.NoError(t, repo.Save(ctx, Chat{
+		ID: "recent", Title: "Recent chat", CreatedAt: recentAt, UpdatedAt: recentAt,
+	}))
+	beforeRename, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, beforeRename, 2)
+	assert.Equal(t, []string{"recent", "chat"}, []string{beforeRename[0].ID, beforeRename[1].ID})
+
+	found, err = repo.UpdateTitle(ctx, "chat", "Renamed chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	after, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	want := before
+	want.Title = "Renamed chat"
+	assert.Equal(t, want, after)
+	assert.Equal(t, before.UpdatedAt, after.UpdatedAt)
+
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 2)
+	assert.Equal(t, []string{"recent", "chat"}, []string{summaries[0].ID, summaries[1].ID})
+	assert.Equal(t, "Renamed chat", summaries[1].Title)
+	assert.Equal(t, before.UpdatedAt, summaries[1].UpdatedAt)
+	assert.Equal(t, before.Unread, summaries[1].Unread)
+	assert.Equal(t, before.ReadOnly, summaries[1].ReadOnly)
+	assert.Equal(t, before.Usage, summaries[1].Usage)
+	assert.Equal(t, before.PrimaryArtifact, summaries[1].PrimaryArtifact)
+
+	found, err = repo.UpdateTitle(ctx, "missing", "New title")
+	require.NoError(t, err)
+	assert.False(t, found)
 }
 
 func TestSQLChatAppendsAfterLastSequenceWithoutReplacingHistory(t *testing.T) {
@@ -216,7 +338,11 @@ func TestSQLChatReadDoesNotWaitForWriter(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, "Original", chat.Title)
-	assert.Equal(t, []Turn{{Sequence: 0, Role: "user", Content: "Original"}}, chat.Turns)
+	require.Len(t, chat.Turns, 1)
+	assert.Equal(t, 0, chat.Turns[0].Sequence)
+	assert.False(t, chat.Turns[0].CreatedAt.IsZero())
+	assert.Equal(t, "user", chat.Turns[0].Role)
+	assert.Equal(t, "Original", chat.Turns[0].Content)
 
 	release()
 	require.ErrorIs(t, <-writerDone, assert.AnError)
@@ -261,6 +387,27 @@ func TestSQLChatPrimaryArtifactSelection(t *testing.T) {
 	require.Len(t, chat.Turns, len(steps))
 	assert.Equal(t, []Artifact{branchA}, chat.Turns[0].Artifacts)
 	assert.Equal(t, &pullRequest43, chat.PrimaryArtifact)
+
+	var stored []struct {
+		ID           string `db:"id"`
+		Type         string `db:"type"`
+		Label        string `db:"label"`
+		TurnSequence int    `db:"turn_sequence"`
+	}
+	require.NoError(t, db.Select(ctx, &stored,
+		"SELECT id, type, label, turn_sequence FROM assistant_artifacts WHERE chat_id = ? ORDER BY turn_sequence",
+		"chat",
+	))
+	require.Len(t, stored, 4)
+	for _, artifact := range stored {
+		assert.NotEmpty(t, artifact.ID)
+	}
+	assert.Equal(t, []string{"branch-a", "PR #42", "branch-b", "PR #43"}, []string{
+		stored[0].Label, stored[1].Label, stored[2].Label, stored[3].Label,
+	})
+	assert.Equal(t, []int{0, 1, 3, 4}, []int{
+		stored[0].TurnSequence, stored[1].TurnSequence, stored[2].TurnSequence, stored[3].TurnSequence,
+	})
 }
 
 func TestSQLChatFullSaveRebuildsPrimaryArtifact(t *testing.T) {
@@ -451,7 +598,42 @@ func TestSQLChatUnreadMigration(t *testing.T) {
 	assert.False(t, chat.Unread)
 	require.Len(t, chat.Turns, 1)
 	assert.Equal(t, 7, chat.Turns[0].Sequence)
+	assert.True(t, chat.Turns[0].CreatedAt.IsZero())
 	assert.Equal(t, "Existing reply", chat.Turns[0].Content)
 	assert.Empty(t, chat.Turns[0].Artifacts)
 	assert.Nil(t, chat.PrimaryArtifact)
+	var createdAt sql.NullInt64
+	require.NoError(t, db.Get(ctx, &createdAt,
+		"SELECT created_at FROM assistant_turns WHERE chat_id = ? AND sequence = ?", "old", 7))
+	assert.False(t, createdAt.Valid)
+}
+
+func TestSQLIncidentInvestigationMigrationDefaultsExistingChatsToFalse(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	legacy, err := sql.Open("sqlite", filepath.Join(dir, "swarm-deploy.sqlite"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = legacy.Close() })
+	migrations, err := goose.NewProvider(goose.DialectSQLite3, legacy, sqlitemigrations.Files)
+	require.NoError(t, err)
+	_, err = migrations.UpTo(ctx, 15)
+	require.NoError(t, err)
+	now := time.Now().UnixNano()
+	_, err = legacy.ExecContext(ctx,
+		"INSERT INTO assistant_chats (id, title, created_at, updated_at) VALUES ('old', 'Old', ?, ?)", now, now)
+	require.NoError(t, err)
+	require.NoError(t, legacy.Close())
+
+	db, err := storage.OpenSQLite(ctx, dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	chat, found, err := repo.ReadChat(ctx, "old")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.False(t, chat.IncidentInvestigation)
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.False(t, summaries[0].IncidentInvestigation)
 }

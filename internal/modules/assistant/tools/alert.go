@@ -177,7 +177,8 @@ func NewAlertGet(alerts AlertReader) *AlertGet {
 // Definition returns tool metadata visible to the model.
 func (g *AlertGet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameAlertGet,
+		Name:                  config.AssistantToolNameAlertGet,
+		IncidentInvestigation: true,
 		Description: "Gets one Alert Management incident with its safe message, findings, failure metadata, occurrences, " +
 			"lifecycle timestamps, resolution, and deployment correlation. Follow alertId from git_repository_diagnostics " +
 			"when remote access is unavailable, or use when alert_list's compact summary " +

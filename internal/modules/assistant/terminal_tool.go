@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/imagepin"
@@ -25,11 +27,20 @@ const (
 	syncPauseSetTool                   = "sync_pause_set"
 	syncPauseResumeTool                = "sync_pause_resume"
 	assistantPromptInjectionReportTool = "assistant_prompt_injection_report"
+	postmortemGenerateTool             = "postmortem_generate"
 )
 
 type terminalToolResult struct {
-	text      string
-	artifacts []conversation.Artifact
+	text                   string
+	artifacts              []conversation.Artifact
+	persistedReplySequence *int
+}
+
+func finalizeTerminalToolError(localizer *texts.Localizer, toolName string) (terminalToolResult, error) {
+	if toolName == postmortemGenerateTool {
+		return terminalText(localizer.Text("result.postmortem_failed")), nil
+	}
+	return terminalToolResult{}, fmt.Errorf("terminal error formatter is not configured for tool %q", toolName)
 }
 
 // finalizeTerminalToolResult formats the user-facing answer for a successful terminal tool result.
@@ -47,9 +58,29 @@ func finalizeTerminalToolResult(localizer *texts.Localizer, toolName, result str
 		return finalizeSelfHeal(localizer, toolName, result)
 	case serviceImagePinTool:
 		return finalizeImagePin(localizer, result)
+	case postmortemGenerateTool:
+		return finalizePostmortemGeneration(result)
 	default:
 		return terminalToolResult{}, fmt.Errorf("terminal formatter is not configured for tool %q", toolName)
 	}
+}
+
+func finalizePostmortemGeneration(result string) (terminalToolResult, error) {
+	var generated postmortem.GenerationResult
+	if err := json.Unmarshal([]byte(result), &generated); err != nil {
+		return terminalToolResult{}, fmt.Errorf("decode postmortem generation result: %w", err)
+	}
+	if generated.AnswerSequence < 0 {
+		return terminalToolResult{}, errors.New("postmortem generation result does not contain answer sequence")
+	}
+	if generated.Artifact.Type != conversation.ArtifactTypePostmortem || generated.Artifact.ID == "" {
+		return terminalToolResult{}, errors.New("postmortem generation result does not contain artifact")
+	}
+	sequence := generated.AnswerSequence
+	return terminalToolResult{
+		text: generated.Answer, artifacts: []conversation.Artifact{generated.Artifact},
+		persistedReplySequence: &sequence,
+	}, nil
 }
 
 func finalizeImagePin(localizer *texts.Localizer, result string) (terminalToolResult, error) {
@@ -125,11 +156,11 @@ func gitPublicationArtifacts(branch, branchURL, pullRequestURL string, pullReque
 			label = fmt.Sprintf("PR #%d", pullRequestNumber)
 		}
 		artifacts = append(artifacts, conversation.Artifact{
-			Type: conversation.ArtifactTypePullRequest, Label: label, URL: pullRequestURL,
+			ID: uuid.NewString(), Type: conversation.ArtifactTypePullRequest, Label: label, URL: pullRequestURL,
 		})
 	}
 	return append(artifacts, conversation.Artifact{
-		Type: conversation.ArtifactTypeGitBranch, Label: branch, URL: branchURL,
+		ID: uuid.NewString(), Type: conversation.ArtifactTypeGitBranch, Label: branch, URL: branchURL,
 	})
 }
 

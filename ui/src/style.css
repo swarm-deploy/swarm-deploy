@@ -1376,14 +1376,12 @@ body {
   font-weight: 650;
 }
 
-.assistant-history-usage {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.assistant-history-stats {
+.assistant-history-actions-trigger {
   width: 28px;
   height: 28px;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1394,16 +1392,20 @@ body {
   padding: 0;
 }
 
-.assistant-history-stats:hover,
-.assistant-history-stats.active {
+.assistant-history-actions-trigger:hover,
+.assistant-history-actions-trigger.active {
   background: var(--surface-muted);
   color: var(--text);
   transform: none;
   filter: none;
 }
 
-.assistant-icon-button .assistant-usage-icon,
-.assistant-history-stats svg {
+.assistant-history-actions-trigger:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 1px;
+}
+
+.assistant-icon-button .assistant-usage-icon {
   width: 16px;
   height: 16px;
   fill: none;
@@ -1413,51 +1415,10 @@ body {
   stroke-linejoin: round;
 }
 
-.assistant-history-usage-popover {
-  position: absolute;
-  z-index: 90;
-  top: calc(100% + 6px);
-  right: 0;
-  width: 190px;
-  border: 1px solid var(--border-default);
-  border-radius: 7px;
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-popover);
-  padding: 10px 12px;
-}
-
-.assistant-history-usage-popover strong {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 0.78rem;
-}
-
-.assistant-history-usage-popover dl {
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.assistant-history-usage-popover dl > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.assistant-history-usage-popover dt {
-  color: var(--muted);
-  font-size: 0.76rem;
-}
-
-.assistant-history-usage-popover dd {
-  margin: 0;
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.assistant-history-usage-popover dl > div:first-child dd {
-  font-weight: 700;
+.assistant-history-actions-trigger svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 .assistant-history-title {
@@ -1936,12 +1897,13 @@ body {
   }
 
   .assistant-history-open,
-  .assistant-history-stats {
+  .assistant-history-actions-trigger {
     min-height: 36px;
   }
 
-  .assistant-history-stats {
+  .assistant-history-actions-trigger {
     width: 36px;
+    flex-basis: 36px;
   }
 
   .assistant-history-form {

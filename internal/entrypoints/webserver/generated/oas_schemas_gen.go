@@ -571,10 +571,19 @@ func (s *AssistantActiveChatRequest) SetActivity(val []string) {
 
 // Ref: #/components/schemas/AssistantArtifact
 type AssistantArtifact struct {
-	// Extensible artifact kind. Initial values are pull_request and git_branch.
-	Type  string    `json:"type"`
-	Label string    `json:"label"`
-	URL   OptString `json:"url"`
+	// Durable artifact identifier. Omitted for legacy artifacts that only exist in chat history.
+	ID OptString `json:"id"`
+	// Extensible artifact kind. Initial values are pull_request, git_branch, and postmortem.
+	Type      string      `json:"type"`
+	Label     string      `json:"label"`
+	URL       OptString   `json:"url"`
+	Summary   OptString   `json:"summary"`
+	CreatedAt OptDateTime `json:"created_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantArtifact) GetID() OptString {
+	return s.ID
 }
 
 // GetType returns the value of Type.
@@ -592,6 +601,21 @@ func (s *AssistantArtifact) GetURL() OptString {
 	return s.URL
 }
 
+// GetSummary returns the value of Summary.
+func (s *AssistantArtifact) GetSummary() OptString {
+	return s.Summary
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantArtifact) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantArtifact) SetID(val OptString) {
+	s.ID = val
+}
+
 // SetType sets the value of Type.
 func (s *AssistantArtifact) SetType(val string) {
 	s.Type = val
@@ -607,17 +631,180 @@ func (s *AssistantArtifact) SetURL(val OptString) {
 	s.URL = val
 }
 
+// SetSummary sets the value of Summary.
+func (s *AssistantArtifact) SetSummary(val OptString) {
+	s.Summary = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantArtifact) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantArtifactCatalogItem
+type AssistantArtifactCatalogItem struct {
+	ID string `json:"id"`
+	// Extensible artifact kind. Clients must preserve and display unknown values.
+	Type            string      `json:"type"`
+	Label           string      `json:"label"`
+	Summary         string      `json:"summary"`
+	URL             string      `json:"url"`
+	SourceChatID    string      `json:"source_chat_id"`
+	SourceChatTitle string      `json:"source_chat_title"`
+	TurnSequence    OptInt      `json:"turn_sequence"`
+	OccurredAt      OptDateTime `json:"occurred_at"`
+	CreatedAt       OptDateTime `json:"created_at"`
+	UpdatedAt       OptDateTime `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantArtifactCatalogItem) GetID() string {
+	return s.ID
+}
+
+// GetType returns the value of Type.
+func (s *AssistantArtifactCatalogItem) GetType() string {
+	return s.Type
+}
+
+// GetLabel returns the value of Label.
+func (s *AssistantArtifactCatalogItem) GetLabel() string {
+	return s.Label
+}
+
+// GetSummary returns the value of Summary.
+func (s *AssistantArtifactCatalogItem) GetSummary() string {
+	return s.Summary
+}
+
+// GetURL returns the value of URL.
+func (s *AssistantArtifactCatalogItem) GetURL() string {
+	return s.URL
+}
+
+// GetSourceChatID returns the value of SourceChatID.
+func (s *AssistantArtifactCatalogItem) GetSourceChatID() string {
+	return s.SourceChatID
+}
+
+// GetSourceChatTitle returns the value of SourceChatTitle.
+func (s *AssistantArtifactCatalogItem) GetSourceChatTitle() string {
+	return s.SourceChatTitle
+}
+
+// GetTurnSequence returns the value of TurnSequence.
+func (s *AssistantArtifactCatalogItem) GetTurnSequence() OptInt {
+	return s.TurnSequence
+}
+
+// GetOccurredAt returns the value of OccurredAt.
+func (s *AssistantArtifactCatalogItem) GetOccurredAt() OptDateTime {
+	return s.OccurredAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantArtifactCatalogItem) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AssistantArtifactCatalogItem) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantArtifactCatalogItem) SetID(val string) {
+	s.ID = val
+}
+
+// SetType sets the value of Type.
+func (s *AssistantArtifactCatalogItem) SetType(val string) {
+	s.Type = val
+}
+
+// SetLabel sets the value of Label.
+func (s *AssistantArtifactCatalogItem) SetLabel(val string) {
+	s.Label = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AssistantArtifactCatalogItem) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetURL sets the value of URL.
+func (s *AssistantArtifactCatalogItem) SetURL(val string) {
+	s.URL = val
+}
+
+// SetSourceChatID sets the value of SourceChatID.
+func (s *AssistantArtifactCatalogItem) SetSourceChatID(val string) {
+	s.SourceChatID = val
+}
+
+// SetSourceChatTitle sets the value of SourceChatTitle.
+func (s *AssistantArtifactCatalogItem) SetSourceChatTitle(val string) {
+	s.SourceChatTitle = val
+}
+
+// SetTurnSequence sets the value of TurnSequence.
+func (s *AssistantArtifactCatalogItem) SetTurnSequence(val OptInt) {
+	s.TurnSequence = val
+}
+
+// SetOccurredAt sets the value of OccurredAt.
+func (s *AssistantArtifactCatalogItem) SetOccurredAt(val OptDateTime) {
+	s.OccurredAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantArtifactCatalogItem) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AssistantArtifactCatalogItem) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantArtifactsResponse
+type AssistantArtifactsResponse struct {
+	Artifacts  []AssistantArtifactCatalogItem `json:"artifacts"`
+	NextCursor OptString                      `json:"next_cursor"`
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *AssistantArtifactsResponse) GetArtifacts() []AssistantArtifactCatalogItem {
+	return s.Artifacts
+}
+
+// GetNextCursor returns the value of NextCursor.
+func (s *AssistantArtifactsResponse) GetNextCursor() OptString {
+	return s.NextCursor
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *AssistantArtifactsResponse) SetArtifacts(val []AssistantArtifactCatalogItem) {
+	s.Artifacts = val
+}
+
+// SetNextCursor sets the value of NextCursor.
+func (s *AssistantArtifactsResponse) SetNextCursor(val OptString) {
+	s.NextCursor = val
+}
+
 // Ref: #/components/schemas/AssistantChatHistory
 type AssistantChatHistory struct {
-	ID            string                        `json:"id"`
-	Title         string                        `json:"title"`
-	CreatedAt     time.Time                     `json:"created_at"`
-	UpdatedAt     time.Time                     `json:"updated_at"`
-	Unread        bool                          `json:"unread"`
-	ReadOnly      bool                          `json:"read_only"`
-	TokenUsage    OptAssistantTokenUsage        `json:"token_usage"`
-	Messages      []AssistantChatMessage        `json:"messages"`
-	ActiveRequest OptAssistantActiveChatRequest `json:"active_request"`
+	ID                    string                        `json:"id"`
+	Title                 string                        `json:"title"`
+	CreatedAt             time.Time                     `json:"created_at"`
+	UpdatedAt             time.Time                     `json:"updated_at"`
+	Unread                bool                          `json:"unread"`
+	ReadOnly              bool                          `json:"read_only"`
+	IncidentInvestigation bool                          `json:"incident_investigation"`
+	TokenUsage            OptAssistantTokenUsage        `json:"token_usage"`
+	Messages              []AssistantChatMessage        `json:"messages"`
+	ActiveRequest         OptAssistantActiveChatRequest `json:"active_request"`
 }
 
 // GetID returns the value of ID.
@@ -648,6 +835,11 @@ func (s *AssistantChatHistory) GetUnread() bool {
 // GetReadOnly returns the value of ReadOnly.
 func (s *AssistantChatHistory) GetReadOnly() bool {
 	return s.ReadOnly
+}
+
+// GetIncidentInvestigation returns the value of IncidentInvestigation.
+func (s *AssistantChatHistory) GetIncidentInvestigation() bool {
+	return s.IncidentInvestigation
 }
 
 // GetTokenUsage returns the value of TokenUsage.
@@ -695,6 +887,11 @@ func (s *AssistantChatHistory) SetReadOnly(val bool) {
 	s.ReadOnly = val
 }
 
+// SetIncidentInvestigation sets the value of IncidentInvestigation.
+func (s *AssistantChatHistory) SetIncidentInvestigation(val bool) {
+	s.IncidentInvestigation = val
+}
+
 // SetTokenUsage sets the value of TokenUsage.
 func (s *AssistantChatHistory) SetTokenUsage(val OptAssistantTokenUsage) {
 	s.TokenUsage = val
@@ -712,7 +909,10 @@ func (s *AssistantChatHistory) SetActiveRequest(val OptAssistantActiveChatReques
 
 // Ref: #/components/schemas/AssistantChatMessage
 type AssistantChatMessage struct {
-	Sequence  int                      `json:"sequence"`
+	Sequence int `json:"sequence"`
+	// Message creation timestamp. Omitted for messages persisted before timestamp tracking was
+	// introduced.
+	CreatedAt OptDateTime              `json:"created_at"`
 	Role      AssistantChatMessageRole `json:"role"`
 	Content   string                   `json:"content"`
 	Activity  []string                 `json:"activity"`
@@ -723,6 +923,11 @@ type AssistantChatMessage struct {
 // GetSequence returns the value of Sequence.
 func (s *AssistantChatMessage) GetSequence() int {
 	return s.Sequence
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantChatMessage) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
 }
 
 // GetRole returns the value of Role.
@@ -753,6 +958,11 @@ func (s *AssistantChatMessage) GetArtifacts() []AssistantArtifact {
 // SetSequence sets the value of Sequence.
 func (s *AssistantChatMessage) SetSequence(val int) {
 	s.Sequence = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantChatMessage) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
 }
 
 // SetRole sets the value of Role.
@@ -1132,14 +1342,15 @@ func (s *AssistantChatResponseStatus) UnmarshalText(data []byte) error {
 
 // Ref: #/components/schemas/AssistantChatSummary
 type AssistantChatSummary struct {
-	ID              string                 `json:"id"`
-	Title           string                 `json:"title"`
-	CreatedAt       time.Time              `json:"created_at"`
-	UpdatedAt       time.Time              `json:"updated_at"`
-	Unread          bool                   `json:"unread"`
-	ReadOnly        bool                   `json:"read_only"`
-	TokenUsage      OptAssistantTokenUsage `json:"token_usage"`
-	PrimaryArtifact OptAssistantArtifact   `json:"primary_artifact"`
+	ID                    string                 `json:"id"`
+	Title                 string                 `json:"title"`
+	CreatedAt             time.Time              `json:"created_at"`
+	UpdatedAt             time.Time              `json:"updated_at"`
+	Unread                bool                   `json:"unread"`
+	ReadOnly              bool                   `json:"read_only"`
+	IncidentInvestigation bool                   `json:"incident_investigation"`
+	TokenUsage            OptAssistantTokenUsage `json:"token_usage"`
+	PrimaryArtifact       OptAssistantArtifact   `json:"primary_artifact"`
 }
 
 // GetID returns the value of ID.
@@ -1170,6 +1381,11 @@ func (s *AssistantChatSummary) GetUnread() bool {
 // GetReadOnly returns the value of ReadOnly.
 func (s *AssistantChatSummary) GetReadOnly() bool {
 	return s.ReadOnly
+}
+
+// GetIncidentInvestigation returns the value of IncidentInvestigation.
+func (s *AssistantChatSummary) GetIncidentInvestigation() bool {
+	return s.IncidentInvestigation
 }
 
 // GetTokenUsage returns the value of TokenUsage.
@@ -1212,6 +1428,11 @@ func (s *AssistantChatSummary) SetReadOnly(val bool) {
 	s.ReadOnly = val
 }
 
+// SetIncidentInvestigation sets the value of IncidentInvestigation.
+func (s *AssistantChatSummary) SetIncidentInvestigation(val bool) {
+	s.IncidentInvestigation = val
+}
+
 // SetTokenUsage sets the value of TokenUsage.
 func (s *AssistantChatSummary) SetTokenUsage(val OptAssistantTokenUsage) {
 	s.TokenUsage = val
@@ -1221,6 +1442,40 @@ func (s *AssistantChatSummary) SetTokenUsage(val OptAssistantTokenUsage) {
 func (s *AssistantChatSummary) SetPrimaryArtifact(val OptAssistantArtifact) {
 	s.PrimaryArtifact = val
 }
+
+// Ref: #/components/schemas/AssistantChatTitleRequest
+type AssistantChatTitleRequest struct {
+	// Chat title. The server trims surrounding whitespace and preserves internal whitespace.
+	Title string `json:"title"`
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantChatTitleRequest) GetTitle() string {
+	return s.Title
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantChatTitleRequest) SetTitle(val string) {
+	s.Title = val
+}
+
+// Ref: #/components/schemas/AssistantChatTitleResponse
+type AssistantChatTitleResponse struct {
+	// Normalized title persisted by the server.
+	Title string `json:"title"`
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantChatTitleResponse) GetTitle() string {
+	return s.Title
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantChatTitleResponse) SetTitle(val string) {
+	s.Title = val
+}
+
+func (*AssistantChatTitleResponse) renameAssistantChatRes() {}
 
 // Ref: #/components/schemas/AssistantChatsResponse
 type AssistantChatsResponse struct {
@@ -1235,6 +1490,485 @@ func (s *AssistantChatsResponse) GetChats() []AssistantChatSummary {
 // SetChats sets the value of Chats.
 func (s *AssistantChatsResponse) SetChats(val []AssistantChatSummary) {
 	s.Chats = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortem
+type AssistantPostmortem struct {
+	ID                string                                `json:"id"`
+	SourceChatID      string                                `json:"source_chat_id"`
+	Title             string                                `json:"title"`
+	Summary           string                                `json:"summary"`
+	Resources         []AssistantPostmortemResource         `json:"resources"`
+	Impact            string                                `json:"impact"`
+	Timeline          []AssistantPostmortemTimelineEntry    `json:"timeline"`
+	RootCause         string                                `json:"root_cause"`
+	Resolution        string                                `json:"resolution"`
+	CorrectiveActions []AssistantPostmortemCorrectiveAction `json:"corrective_actions"`
+	References        AssistantPostmortemReferences         `json:"references"`
+	Markdown          string                                `json:"markdown"`
+	IncidentStartedAt OptDateTime                           `json:"incident_started_at"`
+	IncidentEndedAt   OptDateTime                           `json:"incident_ended_at"`
+	CreatedAt         time.Time                             `json:"created_at"`
+	UpdatedAt         time.Time                             `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantPostmortem) GetID() string {
+	return s.ID
+}
+
+// GetSourceChatID returns the value of SourceChatID.
+func (s *AssistantPostmortem) GetSourceChatID() string {
+	return s.SourceChatID
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantPostmortem) GetTitle() string {
+	return s.Title
+}
+
+// GetSummary returns the value of Summary.
+func (s *AssistantPostmortem) GetSummary() string {
+	return s.Summary
+}
+
+// GetResources returns the value of Resources.
+func (s *AssistantPostmortem) GetResources() []AssistantPostmortemResource {
+	return s.Resources
+}
+
+// GetImpact returns the value of Impact.
+func (s *AssistantPostmortem) GetImpact() string {
+	return s.Impact
+}
+
+// GetTimeline returns the value of Timeline.
+func (s *AssistantPostmortem) GetTimeline() []AssistantPostmortemTimelineEntry {
+	return s.Timeline
+}
+
+// GetRootCause returns the value of RootCause.
+func (s *AssistantPostmortem) GetRootCause() string {
+	return s.RootCause
+}
+
+// GetResolution returns the value of Resolution.
+func (s *AssistantPostmortem) GetResolution() string {
+	return s.Resolution
+}
+
+// GetCorrectiveActions returns the value of CorrectiveActions.
+func (s *AssistantPostmortem) GetCorrectiveActions() []AssistantPostmortemCorrectiveAction {
+	return s.CorrectiveActions
+}
+
+// GetReferences returns the value of References.
+func (s *AssistantPostmortem) GetReferences() AssistantPostmortemReferences {
+	return s.References
+}
+
+// GetMarkdown returns the value of Markdown.
+func (s *AssistantPostmortem) GetMarkdown() string {
+	return s.Markdown
+}
+
+// GetIncidentStartedAt returns the value of IncidentStartedAt.
+func (s *AssistantPostmortem) GetIncidentStartedAt() OptDateTime {
+	return s.IncidentStartedAt
+}
+
+// GetIncidentEndedAt returns the value of IncidentEndedAt.
+func (s *AssistantPostmortem) GetIncidentEndedAt() OptDateTime {
+	return s.IncidentEndedAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantPostmortem) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AssistantPostmortem) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantPostmortem) SetID(val string) {
+	s.ID = val
+}
+
+// SetSourceChatID sets the value of SourceChatID.
+func (s *AssistantPostmortem) SetSourceChatID(val string) {
+	s.SourceChatID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantPostmortem) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AssistantPostmortem) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetResources sets the value of Resources.
+func (s *AssistantPostmortem) SetResources(val []AssistantPostmortemResource) {
+	s.Resources = val
+}
+
+// SetImpact sets the value of Impact.
+func (s *AssistantPostmortem) SetImpact(val string) {
+	s.Impact = val
+}
+
+// SetTimeline sets the value of Timeline.
+func (s *AssistantPostmortem) SetTimeline(val []AssistantPostmortemTimelineEntry) {
+	s.Timeline = val
+}
+
+// SetRootCause sets the value of RootCause.
+func (s *AssistantPostmortem) SetRootCause(val string) {
+	s.RootCause = val
+}
+
+// SetResolution sets the value of Resolution.
+func (s *AssistantPostmortem) SetResolution(val string) {
+	s.Resolution = val
+}
+
+// SetCorrectiveActions sets the value of CorrectiveActions.
+func (s *AssistantPostmortem) SetCorrectiveActions(val []AssistantPostmortemCorrectiveAction) {
+	s.CorrectiveActions = val
+}
+
+// SetReferences sets the value of References.
+func (s *AssistantPostmortem) SetReferences(val AssistantPostmortemReferences) {
+	s.References = val
+}
+
+// SetMarkdown sets the value of Markdown.
+func (s *AssistantPostmortem) SetMarkdown(val string) {
+	s.Markdown = val
+}
+
+// SetIncidentStartedAt sets the value of IncidentStartedAt.
+func (s *AssistantPostmortem) SetIncidentStartedAt(val OptDateTime) {
+	s.IncidentStartedAt = val
+}
+
+// SetIncidentEndedAt sets the value of IncidentEndedAt.
+func (s *AssistantPostmortem) SetIncidentEndedAt(val OptDateTime) {
+	s.IncidentEndedAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantPostmortem) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AssistantPostmortem) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemCorrectiveAction
+type AssistantPostmortemCorrectiveAction struct {
+	Description string                                    `json:"description"`
+	Status      AssistantPostmortemCorrectiveActionStatus `json:"status"`
+	Owner       OptString                                 `json:"owner"`
+	DueAt       OptDateTime                               `json:"due_at"`
+}
+
+// GetDescription returns the value of Description.
+func (s *AssistantPostmortemCorrectiveAction) GetDescription() string {
+	return s.Description
+}
+
+// GetStatus returns the value of Status.
+func (s *AssistantPostmortemCorrectiveAction) GetStatus() AssistantPostmortemCorrectiveActionStatus {
+	return s.Status
+}
+
+// GetOwner returns the value of Owner.
+func (s *AssistantPostmortemCorrectiveAction) GetOwner() OptString {
+	return s.Owner
+}
+
+// GetDueAt returns the value of DueAt.
+func (s *AssistantPostmortemCorrectiveAction) GetDueAt() OptDateTime {
+	return s.DueAt
+}
+
+// SetDescription sets the value of Description.
+func (s *AssistantPostmortemCorrectiveAction) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetStatus sets the value of Status.
+func (s *AssistantPostmortemCorrectiveAction) SetStatus(val AssistantPostmortemCorrectiveActionStatus) {
+	s.Status = val
+}
+
+// SetOwner sets the value of Owner.
+func (s *AssistantPostmortemCorrectiveAction) SetOwner(val OptString) {
+	s.Owner = val
+}
+
+// SetDueAt sets the value of DueAt.
+func (s *AssistantPostmortemCorrectiveAction) SetDueAt(val OptDateTime) {
+	s.DueAt = val
+}
+
+type AssistantPostmortemCorrectiveActionStatus string
+
+const (
+	AssistantPostmortemCorrectiveActionStatusUnknown    AssistantPostmortemCorrectiveActionStatus = "unknown"
+	AssistantPostmortemCorrectiveActionStatusPlanned    AssistantPostmortemCorrectiveActionStatus = "planned"
+	AssistantPostmortemCorrectiveActionStatusInProgress AssistantPostmortemCorrectiveActionStatus = "in_progress"
+	AssistantPostmortemCorrectiveActionStatusCompleted  AssistantPostmortemCorrectiveActionStatus = "completed"
+)
+
+// AllValues returns all AssistantPostmortemCorrectiveActionStatus values.
+func (AssistantPostmortemCorrectiveActionStatus) AllValues() []AssistantPostmortemCorrectiveActionStatus {
+	return []AssistantPostmortemCorrectiveActionStatus{
+		AssistantPostmortemCorrectiveActionStatusUnknown,
+		AssistantPostmortemCorrectiveActionStatusPlanned,
+		AssistantPostmortemCorrectiveActionStatusInProgress,
+		AssistantPostmortemCorrectiveActionStatusCompleted,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantPostmortemCorrectiveActionStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantPostmortemCorrectiveActionStatusUnknown:
+		return []byte(s), nil
+	case AssistantPostmortemCorrectiveActionStatusPlanned:
+		return []byte(s), nil
+	case AssistantPostmortemCorrectiveActionStatusInProgress:
+		return []byte(s), nil
+	case AssistantPostmortemCorrectiveActionStatusCompleted:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantPostmortemCorrectiveActionStatus) UnmarshalText(data []byte) error {
+	switch AssistantPostmortemCorrectiveActionStatus(data) {
+	case AssistantPostmortemCorrectiveActionStatusUnknown:
+		*s = AssistantPostmortemCorrectiveActionStatusUnknown
+		return nil
+	case AssistantPostmortemCorrectiveActionStatusPlanned:
+		*s = AssistantPostmortemCorrectiveActionStatusPlanned
+		return nil
+	case AssistantPostmortemCorrectiveActionStatusInProgress:
+		*s = AssistantPostmortemCorrectiveActionStatusInProgress
+		return nil
+	case AssistantPostmortemCorrectiveActionStatusCompleted:
+		*s = AssistantPostmortemCorrectiveActionStatusCompleted
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantPostmortemReferences
+type AssistantPostmortemReferences struct {
+	AlertIds      []string `json:"alert_ids"`
+	DeploymentIds []string `json:"deployment_ids"`
+}
+
+// GetAlertIds returns the value of AlertIds.
+func (s *AssistantPostmortemReferences) GetAlertIds() []string {
+	return s.AlertIds
+}
+
+// GetDeploymentIds returns the value of DeploymentIds.
+func (s *AssistantPostmortemReferences) GetDeploymentIds() []string {
+	return s.DeploymentIds
+}
+
+// SetAlertIds sets the value of AlertIds.
+func (s *AssistantPostmortemReferences) SetAlertIds(val []string) {
+	s.AlertIds = val
+}
+
+// SetDeploymentIds sets the value of DeploymentIds.
+func (s *AssistantPostmortemReferences) SetDeploymentIds(val []string) {
+	s.DeploymentIds = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemResource
+type AssistantPostmortemResource struct {
+	Stack   string `json:"stack"`
+	Service string `json:"service"`
+}
+
+// GetStack returns the value of Stack.
+func (s *AssistantPostmortemResource) GetStack() string {
+	return s.Stack
+}
+
+// GetService returns the value of Service.
+func (s *AssistantPostmortemResource) GetService() string {
+	return s.Service
+}
+
+// SetStack sets the value of Stack.
+func (s *AssistantPostmortemResource) SetStack(val string) {
+	s.Stack = val
+}
+
+// SetService sets the value of Service.
+func (s *AssistantPostmortemResource) SetService(val string) {
+	s.Service = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemSummary
+type AssistantPostmortemSummary struct {
+	ID                string                        `json:"id"`
+	SourceChatID      string                        `json:"source_chat_id"`
+	Title             string                        `json:"title"`
+	Summary           string                        `json:"summary"`
+	Resources         []AssistantPostmortemResource `json:"resources"`
+	IncidentStartedAt OptDateTime                   `json:"incident_started_at"`
+	CreatedAt         time.Time                     `json:"created_at"`
+	UpdatedAt         time.Time                     `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantPostmortemSummary) GetID() string {
+	return s.ID
+}
+
+// GetSourceChatID returns the value of SourceChatID.
+func (s *AssistantPostmortemSummary) GetSourceChatID() string {
+	return s.SourceChatID
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantPostmortemSummary) GetTitle() string {
+	return s.Title
+}
+
+// GetSummary returns the value of Summary.
+func (s *AssistantPostmortemSummary) GetSummary() string {
+	return s.Summary
+}
+
+// GetResources returns the value of Resources.
+func (s *AssistantPostmortemSummary) GetResources() []AssistantPostmortemResource {
+	return s.Resources
+}
+
+// GetIncidentStartedAt returns the value of IncidentStartedAt.
+func (s *AssistantPostmortemSummary) GetIncidentStartedAt() OptDateTime {
+	return s.IncidentStartedAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantPostmortemSummary) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AssistantPostmortemSummary) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantPostmortemSummary) SetID(val string) {
+	s.ID = val
+}
+
+// SetSourceChatID sets the value of SourceChatID.
+func (s *AssistantPostmortemSummary) SetSourceChatID(val string) {
+	s.SourceChatID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantPostmortemSummary) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AssistantPostmortemSummary) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetResources sets the value of Resources.
+func (s *AssistantPostmortemSummary) SetResources(val []AssistantPostmortemResource) {
+	s.Resources = val
+}
+
+// SetIncidentStartedAt sets the value of IncidentStartedAt.
+func (s *AssistantPostmortemSummary) SetIncidentStartedAt(val OptDateTime) {
+	s.IncidentStartedAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantPostmortemSummary) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AssistantPostmortemSummary) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemTimelineEntry
+type AssistantPostmortemTimelineEntry struct {
+	At          OptDateTime `json:"at"`
+	Description string      `json:"description"`
+	Assumption  bool        `json:"assumption"`
+}
+
+// GetAt returns the value of At.
+func (s *AssistantPostmortemTimelineEntry) GetAt() OptDateTime {
+	return s.At
+}
+
+// GetDescription returns the value of Description.
+func (s *AssistantPostmortemTimelineEntry) GetDescription() string {
+	return s.Description
+}
+
+// GetAssumption returns the value of Assumption.
+func (s *AssistantPostmortemTimelineEntry) GetAssumption() bool {
+	return s.Assumption
+}
+
+// SetAt sets the value of At.
+func (s *AssistantPostmortemTimelineEntry) SetAt(val OptDateTime) {
+	s.At = val
+}
+
+// SetDescription sets the value of Description.
+func (s *AssistantPostmortemTimelineEntry) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetAssumption sets the value of Assumption.
+func (s *AssistantPostmortemTimelineEntry) SetAssumption(val bool) {
+	s.Assumption = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemsResponse
+type AssistantPostmortemsResponse struct {
+	Postmortems []AssistantPostmortemSummary `json:"postmortems"`
+}
+
+// GetPostmortems returns the value of Postmortems.
+func (s *AssistantPostmortemsResponse) GetPostmortems() []AssistantPostmortemSummary {
+	return s.Postmortems
+}
+
+// SetPostmortems sets the value of Postmortems.
+func (s *AssistantPostmortemsResponse) SetPostmortems(val []AssistantPostmortemSummary) {
+	s.Postmortems = val
 }
 
 // Ref: #/components/schemas/AssistantSelection
@@ -6665,6 +7399,21 @@ func (s *RecommendationsResponse) GetRecommendations() []Recommendation {
 func (s *RecommendationsResponse) SetRecommendations(val []Recommendation) {
 	s.Recommendations = val
 }
+
+// RenameAssistantChatBadRequest is response for RenameAssistantChat operation.
+type RenameAssistantChatBadRequest struct{}
+
+func (*RenameAssistantChatBadRequest) renameAssistantChatRes() {}
+
+// RenameAssistantChatInternalServerError is response for RenameAssistantChat operation.
+type RenameAssistantChatInternalServerError struct{}
+
+func (*RenameAssistantChatInternalServerError) renameAssistantChatRes() {}
+
+// RenameAssistantChatNotFound is response for RenameAssistantChat operation.
+type RenameAssistantChatNotFound struct{}
+
+func (*RenameAssistantChatNotFound) renameAssistantChatRes() {}
 
 // RestartSwarmServiceNoContent is response for RestartSwarmService operation.
 type RestartSwarmServiceNoContent struct{}

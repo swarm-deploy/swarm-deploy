@@ -20,3 +20,7 @@ type GetStackSyncPausesRes interface {
 type GetTaskLogsRes interface {
 	getTaskLogsRes()
 }
+
+type RenameAssistantChatRes interface {
+	renameAssistantChatRes()
+}

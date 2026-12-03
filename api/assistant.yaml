@@ -52,6 +52,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssistantChatHistory'
+  /api/v1/assistant/chats/{conversationID}/title:
+    put:
+      operationId: renameAssistantChat
+      parameters:
+        - in: path
+          name: conversationID
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantChatTitleRequest'
+      responses:
+        '200':
+          description: Assistant chat title updated without changing chat activity metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantChatTitleResponse'
+        '400':
+          description: The title is empty after trimming or exceeds 60 Unicode code points.
+        '404':
+          description: The assistant chat does not exist.
+        '500':
+          description: The assistant chat title could not be updated.
   /api/v1/assistant/chats/{conversationID}/read:
     put:
       operationId: markAssistantChatRead
@@ -71,6 +100,106 @@ paths:
       responses:
         '204':
           description: Read state updated if the viewed reply is still the latest.
+  /api/v1/assistant/chats/{conversationID}/postmortem:
+    post:
+      operationId: generateAssistantPostmortem
+      parameters:
+        - in: path
+          name: conversationID
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: The current postmortem generated from the investigated chat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantPostmortem'
+  /api/v1/assistant/artifacts:
+    get:
+      operationId: listAssistantArtifacts
+      parameters:
+        - in: query
+          name: cursor
+          description: Opaque cursor returned by the previous page.
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Durable assistant artifacts ordered newest first, with undated artifacts last.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantArtifactsResponse'
+  /api/v1/assistant/postmortems:
+    get:
+      operationId: searchAssistantPostmortems
+      parameters:
+        - in: query
+          name: query
+          schema:
+            type: string
+        - in: query
+          name: stack
+          schema:
+            type: string
+        - in: query
+          name: service
+          schema:
+            type: string
+        - in: query
+          name: from
+          description: Inclusive incident start or postmortem creation time.
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          description: Exclusive incident start or postmortem creation time.
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Compact matching postmortems ordered newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantPostmortemsResponse'
+  /api/v1/assistant/postmortems/{postmortemID}:
+    get:
+      operationId: getAssistantPostmortem
+      parameters:
+        - in: path
+          name: postmortemID
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Full structured postmortem and Markdown document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantPostmortem'
   /api/v1/assistant/usage:
     get:
       operationId: getAssistantUsage
@@ -191,14 +320,65 @@ components:
       type: object
       required: [type, label]
       properties:
+        id:
+          type: string
+          description: Durable artifact identifier. Omitted for legacy artifacts that only exist in chat history.
         type:
           type: string
           minLength: 1
-          description: Extensible artifact kind. Initial values are pull_request and git_branch.
+          description: Extensible artifact kind. Initial values are pull_request, git_branch, and postmortem.
         label:
           type: string
           minLength: 1
         url:
+          type: string
+        summary:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    AssistantArtifactCatalogItem:
+      type: object
+      required: [id, type, label, summary, url, source_chat_id, source_chat_title]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          minLength: 1
+          description: Extensible artifact kind. Clients must preserve and display unknown values.
+        label:
+          type: string
+          minLength: 1
+        summary:
+          type: string
+        url:
+          type: string
+        source_chat_id:
+          type: string
+        source_chat_title:
+          type: string
+        turn_sequence:
+          type: integer
+          minimum: 0
+        occurred_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AssistantArtifactsResponse:
+      type: object
+      required: [artifacts]
+      properties:
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantArtifactCatalogItem'
+        next_cursor:
           type: string
     AssistantTokenUsage:
       type: object
@@ -218,7 +398,7 @@ components:
           minimum: 0
     AssistantChatSummary:
       type: object
-      required: [id, title, created_at, updated_at, unread, read_only]
+      required: [id, title, created_at, updated_at, unread, read_only, incident_investigation]
       properties:
         id:
           type: string
@@ -234,6 +414,8 @@ components:
           type: boolean
         read_only:
           type: boolean
+        incident_investigation:
+          type: boolean
         token_usage:
           $ref: '#/components/schemas/AssistantTokenUsage'
         primary_artifact:
@@ -246,6 +428,24 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AssistantChatSummary'
+    AssistantChatTitleRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Chat title. The server trims surrounding whitespace and preserves internal whitespace.
+    AssistantChatTitleResponse:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Normalized title persisted by the server.
     AssistantChatReadRequest:
       type: object
       required: [sequence]
@@ -261,6 +461,10 @@ components:
         sequence:
           type: integer
           minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          description: Message creation timestamp. Omitted for messages persisted before timestamp tracking was introduced.
         role:
           type: string
           enum: [user, assistant, system]
@@ -299,7 +503,7 @@ components:
           minLength: 1
     AssistantChatHistory:
       type: object
-      required: [id, title, created_at, updated_at, unread, read_only, messages]
+      required: [id, title, created_at, updated_at, unread, read_only, incident_investigation, messages]
       properties:
         id:
           type: string
@@ -314,6 +518,8 @@ components:
         unread:
           type: boolean
         read_only:
+          type: boolean
+        incident_investigation:
           type: boolean
         token_usage:
           $ref: '#/components/schemas/AssistantTokenUsage'
@@ -334,6 +540,145 @@ components:
           type: array
           items:
             type: string
+
+    AssistantPostmortemResource:
+      type: object
+      required: [stack, service]
+      properties:
+        stack:
+          type: string
+        service:
+          type: string
+    AssistantPostmortemTimelineEntry:
+      type: object
+      required: [description, assumption]
+      properties:
+        at:
+          type: string
+          format: date-time
+        description:
+          type: string
+        assumption:
+          type: boolean
+    AssistantPostmortemCorrectiveAction:
+      type: object
+      required: [description, status]
+      properties:
+        description:
+          type: string
+        status:
+          type: string
+          enum: [unknown, planned, in_progress, completed]
+        owner:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+    AssistantPostmortemReferences:
+      type: object
+      required: [alert_ids, deployment_ids]
+      properties:
+        alert_ids:
+          type: array
+          items:
+            type: string
+        deployment_ids:
+          type: array
+          items:
+            type: string
+    AssistantPostmortem:
+      type: object
+      required:
+        - id
+        - source_chat_id
+        - title
+        - summary
+        - resources
+        - impact
+        - timeline
+        - root_cause
+        - resolution
+        - corrective_actions
+        - references
+        - markdown
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        source_chat_id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantPostmortemResource'
+        impact:
+          type: string
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantPostmortemTimelineEntry'
+        root_cause:
+          type: string
+        resolution:
+          type: string
+        corrective_actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantPostmortemCorrectiveAction'
+        references:
+          $ref: '#/components/schemas/AssistantPostmortemReferences'
+        markdown:
+          type: string
+        incident_started_at:
+          type: string
+          format: date-time
+        incident_ended_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AssistantPostmortemSummary:
+      type: object
+      required: [id, source_chat_id, title, summary, resources, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        source_chat_id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantPostmortemResource'
+        incident_started_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AssistantPostmortemsResponse:
+      type: object
+      required: [postmortems]
+      properties:
+        postmortems:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantPostmortemSummary'
 
     AssistantUsageInterval:
       type: string

@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
@@ -101,6 +103,8 @@ type Artifact = conversation.Artifact
 type ChatMessage struct {
 	// Sequence identifies this persisted turn within its chat.
 	Sequence int `json:"sequence"`
+	// CreatedAt is the message timestamp, or zero for legacy messages without one.
+	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Role is a participant role.
 	Role string `json:"role"`
 	// Content is the message text.
@@ -132,7 +136,7 @@ type UsageBucket = conversation.UsageBucket
 type ChatSummary struct {
 	// ID identifies the chat.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the chat creation timestamp.
 	CreatedAt time.Time `json:"created_at"`
@@ -142,6 +146,8 @@ type ChatSummary struct {
 	Unread bool `json:"unread"`
 	// ReadOnly indicates that writable assistant tools are disabled for the chat.
 	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption when reported by the model provider.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
 	// PrimaryArtifact is the latest pull request, or the latest other artifact when no pull request exists.
@@ -152,7 +158,7 @@ type ChatSummary struct {
 type ChatHistory struct {
 	// ID identifies the chat.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the chat creation timestamp.
 	CreatedAt time.Time `json:"created_at"`
@@ -162,6 +168,8 @@ type ChatHistory struct {
 	Unread bool `json:"unread"`
 	// ReadOnly indicates that writable assistant tools are disabled for the chat.
 	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption when reported by the model provider.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
 	// Messages contains the full persisted user-visible history.
@@ -208,6 +216,10 @@ type Config struct {
 	ConversationInMemoryTTL time.Duration
 	// ConversationHistory optionally supplies persistent chat storage; production uses SQLite.
 	ConversationHistory conversation.HistoryStorage
+	// Artifacts supplies the neutral durable artifact catalog.
+	Artifacts artifact.Repository
+	// Postmortems supplies the shared postmortem application service.
+	Postmortems *postmortem.Service
 	// SyncPauses optionally supplies GitOps Pause Sync state for pending operation target validation.
 	// Pause Sync operations are unavailable when it is nil.
 	SyncPauses SyncPauseTargetResolver

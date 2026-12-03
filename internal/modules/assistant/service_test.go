@@ -943,7 +943,11 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			visible, found, err := service.GetChat(t.Context(), started.ConversationID)
 			require.NoError(t, err)
 			require.True(t, found)
-			assert.Equal(t, ChatMessage{Sequence: len(testCase.previous), Role: "user", Content: question}, visible.Messages[len(visible.Messages)-1])
+			message := visible.Messages[len(visible.Messages)-1]
+			assert.False(t, message.CreatedAt.IsZero())
+			assert.Equal(t, ChatMessage{
+				Sequence: len(testCase.previous), CreatedAt: message.CreatedAt, Role: "user", Content: question,
+			}, message)
 			assert.Len(t, visible.Messages, len(testCase.previous)+1)
 			require.NotNil(t, visible.ActiveRequest)
 			assert.Equal(t, started.RequestID, visible.ActiveRequest.RequestID)
@@ -1024,6 +1028,117 @@ func TestServiceGetChatReturnsConsistentSnapshot(t *testing.T) {
 	}
 }
 
+func TestServiceRenameChatValidation(t *testing.T) {
+	for _, testCase := range []struct {
+		name       string
+		id         string
+		title      string
+		normalized string
+		found      bool
+		storageErr error
+		wantErr    error
+	}{
+		{name: "conversation ID required", title: "Title", wantErr: ErrConversationIDRequired},
+		{name: "empty title", id: "chat", wantErr: ErrChatTitleRequired},
+		{name: "whitespace title", id: "chat", title: " \t\n ", wantErr: ErrChatTitleRequired},
+		{name: "too long", id: "chat", title: strings.Repeat("я", 61), wantErr: ErrChatTitleTooLong},
+		{name: "trim edges and preserve internal whitespace", id: "chat", title: "  Outbox  diagnostics \t ", normalized: "Outbox  diagnostics", found: true},
+		{name: "exactly 60 Unicode code points", id: "chat", title: strings.Repeat("🙂", 60), normalized: strings.Repeat("🙂", 60), found: true},
+		{name: "unknown chat", id: "missing", title: "Title", normalized: "Title"},
+		{name: "storage failure", id: "chat", title: "Title", normalized: "Title", storageErr: assert.AnError, wantErr: assert.AnError},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			history := conversation.NewMockHistoryStorage(gomock.NewController(t))
+			if testCase.normalized != "" {
+				history.EXPECT().UpdateTitle(gomock.Any(), testCase.id, testCase.normalized).
+					Return(testCase.found, testCase.storageErr)
+			}
+			service := &Service{conversationHistory: history, historyLocks: make(map[string]chan struct{})}
+
+			title, found, err := service.RenameChat(t.Context(), testCase.id, testCase.title)
+			if testCase.wantErr != nil {
+				require.ErrorIs(t, err, testCase.wantErr)
+				assert.Empty(t, title)
+				assert.False(t, found)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, testCase.normalized, title)
+			assert.Equal(t, testCase.found, found)
+		})
+	}
+}
+
+func TestServiceRenameChatSerializesWithSavingTurns(t *testing.T) {
+	ctx := t.Context()
+	stored := newSQLHistory(t)
+	_, err := stored.SaveTurns(ctx, "chat", conversation.SaveOptions{}, conversation.TokenUsage{},
+		conversation.Turn{Role: "user", Content: "Original title"})
+	require.NoError(t, err)
+
+	paused := conversation.NewMockHistoryStorage(gomock.NewController(t))
+	saved := make(chan struct{})
+	releaseSave := make(chan struct{})
+	paused.EXPECT().SaveTurns(gomock.Any(), "chat", gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, id string, options conversation.SaveOptions, usage conversation.TokenUsage, turns ...conversation.Turn) (int, error) {
+			sequence, saveErr := stored.SaveTurns(ctx, id, options, usage, turns...)
+			close(saved)
+			<-releaseSave
+			return sequence, saveErr
+		})
+	paused.EXPECT().UpdateTitle(gomock.Any(), "chat", "Manual title").DoAndReturn(stored.UpdateTitle)
+	service := &Service{conversationHistory: paused, historyLocks: make(map[string]chan struct{})}
+
+	saveDone := make(chan error, 1)
+	go func() {
+		unlock, lockErr := service.lockChatHistory(ctx, "chat")
+		if lockErr != nil {
+			saveDone <- lockErr
+			return
+		}
+		defer unlock()
+		_, saveErr := service.persistConversation(ctx, "chat", "", false, conversation.TokenUsage{},
+			conversation.Turn{Role: "assistant", Content: "Reply"})
+		saveDone <- saveErr
+	}()
+	<-saved
+
+	type renameResult struct {
+		title string
+		found bool
+		err   error
+	}
+	renameDone := make(chan renameResult, 1)
+	go func() {
+		title, found, renameErr := service.RenameChat(ctx, "chat", "Manual title")
+		renameDone <- renameResult{title: title, found: found, err: renameErr}
+	}()
+	select {
+	case <-renameDone:
+		require.Fail(t, "rename must wait for the in-flight SaveTurns")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(releaseSave)
+	require.NoError(t, <-saveDone)
+	result := <-renameDone
+	require.NoError(t, result.err)
+	assert.True(t, result.found)
+	assert.Equal(t, "Manual title", result.title)
+	chat, found, err := stored.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "Manual title", chat.Title)
+	require.Len(t, chat.Turns, 2)
+}
+
+func TestDisabledAssistantRenameChatReportsMissing(t *testing.T) {
+	title, found, err := NewDisabledAssistant(testAssistantTexts(t, "en")).RenameChat(t.Context(), "chat", "Title")
+	require.NoError(t, err)
+	assert.Empty(t, title)
+	assert.False(t, found)
+}
+
 func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
 	var calls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1048,7 +1163,11 @@ func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
 	chat, found, err := service.GetChat(t.Context(), response.ConversationID)
 	require.NoError(t, err)
 	require.True(t, found)
-	assert.Equal(t, []ChatMessage{{Role: "user", Content: "Check the cluster"}}, chat.Messages)
+	require.Len(t, chat.Messages, 1)
+	assert.False(t, chat.Messages[0].CreatedAt.IsZero())
+	assert.Equal(t, ChatMessage{
+		CreatedAt: chat.Messages[0].CreatedAt, Role: "user", Content: "Check the cluster",
+	}, chat.Messages[0])
 	assert.False(t, chat.Unread)
 	assert.Nil(t, response.AnswerSequence)
 	assert.Nil(t, chat.ActiveRequest)
@@ -1076,7 +1195,11 @@ func TestServiceChatDiscardsUnpublishedConfirmation(t *testing.T) {
 	chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
 	require.NoError(t, err)
 	require.True(t, found)
-	require.Equal(t, []conversation.Turn{{Role: "user", Content: "Run sync now"}}, chat.Turns)
+	require.Len(t, chat.Turns, 1)
+	require.False(t, chat.Turns[0].CreatedAt.IsZero())
+	require.Equal(t, conversation.Turn{
+		CreatedAt: chat.Turns[0].CreatedAt, Role: "user", Content: "Run sync now",
+	}, chat.Turns[0])
 	_, pending := service.graph.operations.pending.get(chat.ID)
 	assert.False(t, pending, "only a saved reply can offer an operation for confirmation")
 }

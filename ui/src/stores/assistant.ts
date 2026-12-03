@@ -1,6 +1,12 @@
 import { defineStore } from "pinia";
 
-import { getAssistantChat, listAssistantChats, markAssistantChatRead, sendAssistantChat } from "../api/assistant";
+import {
+  getAssistantChat,
+  listAssistantChats,
+  markAssistantChatRead,
+  renameAssistantChat,
+  sendAssistantChat,
+} from "../api/assistant";
 import type {
   AssistantChatRequest,
   AssistantChatResponse,
@@ -117,6 +123,13 @@ export const useAssistantStore = defineStore("assistant", {
       } finally {
         this.readRequests.delete(key);
       }
+    },
+    async renameChat(conversationID: string, title: string): Promise<string> {
+      const response = await renameAssistantChat(conversationID, title);
+      const chat = this.chats.find((item) => item.id === conversationID);
+      if (chat) chat.title = response.title;
+      if (this.conversationID === conversationID) this.conversationTitle = response.title;
+      return response.title;
     },
     async toggleHistory() {
       this.historyOpen = !this.historyOpen;

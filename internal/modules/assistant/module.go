@@ -9,7 +9,11 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
+	postmortemstore "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
@@ -78,6 +82,23 @@ func InitModule(
 	resourcesModule := cnt.GetResourcesModule()
 	gitopsModule := cnt.GetGitOpsModule()
 	eventModule := cnt.GetEventModule()
+	history := conversation.NewSQLHistoryStorage(cnt.GetStorage())
+	postmortemProvider := provider.NewOpenAIClient(
+		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
+		string(cfg.Spec.Assistant.Model.OpenAI.APIToken.Content),
+		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
+		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
+	)
+	postmortemService := postmortem.NewService(
+		postmortemstore.NewSQLRepository(cnt.GetStorage()),
+		history,
+		postmortem.NewProviderGenerator(
+			postmortemProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
+			postmortem.NewMarkdownRenderer(localizer.Text),
+		),
+		cnt.GetStorage(),
+		localizer.Text("result.postmortem_created"),
+	)
 
 	var releaseReaders []tools.ReleaseReader
 	if cfg.Spec.ReleaseManagement.Enabled {
@@ -101,7 +122,8 @@ func InitModule(
 		cfg.Spec,
 		releaseReaders...,
 	)
-
+	toolExecutor.RegisterArtifactTools(artifact.NewSQLRepository(cnt.GetStorage()))
+	toolExecutor.RegisterPostmortemTools(postmortemService)
 	service, err := NewService(ctx, Config{
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
@@ -116,7 +138,9 @@ func InitModule(
 		SystemPrompt:            cfg.Spec.Assistant.SystemPrompt,
 		AllowedTools:            cfg.Spec.Assistant.Tools,
 		ConversationInMemoryTTL: cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value,
-		ConversationHistory:     conversation.NewSQLHistoryStorage(cnt.GetStorage()),
+		ConversationHistory:     history,
+		Artifacts:               artifact.NewSQLRepository(cnt.GetStorage()),
+		Postmortems:             postmortemService,
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
