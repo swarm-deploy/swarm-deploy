@@ -90,6 +90,36 @@ func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) 
 	}
 }
 
+func TestRouterProvidesContextForEllipticalServiceFollowup(t *testing.T) {
+	completer := &recordingCompleter{response: llm.CompletionResponse{
+		Content: `{"route":"services","capabilities":["service_context","service_runtime"],"operation":null,"scoped_request":""}`,
+	}}
+	router := New(completer, "test-model", time.UTC)
+
+	result, err := router.Route(t.Context(), Request{
+		Message: "Секция volume заполнена?",
+		RecentHistory: []conversation.Turn{
+			{Role: "user", Content: "Проверь конфиги nginx-proxy"},
+			{Role: "assistant", Content: "Конфигурация infra-nginx-proxy выглядит корректно."},
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, RouteServices, result.Route)
+	assert.Equal(t, []Capability{CapabilityServiceContext, CapabilityServiceRuntime}, result.Capabilities)
+
+	require.Len(t, completer.requests, 1)
+	messages := completer.requests[0].Messages
+	require.Len(t, messages, 4)
+	assert.Contains(t, messages[0].Content,
+		"An elliptical follow-up remains part of the preceding supported task")
+	assert.Contains(t, messages[0].Content,
+		`Conversation: user "Проверь конфиги nginx-proxy"; assistant reports the service inspection; `+
+			`user "Секция volume заполнена?" -> services; service_context + service_runtime`)
+	assert.Equal(t, "Проверь конфиги nginx-proxy", messages[1].Content)
+	assert.Equal(t, "Конфигурация infra-nginx-proxy выглядит корректно.", messages[2].Content)
+	assert.Equal(t, "Секция volume заполнена?", messages[3].Content)
+}
+
 func TestDecodePauseExpirationIntent(t *testing.T) {
 	testCases := []struct {
 		name            string
