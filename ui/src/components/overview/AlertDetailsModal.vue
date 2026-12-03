@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { enumLabel, formatNumber, plural, t } from "../../i18n";
 
 import AppButton from "../common/AppButton.vue";
 import AppModal from "../common/AppModal.vue";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";
+import { generateAssistantPostmortem, getAssistantPostmortem, searchAssistantPostmortems } from "../../api/assistant";
+import type { AssistantPostmortem } from "../../api/types";
+import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "../../router/assistant";
+import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
 import {
   alertFindingTitle, alertKindLabel, alertMessage, alertResolutionMessage, alertResourceLabel, alertStatusLabel, alertTitle,
@@ -13,7 +18,14 @@ import {
 import { formatDate, shortCommitHash } from "../../utils/format";
 
 const props = defineProps<{ linked?: boolean }>();
+const router = useRouter();
+const assistantStore = useAssistantStore();
 const overviewStore = useOverviewStore();
+const modal = ref<InstanceType<typeof AppModal> | null>(null);
+const postmortem = ref<AssistantPostmortem>();
+const postmortemChecking = ref(false);
+const postmortemActionPending = ref(false);
+const postmortemError = ref("");
 
 const timestampOptions: Intl.DateTimeFormatOptions = {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
@@ -43,6 +55,42 @@ const serviceTarget = computed(() => {
   };
 });
 const resourceTarget = computed(() => stackTarget.value ?? serviceTarget.value);
+const postmortemActionLabel = computed(() => {
+  if (postmortemChecking.value) return t("alerts.checkingPostmortem");
+  if (postmortem.value) return t("alerts.openPostmortem");
+  return isResolved.value ? t("alerts.createPostmortem") : t("alerts.investigateWithAssistant");
+});
+
+watch(
+  [() => overviewStore.alertDetailsModalOpen, () => alert.value?.id, isResolved],
+  async ([open, alertID, resolved], _, onCleanup) => {
+    postmortem.value = undefined;
+    postmortemChecking.value = false;
+    postmortemError.value = "";
+    if (!open || !alertID || !resolved || !assistantStore.enabled) return;
+
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    postmortemChecking.value = true;
+    try {
+      const matches = await searchAssistantPostmortems({ query: alertID, limit: 5 }, controller.signal);
+      for (const match of matches.postmortems) {
+        const candidate = await getAssistantPostmortem(match.id, controller.signal);
+        if (candidate.references.alert_ids.includes(alertID)) {
+          postmortem.value = candidate;
+          break;
+        }
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        postmortemError.value = t("alerts.postmortemLookupFailed");
+      }
+    } finally {
+      if (!controller.signal.aborted) postmortemChecking.value = false;
+    }
+  },
+  { immediate: true },
+);
 
 function closeAlertDetailsModal() {
   overviewStore.closeAlertDetailsModal();
@@ -65,10 +113,61 @@ function openCommit() {
   closeAlertDetailsModal();
   void overviewStore.openCommitDetailsModal(commit);
 }
+
+function assistantDestinationQuery() {
+  const query = { ...router.currentRoute.value.query };
+  delete query.alert_id;
+  return query;
+}
+
+async function openPostmortem(item: AssistantPostmortem) {
+  modal.value?.forgetReturnFocus();
+  const query = assistantQuery(assistantDestinationQuery(), item.source_chat_id);
+  await router.push({ query: assistantArtifactQuery(query, item.id), hash: router.currentRoute.value.hash });
+  closeAlertDetailsModal();
+}
+
+async function handlePostmortemAction() {
+  const currentAlert = alert.value;
+  if (!currentAlert || !assistantStore.enabled || assistantStore.pending || postmortemActionPending.value) return;
+  if (postmortem.value) {
+    await openPostmortem(postmortem.value);
+    return;
+  }
+  if (postmortemError.value) return;
+
+  postmortemActionPending.value = true;
+  const resolved = currentAlert.status === "resolved";
+  const query = assistantDestinationQuery();
+  modal.value?.forgetReturnFocus();
+  if (!await openNewAssistantChat(router, query)) {
+    postmortemActionPending.value = false;
+    return;
+  }
+  closeAlertDetailsModal();
+  await assistantStore.sendMessage(t("assistant.investigateAlertPrompt", { alert: currentAlert.id }));
+  postmortemActionPending.value = false;
+
+  if (!resolved) return;
+  const conversationID = assistantStore.conversationID;
+  if (!conversationID) {
+    assistantStore.pushMessage("system", t("assistant.generatePostmortemFailed"));
+    return;
+  }
+  try {
+    const result = await generateAssistantPostmortem(conversationID);
+    await assistantStore.refreshChat(conversationID);
+    const artifactQuery = assistantArtifactQuery(assistantQuery(query, conversationID), result.id);
+    await router.push({ query: artifactQuery, hash: router.currentRoute.value.hash });
+  } catch {
+    assistantStore.pushMessage("system", t("assistant.generatePostmortemFailed"));
+  }
+}
 </script>
 
 <template>
   <AppModal
+    ref="modal"
     :open="overviewStore.alertDetailsModalOpen"
     labelledby="alert-details-title"
     card-class="alert-details-card"
@@ -184,12 +283,21 @@ function openCommit() {
 
       <footer class="alert-details-footer">
         <span>{{ t('common.updated') }} <time :datetime="alert.updatedAt" :title="formatDate(alert.updatedAt)">{{ formatDate(alert.updatedAt, timestampOptions) }}</time></span>
-        <nav v-if="stackTarget || alert.deploymentId" class="alert-details-actions" :aria-label="t('alerts.relatedResources')">
+        <nav v-if="assistantStore.enabled || stackTarget || alert.deploymentId" class="alert-details-actions" :aria-label="t('alerts.actions')">
+          <AppButton
+            v-if="assistantStore.enabled"
+            compact
+            :disabled="postmortemChecking || postmortemActionPending || assistantStore.pending || Boolean(postmortemError)"
+            @click="handlePostmortemAction"
+          >
+            {{ postmortemActionLabel }}
+          </AppButton>
           <AppButton v-if="stackTarget" :to="stackTarget" variant="secondary" compact @click="closeOnResourceNavigation">{{ t('alerts.viewStack') }}</AppButton>
-          <AppButton v-if="alert.deploymentId" compact @click="openDeployment">
+          <AppButton v-if="alert.deploymentId" variant="secondary" compact @click="openDeployment">
             {{ t('alerts.viewDeployment') }} <span aria-hidden="true">↗</span>
           </AppButton>
         </nav>
+        <p v-if="postmortemError" class="alert-details-action-error" role="alert">{{ postmortemError }}</p>
       </footer>
     </template>
   </AppModal>
@@ -377,6 +485,7 @@ function openCommit() {
   font-size: 12.5px;
   font-weight: 700;
 }
+.alert-details-action-error { flex-basis: 100%; margin: 0; color: var(--error); font-size: 11.5px; }
 
 @media (max-height: 760px) {
   :deep(.alert-details-header) { min-height: 54px; }
