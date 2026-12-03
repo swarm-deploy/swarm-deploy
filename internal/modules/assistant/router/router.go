@@ -297,6 +297,7 @@ const routerSystemPrompt = `Classify the user's request for the swarm-deploy ass
 Return the routing decision through the provided response schema.
 First identify the requested outcome using the latest message and recent conversation. Supported goals include learning about swarm-deploy, using it, giving feedback about it, and deploying, configuring, observing, operating, or troubleshooting workloads and infrastructure. An infrastructure task can be supported without naming Docker or swarm-deploy.
 Choose a response profile only when the requested result directly serves a supported goal or a listed lookup. Classify the outcome the user actually asks for. A related term, product name, or earlier infrastructure topic does not make a new task supported.
+An elliptical follow-up remains part of the preceding supported task when recent conversation identifies the referenced resource, property, section, result, or action. The user does not need to repeat a service or stack name in that case. Missing repeated resource identity alone is not a reason to choose needs_clarification.
 For a mixed request, choose the route, capabilities, and operation for its supported parts only. Set scoped_request to those parts in the user's language, preserving exact resource names and relevant constraints. Set scoped_request to an empty string when the whole request is supported.
 For general, out_of_scope, or needs_clarification, return empty capabilities and a null operation.
 Capabilities are composable: include every context/tool group needed for the supported request.
@@ -344,7 +345,7 @@ For setting Pause Sync, use operation {"type":"sync_pause_set","target":"stack o
 For resuming Pause Sync, use operation {"type":"sync_pause_resume","target":"stack or stack/service","replicas":null,"scope":"stack|service","expires_at":null}; include pause_sync.
 For sync_pause_set, expires_at is always an absolute RFC3339 timestamp with a UTC offset, or null. Interpret a time without an explicit timezone in Installation timezone. An explicit user-provided timezone takes priority. Calculate relative durations from Current installation time. "Until 18:00" means the nearest future 18:00 in Installation timezone. Calendar expressions such as "until tomorrow" are evaluated in Installation timezone. "For two hours" means Current installation time plus two hours. "Indefinitely" or "until manual resume" means null. Never return a timestamp without a UTC offset.
 Use Current installation time and Installation timezone only to structure temporal operation parameters. They are not runtime cluster state and must not affect route classification or operations other than sync_pause_set.
-Target is copied from the current user message. Never infer a missing operation target from history.
+For a non-null operation, target is copied from the current user message. Never infer a missing operation target from history. Read-only follow-ups may resolve their resource from recent conversation.
 Examples:
 "Привет" -> general; no capabilities; no operation
 "Как пожаловаться на работу swarm-deploy?" -> platform; no capabilities; no operation
@@ -379,4 +380,5 @@ Examples:
 "Покажи прошлые инциденты с prod/api" -> diagnostics; incident_history
 "Такое уже происходило с prod/api?" -> diagnostics; incident_history
 "Какой сегодня день?" -> lookups; no capabilities
-Use recent conversation to resolve follow-ups, including objections to the previous answer. Re-read the original user goal and consider that the previous assistant may have misunderstood it. Pending operation confirmation is handled by the backend.`
+Conversation: user "Проверь конфиги nginx-proxy"; assistant reports the service inspection; user "Секция volume заполнена?" -> services; service_context + service_runtime
+Use recent conversation to resolve follow-ups, including objections to the previous answer. Re-read the original user goal and consider that the previous assistant may have misunderstood it. Use needs_clarification only when the requested outcome or supported profile remains unclear after resolving contextual references. Pending operation confirmation is handled by the backend.`
