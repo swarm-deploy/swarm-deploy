@@ -16,7 +16,6 @@ import AssistantArtifacts from "./AssistantArtifacts.vue";
 import AssistantArtifactList from "./AssistantArtifactList.vue";
 import AssistantChatActionsPopover from "./AssistantChatActionsPopover.vue";
 import AssistantChatActionsSheet from "./AssistantChatActionsSheet.vue";
-import AssistantChatRenameModal from "./AssistantChatRenameModal.vue";
 import AssistantPostmortemView from "./AssistantPostmortemView.vue";
 
 const AssistantUsage = defineAsyncComponent(() => import("./AssistantUsage.vue"));
@@ -95,13 +94,15 @@ const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage")
 const artifactsRoute = computed(() => ({ query: assistantQuery(route.query, "artifacts"), hash: route.hash }));
 const actionsChatID = ref("");
 const actionsAnchor = ref<HTMLElement | null>(null);
+const actionsPopover = ref<InstanceType<typeof AssistantChatActionsPopover> | null>(null);
+const actionsSheet = ref<InstanceType<typeof AssistantChatActionsSheet> | null>(null);
+const actionsTitleEditing = ref(false);
 const shareErrorChatID = ref("");
 const postmortemGeneratingChatID = ref("");
 const postmortemError = ref("");
 const artifactReturnID = ref("");
 let artifactFocusObserver: MutationObserver | undefined;
 let artifactFocusTimer: number | undefined;
-const renameChat = ref<AssistantChatSummary | null>(null);
 const mobileActionsMedia = window.matchMedia("(max-width: 640px)");
 const mobileActions = ref(mobileActionsMedia.matches);
 const selectedActionsChat = computed(() => chats.value.find((chat) => chat.id === actionsChatID.value));
@@ -415,10 +416,21 @@ function updateMobileActions(event: MediaQueryListEvent): void {
 function closeChatActions(): void {
   const trigger = actionsAnchor.value;
   actionsChatID.value = "";
+  actionsTitleEditing.value = false;
   shareErrorChatID.value = "";
   postmortemError.value = "";
   if (trigger?.isConnected) void nextTick(() => trigger.isConnected && trigger.focus());
 }
+
+function cancelActionsTitleEditing(): void {
+  (mobileActions.value ? actionsSheet.value : actionsPopover.value)?.cancelTitleEditing();
+}
+
+const removeActionsNavigationGuard = router.beforeEach(() => {
+  if (!actionsTitleEditing.value) return true;
+  cancelActionsTitleEditing();
+  return false;
+});
 
 function toggleChatActions(chatID: string, event: MouseEvent): void {
   const trigger = event.currentTarget as HTMLElement;
@@ -447,14 +459,6 @@ async function shareChat(): Promise<void> {
   } catch {
     if (actionsChatID.value === chat.id) shareErrorChatID.value = chat.id;
   }
-}
-
-async function openRenameChat(): Promise<void> {
-  const chat = selectedActionsChat.value;
-  if (!chat) return;
-  closeChatActions();
-  await nextTick();
-  renameChat.value = chat;
 }
 
 async function openHistory() {
@@ -513,7 +517,6 @@ async function newChat() {
 
 async function closeDrawer() {
   closeChatActions();
-  renameChat.value = null;
   uiStore.closeAssistantDrawer();
   await router.push({ query: assistantQuery(route.query), hash: route.hash });
 }
@@ -538,18 +541,17 @@ function clearSearch() {
 onMounted(() => mobileActionsMedia.addEventListener?.("change", updateMobileActions));
 onBeforeUnmount(() => {
   mobileActionsMedia.removeEventListener?.("change", updateMobileActions);
+  removeActionsNavigationGuard();
   artifactFocusObserver?.disconnect();
   window.clearTimeout(artifactFocusTimer);
 });
 
 watch([isOpen, historyOpen, searchOpen], ([opened, history, search]) => {
   if (!opened || !history || search) closeChatActions();
-  if (!opened || !history) renameChat.value = null;
 });
 
 watch(() => route.fullPath, () => {
   closeChatActions();
-  renameChat.value = null;
 });
 watch(mobileActions, closeChatActions);
 
@@ -1183,6 +1185,7 @@ function renderMessageText(role: string, text: string): string {
 
     <AssistantChatActionsPopover
       v-if="selectedActionsChat && !mobileActions"
+      ref="actionsPopover"
       open
       :chat="selectedActionsChat"
       :anchor="actionsAnchor"
@@ -1191,27 +1194,22 @@ function renderMessageText(role: string, text: string): string {
       :generating-postmortem="postmortemGeneratingChatID === selectedActionsChat.id"
       :postmortem-error="postmortemError"
       @close="closeChatActions"
-      @rename="openRenameChat"
+      @editing-change="actionsTitleEditing = $event"
       @share="shareChat"
       @generate-postmortem="generatePostmortem"
     />
     <AssistantChatActionsSheet
       v-if="selectedActionsChat && mobileActions"
+      ref="actionsSheet"
       :chat="selectedActionsChat"
       :share-supported="shareSupported"
       :share-failed="shareErrorChatID === selectedActionsChat.id"
       :generating-postmortem="postmortemGeneratingChatID === selectedActionsChat.id"
       :postmortem-error="postmortemError"
       @close="closeChatActions"
-      @rename="openRenameChat"
+      @editing-change="actionsTitleEditing = $event"
       @share="shareChat"
       @generate-postmortem="generatePostmortem"
-    />
-    <AssistantChatRenameModal
-      v-if="renameChat"
-      open
-      :chat="renameChat"
-      @close="renameChat = null"
     />
   </div>
 </template>

@@ -16,9 +16,11 @@ const props = withDefaults(defineProps<{
   busy?: boolean;
   initialFocus?: string;
   mobileViewportEdge?: boolean;
+  showClose?: boolean;
 }>(), {
   closeLabel: t("common.closeModal"),
   closeOnEscape: true,
+  showClose: true,
 });
 
 const emit = defineEmits<{ close: []; escape: [event: KeyboardEvent] }>();
@@ -123,6 +125,7 @@ defineExpose({ forgetReturnFocus });
         <div class="app-drawer-title"><slot name="title" /></div>
         <div v-if="$slots.actions" class="app-drawer-header-actions"><slot name="actions" /></div>
         <button
+          v-if="showClose"
           ref="closeButton"
           class="app-drawer-close"
           type="button"

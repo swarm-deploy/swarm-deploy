@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900">
+  <rect width="900" height="900" fill="#061629"/>
+  <text x="78" y="58" fill="#8197ad" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700">NORMAL STATE</text>
+  <rect x="54" y="78" width="360" height="780" rx="28" fill="#0a1d31" stroke="#2b4864" stroke-width="2"/>
+  <text x="82" y="127" fill="#e5edf6" font-family="Inter,Arial,sans-serif" font-size="17" font-weight="700">Assistant chats</text>
+  <line x1="54" y1="150" x2="414" y2="150" stroke="#1d3953"/>
+  <text x="82" y="193" fill="#7189a1" font-family="Inter,Arial,sans-serif" font-size="12">TODAY</text>
+  <rect x="72" y="211" width="324" height="58" rx="7" fill="#102941"/>
+  <text x="88" y="245" fill="#dce7f5" font-family="Inter,Arial,sans-serif" font-size="14">API outage in production</text>
+  <rect x="54" y="78" width="360" height="780" rx="28" fill="#020b14" opacity=".55"/>
+  <path d="M54 510Q54 486 78 486H390Q414 486 414 510V858H54Z" fill="#10253a" stroke="#33516b"/>
+  <rect x="213" y="501" width="42" height="4" rx="2" fill="#526b83"/>
+  <text x="78" y="548" fill="#e8eff7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="650">API outage in production</text>
+  <g transform="translate(367 530)" fill="none" stroke="#9db0c5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m0 18 4.25-1 10.5-10.5a2.12 2.12 0 0 0-3-3L1.25 14 0 18Z"/><path d="m10.5 4.75 2.75 2.75"/></g>
+  <line x1="54" y1="572" x2="414" y2="572" stroke="#28445d"/>
+  <text x="78" y="613" fill="#7890a8" font-family="Inter,Arial,sans-serif" font-size="10">TOTAL TOKENS</text><text x="78" y="638" fill="#e8eff7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700">21,600</text>
+  <text x="185" y="613" fill="#7890a8" font-family="Inter,Arial,sans-serif" font-size="10">INPUT</text><text x="185" y="638" fill="#e8eff7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600">18,200</text>
+  <text x="285" y="613" fill="#7890a8" font-family="Inter,Arial,sans-serif" font-size="10">OUTPUT</text><text x="285" y="638" fill="#e8eff7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600">3,400</text>
+  <line x1="78" y1="665" x2="390" y2="665" stroke="#28445d"/>
+  <text x="115" y="714" fill="#dce7f5" font-family="Inter,Arial,sans-serif" font-size="14">Generate postmortem</text><path d="M84 693h13l6 6v20H84zM97 693v7h7" fill="none" stroke="#9db0c5" stroke-width="1.5"/>
+  <text x="115" y="768" fill="#dce7f5" font-family="Inter,Arial,sans-serif" font-size="14">Share</text><circle cx="89" cy="752" r="3" fill="none" stroke="#9db0c5"/><circle cx="101" cy="745" r="3" fill="none" stroke="#9db0c5"/><circle cx="101" cy="759" r="3" fill="none" stroke="#9db0c5"/><path d="m92 750 6-3m-6 8 6 3" stroke="#9db0c5"/>
+  <text x="510" y="58" fill="#8197ad" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700">EDITING</text>
+  <rect x="486" y="78" width="360" height="780" rx="28" fill="#0a1d31" stroke="#2b4864" stroke-width="2"/>
+  <text x="514" y="127" fill="#e5edf6" font-family="Inter,Arial,sans-serif" font-size="17" font-weight="700">Assistant chats</text>
+  <line x1="486" y1="150" x2="846" y2="150" stroke="#1d3953"/>
+  <text x="514" y="193" fill="#7189a1" font-family="Inter,Arial,sans-serif" font-size="12">TODAY</text>
+  <rect x="504" y="211" width="324" height="58" rx="7" fill="#102941"/>
+  <text x="520" y="245" fill="#dce7f5" font-family="Inter,Arial,sans-serif" font-size="14">API outage in production</text>
+  <rect x="486" y="78" width="360" height="780" rx="28" fill="#020b14" opacity=".55"/>
+  <path d="M486 510Q486 486 510 486H822Q846 486 846 510V858H486Z" fill="#10253a" stroke="#33516b"/>
+  <rect x="645" y="501" width="42" height="4" rx="2" fill="#526b83"/>
+  <rect x="510" y="524" width="272" height="38" rx="6" fill="#091b2e" stroke="#5484b7"/>
+  <rect x="509" y="523" width="274" height="40" rx="7" fill="none" stroke="#5484b7"/>
+  <text x="521" y="548" fill="#e8eff7" font-family="Inter,Arial,sans-serif" font-size="14">API outage in production</text>
+  <g transform="translate(804 532)" fill="none" stroke="#a9bdd2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m0 8 5 5L16 1"/></g>
+  <line x1="486" y1="582" x2="846" y2="582" stroke="#28445d"/>
+  <text x="510" y="623" fill="#7890a8" font-family="Inter,Arial,sans-serif" font-size="10">TOTAL TOKENS</text><text x="510" y="648" fill="#e8eff7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="700">21,600</text>
+  <text x="617" y="623" fill="#7890a8" font-family="Inter,Arial,sans-serif" font-size="10">INPUT</text><text x="617" y="648" fill="#e8eff7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600">18,200</text>
+  <text x="717" y="623" fill="#7890a8" font-family="Inter,Arial,sans-serif" font-size="10">OUTPUT</text><text x="717" y="648" fill="#e8eff7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600">3,400</text>
+  <line x1="510" y1="675" x2="822" y2="675" stroke="#28445d"/>
+  <text x="547" y="724" fill="#dce7f5" font-family="Inter,Arial,sans-serif" font-size="14">Generate postmortem</text><path d="M516 703h13l6 6v20h-19zM529 703v7h7" fill="none" stroke="#9db0c5" stroke-width="1.5"/>
+  <text x="547" y="778" fill="#dce7f5" font-family="Inter,Arial,sans-serif" font-size="14">Share</text><circle cx="521" cy="762" r="3" fill="none" stroke="#9db0c5"/><circle cx="533" cy="755" r="3" fill="none" stroke="#9db0c5"/><circle cx="533" cy="769" r="3" fill="none" stroke="#9db0c5"/><path d="m524 760 6-3m-6 8 6 3" stroke="#9db0c5"/>
+</svg>

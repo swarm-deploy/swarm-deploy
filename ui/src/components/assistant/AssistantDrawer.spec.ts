@@ -1531,6 +1531,19 @@ describe("Assistant reply sharing", () => {
 });
 
 describe("Assistant chat actions", () => {
+  function useDesktopActions(): void {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList));
+  }
+
+  function currentPopover(): HTMLElement {
+    return [...document.querySelectorAll<HTMLElement>(".assistant-chat-actions-popover")].at(-1)!;
+  }
+
   function chats() {
     const first = {
       ...savedChat(),
@@ -1560,7 +1573,7 @@ describe("Assistant chat actions", () => {
 
     await triggers[0]!.trigger("click");
     await flushPromises();
-    const popover = document.querySelector<HTMLElement>(".assistant-chat-actions-popover")!;
+    const popover = currentPopover();
     expect(popover).not.toBeNull();
     expect(popover.getAttribute("role")).toBe("dialog");
     expect(popover.textContent).toContain(first.title);
@@ -1632,7 +1645,7 @@ describe("Assistant chat actions", () => {
     document.querySelector<HTMLButtonElement>(".assistant-chat-actions-postmortem")!.click();
     await flushPromises();
 
-    const popover = document.querySelector<HTMLElement>(".assistant-chat-actions-popover")!;
+    const popover = currentPopover();
     expect(popover).not.toBeNull();
     expect(popover.querySelector('[role="alert"]')?.textContent).toContain("Chat is busy");
     expect(popover.querySelector<HTMLButtonElement>(".assistant-chat-actions-postmortem")?.disabled).toBe(false);
@@ -1649,14 +1662,14 @@ describe("Assistant chat actions", () => {
     await wrapper.get(".assistant-history-actions-trigger").trigger("click");
     await flushPromises();
     const shareAction = document.querySelector<HTMLButtonElement>(".assistant-chat-actions-share")!;
-    const renameAction = document.querySelector<HTMLButtonElement>(".assistant-chat-actions-rename")!;
+    const editAction = document.querySelector<HTMLButtonElement>('[aria-label="Edit chat title"]')!;
     expect(shareAction.textContent?.trim()).toBe("Share");
 
-    renameAction.focus();
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(shareAction);
+    editAction.focus();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(renameAction);
+    expect(document.activeElement).toBe(shareAction);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(editAction);
 
     shareAction.click();
     expect(share).toHaveBeenCalledExactlyOnceWith({
@@ -1680,7 +1693,7 @@ describe("Assistant chat actions", () => {
     document.querySelector<HTMLButtonElement>(".assistant-chat-actions-share")!.click();
     await flushPromises();
 
-    const popover = document.querySelector<HTMLElement>(".assistant-chat-actions-popover")!;
+    const popover = currentPopover();
     expect(popover).not.toBeNull();
     expect(popover.querySelector('[role="alert"]')?.textContent).toBe("Could not share this chat. Try again.");
     wrapper.unmount();
@@ -1735,7 +1748,7 @@ describe("Assistant chat actions", () => {
     const { first } = chats();
     first.incident_investigation = true;
     vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
-    const { wrapper } = await mountDrawer("/?assistant=chats");
+    const { wrapper, router } = await mountDrawer("/?assistant=chats");
 
     await wrapper.get(".assistant-history-actions-trigger").trigger("click");
     await flushPromises();
@@ -1746,6 +1759,8 @@ describe("Assistant chat actions", () => {
     expect(layer.querySelector(".app-drawer-backdrop")).not.toBeNull();
     expect(layer.querySelector(".assistant-chat-actions-sheet")).not.toBeNull();
     expect(layer.querySelector(".assistant-chat-actions-postmortem")?.textContent).toContain("Generate postmortem");
+    expect(layer.querySelector(".app-drawer-close")).toBeNull();
+    expect(layer.querySelector('[aria-label="Edit chat title"]')).not.toBeNull();
     expect(wrapper.find(".assistant-history-form .assistant-composer").exists()).toBe(true);
     expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
 
@@ -1755,7 +1770,17 @@ describe("Assistant chat actions", () => {
 
     await wrapper.get(".assistant-history-actions-trigger").trigger("click");
     await flushPromises();
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    const reopenedLayer = document.querySelector<HTMLElement>(".app-drawer-layer")!;
+    reopenedLayer.querySelector<HTMLButtonElement>('[aria-label="Edit chat title"]')!.click();
+    await flushPromises();
+    expect(reopenedLayer.querySelector<HTMLInputElement>(".assistant-chat-title-input")?.value).toBe(first.title);
+
+    router.back();
+    await flushPromises();
+    expect(document.querySelector(".app-drawer-layer")).not.toBeNull();
+    expect(reopenedLayer.querySelector(".assistant-chat-title-input")).toBeNull();
+
+    await router.push("/");
     await flushPromises();
     expect(document.querySelector(".app-drawer-layer")).toBeNull();
     wrapper.unmount();
@@ -1787,38 +1812,8 @@ describe("Assistant chat actions", () => {
     wrapper.unmount();
   });
 
-  it.each(["leave assistant", "change page", "close drawer", "disable assistant"])(
-    "dismisses the rename dialog on %s and does not restore it when the assistant reopens",
-    async (action) => {
-      const { first } = chats();
-      vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
-      const { wrapper, router, store } = await mountDrawer("/?assistant=chats");
-      const uiStore = useUIStore();
-
-      await wrapper.get(".assistant-history-actions-trigger").trigger("click");
-      await flushPromises();
-      (document.querySelector(".assistant-chat-actions-rename") as HTMLButtonElement).click();
-      await flushPromises();
-      expect(document.querySelector(".assistant-chat-rename-card")).not.toBeNull();
-
-      if (action === "leave assistant") await router.push("/overview");
-      else if (action === "change page") await router.push("/overview?assistant=chats");
-      else if (action === "close drawer") uiStore.closeAssistantDrawer();
-      else store.setEnabled(false);
-      await flushPromises();
-      expect(document.querySelector(".assistant-chat-rename-card")).toBeNull();
-
-      store.setEnabled(true);
-      await router.push("/?assistant=chats");
-      uiStore.openAssistantDrawer();
-      await flushPromises();
-      expect(wrapper.classes()).toContain("open");
-      expect(document.querySelector(".assistant-chat-rename-card")).toBeNull();
-      wrapper.unmount();
-    },
-  );
-
-  it("validates Unicode titles and applies the server title without reloading or reordering chats", async () => {
+  it("edits the title inline, selects the current title, and saves through the check button", async () => {
+    useDesktopActions();
     const { first, second } = chats();
     const originalUpdatedAt = first.updated_at;
     const list = vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first, second] });
@@ -1829,16 +1824,19 @@ describe("Assistant chat actions", () => {
 
     await wrapper.get(".assistant-history-actions-trigger").trigger("click");
     await flushPromises();
-    (document.querySelector(".assistant-chat-actions-rename") as HTMLButtonElement).click();
+    const popover = currentPopover();
+    expect(popover.querySelector(".assistant-chat-actions-rename")).toBeNull();
+    expect(document.querySelector(".assistant-chat-rename-card")).toBeNull();
+    popover.querySelector<HTMLButtonElement>('[aria-label="Edit chat title"]')!.click();
     await flushPromises();
 
-    const input = document.querySelector<HTMLInputElement>(".assistant-chat-rename-input")!;
-    const save = () => document.querySelector<HTMLButtonElement>('.assistant-chat-rename-card button[type="submit"]')!;
-    const form = document.querySelector<HTMLFormElement>(".assistant-chat-rename-card")!;
+    const input = popover.querySelector<HTMLInputElement>(".assistant-chat-title-input")!;
+    const save = () => popover.querySelector<HTMLButtonElement>('[aria-label="Save chat title"]')!;
     expect(document.activeElement).toBe(input);
+    expect(input.value).toBe(first.title);
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(first.title.length);
-    expect(save().disabled).toBe(true);
+    expect(save().disabled).toBe(false);
 
     input.value = "   ";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1849,7 +1847,7 @@ describe("Assistant chat actions", () => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await flushPromises();
     expect(save().disabled).toBe(true);
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("60");
+    expect(popover.querySelector('[role="alert"]')?.textContent).toContain("60");
 
     input.value = "😀".repeat(40);
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1858,7 +1856,7 @@ describe("Assistant chat actions", () => {
 
     input.value = "  Renamed 😀  ";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    save().click();
     await flushPromises();
 
     expect(rename).toHaveBeenCalledExactlyOnceWith(first.id, "Renamed 😀");
@@ -1867,11 +1865,96 @@ describe("Assistant chat actions", () => {
     expect(store.chats[0]!.updated_at).toBe(originalUpdatedAt);
     expect(store.conversationTitle).toBe("Server title");
     expect(list).toHaveBeenCalledOnce();
-    expect(document.querySelector(".assistant-chat-rename-card")).toBeNull();
+    expect(popover.querySelector(".assistant-chat-title-input")).toBeNull();
+    expect(popover.querySelector("h2")?.textContent).toBe("Server title");
     wrapper.unmount();
   });
 
-  it("keeps rename errors and input for retry, blocks duplicate submits and does not change another chat header", async () => {
+  it("saves through Enter and prevents Enter from submitting another form", async () => {
+    useDesktopActions();
+    const { first } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const rename = vi.spyOn(assistantApi, "renameAssistantChat").mockResolvedValue({ title: "Saved with Enter" });
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    const popover = currentPopover();
+    popover.querySelector<HTMLButtonElement>('[aria-label="Edit chat title"]')!.click();
+    await flushPromises();
+    const input = popover.querySelector<HTMLInputElement>(".assistant-chat-title-input")!;
+    input.value = "  Saved with Enter  ";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await flushPromises();
+
+    expect(rename).toHaveBeenCalledExactlyOnceWith(first.id, "Saved with Enter");
+    expect(popover.querySelector(".assistant-chat-title-input")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("cancels inline editing on Escape before closing the actions window", async () => {
+    useDesktopActions();
+    const { first } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const rename = vi.spyOn(assistantApi, "renameAssistantChat");
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    const popover = currentPopover();
+    popover.querySelector<HTMLButtonElement>('[aria-label="Edit chat title"]')!.click();
+    await flushPromises();
+    const input = popover.querySelector<HTMLInputElement>(".assistant-chat-title-input")!;
+    input.value = "Discard me";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(popover.querySelector(".assistant-chat-title-input")).toBeNull();
+    expect(document.querySelector(".assistant-chat-actions-popover")).not.toBeNull();
+    expect(popover.querySelector("h2")?.textContent).toBe(first.title);
+    expect(rename).not.toHaveBeenCalled();
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("rejects an empty title and exits without a request when the trimmed title is unchanged", async () => {
+    useDesktopActions();
+    const { first } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const rename = vi.spyOn(assistantApi, "renameAssistantChat");
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    const popover = currentPopover();
+    popover.querySelector<HTMLButtonElement>('[aria-label="Edit chat title"]')!.click();
+    await flushPromises();
+    const input = popover.querySelector<HTMLInputElement>(".assistant-chat-title-input")!;
+    const save = () => popover.querySelector<HTMLButtonElement>('[aria-label="Save chat title"]')!;
+    input.value = "   ";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+    expect(save().disabled).toBe(true);
+    save().click();
+    expect(popover.querySelector(".assistant-chat-title-input")).not.toBeNull();
+
+    input.value = `  ${first.title}  `;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+    save().click();
+    await flushPromises();
+    expect(rename).not.toHaveBeenCalled();
+    expect(popover.querySelector(".assistant-chat-title-input")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("keeps inline editing open after an API error and blocks duplicate saves", async () => {
+    useDesktopActions();
     const { first, second } = chats();
     vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first, second] });
     let rejectRename!: (reason: Error) => void;
@@ -1884,24 +1967,26 @@ describe("Assistant chat actions", () => {
 
     await wrapper.get(".assistant-history-actions-trigger").trigger("click");
     await flushPromises();
-    (document.querySelector(".assistant-chat-actions-rename") as HTMLButtonElement).click();
+    const popover = currentPopover();
+    popover.querySelector<HTMLButtonElement>('[aria-label="Edit chat title"]')!.click();
     await flushPromises();
-    const input = document.querySelector<HTMLInputElement>(".assistant-chat-rename-input")!;
-    const form = document.querySelector<HTMLFormElement>(".assistant-chat-rename-card")!;
+    const input = popover.querySelector<HTMLInputElement>(".assistant-chat-title-input")!;
+    const save = () => popover.querySelector<HTMLButtonElement>('[aria-label="Save chat title"]')!;
     input.value = "Retry title";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    save().click();
+    save().click();
     await flushPromises();
     expect(rename).toHaveBeenCalledOnce();
-    expect(document.querySelector<HTMLButtonElement>('.assistant-chat-rename-card button[type="submit"]')!.disabled).toBe(true);
+    expect(save().disabled).toBe(true);
 
     rejectRename(new Error("Rename conflict"));
     await flushPromises();
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Rename conflict");
+    expect(popover.querySelector('[role="alert"]')?.textContent).toContain("Rename conflict");
     expect(input.value).toBe("Retry title");
+    expect(popover.querySelector(".assistant-chat-title-input")).not.toBeNull();
 
-    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    save().click();
     await flushPromises();
     expect(rename).toHaveBeenCalledTimes(2);
     expect(store.chats[0]!.title).toBe("Retry title");
