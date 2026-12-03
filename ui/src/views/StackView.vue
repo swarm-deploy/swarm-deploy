@@ -338,8 +338,9 @@ onUnmounted(() => { request++; });
   .stack-hero-title h2 { min-width: 0; }
   .stack-state { min-height: 24px; padding: 2px 8px; font-size: .75rem; }
   .stack-state-dot { width: 6px; height: 6px; }
-  .stack-hero-metadata { display: flex; gap: 4px 0; min-width: 0; padding-top: 2px; }
+  .stack-hero-metadata { display: flex; gap: 4px 8px; min-width: 0; padding-top: 2px; }
   .stack-hero-metadata > div { min-width: 0; }
+  .stack-hero-metadata > div + div::before { display: none; }
   .stack-hero-metadata dd { min-width: 0; overflow-wrap: break-word; }
   .stack-hero-actions { grid-column: 2; grid-row: 1; }
   .stack-summary { grid-template-columns: minmax(0, 1fr); }
