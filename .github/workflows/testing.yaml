@@ -101,7 +101,7 @@ jobs:
         run: make test-compatibility
 
       - name: Validate test environment
-        if: needs.changes.outputs.testenv == 'true'
+        if: always() && needs.changes.outputs.testenv == 'true'
         run: |
           make cli
           make -C testenv seed-git
