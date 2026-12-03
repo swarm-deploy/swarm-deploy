@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import type { AssistantChatSummary } from "../../api/types";
 import AssistantChatActions from "./AssistantChatActions.vue";
+import AssistantChatTitleEditor from "./AssistantChatTitleEditor.vue";
 
 const props = defineProps<{
   open: boolean;
@@ -13,9 +14,17 @@ const props = defineProps<{
   generatingPostmortem?: boolean;
   postmortemError?: string;
 }>();
-const emit = defineEmits<{ close: []; rename: []; share: []; generatePostmortem: [] }>();
+const emit = defineEmits<{
+  close: [];
+  share: [];
+  generatePostmortem: [];
+  editingChange: [editing: boolean];
+}>();
 
 const panel = ref<HTMLElement | null>(null);
+const titleEditor = ref<InstanceType<typeof AssistantChatTitleEditor> | null>(null);
+const editingTitle = ref(false);
+const renamePending = ref(false);
 const position = ref({ top: "8px", left: "8px" });
 let returnFocus: HTMLElement | null = null;
 
@@ -43,8 +52,19 @@ function updatePosition(): void {
 }
 
 function close(): void {
-  if (props.open) emit("close");
+  if (props.open && !renamePending.value) emit("close");
 }
+
+function setEditingTitle(editing: boolean): void {
+  editingTitle.value = editing;
+  emit("editingChange", editing);
+}
+
+function cancelTitleEditing(): void {
+  titleEditor.value?.cancelEditing();
+}
+
+defineExpose({ cancelTitleEditing });
 
 function onPointerDown(event: PointerEvent): void {
   const target = event.target as Node;
@@ -56,11 +76,15 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (editingTitle.value) {
+      titleEditor.value?.cancelEditing();
+      return;
+    }
     close();
     return;
   }
   if (event.key === "Tab") {
-    const actions = [...(panel.value?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+    const actions = [...(panel.value?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)") ?? [])];
     const first = actions[0];
     const last = actions.at(-1);
     if (!first || !last) return;
@@ -77,7 +101,8 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-function onViewportChange(): void {
+function onViewportChange(event: Event): void {
+  if (event.type === "scroll" && event.target instanceof Node && panel.value?.contains(event.target)) return;
   close();
 }
 
@@ -123,14 +148,19 @@ onBeforeUnmount(() => {
       tabindex="-1"
       :style="position"
     >
-      <h2 id="assistant-chat-actions-popover-title" :title="chat.title">{{ chat.title }}</h2>
+      <AssistantChatTitleEditor
+        ref="titleEditor"
+        :chat="chat"
+        title-id="assistant-chat-actions-popover-title"
+        @editing-change="setEditingTitle"
+        @pending-change="renamePending = $event"
+      />
       <AssistantChatActions
         :chat="chat"
         :share-supported="shareSupported"
         :share-failed="shareFailed"
         :generating-postmortem="generatingPostmortem"
         :postmortem-error="postmortemError"
-        @rename="emit('rename')"
         @share="emit('share')"
         @generate-postmortem="emit('generatePostmortem')"
       />
@@ -155,13 +185,7 @@ onBeforeUnmount(() => {
   outline: none;
 }
 
-.assistant-chat-actions-popover h2 {
-  margin: 0 0 14px;
-  overflow: hidden;
-  color: var(--text);
-  font-size: 0.92rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+:deep(.assistant-chat-title-editor) {
+  margin-bottom: 14px;
 }
 </style>

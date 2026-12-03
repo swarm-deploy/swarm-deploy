@@ -9,7 +9,7 @@ defineProps<{
   generatingPostmortem?: boolean;
   postmortemError?: string;
 }>();
-const emit = defineEmits<{ rename: []; share: []; generatePostmortem: [] }>();
+const emit = defineEmits<{ share: []; generatePostmortem: [] }>();
 
 function formatTokens(value: number | undefined): string {
   return value === undefined ? "—" : formatNumber(value);
@@ -68,13 +68,6 @@ function formatTokens(value: number | undefined): string {
     <p v-if="shareFailed" class="assistant-chat-actions-error" role="alert">
       {{ t('assistant.shareChatFailed') }}
     </p>
-    <button type="button" class="assistant-chat-actions-action assistant-chat-actions-rename" @click="emit('rename')">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="m4 20 4.25-1 10.5-10.5a2.12 2.12 0 0 0-3-3L5.25 16 4 20Z" />
-        <path d="m14.5 6.75 2.75 2.75" />
-      </svg>
-      <span>{{ t('assistant.rename') }}</span>
-    </button>
   </div>
 </template>
 

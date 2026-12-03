@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { ref } from "vue";
+
 import type { AssistantChatSummary } from "../../api/types";
 import AppDrawer from "../common/AppDrawer.vue";
 import AssistantChatActions from "./AssistantChatActions.vue";
+import AssistantChatTitleEditor from "./AssistantChatTitleEditor.vue";
 
 defineProps<{
   chat: AssistantChatSummary;
@@ -10,7 +13,33 @@ defineProps<{
   generatingPostmortem?: boolean;
   postmortemError?: string;
 }>();
-const emit = defineEmits<{ close: []; rename: []; share: []; generatePostmortem: [] }>();
+const emit = defineEmits<{
+  close: [];
+  share: [];
+  generatePostmortem: [];
+  editingChange: [editing: boolean];
+}>();
+
+const titleEditor = ref<InstanceType<typeof AssistantChatTitleEditor> | null>(null);
+const editingTitle = ref(false);
+const renamePending = ref(false);
+
+function handleEscape(event: KeyboardEvent): void {
+  if (!editingTitle.value) return;
+  event.preventDefault();
+  titleEditor.value?.cancelEditing();
+}
+
+function setEditingTitle(editing: boolean): void {
+  editingTitle.value = editing;
+  emit("editingChange", editing);
+}
+
+function cancelTitleEditing(): void {
+  titleEditor.value?.cancelEditing();
+}
+
+defineExpose({ cancelTitleEditing });
 </script>
 
 <template>
@@ -20,10 +49,19 @@ const emit = defineEmits<{ close: []; rename: []; share: []; generatePostmortem:
       labelledby="assistant-chat-actions-sheet-title"
       panel-class="assistant-chat-actions-sheet"
       mobile-viewport-edge
+      :show-close="false"
+      :close-disabled="renamePending"
+      @escape="handleEscape"
       @close="emit('close')"
     >
       <template #title>
-        <h2 id="assistant-chat-actions-sheet-title" :title="chat.title">{{ chat.title }}</h2>
+        <AssistantChatTitleEditor
+          ref="titleEditor"
+          :chat="chat"
+          title-id="assistant-chat-actions-sheet-title"
+          @editing-change="setEditingTitle"
+          @pending-change="renamePending = $event"
+        />
       </template>
       <AssistantChatActions
         :chat="chat"
@@ -31,7 +69,6 @@ const emit = defineEmits<{ close: []; rename: []; share: []; generatePostmortem:
         :share-failed="shareFailed"
         :generating-postmortem="generatingPostmortem"
         :postmortem-error="postmortemError"
-        @rename="emit('rename')"
         @share="emit('share')"
         @generate-postmortem="emit('generatePostmortem')"
       />
