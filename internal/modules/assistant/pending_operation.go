@@ -15,7 +15,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
@@ -52,7 +52,7 @@ type operationFlow struct {
 
 func newOperationFlow(
 	config Config,
-	chat provider.Completer,
+	chat llm.Completer,
 	store ServiceStore,
 	tools ToolExecutor,
 	injectionGuard *guard.InjectionChecker,

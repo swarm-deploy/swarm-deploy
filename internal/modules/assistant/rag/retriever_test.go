@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -26,9 +26,9 @@ type fakeEmbedder struct {
 	embedFn func(ctx context.Context, model string, inputs []string) ([][]float64, error)
 }
 
-func (f *fakeEmbedder) Embed(ctx context.Context, model string, inputs []string) ([][]float64, conversation.TokenUsage, error) {
+func (f *fakeEmbedder) Embed(ctx context.Context, model string, inputs []string) ([][]float64, llm.Usage, error) {
 	vectors, err := f.embedFn(ctx, model, inputs)
-	return vectors, conversation.TokenUsage{}, err
+	return vectors, llm.Usage{}, err
 }
 
 type observerCapture struct {
@@ -160,8 +160,8 @@ func TestRetrieverFallsBackWhenQueryDimensionsChange(t *testing.T) {
 	index := NewIndex()
 	require.NoError(t, index.Replace(services, [][]float64{{1, 0}, {0, 1}}))
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
-	queryUsage := conversation.TokenUsage{InputTokens: 2, TotalTokens: 2}
+	embedder := llm.NewMockEmbedder(ctrl)
+	queryUsage := llm.Usage{InputTokens: 2, TotalTokens: 2}
 	embedder.EXPECT().Embed(gomock.Any(), "model", []string{"billing"}).
 		Return([][]float64{{1, 0, 0}}, queryUsage, nil)
 	observer := NewMockObserver(ctrl)

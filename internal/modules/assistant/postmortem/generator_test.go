@@ -10,18 +10,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"go.uber.org/mock/gomock"
 )
 
 func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing.T) {
-	completer := provider.NewMockCompleter(gomock.NewController(t))
+	completer := llm.NewMockCompleter(gomock.NewController(t))
 	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, request provider.Request) (provider.Response, error) {
+		func(_ context.Context, request llm.CompletionRequest) (llm.CompletionResponse, error) {
 			require.Len(t, request.Messages, 2)
-			require.NotNil(t, request.JSONSchemaOutput)
-			assert.Equal(t, "assistant_postmortem", request.JSONSchemaOutput.Name)
-			schema, ok := request.JSONSchemaOutput.Schema.(map[string]any)
+			require.NotNil(t, request.StructuredOutput)
+			assert.Equal(t, "assistant_postmortem", request.StructuredOutput.Name)
+			schema, ok := request.StructuredOutput.Schema.(map[string]any)
 			require.True(t, ok)
 			properties, ok := schema["properties"].(map[string]any)
 			require.True(t, ok)
@@ -33,7 +33,7 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 			assert.Contains(t, request.Messages[1].Content, `"deployment_ids":["deployment-1"]`)
 			assert.NotContains(t, request.Messages[1].Content, "timestamp")
 			assert.NotContains(t, request.Messages[1].Content, "2026-12-01T10:00:00Z")
-			return provider.Response{Content: `{
+			return llm.CompletionResponse{Content: `{
 				"title":"API outage","summary":"summary","resources":[],"impact":"","timeline":[],
 				"root_cause":"","resolution":"","corrective_actions":[],
 				"references":{"alert_ids":["alert-1"],"deployment_ids":["deployment-1"]},

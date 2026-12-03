@@ -100,11 +100,12 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	)
 	service, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, "ru"), SystemTimezone: time.UTC, Enabled: true,
-		ModelName: "test-model", BaseURL: server.URL, APIToken: "test-token", MaxTokens: 200,
+		ModelName: "test-model", BaseURL: server.URL, MaxTokens: 200,
 		ConversationInMemoryTTL: time.Hour,
 		ConversationHistory:     conversation.NewSQLHistoryStorage(db),
 		PrepareImagePin:         pinner.Prepare,
-	}, catalog, newRAGRepository(t), executor, eventModule.Dispatcher, metrics.NopAssistant{})
+	}, catalog, newRAGRepository(t), newTestModelProvider(server.URL, "", ""),
+		newTestModelProvider(server.URL, "", ""), executor, eventModule.Dispatcher, metrics.NopAssistant{})
 	require.NoError(t, err)
 
 	first := service.Chat(t.Context(), ChatRequest{Message: "Закрепи в Git образ, который сейчас запущен у prod/api"})

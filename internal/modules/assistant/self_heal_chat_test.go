@@ -202,11 +202,12 @@ func newSelfHealChat(
 		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec)
 	service, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, language), SystemTimezone: time.UTC, Enabled: true,
-		ModelName: "test-model", BaseURL: baseURL, APIToken: "test-token", MaxTokens: 200,
+		ModelName: "test-model", BaseURL: baseURL, MaxTokens: 200,
 		AllowedTools: allowed, ConversationInMemoryTTL: time.Hour,
 		ConversationHistory: conversation.NewSQLHistoryStorage(db),
 		PrepareSelfHeal:     selfHeal.Prepare,
-	}, catalog, newRAGRepository(t), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}, catalog, newRAGRepository(t), newTestModelProvider(baseURL, "", ""),
+		newTestModelProvider(baseURL, "", ""), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 	return service, repo, commit
 }

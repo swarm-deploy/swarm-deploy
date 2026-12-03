@@ -1,4 +1,4 @@
-package provider
+package llmprovider
 
 import (
 	"encoding/json"

@@ -7,7 +7,8 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/modelcontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 )
@@ -17,14 +18,14 @@ const targetResolverMaxTokens = 96
 type serviceTargetResolver struct {
 	texts     *texts.Localizer
 	modelName string
-	chat      provider.Completer
+	chat      llm.Completer
 	store     ServiceStore
 }
 
 func newServiceTargetResolver(
 	localizer *texts.Localizer,
 	modelName string,
-	chat provider.Completer,
+	chat llm.Completer,
 	store ServiceStore,
 ) *serviceTargetResolver {
 	return &serviceTargetResolver{
@@ -121,11 +122,11 @@ func (r *serviceTargetResolver) resolveFromServices(
 	}
 
 	candidates := model.QualifiedNames(services)
-	completion, err := r.chat.Complete(ctx, provider.Request{
+	completion, err := r.chat.Complete(ctx, llm.CompletionRequest{
 		Model:       r.modelName,
 		Temperature: 0,
 		MaxTokens:   targetResolverMaxTokens,
-		Messages: []provider.Message{
+		Messages: []llm.Message{
 			{Role: "system", Content: targetResolverSystemPrompt},
 			{
 				Role:    "user",
@@ -135,14 +136,14 @@ func (r *serviceTargetResolver) resolveFromServices(
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "[assistant] service target resolver fallback failed", slog.Any("err", err))
-		return deterministic, completion.Usage
+		return deterministic, modelcontext.ConversationUsage(completion.Usage)
 	}
 
 	resolution := r.validateDecision(services, completion.Content)
 	if resolution.ok || resolution.message != "" {
-		return resolution, completion.Usage
+		return resolution, modelcontext.ConversationUsage(completion.Usage)
 	}
-	return deterministic, completion.Usage
+	return deterministic, modelcontext.ConversationUsage(completion.Usage)
 }
 
 func (r *serviceTargetResolver) validateDecision(

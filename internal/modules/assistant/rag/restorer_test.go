@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -50,9 +50,9 @@ func TestIndexRestorerRestoresValidCacheAndSemanticRetrieval(t *testing.T) {
 	require.NoError(t, restorer.Restore(t.Context()))
 	assert.Equal(t, updatedAt, index.get().updatedAt)
 
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", []string{"database"}).
-		Return([][]float64{{1, 0}}, conversation.TokenUsage{}, nil)
+		Return([][]float64{{1, 0}}, llm.Usage{}, nil)
 	retriever := NewRetriever(serviceStore(t, services), embedder, "model", index, nil)
 	selected := runPlan(t, retriever, "database")
 	require.Len(t, selected, 2)
@@ -120,7 +120,7 @@ func TestIndexRestorerUsesLexicalFallbackForUnavailableOrInvalidCache(t *testing
 			assert.Empty(t, index.get().services)
 
 			// No Embed expectation is registered: planning must stay lexical while the index is empty.
-			embedder := NewMockEmbedder(ctrl)
+			embedder := llm.NewMockEmbedder(ctrl)
 			retriever := NewRetriever(serviceStore(t, services), embedder, "model", index, nil)
 			plan, _, err := retriever.Plan(t.Context(), "database")
 			require.NoError(t, err)
@@ -206,9 +206,9 @@ func TestIndexRestorerAfterIncrementalUpdatesDoesNotEmbedAtStartup(t *testing.T)
 	}
 	repository, _ := newSQLRepository(t)
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).
-		Return([][]float64{{1, 0}}, conversation.TokenUsage{}, nil).
+		Return([][]float64{{1, 0}}, llm.Usage{}, nil).
 		Times(2)
 	rebuildObserver := NewMockObserver(ctrl)
 	for range 2 {

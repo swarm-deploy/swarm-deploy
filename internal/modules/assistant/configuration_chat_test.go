@@ -243,10 +243,12 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec)
 	service, err := NewService(t.Context(), Config{
 		Localizer:      testAssistantTexts(t, "en"),
 		SystemTimezone: time.UTC,
-		Enabled:        true, ModelName: "test-model", BaseURL: baseURL, APIToken: "test-token",
+		Enabled:        true, ModelName: "test-model", BaseURL: baseURL,
 		MaxTokens: 200, AllowedTools: spec.Assistant.Tools, SystemPrompt: spec.Assistant.SystemPrompt,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: conversation.NewSQLHistoryStorage(db),
-	}, serviceStore(t, nil), newRAGRepository(t), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}, serviceStore(t, nil), newRAGRepository(t), newTestModelProvider(baseURL, "", spec.Assistant.SystemPrompt),
+		newTestModelProvider(baseURL, "", spec.Assistant.SystemPrompt), executor,
+		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 	return service
 }

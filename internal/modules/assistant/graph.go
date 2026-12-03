@@ -10,10 +10,10 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/modelcontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/tmc/langchaingo/llms"
 	langgraph "github.com/tmc/langgraphgo/graph"
@@ -63,7 +63,7 @@ type graph struct {
 	config         Config
 	guard          *guard.InjectionChecker
 	retriever      *rag.Retriever
-	chat           provider.Completer
+	chat           llm.Completer
 	router         router.Router
 	tools          ToolExecutor
 	allowedToolSet map[string]struct{}
@@ -82,8 +82,8 @@ type graphExecutionState struct {
 	effectiveToolSet        map[string]struct{}
 	retrievalPlan           *rag.RetrievalPlan
 	relevantServices        []model.Info
-	modelMessages           []provider.Message
-	pendingToolCalls        []provider.ToolCall
+	modelMessages           []llm.Message
+	pendingToolCalls        []llm.ToolCall
 	lastToolResults         []toolExecutionResult
 	toolIterations          int
 	answer                  string
@@ -117,7 +117,7 @@ func newGraph(
 	config Config,
 	guard *guard.InjectionChecker,
 	retriever *rag.Retriever,
-	chat provider.Completer,
+	chat llm.Completer,
 	requestRouter router.Router,
 	tools ToolExecutor,
 	allowedToolSet map[string]struct{},
@@ -189,7 +189,7 @@ func (s *graphExecutionState) result() graphResult {
 	}
 }
 
-func (s *graphExecutionState) recordToolCall(call provider.ToolCall, result string, runErr error) {
+func (s *graphExecutionState) recordToolCall(call llm.ToolCall, result string, runErr error) {
 	record := conversation.ToolCall{Name: call.Name, Arguments: call.Arguments}
 	if runErr != nil {
 		record.Error = result
@@ -389,7 +389,7 @@ func (g *graph) retrievePlanNode(
 	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
 		executionState.report(g.config.Localizer.Text("progress.find_context"))
 		plan, usage, err := g.retriever.Plan(ctx, executionState.userMessage)
-		executionState.usage.Add(usage)
+		executionState.usage.Add(modelcontext.ConversationUsage(usage))
 		if err != nil {
 			return messages, fmt.Errorf("retrieve plan: %w", err)
 		}
@@ -433,11 +433,11 @@ func (g *graph) prepareNode(
 	executionState *graphExecutionState,
 ) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
 	return func(_ context.Context, state []llms.MessageContent) ([]llms.MessageContent, error) {
-		messages := make([]provider.Message, 0, len(executionState.history)+prepareMessagesExtraCapacity)
+		messages := make([]llm.Message, 0, len(executionState.history)+prepareMessagesExtraCapacity)
 		systemPrompt := buildSystemPrompt(
 			g.config.SystemPrompt, executionState.profile.Prompt, g.config.Localizer.Text("prompt.reply_language"),
 		)
-		messages = append(messages, provider.Message{
+		messages = append(messages, llm.Message{
 			Role:    "system",
 			Content: systemPrompt,
 		})
@@ -450,7 +450,7 @@ func (g *graph) prepareNode(
 					return state, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
 				}
 				contextChars = textChars(contextMessage)
-				messages = append(messages, provider.Message{
+				messages = append(messages, llm.Message{
 					Role:    "user",
 					Content: contextMessage,
 				})
@@ -459,12 +459,12 @@ func (g *graph) prepareNode(
 
 		historyChars := 0
 		for _, turn := range executionState.history {
-			message := provider.MessageFromTurn(turn)
+			message := modelcontext.MessageFromTurn(turn)
 			historyChars += textChars(message.Content)
 			messages = append(messages, message)
 		}
 		userMessage := executionState.userMessage
-		messages = append(messages, provider.Message{
+		messages = append(messages, llm.Message{
 			Role:    "user",
 			Content: userMessage,
 		})
@@ -493,16 +493,16 @@ func (g *graph) generateAnswerNode(
 
 		requestMessages := executionState.modelMessages
 		toolLimitReached := executionState.toolIterations >= maxToolIterations
-		var requestTools []routing.ToolDefinition
+		var requestTools []llm.Tool
 		if toolLimitReached {
-			requestMessages = append(append([]provider.Message(nil), requestMessages...), provider.Message{
+			requestMessages = append(append([]llm.Message(nil), requestMessages...), llm.Message{
 				Role:    "system",
 				Content: toolLimitFinalAnswer,
 			})
 		} else {
-			requestTools = g.effectiveToolDefinitions(executionState.effectiveToolSet)
+			requestTools = modelTools(g.effectiveToolDefinitions(executionState.effectiveToolSet))
 		}
-		request := provider.Request{
+		request := llm.CompletionRequest{
 			Model:       g.config.ModelName,
 			Temperature: g.config.Temperature,
 			MaxTokens:   g.config.MaxTokens,
@@ -516,7 +516,7 @@ func (g *graph) generateAnswerNode(
 		)
 
 		completion, completionErr := g.chat.Complete(ctx, request)
-		executionState.usage.Add(completion.Usage)
+		executionState.usage.Add(modelcontext.ConversationUsage(completion.Usage))
 		if completionErr != nil {
 			return messages, fmt.Errorf("chat completion: %w", completionErr)
 		}
@@ -530,7 +530,7 @@ func (g *graph) generateAnswerNode(
 			return messages, nil
 		}
 
-		executionState.modelMessages = append(executionState.modelMessages, provider.Message{
+		executionState.modelMessages = append(executionState.modelMessages, llm.Message{
 			Role:      "assistant",
 			Content:   completion.Content,
 			ToolCalls: toolCallsForModelHistory(completion.ToolCalls),
@@ -558,7 +558,7 @@ func (g *graph) executeMCPNode(
 				continue
 			}
 
-			toolCalls = []provider.ToolCall{toolCall}
+			toolCalls = []llm.ToolCall{toolCall}
 			executionState.securityReportAttempted = true
 			selectedSecurityReport = true
 			break
@@ -586,7 +586,7 @@ func (g *graph) executeMCPNode(
 				toolResultMessage = "MCP tool returned empty content."
 			}
 
-			executionState.modelMessages = append(executionState.modelMessages, provider.Message{
+			executionState.modelMessages = append(executionState.modelMessages, llm.Message{
 				Role:       "tool",
 				Name:       toolCall.Name,
 				ToolCallID: toolCall.ID,

@@ -11,9 +11,9 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	postmortemstore "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
@@ -83,7 +83,7 @@ func InitModule(
 	gitopsModule := cnt.GetGitOpsModule()
 	eventModule := cnt.GetEventModule()
 	history := conversation.NewSQLHistoryStorage(cnt.GetStorage())
-	postmortemProvider := provider.NewOpenAIClient(
+	modelProvider := llmprovider.NewOpenAI(
 		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
 		string(cfg.Spec.Assistant.Model.OpenAI.APIToken.Content),
 		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
@@ -93,7 +93,7 @@ func InitModule(
 		postmortemstore.NewSQLRepository(cnt.GetStorage()),
 		history,
 		postmortem.NewProviderGenerator(
-			postmortemProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
+			modelProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
 			postmortem.NewMarkdownRenderer(localizer.Text),
 		),
 		cnt.GetStorage(),
@@ -131,8 +131,6 @@ func InitModule(
 		ModelName:               cfg.Spec.Assistant.Model.Name,
 		EmbeddingModelName:      cfg.Spec.Assistant.Model.EmbeddingName,
 		BaseURL:                 cfg.Spec.Assistant.Model.OpenAI.BaseURL,
-		APIToken:                string(cfg.Spec.Assistant.Model.OpenAI.APIToken.Content),
-		OrganizationID:          cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
 		Temperature:             temperature,
 		MaxTokens:               cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
 		SystemPrompt:            cfg.Spec.Assistant.SystemPrompt,
@@ -144,7 +142,7 @@ func InitModule(
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
-	}, resourcesModule.ServiceStore, rag.NewSQLRepository(cnt.GetStorage()), toolExecutor,
+	}, resourcesModule.ServiceStore, rag.NewSQLRepository(cnt.GetStorage()), modelProvider, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 	if err != nil {
 		return nil, err

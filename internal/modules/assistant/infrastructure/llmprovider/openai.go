@@ -1,4 +1,4 @@
-package provider
+package llmprovider
 
 import (
 	"bytes"
@@ -14,19 +14,26 @@ import (
 
 	openai "github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/openai/openai-go/v3/shared"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 )
 
-const defaultOpenAIRequestTimeout = 60 * time.Second
+const (
+	defaultOpenAIRequestTimeout = 60 * time.Second
+	roleAssistant               = "assistant"
+)
 
-// OpenAIClient calls OpenAI-compatible chat completion and embedding endpoints.
-type OpenAIClient struct {
+// OpenAI calls OpenAI-compatible chat completion and embedding endpoints.
+type OpenAI struct {
 	client openai.Client
 }
 
-// NewOpenAIClient configures the provider client. The exact custom prompt suffix is omitted from traces.
-func NewOpenAIClient(baseURL, token, organizationID, customPromptSuffix string) *OpenAIClient {
+var _ llm.Completer = (*OpenAI)(nil)
+var _ llm.Embedder = (*OpenAI)(nil)
+
+// NewOpenAI configures the provider client. The exact custom prompt suffix is omitted from traces.
+func NewOpenAI(baseURL, token, organizationID, customPromptSuffix string) *OpenAI {
 	baseURL = strings.TrimSpace(baseURL)
 	token = strings.TrimSpace(token)
 	organizationID = strings.TrimSpace(organizationID)
@@ -45,18 +52,18 @@ func NewOpenAIClient(baseURL, token, organizationID, customPromptSuffix string) 
 		options = append(options, option.WithMiddleware(newOpenAITracing(customPromptSuffix)))
 	}
 
-	return &OpenAIClient{
+	return &OpenAI{
 		client: openai.NewClient(options...),
 	}
 }
 
 // Complete returns a chat completion and any usage reported by the provider, including on error.
-func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, error) {
+func (c *OpenAI) Complete(ctx context.Context, req llm.CompletionRequest) (llm.CompletionResponse, error) {
 	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(req.Messages))
 	for _, message := range req.Messages {
 		converted, err := toOpenAIMessage(message)
 		if err != nil {
-			return Response{}, err
+			return llm.CompletionResponse{}, err
 		}
 		messages = append(messages, converted)
 	}
@@ -65,12 +72,16 @@ func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, err
 	if len(req.Tools) > 0 {
 		tools = make([]openai.ChatCompletionToolUnionParam, 0, len(req.Tools))
 		for _, tool := range req.Tools {
+			parameters, err := openAIFunctionParameters(tool.ParametersJSONSchema)
+			if err != nil {
+				return llm.CompletionResponse{}, err
+			}
 			tools = append(tools, openai.ChatCompletionToolUnionParam{
 				OfFunction: &openai.ChatCompletionFunctionToolParam{
 					Function: openai.FunctionDefinitionParam{
-						Name:        strings.TrimSpace(string(tool.Name)),
+						Name:        strings.TrimSpace(tool.Name),
 						Description: openai.String(strings.TrimSpace(tool.Description)),
-						Parameters:  tool.ParametersJSONSchema,
+						Parameters:  parameters,
 					},
 				},
 			})
@@ -84,13 +95,13 @@ func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, err
 		MaxTokens:   openai.Int(int64(req.MaxTokens)),
 		Tools:       tools,
 	}
-	if req.JSONSchemaOutput != nil {
+	if req.StructuredOutput != nil {
 		params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
 			OfJSONSchema: &openai.ResponseFormatJSONSchemaParam{
 				JSONSchema: openai.ResponseFormatJSONSchemaJSONSchemaParam{
-					Name:        req.JSONSchemaOutput.Name,
-					Description: openai.String(req.JSONSchemaOutput.Description),
-					Schema:      req.JSONSchemaOutput.Schema,
+					Name:        req.StructuredOutput.Name,
+					Description: openai.String(req.StructuredOutput.Description),
+					Schema:      req.StructuredOutput.Schema,
 					Strict:      openai.Bool(true),
 				},
 			},
@@ -99,7 +110,7 @@ func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, err
 
 	var httpResponse *http.Response
 	response, err := c.client.Chat.Completions.New(ctx, params, option.WithResponseInto(&httpResponse))
-	var result Response
+	var result llm.CompletionResponse
 	if response != nil {
 		result.Usage = providerTokenUsage(
 			response.Usage.PromptTokens, response.Usage.CompletionTokens, response.Usage.TotalTokens,
@@ -108,20 +119,20 @@ func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, err
 		result.Usage = httpErrorTokenUsage(httpResponse)
 	}
 	if err != nil {
-		return result, safeChatCompletionError(err, req.JSONSchemaOutput != nil)
+		return result, safeChatCompletionError(err, req.StructuredOutput != nil)
 	}
 	if response == nil || len(response.Choices) == 0 {
 		return result, fmt.Errorf("chat completion response does not contain choices")
 	}
 
 	message := response.Choices[0].Message
-	toolCalls := make([]ToolCall, 0, len(message.ToolCalls))
+	toolCalls := make([]llm.ToolCall, 0, len(message.ToolCalls))
 	for _, toolCall := range message.ToolCalls {
 		functionCall, ok := toolCall.AsAny().(openai.ChatCompletionMessageFunctionToolCall)
 		if !ok {
 			continue
 		}
-		toolCalls = append(toolCalls, ToolCall{
+		toolCalls = append(toolCalls, llm.ToolCall{
 			ID:        functionCall.ID,
 			Name:      functionCall.Function.Name,
 			Arguments: functionCall.Function.Arguments,
@@ -133,6 +144,17 @@ func (c *OpenAIClient) Complete(ctx context.Context, req Request) (Response, err
 	result.Refusal = strings.TrimSpace(message.Refusal)
 	result.FinishReason = strings.TrimSpace(response.Choices[0].FinishReason)
 	return result, nil
+}
+
+func openAIFunctionParameters(schema any) (shared.FunctionParameters, error) {
+	switch value := schema.(type) {
+	case shared.FunctionParameters:
+		return value, nil
+	case map[string]any:
+		return shared.FunctionParameters(value), nil
+	default:
+		return nil, fmt.Errorf("tool parameters JSON schema must be an object")
+	}
 }
 
 // Provider and transport errors can include arbitrary response content and URLs.
@@ -179,9 +201,9 @@ func safeProviderError(operation string, err error) error {
 }
 
 // Embed returns vectors in input order and any usage reported by the provider, including on error.
-func (c *OpenAIClient) Embed(
+func (c *OpenAI) Embed(
 	ctx context.Context, model string, inputs []string,
-) ([][]float64, conversation.TokenUsage, error) {
+) ([][]float64, llm.Usage, error) {
 	var httpResponse *http.Response
 	response, err := c.client.Embeddings.New(ctx, openai.EmbeddingNewParams{
 		Model: strings.TrimSpace(model),
@@ -189,7 +211,7 @@ func (c *OpenAIClient) Embed(
 			OfArrayOfStrings: inputs,
 		},
 	}, option.WithResponseInto(&httpResponse))
-	var usage conversation.TokenUsage
+	var usage llm.Usage
 	if response != nil {
 		usage = providerTokenUsage(response.Usage.PromptTokens, 0, response.Usage.TotalTokens)
 	} else if err != nil {
@@ -224,15 +246,15 @@ func (c *OpenAIClient) Embed(
 	return vectors, usage, nil
 }
 
-func httpErrorTokenUsage(response *http.Response) conversation.TokenUsage {
+func httpErrorTokenUsage(response *http.Response) llm.Usage {
 	if response == nil || response.StatusCode < http.StatusBadRequest || response.Body == nil {
-		return conversation.TokenUsage{}
+		return llm.Usage{}
 	}
 
 	// The SDK replaces the HTTP error body with an in-memory copy before returning.
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return conversation.TokenUsage{}
+		return llm.Usage{}
 	}
 	response.Body = io.NopCloser(bytes.NewReader(body))
 
@@ -240,20 +262,20 @@ func httpErrorTokenUsage(response *http.Response) conversation.TokenUsage {
 		Usage openai.CompletionUsage `json:"usage"`
 	}
 	if err = json.Unmarshal(body, &payload); err != nil {
-		return conversation.TokenUsage{}
+		return llm.Usage{}
 	}
 	usage := payload.Usage
 	return providerTokenUsage(usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens)
 }
 
-func providerTokenUsage(input, output, total int64) conversation.TokenUsage {
+func providerTokenUsage(input, output, total int64) llm.Usage {
 	if total == 0 {
 		total = input + output
 	}
-	return conversation.TokenUsage{InputTokens: input, OutputTokens: output, TotalTokens: total}
+	return llm.Usage{InputTokens: input, OutputTokens: output, TotalTokens: total}
 }
 
-func toOpenAIMessage(message Message) (openai.ChatCompletionMessageParamUnion, error) {
+func toOpenAIMessage(message llm.Message) (openai.ChatCompletionMessageParamUnion, error) {
 	switch strings.ToLower(strings.TrimSpace(message.Role)) {
 	case "system":
 		return openai.SystemMessage(message.Content), nil

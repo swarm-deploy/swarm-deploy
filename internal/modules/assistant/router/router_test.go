@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 )
 
 func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) {
@@ -51,7 +51,7 @@ func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) 
 		t.Run(testCase.name, func(t *testing.T) {
 			location, err := time.LoadLocation(testCase.timezone)
 			require.NoError(t, err)
-			completer := &recordingCompleter{response: provider.Response{
+			completer := &recordingCompleter{response: llm.CompletionResponse{
 				Content: `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`,
 			}}
 			router := New(completer, "test-model", location)
@@ -83,9 +83,9 @@ func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) 
 			assert.Equal(t, "history marker", messages[1].Content)
 			assert.Equal(t, "history reply", messages[2].Content)
 			assert.Equal(t, "pause prod/api", messages[3].Content)
-			require.NotNil(t, completer.requests[0].JSONSchemaOutput)
-			assert.Equal(t, routeDecisionSchemaName, completer.requests[0].JSONSchemaOutput.Name)
-			assert.Equal(t, routeDecisionSchema(), completer.requests[0].JSONSchemaOutput.Schema)
+			require.NotNil(t, completer.requests[0].StructuredOutput)
+			assert.Equal(t, routeDecisionSchemaName, completer.requests[0].StructuredOutput.Name)
+			assert.Equal(t, routeDecisionSchema(), completer.requests[0].StructuredOutput.Schema)
 		})
 	}
 }
@@ -144,21 +144,21 @@ func TestDecodePauseExpirationIntent(t *testing.T) {
 func TestRouteValidatesStructuredResponse(t *testing.T) {
 	testCases := []struct {
 		name           string
-		response       provider.Response
+		response       llm.CompletionResponse
 		expectedReason string
 	}{
 		{
 			name: "markdown code fence",
-			response: provider.Response{Content: "```json\n" +
+			response: llm.CompletionResponse{Content: "```json\n" +
 				`{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}` + "\n```"},
 			expectedReason: "invalid_response",
 		},
-		{name: "bare route", response: provider.Response{Content: "platform"}, expectedReason: "invalid_response"},
-		{name: "empty response", response: provider.Response{}, expectedReason: "empty_response"},
-		{name: "refusal", response: provider.Response{Refusal: "private refusal"}, expectedReason: "refusal"},
+		{name: "bare route", response: llm.CompletionResponse{Content: "platform"}, expectedReason: "invalid_response"},
+		{name: "empty response", response: llm.CompletionResponse{}, expectedReason: "empty_response"},
+		{name: "refusal", response: llm.CompletionResponse{Refusal: "private refusal"}, expectedReason: "refusal"},
 		{
 			name: "length",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content:      `{"route":"platform","scoped_request":""}`,
 				FinishReason: "length",
 			},
@@ -166,56 +166,56 @@ func TestRouteValidatesStructuredResponse(t *testing.T) {
 		},
 		{
 			name: "unknown route",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content: `{"route":"other","capabilities":[],"operation":null,"scoped_request":""}`,
 			},
 			expectedReason: "unknown_route",
 		},
 		{
 			name: "unknown capability",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content: `{"route":"platform","capabilities":["other"],"operation":null,"scoped_request":""}`,
 			},
 			expectedReason: "invalid_response",
 		},
 		{
 			name: "operation forbidden for route",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content: `{"route":"cluster","capabilities":[],"operation":{"type":"service_restart_trigger","target":"api"},"scoped_request":""}`,
 			},
 			expectedReason: "invalid_response",
 		},
 		{
 			name: "service operation with unrelated scope",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content: `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_self_heal_enable","target":"prometheus","replicas":null,"scope":"service","expires_at":null},"scoped_request":""}`,
 			},
 			expectedReason: "invalid_response",
 		},
 		{
 			name: "deployment sync with target",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content: `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger","target":"prometheus","replicas":null,"scope":"","expires_at":null},"scoped_request":""}`,
 			},
 			expectedReason: "invalid_response",
 		},
 		{
 			name: "pause operation without scope",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content: `{"route":"services","capabilities":["pause_sync"],"operation":{"type":"sync_pause_set","target":"prod/api","replicas":null,"scope":"","expires_at":null},"scoped_request":""}`,
 			},
 			expectedReason: "invalid_response",
 		},
 		{
 			name: "missing capabilities",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content: `{"route":"platform","operation":null,"scoped_request":""}`,
 			},
 			expectedReason: "invalid_response",
 		},
 		{
 			name: "missing scoped request",
-			response: provider.Response{
+			response: llm.CompletionResponse{
 				Content: `{"route":"platform","capabilities":[],"operation":null}`,
 			},
 			expectedReason: "invalid_response",
@@ -234,7 +234,7 @@ func TestRouteValidatesStructuredResponse(t *testing.T) {
 }
 
 func TestRouteNormalizesStructuredDecision(t *testing.T) {
-	completer := &recordingCompleter{response: provider.Response{
+	completer := &recordingCompleter{response: llm.CompletionResponse{
 		Content:      `{"route":"services","capabilities":["service_context","service_context"],"operation":{"type":"sync_pause_set","target":"prod/api","replicas":2,"scope":"service","expires_at":null},"scoped_request":"Уменьши prod/api до двух реплик"}`,
 		FinishReason: "stop",
 	}}
@@ -413,11 +413,11 @@ func timePointer(value time.Time) *time.Time {
 }
 
 type recordingCompleter struct {
-	response provider.Response
-	requests []provider.Request
+	response llm.CompletionResponse
+	requests []llm.CompletionRequest
 }
 
-func (c *recordingCompleter) Complete(_ context.Context, request provider.Request) (provider.Response, error) {
+func (c *recordingCompleter) Complete(_ context.Context, request llm.CompletionRequest) (llm.CompletionResponse, error) {
 	c.requests = append(c.requests, request)
 	return c.response, nil
 }

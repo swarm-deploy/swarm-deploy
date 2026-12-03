@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/modelcontext"
 )
 
 const (
@@ -41,14 +42,14 @@ type RouteDecision struct {
 
 // LLMRouter classifies requests with the configured model provider.
 type LLMRouter struct {
-	chat           provider.Completer
+	chat           llm.Completer
 	modelName      string
 	systemTimezone *time.Location
 	now            func() time.Time
 }
 
 // New creates a model-backed assistant router.
-func New(chat provider.Completer, modelName string, systemTimezone *time.Location) *LLMRouter {
+func New(chat llm.Completer, modelName string, systemTimezone *time.Location) *LLMRouter {
 	return &LLMRouter{
 		chat:           chat,
 		modelName:      strings.TrimSpace(modelName),
@@ -60,33 +61,33 @@ func New(chat provider.Completer, modelName string, systemTimezone *time.Locatio
 // Route returns a normalized routing decision.
 func (r *LLMRouter) Route(ctx context.Context, req Request) (Result, error) {
 	currentTime := r.now().In(r.systemTimezone)
-	messages := make([]provider.Message, 0, len(req.RecentHistory)+routerExtraMessages)
-	messages = append(messages, provider.Message{Role: "system", Content: routerPrompt(currentTime, r.systemTimezone)})
+	messages := make([]llm.Message, 0, len(req.RecentHistory)+routerExtraMessages)
+	messages = append(messages, llm.Message{Role: "system", Content: routerPrompt(currentTime, r.systemTimezone)})
 	for _, turn := range recentTurns(req.RecentHistory, routerHistoryTurns) {
-		messages = append(messages, provider.MessageFromTurn(turn))
+		messages = append(messages, modelcontext.MessageFromTurn(turn))
 	}
-	messages = append(messages, provider.Message{Role: "user", Content: strings.TrimSpace(req.Message)})
+	messages = append(messages, llm.Message{Role: "user", Content: strings.TrimSpace(req.Message)})
 
-	completion, err := r.chat.Complete(ctx, provider.Request{
+	completion, err := r.chat.Complete(ctx, llm.CompletionRequest{
 		Model: r.modelName, Temperature: 0, MaxTokens: routerMaxTokens, Messages: messages,
-		JSONSchemaOutput: &provider.JSONSchemaOutput{
+		StructuredOutput: &llm.StructuredOutput{
 			Name: routeDecisionSchemaName, Description: routeDecisionSchemaDescription, Schema: routeDecisionSchema(),
 		},
 	})
 	if err != nil {
-		return Result{Usage: completion.Usage}, fmt.Errorf("router completion: %w", err)
+		return Result{Usage: modelcontext.ConversationUsage(completion.Usage)}, fmt.Errorf("router completion: %w", err)
 	}
 
 	decision, err := decodeRouterCompletion(completion)
 	if err != nil {
-		return Result{Usage: completion.Usage}, err
+		return Result{Usage: modelcontext.ConversationUsage(completion.Usage)}, err
 	}
 	result, err := normalizeRouteDecision(decision)
-	result.Usage = completion.Usage
+	result.Usage = modelcontext.ConversationUsage(completion.Usage)
 	return result, err
 }
 
-func decodeRouterCompletion(completion provider.Response) (RouteDecision, error) {
+func decodeRouterCompletion(completion llm.CompletionResponse) (RouteDecision, error) {
 	if strings.TrimSpace(completion.Refusal) != "" {
 		return RouteDecision{}, errRouterRefusal
 	}

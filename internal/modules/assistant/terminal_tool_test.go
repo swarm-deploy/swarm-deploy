@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -184,7 +184,7 @@ func TestToolCallWithoutExecutorDefinitionIsRejected(t *testing.T) {
 	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
 	g := &graph{tools: tools}
 
-	_, _, err := g.executeToolCall(t.Context(), provider.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
+	_, _, err := g.executeToolCall(t.Context(), llm.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
 		"undeclared_tool": {},
 	}, "")
 
@@ -304,13 +304,13 @@ func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) 
 			},
 		},
 	}
-	request := provider.Request{
-		Messages: []provider.Message{
+	request := llm.CompletionRequest{
+		Messages: []llm.Message{
 			{Role: "system", Content: "system"},
 			{Role: "user", Content: sensitiveText},
 			{Role: "tool", Content: "runtime-result", Name: "service_logs_get", ToolCallID: "tool-1"},
 		},
-		Tools: []routing.ToolDefinition{definition},
+		Tools: modelTools([]routing.ToolDefinition{definition}),
 	}
 	prepared := preparedRequestSizes{
 		systemPromptChars: textChars("system"),
@@ -320,7 +320,7 @@ func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) 
 	diagnostics := calculateModelRequestDiagnostics(request, prepared)
 
 	assert.Equal(t, 1, diagnostics.toolCount)
-	assert.Equal(t, toolDefinitionsChars([]routing.ToolDefinition{definition}), diagnostics.toolsChars)
+	assert.Equal(t, toolDefinitionsChars(modelTools([]routing.ToolDefinition{definition})), diagnostics.toolsChars)
 	assert.Equal(t, modelMessageChars(request.Messages[2]), diagnostics.historyChars)
 	assert.Equal(t, len(request.Messages), diagnostics.messageCount)
 	assert.NotContains(t, fmt.Sprint(diagnostics), sensitiveText, "diagnostics must contain only numeric values")
