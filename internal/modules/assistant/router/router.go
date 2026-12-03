@@ -70,7 +70,7 @@ func (r *LLMRouter) Route(ctx context.Context, req Request) (Result, error) {
 	completion, err := r.chat.Complete(ctx, provider.Request{
 		Model: r.modelName, Temperature: 0, MaxTokens: routerMaxTokens, Messages: messages,
 		JSONSchemaOutput: &provider.JSONSchemaOutput{
-			Name: routeDecisionSchemaName, Description: routeDecisionSchemaDescription, Schema: routeDecisionSchema,
+			Name: routeDecisionSchemaName, Description: routeDecisionSchemaDescription, Schema: routeDecisionSchema(),
 		},
 	})
 	if err != nil {

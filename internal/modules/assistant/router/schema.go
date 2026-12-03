@@ -1,41 +1,73 @@
 package router
 
+import json "encoding/json"
+
 const (
 	routeDecisionSchemaName        = "route_decision"
 	routeDecisionSchemaDescription = "Routing decision for a swarm-deploy assistant request"
 )
 
-var routeDecisionSchema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"route": map[string]any{
-			"type": "string",
-			"enum": stringEnum(allRoutes),
-		},
-		"capabilities": map[string]any{
-			"type": "array",
-			"items": map[string]any{
+type schemaProperty struct {
+	name  string
+	value any
+}
+
+type orderedProperties []schemaProperty
+
+func (properties orderedProperties) MarshalJSON() ([]byte, error) {
+	result := []byte{'{'}
+	for index, property := range properties {
+		if index > 0 {
+			result = append(result, ',')
+		}
+		name, err := json.Marshal(property.name)
+		if err != nil {
+			return nil, err
+		}
+		value, err := json.Marshal(property.value)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, name...)
+		result = append(result, ':')
+		result = append(result, value...)
+	}
+	return append(result, '}'), nil
+}
+
+func routeDecisionSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": orderedProperties{
+			{name: "route", value: map[string]any{
 				"type": "string",
-				"enum": stringEnum(allCapabilities),
-			},
+				"enum": stringEnum(allRoutes),
+			}},
+			{name: "capabilities", value: map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "string",
+					"enum": stringEnum(allCapabilities),
+				},
+			}},
+			{name: "operation", value: map[string]any{
+				"anyOf": operationSchemas(),
+			}},
+			{name: "scoped_request", value: map[string]any{
+				"type": "string",
+			}},
 		},
-		"operation": map[string]any{
-			"anyOf": operationSchemas(),
-		},
-		"scoped_request": map[string]any{
-			"type": "string",
-		},
-	},
-	"required":             []string{"route", "capabilities", "operation", "scoped_request"},
-	"additionalProperties": false,
+		"required":             []string{"route", "capabilities", "operation", "scoped_request"},
+		"additionalProperties": false,
+	}
 }
 
 func operationSchemas() []any {
 	return []any{
 		map[string]any{"type": "null"},
 		operationObject(
-			map[string]any{
-				"type": map[string]any{
+			orderedProperties{
+				{name: "type", value: map[string]any{
 					"type": "string",
 					"enum": stringEnum([]OperationType{
 						OperationServiceRestart,
@@ -43,56 +75,56 @@ func operationSchemas() []any {
 						OperationServiceSelfHealDisable,
 						OperationServiceImagePin,
 					}),
-				},
-				"target": map[string]any{"type": "string"},
+				}},
+				{name: "target", value: map[string]any{"type": "string"}},
 			},
 			[]string{"type", "target"},
 		),
 		operationObject(
-			map[string]any{
-				"type":     operationTypeSchema(OperationServiceReplicasSet),
-				"target":   map[string]any{"type": "string"},
-				"replicas": nullableNonNegativeIntegerSchema(),
+			orderedProperties{
+				{name: "type", value: operationTypeSchema(OperationServiceReplicasSet)},
+				{name: "target", value: map[string]any{"type": "string"}},
+				{name: "replicas", value: nullableNonNegativeIntegerSchema()},
 			},
 			[]string{"type", "target", "replicas"},
 		),
 		operationObject(
-			map[string]any{"type": operationTypeSchema(OperationDeploySync)},
+			orderedProperties{{name: "type", value: operationTypeSchema(OperationDeploySync)}},
 			[]string{"type"},
 		),
 		operationObject(
-			map[string]any{
-				"type":   operationTypeSchema(OperationSyncPauseSet),
-				"target": map[string]any{"type": "string"},
-				"scope": map[string]any{
+			orderedProperties{
+				{name: "type", value: operationTypeSchema(OperationSyncPauseSet)},
+				{name: "target", value: map[string]any{"type": "string"}},
+				{name: "scope", value: map[string]any{
 					"type": "string",
 					"enum": []string{"stack", "service"},
-				},
-				"expires_at": map[string]any{
+				}},
+				{name: "expires_at", value: map[string]any{
 					"anyOf": []any{
 						map[string]any{"type": "string", "format": "date-time"},
 						map[string]any{"type": "null"},
 					},
-				},
-				"replicas": nullableNonNegativeIntegerSchema(),
+				}},
+				{name: "replicas", value: nullableNonNegativeIntegerSchema()},
 			},
 			[]string{"type", "target", "scope", "expires_at", "replicas"},
 		),
 		operationObject(
-			map[string]any{
-				"type":   operationTypeSchema(OperationSyncPauseResume),
-				"target": map[string]any{"type": "string"},
-				"scope": map[string]any{
+			orderedProperties{
+				{name: "type", value: operationTypeSchema(OperationSyncPauseResume)},
+				{name: "target", value: map[string]any{"type": "string"}},
+				{name: "scope", value: map[string]any{
 					"type": "string",
 					"enum": []string{"stack", "service"},
-				},
+				}},
 			},
 			[]string{"type", "target", "scope"},
 		),
 	}
 }
 
-func operationObject(properties map[string]any, required []string) map[string]any {
+func operationObject(properties orderedProperties, required []string) map[string]any {
 	return map[string]any{
 		"type":                 "object",
 		"properties":           properties,

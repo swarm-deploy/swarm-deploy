@@ -1,7 +1,10 @@
 package router
 
 import (
+	"bytes"
 	"context"
+	jsonv1 "encoding/json"
+	jsonv2 "encoding/json/v2"
 	"testing"
 	"time"
 
@@ -82,7 +85,7 @@ func TestRouterAddsInstallationTemporalContextToSystemInstruction(t *testing.T) 
 			assert.Equal(t, "pause prod/api", messages[3].Content)
 			require.NotNil(t, completer.requests[0].JSONSchemaOutput)
 			assert.Equal(t, routeDecisionSchemaName, completer.requests[0].JSONSchemaOutput.Name)
-			assert.Equal(t, routeDecisionSchema, completer.requests[0].JSONSchemaOutput.Schema)
+			assert.Equal(t, routeDecisionSchema(), completer.requests[0].JSONSchemaOutput.Schema)
 		})
 	}
 }
@@ -231,8 +234,9 @@ func TestRouteNormalizesStructuredDecision(t *testing.T) {
 }
 
 func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
-	properties := requireSchemaMap(t, routeDecisionSchema["properties"])
-	routeSchema := requireSchemaMap(t, properties["route"])
+	schema := routeDecisionSchema()
+	properties := requireSchemaProperties(t, schema["properties"])
+	routeSchema := requireSchemaMap(t, requireSchemaProperty(t, properties, "route"))
 	assert.ElementsMatch(t, stringEnum([]Route{
 		RouteGeneral,
 		RouteOutOfScope,
@@ -245,7 +249,7 @@ func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
 		RouteLookups,
 	}), routeSchema["enum"])
 
-	capabilitiesSchema := requireSchemaMap(t, properties["capabilities"])
+	capabilitiesSchema := requireSchemaMap(t, requireSchemaProperty(t, properties, "capabilities"))
 	capabilityItems := requireSchemaMap(t, capabilitiesSchema["items"])
 	assert.ElementsMatch(t, stringEnum([]Capability{
 		CapabilityServiceContext,
@@ -264,21 +268,21 @@ func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
 		CapabilityConfiguration,
 	}), capabilityItems["enum"])
 
-	operationSchema := requireSchemaMap(t, properties["operation"])
+	operationSchema := requireSchemaMap(t, requireSchemaProperty(t, properties, "operation"))
 	variants, ok := operationSchema["anyOf"].([]any)
 	require.True(t, ok)
 	operations := make([]string, 0, len(allOperationTypes))
 	for _, variant := range variants[1:] {
-		variantProperties := requireSchemaMap(t, requireSchemaMap(t, variant)["properties"])
-		typeSchema := requireSchemaMap(t, variantProperties["type"])
+		variantProperties := requireSchemaProperties(t, requireSchemaMap(t, variant)["properties"])
+		typeSchema := requireSchemaMap(t, requireSchemaProperty(t, variantProperties, "type"))
 		values, enumOK := typeSchema["enum"].([]string)
 		require.True(t, enumOK)
 		operations = append(operations, values...)
 		assert.Equal(t, false, requireSchemaMap(t, variant)["additionalProperties"])
 	}
 	replicasVariant := requireSchemaMap(t, variants[2])
-	replicasProperties := requireSchemaMap(t, replicasVariant["properties"])
-	replicasSchema := requireSchemaMap(t, replicasProperties["replicas"])
+	replicasProperties := requireSchemaProperties(t, replicasVariant["properties"])
+	replicasSchema := requireSchemaMap(t, requireSchemaProperty(t, replicasProperties, "replicas"))
 	replicasOptions, optionsOK := replicasSchema["anyOf"].([]any)
 	require.True(t, optionsOK)
 	require.Len(t, replicasOptions, 2)
@@ -295,8 +299,47 @@ func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
 		OperationSyncPauseSet,
 		OperationSyncPauseResume,
 	}), operations)
-	assert.Equal(t, false, routeDecisionSchema["additionalProperties"])
-	assert.Equal(t, []string{"route", "capabilities", "operation", "scoped_request"}, routeDecisionSchema["required"])
+	assert.Equal(t, false, schema["additionalProperties"])
+	assert.Equal(t, []string{"route", "capabilities", "operation", "scoped_request"}, schema["required"])
+}
+
+func TestRouteDecisionSchemaPreservesSerializedPropertyOrder(t *testing.T) {
+	testCases := []struct {
+		name    string
+		marshal func(any) ([]byte, error)
+	}{
+		{name: "encoding/json", marshal: jsonv1.Marshal},
+		{name: "encoding/json/v2", marshal: func(value any) ([]byte, error) {
+			return jsonv2.Marshal(value)
+		}},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			schemaJSON, err := testCase.marshal(routeDecisionSchema())
+			require.NoError(t, err)
+
+			propertiesJSON := requireRawJSONField(t, schemaJSON, "properties")
+			assert.Equal(t,
+				[]string{"route", "capabilities", "operation", "scoped_request"},
+				requireJSONObjectKeys(t, propertiesJSON),
+			)
+
+			operationJSON := requireRawJSONField(t, propertiesJSON, "operation")
+			var operationVariants []jsonv1.RawMessage
+			require.NoError(t, jsonv1.Unmarshal(requireRawJSONField(t, operationJSON, "anyOf"), &operationVariants))
+			require.Greater(t, len(operationVariants), 1)
+			for index, variantJSON := range operationVariants[1:] {
+				variantPropertiesJSON := requireRawJSONField(t, variantJSON, "properties")
+				propertyNames := requireJSONObjectKeys(t, variantPropertiesJSON)
+				var required []string
+				require.NoError(t, jsonv1.Unmarshal(requireRawJSONField(t, variantJSON, "required"), &required))
+				assert.Equal(t, required, propertyNames, "operation.anyOf[%d]", index+1)
+				require.NotEmpty(t, propertyNames)
+				assert.Equal(t, "type", propertyNames[0], "operation.anyOf[%d]", index+1)
+			}
+		})
+	}
 }
 
 func requireSchemaMap(t *testing.T, value any) map[string]any {
@@ -304,6 +347,55 @@ func requireSchemaMap(t *testing.T, value any) map[string]any {
 	result, ok := value.(map[string]any)
 	require.True(t, ok)
 	return result
+}
+
+func requireSchemaProperties(t *testing.T, value any) orderedProperties {
+	t.Helper()
+	result, ok := value.(orderedProperties)
+	require.True(t, ok)
+	return result
+}
+
+func requireSchemaProperty(t *testing.T, properties orderedProperties, name string) any {
+	t.Helper()
+	for _, property := range properties {
+		if property.name == name {
+			return property.value
+		}
+	}
+	require.FailNow(t, "schema property not found", name)
+	return nil
+}
+
+func requireRawJSONField(t *testing.T, objectJSON []byte, name string) jsonv1.RawMessage {
+	t.Helper()
+	var fields map[string]jsonv1.RawMessage
+	require.NoError(t, jsonv1.Unmarshal(objectJSON, &fields))
+	field, ok := fields[name]
+	require.True(t, ok, "JSON field %q is missing", name)
+	return field
+}
+
+func requireJSONObjectKeys(t *testing.T, objectJSON []byte) []string {
+	t.Helper()
+	decoder := jsonv1.NewDecoder(bytes.NewReader(objectJSON))
+	token, err := decoder.Token()
+	require.NoError(t, err)
+	require.Equal(t, jsonv1.Delim('{'), token)
+
+	keys := make([]string, 0)
+	for decoder.More() {
+		key, err := decoder.Token()
+		require.NoError(t, err)
+		name, ok := key.(string)
+		require.True(t, ok)
+		keys = append(keys, name)
+		var value jsonv1.RawMessage
+		require.NoError(t, decoder.Decode(&value))
+	}
+	_, err = decoder.Token()
+	require.NoError(t, err)
+	return keys
 }
 
 func timePointer(value time.Time) *time.Time {
