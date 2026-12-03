@@ -25,7 +25,7 @@ const (
 	CompletionApplyFailed CompletionOutcome = "apply_failed"
 	// CompletionInitJobFailed records an Init Job failure before stack apply.
 	CompletionInitJobFailed CompletionOutcome = "init_failed"
-	// CompletionConvergenceFailed records a known terminal service update failure.
+	// CompletionConvergenceFailed records a confirmed service convergence failure.
 	CompletionConvergenceFailed CompletionOutcome = "convergence_failed"
 	// CompletionVerificationInterrupted records an unknown verification outcome.
 	CompletionVerificationInterrupted CompletionOutcome = "verification_interrupted"
@@ -45,7 +45,8 @@ type Completion struct {
 	Outcome CompletionOutcome
 	// Diagnostic contains optional technical context and is sanitized before persistence or publication.
 	Diagnostic error
-	// Retryable explicitly permits automatic retry of an apply failure before DeployStack is invoked.
+	// Retryable permits automatic retry of pre-apply failures or a convergence failure
+	// caused solely by exhausting the repeated task failure budget.
 	Retryable bool
 	// ObservedAt records when post-apply Swarm state was read successfully.
 	ObservedAt *time.Time
@@ -158,20 +159,7 @@ func (completion Completion) state() (completionState, error) {
 		errorCode:           completion.ErrorCode(),
 		diagnostic:          faults.SafeError(completion.Diagnostic),
 		observedAt:          completion.ObservedAt,
-	}
-	// Persist retry eligibility without changing the stable public failure codes.
-	switch completion.Outcome {
-	case CompletionVerificationInterrupted, CompletionProcessInterrupted:
-		state.retryable = true
-	case CompletionApplyFailed, CompletionInitJobFailed, CompletionCleanupFailed:
-		var temporary faults.Error
-		// An update deferred only by active external tasks succeeds once they finish.
-		state.retryable = (completion.Outcome == CompletionApplyFailed && completion.Retryable) ||
-			errors.Is(completion.Diagnostic, context.DeadlineExceeded) ||
-			errors.Is(completion.Diagnostic, services.ErrUpdateDeferred) ||
-			(errors.As(completion.Diagnostic, &temporary) && temporary.Temporary())
-	case CompletionSucceeded, CompletionConvergenceFailed:
-		// These outcomes never trigger an automatic retry.
+		retryable:           completion.retryable(),
 	}
 	switch completion.Outcome {
 	case CompletionSucceeded:
@@ -223,6 +211,27 @@ func (completion Completion) state() (completionState, error) {
 		return completionState{}, fmt.Errorf("unsupported completion outcome %q", completion.Outcome)
 	}
 	return state, nil
+}
+
+// retryable selects retry eligibility independently of the stable public failure code.
+func (completion Completion) retryable() bool {
+	switch completion.Outcome {
+	case CompletionVerificationInterrupted, CompletionProcessInterrupted:
+		return true
+	case CompletionApplyFailed, CompletionInitJobFailed, CompletionCleanupFailed:
+		var temporary faults.Error
+		// An update deferred only by active external tasks succeeds once they finish.
+		return (completion.Outcome == CompletionApplyFailed && completion.Retryable) ||
+			errors.Is(completion.Diagnostic, context.DeadlineExceeded) ||
+			errors.Is(completion.Diagnostic, services.ErrUpdateDeferred) ||
+			(errors.As(completion.Diagnostic, &temporary) && temporary.Temporary())
+	case CompletionConvergenceFailed:
+		return completion.Retryable
+	case CompletionSucceeded:
+		return false
+	default:
+		return false
+	}
 }
 
 func (completion Completion) verificationStatus() deploymentmodel.StageStatus {

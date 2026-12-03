@@ -79,8 +79,7 @@ func UnreplacedServiceTaskFailures(
 	spec dockerswarm.ServiceSpec, tasks []swarm.ServiceTask, since time.Time,
 ) []swarm.ServiceTask {
 	var failed []swarm.ServiceTask
-	for _, history := range serviceTaskHistories(spec, tasks, since) {
-		task := latestServiceTask(history)
+	for _, task := range LatestServiceTasks(spec, tasks, since) {
 		if task.CurrentState != swarm.TaskStateFailed && task.CurrentState != swarm.TaskStateRejected &&
 			task.CurrentState != swarm.TaskStateOrphaned {
 			continue
@@ -94,6 +93,18 @@ func UnreplacedServiceTaskFailures(
 		return failed[i].UpdatedAt.After(failed[j].UpdatedAt)
 	})
 	return failed
+}
+
+// LatestServiceTasks returns the latest matching task for each desired replica
+// slot or eligible global node, excluding tasks from before the supplied generation.
+func LatestServiceTasks(
+	spec dockerswarm.ServiceSpec, tasks []swarm.ServiceTask, since time.Time,
+) map[string]swarm.ServiceTask {
+	latest := make(map[string]swarm.ServiceTask)
+	for instance, history := range serviceTaskHistories(spec, tasks, since) {
+		latest[instance] = latestServiceTask(history)
+	}
+	return latest
 }
 
 // SwarmKit keys replicated restart history by slot and global history by node.
