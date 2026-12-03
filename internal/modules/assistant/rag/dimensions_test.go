@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
@@ -30,13 +30,13 @@ func TestIndexSubscriberDimensionTransitionSurvivesRestart(t *testing.T) {
 	}
 	require.NoError(t, repository.Replace(t.Context(), seed))
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	documents := NewServiceDocumentBuilder()
 	gomock.InOrder(
 		embedder.EXPECT().Embed(gomock.Any(), "model", []string{documents.Build(added)}).
-			Return([][]float64{{0, 0, 1}}, conversation.TokenUsage{}, nil),
+			Return([][]float64{{0, 0, 1}}, llm.Usage{}, nil),
 		embedder.EXPECT().Embed(gomock.Any(), "model", []string{documents.Build(api)}).
-			Return([][]float64{{1, 0, 0}}, conversation.TokenUsage{}, nil),
+			Return([][]float64{{1, 0, 0}}, llm.Usage{}, nil),
 	)
 	observer := NewMockObserver(ctrl)
 	expectDocumentMetrics(observer, 2, 0)
@@ -69,7 +69,7 @@ func TestIndexSubscriberDimensionTransitionSurvivesRestart(t *testing.T) {
 	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
 	assert.Empty(t, index.get().services)
 	embedder.EXPECT().Embed(gomock.Any(), "model", []string{documents.Build(worker)}).
-		Return([][]float64{{0, 1, 0}}, conversation.TokenUsage{}, nil)
+		Return([][]float64{{0, 1, 0}}, llm.Usage{}, nil)
 	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("jobs")))
 	assert.Equal(t, services, index.get().services)
 	for _, vector := range index.get().embeddings {
@@ -96,9 +96,9 @@ func TestIndexSubscriberRecoversAmbiguousLegacyDimensions(t *testing.T) {
 		index, metrics.NopAssistant{}).Restore(t.Context()))
 	assert.Empty(t, index.get().services)
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", []string{NewServiceDocumentBuilder().Build(api)}).
-		Return([][]float64{{1, 0, 0}}, conversation.TokenUsage{}, nil)
+		Return([][]float64{{1, 0, 0}}, llm.Usage{}, nil)
 	subscriber := NewIndexSubscriber(serviceStore(t, services), embedder, "model", testEmbeddingEndpoint,
 		index, repository, metrics.NopAssistant{})
 	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
@@ -129,13 +129,13 @@ func TestDimensionTransitionFailurePreservesSnapshot(t *testing.T) {
 			require.NoError(t, index.Replace([]model.Info{api}, [][]float64{seed.Vector}))
 			previous := index.get()
 			ctrl := gomock.NewController(t)
-			embedder := NewMockEmbedder(ctrl)
+			embedder := llm.NewMockEmbedder(ctrl)
 			builder := NewServiceDocumentBuilder()
 			gomock.InOrder(
 				embedder.EXPECT().Embed(gomock.Any(), "model", []string{builder.Build(added)}).
-					Return([][]float64{{0, 0, 1}}, conversation.TokenUsage{}, nil),
+					Return([][]float64{{0, 0, 1}}, llm.Usage{}, nil),
 				embedder.EXPECT().Embed(gomock.Any(), "model", []string{builder.Build(api)}).
-					Return(tc.vectors, conversation.TokenUsage{}, tc.err),
+					Return(tc.vectors, llm.Usage{}, tc.err),
 			)
 			observer := NewMockObserver(ctrl)
 			observer.EXPECT().RecordEmbeddingDocuments(
@@ -200,6 +200,6 @@ func TestIndexSubscriberMetadataReadFailureDoesNotCallProvider(t *testing.T) {
 	repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil)
 	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, assert.AnError)
 	subscriber := NewIndexSubscriber(serviceStore(t, []model.Info{{Stack: "app", Name: "api"}}),
-		NewMockEmbedder(ctrl), "model", testEmbeddingEndpoint, NewIndex(), repository, metrics.NopAssistant{})
+		llm.NewMockEmbedder(ctrl), "model", testEmbeddingEndpoint, NewIndex(), repository, metrics.NopAssistant{})
 	require.ErrorIs(t, subscriber.Handle(context.Background(), serviceCatalogUpdatedEnvelope("app")), assert.AnError)
 }

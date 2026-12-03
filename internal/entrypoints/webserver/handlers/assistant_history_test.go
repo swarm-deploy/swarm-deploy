@@ -37,10 +37,11 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	require.True(t, found)
 	require.Len(t, persisted.Turns, 1)
 	require.NoError(t, history.MarkIncidentInvestigation(ctx, "chat"))
+	completer, embedder := newTestModelDependencies(t)
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), nil,
+	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
@@ -106,10 +107,11 @@ func TestAssistantChatReadOmitsLegacyMessageCreatedAt(t *testing.T) {
 		ID: "legacy", Title: "Legacy", CreatedAt: now, UpdatedAt: now,
 		Turns: []conversation.Turn{{Role: "user", Content: "Before timestamps"}},
 	}))
+	completer, embedder := newTestModelDependencies(t)
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), nil,
+	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
@@ -146,10 +148,11 @@ func TestAssistantChatRenameHTTP(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 
+	completer, embedder := newTestModelDependencies(t)
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), nil,
+	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}

@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
@@ -32,7 +32,7 @@ var (
 // Retriever returns services relevant to a user query.
 type Retriever struct {
 	store     ServiceStore
-	embedder  Embedder
+	embedder  llm.Embedder
 	modelName string
 	index     *Index
 	observer  Observer
@@ -40,7 +40,9 @@ type Retriever struct {
 }
 
 // NewRetriever creates retriever with precomputed-document index support.
-func NewRetriever(store ServiceStore, embedder Embedder, modelName string, index *Index, observer Observer) *Retriever {
+func NewRetriever(
+	store ServiceStore, embedder llm.Embedder, modelName string, index *Index, observer Observer,
+) *Retriever {
 	return &Retriever{
 		store:     store,
 		embedder:  embedder,
@@ -70,17 +72,17 @@ func (p *RetrievalPlan) Branch() string {
 }
 
 // Plan selects a retrieval branch and returns the query embedding usage.
-func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, conversation.TokenUsage, error) {
+func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, llm.Usage, error) {
 	services, err := r.store.ReadAll(ctx)
 	if err != nil {
-		return nil, conversation.TokenUsage{}, err
+		return nil, llm.Usage{}, err
 	}
 	if len(services) == 0 {
 		return &RetrievalPlan{
 			query:    query,
 			services: services,
 			branch:   RetrievalPlanBranchNone,
-		}, conversation.TokenUsage{}, nil
+		}, llm.Usage{}, nil
 	}
 
 	plan := &RetrievalPlan{query: query, services: services, branch: RetrievalPlanBranchLexical}
@@ -88,13 +90,13 @@ func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, con
 	if !sameServices(indexed.services, services) {
 		r.recordFallback("index_stale")
 		slog.DebugContext(ctx, "[assistant-rag] fallback to lexical: stale index snapshot")
-		return plan, conversation.TokenUsage{}, nil
+		return plan, llm.Usage{}, nil
 	}
 
 	if len(indexed.services) == 0 || len(indexed.embeddings) == 0 {
 		r.recordFallback("index_empty")
 		slog.DebugContext(ctx, "[assistant-rag] fallback to lexical: empty index")
-		return plan, conversation.TokenUsage{}, nil
+		return plan, llm.Usage{}, nil
 	}
 
 	queryEmbeddings, usage, err := r.embedder.Embed(ctx, r.modelName, []string{query})
@@ -104,7 +106,9 @@ func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, con
 		return plan, usage, nil
 	}
 	if len(queryEmbeddings) != 1 {
-		return nil, usage, fmt.Errorf("invalid query embeddings size: got %d, expected 1", len(queryEmbeddings))
+		return nil, usage, fmt.Errorf(
+			"invalid query embeddings size: got %d, expected 1", len(queryEmbeddings),
+		)
 	}
 	if len(queryEmbeddings[0]) != len(indexed.embeddings[0]) {
 		r.recordFallback("query_embedding_dimension_mismatch")

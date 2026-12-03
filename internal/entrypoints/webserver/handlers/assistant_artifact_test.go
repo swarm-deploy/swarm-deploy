@@ -48,10 +48,11 @@ func TestAssistantArtifactsHTTPReturnsCompactUniversalCatalog(t *testing.T) {
 	}
 
 	repository := artifact.NewSQLRepository(db)
+	completer, embedder := newTestModelDependencies(t)
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"), Enabled: true,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history, Artifacts: repository,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), nil,
+	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}

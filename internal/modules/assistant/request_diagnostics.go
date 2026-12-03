@@ -5,9 +5,8 @@ import (
 	"encoding/json/v2"
 	"unicode/utf8"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/trace"
@@ -32,7 +31,7 @@ type modelRequestDiagnostics struct {
 }
 
 func calculateModelRequestDiagnostics(
-	req provider.Request,
+	req llm.CompletionRequest,
 	prepared preparedRequestSizes,
 ) modelRequestDiagnostics {
 	historyChars := prepared.historyChars
@@ -81,7 +80,7 @@ func textChars(value string) int {
 	return utf8.RuneCountInString(value)
 }
 
-func modelMessageChars(message provider.Message) int {
+func modelMessageChars(message llm.Message) int {
 	chars := utf8.RuneCountInString(message.Content) +
 		utf8.RuneCountInString(message.Name) +
 		utf8.RuneCountInString(message.ToolCallID)
@@ -93,20 +92,20 @@ func modelMessageChars(message provider.Message) int {
 	return chars
 }
 
-func toolDefinitionsChars(definitions []routing.ToolDefinition) int {
+func toolDefinitionsChars(definitions []llm.Tool) int {
 	total := 0
 	for _, definition := range definitions {
 		encoded, err := json.Marshal(struct {
-			Name        string         `json:"name"`
-			Description string         `json:"description"`
-			Parameters  map[string]any `json:"parameters"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Parameters  any    `json:"parameters"`
 		}{
-			Name:        string(definition.Name),
+			Name:        definition.Name,
 			Description: definition.Description,
 			Parameters:  definition.ParametersJSONSchema,
 		})
 		if err != nil {
-			total += utf8.RuneCountInString(string(definition.Name))
+			total += utf8.RuneCountInString(definition.Name)
 			total += utf8.RuneCountInString(definition.Description)
 			continue
 		}

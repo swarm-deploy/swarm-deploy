@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
@@ -45,14 +45,14 @@ func TestIndexSubscriberUpdatesOnlyChangedStackDocuments(t *testing.T) {
 	require.NoError(t, repository.Replace(t.Context(), seed))
 
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).DoAndReturn(
-		func(_ context.Context, _ string, inputs []string) ([][]float64, conversation.TokenUsage, error) {
+		func(_ context.Context, _ string, inputs []string) ([][]float64, llm.Usage, error) {
 			require.Contains(t, inputs[0], "service=db")
 			require.Contains(t, inputs[0], "description=primary database")
 			require.NotContains(t, inputs[0], "service=api")
 			require.NotContains(t, inputs[0], "service=worker")
-			return [][]float64{{0.2, 0.8}}, conversation.TokenUsage{}, nil
+			return [][]float64{{0.2, 0.8}}, llm.Usage{}, nil
 		})
 	observer := NewMockObserver(ctrl)
 	expectDocumentMetrics(observer, 1, 1)
@@ -93,7 +93,7 @@ func TestIndexSubscriberUnchangedAndRepeatedEventsDoNotEmbed(t *testing.T) {
 	require.NoError(t, repository.Replace(t.Context(), seed))
 
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	observer := NewMockObserver(ctrl)
 	for range 2 {
 		expectDocumentMetrics(observer, 0, 1)
@@ -136,11 +136,11 @@ func TestIndexSubscriberEmbedsOnlyNewService(t *testing.T) {
 	}))
 
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).DoAndReturn(
-		func(_ context.Context, _ string, inputs []string) ([][]float64, conversation.TokenUsage, error) {
+		func(_ context.Context, _ string, inputs []string) ([][]float64, llm.Usage, error) {
 			require.Contains(t, inputs[0], "service=worker")
-			return [][]float64{{0.5, 0.5}}, conversation.TokenUsage{}, nil
+			return [][]float64{{0.5, 0.5}}, llm.Usage{}, nil
 		})
 	observer := NewMockObserver(ctrl)
 	expectDocumentMetrics(observer, 1, 1)
@@ -207,7 +207,7 @@ func TestIndexSubscriberDeletesServicesWithoutEmbedding(t *testing.T) {
 			repository, _ := newSQLRepository(t)
 			require.NoError(t, repository.Replace(t.Context(), testCase.seed))
 			ctrl := gomock.NewController(t)
-			embedder := NewMockEmbedder(ctrl)
+			embedder := llm.NewMockEmbedder(ctrl)
 			observer := NewMockObserver(ctrl)
 			expectDocumentMetrics(observer, 0, testCase.expectedReused)
 			observer.EXPECT().RecordIndexRebuild(
@@ -281,9 +281,9 @@ func TestIndexSubscriberInvalidatesOnlyTargetStackEntries(t *testing.T) {
 			require.NoError(t, repository.Replace(t.Context(), []Embedding{target, otherEntry}))
 
 			ctrl := gomock.NewController(t)
-			embedder := NewMockEmbedder(ctrl)
+			embedder := llm.NewMockEmbedder(ctrl)
 			embedder.EXPECT().Embed(gomock.Any(), testCase.model, gomock.Len(1)).Return(
-				[][]float64{{0.75, 0.25}}, conversation.TokenUsage{}, nil,
+				[][]float64{{0.75, 0.25}}, llm.Usage{}, nil,
 			)
 			observer := NewMockObserver(ctrl)
 			expectDocumentMetrics(observer, 1, 0)
@@ -314,7 +314,7 @@ func TestIndexSubscriberRejectsEmptyStackBeforeSideEffects(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	subscriber := NewIndexSubscriber(
 		NewMockServiceStore(ctrl),
-		NewMockEmbedder(ctrl),
+		llm.NewMockEmbedder(ctrl),
 		"model",
 		testEmbeddingEndpoint,
 		NewIndex(),
@@ -339,9 +339,9 @@ func TestIndexSubscriberProviderFailureKeepsCacheAndIndex(t *testing.T) {
 	oldSnapshot := index.get()
 
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(
-		nil, conversation.TokenUsage{}, assert.AnError,
+		nil, llm.Usage{}, assert.AnError,
 	)
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
@@ -372,9 +372,9 @@ func TestIndexSubscriberPersistenceFailureKeepsIndex(t *testing.T) {
 	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, nil).AnyTimes()
 	repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil)
 	repository.EXPECT().ReplaceStack(gomock.Any(), "app", gomock.Len(1), gomock.Any()).Return(assert.AnError)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(
-		[][]float64{{0, 1}}, conversation.TokenUsage{}, nil,
+		[][]float64{{0, 1}}, llm.Usage{}, nil,
 	)
 	observer := NewMockObserver(ctrl)
 	expectDocumentMetrics(observer, 1, 0)
@@ -421,9 +421,9 @@ func TestIndexSubscriberRetryAfterPersistedSnapshotDoesNotEmbedAgain(t *testing.
 		),
 	)
 
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).Return(
-		[][]float64{{0, 1}}, conversation.TokenUsage{}, nil,
+		[][]float64{{0, 1}}, llm.Usage{}, nil,
 	).Times(1)
 	observer := NewMockObserver(ctrl)
 	expectDocumentMetrics(observer, 1, 0)
@@ -459,11 +459,11 @@ func TestIndexSubscriberIncompleteGlobalCacheFallsBackUntilMissingStackIsUpdated
 	require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "service"}}, [][]float64{{1, 0}}))
 
 	ctrl := gomock.NewController(t)
-	embedder := NewMockEmbedder(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).DoAndReturn(
-		func(_ context.Context, _ string, inputs []string) ([][]float64, conversation.TokenUsage, error) {
+		func(_ context.Context, _ string, inputs []string) ([][]float64, llm.Usage, error) {
 			require.Contains(t, inputs[0], "service=worker")
-			return [][]float64{{0, 1}}, conversation.TokenUsage{}, nil
+			return [][]float64{{0, 1}}, llm.Usage{}, nil
 		})
 	observer := NewMockObserver(ctrl)
 	expectDocumentMetrics(observer, 0, 1)
@@ -486,7 +486,7 @@ func TestIndexSubscriberIncompleteGlobalCacheFallsBackUntilMissingStackIsUpdated
 	assert.Equal(t, []model.Info{app, jobs}, index.get().services)
 
 	embedder.EXPECT().Embed(gomock.Any(), "model", []string{"jobs"}).Return(
-		[][]float64{{0, 1}}, conversation.TokenUsage{}, nil,
+		[][]float64{{0, 1}}, llm.Usage{}, nil,
 	)
 	retriever := NewRetriever(serviceStore(t, []model.Info{app, jobs}), embedder, "model", index, observer)
 	plan, _, err := retriever.Plan(t.Context(), "jobs")
@@ -511,7 +511,7 @@ func TestIndexSubscriberReturnsCacheDecodeErrors(t *testing.T) {
 	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
 	subscriber := NewIndexSubscriber(
 		serviceStore(t, []model.Info{serviceInfo}),
-		NewMockEmbedder(ctrl),
+		llm.NewMockEmbedder(ctrl),
 		"model",
 		testEmbeddingEndpoint,
 		NewIndex(),

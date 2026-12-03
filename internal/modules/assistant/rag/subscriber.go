@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 )
@@ -21,7 +22,7 @@ const (
 // IndexSubscriber updates the embeddings cache and index on ServiceCatalogUpdated events.
 type IndexSubscriber struct {
 	store        ServiceStore
-	embedder     Embedder
+	embedder     llm.Embedder
 	modelName    string
 	endpointHash string
 	index        *Index
@@ -43,7 +44,7 @@ type stackEmbeddingPlan struct {
 // NewIndexSubscriber creates a ServiceCatalogUpdated subscriber for RAG index updates.
 func NewIndexSubscriber(
 	store ServiceStore,
-	embedder Embedder,
+	embedder llm.Embedder,
 	modelName string,
 	endpoint string,
 	index *Index,

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
@@ -17,7 +17,7 @@ import (
 
 func (g *graph) executeToolCall(
 	ctx context.Context,
-	toolCall provider.ToolCall,
+	toolCall llm.ToolCall,
 	effectiveToolSet map[string]struct{},
 	conversationID string,
 ) (string, bool, error) {
@@ -57,6 +57,18 @@ func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) [
 		}
 	}
 	return filtered
+}
+
+func modelTools(definitions []routing.ToolDefinition) []llm.Tool {
+	tools := make([]llm.Tool, 0, len(definitions))
+	for _, definition := range definitions {
+		tools = append(tools, llm.Tool{
+			Name:                 string(definition.Name),
+			Description:          definition.Description,
+			ParametersJSONSchema: definition.ParametersJSONSchema,
+		})
+	}
+	return tools
 }
 
 // Guidance without live evidence only needs the built-in security report.
@@ -150,7 +162,7 @@ func formatToolCallError(toolName string, runErr error) string {
 }
 
 // Preserve the call ID needed to send an error result, without echoing invalid arguments.
-func toolCallsForModelHistory(calls []provider.ToolCall) []provider.ToolCall {
+func toolCallsForModelHistory(calls []llm.ToolCall) []llm.ToolCall {
 	history := slices.Clone(calls)
 	for i, call := range history {
 		if isConfigurationTool(call.Name) {

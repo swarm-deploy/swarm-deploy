@@ -1,4 +1,4 @@
-package provider
+package llmprovider
 
 import (
 	"bytes"
@@ -16,6 +16,7 @@ import (
 	openai "github.com/openai/openai-go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 )
 
 func TestCompleteSendsStrictJSONSchemaOutput(t *testing.T) {
@@ -31,11 +32,11 @@ func TestCompleteSendsStrictJSONSchemaOutput(t *testing.T) {
 	defer server.Close()
 
 	schema := jsonv1.RawMessage(`{"type":"object","properties":{"route":{"type":"string"},"capabilities":{"type":"array"},"operation":{"type":"object"},"scoped_request":{"type":"string"}},"required":["route","capabilities","operation","scoped_request"],"additionalProperties":false}`)
-	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
-	_, err := client.Complete(t.Context(), Request{
+	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	_, err := client.Complete(t.Context(), llm.CompletionRequest{
 		Model:    "test-model",
-		Messages: []Message{{Role: "user", Content: "test"}},
-		JSONSchemaOutput: &JSONSchemaOutput{
+		Messages: []llm.Message{{Role: "user", Content: "test"}},
+		StructuredOutput: &llm.StructuredOutput{
 			Name: "route_decision", Description: "Routing decision", Schema: schema,
 		},
 	})
@@ -75,9 +76,9 @@ func TestCompleteOmitsResponseFormatWithoutSchema(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
-	_, err := client.Complete(t.Context(), Request{
-		Model: "test-model", Messages: []Message{{Role: "user", Content: "test"}},
+	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	_, err := client.Complete(t.Context(), llm.CompletionRequest{
+		Model: "test-model", Messages: []llm.Message{{Role: "user", Content: "test"}},
 	})
 	require.NoError(t, err)
 	assert.NotContains(t, <-requests, "response_format")
@@ -86,16 +87,45 @@ func TestCompleteOmitsResponseFormatWithoutSchema(t *testing.T) {
 func TestCompletePreservesRefusalAndFinishReason(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"","refusal":"cannot comply"},"finish_reason":"content_filter"}]}`)
+		_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"","refusal":"cannot comply"},"finish_reason":"content_filter"}],"usage":{"prompt_tokens":9,"completion_tokens":2,"total_tokens":11}}`)
 		assert.NoError(t, err)
 	}))
 	defer server.Close()
 
-	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
-	response, err := client.Complete(t.Context(), Request{Model: "test-model"})
+	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	response, err := client.Complete(t.Context(), llm.CompletionRequest{Model: "test-model"})
 	require.NoError(t, err)
 	assert.Equal(t, "cannot comply", response.Refusal)
 	assert.Equal(t, "content_filter", response.FinishReason)
+	assert.Equal(t, llm.Usage{InputTokens: 9, OutputTokens: 2, TotalTokens: 11}, response.Usage)
+}
+
+func TestToOpenAIMessageSupportsAllRoles(t *testing.T) {
+	for _, testCase := range []struct {
+		name     string
+		message  llm.Message
+		expected string
+	}{
+		{name: "system", message: llm.Message{Role: "system", Content: "rules"}, expected: `{"role":"system","content":"rules"}`},
+		{name: "user", message: llm.Message{Role: "user", Content: "question"}, expected: `{"role":"user","content":"question"}`},
+		{
+			name: "assistant with tool call",
+			message: llm.Message{Role: "assistant", Content: "checking", Name: "operator", ToolCalls: []llm.ToolCall{{
+				ID: "call-1", Name: "service_get", Arguments: `{"service":"api"}`,
+			}}},
+			expected: `{"role":"assistant","content":"checking","name":"operator","tool_calls":[{"id":"call-1","type":"function","function":{"name":"service_get","arguments":"{\"service\":\"api\"}"}}]}`,
+		},
+		{name: "tool", message: llm.Message{Role: "tool", Content: "result", ToolCallID: "call-1"}, expected: `{"role":"tool","content":"result","tool_call_id":"call-1"}`},
+		{name: "legacy function", message: llm.Message{Role: "function", Content: "result", Name: "lookup"}, expected: `{"role":"function","content":"result","name":"lookup"}`},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			converted, err := toOpenAIMessage(testCase.message)
+			require.NoError(t, err)
+			encoded, err := jsonv1.Marshal(converted)
+			require.NoError(t, err)
+			assert.JSONEq(t, testCase.expected, string(encoded))
+		})
+	}
 }
 
 func TestCompleteDoesNotRetryWithoutUnsupportedJSONSchema(t *testing.T) {
@@ -112,10 +142,10 @@ func TestCompleteDoesNotRetryWithoutUnsupportedJSONSchema(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
-	_, err := client.Complete(t.Context(), Request{
+	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	_, err := client.Complete(t.Context(), llm.CompletionRequest{
 		Model: "test-model",
-		JSONSchemaOutput: &JSONSchemaOutput{
+		StructuredOutput: &llm.StructuredOutput{
 			Name: "route_decision", Schema: map[string]any{"type": "object"},
 		},
 	})
@@ -175,12 +205,28 @@ func TestEmbedOmitsProviderErrorContentAndPreservesUsage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
+	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
 	vectors, usage, err := client.Embed(context.Background(), "embedding-model", []string{"private-query"})
 	require.EqualError(t, err, "embeddings request failed with HTTP status 400")
 	require.Nil(t, vectors)
 	require.EqualValues(t, 7, usage.InputTokens)
 	require.EqualValues(t, 7, usage.TotalTokens)
+}
+
+func TestEmbedPreservesInputOrder(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/embeddings", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_, err := fmt.Fprint(w, `{"data":[{"index":1,"embedding":[0,1]},{"index":0,"embedding":[1,0]}],"usage":{"prompt_tokens":4,"total_tokens":4}}`)
+		assert.NoError(t, err)
+	}))
+	defer server.Close()
+
+	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	vectors, usage, err := client.Embed(t.Context(), "embedding-model", []string{"first", "second"})
+	require.NoError(t, err)
+	assert.Equal(t, [][]float64{{1, 0}, {0, 1}}, vectors)
+	assert.Equal(t, llm.Usage{InputTokens: 4, TotalTokens: 4}, usage)
 }
 
 func TestSafeProviderErrorOmitsTransportURLAndPreservesCancellation(t *testing.T) {

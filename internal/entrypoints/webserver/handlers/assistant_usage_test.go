@@ -31,10 +31,11 @@ func TestAssistantUsageHTTP(t *testing.T) {
 	require.NoError(t, err)
 	_, err = history.SaveTurns(ctx, "second-chat", conversation.SaveOptions{}, conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8})
 	require.NoError(t, err)
+	completer, embedder := newTestModelDependencies(t)
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), nil,
+	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}

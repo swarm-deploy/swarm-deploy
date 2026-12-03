@@ -17,9 +17,9 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -84,19 +84,18 @@ type Service struct {
 // RAGObserver records RAG indexing and retrieval telemetry.
 type RAGObserver = rag.Observer
 
-// NewService creates the assistant service with an OpenAI-compatible client.
+// NewService creates the assistant service with provider-neutral model dependencies.
 func NewService(
 	ctx context.Context,
 	config Config,
 	store ServiceStore,
 	embeddingRepository rag.EmbeddingRepository,
+	completer llm.Completer,
+	embedder llm.Embedder,
 	tools ToolExecutor,
 	eventDispatcher dispatcher.Dispatcher,
 	metrics metrics.Assistant,
 ) (*Service, error) {
-	modelClient := provider.NewOpenAIClient(
-		config.BaseURL, config.APIToken, config.OrganizationID, customPromptSuffix(config.SystemPrompt),
-	)
 	embeddingModelName := config.EmbeddingModelName
 	if embeddingModelName == "" {
 		embeddingModelName = config.ModelName
@@ -107,9 +106,9 @@ func NewService(
 	if err := restorer.Restore(ctx); err != nil {
 		return nil, err
 	}
-	retriever := rag.NewRetriever(store, modelClient, embeddingModelName, ragIndex, metrics)
+	retriever := rag.NewRetriever(store, embedder, embeddingModelName, ragIndex, metrics)
 	ragSubscriber := rag.NewIndexSubscriber(
-		store, modelClient, embeddingModelName, config.BaseURL, ragIndex, embeddingRepository, metrics,
+		store, embedder, embeddingModelName, config.BaseURL, ragIndex, embeddingRepository, metrics,
 	)
 	allowedTools := appconfig.NormalizeAssistantToolAllowlist(config.AllowedTools)
 
@@ -121,8 +120,8 @@ func NewService(
 			config,
 			guard.NewInjectionChecker(),
 			retriever,
-			modelClient,
-			router.New(modelClient, config.ModelName, config.SystemTimezone),
+			completer,
+			router.New(completer, config.ModelName, config.SystemTimezone),
 			tools,
 			allowedTools,
 			metrics,

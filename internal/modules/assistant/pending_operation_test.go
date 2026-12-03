@@ -15,7 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/provider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -46,9 +46,10 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 	assistantService, err := NewService(t.Context(), Config{
 		Localizer:      testAssistantTexts(t, "en"),
 		SystemTimezone: time.UTC,
-		Enabled:        true, ModelName: "test-model", BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
+		Enabled:        true, ModelName: "test-model", BaseURL: server.URL, MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
-	}, serviceStore(t, []model.Info{{Stack: "core", Name: "api"}}), newRAGRepository(t), tools,
+	}, serviceStore(t, []model.Info{{Stack: "core", Name: "api"}}), newRAGRepository(t),
+		newTestModelProvider(server.URL, "", ""), newTestModelProvider(server.URL, "", ""), tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 
@@ -100,9 +101,10 @@ func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testin
 	assistantService, err := NewService(t.Context(), Config{
 		Localizer:      testAssistantTexts(t, "ru"),
 		SystemTimezone: time.UTC,
-		Enabled:        true, ModelName: "test-model", BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
+		Enabled:        true, ModelName: "test-model", BaseURL: server.URL, MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
-	}, serviceStore(t, []model.Info{{Stack: "prod", Name: "api"}}), newRAGRepository(t), tools,
+	}, serviceStore(t, []model.Info{{Stack: "prod", Name: "api"}}), newRAGRepository(t),
+		newTestModelProvider(server.URL, "", ""), newTestModelProvider(server.URL, "", ""), tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 
@@ -149,12 +151,13 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 	history := newSQLHistory(t)
 	assistantService, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
-		BaseURL: server.URL, APIToken: "token", MaxTokens: 64,
+		BaseURL: server.URL, MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 	}, serviceStore(t, []model.Info{
 		{Stack: "infra-monitoring", Name: "infra-prometheus"},
 		{Stack: "infra-monitoring", Name: "infra-prometheus-pushgateway"},
-	}), newRAGRepository(t), &fakeTools{}, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}), newRAGRepository(t), newTestModelProvider(server.URL, "", ""),
+		newTestModelProvider(server.URL, "", ""), &fakeTools{}, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 
 	response := assistantService.Chat(t.Context(), ChatRequest{Message: "Restart prometheus"})
@@ -387,7 +390,7 @@ func TestPendingOperationExpiredFallsThrough(t *testing.T) {
 }
 
 func TestPendingOperationMissingLiveServiceDoesNotResolveTargetAgain(t *testing.T) {
-	resolver := &recordingCompleter{response: provider.Response{
+	resolver := &recordingCompleter{response: llm.CompletionResponse{
 		Content: `{"status":"exact","candidate":"core/worker"}`,
 	}}
 	store, catalogReads := observedServiceStore(t, []model.Info{{Stack: "core", Name: "worker"}})
@@ -779,9 +782,9 @@ func TestPendingOperationResolvesLiteralStackTarget(t *testing.T) {
 
 func TestPendingOperationFindItYourselfUsesOriginalTarget(t *testing.T) {
 	store := serviceStore(t, []model.Info{{Stack: "infra-postgres-mcp", Name: "postgres-mcp-core"}})
-	resolver := &recordingCompleter{response: provider.Response{
+	resolver := &recordingCompleter{response: llm.CompletionResponse{
 		Content: `{"status":"exact","candidate":"infra-postgres-mcp/postgres-mcp-core"}`,
-		Usage:   conversation.TokenUsage{InputTokens: 10, OutputTokens: 3, TotalTokens: 13},
+		Usage:   llm.Usage{InputTokens: 10, OutputTokens: 3, TotalTokens: 13},
 	}}
 	flow := newPendingTestFlow(t, store, &fakeTools{})
 	flow.serviceTargets.chat = resolver
@@ -802,7 +805,7 @@ func TestPendingOperationFindItYourselfUsesOriginalTarget(t *testing.T) {
 
 func TestTargetResolverRejectsCandidateMissingFromStore(t *testing.T) {
 	services := []model.Info{{Stack: "core", Name: "api"}}
-	resolver := &recordingCompleter{response: provider.Response{
+	resolver := &recordingCompleter{response: llm.CompletionResponse{
 		Content: `{"status":"exact","candidate":"prod/admin"}`,
 	}}
 	flow := newPendingTestFlow(t, serviceStore(t, services), &fakeTools{})
@@ -815,11 +818,11 @@ func TestTargetResolverRejectsCandidateMissingFromStore(t *testing.T) {
 }
 
 type recordingCompleter struct {
-	response provider.Response
-	requests []provider.Request
+	response llm.CompletionResponse
+	requests []llm.CompletionRequest
 }
 
-func (c *recordingCompleter) Complete(_ context.Context, request provider.Request) (provider.Response, error) {
+func (c *recordingCompleter) Complete(_ context.Context, request llm.CompletionRequest) (llm.CompletionResponse, error) {
 	c.requests = append(c.requests, request)
 	return c.response, nil
 }

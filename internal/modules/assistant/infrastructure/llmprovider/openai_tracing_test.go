@@ -1,4 +1,4 @@
-package provider
+package llmprovider
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"github.com/openai/openai-go/v3/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -32,7 +33,7 @@ func TestOpenAITracingOmitsReleaseResultsOnlyFromTelemetry(t *testing.T) {
 			const releaseBody = "release-body-telemetry-canary"
 			const configResult = "configuration-telemetry-canary"
 			const ordinaryResult = "visible-deployment-result"
-			captured := make(chan []Message, 1)
+			captured := make(chan []llm.Message, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var request struct {
 					Messages []struct {
@@ -45,9 +46,9 @@ func TestOpenAITracingOmitsReleaseResultsOnlyFromTelemetry(t *testing.T) {
 					w.WriteHeader(http.StatusBadRequest)
 					return
 				}
-				messages := make([]Message, 0, len(request.Messages))
+				messages := make([]llm.Message, 0, len(request.Messages))
 				for _, message := range request.Messages {
-					messages = append(messages, Message{Role: message.Role, Content: message.Content, ToolCallID: message.ToolCallID})
+					messages = append(messages, llm.Message{Role: message.Role, Content: message.Content, ToolCallID: message.ToolCallID})
 				}
 				captured <- messages
 				w.Header().Set("Content-Type", "application/json")
@@ -55,11 +56,11 @@ func TestOpenAITracingOmitsReleaseResultsOnlyFromTelemetry(t *testing.T) {
 				assert.NoError(t, err)
 			}))
 			defer server.Close()
-			client := &OpenAIClient{client: openai.NewClient(
+			client := &OpenAI{client: openai.NewClient(
 				option.WithBaseURL(server.URL), option.WithAPIKey("test"), option.WithMiddleware(newOpenAITracing("")),
 			)}
-			messages := []Message{
-				{Role: "assistant", ToolCalls: []ToolCall{
+			messages := []llm.Message{
+				{Role: "assistant", ToolCalls: []llm.ToolCall{
 					{ID: "release", Name: tool, Arguments: `{"id":"release-id"}`},
 					{ID: "config", Name: "swarm_deploy_config_get", Arguments: `{}`},
 					{ID: "deployment", Name: "deployment_get", Arguments: `{"id":"deployment-id"}`},
@@ -69,7 +70,7 @@ func TestOpenAITracingOmitsReleaseResultsOnlyFromTelemetry(t *testing.T) {
 				{Role: "tool", ToolCallID: "config", Content: configResult},
 			}
 			spanOffset := len(recorder.Ended())
-			response, err := client.Complete(t.Context(), Request{Model: "test", Messages: messages})
+			response, err := client.Complete(t.Context(), llm.CompletionRequest{Model: "test", Messages: messages})
 			require.NoError(t, err)
 			assert.Equal(t, "summary", response.Content)
 			assert.Equal(t, messages[1:], (<-captured)[1:], "the provider must receive the original tool results")

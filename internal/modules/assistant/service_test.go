@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
@@ -31,6 +33,10 @@ func serviceStore(t *testing.T, services []model.Info) *MockServiceStore {
 	store := NewMockServiceStore(gomock.NewController(t, gomock.WithOverridableExpectations()))
 	store.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()
 	return store
+}
+
+func newTestModelProvider(baseURL, organizationID, systemPrompt string) *llmprovider.OpenAI {
+	return llmprovider.NewOpenAI(baseURL, "test-token", organizationID, customPromptSuffix(systemPrompt))
 }
 
 func observedServiceStore(t *testing.T, services []model.Info) (*MockServiceStore, *atomic.Int64) {
@@ -83,7 +89,8 @@ func TestNewServiceRAGCacheEndpointIdentity(t *testing.T) {
 				service, err := NewService(t.Context(), Config{
 					Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true,
 					ModelName: "chat-model", EmbeddingModelName: "embedding-model", BaseURL: endpoint,
-				}, store, repository, NewMockToolExecutor(gomock.NewController(t)),
+				}, store, repository, newTestModelProvider(endpoint, "", ""),
+					newTestModelProvider(endpoint, "", ""), NewMockToolExecutor(gomock.NewController(t)),
 					&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 				require.NoError(t, err)
 				return service
@@ -241,8 +248,6 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
 			BaseURL:                 server.URL,
-			APIToken:                "test-token",
-			OrganizationID:          organizationID,
 			Temperature:             0.2,
 			MaxTokens:               64,
 			SystemPrompt:            "debug helper",
@@ -251,6 +256,8 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 		},
 		serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
 		newRAGRepository(t),
+		newTestModelProvider(server.URL, organizationID, "debug helper"),
+		newTestModelProvider(server.URL, organizationID, "debug helper"),
 		&fakeTools{},
 		eventDispatcher,
 		&metrics.NopAssistant{},
@@ -329,7 +336,6 @@ func TestServiceChatRejectsPromptInjection(t *testing.T) {
 					Enabled:                 true,
 					ModelName:               "gpt-4o-mini",
 					BaseURL:                 "http://127.0.0.1:1",
-					APIToken:                "test-token",
 					Temperature:             0.2,
 					MaxTokens:               64,
 					SystemPrompt:            "debug helper",
@@ -338,6 +344,8 @@ func TestServiceChatRejectsPromptInjection(t *testing.T) {
 				},
 				serviceStore(t, nil),
 				newRAGRepository(t),
+				newTestModelProvider("http://127.0.0.1:1", "", "debug helper"),
+				newTestModelProvider("http://127.0.0.1:1", "", "debug helper"),
 				tools,
 				eventDispatcher,
 				metrics.NopAssistant{},
@@ -432,7 +440,6 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
 			BaseURL:                 server.URL,
-			APIToken:                "test-token",
 			Temperature:             0.2,
 			MaxTokens:               64,
 			SystemPrompt:            "debug helper",
@@ -441,6 +448,8 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 		},
 		serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
 		newRAGRepository(t),
+		newTestModelProvider(server.URL, "", "debug helper"),
+		newTestModelProvider(server.URL, "", "debug helper"),
 		tools,
 		&dispatcher.NopDispatcher{},
 		metrics.NopAssistant{},
@@ -593,10 +602,9 @@ func TestServiceChatCreatesReadOnlyAfterBusy(t *testing.T) {
 func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 	store := serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
 	store.EXPECT().ReadAll(gomock.Any()).Times(1)
-	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		t.Fatalf("unexpected model call on small-talk fast path: %s", r.URL.Path)
-	}))
-	defer server.Close()
+	ctrl := gomock.NewController(t)
+	completer := llm.NewMockCompleter(ctrl)
+	embedder := llm.NewMockEmbedder(ctrl)
 
 	serviceInstance, err := NewService(
 		t.Context(),
@@ -605,8 +613,7 @@ func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 			SystemTimezone:          time.UTC,
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
-			BaseURL:                 server.URL,
-			APIToken:                "test-token",
+			BaseURL:                 "https://provider.example/v1",
 			Temperature:             0.2,
 			MaxTokens:               64,
 			SystemPrompt:            "debug helper",
@@ -614,6 +621,8 @@ func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 		},
 		store,
 		newRAGRepository(t),
+		completer,
+		embedder,
 		&fakeTools{},
 		&dispatcher.NopDispatcher{},
 		metrics.NopAssistant{},
@@ -637,7 +646,6 @@ func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
 			BaseURL:                 "http://127.0.0.1:1",
-			APIToken:                "test-token",
 			Temperature:             0.2,
 			MaxTokens:               64,
 			SystemPrompt:            "debug helper",
@@ -645,6 +653,8 @@ func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 		},
 		serviceStore(t, nil),
 		newRAGRepository(t),
+		newTestModelProvider("http://127.0.0.1:1", "", "debug helper"),
+		newTestModelProvider("http://127.0.0.1:1", "", "debug helper"),
 		&fakeTools{},
 		&dispatcher.NopDispatcher{},
 		&metrics.NopAssistant{},
@@ -664,6 +674,8 @@ func TestServiceChatBindsRequestIDToConversationAndMessage(t *testing.T) {
 		Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
 		serviceStore(t, nil),
 		newRAGRepository(t),
+		newTestModelProvider("", "", ""),
+		newTestModelProvider("", "", ""),
 		&fakeTools{},
 		&dispatcher.NopDispatcher{},
 		&metrics.NopAssistant{},
@@ -700,6 +712,8 @@ func TestServiceChatRetriesStartWithoutConversationID(t *testing.T) {
 		Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
 		serviceStore(t, nil),
 		newRAGRepository(t),
+		newTestModelProvider("", "", ""),
+		newTestModelProvider("", "", ""),
 		NewMockToolExecutor(gomock.NewController(t)),
 		&dispatcher.NopDispatcher{},
 		&metrics.NopAssistant{},
@@ -758,6 +772,8 @@ func TestServiceChatDeduplicatesAtRunCapacity(t *testing.T) {
 				Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
 				serviceStore(t, nil),
 				newRAGRepository(t),
+				newTestModelProvider("", "", ""),
+				newTestModelProvider("", "", ""),
 				NewMockToolExecutor(gomock.NewController(t)),
 				&dispatcher.NopDispatcher{},
 				&metrics.NopAssistant{},

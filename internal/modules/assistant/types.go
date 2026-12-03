@@ -198,12 +198,8 @@ type Config struct {
 	ModelName string
 	// EmbeddingModelName is the model identifier used for embeddings generation.
 	EmbeddingModelName string
-	// BaseURL is an OpenAI-compatible API base URL.
+	// BaseURL identifies the embedding endpoint for persisted RAG cache compatibility.
 	BaseURL string
-	// APIToken is an OpenAI-compatible bearer token.
-	APIToken string `json:"-"`
-	// OrganizationID is an optional OpenAI organization identifier.
-	OrganizationID string
 	// Temperature controls model sampling temperature.
 	Temperature float64
 	// MaxTokens limits model output size.
