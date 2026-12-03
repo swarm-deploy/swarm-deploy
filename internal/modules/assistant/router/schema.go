@@ -69,36 +69,13 @@ func operationSchemas() []any {
 			orderedProperties{
 				{name: "type", value: map[string]any{
 					"type": "string",
-					"enum": stringEnum([]OperationType{
-						OperationServiceRestart,
-						OperationServiceSelfHealEnable,
-						OperationServiceSelfHealDisable,
-						OperationServiceImagePin,
-					}),
+					"enum": stringEnum(allOperationTypes),
 				}},
 				{name: "target", value: map[string]any{"type": "string"}},
-			},
-			[]string{"type", "target"},
-		),
-		operationObject(
-			orderedProperties{
-				{name: "type", value: operationTypeSchema(OperationServiceReplicasSet)},
-				{name: "target", value: map[string]any{"type": "string"}},
 				{name: "replicas", value: nullableNonNegativeIntegerSchema()},
-			},
-			[]string{"type", "target", "replicas"},
-		),
-		operationObject(
-			orderedProperties{{name: "type", value: operationTypeSchema(OperationDeploySync)}},
-			[]string{"type"},
-		),
-		operationObject(
-			orderedProperties{
-				{name: "type", value: operationTypeSchema(OperationSyncPauseSet)},
-				{name: "target", value: map[string]any{"type": "string"}},
 				{name: "scope", value: map[string]any{
 					"type": "string",
-					"enum": []string{"stack", "service"},
+					"enum": []string{"", "stack", "service"},
 				}},
 				{name: "expires_at", value: map[string]any{
 					"anyOf": []any{
@@ -106,20 +83,8 @@ func operationSchemas() []any {
 						map[string]any{"type": "null"},
 					},
 				}},
-				{name: "replicas", value: nullableNonNegativeIntegerSchema()},
 			},
-			[]string{"type", "target", "scope", "expires_at", "replicas"},
-		),
-		operationObject(
-			orderedProperties{
-				{name: "type", value: operationTypeSchema(OperationSyncPauseResume)},
-				{name: "target", value: map[string]any{"type": "string"}},
-				{name: "scope", value: map[string]any{
-					"type": "string",
-					"enum": []string{"stack", "service"},
-				}},
-			},
-			[]string{"type", "target", "scope"},
+			[]string{"type", "target", "replicas", "scope", "expires_at"},
 		),
 	}
 }
@@ -131,10 +96,6 @@ func operationObject(properties orderedProperties, required []string) map[string
 		"required":             required,
 		"additionalProperties": false,
 	}
-}
-
-func operationTypeSchema(operation OperationType) map[string]any {
-	return map[string]any{"type": "string", "enum": stringEnum([]OperationType{operation})}
 }
 
 func nonNegativeIntegerSchema() map[string]any {

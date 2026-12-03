@@ -113,6 +113,9 @@ func normalizeRouteDecision(decision RouteDecision) (Result, error) {
 	if !ok {
 		return Result{}, fmt.Errorf("%w: unknown capability", errInvalidRouterResponse)
 	}
+	if err := validateOperationIntent(decision.Operation); err != nil {
+		return Result{}, err
+	}
 
 	normalizedCapabilities, err := addOperationCapabilities(route, decision.Operation, normalizedCapabilities)
 	if err != nil {
@@ -128,6 +131,43 @@ func normalizeRouteDecision(decision RouteDecision) (Result, error) {
 		Operation:     decision.Operation,
 		ScopedRequest: strings.TrimSpace(decision.ScopedRequest),
 	}, nil
+}
+
+func validateOperationIntent(operation *OperationIntent) error {
+	if operation == nil {
+		return nil
+	}
+
+	invalid := func(reason string) error {
+		return fmt.Errorf("%w: %s", errInvalidRouterResponse, reason)
+	}
+	switch operation.Type {
+	case OperationServiceRestart, OperationServiceSelfHealEnable,
+		OperationServiceSelfHealDisable, OperationServiceImagePin:
+		if operation.Replicas != nil || operation.Scope != "" || operation.ExpiresAt != nil {
+			return invalid("service operation contains unrelated fields")
+		}
+	case OperationServiceReplicasSet:
+		if operation.Scope != "" || operation.ExpiresAt != nil {
+			return invalid("replica operation contains unrelated fields")
+		}
+	case OperationDeploySync:
+		if operation.Target != "" || operation.Replicas != nil || operation.Scope != "" || operation.ExpiresAt != nil {
+			return invalid("deployment sync operation contains unrelated fields")
+		}
+	case OperationSyncPauseSet:
+		if operation.Scope != "stack" && operation.Scope != "service" {
+			return invalid("pause operation contains invalid scope")
+		}
+	case OperationSyncPauseResume:
+		if operation.Replicas != nil || operation.ExpiresAt != nil {
+			return invalid("pause resume operation contains unrelated fields")
+		}
+		if operation.Scope != "stack" && operation.Scope != "service" {
+			return invalid("pause resume operation contains invalid scope")
+		}
+	}
+	return nil
 }
 
 func addOperationCapabilities(
@@ -292,15 +332,16 @@ For supported explanations and how-to questions choose platform with empty capab
 Do not add capabilities merely because a route commonly uses them. Add only what this request needs.
 For deployment or release questions about a named service, combine service_context with deployment_history so retrieved service metadata can resolve the exact stack and Compose service identity.
 Date/time uses the cross-cutting date tool and needs no capability.
-For restart, operation is {"type":"service_restart_trigger","target":"literal target or empty"}; include service_operations.
-For replica changes, operation is {"type":"service_replicas_set","target":"literal target or empty","replicas":non-negative integer or null}; include service_operations. Use null when the user requests a replica change without specifying the count; the backend will ask for it while preserving the resolved service target.
-For an explicit request to enable or disable self-heal for a service, use services with service_operations and operation {"type":"service_self_heal_enable|service_self_heal_disable","target":"literal target or empty"}, choosing the operation for the requested policy value.
+Every non-null operation contains type, target, replicas, scope, and expires_at in that order. Use an empty string for an unused target or scope and null for unused replicas or expires_at.
+For restart, operation is {"type":"service_restart_trigger","target":"literal target or empty","replicas":null,"scope":"","expires_at":null}; include service_operations.
+For replica changes, operation is {"type":"service_replicas_set","target":"literal target or empty","replicas":non-negative integer or null,"scope":"","expires_at":null}; include service_operations. Use null when the user requests a replica change without specifying the count; the backend will ask for it while preserving the resolved service target.
+For an explicit request to enable or disable self-heal for a service, use services with service_operations and operation {"type":"service_self_heal_enable|service_self_heal_disable","target":"literal target or empty","replicas":null,"scope":"","expires_at":null}, choosing the operation for the requested policy value.
 A self-heal change is a GitOps proposal. Never route it as a restart, replica change, Pause Sync, or manual sync. Self-heal policy questions have null operation.
-For an explicit request to pin in Git the image currently running for a service, use services with service_operations and operation {"type":"service_image_pin","target":"literal target or empty"}.
+For an explicit request to pin in Git the image currently running for a service, use services with service_operations and operation {"type":"service_image_pin","target":"literal target or empty","replicas":null,"scope":"","expires_at":null}.
 Image pinning uses digests from running Swarm tasks and never resolves the tag in a registry. Never route it as an image lookup, restart, or manual sync.
-For a request to start synchronization, use the deployments route and operation {"type":"deploy_sync_trigger"}; include deployment_sync.
-For setting Pause Sync, use operation {"type":"sync_pause_set","target":"stack or stack/service","scope":"stack|service","expires_at":"absolute RFC3339 time or null","replicas":non-negative integer or null}; include pause_sync. A replicas value combines pause-first with scaling.
-For resuming Pause Sync, use operation {"type":"sync_pause_resume","target":"stack or stack/service","scope":"stack|service"}; include pause_sync.
+For a request to start synchronization, use the deployments route and operation {"type":"deploy_sync_trigger","target":"","replicas":null,"scope":"","expires_at":null}; include deployment_sync.
+For setting Pause Sync, use operation {"type":"sync_pause_set","target":"stack or stack/service","replicas":non-negative integer or null,"scope":"stack|service","expires_at":"absolute RFC3339 time or null"}; include pause_sync. A replicas value combines pause-first with scaling.
+For resuming Pause Sync, use operation {"type":"sync_pause_resume","target":"stack or stack/service","replicas":null,"scope":"stack|service","expires_at":null}; include pause_sync.
 For sync_pause_set, expires_at is always an absolute RFC3339 timestamp with a UTC offset, or null. Interpret a time without an explicit timezone in Installation timezone. An explicit user-provided timezone takes priority. Calculate relative durations from Current installation time. "Until 18:00" means the nearest future 18:00 in Installation timezone. Calendar expressions such as "until tomorrow" are evaluated in Installation timezone. "For two hours" means Current installation time plus two hours. "Indefinitely" or "until manual resume" means null. Never return a timestamp without a UTC offset.
 Use Current installation time and Installation timezone only to structure temporal operation parameters. They are not runtime cluster state and must not affect route classification or operations other than sync_pause_set.
 Target is copied from the current user message. Never infer a missing operation target from history.

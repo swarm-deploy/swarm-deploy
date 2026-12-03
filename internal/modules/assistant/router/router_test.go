@@ -186,6 +186,27 @@ func TestRouteValidatesStructuredResponse(t *testing.T) {
 			expectedReason: "invalid_response",
 		},
 		{
+			name: "service operation with unrelated scope",
+			response: provider.Response{
+				Content: `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_self_heal_enable","target":"prometheus","replicas":null,"scope":"service","expires_at":null},"scoped_request":""}`,
+			},
+			expectedReason: "invalid_response",
+		},
+		{
+			name: "deployment sync with target",
+			response: provider.Response{
+				Content: `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger","target":"prometheus","replicas":null,"scope":"","expires_at":null},"scoped_request":""}`,
+			},
+			expectedReason: "invalid_response",
+		},
+		{
+			name: "pause operation without scope",
+			response: provider.Response{
+				Content: `{"route":"services","capabilities":["pause_sync"],"operation":{"type":"sync_pause_set","target":"prod/api","replicas":null,"scope":"","expires_at":null},"scoped_request":""}`,
+			},
+			expectedReason: "invalid_response",
+		},
+		{
 			name: "missing capabilities",
 			response: provider.Response{
 				Content: `{"route":"platform","operation":null,"scoped_request":""}`,
@@ -214,7 +235,7 @@ func TestRouteValidatesStructuredResponse(t *testing.T) {
 
 func TestRouteNormalizesStructuredDecision(t *testing.T) {
 	completer := &recordingCompleter{response: provider.Response{
-		Content:      `{"route":"services","capabilities":["service_context","service_context"],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":null,"replicas":2},"scoped_request":"Уменьши prod/api до двух реплик"}`,
+		Content:      `{"route":"services","capabilities":["service_context","service_context"],"operation":{"type":"sync_pause_set","target":"prod/api","replicas":2,"scope":"service","expires_at":null},"scoped_request":"Уменьши prod/api до двух реплик"}`,
 		FinishReason: "stop",
 	}}
 	router := New(completer, "test-model", time.UTC)
@@ -274,34 +295,20 @@ func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
 	operationSchema := requireSchemaMap(t, requireSchemaProperty(t, properties, "operation"))
 	variants, ok := operationSchema["anyOf"].([]any)
 	require.True(t, ok)
-	operations := make([]string, 0, len(allOperationTypes))
-	for _, variant := range variants[1:] {
-		variantProperties := requireSchemaProperties(t, requireSchemaMap(t, variant)["properties"])
-		typeSchema := requireSchemaMap(t, requireSchemaProperty(t, variantProperties, "type"))
-		values, enumOK := typeSchema["enum"].([]string)
-		require.True(t, enumOK)
-		operations = append(operations, values...)
-		assert.Equal(t, false, requireSchemaMap(t, variant)["additionalProperties"])
-	}
-	replicasVariant := requireSchemaMap(t, variants[2])
-	replicasProperties := requireSchemaProperties(t, replicasVariant["properties"])
-	replicasSchema := requireSchemaMap(t, requireSchemaProperty(t, replicasProperties, "replicas"))
+	require.Len(t, variants, 2)
+	assert.Equal(t, map[string]any{"type": "null"}, requireSchemaMap(t, variants[0]))
+	operationVariant := requireSchemaMap(t, variants[1])
+	operationProperties := requireSchemaProperties(t, operationVariant["properties"])
+	typeSchema := requireSchemaMap(t, requireSchemaProperty(t, operationProperties, "type"))
+	assert.ElementsMatch(t, stringEnum(allOperationTypes), typeSchema["enum"])
+	replicasSchema := requireSchemaMap(t, requireSchemaProperty(t, operationProperties, "replicas"))
 	replicasOptions, optionsOK := replicasSchema["anyOf"].([]any)
 	require.True(t, optionsOK)
 	require.Len(t, replicasOptions, 2)
 	assert.Equal(t, map[string]any{"type": "integer", "minimum": 0}, requireSchemaMap(t, replicasOptions[0]))
 	assert.Equal(t, map[string]any{"type": "null"}, requireSchemaMap(t, replicasOptions[1]))
-	assert.Contains(t, replicasVariant["required"], "replicas")
-	assert.ElementsMatch(t, stringEnum([]OperationType{
-		OperationServiceRestart,
-		OperationServiceSelfHealEnable,
-		OperationServiceSelfHealDisable,
-		OperationServiceImagePin,
-		OperationServiceReplicasSet,
-		OperationDeploySync,
-		OperationSyncPauseSet,
-		OperationSyncPauseResume,
-	}), operations)
+	assert.Equal(t, []string{"type", "target", "replicas", "scope", "expires_at"}, operationVariant["required"])
+	assert.Equal(t, false, operationVariant["additionalProperties"])
 	assert.Equal(t, false, schema["additionalProperties"])
 	assert.Equal(t, []string{"route", "capabilities", "operation", "scoped_request"}, schema["required"])
 }
