@@ -11,7 +11,6 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/modelcontext"
 )
 
 const (
@@ -64,7 +63,7 @@ func (r *LLMRouter) Route(ctx context.Context, req Request) (Result, error) {
 	messages := make([]llm.Message, 0, len(req.RecentHistory)+routerExtraMessages)
 	messages = append(messages, llm.Message{Role: "system", Content: routerPrompt(currentTime, r.systemTimezone)})
 	for _, turn := range recentTurns(req.RecentHistory, routerHistoryTurns) {
-		messages = append(messages, modelcontext.MessageFromTurn(turn))
+		messages = append(messages, conversation.MessageForModel(turn))
 	}
 	messages = append(messages, llm.Message{Role: "user", Content: strings.TrimSpace(req.Message)})
 
@@ -75,15 +74,15 @@ func (r *LLMRouter) Route(ctx context.Context, req Request) (Result, error) {
 		},
 	})
 	if err != nil {
-		return Result{Usage: modelcontext.ConversationUsage(completion.Usage)}, fmt.Errorf("router completion: %w", err)
+		return Result{Usage: conversation.TokenUsageFromLLM(completion.Usage)}, fmt.Errorf("router completion: %w", err)
 	}
 
 	decision, err := decodeRouterCompletion(completion)
 	if err != nil {
-		return Result{Usage: modelcontext.ConversationUsage(completion.Usage)}, err
+		return Result{Usage: conversation.TokenUsageFromLLM(completion.Usage)}, err
 	}
 	result, err := normalizeRouteDecision(decision)
-	result.Usage = modelcontext.ConversationUsage(completion.Usage)
+	result.Usage = conversation.TokenUsageFromLLM(completion.Usage)
 	return result, err
 }
 
