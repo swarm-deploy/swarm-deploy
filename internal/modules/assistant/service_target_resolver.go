@@ -8,7 +8,6 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/modelcontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 )
@@ -136,14 +135,14 @@ func (r *serviceTargetResolver) resolveFromServices(
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "[assistant] service target resolver fallback failed", slog.Any("err", err))
-		return deterministic, modelcontext.ConversationUsage(completion.Usage)
+		return deterministic, conversation.TokenUsageFromLLM(completion.Usage)
 	}
 
 	resolution := r.validateDecision(services, completion.Content)
 	if resolution.ok || resolution.message != "" {
-		return resolution, modelcontext.ConversationUsage(completion.Usage)
+		return resolution, conversation.TokenUsageFromLLM(completion.Usage)
 	}
-	return deterministic, modelcontext.ConversationUsage(completion.Usage)
+	return deterministic, conversation.TokenUsageFromLLM(completion.Usage)
 }
 
 func (r *serviceTargetResolver) validateDecision(

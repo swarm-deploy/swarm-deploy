@@ -11,7 +11,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/modelcontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
@@ -389,7 +388,7 @@ func (g *graph) retrievePlanNode(
 	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
 		executionState.report(g.config.Localizer.Text("progress.find_context"))
 		plan, usage, err := g.retriever.Plan(ctx, executionState.userMessage)
-		executionState.usage.Add(modelcontext.ConversationUsage(usage))
+		executionState.usage.Add(conversation.TokenUsageFromLLM(usage))
 		if err != nil {
 			return messages, fmt.Errorf("retrieve plan: %w", err)
 		}
@@ -459,7 +458,7 @@ func (g *graph) prepareNode(
 
 		historyChars := 0
 		for _, turn := range executionState.history {
-			message := modelcontext.MessageFromTurn(turn)
+			message := conversation.MessageForModel(turn)
 			historyChars += textChars(message.Content)
 			messages = append(messages, message)
 		}
@@ -516,7 +515,7 @@ func (g *graph) generateAnswerNode(
 		)
 
 		completion, completionErr := g.chat.Complete(ctx, request)
-		executionState.usage.Add(modelcontext.ConversationUsage(completion.Usage))
+		executionState.usage.Add(conversation.TokenUsageFromLLM(completion.Usage))
 		if completionErr != nil {
 			return messages, fmt.Errorf("chat completion: %w", completionErr)
 		}

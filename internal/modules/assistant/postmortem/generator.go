@@ -14,7 +14,6 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/modelcontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 )
 
@@ -158,25 +157,25 @@ func (g *ProviderGenerator) Generate(
 		},
 	})
 	if err != nil {
-		return Generated{}, modelcontext.ConversationUsage(response.Usage), fmt.Errorf("generate postmortem: %w", err)
+		return Generated{}, conversation.TokenUsageFromLLM(response.Usage), fmt.Errorf("generate postmortem: %w", err)
 	}
 	if response.Refusal != "" {
-		return Generated{}, modelcontext.ConversationUsage(response.Usage), errors.New("postmortem generation was refused")
+		return Generated{}, conversation.TokenUsageFromLLM(response.Usage), errors.New("postmortem generation was refused")
 	}
 	if response.FinishReason != "" && response.FinishReason != "stop" {
-		return Generated{}, modelcontext.ConversationUsage(response.Usage), fmt.Errorf(
+		return Generated{}, conversation.TokenUsageFromLLM(response.Usage), fmt.Errorf(
 			"postmortem generation did not finish: %s", response.FinishReason,
 		)
 	}
 	var generated Generated
 	if err = json.Unmarshal([]byte(strings.TrimSpace(response.Content)), &generated); err != nil {
-		return Generated{}, modelcontext.ConversationUsage(response.Usage), fmt.Errorf("decode postmortem response: %w", err)
+		return Generated{}, conversation.TokenUsageFromLLM(response.Usage), fmt.Errorf("decode postmortem response: %w", err)
 	}
 	if err = validateGenerated(generated); err != nil {
-		return Generated{}, modelcontext.ConversationUsage(response.Usage), err
+		return Generated{}, conversation.TokenUsageFromLLM(response.Usage), err
 	}
 	generated.Markdown = g.renderer.Render(generated)
-	return generated, modelcontext.ConversationUsage(response.Usage), nil
+	return generated, conversation.TokenUsageFromLLM(response.Usage), nil
 }
 
 func validateGenerated(generated Generated) error {
