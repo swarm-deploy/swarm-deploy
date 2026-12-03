@@ -122,6 +122,7 @@ func TestPullerFailureMonitoringCoversEveryPullTrigger(t *testing.T) {
 					failed := event.(*events.GitPullFailed)
 					assert.Equal(t, reason, failed.TriggerReason)
 					assert.Equal(t, "git.example.com/team/app", failed.Repository)
+					assert.Equal(t, events.GitFailureCodePullFailed, failed.Code)
 					assert.NotContains(t, failed.Description, "private-token")
 					return nil
 				},

@@ -34,7 +34,12 @@ func (e *GitRepositoryEvaluator) Evaluate(ctx context.Context, event events.Enve
 		if err != nil {
 			return nil, err
 		}
-		alert.Message, alert.ErrorCode, alert.LatestEventID = source.Description, string(source.Category), event.ID
+		errorCode := string(source.Code)
+		if errorCode == "" {
+			// Events written before detailed Git failure codes used the broad category as the alert code.
+			errorCode = string(source.Category)
+		}
+		alert.Message, alert.ErrorCode, alert.LatestEventID = source.Description, errorCode, event.ID
 		return []model.AlertAction{model.NewRecordFailureAction(alert, openAfter, true)}, nil
 	case *events.GitPullSucceeded:
 		fingerprint := model.GitRepositoryUnavailableFingerprint(source.Repository)

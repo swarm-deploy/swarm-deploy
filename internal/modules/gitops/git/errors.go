@@ -3,8 +3,11 @@ package git
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -27,8 +30,39 @@ const (
 	FailureAccessDenied        FailureCategory = "access_denied"
 	FailureRepositoryNotFound  FailureCategory = "repository_not_found"
 	FailureNetwork             FailureCategory = "network"
+	FailureTLS                 FailureCategory = "tls"
 	FailureSSHHostVerification FailureCategory = "ssh_host_verification"
 	FailureOther               FailureCategory = "other"
+)
+
+// FailureCode identifies a safe, actionable Git pull failure reason.
+type FailureCode string
+
+const (
+	FailureCodeAuthentication      FailureCode = "git_authentication_failed"
+	FailureCodeAccessDenied        FailureCode = "git_access_denied"
+	FailureCodeRepositoryNotFound  FailureCode = "git_repository_not_found"
+	FailureCodeDNS                 FailureCode = "git_dns_failed"
+	FailureCodeTimeout             FailureCode = "git_timeout"
+	FailureCodeConnectionRefused   FailureCode = "git_connection_refused"
+	FailureCodeConnectionReset     FailureCode = "git_connection_reset"
+	FailureCodeHostUnreachable     FailureCode = "git_host_unreachable"
+	FailureCodeNetworkUnreachable  FailureCode = "git_network_unreachable"
+	FailureCodeNetworkUnavailable  FailureCode = "git_network_unavailable"
+	FailureCodeTLS                 FailureCode = "git_tls_failed"
+	FailureCodeHTTP408             FailureCode = "git_http_408"
+	FailureCodeHTTP429             FailureCode = "git_http_429"
+	FailureCodeHTTP500             FailureCode = "git_http_500"
+	FailureCodeHTTP502             FailureCode = "git_http_502"
+	FailureCodeHTTP503             FailureCode = "git_http_503"
+	FailureCodeHTTP504             FailureCode = "git_http_504"
+	FailureCodeUnexpectedEOF       FailureCode = "git_unexpected_eof"
+	FailureCodeReferenceNotFound   FailureCode = "git_reference_not_found"
+	FailureCodeSSHHostVerification FailureCode = "git_ssh_host_verification_failed"
+	FailureCodeRepositoryLock      FailureCode = "git_repository_lock_timeout"
+	FailureCodeOriginMissing       FailureCode = "git_origin_missing"
+	FailureCodeOriginMismatch      FailureCode = "git_origin_mismatch"
+	FailureCodePullFailed          FailureCode = "git_pull_failed"
 )
 
 var (
@@ -41,6 +75,7 @@ var (
 // contain credentials embedded in a remote URL.
 type PullError struct {
 	category     FailureCategory
+	code         FailureCode
 	diagnostic   string
 	availability *bool
 }
@@ -61,7 +96,8 @@ func ClassifyPullError(err error, repository string, authType config.GitAuthType
 	}
 
 	category := classifyFailure(err, repository, authType)
-	return &PullError{category: category, diagnostic: safePullDiagnostic(err, category),
+	code, diagnostic := safePullDiagnostic(err, category)
+	return &PullError{category: category, code: code, diagnostic: diagnostic,
 		availability: failedRemoteAccess(err, category)}
 }
 
@@ -99,6 +135,16 @@ func PullFailure(err error) (FailureCategory, string) {
 	return FailureOther, failureDiagnostic(FailureOther)
 }
 
+// PullFailureCode returns a stable safe code for a pull failure.
+func PullFailureCode(err error) FailureCode {
+	var classified *PullError
+	if errors.As(err, &classified) && classified.code != "" {
+		return classified.code
+	}
+	category, _ := PullFailure(err)
+	return defaultFailureCode(category)
+}
+
 func classifyFailure(err error, repository string, authType config.GitAuthType) FailureCategory {
 	switch {
 	case errors.Is(err, errAuthenticationConfiguration):
@@ -114,7 +160,14 @@ func classifyFailure(err error, repository string, authType config.GitAuthType) 
 	}
 	if status, ok := gitHTTPStatus(err); ok {
 		switch status {
-		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		case http.StatusUnauthorized:
+			return FailureAuthentication
+		case http.StatusForbidden:
+			return FailureAccessDenied
+		case http.StatusNotFound:
+			return FailureRepositoryNotFound
+		case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError,
+			http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 			return FailureNetwork
 		}
 	}
@@ -127,10 +180,14 @@ func classifyFailure(err error, repository string, authType config.GitAuthType) 
 	if errors.As(err, &revokedHostKeyError) {
 		return FailureSSHHostVerification
 	}
+	if isTLSError(err) {
+		return FailureTLS
+	}
 	var networkError net.Error
-	if gitErrorAs(err, &networkError) || gitErrorIs(err, syscall.ECONNREFUSED) ||
+	if gitErrorAs(err, &networkError) || gitErrorIs(err, syscall.ECONNREFUSED) || gitErrorIs(err, syscall.ECONNRESET) ||
 		gitErrorIs(err, syscall.EHOSTUNREACH) || gitErrorIs(err, syscall.ENETUNREACH) ||
-		gitErrorIs(err, context.DeadlineExceeded) || gitErrorIs(err, context.Canceled) {
+		gitErrorIs(err, context.DeadlineExceeded) || gitErrorIs(err, context.Canceled) ||
+		gitErrorIs(err, io.ErrUnexpectedEOF) {
 		return FailureNetwork
 	}
 
@@ -207,41 +264,87 @@ func gitErrorAs(err error, target any) bool {
 
 // safePullDiagnostic adds actionable detail from typed errors without persisting
 // transport error strings, which may contain Git credentials.
-func safePullDiagnostic(err error, category FailureCategory) string {
-	if category != FailureNetwork {
-		return failureDiagnostic(category)
+func safePullDiagnostic(err error, category FailureCategory) (FailureCode, string) {
+	if gitErrorIs(err, plumbing.ErrReferenceNotFound) {
+		return FailureCodeReferenceNotFound, "Git reference was not found"
 	}
 	var dnsError *net.DNSError
 	if gitErrorAs(err, &dnsError) {
-		return "Git repository DNS lookup failed"
+		return FailureCodeDNS, "Git repository DNS lookup failed"
 	}
 	if gitErrorIs(err, context.DeadlineExceeded) {
-		return "Git repository connection timed out"
+		return FailureCodeTimeout, "Git repository connection timed out"
 	}
 	var networkError net.Error
 	if gitErrorAs(err, &networkError) && networkError.Timeout() {
-		return "Git repository connection timed out"
+		return FailureCodeTimeout, "Git repository connection timed out"
 	}
 	if gitErrorIs(err, syscall.ECONNREFUSED) {
-		return "Git repository connection refused"
+		return FailureCodeConnectionRefused, "Git repository connection refused"
+	}
+	if gitErrorIs(err, syscall.ECONNRESET) {
+		return FailureCodeConnectionReset, "Git repository connection was reset"
 	}
 	if gitErrorIs(err, syscall.EHOSTUNREACH) {
-		return "Git repository host unreachable"
+		return FailureCodeHostUnreachable, "Git repository host unreachable"
 	}
 	if gitErrorIs(err, syscall.ENETUNREACH) {
-		return "Git repository network unreachable"
+		return FailureCodeNetworkUnreachable, "Git repository network unreachable"
+	}
+	if isTLSError(err) {
+		return FailureCodeTLS, "Git repository TLS connection failed"
+	}
+	if gitErrorIs(err, io.ErrUnexpectedEOF) {
+		return FailureCodeUnexpectedEOF, "Git remote closed the connection unexpectedly"
 	}
 	if status, ok := gitHTTPStatus(err); ok {
 		switch status {
+		case http.StatusRequestTimeout:
+			return FailureCodeHTTP408, "Git remote returned HTTP 408 (Request Timeout)"
+		case http.StatusTooManyRequests:
+			return FailureCodeHTTP429, "Git remote returned HTTP 429 (Too Many Requests)"
+		case http.StatusInternalServerError:
+			return FailureCodeHTTP500, "Git remote returned HTTP 500 (Internal Server Error)"
 		case http.StatusBadGateway:
-			return "Git remote returned HTTP 502 (Bad Gateway)"
+			return FailureCodeHTTP502, "Git remote returned HTTP 502 (Bad Gateway)"
 		case http.StatusServiceUnavailable:
-			return "Git remote returned HTTP 503 (Service Unavailable)"
+			return FailureCodeHTTP503, "Git remote returned HTTP 503 (Service Unavailable)"
 		case http.StatusGatewayTimeout:
-			return "Git remote returned HTTP 504 (Gateway Timeout)"
+			return FailureCodeHTTP504, "Git remote returned HTTP 504 (Gateway Timeout)"
 		}
 	}
-	return failureDiagnostic(category)
+	return defaultFailureCode(category), failureDiagnostic(category)
+}
+
+func isTLSError(err error) bool {
+	var unknownAuthority x509.UnknownAuthorityError
+	var hostname x509.HostnameError
+	var invalidCertificate x509.CertificateInvalidError
+	var recordHeader tls.RecordHeaderError
+	var alert tls.AlertError
+	return gitErrorAs(err, &unknownAuthority) || gitErrorAs(err, &hostname) ||
+		gitErrorAs(err, &invalidCertificate) || gitErrorAs(err, &recordHeader) || gitErrorAs(err, &alert)
+}
+
+func defaultFailureCode(category FailureCategory) FailureCode {
+	switch category {
+	case FailureAuthentication:
+		return FailureCodeAuthentication
+	case FailureAccessDenied:
+		return FailureCodeAccessDenied
+	case FailureRepositoryNotFound:
+		return FailureCodeRepositoryNotFound
+	case FailureNetwork:
+		return FailureCodeNetworkUnavailable
+	case FailureTLS:
+		return FailureCodeTLS
+	case FailureSSHHostVerification:
+		return FailureCodeSSHHostVerification
+	case FailureOther:
+		return FailureCodePullFailed
+	default:
+		return FailureCodePullFailed
+	}
 }
 
 func failureDiagnostic(category FailureCategory) string {
@@ -254,6 +357,8 @@ func failureDiagnostic(category FailureCategory) string {
 		return "Git repository was not found"
 	case FailureNetwork:
 		return "Git repository is temporarily unreachable"
+	case FailureTLS:
+		return "Git repository TLS connection failed"
 	case FailureSSHHostVerification:
 		return "SSH host verification failed"
 	case FailureOther:
