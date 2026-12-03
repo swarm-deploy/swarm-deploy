@@ -153,6 +153,9 @@ func redactToolCalls(message otelhttp.JSONObject, omittedResults map[string]stri
 			replacement = "[configuration result omitted]"
 		case string(config.AssistantToolNameReleaseList), string(config.AssistantToolNameReleaseGet):
 			replacement = "[release result omitted]"
+		case string(config.AssistantToolNameArtifactSearch), string(config.AssistantToolNamePostmortemSearch),
+			string(config.AssistantToolNamePostmortemGet), string(config.AssistantToolNamePostmortemGenerate):
+			replacement = "[incident memory result omitted]"
 		default:
 			continue
 		}

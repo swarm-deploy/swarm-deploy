@@ -302,10 +302,15 @@ func (e *Executor) executeConfigGet(ctx context.Context, req routing.Request) (e
 }
 
 func toolResultCanBeTraced(toolName string) bool {
+	// Incident memory can retain sensitive log excerpts even when log tools omit their results from traces.
 	return toolName != string(config.AssistantToolNameServiceLogsGet) &&
 		toolName != string(config.AssistantToolNameServiceTaskLogsGet) &&
 		toolName != string(config.AssistantToolNameReleaseList) &&
-		toolName != string(config.AssistantToolNameReleaseGet)
+		toolName != string(config.AssistantToolNameReleaseGet) &&
+		toolName != string(config.AssistantToolNameArtifactSearch) &&
+		toolName != string(config.AssistantToolNamePostmortemSearch) &&
+		toolName != string(config.AssistantToolNamePostmortemGet) &&
+		toolName != string(config.AssistantToolNamePostmortemGenerate)
 }
 
 func decodeToolRequestPayload(payload any, requestShape any) (any, error) {

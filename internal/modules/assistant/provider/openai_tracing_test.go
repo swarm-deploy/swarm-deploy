@@ -17,7 +17,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
-func TestOpenAITracingOmitsReleaseResultsOnlyFromTelemetry(t *testing.T) {
+func TestOpenAITracingOmitsSensitiveToolResultsOnlyFromTelemetry(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()), sdktrace.WithSpanProcessor(recorder))
 	previousProvider := otel.GetTracerProvider()
@@ -27,7 +27,9 @@ func TestOpenAITracingOmitsReleaseResultsOnlyFromTelemetry(t *testing.T) {
 		require.NoError(t, provider.Shutdown(context.Background()))
 	})
 
-	for _, tool := range []string{"release_list", "release_get"} {
+	for _, tool := range []string{
+		"release_list", "release_get", "artifact_search", "postmortem_search", "postmortem_get", "postmortem_generate",
+	} {
 		t.Run(tool, func(t *testing.T) {
 			const releaseBody = "release-body-telemetry-canary"
 			const configResult = "configuration-telemetry-canary"
@@ -81,7 +83,11 @@ func TestOpenAITracingOmitsReleaseResultsOnlyFromTelemetry(t *testing.T) {
 			for _, span := range spans {
 				attributes += fmt.Sprint(span.Attributes())
 			}
-			assert.Contains(t, attributes, "[release result omitted]")
+			replacement := "[incident memory result omitted]"
+			if tool == "release_list" || tool == "release_get" {
+				replacement = "[release result omitted]"
+			}
+			assert.Contains(t, attributes, replacement)
 			assert.Contains(t, attributes, "[configuration result omitted]")
 			assert.Contains(t, attributes, ordinaryResult)
 			assert.NotContains(t, attributes, releaseBody)
