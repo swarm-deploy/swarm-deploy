@@ -1201,7 +1201,7 @@
     "noExpiration": "No expiration",
     "pauseAction": "Pause",
     "pauseDuration": "Pause duration",
-    "pauseStack": "Pause entire stack",
+    "confirmPause": "Pause",
     "pauseStackHint": "Independent service pauses remain active when the entire stack is paused.",
     "pauseUntil": "Pause until",
     "removeServiceFailed": "Failed to remove service pause",

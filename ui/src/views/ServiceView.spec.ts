@@ -238,7 +238,7 @@ describe("ServiceView", () => {
     await flushPromises();
 
     const dialog = wrapper.get('form[aria-labelledby="service-pause-title"]');
-    expect(dialog.get('button[type="submit"]').text()).toBe("Pause sync");
+    expect(dialog.get('button[type="submit"]').text()).toBe("Pause");
     await dialog.get(".app-button--secondary").trigger("click");
 
     expect(wrapper.find('form[aria-labelledby="service-pause-title"]').exists()).toBe(false);
