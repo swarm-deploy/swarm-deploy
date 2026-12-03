@@ -92,6 +92,11 @@ async function render(path = "/stacks/app") {
           props: ["stack"],
           template: '<div class="deployment-activity-stub" :data-stack="stack" />',
         },
+        SyncPauseModal: {
+          props: ["open", "stack"],
+          emits: ["close", "changed"],
+          template: '<div v-if="open" class="sync-pause-stub" :data-stack="stack"><button type="button" @click="$emit(\'changed\')">Changed</button></div>',
+        },
       },
     },
   });
@@ -125,6 +130,12 @@ describe("Stack Details", () => {
 
     expect(wrapper.get("h2").text()).toBe("app");
     expect(wrapper.get(".stack-state").text()).toContain("Out of sync 1");
+    expect(wrapper.find(".stack-hero-icon").exists()).toBe(true);
+    expect(wrapper.get(".stack-hero").text()).not.toContain("Compose:");
+    expect(wrapper.findAll(".stack-hero-actions > *")).toHaveLength(2);
+    expect(wrapper.get(".stack-compare-button").attributes("aria-label")).toBe("Compare state");
+    expect(wrapper.get(".app-action-menu-trigger").attributes("aria-label")).toBe("Stack actions");
+    expect(wrapper.get(".app-action-menu-items").text()).toBe("Pause sync");
     expect(wrapper.find('[aria-label="Breadcrumb"]').exists()).toBe(false);
     expect(wrapper.get('[data-summary="health"] strong').text()).toBe("2 / 3");
     expect(wrapper.get('[data-summary="out-of-sync"] dd').text()).toBe("1");
@@ -145,7 +156,13 @@ describe("Stack Details", () => {
     await wrapper.get(".stack-compare-button").trigger("click");
     expect(store.openAlertDetailsModal).toHaveBeenCalledWith(expect.objectContaining({ id: "own" }));
     expect(store.openCommitDetailsModal).toHaveBeenCalledWith(stack.last_commit);
-    expect(store.openStackManifestModal).toHaveBeenCalledWith("app");
+    expect(store.openStackManifestModal).toHaveBeenCalledWith("app", "app.yaml");
+
+    await wrapper.get(".app-action-menu-items button").trigger("click");
+    expect(wrapper.get(".sync-pause-stub").attributes("data-stack")).toBe("app");
+    await wrapper.get(".sync-pause-stub button").trigger("click");
+    await flushPromises();
+    expect(fetchStacks).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 
@@ -159,6 +176,15 @@ describe("Stack Details", () => {
     await flushPromises();
     expect(wrapper.get(".stack-state").text()).toContain(label);
     expect(wrapper.get('[aria-label="Open failed deployment details"]').text()).toContain("Deploy failed");
+    wrapper.unmount();
+  });
+
+  it("keeps the existing resume wording for an active stack pause", async () => {
+    vi.mocked(fetchStacks).mockResolvedValue({ stacks: [{ ...stack, stack_pause_active: true }], sync: {} });
+    const { wrapper } = await render();
+    await flushPromises();
+
+    expect(wrapper.get(".app-action-menu-items button").text()).toBe("Resume stack sync");
     wrapper.unmount();
   });
 
