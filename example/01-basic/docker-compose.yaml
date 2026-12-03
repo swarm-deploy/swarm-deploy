@@ -2,7 +2,7 @@ version: "3.9"
 
 services:
   swarm-deploy:
-    image: swarmdeployorg/swarm-deploy:0.1.0
+    image: swarmdeployorg/swarm-deploy:0.16.2
     command: ["-config", "/etc/swarm-deploy/swarm-deploy.yaml"]
     environment:
       SWARM_STACK_NAME: swarm-deploy

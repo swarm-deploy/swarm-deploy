@@ -17,8 +17,6 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./swarm-deploy.yaml:/etc/swarm-deploy/swarm-deploy.yaml:ro
       - swarm-deploy-data:/etc/swarm-deploy/.swarm-deploy
-    secrets:
-      - openai_api_token
     stop_grace_period: 30s
 
   git:
@@ -39,10 +37,6 @@ services:
       - ./jaeger.yaml:/jaeger/config.yaml:ro
     ports:
       - "127.0.0.1:16686:16686"
-
-secrets:
-  openai_api_token:
-    file: ./.openai-api-token
 
 volumes:
   swarm-deploy-data:

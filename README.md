@@ -101,7 +101,7 @@ For local testing with Docker Swarm, GitOps, the assistant, and Jaeger MCP, use 
 
 ## Quick start
 
-Start with the [basic example](./example/01-basic) or generate a configuration with the [configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/).
+Deploy [one public `whoami` service](./example/01-basic) on a dedicated Swarm manager, or use the [local test environment](./testenv) to try Git changes without an API key. For your own Git repository, generate a configuration with the [configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/).
 
 A minimal configuration looks like this:
 
@@ -181,7 +181,7 @@ stacks:
     composeFile: myapp.yaml
 ```
 
-For a fuller setup with notifications, secret rotation, Downward metadata, tracing, and runtime options, see [`example/01-basic/swarm-deploy.yaml`](./example/01-basic/swarm-deploy.yaml).
+For a fuller setup with notifications, secret rotation, Downward metadata, tracing, and runtime options, see [`example/04-assistant/swarm-deploy.yaml`](./example/04-assistant/swarm-deploy.yaml).
 
 Service-scoped release descriptions can be carried in Compose without changing deployment digest identity. See [Release Management](./docs/release-management.md).
 
