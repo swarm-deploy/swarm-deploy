@@ -1870,6 +1870,29 @@ describe("Assistant chat actions", () => {
     wrapper.unmount();
   });
 
+  it("keeps the desktop actions open when a long title input scrolls during selection", async () => {
+    useDesktopActions();
+    const { first } = chats();
+    first.title = "Investigate repeated production API failures across the cluster";
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+    const popover = currentPopover();
+    popover.querySelector<HTMLButtonElement>('[aria-label="Edit chat title"]')!.click();
+    await flushPromises();
+    const input = popover.querySelector<HTMLInputElement>(".assistant-chat-title-input")!;
+
+    input.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+
+    expect(document.body.contains(popover)).toBe(true);
+    expect(input.value).toBe(first.title);
+    expect(document.activeElement).toBe(input);
+    wrapper.unmount();
+  });
+
   it("saves through Enter and prevents Enter from submitting another form", async () => {
     useDesktopActions();
     const { first } = chats();

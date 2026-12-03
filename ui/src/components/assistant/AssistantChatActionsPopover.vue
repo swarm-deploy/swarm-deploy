@@ -101,7 +101,8 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-function onViewportChange(): void {
+function onViewportChange(event: Event): void {
+  if (event.type === "scroll" && event.target instanceof Node && panel.value?.contains(event.target)) return;
   close();
 }
 
