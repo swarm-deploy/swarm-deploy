@@ -17,6 +17,7 @@ jobs:
     outputs:
       ui: ${{ steps.filter.outputs.ui }}
       backend: ${{ steps.filter.outputs.backend }}
+      testenv: ${{ steps.filter.outputs.testenv }}
     steps:
       - name: Check out code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -35,6 +36,10 @@ jobs:
               - 'internal/**'
               - 'tools/compatibility/**'
               - 'e2e/**'
+              - '.github/workflows/testing.yaml'
+            testenv:
+              - 'testenv/**'
+              - 'Makefile'
               - '.github/workflows/testing.yaml'
 
   code-lint:
@@ -67,7 +72,7 @@ jobs:
   unit-test:
     name: unit-test
     needs: changes
-    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.ui == 'true'
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.ui == 'true' || needs.changes.outputs.testenv == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
@@ -94,6 +99,18 @@ jobs:
       - name: Compare native converter with Docker CLI
         if: needs.changes.outputs.backend == 'true'
         run: make test-compatibility
+
+      - name: Validate test environment
+        if: needs.changes.outputs.testenv == 'true'
+        run: |
+          make cli
+          make -C testenv seed-git
+          revision="$(git --git-dir=testenv/.gitops.git rev-parse HEAD)"
+          make -C testenv seed-git
+          test "$revision" = "$(git --git-dir=testenv/.gitops.git rev-parse HEAD)"
+          docker compose -f testenv/compose.yaml config >/dev/null
+          touch testenv/.openai-api-token
+          docker compose -f testenv/compose.yaml -f testenv/compose.assistant.yaml config >/dev/null
 
       - name: Test embedded UI
         if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.backend != 'true'

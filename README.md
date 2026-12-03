@@ -6,7 +6,7 @@
 
 swarm-deploy is a Swarm-native GitOps controller inspired by Argo CD. It keeps stacks and networks aligned with Git, provides a service catalog and cluster UI, and adds audit events, notifications, observability, runtime automation, and an optional AI assistant.
 
-[Configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/) · [Basic example](./example/01-basic) · [Monitoring examples](./monitoring)
+[Configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/) · [Deployment examples](https://github.com/swarm-deploy/deploy-examples) · [Monitoring examples](./monitoring)
 
 ## Features
 
@@ -101,7 +101,7 @@ For local testing with Docker Swarm, GitOps, the assistant, and Jaeger MCP, use 
 
 ## Quick start
 
-Deploy [one public `whoami` service](./example/01-basic) on a dedicated Swarm manager, or use the [local test environment](./testenv) to try Git changes without an API key. For your own Git repository, generate a configuration with the [configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/).
+Deploy [one public `whoami` service](https://github.com/swarm-deploy/deploy-examples/tree/main/01-basic) on a dedicated Swarm manager, or use the [local test environment](./testenv) to try Git changes without an API key. For your own Git repository, generate a configuration with the [configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/).
 
 A minimal configuration looks like this:
 
@@ -181,7 +181,7 @@ stacks:
     composeFile: myapp.yaml
 ```
 
-For a fuller setup with notifications, secret rotation, Downward metadata, tracing, and runtime options, see [`example/04-assistant/swarm-deploy.yaml`](./example/04-assistant/swarm-deploy.yaml).
+For a fuller setup with notifications, secret rotation, Downward metadata, tracing, and runtime options, see [`04-assistant/swarm-deploy.yaml`](https://github.com/swarm-deploy/deploy-examples/blob/main/04-assistant/swarm-deploy.yaml).
 
 Service-scoped release descriptions can be carried in Compose without changing deployment digest identity. See [Release Management](./docs/release-management.md).
 
@@ -254,8 +254,8 @@ supported alternatives, and security considerations.
 
 ## Examples
 
-- [Basic deployment](./example/01-basic)
-- [AI Assistant](./example/04-assistant)
+- [Basic deployment](https://github.com/swarm-deploy/deploy-examples/tree/main/01-basic)
+- [AI Assistant](https://github.com/swarm-deploy/deploy-examples/tree/main/04-assistant)
 - [Grafana and Prometheus monitoring](./monitoring)
 
 ## Ecosystem
