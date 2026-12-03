@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	"go.uber.org/mock/gomock"
 )
 
@@ -16,23 +16,22 @@ func TestHandlerListNetworks(t *testing.T) {
 	t.Parallel()
 
 	ctrl := gomock.NewController(t)
-	networksReader := swarm.NewMockNetworkManager(ctrl)
+	networksReader := resourcenetwork.NewMockRepository(ctrl)
 	h := &handler{
 		networks: networksReader,
 	}
 
 	networksReader.EXPECT().
-		List(gomock.Any(), swarm.ListNetworksFilter{Stacks: []string{"app", "infra"}}).
-		Return([]swarm.Network{
+		ReadAll(gomock.Any(), resourcenetwork.Filter{Stacks: []string{"app", "infra"}}).
+		Return([]resourcenetwork.Info{
 			{
 				ID:         "net-1",
 				Name:       "shared-backend",
 				Scope:      "swarm",
 				Driver:     "overlay",
 				Attachable: true,
-				Labels: map[string]string{
-					"org.swarm-deploy.network.managed": "true",
-				},
+				Managed:    true,
+				Labels:     map[string]string{},
 				Options: map[string]string{
 					"encrypted": "true",
 				},
@@ -54,13 +53,13 @@ func TestHandlerListNetworksReturnsReaderError(t *testing.T) {
 	t.Parallel()
 
 	ctrl := gomock.NewController(t)
-	networksReader := swarm.NewMockNetworkManager(ctrl)
+	networksReader := resourcenetwork.NewMockRepository(ctrl)
 	h := &handler{
 		networks: networksReader,
 	}
 
 	networksReader.EXPECT().
-		List(gomock.Any(), swarm.ListNetworksFilter{}).
+		ReadAll(gomock.Any(), resourcenetwork.Filter{}).
 		Return(nil, errors.New("unreachable"))
 
 	_, err := h.ListNetworks(context.Background(), generated.ListNetworksParams{})

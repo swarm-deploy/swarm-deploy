@@ -21,3 +21,18 @@ it("encodes the network identifier", async () => {
 
   expect(fetch).toHaveBeenLastCalledWith("/api/v1/networks/network%2Fid", undefined);
 });
+
+it("preserves a network not-found response", async () => {
+  const fetch = vi.fn().mockResolvedValue({
+    ok: false,
+    status: 404,
+    json: async () => ({ error_message: "Network not found" }),
+  });
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(fetchNetwork("missing")).rejects.toMatchObject({
+    name: "ApiError",
+    message: "Network not found",
+    status: 404,
+  });
+});

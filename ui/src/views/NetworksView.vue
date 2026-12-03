@@ -168,7 +168,7 @@ onMounted(() => {
 
     <AppTableEmpty v-if="loading && networks.length === 0" :message="t('common.loading')" />
 
-    <AppTableEmpty v-else-if="loadingError">{{ t('networks.loadError', { error: loadingError }) }}</AppTableEmpty>
+    <AppTableEmpty v-else-if="loadingError" role="alert">{{ t('networks.loadError', { error: loadingError }) }}</AppTableEmpty>
 
     <AppTableEmpty v-else-if="networks.length === 0" :message="t('networks.empty')" />
 

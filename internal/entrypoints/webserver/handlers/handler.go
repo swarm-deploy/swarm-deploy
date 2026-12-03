@@ -14,6 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
 	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	swarmnode "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/node"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	secretstore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/modelstore"
@@ -37,7 +38,8 @@ type handler struct {
 	secrets          secretstore.Store
 	secretRelations  *secretservice.Resolver
 	secretManagers   *secretmanager.Domain
-	networks         swarm.NetworkManager
+	networks         resourcenetwork.Repository
+	liveNetworks     swarm.NetworkManager
 	dockerSecrets    swarm.SecretManager
 	dockerConfigs    swarm.ConfigManager
 	nodeManager      swarm.NodeManager
@@ -65,6 +67,7 @@ func New(
 	history history.Repository,
 	services servicestore.Store,
 	nodes swarmnode.Repository,
+	networks resourcenetwork.Repository,
 	secrets secretstore.Store,
 	secretManagers *secretmanager.Domain,
 	recommendations recommendationstore.Store,
@@ -87,7 +90,8 @@ func New(
 		secrets:          secrets,
 		secretRelations:  secretservice.NewResolver(services, secrets),
 		secretManagers:   secretManagers,
-		networks:         swarmService.Networks,
+		networks:         networks,
+		liveNetworks:     swarmService.Networks,
 		dockerSecrets:    swarmService.Secrets,
 		dockerConfigs:    swarmService.Configs,
 		nodeManager:      swarmService.Nodes,

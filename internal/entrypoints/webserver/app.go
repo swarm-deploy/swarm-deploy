@@ -208,6 +208,7 @@ func NewApplication(
 		eventModule.History,
 		resourcesModule.ServiceStore,
 		resourcesModule.NodeStore,
+		resourcesModule.NetworkStore,
 		resourcesModule.Secrets.Store,
 		resourcesModule.SecretManagers,
 		recommendations,

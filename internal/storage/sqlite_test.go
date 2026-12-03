@@ -529,7 +529,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 
 	for _, table := range []string{
 		"notification_messages", "alert_failure_streaks", "assistant_rag_embeddings", "assistant_rag_metadata",
-		"assistant_artifacts", "assistant_artifact_resources",
+		"assistant_artifacts", "assistant_artifact_resources", "networks",
 	} {
 		var count int
 		require.NoError(t, db.Get(t.Context(), &count,
@@ -539,7 +539,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 18, appliedVersions)
+	assert.Equal(t, 19, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
