@@ -14,7 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
+	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
@@ -41,7 +41,7 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
+	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
@@ -111,7 +111,7 @@ func TestAssistantChatReadOmitsLegacyMessageCreatedAt(t *testing.T) {
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
+	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
@@ -152,7 +152,7 @@ func TestAssistantChatRenameHTTP(t *testing.T) {
 	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), rag.NewSQLRepository(db), completer, embedder, nil,
+	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}

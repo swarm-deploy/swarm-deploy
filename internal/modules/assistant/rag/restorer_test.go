@@ -204,7 +204,7 @@ func TestIndexRestorerAfterIncrementalUpdatesDoesNotEmbedAtStartup(t *testing.T)
 		{Stack: "app", Name: "api", Metadata: metadata.Metadata{Description: "public API"}},
 		{Stack: "jobs", Name: "worker", Metadata: metadata.Metadata{Description: "background jobs"}},
 	}
-	repository, _ := newSQLRepository(t)
+	repository := newMemoryEmbeddingRepository(t)
 	ctrl := gomock.NewController(t)
 	embedder := llm.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).

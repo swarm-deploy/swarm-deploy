@@ -1,4 +1,4 @@
-package modelstore
+package repository
 
 import (
 	"context"
@@ -10,23 +10,28 @@ import (
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
-// SQLRepository stores postmortems in SQLite.
-type SQLRepository struct{ db storage.Database }
+var _ postmortem.Repository = (*PostmortemRepository)(nil)
+
+// PostmortemRepository stores postmortems in the database.
+type PostmortemRepository struct{ db storage.Database }
 
 const (
 	postmortemArtifactType = "postmortem"
 	postmortemLogicalKey   = "current"
 )
 
-// NewSQLRepository creates a SQLite postmortem repository.
-func NewSQLRepository(db storage.Database) *SQLRepository { return &SQLRepository{db: db} }
+// NewPostmortemRepository creates a postmortem repository.
+func NewPostmortemRepository(db storage.Database) *PostmortemRepository {
+	return &PostmortemRepository{db: db}
+}
 
 // Upsert creates or replaces the postmortem for its source chat and returns the persisted record.
-func (r *SQLRepository) Upsert(ctx context.Context, postmortem model.Postmortem) (model.Postmortem, error) {
+func (r *PostmortemRepository) Upsert(ctx context.Context, postmortem model.Postmortem) (model.Postmortem, error) {
 	timelineEntries := postmortem.Timeline
 	if timelineEntries == nil {
 		timelineEntries = []model.TimelineEntry{}
@@ -57,7 +62,7 @@ func (r *SQLRepository) Upsert(ctx context.Context, postmortem model.Postmortem)
 		"type": postmortemArtifactType, "logical_key": postmortemLogicalKey,
 		"label": postmortem.Title, "summary": postmortem.Summary, "payload": string(payload),
 		"search_text": postmortemSearchText(postmortem),
-		"occurred_at": optionalTime(postmortem.IncidentStartedAt),
+		"occurred_at": optionalPostmortemTime(postmortem.IncidentStartedAt),
 		"created_at":  postmortem.CreatedAt.UTC(), "updated_at": postmortem.UpdatedAt.UTC(),
 	}
 	updates := goqu.Record{}
@@ -91,7 +96,7 @@ func (r *SQLRepository) Upsert(ctx context.Context, postmortem model.Postmortem)
 }
 
 // Get returns one postmortem by ID.
-func (r *SQLRepository) Get(ctx context.Context, id string) (model.Postmortem, bool, error) {
+func (r *PostmortemRepository) Get(ctx context.Context, id string) (model.Postmortem, bool, error) {
 	query, args, err := r.db.Dialect().From("assistant_artifacts").Prepared(true).
 		Select(postmortemColumns...).Where(goqu.Ex{
 		"id": strings.TrimSpace(id), "type": postmortemArtifactType,
@@ -102,7 +107,7 @@ func (r *SQLRepository) Get(ctx context.Context, id string) (model.Postmortem, b
 	return r.get(ctx, query, args...)
 }
 
-func (r *SQLRepository) getBySourceChat(
+func (r *PostmortemRepository) getBySourceChat(
 	ctx context.Context, sourceChatID string,
 ) (model.Postmortem, bool, error) {
 	query, args, err := r.db.Dialect().From("assistant_artifacts").Prepared(true).
@@ -115,7 +120,7 @@ func (r *SQLRepository) getBySourceChat(
 	return r.get(ctx, query, args...)
 }
 
-func (r *SQLRepository) get(ctx context.Context, query string, args ...any) (model.Postmortem, bool, error) {
+func (r *PostmortemRepository) get(ctx context.Context, query string, args ...any) (model.Postmortem, bool, error) {
 	var row postmortemRow
 	if err := r.db.Get(ctx, &row, query, args...); errors.Is(err, sql.ErrNoRows) {
 		return model.Postmortem{}, false, nil
@@ -131,7 +136,7 @@ func (r *SQLRepository) get(ctx context.Context, query string, args ...any) (mod
 }
 
 // Search returns compact matching records ordered newest first.
-func (r *SQLRepository) Search(ctx context.Context, filter model.SearchFilter) ([]model.Summary, error) {
+func (r *PostmortemRepository) Search(ctx context.Context, filter model.SearchFilter) ([]model.Summary, error) {
 	dataset := r.db.Dialect().From(goqu.T("assistant_artifacts").As("artifact")).Prepared(true)
 	conditions := []goqu.Expression{goqu.I("artifact.type").Eq(postmortemArtifactType)}
 	if query := strings.TrimSpace(filter.Query); query != "" {
@@ -186,7 +191,9 @@ func (r *SQLRepository) Search(ctx context.Context, filter model.SearchFilter) (
 	return result, nil
 }
 
-func (r *SQLRepository) replaceResources(ctx context.Context, postmortemID string, resources []model.Resource) error {
+func (r *PostmortemRepository) replaceResources(
+	ctx context.Context, postmortemID string, resources []model.Resource,
+) error {
 	query, args, err := r.db.Dialect().Delete("assistant_artifact_resources").Prepared(true).
 		Where(goqu.Ex{"artifact_id": postmortemID}).ToSQL()
 	if err != nil {
@@ -208,7 +215,7 @@ func (r *SQLRepository) replaceResources(ctx context.Context, postmortemID strin
 	return nil
 }
 
-func (r *SQLRepository) readResources(ctx context.Context, postmortemID string) ([]model.Resource, error) {
+func (r *PostmortemRepository) readResources(ctx context.Context, postmortemID string) ([]model.Resource, error) {
 	query, args, err := r.db.Dialect().From("assistant_artifact_resources").Prepared(true).
 		Select("stack", "service").Where(goqu.Ex{"artifact_id": postmortemID}).
 		Order(goqu.I("stack").Asc(), goqu.I("service").Asc()).ToSQL()
@@ -244,7 +251,7 @@ func normalizeResources(resources []model.Resource) []model.Resource {
 	return result
 }
 
-func optionalTime(value *time.Time) any {
+func optionalPostmortemTime(value *time.Time) any {
 	if value == nil {
 		return nil
 	}

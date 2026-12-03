@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -27,7 +27,7 @@ func TestArtifactSearchReturnsCompactArtifactsWithoutRawChatHistory(t *testing.T
 	_, err = history.UpdateTitle(t.Context(), "delivery", "Pause Sync delivery")
 	require.NoError(t, err)
 
-	response, err := NewArtifactSearch(artifact.NewSQLRepository(db)).Execute(t.Context(), routing.Request{
+	response, err := NewArtifactSearch(assistantrepository.NewArtifactRepository(db)).Execute(t.Context(), routing.Request{
 		Payload: artifactSearchRequest{Query: "pause sync", Types: []string{"pull_request"}, Limit: artifactIntPointer(5)},
 	})
 	require.NoError(t, err)

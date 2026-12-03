@@ -2,6 +2,7 @@ package rag
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -36,7 +37,7 @@ func TestIndexSubscriberUpdatesOnlyChangedStackDocuments(t *testing.T) {
 	services[1].Description = "primary database"
 	services[1].WebRoutes = []webroute.WebRoute{{From: webroute.Address{Address: "db.internal:5432"}}}
 
-	repository, _ := newSQLRepository(t)
+	repository := newMemoryEmbeddingRepository(t)
 	seed := []Embedding{
 		validEmbedding(oldServices[0], "model", []float64{1, 0}, oldUpdatedAt),
 		validEmbedding(oldServices[1], "model", []float64{0, 1}, oldUpdatedAt),
@@ -85,7 +86,7 @@ func TestIndexSubscriberUnchangedAndRepeatedEventsDoNotEmbed(t *testing.T) {
 	current.Spec = swarm.ServiceSpec{Image: "different", Replicas: 7}
 	other := model.Info{Stack: "jobs", Name: "worker", Image: "worker:v1"}
 
-	repository, _ := newSQLRepository(t)
+	repository := newMemoryEmbeddingRepository(t)
 	seed := []Embedding{
 		validEmbedding(indexed, "model", []float64{1, 0}, updatedAt),
 		validEmbedding(other, "model", []float64{0, 1}, updatedAt),
@@ -129,7 +130,7 @@ func TestIndexSubscriberEmbedsOnlyNewService(t *testing.T) {
 	api := model.Info{Stack: "app", Name: "api", Image: "api:v1"}
 	worker := model.Info{Stack: "app", Name: "worker", Image: "worker:v1"}
 	jobs := model.Info{Stack: "jobs", Name: "scheduler", Image: "scheduler:v1"}
-	repository, _ := newSQLRepository(t)
+	repository := newMemoryEmbeddingRepository(t)
 	require.NoError(t, repository.Replace(t.Context(), []Embedding{
 		validEmbedding(api, "model", []float64{1, 0}, updatedAt),
 		validEmbedding(jobs, "model", []float64{0, 1}, updatedAt),
@@ -204,7 +205,7 @@ func TestIndexSubscriberDeletesServicesWithoutEmbedding(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			repository, _ := newSQLRepository(t)
+			repository := newMemoryEmbeddingRepository(t)
 			require.NoError(t, repository.Replace(t.Context(), testCase.seed))
 			ctrl := gomock.NewController(t)
 			embedder := llm.NewMockEmbedder(ctrl)
@@ -277,7 +278,7 @@ func TestIndexSubscriberInvalidatesOnlyTargetStackEntries(t *testing.T) {
 				testCase.mutate(&target)
 			}
 			otherEntry := validEmbedding(other, "model", []float64{0, 1}, updatedAt)
-			repository, _ := newSQLRepository(t)
+			repository := newMemoryEmbeddingRepository(t)
 			require.NoError(t, repository.Replace(t.Context(), []Embedding{target, otherEntry}))
 
 			ctrl := gomock.NewController(t)
@@ -332,7 +333,7 @@ func TestIndexSubscriberProviderFailureKeepsCacheAndIndex(t *testing.T) {
 	current := oldService
 	current.Image = "api:v2"
 	oldEntry := validEmbedding(oldService, "model", []float64{1, 0}, time.Now().Add(-time.Hour).UTC())
-	repository, _ := newSQLRepository(t)
+	repository := newMemoryEmbeddingRepository(t)
 	require.NoError(t, repository.Replace(t.Context(), []Embedding{oldEntry}))
 	index := NewIndex()
 	require.NoError(t, index.Replace([]model.Info{{Stack: "old", Name: "service"}}, [][]float64{{0, 1}}))
@@ -451,7 +452,7 @@ func TestIndexSubscriberIncompleteGlobalCacheFallsBackUntilMissingStackIsUpdated
 	app := model.Info{Stack: "app", Name: "api", Metadata: metadata.Metadata{Description: "public API"}}
 	jobs := model.Info{Stack: "jobs", Name: "worker", Metadata: metadata.Metadata{Description: "background jobs"}}
 	updatedAt := time.Now().Add(-time.Hour).UTC()
-	repository, _ := newSQLRepository(t)
+	repository := newMemoryEmbeddingRepository(t)
 	require.NoError(t, repository.Replace(t.Context(), []Embedding{
 		validEmbedding(app, "model", []float64{1, 0}, updatedAt),
 	}))
@@ -496,17 +497,9 @@ func TestIndexSubscriberIncompleteGlobalCacheFallsBackUntilMissingStackIsUpdated
 
 func TestIndexSubscriberReturnsCacheDecodeErrors(t *testing.T) {
 	serviceInfo := model.Info{Stack: "app", Name: "api"}
-	repository, db := newSQLRepository(t)
-	_, err := db.Exec(t.Context(), `
-		INSERT INTO assistant_rag_embeddings
-		(stack,service,embedding_model,endpoint_hash,document_version,document_hash,dimensions,embedding,updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?)`,
-		"app", "api", "model", embeddingEndpointHash(testEmbeddingEndpoint),
-		ServiceDocumentVersion, "hash", 1, `{"value":1}`, time.Now().UTC(),
-	)
-	require.NoError(t, err)
-
 	ctrl := gomock.NewController(t)
+	repository := NewMockEmbeddingRepository(ctrl)
+	repository.EXPECT().ReadAll(gomock.Any()).Return(nil, errors.New("decode RAG embedding: invalid JSON"))
 	observer := NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
 	subscriber := NewIndexSubscriber(
@@ -519,7 +512,7 @@ func TestIndexSubscriberReturnsCacheDecodeErrors(t *testing.T) {
 		observer,
 	)
 
-	err = subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app"))
+	err := subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode RAG embedding")
 }
