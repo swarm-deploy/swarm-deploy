@@ -76,7 +76,7 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 				requests.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				assert.NoError(t, json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","operation":{"type":"service_self_heal_disable","target":"jobs/backup"}}`}}},
+					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_self_heal_disable","target":"jobs/backup"},"scoped_request":""}`}}},
 				}))
 			}))
 			defer server.Close()

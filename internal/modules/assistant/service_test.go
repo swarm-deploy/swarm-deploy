@@ -17,7 +17,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -205,7 +204,9 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 		case "/chat/completions":
 			if chatCall.Add(1)%2 == 1 {
 				_ = json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{"content": "services"}}},
+					"choices": []map[string]any{{"message": map[string]any{
+						"content": `{"route":"services","capabilities":["service_context","service_runtime"],"operation":null,"scoped_request":""}`,
+					}}},
 					"usage": map[string]any{
 						"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6,
 					},
@@ -373,7 +374,7 @@ func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
 				requests = append(requests, decodeCapturedChatRequest(t, req))
 				w.Header().Set("Content-Type", "application/json")
 				if len(requests) == 1 {
-					writeChatResponse(t, w, string(router.RoutePlatform), nil)
+					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
 					return
 				}
 				writeChatResponse(t, w, "done", nil)
@@ -412,7 +413,7 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 					"usage": map[string]any{
 						"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6,
 					},
-					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger","target":"","replicas":null}}`}}},
+					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`}}},
 				})
 				return
 			}
@@ -479,12 +480,12 @@ func TestServiceReadOnlyChatCanContinueWithoutWritableTools(t *testing.T) {
 		switch atomic.AddInt64(&chatCall, 1) {
 		case 1:
 			writeChatResponse(t, w,
-				`{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"}}`,
+				`{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`,
 				nil,
 			)
 		case 2:
 			writeChatResponse(t, w,
-				`{"route":"deployments","capabilities":["deployment_history"],"operation":null}`,
+				`{"route":"deployments","capabilities":["deployment_history"],"operation":null,"scoped_request":""}`,
 				nil,
 			)
 		case 3:
@@ -549,7 +550,7 @@ func TestServiceReadOnlyChatBlocksPauseSync(t *testing.T) {
 	}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, `{"route":"services","capabilities":["pause_sync"],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":"2026-11-30T18:00:00+03:00"}}`, nil)
+		writeChatResponse(t, w, `{"route":"services","capabilities":["pause_sync"],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":"2026-11-30T18:00:00+03:00","replicas":null},"scoped_request":""}`, nil)
 	}))
 	defer server.Close()
 
@@ -825,7 +826,7 @@ func TestServiceChatLimitsConcurrentRuns(t *testing.T) {
 		requestStarted <- struct{}{}
 		<-release
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, string(router.RouteNeedsClarification), nil)
+		writeChatResponse(t, w, `{"route":"needs_clarification","capabilities":[],"operation":null,"scoped_request":""}`, nil)
 	}))
 	defer server.Close()
 	defer close(release)
@@ -902,7 +903,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "application/json")
 				if call == 1 {
-					writeChatResponse(t, w, string(router.RoutePlatform), nil)
+					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
 					return
 				}
 				userMessages := 0
@@ -1143,7 +1144,7 @@ func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if calls.Add(1) == 1 {
-			writeChatResponse(t, w, string(router.RoutePlatform), nil)
+			writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
 			return
 		}
 		writeChatResponse(t, w, "Cluster is healthy", nil)
@@ -1179,7 +1180,7 @@ func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
 func TestServiceChatDiscardsUnpublishedConfirmation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"}}`, nil)
+		writeChatResponse(t, w, `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`, nil)
 	}))
 	defer server.Close()
 
@@ -1266,7 +1267,7 @@ func TestServiceChatGenerationFailurePreservesUnread(t *testing.T) {
 			var routed atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if routed.CompareAndSwap(false, true) {
-					writeChatResponse(t, w, string(router.RoutePlatform), nil)
+					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
 					return
 				}
 				http.Error(w, "generation failed", http.StatusBadRequest)

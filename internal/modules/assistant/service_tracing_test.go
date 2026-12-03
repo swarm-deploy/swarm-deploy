@@ -41,7 +41,7 @@ func TestAssistantRunTracingSurvivesPolling(t *testing.T) {
 			case <-req.Context().Done():
 				return
 			}
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["alert_management"],"operation":null}`, nil)
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["alert_management"],"operation":null,"scoped_request":""}`, nil)
 		case 2:
 			writeChatResponse(t, w, "", []map[string]any{configurationChatCall("call-alert", "alert_list", `{}`)})
 		default:

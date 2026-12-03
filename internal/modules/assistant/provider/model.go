@@ -49,7 +49,7 @@ type JSONSchemaOutput struct {
 	// Description explains the response schema to the model.
 	Description string
 	// Schema is the JSON Schema the response must satisfy.
-	Schema map[string]any
+	Schema any
 }
 
 // Request contains the messages and settings for a chat completion.

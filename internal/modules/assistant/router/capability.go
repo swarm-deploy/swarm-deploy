@@ -1,6 +1,10 @@
 package router
 
-import "github.com/swarm-deploy/swarm-deploy/internal/config"
+import (
+	"slices"
+
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
+)
 
 // Capability identifies a composable source of assistant context or tools.
 type Capability string
@@ -41,6 +45,26 @@ const (
 	// CapabilityIncidentHistory enables saved postmortem generation and lookup.
 	CapabilityIncidentHistory Capability = "incident_history"
 )
+
+var allCapabilities = []Capability{
+	CapabilityServiceContext,
+	CapabilityServiceRuntime,
+	CapabilityServiceOperations,
+	CapabilityCluster,
+	CapabilityDeploymentHistory,
+	CapabilityAlertManagement,
+	CapabilityDeploymentSync,
+	CapabilityPauseSync,
+	CapabilityRegistry,
+	CapabilityExternalRelease,
+	CapabilityDNS,
+	CapabilityTLS,
+	CapabilityMetrics,
+	CapabilityPlatformDiagnostics,
+	CapabilityConfiguration,
+	CapabilityArtifactHistory,
+	CapabilityIncidentHistory,
+}
 
 // CapabilityProfile describes the context and tools enabled by a capability.
 type CapabilityProfile struct {
@@ -216,7 +240,7 @@ func NormalizeCapabilities(capabilities []Capability) ([]Capability, bool) {
 	result := make([]Capability, 0, len(capabilities))
 	seen := make(map[Capability]struct{}, len(capabilities))
 	for _, capability := range capabilities {
-		if _, ok := capabilityProfiles[capability]; !ok {
+		if !slices.Contains(allCapabilities, capability) {
 			return nil, false
 		}
 		if _, ok := seen[capability]; ok {

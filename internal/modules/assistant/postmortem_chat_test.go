@@ -28,7 +28,7 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch chatCalls.Add(1) {
 		case 1:
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["incident_history"],"operation":null}`, nil)
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["incident_history"],"operation":null,"scoped_request":""}`, nil)
 		case 2:
 			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
 		default:
@@ -110,7 +110,7 @@ func TestPostmortemToolFailureDoesNotFallBackToModelGeneration(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch chatCalls.Add(1) {
 		case 1:
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["incident_history"],"operation":null}`, nil)
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["incident_history"],"operation":null,"scoped_request":""}`, nil)
 		case 2:
 			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
 		default:

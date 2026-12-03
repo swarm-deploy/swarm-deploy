@@ -1,12 +1,16 @@
 package provider
 
 import (
+	"bytes"
 	"context"
+	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
 
 	openai "github.com/openai/openai-go/v3"
@@ -15,40 +19,108 @@ import (
 )
 
 func TestCompleteSendsStrictJSONSchemaOutput(t *testing.T) {
+	requests := make(chan []byte, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestBody, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		requests <- requestBody
+		w.Header().Set("Content-Type", "application/json")
+		_, err = fmt.Fprint(w, `{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}`)
+		assert.NoError(t, err)
+	}))
+	defer server.Close()
+
+	schema := jsonv1.RawMessage(`{"type":"object","properties":{"route":{"type":"string"},"capabilities":{"type":"array"},"operation":{"type":"object"},"scoped_request":{"type":"string"}},"required":["route","capabilities","operation","scoped_request"],"additionalProperties":false}`)
+	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
+	_, err := client.Complete(t.Context(), Request{
+		Model:    "test-model",
+		Messages: []Message{{Role: "user", Content: "test"}},
+		JSONSchemaOutput: &JSONSchemaOutput{
+			Name: "route_decision", Description: "Routing decision", Schema: schema,
+		},
+	})
+	require.NoError(t, err)
+
+	requestBody := <-requests
+	var request map[string]any
+	require.NoError(t, json.Unmarshal(requestBody, &request))
+	responseFormat := requireMap(t, request["response_format"])
+	assert.Equal(t, "json_schema", responseFormat["type"])
+	jsonSchema := requireMap(t, responseFormat["json_schema"])
+	assert.Equal(t, "route_decision", jsonSchema["name"])
+	assert.Equal(t, "Routing decision", jsonSchema["description"])
+	assert.Equal(t, true, jsonSchema["strict"])
+	expectedSchema, err := json.Marshal(schema)
+	require.NoError(t, err)
+	actualSchema, err := json.Marshal(jsonSchema["schema"])
+	require.NoError(t, err)
+	assert.JSONEq(t, string(expectedSchema), string(actualSchema))
+	propertiesJSON := requireRawJSONField(t, requestBody,
+		"response_format", "json_schema", "schema", "properties")
+	assert.Equal(t,
+		[]string{"route", "capabilities", "operation", "scoped_request"},
+		requireJSONObjectKeys(t, propertiesJSON),
+	)
+}
+
+func TestCompleteOmitsResponseFormatWithoutSchema(t *testing.T) {
 	requests := make(chan map[string]any, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request map[string]any
 		require.NoError(t, json.UnmarshalRead(r.Body, &request))
 		requests <- request
 		w.Header().Set("Content-Type", "application/json")
-		_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}`)
+		_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
 		assert.NoError(t, err)
 	}))
 	defer server.Close()
 
-	schema := map[string]any{
-		"type":                 "object",
-		"properties":           map[string]any{"value": map[string]any{"type": "string"}},
-		"required":             []string{"value"},
-		"additionalProperties": false,
-	}
 	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
 	_, err := client.Complete(t.Context(), Request{
-		Model:    "test-model",
-		Messages: []Message{{Role: "user", Content: "test"}},
-		JSONSchemaOutput: &JSONSchemaOutput{
-			Name: "assistant_postmortem", Description: "Incident postmortem", Schema: schema,
-		},
+		Model: "test-model", Messages: []Message{{Role: "user", Content: "test"}},
 	})
 	require.NoError(t, err)
+	assert.NotContains(t, <-requests, "response_format")
+}
 
-	request := <-requests
-	responseFormat := requireMap(t, request["response_format"])
-	assert.Equal(t, "json_schema", responseFormat["type"])
-	jsonSchema := requireMap(t, responseFormat["json_schema"])
-	assert.Equal(t, "assistant_postmortem", jsonSchema["name"])
-	assert.Equal(t, "Incident postmortem", jsonSchema["description"])
-	assert.Equal(t, true, jsonSchema["strict"])
+func TestCompletePreservesRefusalAndFinishReason(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"","refusal":"cannot comply"},"finish_reason":"content_filter"}]}`)
+		assert.NoError(t, err)
+	}))
+	defer server.Close()
+
+	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
+	response, err := client.Complete(t.Context(), Request{Model: "test-model"})
+	require.NoError(t, err)
+	assert.Equal(t, "cannot comply", response.Refusal)
+	assert.Equal(t, "content_filter", response.FinishReason)
+}
+
+func TestCompleteDoesNotRetryWithoutUnsupportedJSONSchema(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var request map[string]any
+		require.NoError(t, json.UnmarshalRead(r.Body, &request))
+		assert.Contains(t, request, "response_format")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, err := fmt.Fprint(w, `{"error":{"message":"response_format json_schema is unsupported and private details","type":"invalid_request_error","param":"response_format","code":"unsupported_value"}}`)
+		assert.NoError(t, err)
+	}))
+	defer server.Close()
+
+	client := NewOpenAIClient(server.URL, "synthetic-api-key", "", "")
+	_, err := client.Complete(t.Context(), Request{
+		Model: "test-model",
+		JSONSchemaOutput: &JSONSchemaOutput{
+			Name: "route_decision", Schema: map[string]any{"type": "object"},
+		},
+	})
+	require.EqualError(t, err, "chat completion provider does not support strict JSON schema response format")
+	assert.Equal(t, int32(1), calls.Load())
 }
 
 func requireMap(t *testing.T, value any) map[string]any {
@@ -56,6 +128,41 @@ func requireMap(t *testing.T, value any) map[string]any {
 	result, ok := value.(map[string]any)
 	require.True(t, ok)
 	return result
+}
+
+func requireRawJSONField(t *testing.T, objectJSON []byte, path ...string) jsonv1.RawMessage {
+	t.Helper()
+	current := jsonv1.RawMessage(objectJSON)
+	for _, name := range path {
+		var fields map[string]jsonv1.RawMessage
+		require.NoError(t, jsonv1.Unmarshal(current, &fields))
+		field, ok := fields[name]
+		require.True(t, ok, "JSON field %q is missing", name)
+		current = field
+	}
+	return current
+}
+
+func requireJSONObjectKeys(t *testing.T, objectJSON []byte) []string {
+	t.Helper()
+	decoder := jsonv1.NewDecoder(bytes.NewReader(objectJSON))
+	token, err := decoder.Token()
+	require.NoError(t, err)
+	require.Equal(t, jsonv1.Delim('{'), token)
+
+	keys := make([]string, 0)
+	for decoder.More() {
+		key, err := decoder.Token()
+		require.NoError(t, err)
+		name, ok := key.(string)
+		require.True(t, ok)
+		keys = append(keys, name)
+		var value jsonv1.RawMessage
+		require.NoError(t, decoder.Decode(&value))
+	}
+	_, err = decoder.Token()
+	require.NoError(t, err)
+	return keys
 }
 
 func TestEmbedOmitsProviderErrorContentAndPreservesUsage(t *testing.T) {
@@ -142,4 +249,15 @@ func TestSafeChatCompletionError(t *testing.T) {
 			require.EqualError(t, safeChatCompletionError(err, false), tt.want)
 		})
 	}
+}
+
+func TestUnsupportedValueForAnotherParameterIsNotJSONSchemaCompatibilityError(t *testing.T) {
+	err := &openai.Error{
+		StatusCode: http.StatusBadRequest,
+		Code:       "unsupported_value",
+		Param:      "temperature",
+		Message:    "private provider diagnostics",
+	}
+	require.EqualError(t, safeChatCompletionError(err, true),
+		"chat completion request failed with HTTP status 400 (unsupported_value)")
 }

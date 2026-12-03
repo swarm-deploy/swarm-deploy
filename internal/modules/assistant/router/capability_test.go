@@ -8,7 +8,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 )
 
-func TestOperationalToolCapabilitiesAndDefaultRoutes(t *testing.T) {
+func TestOperationalToolCapabilities(t *testing.T) {
 	serviceContextProfile, ok := Profile(CapabilityServiceContext)
 	require.True(t, ok)
 	assert.Equal(t, []string{string(config.AssistantToolNameServiceList)}, serviceContextProfile.Tools)
@@ -72,19 +72,13 @@ func TestDeploymentReleaseLookupUsesServiceContext(t *testing.T) {
 	assert.Contains(t, deploymentProfile.Tools, "release_list")
 
 	assert.Contains(t, routerSystemPrompt,
-		`"Покажи release сервиса api" -> {"route":"deployments","capabilities":["service_context","deployment_history"],"operation":null}`)
+		`"Покажи release сервиса api" -> deployments; service_context + deployment_history`)
 }
 
-func TestTLSCapabilityDefaults(t *testing.T) {
+func TestTLSCapability(t *testing.T) {
 	profile, ok := Profile(CapabilityTLS)
 	require.True(t, ok)
 	assert.Equal(t, []string{string(config.AssistantToolNameTLSCertificateCheck)}, profile.Tools)
-	for _, route := range []Route{
-		RouteGeneral, RoutePlatform, RouteServices, RouteCluster, RouteDeployments, RouteDiagnostics, RouteLookups,
-	} {
-		assert.Equal(t, route == RouteLookups || route == RouteDiagnostics,
-			HasCapability(DefaultCapabilities(route), CapabilityTLS), route)
-	}
 }
 
 func TestServiceDeploymentFailureCanComposeOperationalCapabilities(t *testing.T) {
@@ -102,13 +96,13 @@ func TestServiceDeploymentFailureCanComposeOperationalCapabilities(t *testing.T)
 
 func TestRouterPromptRoutesServiceLinksToServiceContext(t *testing.T) {
 	assert.Contains(t, routerSystemPrompt,
-		`"Дай ссылку на графану" -> {"route":"services","capabilities":["service_context"],"operation":null}`)
+		`"Дай ссылку на графану" -> services; service_context`)
 	assert.Contains(t, routerSystemPrompt, "Returning a configured service link is services, not lookups")
 }
 
 func TestRouterUsesDeploymentHistoryForReleases(t *testing.T) {
 	assert.Contains(t, routerSystemPrompt,
-		`"Что раскатилось в deployment-42?" -> {"route":"deployments","capabilities":["deployment_history"],"operation":null}`)
+		`"Что раскатилось в deployment-42?" -> deployments; deployment_history`)
 	assert.NotContains(t, routerSystemPrompt, "route: releases")
 }
 
@@ -123,9 +117,9 @@ func TestIncidentHistoryCapabilityUsesExistingDiagnosticsRoute(t *testing.T) {
 	assert.NotContains(t, DefaultCapabilities(RouteDiagnostics), CapabilityIncidentHistory,
 		"incident history must only be selected when comparison with saved incidents is useful")
 	assert.Contains(t, routerSystemPrompt,
-		`"Составь postmortem" -> {"route":"diagnostics","capabilities":["incident_history"],"operation":null}`)
+		`"Составь postmortem" -> diagnostics; incident_history`)
 	assert.Contains(t, routerSystemPrompt,
-		`"Покажи прошлые инциденты с prod/api" -> {"route":"diagnostics","capabilities":["incident_history"],"operation":null}`)
+		`"Покажи прошлые инциденты с prod/api" -> diagnostics; incident_history`)
 	assert.NotContains(t, routerSystemPrompt, "route: postmortem")
 }
 
@@ -136,7 +130,7 @@ func TestArtifactHistoryCapabilityUsesExistingPlatformRoute(t *testing.T) {
 	assert.NotContains(t, DefaultCapabilities(RoutePlatform), CapabilityArtifactHistory,
 		"artifact history must only be selected for explicit prior-work lookup")
 	assert.Contains(t, routerSystemPrompt,
-		`"Найди PR, который ассистент создавал для Pause Sync" -> {"route":"platform","capabilities":["artifact_history"],"operation":null}`)
+		`"Найди PR, который ассистент создавал для Pause Sync" -> platform; artifact_history`)
 	assert.Contains(t, routerSystemPrompt,
-		`"Покажи ветку из прошлого чата про self-heal" -> {"route":"platform","capabilities":["artifact_history"],"operation":null}`)
+		`"Покажи ветку из прошлого чата про self-heal" -> platform; artifact_history`)
 }
