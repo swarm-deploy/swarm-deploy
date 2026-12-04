@@ -8,22 +8,26 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"syscall"
 	"testing"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/transport"
+	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
-type gitHTTPError struct{ status int }
-
-func (e gitHTTPError) Error() string   { return http.StatusText(e.status) }
-func (e gitHTTPError) StatusCode() int { return e.status }
+func gitHTTPStatusError(status int) error {
+	return &githttp.Err{Response: &http.Response{
+		StatusCode: status,
+		Request:    &http.Request{URL: &url.URL{Scheme: "https", Host: "git.example.com"}},
+	}}
+}
 
 func TestClassifyPullError(t *testing.T) {
 	testCases := []struct {
@@ -34,11 +38,11 @@ func TestClassifyPullError(t *testing.T) {
 		want       FailureCategory
 	}{
 		{name: "HTTP authentication", err: transport.ErrAuthenticationRequired, want: FailureAuthentication},
-		{name: "HTTP 401", err: gitHTTPError{status: http.StatusUnauthorized}, want: FailureAuthentication},
+		{name: "HTTP 401", err: gitHTTPStatusError(http.StatusUnauthorized), want: FailureAuthentication},
 		{name: "access denied", err: transport.ErrAuthorizationFailed, want: FailureAccessDenied},
-		{name: "HTTP 403", err: gitHTTPError{status: http.StatusForbidden}, want: FailureAccessDenied},
+		{name: "HTTP 403", err: gitHTTPStatusError(http.StatusForbidden), want: FailureAccessDenied},
 		{name: "repository not found", err: transport.ErrRepositoryNotFound, want: FailureRepositoryNotFound},
-		{name: "HTTP 404", err: gitHTTPError{status: http.StatusNotFound}, want: FailureRepositoryNotFound},
+		{name: "HTTP 404", err: gitHTTPStatusError(http.StatusNotFound), want: FailureRepositoryNotFound},
 		{name: "network", err: &net.DNSError{Err: "temporary", Name: "git.example.com", IsTemporary: true}, want: FailureNetwork},
 		{name: "SSH host verification", err: &knownhosts.KeyError{}, repository: "git@example.com:team/app.git", want: FailureSSHHostVerification},
 		{name: "revoked SSH host key", err: &knownhosts.RevokedError{}, repository: "git@example.com:team/app.git", want: FailureSSHHostVerification},
@@ -111,16 +115,22 @@ func TestSafePullDiagnostic(t *testing.T) {
 			wantCategory: FailureNetwork, wantCode: FailureCodeConnectionReset, wantDetail: "Git repository connection was reset"},
 		{name: "TLS failure", err: tls.RecordHeaderError{},
 			wantCategory: FailureTLS, wantCode: FailureCodeTLS, wantDetail: "Git repository TLS connection failed"},
-		{name: "unexpected EOF", err: io.ErrUnexpectedEOF,
+		{name: "ambiguous unexpected EOF", err: io.ErrUnexpectedEOF,
+			wantCategory: FailureOther, wantCode: FailureCodePullFailed, wantDetail: "Git pull failed"},
+		{name: "transport unexpected EOF", err: &plumbing.UnexpectedError{Err: &url.Error{
+			Op: "Get", URL: "https://robot:secret@git.example/repo", Err: io.ErrUnexpectedEOF,
+		}},
 			wantCategory: FailureNetwork, wantCode: FailureCodeUnexpectedEOF,
 			wantDetail: "Git remote closed the connection unexpectedly"},
+		{name: "unstructured TLS text", err: errors.New("tls: secret"),
+			wantCategory: FailureOther, wantCode: FailureCodePullFailed, wantDetail: "Git pull failed"},
 		{name: "missing reference", err: plumbing.ErrReferenceNotFound,
 			wantCategory: FailureOther, wantCode: FailureCodeReferenceNotFound,
 			wantDetail: "Git reference was not found"},
-		{name: "HTTP rate limit", err: gitHTTPError{status: http.StatusTooManyRequests},
+		{name: "HTTP rate limit", err: gitHTTPStatusError(http.StatusTooManyRequests),
 			wantCategory: FailureNetwork, wantCode: FailureCodeHTTP429,
 			wantDetail: "Git remote returned HTTP 429 (Too Many Requests)"},
-		{name: "HTTP server error", err: gitHTTPError{status: http.StatusInternalServerError},
+		{name: "HTTP server error", err: gitHTTPStatusError(http.StatusInternalServerError),
 			wantCategory: FailureNetwork, wantCode: FailureCodeHTTP500,
 			wantDetail: "Git remote returned HTTP 500 (Internal Server Error)"},
 	}
@@ -167,6 +177,8 @@ func TestRemoteAvailability(t *testing.T) {
 	}{
 		{name: "success", want: &yes},
 		{name: "local unclassified", err: errors.New("disk failure")},
+		{name: "ambiguous unexpected EOF", err: fmt.Errorf("read index: %w", io.ErrUnexpectedEOF)},
+		{name: "transport unexpected EOF", err: &net.OpError{Op: "read", Net: "tcp", Err: io.ErrUnexpectedEOF}, want: &no},
 		{name: "local lock timeout", err: &PullError{category: FailureOther, diagnostic: repositoryLockTimeoutDiagnostic}},
 		{name: "canceled", err: context.Canceled},
 		{name: "invalid local auth", err: errAuthenticationConfiguration},

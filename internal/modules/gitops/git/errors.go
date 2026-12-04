@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/transport"
@@ -186,8 +187,7 @@ func classifyFailure(err error, repository string, authType config.GitAuthType) 
 	var networkError net.Error
 	if gitErrorAs(err, &networkError) || gitErrorIs(err, syscall.ECONNREFUSED) || gitErrorIs(err, syscall.ECONNRESET) ||
 		gitErrorIs(err, syscall.EHOSTUNREACH) || gitErrorIs(err, syscall.ENETUNREACH) ||
-		gitErrorIs(err, context.DeadlineExceeded) || gitErrorIs(err, context.Canceled) ||
-		gitErrorIs(err, io.ErrUnexpectedEOF) {
+		gitErrorIs(err, context.DeadlineExceeded) || gitErrorIs(err, context.Canceled) {
 		return FailureNetwork
 	}
 
@@ -265,7 +265,7 @@ func gitErrorAs(err error, target any) bool {
 // safePullDiagnostic adds actionable detail from typed errors without persisting
 // transport error strings, which may contain Git credentials.
 func safePullDiagnostic(err error, category FailureCategory) (FailureCode, string) {
-	if gitErrorIs(err, plumbing.ErrReferenceNotFound) {
+	if gitErrorIs(err, plumbing.ErrReferenceNotFound) || gitErrorIs(err, gogit.NoMatchingRefSpecError{}) {
 		return FailureCodeReferenceNotFound, "Git reference was not found"
 	}
 	var dnsError *net.DNSError
@@ -294,7 +294,9 @@ func safePullDiagnostic(err error, category FailureCategory) (FailureCode, strin
 	if isTLSError(err) {
 		return FailureCodeTLS, "Git repository TLS connection failed"
 	}
-	if gitErrorIs(err, io.ErrUnexpectedEOF) {
+	// An unexpected EOF can also come from local Git files. Only a transport
+	// error establishes that the remote closed the connection.
+	if category == FailureNetwork && gitErrorIs(err, io.ErrUnexpectedEOF) {
 		return FailureCodeUnexpectedEOF, "Git remote closed the connection unexpectedly"
 	}
 	if status, ok := gitHTTPStatus(err); ok {
@@ -322,8 +324,18 @@ func isTLSError(err error) bool {
 	var invalidCertificate x509.CertificateInvalidError
 	var recordHeader tls.RecordHeaderError
 	var alert tls.AlertError
-	return gitErrorAs(err, &unknownAuthority) || gitErrorAs(err, &hostname) ||
-		gitErrorAs(err, &invalidCertificate) || gitErrorAs(err, &recordHeader) || gitErrorAs(err, &alert)
+	if gitErrorAs(err, &unknownAuthority) || gitErrorAs(err, &hostname) ||
+		gitErrorAs(err, &invalidCertificate) || gitErrorAs(err, &recordHeader) || gitErrorAs(err, &alert) {
+		return true
+	}
+	// crypto/tls uses an unexported alert type for TCP, wrapped in net.OpError.
+	// Limit the textual check to that wrapper and retain only our fixed diagnostic.
+	var operation *net.OpError
+	if !gitErrorAs(err, &operation) || operation.Err == nil {
+		return false
+	}
+	return (operation.Op == "remote error" || operation.Op == "local error") &&
+		strings.HasPrefix(operation.Err.Error(), "tls: ")
 }
 
 func defaultFailureCode(category FailureCategory) FailureCode {
