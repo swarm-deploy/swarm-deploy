@@ -144,7 +144,7 @@ func fromProtoEvent(source *nodejournalv1.Event) (domain.JournalEvent, error) {
 		ServiceName: item.GetServiceName(), TaskID: item.GetTaskId(), TaskName: item.GetTaskName(),
 		ContainerID: item.GetContainerId(), Image: item.GetImage(), ExitCode: item.ExitCode,
 		Attributes: attributes,
-		Severity: severity, SeverityReason: source.GetSeverityReason(), Classifier: source.GetClassifier(),
+		Severity:   severity, SeverityReason: source.GetSeverityReason(), Classifier: source.GetClassifier(),
 	}, nil
 }
 
