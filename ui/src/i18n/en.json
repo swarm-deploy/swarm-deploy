@@ -273,8 +273,6 @@
       "occurredAt": "Occurred at",
       "receivedAt": "Received by journal",
       "eventId": "Event ID",
-      "producerId": "Producer ID",
-      "sequence": "Sequence",
       "source": "Source",
       "scope": "Scope",
       "objectType": "Object type",

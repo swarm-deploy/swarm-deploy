@@ -375,8 +375,6 @@ onMounted(async () => {
             <tr v-if="selectedEvent.exit_code !== undefined"><th scope="row">{{ t('cluster.nodeEvents.exitCode') }}</th><td>{{ selectedEvent.exit_code }}</td></tr>
             <tr><th scope="row">{{ t('cluster.nodeEvents.severityReason') }}</th><td><code>{{ selectedEvent.severity_reason }}</code></td></tr>
             <tr><th scope="row">{{ t('cluster.nodeEvents.eventId') }}</th><td><code>{{ selectedEvent.id }}</code></td></tr>
-            <tr><th scope="row">{{ t('cluster.nodeEvents.producerId') }}</th><td><code>{{ selectedEvent.producer_id }}</code></td></tr>
-            <tr><th scope="row">{{ t('cluster.nodeEvents.sequence') }}</th><td>{{ selectedEvent.sequence }}</td></tr>
           </AppTable>
 
           <section class="node-event-details-section">

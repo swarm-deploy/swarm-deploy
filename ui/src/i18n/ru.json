@@ -273,8 +273,6 @@
       "occurredAt": "Произошло",
       "receivedAt": "Получено журналом",
       "eventId": "ID события",
-      "producerId": "ID producer",
-      "sequence": "Последовательность",
       "source": "Источник",
       "scope": "Scope",
       "objectType": "Тип объекта",

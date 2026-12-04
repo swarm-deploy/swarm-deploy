@@ -86,7 +86,10 @@ describe("NodeEventsView", () => {
     await flushPromises();
 
     expect(fetchClusterJournalEvent).toHaveBeenCalledWith(event.id);
-    expect(wrapper.get(".app-drawer-panel").text()).toContain("oom_killed");
+    const drawerText = wrapper.get(".app-drawer-panel").text();
+    expect(drawerText).toContain("oom_killed");
+    expect(drawerText).not.toContain("Producer ID");
+    expect(drawerText).not.toContain("Sequence");
     expect(wrapper.get(".node-event-raw").text()).toContain('"status":"die"');
     wrapper.unmount();
   });
