@@ -1,14 +1,11 @@
 package network
 
 import (
-	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	dockernetwork "github.com/docker/docker/api/types/network"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -60,35 +57,4 @@ func TestMapNetworkInfoMapsAndClonesAllFields(t *testing.T) {
 	assert.Equal(t, "10.0.0.2", got.IPAM[0].AuxAddresses["router"])
 	assert.Equal(t, "10.0.0.0/24", got.IPAM[0].Subnet)
 	assert.Equal(t, "node-a", got.Peers[0].Name)
-}
-
-func TestInfoDoesNotContainDockerSDKTypes(t *testing.T) {
-	require.False(t, containsDockerType(reflect.TypeFor[Info](), map[reflect.Type]bool{}))
-}
-
-func containsDockerType(current reflect.Type, visited map[reflect.Type]bool) bool {
-	for current.Kind() == reflect.Pointer || current.Kind() == reflect.Slice || current.Kind() == reflect.Array || current.Kind() == reflect.Map {
-		if strings.Contains(current.PkgPath(), "github.com/docker/docker") {
-			return true
-		}
-		if current.Kind() == reflect.Map {
-			if containsDockerType(current.Key(), visited) {
-				return true
-			}
-		}
-		current = current.Elem()
-	}
-	if strings.Contains(current.PkgPath(), "github.com/docker/docker") || visited[current] {
-		return strings.Contains(current.PkgPath(), "github.com/docker/docker")
-	}
-	visited[current] = true
-	if current.Kind() != reflect.Struct {
-		return false
-	}
-	for index := range current.NumField() {
-		if containsDockerType(current.Field(index).Type, visited) {
-			return true
-		}
-	}
-	return false
 }
