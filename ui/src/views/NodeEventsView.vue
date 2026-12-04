@@ -130,6 +130,10 @@ function nodeName(event: ClusterJournalEvent): string {
   return nodeNames.value.get(event.node_id) || event.node_id || t("cluster.nodeEvents.unknownNode");
 }
 
+function formatJournalEventTimeCompact(value: string): string {
+  return formatDate(value, { hour: "2-digit", minute: "2-digit" });
+}
+
 function selectedPeriodStart(period: Period): string {
   const duration = periods.find((option) => option.value === period)?.milliseconds ?? periods[2].milliseconds;
   return new Date(Date.now() - duration).toISOString();
@@ -275,7 +279,12 @@ onMounted(async () => {
         {{ t('cluster.nodeEvents.loadError', { error: loadingError }) }}
       </AppTableEmpty>
       <AppTableEmpty v-else-if="events.length === 0" :message="t('cluster.nodeEvents.empty')" />
-      <AppTable v-else fixed min-width="1080px" table-class="node-events-table">
+      <AppTable
+        v-else
+        fixed
+        table-class="node-events-table"
+        wrap-class="node-events-table-wrap"
+      >
         <template #head>
           <tr>
             <th>{{ t('cluster.nodeEvents.time') }}</th>
@@ -290,7 +299,7 @@ onMounted(async () => {
         <tr
           v-for="event in events"
           :key="event.id"
-          class="app-table-row--clickable"
+          class="app-table-row--clickable node-events-row"
           tabindex="0"
           role="button"
           :aria-label="t('cluster.nodeEvents.openDetails', { event: journalEventName(event) })"
@@ -298,8 +307,11 @@ onMounted(async () => {
           @keydown.enter="openDetails(event)"
           @keydown.space.prevent="openDetails(event)"
         >
-          <td class="node-event-time"><time :datetime="event.occurred_at">{{ formatJournalEventTime(event.occurred_at) }}</time></td>
-          <td>
+          <td class="node-event-time">
+            <time class="node-event-time-full" :datetime="event.occurred_at">{{ formatJournalEventTime(event.occurred_at) }}</time>
+            <time class="node-event-time-compact" :datetime="event.occurred_at">{{ formatJournalEventTimeCompact(event.occurred_at) }}</time>
+          </td>
+          <td class="node-event-severity">
             <AppStatusBadge
               :variant="journalSeverityVariant(event.severity)"
               filled
@@ -309,9 +321,9 @@ onMounted(async () => {
             </AppStatusBadge>
           </td>
           <td class="node-event-node" :title="event.node_id">{{ nodeName(event) }}</td>
-          <td><code>{{ journalEventName(event) }}</code></td>
+          <td class="node-event-name"><code>{{ journalEventName(event) }}</code></td>
           <td class="node-event-object" :title="event.actor_id">{{ journalEventObject(event) }}</td>
-          <td>{{ eventResource(event) }}</td>
+          <td class="node-event-resource">{{ eventResource(event) }}</td>
           <td class="node-event-summary">{{ journalEventSummary(event) }}</td>
         </tr>
       </AppTable>
@@ -365,6 +377,7 @@ onMounted(async () => {
 
 <style scoped>
 .node-events-page { min-width: 0; }
+:deep(.node-events-table) { min-width: 1080px; }
 :deep(.node-events-table th:nth-child(1)),
 :deep(.node-events-table td:nth-child(1)) { width: 10%; }
 :deep(.node-events-table th:nth-child(2)),
@@ -380,6 +393,7 @@ onMounted(async () => {
 :deep(.node-events-table th:nth-child(7)),
 :deep(.node-events-table td:nth-child(7)) { width: 21%; }
 .node-event-time { white-space: nowrap; }
+.node-event-time-compact { display: none; }
 .node-event-node,
 .node-event-object,
 .node-event-summary { overflow-wrap: anywhere; }
@@ -393,6 +407,86 @@ onMounted(async () => {
 .node-event-attributes dt { color: var(--muted); }
 .node-event-attributes dd { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
+  :deep(.node-events-table-wrap .app-table-scroll) { overflow-x: visible; }
+  :deep(.node-events-table) { min-width: 0; table-layout: auto; }
+  :deep(.node-events-table thead) { display: none; }
+  :deep(.node-events-table tbody) { display: block; }
+  :deep(.node-events-row) {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-rows: repeat(4, auto);
+    gap: 3px 12px;
+    align-items: start;
+    padding: 12px 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  :deep(.node-events-table .node-events-row > td) {
+    width: auto;
+    min-width: 0;
+    border-bottom: 0;
+    padding: 0;
+  }
+  .node-event-time {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    padding-top: 1px;
+    color: var(--text);
+    font-size: 0.84rem;
+    font-weight: 500;
+  }
+  .node-event-time-full { display: none; }
+  .node-event-time-compact { display: inline; }
+  .node-event-severity {
+    grid-column: 3;
+    grid-row: 1 / span 4;
+    justify-self: end;
+  }
+  .node-event-severity :deep(.app-status-badge) {
+    min-width: 52px;
+    justify-content: center;
+    border: 0;
+    padding: 4px 8px 3px;
+    color: var(--text-on-status);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .node-event-severity :deep(.app-status-badge--info) { background: var(--status-neutral-bg); }
+  .node-event-severity :deep(.app-status-badge--warning) { background: var(--status-warning-bg); }
+  .node-event-severity :deep(.app-status-badge--error) { background: var(--status-error-bg); }
+  .node-event-severity :deep(.node-event-critical) {
+    color: var(--text-on-accent);
+    background: var(--status-critical-bg);
+  }
+  .node-event-name {
+    grid-column: 2;
+    grid-row: 1;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .node-event-object {
+    grid-column: 2;
+    grid-row: 2;
+    color: var(--text);
+    font-size: 0.84rem;
+    line-height: 1.3;
+  }
+  .node-event-node {
+    grid-column: 2;
+    grid-row: 3;
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.3;
+  }
+  .node-event-summary {
+    grid-column: 2;
+    grid-row: 4;
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.3;
+  }
+  .node-event-resource { display: none; }
   .node-event-details-body { padding: 14px; }
   .node-event-attributes { grid-template-columns: 1fr; }
   .node-event-attributes dt { border-bottom: 0; padding-bottom: 2px; }
