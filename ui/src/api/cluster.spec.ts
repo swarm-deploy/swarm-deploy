@@ -31,6 +31,7 @@ it("encodes node journal filters and cursor pagination", async () => {
     nodeIDs: ["node-1", "node-2"],
     stackNames: ["infra"],
     serviceNames: ["postgres"],
+    taskIDs: ["task-1"],
     objectTypes: ["container"],
     minimumSeverity: "warning",
     limit: 100,
@@ -40,7 +41,7 @@ it("encodes node journal filters and cursor pagination", async () => {
   expect(fetch).toHaveBeenLastCalledWith(
     "/api/v1/cluster/events?from=2026-12-04T00%3A00%3A00.000Z"
     + "&node_id=node-1&node_id=node-2&stack_name=infra&service_name=postgres"
-    + "&object_type=container&minimum_severity=warning&limit=100&cursor=next+page",
+    + "&task_id=task-1&object_type=container&minimum_severity=warning&limit=100&cursor=next+page",
     undefined,
   );
 });

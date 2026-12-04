@@ -3249,6 +3249,7 @@ type ListClusterJournalEventsParams struct {
 	NodeID          []string                  `json:",omitempty"`
 	StackName       []string                  `json:",omitempty"`
 	ServiceName     []string                  `json:",omitempty"`
+	TaskID          []string                  `json:",omitempty"`
 	ObjectType      []string                  `json:",omitempty"`
 	MinimumSeverity OptClusterJournalSeverity `json:",omitempty,omitzero"`
 	Limit           OptInt32                  `json:",omitempty,omitzero"`
@@ -3288,6 +3289,15 @@ func unpackListClusterJournalEventsParams(packed middleware.Parameters) (params 
 		}
 		if v, ok := packed[key]; ok {
 			params.ServiceName = v.([]string)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "task_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.TaskID = v.([]string)
 		}
 	}
 	{
@@ -3594,6 +3604,83 @@ func decodeListClusterJournalEventsParams(args [0]string, argsEscaped bool, r *h
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "service_name",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: task_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "task_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				return d.DecodeArray(func(d uri.Decoder) error {
+					var paramsDotTaskIDVal string
+					if err := func() error {
+						val, err := d.DecodeValue()
+						if err != nil {
+							return err
+						}
+
+						c, err := conv.ToString(val)
+						if err != nil {
+							return err
+						}
+
+						paramsDotTaskIDVal = c
+						return nil
+					}(); err != nil {
+						return err
+					}
+					params.TaskID = append(params.TaskID, paramsDotTaskIDVal)
+					return nil
+				})
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				var failures []validate.FieldError
+				for i, elem := range params.TaskID {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     1,
+							MinLengthSet:  true,
+							MaxLength:     0,
+							MaxLengthSet:  false,
+							Email:         false,
+							Hostname:      false,
+							Regex:         nil,
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(elem)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						failures = append(failures, validate.FieldError{
+							Name:  fmt.Sprintf("[%d]", i),
+							Error: err,
+						})
+					}
+				}
+				if len(failures) > 0 {
+					return &validate.Error{Fields: failures}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "task_id",
 			In:   "query",
 			Err:  err,
 		}

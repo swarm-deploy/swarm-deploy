@@ -10,6 +10,7 @@ import AppPanel from "../common/AppPanel.vue";
 import TaskStatusBadge from "./TaskStatusBadge.vue";
 import AppTabs from "../common/AppTabs.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
+import TaskEventsPanel from "./TaskEventsPanel.vue";
 
 const props = defineProps<{
   task: SwarmTaskDetails | null;
@@ -28,6 +29,7 @@ const activeTab = ref("overview");
 const tabs = [
   { value: "overview", label: t("common.overview"), id: "task-overview-tab", panelId: "task-overview-panel" },
   { value: "environment", label: t("realtime.environment"), id: "task-environment-tab", panelId: "task-environment-panel" },
+  { value: "events", label: t("realtime.events"), id: "task-events-tab", panelId: "task-events-panel" },
 ] as const;
 
 interface ImageReferenceParts {
@@ -235,7 +237,7 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
         </div>
 
         <section
-          v-else
+          v-else-if="activeTab === 'environment'"
           id="task-environment-panel"
           class="realtime-task-section"
           role="tabpanel"
@@ -280,6 +282,8 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
             </li>
           </ul>
         </section>
+
+        <TaskEventsPanel v-else :task="task" />
       </template>
     </div>
   </AppPanel>

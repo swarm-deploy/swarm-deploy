@@ -624,6 +624,7 @@ app.get("/api/v1/cluster/events", (context) => {
   const nodeIDs = requestedValues(context, "node_id");
   const stackNames = requestedValues(context, "stack_name");
   const serviceNames = requestedValues(context, "service_name");
+  const taskIDs = requestedValues(context, "task_id");
   const objectTypes = requestedValues(context, "object_type");
   const minimumSeverity = context.req.query("minimum_severity") || "info";
   const minimumSeverityRank = clusterJournalSeverityRank[minimumSeverity];
@@ -636,6 +637,7 @@ app.get("/api/v1/cluster/events", (context) => {
     && (nodeIDs.length === 0 || nodeIDs.includes(event.node_id))
     && (stackNames.length === 0 || stackNames.includes(event.stack_name))
     && (serviceNames.length === 0 || serviceNames.includes(event.service_name))
+    && (taskIDs.length === 0 || taskIDs.includes(event.task_id))
     && (objectTypes.length === 0 || objectTypes.includes(event.object_type))
     && clusterJournalSeverityRank[event.severity] >= minimumSeverityRank
   )).slice(0, limit);

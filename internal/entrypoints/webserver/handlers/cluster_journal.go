@@ -30,6 +30,7 @@ func (h *handler) ListClusterJournalEvents(
 		NodeIDs:         params.NodeID,
 		StackNames:      params.StackName,
 		ServiceNames:    params.ServiceName,
+		TaskIDs:         params.TaskID,
 		ObjectTypes:     params.ObjectType,
 		MinimumSeverity: clusterdomain.JournalSeverity(params.MinimumSeverity.Or("")),
 		Limit:           int(params.Limit.Or(defaultClusterJournalPageSize)),

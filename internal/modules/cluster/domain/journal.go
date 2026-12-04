@@ -91,6 +91,8 @@ type JournalQuery struct {
 	StackNames []string
 	// ServiceNames selects exact service names.
 	ServiceNames []string
+	// TaskIDs selects exact Swarm task IDs.
+	TaskIDs []string
 	// ObjectTypes selects exact Docker object categories.
 	ObjectTypes []string
 	// MinimumSeverity is an inclusive technical-severity threshold.
@@ -109,7 +111,7 @@ type JournalEventPage struct {
 	NextCursor string
 }
 
-//go:generate mockgen -source=journal.go -destination=journalmock/mock_reader.go -package=journalmock
+//go:generate go run -mod=mod go.uber.org/mock/mockgen -source=journal.go -destination=journalmock/mock_reader.go -package=journalmock
 
 // JournalReader exposes the optional Node Journal read API.
 type JournalReader interface {

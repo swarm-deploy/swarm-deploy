@@ -38,7 +38,7 @@ func TestListClusterJournalEventsMapsQueryAndResponse(t *testing.T) {
 
 	reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{
 		From: from, NodeIDs: []string{"node-1"}, StackNames: []string{"infra"},
-		ServiceNames: []string{"postgres"}, ObjectTypes: []string{"container"},
+		ServiceNames: []string{"postgres"}, TaskIDs: []string{"task-1"}, ObjectTypes: []string{"container"},
 		MinimumSeverity: domain.JournalSeverityWarning, Limit: 50, Cursor: "next",
 	}).Return(domain.JournalEventPage{
 		Events: []domain.JournalEvent{{
@@ -54,7 +54,8 @@ func TestListClusterJournalEventsMapsQueryAndResponse(t *testing.T) {
 
 	response, err := (&handler{journal: reader}).ListClusterJournalEvents(t.Context(), generated.ListClusterJournalEventsParams{
 		From: from, NodeID: []string{"node-1"}, StackName: []string{"infra"}, ServiceName: []string{"postgres"},
-		ObjectType: []string{"container"}, MinimumSeverity: generated.NewOptClusterJournalSeverity(generated.ClusterJournalSeverityWarning),
+		TaskID: []string{"task-1"}, ObjectType: []string{"container"},
+		MinimumSeverity: generated.NewOptClusterJournalSeverity(generated.ClusterJournalSeverityWarning),
 		Limit: generated.NewOptInt32(50), Cursor: generated.NewOptString("next"),
 	})
 	require.NoError(t, err)

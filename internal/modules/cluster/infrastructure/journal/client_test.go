@@ -62,6 +62,7 @@ func TestClientSearchEventsMapsContract(t *testing.T) {
 	server := &journalServer{
 		search: func(_ context.Context, request *nodejournalv1.SearchEventsRequest) (*nodejournalv1.SearchEventsResponse, error) {
 			assert.Equal(t, []string{"node-1"}, request.GetNodeIds())
+			assert.Equal(t, []string{"task-1"}, request.GetTaskIds())
 			assert.Equal(t, nodejournalv1.Severity_SEVERITY_WARNING, request.GetMinimumSeverity())
 			assert.Equal(t, uint32(50), request.GetLimit())
 			return &nodejournalv1.SearchEventsResponse{
@@ -86,7 +87,8 @@ func TestClientSearchEventsMapsContract(t *testing.T) {
 	client := newTestClient(t, server)
 
 	page, err := client.SearchEvents(t.Context(), domain.JournalQuery{
-		From: from, NodeIDs: []string{"node-1"}, MinimumSeverity: domain.JournalSeverityWarning, Limit: 50,
+		From: from, NodeIDs: []string{"node-1"}, TaskIDs: []string{"task-1"},
+		MinimumSeverity: domain.JournalSeverityWarning, Limit: 50,
 	})
 	require.NoError(t, err)
 	require.Len(t, page.Events, 1)

@@ -68,6 +68,7 @@ export interface FetchClusterJournalEventsOptions {
   nodeIDs?: string[];
   stackNames?: string[];
   serviceNames?: string[];
+  taskIDs?: string[];
   objectTypes?: string[];
   minimumSeverity?: ClusterJournalSeverity;
   limit?: number;
@@ -81,6 +82,7 @@ export function fetchClusterJournalEvents(
   for (const nodeID of options.nodeIDs ?? []) params.append("node_id", nodeID);
   for (const stackName of options.stackNames ?? []) params.append("stack_name", stackName);
   for (const serviceName of options.serviceNames ?? []) params.append("service_name", serviceName);
+  for (const taskID of options.taskIDs ?? []) params.append("task_id", taskID);
   for (const objectType of options.objectTypes ?? []) params.append("object_type", objectType);
   if (options.minimumSeverity) params.set("minimum_severity", options.minimumSeverity);
   if (options.limit) params.set("limit", String(options.limit));

@@ -53,6 +53,7 @@ func (c *Client) SearchEvents(ctx context.Context, query domain.JournalQuery) (d
 		NodeIds:         query.NodeIDs,
 		StackNames:      query.StackNames,
 		ServiceNames:    query.ServiceNames,
+		TaskIds:         query.TaskIDs,
 		ObjectTypes:     query.ObjectTypes,
 		MinimumSeverity: toProtoSeverity(query.MinimumSeverity),
 		SortOrder:       nodejournalv1.SortOrder_SORT_ORDER_DESC,

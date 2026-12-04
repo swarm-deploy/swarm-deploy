@@ -5306,6 +5306,10 @@ func (s *Server) handleListClusterJournalEventsRequest(args [0]string, argsEscap
 					In:   "query",
 				}: params.ServiceName,
 				{
+					Name: "task_id",
+					In:   "query",
+				}: params.TaskID,
+				{
 					Name: "object_type",
 					In:   "query",
 				}: params.ObjectType,

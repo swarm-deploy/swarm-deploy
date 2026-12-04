@@ -20,7 +20,15 @@ import AppSelect from "../components/common/AppSelect.vue";
 import AppStatusBadge from "../components/common/AppStatusBadge.vue";
 import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
-import { locale, t } from "../i18n";
+import { t } from "../i18n";
+import {
+  formatJournalEventTime,
+  journalEventName,
+  journalEventObject,
+  journalEventSummary,
+  journalSeverityLabel,
+  journalSeverityVariant,
+} from "../utils/clusterJournal";
 import { formatDate } from "../utils/format";
 
 type Period = "1h" | "6h" | "24h" | "168h";
@@ -37,13 +45,6 @@ const periods: { value: Period; label: string; milliseconds: number }[] = [
 ];
 const severities: ClusterJournalSeverity[] = ["info", "warning", "error", "critical"];
 const objectTypes = ["container", "network", "volume", "image", "daemon", "collector"];
-const knownReasons = new Set([
-  "container_lifecycle", "container_healthy", "container_unhealthy", "container_restarted",
-  "container_exited", "container_exit_non_zero", "container_exit_code_unknown", "container_oom",
-  "container_terminated", "container_force_killed", "network_event", "volume_event",
-  "daemon_reloaded", "event_history_gap", "event_spool_overflow", "unclassified_event",
-]);
-
 const selectedPeriod = ref<Period>(normalizePeriod(route.query.journal_period));
 const selectedSeverity = ref<ClusterJournalSeverity | "">(normalizeSeverity(route.query.journal_severity));
 const selectedNode = ref(normalizeText(route.query.journal_node));
@@ -59,7 +60,7 @@ const detailsError = ref("");
 const periodOptions = computed(() => periods.map(({ value, label }) => ({ value, label })));
 const severityOptions = computed(() => severities.map((value) => ({
   value,
-  label: t("cluster.nodeEvents.minimumSeverity", { severity: severityLabel(value) }),
+  label: t("cluster.nodeEvents.minimumSeverity", { severity: journalSeverityLabel(value) }),
 })));
 const nodeOptions = computed(() => props.nodes
   .map((node) => ({ value: node.id, label: node.hostname || node.id, description: node.id }))
@@ -121,43 +122,12 @@ function normalizeObjectType(value: unknown): string {
   return objectTypes.includes(String(objectType)) ? String(objectType) : "";
 }
 
-function severityLabel(value: ClusterJournalSeverity): string {
-  return t(`cluster.nodeEvents.severities.${value}`);
-}
-
-function severityVariant(value: ClusterJournalSeverity): "info" | "warning" | "error" {
-  if (value === "warning") return "warning";
-  if (value === "error" || value === "critical") return "error";
-  return "info";
-}
-
-function eventName(event: ClusterJournalEvent): string {
-  return [event.object_type, event.action].filter(Boolean).join(" ") || event.action;
-}
-
-function eventObject(event: ClusterJournalEvent): string {
-  return event.actor_name || event.task_name || event.service_name || event.actor_id || t("cluster.nodeEvents.unknownObject");
-}
-
 function eventResource(event: ClusterJournalEvent): string {
   return [event.stack_name, event.service_name].filter(Boolean).join(" / ") || "—";
 }
 
-function eventSummary(event: ClusterJournalEvent): string {
-  if (knownReasons.has(event.severity_reason)) {
-    return t(`cluster.nodeEvents.reasons.${event.severity_reason}`);
-  }
-  return event.severity_reason || eventName(event);
-}
-
 function nodeName(event: ClusterJournalEvent): string {
   return nodeNames.value.get(event.node_id) || event.node_id || t("cluster.nodeEvents.unknownNode");
-}
-
-function formatTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.valueOf())) return value;
-  return date.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 function selectedPeriodStart(period: Period): string {
@@ -323,26 +293,26 @@ onMounted(async () => {
           class="app-table-row--clickable"
           tabindex="0"
           role="button"
-          :aria-label="t('cluster.nodeEvents.openDetails', { event: eventName(event) })"
+          :aria-label="t('cluster.nodeEvents.openDetails', { event: journalEventName(event) })"
           @click="openDetails(event)"
           @keydown.enter="openDetails(event)"
           @keydown.space.prevent="openDetails(event)"
         >
-          <td class="node-event-time"><time :datetime="event.occurred_at">{{ formatTime(event.occurred_at) }}</time></td>
+          <td class="node-event-time"><time :datetime="event.occurred_at">{{ formatJournalEventTime(event.occurred_at) }}</time></td>
           <td>
             <AppStatusBadge
-              :variant="severityVariant(event.severity)"
+              :variant="journalSeverityVariant(event.severity)"
               filled
               :class="{ 'node-event-critical': event.severity === 'critical' }"
             >
-              {{ severityLabel(event.severity) }}
+              {{ journalSeverityLabel(event.severity) }}
             </AppStatusBadge>
           </td>
           <td class="node-event-node" :title="event.node_id">{{ nodeName(event) }}</td>
-          <td><code>{{ eventName(event) }}</code></td>
-          <td class="node-event-object" :title="event.actor_id">{{ eventObject(event) }}</td>
+          <td><code>{{ journalEventName(event) }}</code></td>
+          <td class="node-event-object" :title="event.actor_id">{{ journalEventObject(event) }}</td>
           <td>{{ eventResource(event) }}</td>
-          <td class="node-event-summary">{{ eventSummary(event) }}</td>
+          <td class="node-event-summary">{{ journalEventSummary(event) }}</td>
         </tr>
       </AppTable>
       <p v-if="loadingError && events.length > 0" class="meta" role="alert">
@@ -365,7 +335,7 @@ onMounted(async () => {
           <AppTable summary fixed :aria-label="t('cluster.nodeEvents.details')">
             <tr><th scope="row">{{ t('cluster.nodeEvents.occurredAt') }}</th><td>{{ formatDate(selectedEvent.occurred_at) }}</td></tr>
             <tr><th scope="row">{{ t('cluster.nodeEvents.receivedAt') }}</th><td>{{ formatDate(selectedEvent.received_at) }}</td></tr>
-            <tr><th scope="row">{{ t('cluster.nodeEvents.severity') }}</th><td>{{ severityLabel(selectedEvent.severity) }}</td></tr>
+            <tr><th scope="row">{{ t('cluster.nodeEvents.severity') }}</th><td>{{ journalSeverityLabel(selectedEvent.severity) }}</td></tr>
             <tr><th scope="row">{{ t('cluster.nodeEvents.node') }}</th><td><code>{{ nodeName(selectedEvent) }}</code></td></tr>
             <tr><th scope="row">{{ t('cluster.nodeEvents.objectType') }}</th><td><code>{{ selectedEvent.object_type }}</code></td></tr>
             <tr><th scope="row">{{ t('cluster.nodeEvents.action') }}</th><td><code>{{ selectedEvent.action }}</code></td></tr>
