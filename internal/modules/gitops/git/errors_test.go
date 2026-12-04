@@ -74,6 +74,18 @@ func TestClassifyPullErrorRemovesSecrets(t *testing.T) {
 		"https://robot:"+secret+"@git.example.com/team/app.git"))
 }
 
+func TestClassifyPullErrorKeepsOnlySafeErrorTypes(t *testing.T) {
+	const secret = "top-secret-token"
+	source := fmt.Errorf("git pull wrapper: %w", errors.New(secret))
+
+	err := ClassifyPullError(source, "https://git.example.com/team/app.git", config.GitAuthTypeHTTP)
+
+	assert.Equal(t, []string{"*fmt.wrapError", "*errors.errorString"}, PullFailureTypes(err))
+	assert.NotContains(t, fmt.Sprint(PullFailureTypes(err)), secret)
+	assert.Equal(t, PullFailureTypes(err), PullFailureTypes(ClassifyPullError(err, "", config.GitAuthTypeNone)),
+		"reclassification must preserve the captured type chain")
+}
+
 func TestRepositoryIdentifierMatchesHTTPSAndSSHForms(t *testing.T) {
 	assert.Equal(t,
 		RepositoryIdentifier("https://git.example.com/team/app.git"),
