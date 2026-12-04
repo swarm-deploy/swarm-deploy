@@ -245,7 +245,9 @@ func nodeRole(node domain.Node) string {
 	}
 }
 
-func (c *NodeCollector) persistEvent(ctx context.Context, event dockerevents.Message, currentNodes []domain.Node) error {
+func (c *NodeCollector) persistEvent(
+	ctx context.Context, event dockerevents.Message, currentNodes []domain.Node,
+) error {
 	freshIDs := []string{}
 	err := c.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		return c.persistEventTx(ctx, event, currentNodes, &freshIDs)
