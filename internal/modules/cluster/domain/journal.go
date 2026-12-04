@@ -71,8 +71,6 @@ type JournalEvent struct {
 	ExitCode *int32
 	// Attributes contains normalized Docker event metadata.
 	Attributes map[string]string
-	// Raw contains the optional original JSON payload for a single-event lookup.
-	Raw []byte
 	// Severity is the technical significance assigned at ingestion.
 	Severity JournalSeverity
 	// SeverityReason is the stable classifier reason.
@@ -117,6 +115,6 @@ type JournalEventPage struct {
 type JournalReader interface {
 	// SearchEvents reads one filtered timeline page.
 	SearchEvents(context.Context, JournalQuery) (JournalEventPage, error)
-	// GetEvent reads one complete event including raw data.
+	// GetEvent reads one complete event.
 	GetEvent(context.Context, string) (JournalEvent, error)
 }

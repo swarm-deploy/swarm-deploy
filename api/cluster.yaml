@@ -198,9 +198,6 @@ components:
           type: object
           additionalProperties:
             type: string
-        raw:
-          type: string
-          description: Original UTF-8 JSON, returned only by the single-event endpoint.
         severity:
           $ref: '#/components/schemas/ClusterJournalSeverity'
         severity_reason:

@@ -2245,31 +2245,29 @@ func (s *ClusterInfo) SetJournalEnabled(val bool) {
 
 // Ref: #/components/schemas/ClusterJournalEvent
 type ClusterJournalEvent struct {
-	ID          string                        `json:"id"`
-	ProducerID  string                        `json:"producer_id"`
-	NodeID      string                        `json:"node_id"`
-	Sequence    int64                         `json:"sequence"`
-	OccurredAt  time.Time                     `json:"occurred_at"`
-	ReceivedAt  time.Time                     `json:"received_at"`
-	Source      string                        `json:"source"`
-	Scope       string                        `json:"scope"`
-	ObjectType  string                        `json:"object_type"`
-	Action      string                        `json:"action"`
-	ActorID     string                        `json:"actor_id"`
-	ActorName   string                        `json:"actor_name"`
-	StackName   string                        `json:"stack_name"`
-	ServiceName string                        `json:"service_name"`
-	TaskID      string                        `json:"task_id"`
-	TaskName    string                        `json:"task_name"`
-	ContainerID string                        `json:"container_id"`
-	Image       string                        `json:"image"`
-	ExitCode    OptInt32                      `json:"exit_code"`
-	Attributes  ClusterJournalEventAttributes `json:"attributes"`
-	// Original UTF-8 JSON, returned only by the single-event endpoint.
-	Raw            OptString              `json:"raw"`
-	Severity       ClusterJournalSeverity `json:"severity"`
-	SeverityReason string                 `json:"severity_reason"`
-	Classifier     string                 `json:"classifier"`
+	ID             string                        `json:"id"`
+	ProducerID     string                        `json:"producer_id"`
+	NodeID         string                        `json:"node_id"`
+	Sequence       int64                         `json:"sequence"`
+	OccurredAt     time.Time                     `json:"occurred_at"`
+	ReceivedAt     time.Time                     `json:"received_at"`
+	Source         string                        `json:"source"`
+	Scope          string                        `json:"scope"`
+	ObjectType     string                        `json:"object_type"`
+	Action         string                        `json:"action"`
+	ActorID        string                        `json:"actor_id"`
+	ActorName      string                        `json:"actor_name"`
+	StackName      string                        `json:"stack_name"`
+	ServiceName    string                        `json:"service_name"`
+	TaskID         string                        `json:"task_id"`
+	TaskName       string                        `json:"task_name"`
+	ContainerID    string                        `json:"container_id"`
+	Image          string                        `json:"image"`
+	ExitCode       OptInt32                      `json:"exit_code"`
+	Attributes     ClusterJournalEventAttributes `json:"attributes"`
+	Severity       ClusterJournalSeverity        `json:"severity"`
+	SeverityReason string                        `json:"severity_reason"`
+	Classifier     string                        `json:"classifier"`
 }
 
 // GetID returns the value of ID.
@@ -2370,11 +2368,6 @@ func (s *ClusterJournalEvent) GetExitCode() OptInt32 {
 // GetAttributes returns the value of Attributes.
 func (s *ClusterJournalEvent) GetAttributes() ClusterJournalEventAttributes {
 	return s.Attributes
-}
-
-// GetRaw returns the value of Raw.
-func (s *ClusterJournalEvent) GetRaw() OptString {
-	return s.Raw
 }
 
 // GetSeverity returns the value of Severity.
@@ -2490,11 +2483,6 @@ func (s *ClusterJournalEvent) SetExitCode(val OptInt32) {
 // SetAttributes sets the value of Attributes.
 func (s *ClusterJournalEvent) SetAttributes(val ClusterJournalEventAttributes) {
 	s.Attributes = val
-}
-
-// SetRaw sets the value of Raw.
-func (s *ClusterJournalEvent) SetRaw(val OptString) {
-	s.Raw = val
 }
 
 // SetSeverity sets the value of Severity.

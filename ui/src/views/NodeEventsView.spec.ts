@@ -60,7 +60,7 @@ describe("NodeEventsView", () => {
     vi.mocked(fetchClusterJournalEvent).mockReset();
     vi.mocked(fetchServices).mockReset();
     vi.mocked(fetchClusterJournalEvents).mockResolvedValue({ events: [event] });
-    vi.mocked(fetchClusterJournalEvent).mockResolvedValue({ ...event, raw: "{\"status\":\"die\"}" });
+    vi.mocked(fetchClusterJournalEvent).mockResolvedValue(event);
     vi.mocked(fetchServices).mockResolvedValue({ services: [] });
   });
 
@@ -90,7 +90,6 @@ describe("NodeEventsView", () => {
     expect(drawerText).toContain("oom_killed");
     expect(drawerText).not.toContain("Producer ID");
     expect(drawerText).not.toContain("Sequence");
-    expect(wrapper.get(".node-event-raw").text()).toContain('"status":"die"');
     wrapper.unmount();
   });
 

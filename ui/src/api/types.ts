@@ -238,7 +238,6 @@ export interface ClusterJournalEvent {
   image: string;
   exit_code?: number;
   attributes: Record<string, string>;
-  raw?: string;
   severity: ClusterJournalSeverity;
   severity_reason: string;
   classifier: string;

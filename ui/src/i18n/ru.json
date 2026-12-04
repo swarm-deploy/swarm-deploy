@@ -290,8 +290,6 @@
       "severityReason": "Причина уровня",
       "attributes": "Атрибуты",
       "noAttributes": "Атрибуты отсутствуют.",
-      "raw": "Исходное событие",
-      "noRaw": "Исходное событие не сохранено.",
       "openDetails": "Открыть сведения о событии {event}",
       "severities": {
         "info": "Info",

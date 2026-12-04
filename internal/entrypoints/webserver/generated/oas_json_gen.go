@@ -5664,12 +5664,6 @@ func (s *ClusterJournalEvent) encodeFields(e *jx.Encoder) {
 		s.Attributes.Encode(e)
 	}
 	{
-		if s.Raw.Set {
-			e.FieldStart("raw")
-			s.Raw.Encode(e)
-		}
-	}
-	{
 		e.FieldStart("severity")
 		s.Severity.Encode(e)
 	}
@@ -5683,7 +5677,7 @@ func (s *ClusterJournalEvent) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfClusterJournalEvent = [24]string{
+var jsonFieldsNameOfClusterJournalEvent = [23]string{
 	0:  "id",
 	1:  "producer_id",
 	2:  "node_id",
@@ -5704,10 +5698,9 @@ var jsonFieldsNameOfClusterJournalEvent = [24]string{
 	17: "image",
 	18: "exit_code",
 	19: "attributes",
-	20: "raw",
-	21: "severity",
-	22: "severity_reason",
-	23: "classifier",
+	20: "severity",
+	21: "severity_reason",
+	22: "classifier",
 }
 
 // Decode decodes ClusterJournalEvent from json.
@@ -5955,18 +5948,8 @@ func (s *ClusterJournalEvent) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"attributes\"")
 			}
-		case "raw":
-			if err := func() error {
-				s.Raw.Reset()
-				if err := s.Raw.Decode(d); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"raw\"")
-			}
 		case "severity":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				if err := s.Severity.Decode(d); err != nil {
 					return err
@@ -5976,7 +5959,7 @@ func (s *ClusterJournalEvent) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"severity\"")
 			}
 		case "severity_reason":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.SeverityReason = string(v)
@@ -5988,7 +5971,7 @@ func (s *ClusterJournalEvent) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"severity_reason\"")
 			}
 		case "classifier":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Classifier = string(v)
@@ -6011,7 +5994,7 @@ func (s *ClusterJournalEvent) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11111111,
 		0b11111111,
-		0b11101011,
+		0b01111011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

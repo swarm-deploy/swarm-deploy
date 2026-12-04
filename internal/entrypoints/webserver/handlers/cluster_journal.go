@@ -97,8 +97,5 @@ func toGeneratedClusterJournalEvent(event clusterdomain.JournalEvent) generated.
 	if event.ExitCode != nil {
 		result.ExitCode.SetTo(*event.ExitCode)
 	}
-	if len(event.Raw) > 0 {
-		result.Raw.SetTo(string(event.Raw))
-	}
 	return result
 }

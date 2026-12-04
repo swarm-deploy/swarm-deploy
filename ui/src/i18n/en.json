@@ -290,8 +290,6 @@
       "severityReason": "Severity reason",
       "attributes": "Attributes",
       "noAttributes": "No attributes recorded.",
-      "raw": "Raw event",
-      "noRaw": "No raw event was retained.",
       "openDetails": "Open details for {event}",
       "severities": {
         "info": "Info",

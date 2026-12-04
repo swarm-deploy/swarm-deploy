@@ -357,11 +357,6 @@ onMounted(async () => {
             <p v-else class="meta">{{ t('cluster.nodeEvents.noAttributes') }}</p>
           </section>
 
-          <section class="node-event-details-section">
-            <h3>{{ t('cluster.nodeEvents.raw') }}</h3>
-            <pre v-if="selectedEvent.raw" class="node-event-raw"><code>{{ selectedEvent.raw }}</code></pre>
-            <p v-else class="meta">{{ t('cluster.nodeEvents.noRaw') }}</p>
-          </section>
         </template>
       </div>
     </AppDrawer>
@@ -397,8 +392,6 @@ onMounted(async () => {
 .node-event-attributes dd { min-width: 0; margin: 0; border-bottom: 1px solid var(--border-subtle); padding: 7px 8px; }
 .node-event-attributes dt { color: var(--muted); }
 .node-event-attributes dd { overflow-wrap: anywhere; }
-.node-event-raw { max-height: 280px; overflow: auto; margin: 0; border: 1px solid var(--border-subtle); border-radius: 7px; background: var(--surface-input); padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-
 @media (max-width: 720px) {
   .node-event-details-body { padding: 14px; }
   .node-event-attributes { grid-template-columns: 1fr; }

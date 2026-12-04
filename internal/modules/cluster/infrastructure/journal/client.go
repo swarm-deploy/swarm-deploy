@@ -75,7 +75,7 @@ func (c *Client) SearchEvents(ctx context.Context, query domain.JournalQuery) (d
 	return domain.JournalEventPage{Events: events, NextCursor: response.GetNextPageToken()}, nil
 }
 
-// GetEvent reads one complete event including raw data.
+// GetEvent reads one complete event.
 func (c *Client) GetEvent(ctx context.Context, id string) (domain.JournalEvent, error) {
 	requestCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
@@ -143,7 +143,7 @@ func fromProtoEvent(source *nodejournalv1.Event) (domain.JournalEvent, error) {
 		ActorID: item.GetActorId(), ActorName: item.GetActorName(), StackName: item.GetStackName(),
 		ServiceName: item.GetServiceName(), TaskID: item.GetTaskId(), TaskName: item.GetTaskName(),
 		ContainerID: item.GetContainerId(), Image: item.GetImage(), ExitCode: item.ExitCode,
-		Attributes: attributes, Raw: append([]byte(nil), item.GetRaw()...),
+		Attributes: attributes,
 		Severity: severity, SeverityReason: source.GetSeverityReason(), Classifier: source.GetClassifier(),
 	}, nil
 }
