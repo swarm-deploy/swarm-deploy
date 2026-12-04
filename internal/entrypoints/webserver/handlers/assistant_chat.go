@@ -26,11 +26,12 @@ func (h *handler) AssistantChat(
 	}
 
 	request := assistant.ChatRequest{
-		ConversationID: req.ConversationID.Value,
-		RequestID:      req.RequestID.Value,
-		Message:        req.Message.Value,
-		ReadOnly:       req.ReadOnly.Value,
-		WaitTimeoutMS:  int(req.WaitTimeoutMs.Value),
+		ConversationID:        req.ConversationID.Value,
+		RequestID:             req.RequestID.Value,
+		Message:               req.Message.Value,
+		ReadOnly:              req.ReadOnly.Value,
+		IncidentInvestigation: req.IncidentInvestigation.Value,
+		WaitTimeoutMS:         int(req.WaitTimeoutMs.Value),
 	}
 	if user, ok := security.UserFromContext(ctx); ok {
 		request.CreatedBy = user.Name
