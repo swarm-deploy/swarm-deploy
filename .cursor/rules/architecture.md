@@ -16,7 +16,7 @@ and their implementation.
 Changes to ownership, dependency direction, or architectural contracts require explicit
 maintainer approval. Approval of a task does not imply approval of architectural changes.
 
-All nine directories under `internal/modules` are covered below. Supporting boundaries
+All ten directories under `internal/modules` are covered below. Supporting boundaries
 are documented separately. `cmd/swarm-deploy/main.go` and each module's `module.go`
 assemble dependencies through module-specific inputs. An exported Go package or a shared
 database does not by itself authorize a new cross-module dependency.
@@ -182,13 +182,39 @@ Path: `internal/modules/notifications`.
 - External sends run outside publisher/subscriber DB transactions. Preserve at-least-once delivery and receipt-based replay protection; do not claim exactly-once transport delivery.
 - Preserve physical recipient identity and stored message links across configuration alias changes. Notification transport state does not own alert state.
 
+## Cluster
+
+Path: `internal/modules/cluster`.
+
+### Responsibilities
+
+- Own the persisted node read model and repository contract in `domain`, the SQL implementation and identity tracking in `infrastructure/repository`, and the node collector in `infrastructure/collector`.
+- Observe live Swarm node state and publish node join and connectivity facts through Event.
+
+### Non-responsibilities
+
+- Live Docker node operations, label mutations, and placement observations belong to `internal/swarm`.
+- Alert lifecycle and notification decisions belong to their respective modules.
+
+### Dependencies and Interactions
+
+- The collector uses Swarm managers and the shared Docker event stream, converting live observations to its own node model before persistence.
+- HTTP and Assistant read the persisted node snapshot through Cluster's repository. Resources does not depend on Cluster.
+- The composition root initializes Cluster after Event and runs its collector as a separate entrypoint.
+
+### Architectural Invariants
+
+- Keep the `nodes` and `node_identities` tables and existing payload format compatible.
+- Replace snapshots, record identities, and publish node facts in one shared storage transaction.
+- Preserve bounded subscription, retry and resync semantics. The snapshot is an eventually consistent observation, not a live placement guarantee.
+
 ## Resources
 
 Path: `internal/modules/resources`.
 
 ### Responsibilities
 
-- Own persisted node/secret observations, service metadata enrichment, known-app/type discovery, web routes, resource relations, and inferred service dependency graphs.
+- Own persisted secret observations, service metadata enrichment, known-app/type discovery, web routes, resource relations, and inferred service dependency graphs.
 - Own discovery and supported controller calls for external Secret Managers (`secretmanager.Domain.List`, `Create`, `Sync`). External providers/controllers own their reconciliation.
 
 ### Non-responsibilities
@@ -198,7 +224,7 @@ Path: `internal/modules/resources`.
 
 ### Dependencies and Interactions
 
-- Node/secret collectors use Swarm managers and the shared Docker event stream. Node facts are published through Event.
+- The secret collector uses Swarm managers and the shared Docker event stream.
 - `module.go` subscribes service metadata to `DeploySuccess`; `service/subscriber.go` explicitly loads sanitized desired state through the Store exposed by Deployments. It inspects Docker outside a transaction, then persists the catalog and publishes `ServiceCatalogUpdated` atomically with its receipt.
 - API/assistant use resource repositories and `graph.Builder`; Assistant RAG consumes catalog updates. Secret Manager calls use the discovered cloud-secrets gRPC adapter.
 

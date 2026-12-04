@@ -23,6 +23,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -100,6 +101,13 @@ var modules = []module{
 					Enabled: cfg.Spec.ReleaseManagement.Enabled, Deployments: cnt.Deployments.Store,
 				},
 			)
+		},
+	},
+	{
+		Name: "cluster",
+		Initialize: func(_ context.Context, _ *config.Config, cnt *container) error {
+			cnt.Cluster = cluster.InitModule(cnt)
+			return nil
 		},
 	},
 	{
@@ -274,6 +282,7 @@ func main() {
 		cnt.Swarm,
 		cnt.Event,
 		cnt.Resources,
+		cnt.Cluster,
 		cnt.Recommendations.Store,
 		cnt.AlertManagement.Store,
 		cnt.Assistant.Service,
@@ -317,7 +326,7 @@ func main() {
 		{
 			Name: "nodes-collector",
 			Run: func(ctx context.Context) error {
-				return cnt.Resources.NodeCollector.Run(ctx)
+				return cnt.Cluster.NodeCollector.Run(ctx)
 			},
 		},
 		{
@@ -421,11 +430,13 @@ type container struct {
 	Deployments       *deployments.Module
 	ReleaseManagement *releasemanagement.Module
 	Resources         *resources.Module
-	GitOps            *gitops.Module
-	Recommendations   *recommendations.Module
-	AlertManagement   *alertmanagement.Module
-	Assistant         *assistant.Module
-	AssistantTexts    *texts.Localizer
+	// Cluster owns persisted node observations.
+	Cluster         *cluster.Module
+	GitOps          *gitops.Module
+	Recommendations *recommendations.Module
+	AlertManagement *alertmanagement.Module
+	Assistant       *assistant.Module
+	AssistantTexts  *texts.Localizer
 	// ServiceSelfHealChanger coordinates catalog and GitOps policy proposals.
 	ServiceSelfHealChanger *usecase.ServiceSelfHealChanger
 	// ServiceImagePinner coordinates runtime task evidence and GitOps image proposals.
@@ -461,6 +472,11 @@ func (c *container) GetEventModule() *event.Module {
 
 // GetConfigStore returns the shared runtime configuration store.
 func (c *container) GetConfigStore() *configstore.ConfigStore { return c.ConfigStore }
+
+// GetClusterModule returns the initialized cluster module.
+func (c *container) GetClusterModule() *cluster.Module {
+	return c.Cluster
+}
 
 func (c *container) GetResourcesModule() *resources.Module {
 	return c.Resources

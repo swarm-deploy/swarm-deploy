@@ -12,6 +12,8 @@ import (
 	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
 	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
@@ -130,7 +132,7 @@ func TestServiceHealthGetCollectsAndLinksEvidence(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	services := swarm.NewMockServiceManager(ctrl)
 	expectServiceHealthLiveAPI(services, serviceHealthTestLive(1, time.Hour))
-	tool := newServiceHealthTestTool(t, services, nodeStore(t, []swarm.Node{{ID: "node-1", Status: "ready"}}), stores)
+	tool := newServiceHealthTestTool(t, services, nodeStore(t, []clusterdomain.Node{{ID: "node-1", Status: "ready"}}), stores)
 
 	payload := executeServiceHealth(t.Context(), t, tool)
 
@@ -255,7 +257,7 @@ func TestServiceHealthGetUsesLastAttemptForRequestedService(t *testing.T) {
 
 	services := swarm.NewMockServiceManager(gomock.NewController(t))
 	expectServiceHealthLiveAPI(services, serviceHealthTestLive(1, time.Hour))
-	tool := newServiceHealthTestTool(t, services, nodeStore(t, []swarm.Node{{ID: "node-1", Status: "ready"}}), stores)
+	tool := newServiceHealthTestTool(t, services, nodeStore(t, []clusterdomain.Node{{ID: "node-1", Status: "ready"}}), stores)
 	payload := executeServiceHealth(t.Context(), t, tool)
 
 	require.Len(t, payload.Deployments, 2)
@@ -349,6 +351,35 @@ func TestServiceHealthGetErrors(t *testing.T) {
 			_, err := tool.Execute(t.Context(), routing.Request{Payload: testCase.request})
 
 			require.EqualError(t, err, testCase.message)
+		})
+	}
+}
+
+func TestServiceHealthGetUsesPersistedNodeReadiness(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		nodes       []clusterdomain.Node
+		wantRunning uint64
+	}{
+		{name: "ready", nodes: []clusterdomain.Node{{ID: "node-1", Status: "ready"}}, wantRunning: 1},
+		{name: "down", nodes: []clusterdomain.Node{{ID: "node-1", Status: "down"}}},
+		{name: "missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))
+			require.NoError(t, store.ReplaceSnapshot(t.Context(), tc.nodes))
+			services := swarm.NewMockServiceManager(gomock.NewController(t))
+			expectServiceHealthLiveAPI(services, serviceHealthTestLive(1, time.Hour))
+			tool := newServiceHealthTestTool(t, services, store, newServiceHealthTestStores(t))
+
+			payload := executeServiceHealth(t.Context(), t, tool)
+			assert.Equal(t, serviceHealthSourceOK, payload.Sources.Nodes)
+			require.NotNil(t, payload.Service)
+			assert.Equal(t, tc.wantRunning, payload.Service.Running)
+			if tc.wantRunning == 0 {
+				flag := findServiceHealthFlag(t, payload.Flags, serviceHealthFlagNoRunningTasks)
+				assert.Equal(t, serviceHealthReasonNodeUnavailable, flag.Reason)
+			}
 		})
 	}
 }

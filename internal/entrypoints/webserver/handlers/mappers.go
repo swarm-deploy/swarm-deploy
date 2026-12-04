@@ -10,6 +10,7 @@ import (
 	dockernetwork "github.com/docker/docker/api/types/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
@@ -130,7 +131,7 @@ func toGeneratedServiceLinks(links []metadata.Link) []generated.ServiceLink {
 
 func toGeneratedServiceRealtimeTasks(
 	tasks []swarm.ServiceTask,
-	nodeMap map[string]swarm.Node,
+	nodeMap map[string]clusterdomain.Node,
 ) []generated.ServiceRealtimeTask {
 	mapped := make([]generated.ServiceRealtimeTask, 0, len(tasks))
 	for _, task := range tasks {
@@ -455,7 +456,7 @@ func toGeneratedWebRoutes(routes []webroute.WebRoute) []generated.WebRoute {
 	return mapped
 }
 
-func toGeneratedNodes(nodes []swarm.Node) []generated.NodeInfo {
+func toGeneratedNodes(nodes []clusterdomain.Node) []generated.NodeInfo {
 	mapped := make([]generated.NodeInfo, 0, len(nodes))
 	for _, node := range nodes {
 		mapped = append(mapped, generated.NodeInfo{
