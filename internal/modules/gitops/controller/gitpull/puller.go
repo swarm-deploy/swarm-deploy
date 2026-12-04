@@ -45,13 +45,17 @@ func (p *Puller) Pull(ctx context.Context, reason string) (gitx.PullResult, erro
 		err = gitx.ClassifyPullError(err, p.remote, p.authType)
 		category, diagnostic := gitx.PullFailure(err)
 		code := gitx.PullFailureCode(err)
-		slog.ErrorContext(ctx, "git pull failed",
+		attributes := []any{
 			slog.String("reason", reason),
 			slog.String("repository", p.repository),
 			slog.String("category", string(category)),
 			slog.String("code", string(code)),
 			slog.String("diagnostic", diagnostic),
-		)
+		}
+		if code == gitx.FailureCodePullFailed {
+			attributes = append(attributes, slog.Any("error_types", gitx.PullFailureTypes(err)))
+		}
+		slog.ErrorContext(ctx, "git pull failed", attributes...)
 		p.metrics.RecordGitUpdate(p.repository, updateResultError)
 		p.observe(ctx, "persist Git pull failure observation", Observation{
 			Availability:  gitx.RemoteAvailability(err),

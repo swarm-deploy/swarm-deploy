@@ -54,6 +54,8 @@ func TestSQLSubscriberIdempotenceAndRollback(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.EqualValues(t, 1, alerts[0].Occurrences)
+	assert.True(t, alerts[0].OpenedAt.Equal(at), "opening time must come from the source event")
+	assert.True(t, alerts[0].UpdatedAt.Equal(at), "update time must come from the source event")
 	assert.Nil(t, alerts[0].Findings)
 	event.ID = "failed-2"
 	event.OccurredAt = at.Add(time.Second)
@@ -61,6 +63,7 @@ func TestSQLSubscriberIdempotenceAndRollback(t *testing.T) {
 	alerts, err = repo.List(ctx, modelstore.ListFilter{})
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, alerts[0].Occurrences)
+	assert.True(t, alerts[0].UpdatedAt.Equal(event.OccurredAt), "repeat time must come from the source event")
 	recovered := events.Envelope{ID: "recovered", OccurredAt: at.Add(2 * time.Second),
 		Event: &events.DeploySuccess{DeployEvent: events.DeployEvent{StackName: "app"}}}
 	require.NoError(t, subscriber.Handle(ctx, recovered))
@@ -70,6 +73,8 @@ func TestSQLSubscriberIdempotenceAndRollback(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, model.AlertStatusResolved, alerts[0].Status)
+	require.NotNil(t, alerts[0].ResolvedAt)
+	assert.True(t, alerts[0].ResolvedAt.Equal(recovered.OccurredAt), "resolution time must come from the source event")
 }
 
 func TestSQLSubscriberAccumulatesTypedFindingsUntilResolution(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -78,6 +79,7 @@ type PullError struct {
 	category     FailureCategory
 	code         FailureCode
 	diagnostic   string
+	errorTypes   []string
 	availability *bool
 }
 
@@ -98,7 +100,7 @@ func ClassifyPullError(err error, repository string, authType config.GitAuthType
 
 	category := classifyFailure(err, repository, authType)
 	code, diagnostic := safePullDiagnostic(err, category)
-	return &PullError{category: category, code: code, diagnostic: diagnostic,
+	return &PullError{category: category, code: code, diagnostic: diagnostic, errorTypes: gitErrorTypeChain(err),
 		availability: failedRemoteAccess(err, category)}
 }
 
@@ -144,6 +146,15 @@ func PullFailureCode(err error) FailureCode {
 	}
 	category, _ := PullFailure(err)
 	return defaultFailureCode(category)
+}
+
+// PullFailureTypes returns the safe Go error type chain captured before the raw error was discarded.
+func PullFailureTypes(err error) []string {
+	var classified *PullError
+	if errors.As(err, &classified) {
+		return append([]string(nil), classified.errorTypes...)
+	}
+	return gitErrorTypeChain(err)
 }
 
 func classifyFailure(err error, repository string, authType config.GitAuthType) FailureCategory {
@@ -260,6 +271,21 @@ func gitErrorAs(err error, target any) bool {
 		}
 	}
 	return false
+}
+
+func gitErrorTypeChain(err error) []string {
+	const maxDepth = 8
+	types := make([]string, 0, maxDepth)
+	for err != nil && len(types) < maxDepth {
+		types = append(types, fmt.Sprintf("%T", err))
+		unexpected, ok := err.(*plumbing.UnexpectedError)
+		if ok {
+			err = unexpected.Err
+		} else {
+			err = errors.Unwrap(err)
+		}
+	}
+	return types
 }
 
 // safePullDiagnostic adds actionable detail from typed errors without persisting

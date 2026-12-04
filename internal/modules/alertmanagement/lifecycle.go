@@ -15,8 +15,8 @@ import (
 
 // Lifecycle applies alert changes within the caller's transaction.
 type Lifecycle interface {
-	// Apply applies actions in order and stops on the first error.
-	Apply(ctx context.Context, actions []model.AlertAction) error
+	// Apply applies actions at the source event time in order and stops on the first error.
+	Apply(ctx context.Context, actions []model.AlertAction, occurredAt time.Time) error
 }
 
 type alertLifecycle struct {
@@ -35,8 +35,11 @@ func newLifecycle(
 	}
 }
 
-func (l *alertLifecycle) Apply(ctx context.Context, actions []model.AlertAction) error {
-	now := l.now()
+func (l *alertLifecycle) Apply(ctx context.Context, actions []model.AlertAction, occurredAt time.Time) error {
+	now := occurredAt
+	if now.IsZero() {
+		now = l.now()
+	}
 	for _, action := range actions {
 		if err := l.apply(ctx, action, now); err != nil {
 			return fmt.Errorf("apply alert action %s: %w", action.Kind, err)
