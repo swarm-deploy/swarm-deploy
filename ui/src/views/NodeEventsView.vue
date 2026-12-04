@@ -397,7 +397,23 @@ onMounted(async () => {
 .node-event-node,
 .node-event-object,
 .node-event-summary { overflow-wrap: anywhere; }
-.node-event-critical { border-color: var(--danger); }
+.node-event-severity :deep(.app-status-badge) {
+  min-width: 52px;
+  justify-content: center;
+  border: 0;
+  padding: 4px 8px 3px;
+  color: var(--text-on-status);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.node-event-severity :deep(.app-status-badge--info) { background: var(--status-neutral-bg); }
+.node-event-severity :deep(.app-status-badge--warning) { background: var(--status-warning-bg); }
+.node-event-severity :deep(.app-status-badge--error) { background: var(--status-error-bg); }
+.node-event-severity :deep(.node-event-critical) {
+  color: var(--text-on-accent);
+  background: var(--status-critical-bg);
+}
 .node-event-details-body { padding: 16px 18px 24px; }
 .node-event-details-section { margin-top: 20px; }
 .node-event-details-section h3 { margin: 0 0 10px; font-size: .9rem; }
@@ -440,23 +456,6 @@ onMounted(async () => {
     grid-column: 3;
     grid-row: 1 / span 4;
     justify-self: end;
-  }
-  .node-event-severity :deep(.app-status-badge) {
-    min-width: 52px;
-    justify-content: center;
-    border: 0;
-    padding: 4px 8px 3px;
-    color: var(--text-on-status);
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-  }
-  .node-event-severity :deep(.app-status-badge--info) { background: var(--status-neutral-bg); }
-  .node-event-severity :deep(.app-status-badge--warning) { background: var(--status-warning-bg); }
-  .node-event-severity :deep(.app-status-badge--error) { background: var(--status-error-bg); }
-  .node-event-severity :deep(.node-event-critical) {
-    color: var(--text-on-accent);
-    background: var(--status-critical-bg);
   }
   .node-event-name {
     grid-column: 2;
