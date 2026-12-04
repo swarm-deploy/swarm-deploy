@@ -6,7 +6,6 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
 // SQLStore stores the last observed node snapshot.
@@ -15,23 +14,23 @@ type SQLStore struct{ db storage.Database }
 // Repository provides context-aware node snapshot operations.
 type Repository interface {
 	// ReadAll lists observed nodes.
-	ReadAll(context.Context) ([]swarm.Node, error)
+	ReadAll(context.Context) ([]Node, error)
 	// Lookup returns the node map.
-	Lookup(context.Context) (map[string]swarm.Node, error)
+	Lookup(context.Context) (map[string]Node, error)
 	// ReplaceSnapshot persists the complete observed snapshot.
-	ReplaceSnapshot(context.Context, []swarm.Node) error
+	ReplaceSnapshot(context.Context, []Node) error
 }
 
 // nodePayload is the JSON part of a nodes row. It never repeats id or hostname.
 type nodePayload struct {
-	Status        string                  `json:"status"`
-	Availability  string                  `json:"availability"`
-	ManagerStatus swarm.NodeManagerStatus `json:"manager_status"`
-	EngineVersion string                  `json:"engine_version"`
-	Addr          string                  `json:"addr"`
-	CPUNano       int64                   `json:"cpu_nano"`
-	MemoryBytes   int64                   `json:"memory_bytes"`
-	Labels        map[string]string       `json:"labels"`
+	Status        string            `json:"status"`
+	Availability  string            `json:"availability"`
+	ManagerStatus ManagerStatus     `json:"manager_status"`
+	EngineVersion string            `json:"engine_version"`
+	Addr          string            `json:"addr"`
+	CPUNano       int64             `json:"cpu_nano"`
+	MemoryBytes   int64             `json:"memory_bytes"`
+	Labels        map[string]string `json:"labels"`
 }
 
 // nodeRow is the raw columns of a nodes row for sqlx scanning.
@@ -44,8 +43,8 @@ type nodeRow struct {
 // NewSQLStore creates a node repository.
 func NewSQLStore(db storage.Database) *SQLStore { return &SQLStore{db: db} }
 
-// List returns the snapshot in hostname/ID order.
-func (s *SQLStore) ReadAll(ctx context.Context) ([]swarm.Node, error) {
+// ReadAll returns the snapshot in hostname/ID order.
+func (s *SQLStore) ReadAll(ctx context.Context) ([]Node, error) {
 	query, _, err := s.db.Dialect().From("nodes").Prepared(true).
 		Select("id", "hostname", "payload").
 		Order(goqu.I("hostname").Asc(), goqu.I("id").Asc()).ToSQL()
@@ -56,13 +55,13 @@ func (s *SQLStore) ReadAll(ctx context.Context) ([]swarm.Node, error) {
 	if err = s.db.Select(ctx, &rows, query); err != nil {
 		return nil, err
 	}
-	result := make([]swarm.Node, 0, len(rows))
+	result := make([]Node, 0, len(rows))
 	for _, row := range rows {
 		var payload nodePayload
 		if err = json.Unmarshal(row.Payload, &payload); err != nil {
 			return nil, err
 		}
-		result = append(result, swarm.Node{
+		result = append(result, Node{
 			ID:            row.ID,
 			Hostname:      row.Hostname,
 			Status:        payload.Status,
@@ -78,21 +77,21 @@ func (s *SQLStore) ReadAll(ctx context.Context) ([]swarm.Node, error) {
 	return result, nil
 }
 
-// Map returns an independent node lookup.
-func (s *SQLStore) Lookup(ctx context.Context) (map[string]swarm.Node, error) {
+// Lookup returns an independent node lookup.
+func (s *SQLStore) Lookup(ctx context.Context) (map[string]Node, error) {
 	nodes, err := s.ReadAll(ctx)
 	if err != nil {
 		return nil, err
 	}
-	result := make(map[string]swarm.Node, len(nodes))
+	result := make(map[string]Node, len(nodes))
 	for _, node := range nodes {
 		result[node.ID] = node
 	}
 	return result, nil
 }
 
-// Replace atomically replaces the observed snapshot.
-func (s *SQLStore) ReplaceSnapshot(ctx context.Context, nodes []swarm.Node) error {
+// ReplaceSnapshot atomically replaces the observed snapshot.
+func (s *SQLStore) ReplaceSnapshot(ctx context.Context, nodes []Node) error {
 	return s.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		deleteQuery, _, err := s.db.Dialect().Delete("nodes").Prepared(true).ToSQL()
 		if err != nil {

@@ -200,7 +200,7 @@ func TestCollectorRunPreservesNodeEventSemantics(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
 			store := NewSQLStore(db)
-			require.NoError(t, store.ReplaceSnapshot(context.Background(), test.stored))
+			require.NoError(t, store.ReplaceSnapshot(context.Background(), snapshotNodes(test.stored)))
 
 			eventsCh := make(chan swarm.NodeEvent, len(test.steps))
 			resyncCh := make(chan swarm.ResyncEvent)
@@ -219,7 +219,7 @@ func TestCollectorRunPreservesNodeEventSemantics(t *testing.T) {
 					Resync: resyncCh,
 				})
 				require.Error(t, collector.Run(context.Background()))
-				assert.Equal(t, test.stored, readNodes(t, store))
+				assert.Equal(t, snapshotNodes(test.stored), readNodes(t, store))
 				return
 			}
 
@@ -351,7 +351,7 @@ func newCollectorWithSubscriptionForTest(
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	require.NoError(t, store.ReplaceSnapshot(context.Background(), stored))
+	require.NoError(t, store.ReplaceSnapshot(context.Background(), snapshotNodes(stored)))
 
 	eventsCh := make(chan swarm.NodeEvent)
 	resyncCh := make(chan swarm.ResyncEvent)
@@ -439,7 +439,7 @@ func TestCollectorReconcileHandlesQueuedCreateBeforeSnapshot(t *testing.T) {
 	}).Return(nil).Times(1)
 
 	require.NoError(t, collector.reconcileAfterResync(context.Background()))
-	assert.Equal(t, []swarm.Node{node}, readNodes(t, store))
+	assert.Equal(t, snapshotNodes([]swarm.Node{node}), readNodes(t, store))
 }
 
 func TestCollectorResyncRetainsJoinDuringSnapshot(t *testing.T) {
@@ -455,7 +455,7 @@ func TestCollectorResyncRetainsJoinDuringSnapshot(t *testing.T) {
 	require.NoError(t, collector.handleEvent(context.Background(), swarm.NodeEvent{
 		NodeID: "new", Action: swarm.EventActionCreate,
 	}))
-	assert.Equal(t, []swarm.Node{node}, readNodes(t, store))
+	assert.Equal(t, snapshotNodes([]swarm.Node{node}), readNodes(t, store))
 	// A duplicate Create should never publish another join.
 	require.NoError(t, collector.handleEvent(context.Background(), swarm.NodeEvent{
 		NodeID: "new", Action: swarm.EventActionCreate,
@@ -474,10 +474,10 @@ func TestCreationFactJoinCandidateTTL(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			collector, _, _, store := newCollectorForTest(t, nil)
 			ctx := context.Background()
-			node := swarm.Node{ID: "node-1", Hostname: "worker-1", Status: "down"}
-			require.NoError(t, store.ReplaceSnapshot(ctx, []swarm.Node{node}))
+			node := Node{ID: "node-1", Hostname: "worker-1", Status: "down"}
+			require.NoError(t, store.ReplaceSnapshot(ctx, []Node{node}))
 			collector.joinCandidates[node.ID] = time.Now().Add(-test.age)
-			fact, err := collector.creationFact(ctx, node.ID, nodesByID([]swarm.Node{node}), nodesByID([]swarm.Node{node}))
+			fact, err := collector.creationFact(ctx, node.ID, nodesByID([]Node{node}), nodesByID([]Node{node}))
 			require.NoError(t, err)
 			if test.wantJoined {
 				assert.Equal(t, &events.NodeJoined{NodeID: node.ID, NodeName: node.Hostname}, fact)
@@ -491,7 +491,7 @@ func TestCreationFactJoinCandidateTTL(t *testing.T) {
 func TestCollectorExpiredJoinCandidateDoesNotEmitJoined(t *testing.T) {
 	collector, inspector, publisher, store, _, _ := newCollectorWithSubscriptionForTest(t, nil)
 	node := swarm.Node{ID: "known", Hostname: "worker", Status: "ready", ManagerStatus: swarm.NodeManagerStatusWorker}
-	require.NoError(t, store.ReplaceSnapshot(context.Background(), []swarm.Node{node}))
+	require.NoError(t, store.ReplaceSnapshot(context.Background(), snapshotNodes([]swarm.Node{node})))
 	collector.joinCandidates["known"] = time.Now().Add(-observedJoinTTL - time.Second)
 	inspector.EXPECT().List(gomock.Any()).Return([]swarm.Node{node}, nil)
 	publisher.EXPECT().Publish(gomock.Any(), gomock.Any()).Times(0)
@@ -559,7 +559,7 @@ func requireSignal(t *testing.T, signals <-chan struct{}) {
 	}
 }
 
-func readNodes(t *testing.T, store *SQLStore) []swarm.Node {
+func readNodes(t *testing.T, store *SQLStore) []Node {
 	t.Helper()
 	nodes, err := store.ReadAll(context.Background())
 	require.NoError(t, err)

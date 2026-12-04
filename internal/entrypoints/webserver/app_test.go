@@ -19,6 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
+	clusternode "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
@@ -36,6 +38,13 @@ import (
 
 func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.Language) *Application {
 	t.Helper()
+	return newTestApplicationWithNodes(t, webConfig, language, clusternode.NewSQLStore(testutil.OpenSQLite(t)))
+}
+
+func newTestApplicationWithNodes(
+	t *testing.T, webConfig config.WebSpec, language config.Language, nodes clusternode.Repository,
+) *Application {
+	t.Helper()
 	ctrl := gomock.NewController(t)
 	gitRepository := gitx.NewMockRepository(ctrl)
 	secretsStore := secretstore.NewSQLStore(testutil.OpenSQLite(t))
@@ -52,6 +61,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		&swarm.Swarm{Services: serviceManager},
 		&event.Module{},
 		&resources.Module{Secrets: &resourcesecrets.Domain{Store: secretsStore}},
+		&cluster.Module{NodeStore: nodes},
 		nil,
 		nil,
 		nil,
@@ -457,4 +467,37 @@ func resolvePWAURL(t *testing.T, base *url.URL, ref string) *url.URL {
 	resolved, err := base.Parse(ref)
 	require.NoError(t, err)
 	return resolved
+}
+
+func TestListNodesReadsClusterSnapshot(t *testing.T) {
+	store := clusternode.NewSQLStore(testutil.OpenSQLite(t))
+	app := newTestApplicationWithNodes(t, config.WebSpec{Address: ":0", BasePath: "/"}, config.LanguageEnglish, store)
+
+	for _, tc := range []struct {
+		name     string
+		nodes    []clusternode.Node
+		wantJSON string
+	}{
+		{name: "empty snapshot", wantJSON: `{"nodes":[]}`},
+		{
+			name: "persisted node",
+			nodes: []clusternode.Node{{
+				ID: "node-1", Hostname: "manager-1", Status: "ready", Availability: "active",
+				ManagerStatus: clusternode.ManagerStatusLeader, EngineVersion: "28.3.0", Addr: "10.0.0.1",
+				CPUNano: 8_000_000_000, MemoryBytes: 34_359_738_368, Labels: map[string]string{"zone": "east"},
+			}},
+			wantJSON: `{"nodes":[{"id":"node-1","hostname":"manager-1","status":"ready","availability":"active",
+				"manager_status":"leader","engine_version":"28.3.0","addr":"10.0.0.1",
+				"cpu_nano":8000000000,"memory_bytes":34359738368,"labels":{"zone":"east"}}]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.NoError(t, store.ReplaceSnapshot(t.Context(), tc.nodes))
+			rec := httptest.NewRecorder()
+			app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/nodes", nil))
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			assert.JSONEq(t, tc.wantJSON, rec.Body.String())
+		})
+	}
 }

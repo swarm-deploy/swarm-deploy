@@ -8,11 +8,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	clusternode "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
+	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
 func TestListNodesExecute(t *testing.T) {
-	tool := NewListNodes(nodeStore(t, []swarm.Node{
+	store := clusternode.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, store.ReplaceSnapshot(t.Context(), []clusternode.Node{
 		{
 			ID:            "node-1",
 			Hostname:      "manager-1",
@@ -23,18 +25,23 @@ func TestListNodesExecute(t *testing.T) {
 			Addr:          "10.0.0.1",
 			CPUNano:       8_000_000_000,
 			MemoryBytes:   34_359_738_368,
+			Labels:        map[string]string{"zone": "east"},
 		},
 	}))
+	tool := NewListNodes(store)
 
 	response, err := tool.Execute(context.Background(), routing.Request{})
 	require.NoError(t, err, "execute swarm_node_list tool")
 
 	var payload struct {
-		Nodes []swarm.Node `json:"nodes"`
+		Nodes []clusternode.Node `json:"nodes"`
 	}
 
 	encoded, err := json.Marshal(response.Payload)
 	require.NoError(t, err, "encode response payload")
+	assert.JSONEq(t, `{"nodes":[{"id":"node-1","hostname":"manager-1","status":"ready",
+		"availability":"active","manager_status":"leader","engine_version":"28.3.0","addr":"10.0.0.1",
+		"cpu_nano":8000000000,"memory_bytes":34359738368,"labels":{"zone":"east"}}]}`, string(encoded))
 	require.NoError(t, json.Unmarshal(encoded, &payload), "decode response")
 	require.Len(t, payload.Nodes, 1, "expected one node")
 	assert.Equal(t, "node-1", payload.Nodes[0].ID, "unexpected node id")

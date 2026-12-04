@@ -12,7 +12,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	swarmnode "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/node"
+	clusternode "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -20,8 +20,8 @@ import (
 func TestHandlerListSwarmServiceTasks_MapsNodeHostnameAndSortsTasksByCreatedAt(t *testing.T) {
 	t.Parallel()
 
-	nodeStore := swarmnode.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, nodeStore.ReplaceSnapshot(t.Context(), []swarm.Node{
+	nodeStore := clusternode.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, nodeStore.ReplaceSnapshot(t.Context(), []clusternode.Node{
 		{
 			ID:       "node-1",
 			Hostname: "worker-1",
@@ -108,8 +108,8 @@ func TestHandlerListSwarmServiceTasks_MapsNodeHostnameAndSortsTasksByCreatedAt(t
 func TestHandlerListSwarmServiceTasks_LeavesNodeNameEmptyIfNodeIsUnknown(t *testing.T) {
 	t.Parallel()
 
-	nodeStore := swarmnode.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, nodeStore.ReplaceSnapshot(t.Context(), []swarm.Node{
+	nodeStore := clusternode.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, nodeStore.ReplaceSnapshot(t.Context(), []clusternode.Node{
 		{
 			ID:       "node-2",
 			Hostname: "worker-2",

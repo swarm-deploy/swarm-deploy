@@ -9,7 +9,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/node"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
@@ -20,8 +19,6 @@ import (
 )
 
 type Module struct {
-	NodeStore     node.Repository
-	NodeCollector *node.Collector
 	// ServiceStore persists and queries service metadata snapshots.
 	ServiceStore modelstore.Store
 	// Secrets exposes persisted secret metadata and its collector.
@@ -50,17 +47,8 @@ func InitModule(
 		cfg: cfg,
 	}
 
-	nodeStore := node.NewSQLStore(cnt.GetStorage())
-	srv.NodeStore = nodeStore
 	srv.ServiceStore = modelstore.NewSQLStore(cnt.GetStorage())
 
-	srv.NodeCollector = node.NewNodeCollector(
-		cnt.GetSwarm().Nodes,
-		nodeStore,
-		cnt.GetEventModule().Dispatcher,
-		cnt.GetStorage(),
-		cnt.GetSwarm().Events.SubscribeNodes(),
-	)
 	secretDomain, err := secrets.NewDomain(
 		cnt.GetStorage(),
 		cnt.GetSwarm().Secrets,

@@ -164,7 +164,7 @@ func (c *Collector) refresh(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("inspect nodes: %w", err)
 	}
-	if err = c.persistEvent(ctx, dockerevents.Message{}, nodes); err != nil {
+	if err = c.persistEvent(ctx, dockerevents.Message{}, snapshotNodes(nodes)); err != nil {
 		return fmt.Errorf("save nodes snapshot: %w", err)
 	}
 	slog.InfoContext(ctx, "[nodes] snapshot refreshed", slog.Int("count", len(nodes)))
@@ -188,14 +188,37 @@ func (c *Collector) handleEvent(ctx context.Context, event swarm.NodeEvent) erro
 			ID:         event.NodeID,
 			Attributes: event.Attributes,
 		},
-	}, currentNodes); err != nil {
+	}, snapshotNodes(currentNodes)); err != nil {
 		return fmt.Errorf("persist node event %s: %w", event.NodeID, err)
 	}
 	return nil
 }
 
-func nodesByID(nodes []swarm.Node) map[string]swarm.Node {
-	mapped := make(map[string]swarm.Node, len(nodes))
+// snapshotNodes converts live Swarm observations to the persisted read model.
+func snapshotNodes(nodes []swarm.Node) []Node {
+	if nodes == nil {
+		return nil
+	}
+	result := make([]Node, 0, len(nodes))
+	for _, n := range nodes {
+		result = append(result, Node{
+			ID:            n.ID,
+			Hostname:      n.Hostname,
+			Status:        n.Status,
+			Availability:  n.Availability,
+			ManagerStatus: ManagerStatus(n.ManagerStatus),
+			EngineVersion: n.EngineVersion,
+			Addr:          n.Addr,
+			CPUNano:       n.CPUNano,
+			MemoryBytes:   n.MemoryBytes,
+			Labels:        n.Labels,
+		})
+	}
+	return result
+}
+
+func nodesByID(nodes []Node) map[string]Node {
+	mapped := make(map[string]Node, len(nodes))
 	for _, node := range nodes {
 		mapped[node.ID] = node
 	}
@@ -203,25 +226,25 @@ func nodesByID(nodes []swarm.Node) map[string]swarm.Node {
 	return mapped
 }
 
-func nodeConnected(node swarm.Node) bool {
+func nodeConnected(node Node) bool {
 	return node.Status == "ready"
 }
 
-func nodeRole(node swarm.Node) string {
+func nodeRole(node Node) string {
 	switch node.ManagerStatus {
-	case swarm.NodeManagerStatusWorker:
+	case ManagerStatusWorker:
 		return "worker"
-	case swarm.NodeManagerStatusLeader,
-		swarm.NodeManagerStatusManager,
-		swarm.NodeManagerStatusReachable,
-		swarm.NodeManagerStatusUnreachable:
+	case ManagerStatusLeader,
+		ManagerStatusManager,
+		ManagerStatusReachable,
+		ManagerStatusUnreachable:
 		return "manager"
 	default:
 		return ""
 	}
 }
 
-func (c *Collector) persistEvent(ctx context.Context, event dockerevents.Message, currentNodes []swarm.Node) error {
+func (c *Collector) persistEvent(ctx context.Context, event dockerevents.Message, currentNodes []Node) error {
 	freshIDs := []string{}
 	err := c.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		return c.persistEventTx(ctx, event, currentNodes, &freshIDs)
@@ -237,7 +260,7 @@ func (c *Collector) persistEvent(ctx context.Context, event dockerevents.Message
 }
 
 func (c *Collector) persistEventTx(
-	ctx context.Context, event dockerevents.Message, currentNodes []swarm.Node, freshIDs *[]string,
+	ctx context.Context, event dockerevents.Message, currentNodes []Node, freshIDs *[]string,
 ) error {
 	previousNodes, err := c.store.ReadAll(ctx)
 	if err != nil {
@@ -286,7 +309,7 @@ func (c *Collector) rememberFreshNodes(ids []string) {
 	}
 }
 
-func connectionEvents(previousNodes, currentNodes []swarm.Node) []events.Event {
+func connectionEvents(previousNodes, currentNodes []Node) []events.Event {
 	previousByID, currentByID := nodesByID(previousNodes), nodesByID(currentNodes)
 	facts := []events.Event{}
 	for _, current := range currentNodes {
@@ -312,7 +335,7 @@ func connectionEvents(previousNodes, currentNodes []swarm.Node) []events.Event {
 	return facts
 }
 func (c *Collector) reappearedNodes(
-	ctx context.Context, previous map[string]swarm.Node, current []swarm.Node, skipID string, freshIDs *[]string,
+	ctx context.Context, previous map[string]Node, current []Node, skipID string, freshIDs *[]string,
 ) ([]events.Event, error) {
 	facts := []events.Event{}
 	for _, node := range current {
@@ -334,7 +357,7 @@ func (c *Collector) reappearedNodes(
 }
 
 func (c *Collector) creationFact(
-	ctx context.Context, id string, previous, current map[string]swarm.Node,
+	ctx context.Context, id string, previous, current map[string]Node,
 ) (events.Event, error) {
 	fresh, err := c.store.ObserveIdentity(ctx, id)
 	if err != nil {

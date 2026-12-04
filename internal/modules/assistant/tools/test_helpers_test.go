@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	clusternode "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ/diff"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
@@ -25,7 +26,7 @@ func (f *fakeSyncControl) Manual(_ context.Context) bool {
 	return f.queued
 }
 
-func nodeStore(t *testing.T, nodes []swarm.Node) *MockNodesReader {
+func nodeStore(t *testing.T, nodes []clusternode.Node) *MockNodesReader {
 	t.Helper()
 	store := NewMockNodesReader(gomock.NewController(t))
 	store.EXPECT().ReadAll(gomock.Any()).Return(nodes, nil).AnyTimes()

@@ -7,6 +7,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
 	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
 	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	clusternode "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
@@ -88,8 +89,8 @@ type SyncTrigger interface {
 
 // NodesReader reads current Swarm nodes snapshot.
 type NodesReader interface {
-	// List returns current nodes snapshot.
-	ReadAll(ctx context.Context) ([]swarm.Node, error)
+	// ReadAll returns the persisted nodes snapshot.
+	ReadAll(ctx context.Context) ([]clusternode.Node, error)
 }
 
 // PluginReader reads current Docker plugins snapshot.
