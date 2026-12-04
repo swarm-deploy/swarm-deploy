@@ -44,10 +44,12 @@ func (p *Puller) Pull(ctx context.Context, reason string) (gitx.PullResult, erro
 	if err != nil {
 		err = gitx.ClassifyPullError(err, p.remote, p.authType)
 		category, diagnostic := gitx.PullFailure(err)
+		code := gitx.PullFailureCode(err)
 		slog.ErrorContext(ctx, "git pull failed",
 			slog.String("reason", reason),
 			slog.String("repository", p.repository),
 			slog.String("category", string(category)),
+			slog.String("code", string(code)),
 			slog.String("diagnostic", diagnostic),
 		)
 		p.metrics.RecordGitUpdate(p.repository, updateResultError)
@@ -55,7 +57,7 @@ func (p *Puller) Pull(ctx context.Context, reason string) (gitx.PullResult, erro
 			Availability:  gitx.RemoteAvailability(err),
 			Repository:    p.repository,
 			TriggerReason: reason,
-			Failure:       &Failure{Category: category, Description: diagnostic},
+			Failure:       &Failure{Category: category, Code: code, Description: diagnostic},
 		})
 
 		return gitx.PullResult{}, err

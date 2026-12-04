@@ -68,7 +68,13 @@ func encodeGitPullFailed(event *events.GitPullFailed) ([]byte, error) {
 	}
 	// Only retain allowlisted diagnostics from the Git classifier. Raw transport
 	// errors may include credentials and must never reach the durable outbox.
-	if isAllowedGitFailureDescription(event.Category, event.Description) {
+	if event.Code != "" {
+		codeCategory, codeDescription, codeOK := gitFailureByCode(event.Code)
+		if !codeOK || codeCategory != event.Category {
+			return nil, errors.New("invalid Git failure code")
+		}
+		description = codeDescription
+	} else if _, allowed := inferGitFailureCode(event.Category, event.Description); allowed {
 		description = event.Description
 	}
 	if err := validateRepositoryIdentifier(event.Repository); err != nil {
@@ -90,6 +96,8 @@ func safeGitFailureDescription(category events.GitFailureCategory) (string, bool
 		return "Git repository was not found", true
 	case events.GitFailureNetwork:
 		return "Git repository is temporarily unreachable", true
+	case events.GitFailureTLS:
+		return "Git repository TLS connection failed", true
 	case events.GitFailureSSHHostVerification:
 		return "SSH host verification failed", true
 	case events.GitFailureOther:
@@ -99,32 +107,68 @@ func safeGitFailureDescription(category events.GitFailureCategory) (string, bool
 	}
 }
 
-// isAllowedGitFailureDescription validates a category-specific, non-sensitive
-// diagnostic. The allowlist is intentionally static: never accept raw errors.
-func isAllowedGitFailureDescription(category events.GitFailureCategory, description string) bool {
-	fallback, ok := safeGitFailureDescription(category)
+func inferGitFailureCode(
+	category events.GitFailureCategory,
+	description string,
+) (events.GitFailureCode, bool) {
+	for code, failure := range gitFailuresByCode {
+		if category == failure.category && description == failure.description {
+			return code, true
+		}
+	}
+	return "", false
+}
+
+type safeGitFailure struct {
+	category    events.GitFailureCategory
+	description string
+}
+
+var gitFailuresByCode = map[events.GitFailureCode]safeGitFailure{
+	events.GitFailureCodeAuthentication:     {events.GitFailureAuthentication, "Git repository authentication failed"},
+	events.GitFailureCodeAccessDenied:       {events.GitFailureAccessDenied, "Access to Git repository was denied"},
+	events.GitFailureCodeRepositoryNotFound: {events.GitFailureRepositoryNotFound, "Git repository was not found"},
+	events.GitFailureCodeDNS:                {events.GitFailureNetwork, "Git repository DNS lookup failed"},
+	events.GitFailureCodeTimeout:            {events.GitFailureNetwork, "Git repository connection timed out"},
+	events.GitFailureCodeConnectionRefused:  {events.GitFailureNetwork, "Git repository connection refused"},
+	events.GitFailureCodeConnectionReset:    {events.GitFailureNetwork, "Git repository connection was reset"},
+	events.GitFailureCodeHostUnreachable:    {events.GitFailureNetwork, "Git repository host unreachable"},
+	events.GitFailureCodeNetworkUnreachable: {events.GitFailureNetwork, "Git repository network unreachable"},
+	events.GitFailureCodeNetworkUnavailable: {events.GitFailureNetwork, "Git repository is temporarily unreachable"},
+	events.GitFailureCodeTLS:                {events.GitFailureTLS, "Git repository TLS connection failed"},
+	events.GitFailureCodeHTTP408:            {events.GitFailureNetwork, "Git remote returned HTTP 408 (Request Timeout)"},
+	events.GitFailureCodeHTTP429: {
+		events.GitFailureNetwork, "Git remote returned HTTP 429 (Too Many Requests)",
+	},
+	events.GitFailureCodeHTTP500: {
+		events.GitFailureNetwork, "Git remote returned HTTP 500 (Internal Server Error)",
+	},
+	events.GitFailureCodeHTTP502: {events.GitFailureNetwork, "Git remote returned HTTP 502 (Bad Gateway)"},
+	events.GitFailureCodeHTTP503: {
+		events.GitFailureNetwork, "Git remote returned HTTP 503 (Service Unavailable)",
+	},
+	events.GitFailureCodeHTTP504:             {events.GitFailureNetwork, "Git remote returned HTTP 504 (Gateway Timeout)"},
+	events.GitFailureCodeUnexpectedEOF:       {events.GitFailureNetwork, "Git remote closed the connection unexpectedly"},
+	events.GitFailureCodeReferenceNotFound:   {events.GitFailureOther, "Git reference was not found"},
+	events.GitFailureCodeSSHHostVerification: {events.GitFailureSSHHostVerification, "SSH host verification failed"},
+	events.GitFailureCodeRepositoryLock: {
+		events.GitFailureOther, "Timed out waiting for access to the local Git repository",
+	},
+	events.GitFailureCodeOriginMissing: {events.GitFailureOther, "Local Git repository has no origin remote"},
+	events.GitFailureCodeOriginMismatch: {
+		events.GitFailureOther, "Local Git repository origin does not match the configured repository",
+	},
+	events.GitFailureCodePullFailed: {events.GitFailureOther, "Git pull failed"},
+}
+
+func gitFailureByCode(
+	code events.GitFailureCode,
+) (events.GitFailureCategory, string, bool) {
+	failure, ok := gitFailuresByCode[code]
 	if !ok {
-		return false
+		return "", "", false
 	}
-	if description == fallback {
-		return true
-	}
-	if category != events.GitFailureNetwork {
-		return false
-	}
-	switch description {
-	case "Git repository DNS lookup failed",
-		"Git repository connection timed out",
-		"Git repository connection refused",
-		"Git repository host unreachable",
-		"Git repository network unreachable",
-		"Git remote returned HTTP 502 (Bad Gateway)",
-		"Git remote returned HTTP 503 (Service Unavailable)",
-		"Git remote returned HTTP 504 (Gateway Timeout)":
-		return true
-	default:
-		return false
-	}
+	return failure.category, failure.description, true
 }
 
 func validateRepositoryIdentifier(repository string) error {
@@ -146,14 +190,15 @@ func decodeGitPullFailed(payload []byte) (events.Event, error) {
 	if err := decode(payload, &value); err != nil {
 		return nil, err
 	}
-	if !isAllowedGitFailureDescription(value.Category, value.Description) {
+	code, ok := inferGitFailureCode(value.Category, value.Description)
+	if !ok {
 		return nil, errors.New("invalid Git failure diagnostic")
 	}
 	if err := validateRepositoryIdentifier(value.Repository); err != nil {
 		return nil, err
 	}
 	return &events.GitPullFailed{
-		Repository: value.Repository, Category: value.Category, Description: value.Description,
+		Repository: value.Repository, Category: value.Category, Code: code, Description: value.Description,
 		TriggerReason: value.TriggerReason,
 	}, nil
 }

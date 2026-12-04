@@ -693,7 +693,7 @@ func TestGitNetworkDiagnosticReachesAlertAfterDurableCodec(t *testing.T) {
 	for i := range 3 {
 		payload, encodeErr := codec.Encode(&events.GitPullFailed{
 			Repository: "git.example.com/team/app", Category: events.GitFailureNetwork,
-			Description: diagnostic,
+			Code: events.GitFailureCodeConnectionRefused, Description: diagnostic,
 		})
 		require.NoError(t, encodeErr)
 		decoded, decodeErr := codec.Decode(events.TypeNameGitPullFailed, codec.Version, payload)
@@ -707,6 +707,7 @@ func TestGitNetworkDiagnosticReachesAlertAfterDurableCodec(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, diagnostic, alerts[0].Message)
+	assert.Equal(t, string(events.GitFailureCodeConnectionRefused), alerts[0].ErrorCode)
 	assert.EqualValues(t, 3, alerts[0].Occurrences)
 	assert.Equal(t, diagnostic, alertSnapshot(alerts[0]).Message)
 }

@@ -2,20 +2,32 @@ package git
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/url"
 	"syscall"
 	"testing"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/transport"
+	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
+
+func gitHTTPStatusError(status int) error {
+	return &githttp.Err{Response: &http.Response{
+		StatusCode: status,
+		Request:    &http.Request{URL: &url.URL{Scheme: "https", Host: "git.example.com"}},
+	}}
+}
 
 func TestClassifyPullError(t *testing.T) {
 	testCases := []struct {
@@ -26,8 +38,11 @@ func TestClassifyPullError(t *testing.T) {
 		want       FailureCategory
 	}{
 		{name: "HTTP authentication", err: transport.ErrAuthenticationRequired, want: FailureAuthentication},
+		{name: "HTTP 401", err: gitHTTPStatusError(http.StatusUnauthorized), want: FailureAuthentication},
 		{name: "access denied", err: transport.ErrAuthorizationFailed, want: FailureAccessDenied},
+		{name: "HTTP 403", err: gitHTTPStatusError(http.StatusForbidden), want: FailureAccessDenied},
 		{name: "repository not found", err: transport.ErrRepositoryNotFound, want: FailureRepositoryNotFound},
+		{name: "HTTP 404", err: gitHTTPStatusError(http.StatusNotFound), want: FailureRepositoryNotFound},
 		{name: "network", err: &net.DNSError{Err: "temporary", Name: "git.example.com", IsTemporary: true}, want: FailureNetwork},
 		{name: "SSH host verification", err: &knownhosts.KeyError{}, repository: "git@example.com:team/app.git", want: FailureSSHHostVerification},
 		{name: "revoked SSH host key", err: &knownhosts.RevokedError{}, repository: "git@example.com:team/app.git", want: FailureSSHHostVerification},
@@ -41,6 +56,7 @@ func TestClassifyPullError(t *testing.T) {
 			err := ClassifyPullError(testCase.err, testCase.repository, testCase.authType)
 			category, diagnostic := PullFailure(err)
 			assert.Equal(t, testCase.want, category)
+			assert.NotEmpty(t, PullFailureCode(err))
 			assert.NotEmpty(t, diagnostic)
 			assert.NotContains(t, diagnostic, testCase.err.Error(), "diagnostic must not copy transport errors")
 		})
@@ -83,20 +99,48 @@ func TestRepositoryIdentifierMalformedURLIsOpaqueAndStable(t *testing.T) {
 
 func TestSafePullDiagnostic(t *testing.T) {
 	tests := []struct {
-		name string
-		err  error
-		want string
+		name         string
+		err          error
+		wantCategory FailureCategory
+		wantCode     FailureCode
+		wantDetail   string
 	}{
-		{name: "DNS failure", err: &net.DNSError{Err: "secret token", Name: "secret.example", IsTemporary: true}, want: "Git repository DNS lookup failed"},
-		{name: "timeout", err: context.DeadlineExceeded, want: "Git repository connection timed out"},
-		{name: "connection refused", err: syscall.ECONNREFUSED, want: "Git repository connection refused"},
+		{name: "DNS failure", err: &net.DNSError{Err: "secret token", Name: "secret.example", IsTemporary: true},
+			wantCategory: FailureNetwork, wantCode: FailureCodeDNS, wantDetail: "Git repository DNS lookup failed"},
+		{name: "timeout", err: context.DeadlineExceeded,
+			wantCategory: FailureNetwork, wantCode: FailureCodeTimeout, wantDetail: "Git repository connection timed out"},
+		{name: "connection refused", err: syscall.ECONNREFUSED,
+			wantCategory: FailureNetwork, wantCode: FailureCodeConnectionRefused, wantDetail: "Git repository connection refused"},
+		{name: "connection reset", err: syscall.ECONNRESET,
+			wantCategory: FailureNetwork, wantCode: FailureCodeConnectionReset, wantDetail: "Git repository connection was reset"},
+		{name: "TLS failure", err: tls.RecordHeaderError{},
+			wantCategory: FailureTLS, wantCode: FailureCodeTLS, wantDetail: "Git repository TLS connection failed"},
+		{name: "ambiguous unexpected EOF", err: io.ErrUnexpectedEOF,
+			wantCategory: FailureOther, wantCode: FailureCodePullFailed, wantDetail: "Git pull failed"},
+		{name: "transport unexpected EOF", err: &plumbing.UnexpectedError{Err: &url.Error{
+			Op: "Get", URL: "https://robot:secret@git.example/repo", Err: io.ErrUnexpectedEOF,
+		}},
+			wantCategory: FailureNetwork, wantCode: FailureCodeUnexpectedEOF,
+			wantDetail: "Git remote closed the connection unexpectedly"},
+		{name: "unstructured TLS text", err: errors.New("tls: secret"),
+			wantCategory: FailureOther, wantCode: FailureCodePullFailed, wantDetail: "Git pull failed"},
+		{name: "missing reference", err: plumbing.ErrReferenceNotFound,
+			wantCategory: FailureOther, wantCode: FailureCodeReferenceNotFound,
+			wantDetail: "Git reference was not found"},
+		{name: "HTTP rate limit", err: gitHTTPStatusError(http.StatusTooManyRequests),
+			wantCategory: FailureNetwork, wantCode: FailureCodeHTTP429,
+			wantDetail: "Git remote returned HTTP 429 (Too Many Requests)"},
+		{name: "HTTP server error", err: gitHTTPStatusError(http.StatusInternalServerError),
+			wantCategory: FailureNetwork, wantCode: FailureCodeHTTP500,
+			wantDetail: "Git remote returned HTTP 500 (Internal Server Error)"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			classified := ClassifyPullError(tc.err, "https://git.example/team/repo", config.GitAuthTypeHTTP)
 			category, detail := PullFailure(classified)
-			assert.Equal(t, FailureNetwork, category)
-			assert.Equal(t, tc.want, detail)
+			assert.Equal(t, tc.wantCategory, category)
+			assert.Equal(t, tc.wantCode, PullFailureCode(classified))
+			assert.Equal(t, tc.wantDetail, detail)
 			assert.NotContains(t, detail, "secret")
 		})
 	}
@@ -133,6 +177,8 @@ func TestRemoteAvailability(t *testing.T) {
 	}{
 		{name: "success", want: &yes},
 		{name: "local unclassified", err: errors.New("disk failure")},
+		{name: "ambiguous unexpected EOF", err: fmt.Errorf("read index: %w", io.ErrUnexpectedEOF)},
+		{name: "transport unexpected EOF", err: &net.OpError{Op: "read", Net: "tcp", Err: io.ErrUnexpectedEOF}, want: &no},
 		{name: "local lock timeout", err: &PullError{category: FailureOther, diagnostic: repositoryLockTimeoutDiagnostic}},
 		{name: "canceled", err: context.Canceled},
 		{name: "invalid local auth", err: errAuthenticationConfiguration},
