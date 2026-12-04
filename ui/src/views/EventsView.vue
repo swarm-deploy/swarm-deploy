@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import { fetchEventFilters, fetchEvents } from "../api/overview";
 import type { EventCategory, EventFilterOptions, EventFilterService, EventHistoryItem, EventSeverity } from "../api/types";
+import AppDrawer from "../components/common/AppDrawer.vue";
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppTable from "../components/common/AppTable.vue";
@@ -38,7 +39,8 @@ const selectedStack = ref(normalizeTextQuery(route.query.stack_name));
 const selectedService = ref(normalizeTextQuery(route.query.service_name));
 const sortKey = ref<SortKey>(normalizeSortQuery(route.query.sort));
 const sortDirection = ref<SortDirection>(normalizeSortDirectionQuery(route.query.order));
-const expandedKey = ref("");
+const selectedEvent = ref<EventHistoryItem | null>(null);
+const detailsOpen = ref(false);
 const stackFilter = ref<{ close(): void } | null>(null);
 const filterOptions = ref<EventFilterOptions>({ stacks: [], services: [] });
 
@@ -208,9 +210,13 @@ function sortedEventDetails(item: EventHistoryItem): [string, string][] {
   return Object.entries(item.details ?? {}).sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey));
 }
 
-function toggleDetails(event: EventHistoryItem): void {
-  const key = event.id;
-  expandedKey.value = expandedKey.value === key ? "" : key;
+function openDetails(event: EventHistoryItem): void {
+  selectedEvent.value = event;
+  detailsOpen.value = true;
+}
+
+function closeDetails(): void {
+  detailsOpen.value = false;
 }
 
 function selectTypes(types: string[]): void {
@@ -291,7 +297,7 @@ const pageQuery = computed(() => ({
 }));
 
 async function loadEvents(filters: typeof pageQuery.value, cursor?: string) {
-  expandedKey.value = "";
+  closeDetails();
   const response = await fetchEvents(cursor ? { ...filters, cursor } : filters);
   return { items: Array.isArray(response.events) ? response.events : [], nextCursor: response.nextCursor };
 }
@@ -523,15 +529,13 @@ onMounted(() => {
               class="app-table-row--clickable events-row"
               tabindex="0"
               role="button"
-              :aria-expanded="expandedKey === event.id"
-              :aria-label="t('events.toggleDetails', { type: event.type || t('events.event') })"
-              @click="toggleDetails(event)"
-              @keydown.enter="toggleDetails(event)"
-              @keydown.space.prevent="toggleDetails(event)"
+              :aria-label="t('events.openDetailsAt', { time: formatDate(event.created_at) })"
+              @click="openDetails(event)"
+              @keydown.enter="openDetails(event)"
+              @keydown.space.prevent="openDetails(event)"
             >
               <td class="events-type">
                 <span class="events-type-content">
-                  <SidebarIcon class="events-row-chevron" :class="{ 'events-row-chevron--open': expandedKey === event.id }" name="chevron" />
                   <span class="events-type-label" :title="event.type || t('common.unknown')">{{ event.type || t('common.unknown') }}</span>
                 </span>
               </td>
@@ -546,33 +550,54 @@ onMounted(() => {
                 <time class="events-time-compact" :datetime="event.created_at">{{ formatEventTime(event.created_at) }}</time>
               </td>
             </tr>
-            <tr v-if="expandedKey === event.id" class="events-details-row">
-              <td colspan="4">
-                <ul v-if="sortedEventDetails(event).length > 0" class="event-details">
-                  <li v-for="[key, value] in sortedEventDetails(event)" :key="key" class="event-detail">
-                    <span class="event-detail-key">{{ eventDetailLabel(key) }}</span>
-                    <span class="event-detail-content">
-                      <code class="event-detail-value">{{ value }}</code>
-                      <button
-                        v-if="canFilterDetail(key)"
-                        class="event-detail-filter"
-                        type="button"
-                        :aria-label="t('events.filterDetail', { field: eventDetailLabel(key), value })"
-                        @click.stop="applyDetailFilter(key, value, event)"
-                      >
-                        {{ t('activity.filter') }}
-                      </button>
-                    </span>
-                  </li>
-                </ul>
-                <p v-else class="meta">{{ t('events.noDetails') }}</p>
-              </td>
-            </tr>
           </template>
         </template>
       </AppTable>
       <p v-if="loadingError && events.length > 0" class="meta" role="alert">{{ t('events.loadError', { error: loadingError }) }}</p>
     </AppPagination>
+
+    <AppDrawer
+      :open="detailsOpen"
+      labelledby="event-details-title"
+      panel-class="event-details-drawer"
+      @close="closeDetails"
+    >
+      <template #title><h2 id="event-details-title">{{ t('events.details') }}</h2></template>
+      <div class="event-details-body">
+        <template v-if="selectedEvent">
+          <AppTable summary fixed :aria-label="t('events.metadata')">
+            <tr><th scope="row">{{ t('common.time') }}</th><td>{{ formatDate(selectedEvent.created_at) }}</td></tr>
+            <tr><th scope="row">{{ t('common.type') }}</th><td>{{ selectedEvent.type }}</td></tr>
+            <tr><th scope="row">{{ t('activity.severity') }}</th><td>{{ eventSeverityLabel(selectedEvent.severity) }}</td></tr>
+            <tr><th scope="row">{{ t('activity.category') }}</th><td>{{ eventCategoryLabel(selectedEvent.category) }}</td></tr>
+            <tr><th scope="row">{{ t('common.message') }}</th><td>{{ eventMessage(selectedEvent) }}</td></tr>
+            <tr><th scope="row">{{ t('events.eventId') }}</th><td><code>{{ selectedEvent.id }}</code></td></tr>
+          </AppTable>
+
+          <section class="event-details-section">
+            <h3>{{ t('events.details') }}</h3>
+            <ul v-if="sortedEventDetails(selectedEvent).length > 0" class="event-details">
+              <li v-for="[key, value] in sortedEventDetails(selectedEvent)" :key="key" class="event-detail">
+                <span class="event-detail-key">{{ eventDetailLabel(key) }}</span>
+                <span class="event-detail-content">
+                  <code class="event-detail-value">{{ value }}</code>
+                  <button
+                    v-if="canFilterDetail(key)"
+                    class="event-detail-filter"
+                    type="button"
+                    :aria-label="t('events.filterDetail', { field: eventDetailLabel(key), value })"
+                    @click="applyDetailFilter(key, value, selectedEvent)"
+                  >
+                    {{ t('activity.filter') }}
+                  </button>
+                </span>
+              </li>
+            </ul>
+            <p v-else class="meta">{{ t('events.noDetails') }}</p>
+          </section>
+        </template>
+      </div>
+    </AppDrawer>
   </section>
 </template>
 
@@ -606,36 +631,30 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.events-row-chevron {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-  color: var(--muted);
-  transform: rotate(-90deg);
-  transition: transform 120ms ease;
-}
-.events-row-chevron--open { transform: rotate(0deg); }
 .events-severity,
 .events-time { white-space: nowrap; }
 .events-message { overflow-wrap: anywhere; }
-.events-details-row .event-details {
+.event-details-body { padding: 16px 18px 24px; }
+.event-details-section { margin-top: 20px; }
+.event-details-section h3 { margin: 0 0 10px; font-size: .9rem; }
+.event-details-section .event-details {
   margin: 0;
   gap: 0;
 }
-.events-details-row .event-detail {
+.event-details-section .event-detail {
   grid-template-columns: minmax(130px, 18%) minmax(0, 1fr);
   gap: 12px;
   padding: 7px 10px;
   border-bottom: 1px solid var(--border-subtle);
 }
-.events-details-row .event-detail:last-child { border-bottom: 0; }
-.events-details-row .event-detail-key {
+.event-details-section .event-detail:last-child { border-bottom: 0; }
+.event-details-section .event-detail-key {
   border-radius: 0;
   background: transparent;
   padding: 0;
   color: var(--muted);
 }
-.events-details-row .event-detail-value {
+.event-details-section .event-detail-value {
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -689,7 +708,6 @@ onMounted(() => {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .events-row-chevron { display: none; }
   .events-severity {
     grid-column: 3;
     grid-row: 1 / span 2;
@@ -712,22 +730,12 @@ onMounted(() => {
   }
   .events-time-full { display: none; }
   .events-time-compact { display: inline; }
-  :deep(.events-details-row) {
-    display: block;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-  :deep(.events-table .events-details-row > td) {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0 10px 10px 86px;
-    border-bottom: 0;
-  }
-  .events-details-row .event-detail {
+  .event-details-body { padding: 14px; }
+  .event-details-section .event-detail {
     grid-template-columns: minmax(0, 1fr);
     gap: 3px;
     padding: 8px 0;
   }
-  .events-details-row .event-detail-content { align-items: flex-start; }
+  .event-details-section .event-detail-content { align-items: flex-start; }
 }
 </style>

@@ -80,6 +80,12 @@ paths:
     $ref: './resources/nodes.yaml#/paths/~1api~1v1~1nodes~1{id}~1labels'
   /api/v1/nodes/{id}/labels/{key}:
     $ref: './resources/nodes.yaml#/paths/~1api~1v1~1nodes~1{id}~1labels~1{key}'
+  /api/v1/cluster:
+    $ref: './cluster.yaml#/paths/~1api~1v1~1cluster'
+  /api/v1/cluster/events:
+    $ref: './cluster.yaml#/paths/~1api~1v1~1cluster~1events'
+  /api/v1/cluster/events/{id}:
+    $ref: './cluster.yaml#/paths/~1api~1v1~1cluster~1events~1{id}'
   /api/v1/networks:
     $ref: './resources/networks.yaml#/paths/~1api~1v1~1networks'
   /api/v1/networks/{network_id}:
@@ -206,6 +212,14 @@ components:
       $ref: './resources/networks.yaml#/components/schemas/NetworksResponse'
     NodeInfo:
       $ref: './resources/nodes.yaml#/components/schemas/NodeInfo'
+    ClusterInfo:
+      $ref: './cluster.yaml#/components/schemas/ClusterInfo'
+    ClusterJournalEvent:
+      $ref: './cluster.yaml#/components/schemas/ClusterJournalEvent'
+    ClusterJournalEventsResponse:
+      $ref: './cluster.yaml#/components/schemas/ClusterJournalEventsResponse'
+    ClusterJournalSeverity:
+      $ref: './cluster.yaml#/components/schemas/ClusterJournalSeverity'
     NodeLabelCreateRequest:
       $ref: './resources/nodes.yaml#/components/schemas/NodeLabelCreateRequest'
     NodeLabelUpdateRequest:

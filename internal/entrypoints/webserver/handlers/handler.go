@@ -44,6 +44,7 @@ type handler struct {
 	history          history.Repository
 	services         servicestore.Store
 	nodes            clusterdomain.NodeRepository
+	journal          clusterdomain.JournalReader
 	recommendations  recommendationstore.Store
 	alerts           alertstore.Store
 	assistant        assistant.Assistant
@@ -65,6 +66,7 @@ func New(
 	history history.Repository,
 	services servicestore.Store,
 	nodes clusterdomain.NodeRepository,
+	journal clusterdomain.JournalReader,
 	secrets secretstore.Store,
 	secretManagers *secretmanager.Domain,
 	recommendations recommendationstore.Store,
@@ -94,6 +96,7 @@ func New(
 		history:          history,
 		services:         services,
 		nodes:            nodes,
+		journal:          journal,
 		recommendations:  recommendations,
 		alerts:           alerts,
 		assistant:        assistantService,

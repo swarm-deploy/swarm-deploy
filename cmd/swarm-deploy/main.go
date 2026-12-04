@@ -105,9 +105,10 @@ var modules = []module{
 	},
 	{
 		Name: "cluster",
-		Initialize: func(_ context.Context, _ *config.Config, cnt *container) error {
-			cnt.Cluster = cluster.InitModule(cnt)
-			return nil
+		Initialize: func(_ context.Context, cfg *config.Config, cnt *container) error {
+			mod, err := cluster.InitModule(cfg.Spec.Cluster, cnt)
+			cnt.Cluster = mod
+			return err
 		},
 	},
 	{
@@ -366,6 +367,7 @@ func main() {
 		slog.Bool("assistant.enabled", cfg.Spec.Assistant.Enabled),
 	)
 	err = runner.Run()
+	err = closeClusterModule(ctx, cnt.Cluster, err)
 	if closeErr := db.Close(); closeErr != nil {
 		slog.ErrorContext(ctx, "failed to close database", slog.Any("err", closeErr))
 		if err == nil {
@@ -379,6 +381,18 @@ func main() {
 	}
 
 	shutdownTracing(tracerProvider)
+}
+
+func closeClusterModule(ctx context.Context, module *cluster.Module, runErr error) error {
+	closeErr := module.Close()
+	if closeErr == nil {
+		return runErr
+	}
+	slog.ErrorContext(ctx, "failed to close cluster module", slog.Any("err", closeErr))
+	if runErr != nil {
+		return runErr
+	}
+	return closeErr
 }
 
 func loggingMiddlewares() []slogx.Middleware {

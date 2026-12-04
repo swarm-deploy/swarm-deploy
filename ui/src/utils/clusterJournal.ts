@@ -1,0 +1,40 @@
+import type { ClusterJournalEvent, ClusterJournalSeverity } from "../api/types";
+import { locale, t } from "../i18n";
+
+const knownReasons = new Set([
+  "container_lifecycle", "container_healthy", "container_unhealthy", "container_restarted",
+  "container_exited", "container_exit_non_zero", "container_exit_code_unknown", "container_oom",
+  "container_terminated", "container_force_killed", "network_event", "volume_event",
+  "daemon_reloaded", "event_history_gap", "event_spool_overflow", "unclassified_event",
+]);
+
+export function journalEventName(event: ClusterJournalEvent): string {
+  return [event.object_type, event.action].filter(Boolean).join(" ") || event.action;
+}
+
+export function journalEventObject(event: ClusterJournalEvent): string {
+  return event.actor_name || event.task_name || event.service_name || event.actor_id || t("cluster.nodeEvents.unknownObject");
+}
+
+export function journalEventSummary(event: ClusterJournalEvent): string {
+  if (knownReasons.has(event.severity_reason)) {
+    return t(`cluster.nodeEvents.reasons.${event.severity_reason}`);
+  }
+  return event.severity_reason || journalEventName(event);
+}
+
+export function journalSeverityLabel(value: ClusterJournalSeverity): string {
+  return t(`cluster.nodeEvents.severities.${value}`);
+}
+
+export function journalSeverityVariant(value: ClusterJournalSeverity): "info" | "warning" | "error" {
+  if (value === "warning") return "warning";
+  if (value === "error" || value === "critical") return "error";
+  return "info";
+}
+
+export function formatJournalEventTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return value;
+  return date.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}

@@ -572,8 +572,7 @@ body {
 }
 
 .shell-view {
-  width: min(100%, 1460px);
-  max-width: 100%;
+  width: 100%;
   min-width: 0;
   padding: 28px;
   display: grid;

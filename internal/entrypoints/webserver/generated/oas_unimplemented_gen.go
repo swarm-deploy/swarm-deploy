@@ -108,6 +108,20 @@ func (UnimplementedHandler) GetAssistantUsage(ctx context.Context, params GetAss
 	return r, ht.ErrNotImplemented
 }
 
+// GetClusterInfo implements getClusterInfo operation.
+//
+// GET /api/v1/cluster
+func (UnimplementedHandler) GetClusterInfo(ctx context.Context) (r *ClusterInfo, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetClusterJournalEvent implements getClusterJournalEvent operation.
+//
+// GET /api/v1/cluster/events/{id}
+func (UnimplementedHandler) GetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (r GetClusterJournalEventRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetConfig implements getConfig operation.
 //
 // GET /api/v1/config
@@ -265,6 +279,13 @@ func (UnimplementedHandler) ListAssistantArtifacts(ctx context.Context, params L
 //
 // GET /api/v1/assistant/chats
 func (UnimplementedHandler) ListAssistantChats(ctx context.Context) (r *AssistantChatsResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListClusterJournalEvents implements listClusterJournalEvents operation.
+//
+// GET /api/v1/cluster/events
+func (UnimplementedHandler) ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (r ListClusterJournalEventsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

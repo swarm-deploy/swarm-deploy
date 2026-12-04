@@ -1,15 +1,25 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchNodes } from "../api/cluster";
+import { fetchClusterInfo, fetchNodes } from "../api/cluster";
 import type { NodeInfo } from "../api/types";
 import ClusterView from "./ClusterView.vue";
 
 vi.mock("../api/cluster", () => ({
+  fetchClusterInfo: vi.fn(),
   fetchNodes: vi.fn(),
+  fetchClusterJournalEvents: vi.fn().mockResolvedValue({ events: [] }),
+  fetchClusterJournalEvent: vi.fn(),
   addNodeLabel: vi.fn(),
   updateNodeLabel: vi.fn(),
   deleteNodeLabel: vi.fn(),
+}));
+
+vi.mock("../api/services", () => ({ fetchServices: vi.fn().mockResolvedValue({ services: [] }) }));
+
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ replace: vi.fn() }),
 }));
 
 function node(partial: Partial<NodeInfo>): NodeInfo {
@@ -28,6 +38,7 @@ function node(partial: Partial<NodeInfo>): NodeInfo {
 }
 
 async function render(nodes: NodeInfo[]) {
+  vi.mocked(fetchClusterInfo).mockResolvedValue({ journal_enabled: false });
   vi.mocked(fetchNodes).mockResolvedValue({ nodes });
   const wrapper = mount(ClusterView);
   await flushPromises();
@@ -36,6 +47,7 @@ async function render(nodes: NodeInfo[]) {
 
 describe("ClusterView stale worker hint", () => {
   beforeEach(() => {
+    vi.mocked(fetchClusterInfo).mockReset();
     vi.mocked(fetchNodes).mockReset();
   });
 
@@ -80,6 +92,20 @@ describe("ClusterView stale worker hint", () => {
     ]);
 
     expect(wrapper.findAll(".node-stale-hint")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it("adds the Events tab only when Node Journal is configured", async () => {
+    vi.mocked(fetchClusterInfo).mockResolvedValue({ journal_enabled: true });
+    vi.mocked(fetchNodes).mockResolvedValue({ nodes: [] });
+
+    const wrapper = mount(ClusterView);
+    await flushPromises();
+
+    expect(wrapper.find(".cluster-header h2").text()).toBe("Cluster");
+    expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["Nodes", "Events"]);
+    expect(wrapper.find(".nodes-header").exists()).toBe(false);
+    expect(wrapper.find(".node-events-header").exists()).toBe(false);
     wrapper.unmount();
   });
 });

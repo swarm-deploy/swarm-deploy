@@ -4,10 +4,11 @@ import { i18n, plural } from "./index";
 import en from "./en.json";
 import ru from "./ru.json";
 
-function flatten(catalog: Record<string, Record<string, string>>): Record<string, string> {
-  return Object.fromEntries(Object.entries(catalog).flatMap(([section, messages]) =>
-    Object.entries(messages).map(([key, message]) => [`${section}.${key}`, message]),
-  ));
+function flatten(catalog: Record<string, unknown>, prefix = ""): Record<string, string> {
+  return Object.fromEntries(Object.entries(catalog).flatMap(([key, value]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+    return typeof value === "string" ? [[path, value]] : Object.entries(flatten(value as Record<string, unknown>, path));
+  }));
 }
 
 function parameters(message: string): string[] {

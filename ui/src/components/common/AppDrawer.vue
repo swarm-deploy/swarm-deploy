@@ -155,8 +155,8 @@ defineExpose({ forgetReturnFocus });
   position: absolute;
   inset: 0;
   background: var(--backdrop-soft);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
   transition: opacity 160ms ease-out;
 }
 
@@ -164,7 +164,7 @@ defineExpose({ forgetReturnFocus });
   position: absolute;
   inset: 0 0 0 auto;
   display: flex;
-  width: min(400px, 100vw);
+  width: min(560px, 96vw);
   height: 100dvh;
   min-width: 0;
   flex-direction: column;

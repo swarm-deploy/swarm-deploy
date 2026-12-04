@@ -190,6 +190,7 @@ Path: `internal/modules/cluster`.
 
 - Own the persisted node read model and repository contract in `domain`, the SQL implementation and identity tracking in `infrastructure/repository`, and the node collector in `infrastructure/collector`.
 - Observe live Swarm node state and publish node join and connectivity facts through Event.
+- Expose the optional Node Journal read integration through a Cluster-owned port and gRPC adapter.
 
 ### Non-responsibilities
 
@@ -200,6 +201,7 @@ Path: `internal/modules/cluster`.
 
 - The collector uses Swarm managers and the shared Docker event stream, converting live observations to its own node model before persistence.
 - HTTP and Assistant read the persisted node snapshot through Cluster's repository. Resources does not depend on Cluster.
+- HTTP reads retained Docker events through Cluster's Node Journal port when `cluster.journal.endpoint` is configured; an empty endpoint disables the integration.
 - The composition root initializes Cluster after Event and runs its collector as a separate entrypoint.
 
 ### Architectural Invariants
@@ -207,6 +209,7 @@ Path: `internal/modules/cluster`.
 - Keep the `nodes` and `node_identities` tables and existing payload format compatible.
 - Replace snapshots, record identities, and publish node facts in one shared storage transaction.
 - Preserve bounded subscription, retry and resync semantics. The snapshot is an eventually consistent observation, not a live placement guarantee.
+- Keep Node Journal optional and read-only; it does not add cluster migrations or direct Docker access.
 
 ## Resources
 
