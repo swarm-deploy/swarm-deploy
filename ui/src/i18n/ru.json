@@ -1206,7 +1206,7 @@
     "noExpiration": "Бессрочно",
     "pauseAction": "Пауза",
     "pauseDuration": "Длительность паузы",
-    "pauseStack": "Приостановить стек",
+    "confirmPause": "Приостановить",
     "pauseStackHint": "При паузе всего стека сохраняются паузы отдельных сервисов.",
     "pauseUntil": "Пауза до",
     "removeServiceFailed": "Не удалось снять паузу сервиса",

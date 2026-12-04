@@ -155,7 +155,7 @@ watch(() => [props.open, props.stack] as const, ([open]) => {
         <p v-if="error" class="sync-pause-error" role="alert">{{ error }}</p>
         <div class="sync-pause-actions">
           <AppButton variant="secondary" type="button" :disabled="pending" @click="emit('close')">{{ t('common.cancel') }}</AppButton>
-          <AppButton type="submit" :disabled="!canSubmit">{{ hasStackPause ? t('syncPause.resumeStack') : t('syncPause.pauseStack') }}</AppButton>
+          <AppButton type="submit" :disabled="!canSubmit">{{ hasStackPause ? t('syncPause.resumeStack') : t('syncPause.confirmPause') }}</AppButton>
         </div>
       </template>
     </div>
