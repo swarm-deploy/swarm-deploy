@@ -931,7 +931,7 @@
     "desired": "Желаемое состояние",
     "desiredReplicas": "Желаемое число реплик",
     "environment": "Окружение",
-    "events": "Events",
+    "events": "События",
     "exitCode": "Код выхода",
     "expandService": "Развернуть задачи сервиса {service}",
     "filterService": "Фильтр по сервису",

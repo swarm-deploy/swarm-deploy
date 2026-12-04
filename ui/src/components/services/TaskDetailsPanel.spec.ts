@@ -3,6 +3,7 @@ import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SwarmTaskDetails } from "../../api/types";
+import { i18n } from "../../i18n";
 import TaskDetailsPanel from "./TaskDetailsPanel.vue";
 
 const apiMocks = vi.hoisted(() => ({
@@ -48,7 +49,10 @@ describe("TaskDetailsPanel", () => {
     apiMocks.fetchClusterJournalEvents.mockResolvedValue({ events: [] });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    i18n.global.locale.value = "en";
+    vi.unstubAllGlobals();
+  });
 
   it("renders the compact overview by default without a Task Details logs action or repeated slot field", () => {
     const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
@@ -75,6 +79,14 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.find("#task-overview-panel").exists()).toBe(false);
     expect(wrapper.find("#task-environment-panel h4").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("Runtime");
+  });
+
+  it("translates the Events tab into Russian", () => {
+    i18n.global.locale.value = "ru";
+
+    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+
+    expect(wrapper.get("#task-events-tab").text()).toBe("События");
   });
 
   it("loads exact task events only after the Events tab is selected", async () => {
