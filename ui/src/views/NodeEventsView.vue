@@ -256,13 +256,6 @@ onMounted(async () => {
 
 <template>
   <section class="services-page node-events-page">
-    <header class="services-header node-events-header">
-      <div>
-        <h2>{{ t('cluster.eventsTab') }}</h2>
-        <p class="meta">{{ t('cluster.nodeEvents.description') }}</p>
-      </div>
-    </header>
-
     <AppFilterPanel panel-id="node-events-filter-panel" :active-count="activeFilterCount" :columns="6">
       <AppSelect v-model="selectedPeriod" :options="periodOptions" :label="t('cluster.nodeEvents.filterPeriod')" />
       <AppSelect
@@ -409,9 +402,6 @@ onMounted(async () => {
 
 <style scoped>
 .node-events-page { min-width: 0; }
-.node-events-header { margin-bottom: 0; }
-.node-events-header h2 { margin: 0; }
-.node-events-header .meta { margin: 4px 0 0; }
 :deep(.node-events-table th:nth-child(1)),
 :deep(.node-events-table td:nth-child(1)) { width: 10%; }
 :deep(.node-events-table th:nth-child(2)),

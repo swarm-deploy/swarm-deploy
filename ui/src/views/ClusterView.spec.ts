@@ -102,7 +102,10 @@ describe("ClusterView stale worker hint", () => {
     const wrapper = mount(ClusterView);
     await flushPromises();
 
+    expect(wrapper.find(".cluster-header h2").text()).toBe("Cluster");
     expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["Nodes", "Events"]);
+    expect(wrapper.find(".nodes-header").exists()).toBe(false);
+    expect(wrapper.find(".node-events-header").exists()).toBe(false);
     wrapper.unmount();
   });
 });

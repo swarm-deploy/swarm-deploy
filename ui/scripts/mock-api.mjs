@@ -222,6 +222,107 @@ function taskDetails(task) {
 const allTasks = Object.values(tasksByService).flat();
 const uniqueTasks = new Map(allTasks.map((task) => [task.id, task]));
 
+const clusterJournalEventFixtures = [
+  {
+    id: "00000000-0000-4000-8000-000000000001", node_id: "node-worker-02", sequence: 1100,
+    minutesAgo: 4, object_type: "container", action: "oom", actor_id: "container-worker-02",
+    actor_name: "platform_events-worker.2", stack_name: "platform", service_name: "events-worker",
+    task_id: "task-worker-02-failed", task_name: "platform_events-worker.2", container_id: "container-worker-02",
+    image: "registry.example.test/platform/events-worker:v4.8.0", exit_code: 137,
+    attributes: { signal: "SIGKILL", memory_limit: "512MiB" }, severity: "critical", severity_reason: "container_oom",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000002", node_id: "node-worker-01", sequence: 1099,
+    minutesAgo: 11, object_type: "container", action: "restart", actor_id: "container-web-02",
+    actor_name: "platform_web-api.2", stack_name: "platform", service_name: "web-api",
+    task_id: "task-web-02-running-current", task_name: "platform_web-api.2", container_id: "container-web-02",
+    image: "registry.example.test/platform/web-api:v2.14.3",
+    attributes: { restart_count: "2" }, severity: "warning", severity_reason: "container_restarted",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000003", node_id: "node-manager-01", sequence: 1098,
+    minutesAgo: 18, object_type: "container", action: "start", actor_id: "container-web-01",
+    actor_name: "platform_web-api.1", stack_name: "platform", service_name: "web-api",
+    task_id: "task-web-01-running-current", task_name: "platform_web-api.1", container_id: "container-web-01",
+    image: "registry.example.test/platform/web-api:v2.14.3",
+    attributes: { desired_state: "running" }, severity: "info", severity_reason: "container_lifecycle",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000004", node_id: "node-worker-02", sequence: 1097,
+    minutesAgo: 29, object_type: "container", action: "health_status", actor_id: "container-web-03-old",
+    actor_name: "platform_web-api.3", stack_name: "platform", service_name: "web-api",
+    task_id: "task-web-03-failed-history", task_name: "platform_web-api.3", container_id: "container-web-03-old",
+    image: "registry.example.test/platform/web-api:v2.14.2",
+    attributes: { health_status: "unhealthy", failing_streak: "3" }, severity: "error", severity_reason: "container_unhealthy",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000005", node_id: "node-worker-01", sequence: 1096,
+    minutesAgo: 41, object_type: "container", action: "health_status", actor_id: "container-worker-01",
+    actor_name: "platform_events-worker.1", stack_name: "platform", service_name: "events-worker",
+    task_id: "task-worker-01-running", task_name: "platform_events-worker.1", container_id: "container-worker-01",
+    image: "registry.example.test/platform/events-worker:v4.8.0",
+    attributes: { health_status: "healthy" }, severity: "info", severity_reason: "container_healthy",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000006", node_id: "node-manager-01", sequence: 1095,
+    minutesAgo: 58, object_type: "network", action: "connect", actor_id: "network-platform-overlay",
+    actor_name: "platform-overlay", stack_name: "platform", service_name: "web-api",
+    attributes: { network_driver: "overlay", container: "container-web-01" }, severity: "info", severity_reason: "network_event",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000007", node_id: "node-worker-02", sequence: 1094,
+    minutesAgo: 76, object_type: "image", action: "pull", actor_id: "image-web-api-2143",
+    actor_name: "registry.example.test/platform/web-api:v2.14.3", stack_name: "platform", service_name: "web-api",
+    image: "registry.example.test/platform/web-api:v2.14.3",
+    attributes: { digest: "sha256:4f63d87d7b4b1f1cc934d95c1e797c569a9f704efb43f9e3a79c23a33c8c0f1a" },
+    severity: "info", severity_reason: "unclassified_event",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000008", node_id: "node-worker-01", sequence: 1093,
+    minutesAgo: 103, object_type: "volume", action: "mount", actor_id: "volume-reports-data",
+    actor_name: "reports-data", stack_name: "backoffice", service_name: "reports",
+    attributes: { mountpoint: "/var/lib/docker/volumes/reports-data/_data" }, severity: "info", severity_reason: "volume_event",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000009", node_id: "node-manager-01", sequence: 1092,
+    minutesAgo: 137, object_type: "daemon", action: "reload", actor_id: "docker-daemon",
+    actor_name: "dockerd", attributes: { reason: "configuration reload" }, severity: "info", severity_reason: "daemon_reloaded",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000010", node_id: "node-worker-02", sequence: 1091,
+    minutesAgo: 181, source: "collector", object_type: "collector", action: "history_gap", actor_id: "node-journal-collector",
+    actor_name: "node-journal", attributes: { expected_sequence: "1088", received_sequence: "1091" },
+    severity: "warning", severity_reason: "event_history_gap",
+  },
+].map(({ minutesAgo, ...event }) => {
+  const occurredAt = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  return {
+    producer_id: `node-journal-${event.node_id}`,
+    occurred_at: occurredAt,
+    received_at: new Date(Date.parse(occurredAt) + 1_000).toISOString(),
+    source: "docker",
+    scope: "swarm",
+    actor_id: "",
+    actor_name: "",
+    stack_name: "",
+    service_name: "",
+    task_id: "",
+    task_name: "",
+    container_id: "",
+    image: "",
+    attributes: {},
+    classifier: "mock-node-journal",
+    ...event,
+    raw: JSON.stringify({ fixture: "node-journal", sequence: event.sequence, action: event.action }),
+  };
+});
+
+const clusterJournalSeverityRank = { info: 0, warning: 1, error: 2, critical: 3 };
+
+function requestedValues(context, name) {
+  return context.req.queries(name)?.map((value) => value.trim()).filter(Boolean) ?? [];
+}
+
 const mockSecrets = [
   {
     id: "secret-mock-database-password",
@@ -514,6 +615,38 @@ app.get("/api/v1/stacks/:stack/deployments/activity", (context) => {
   const interval = context.req.query("interval") === "daily" ? "daily" : "weekly";
   console.log(`[mock-api] GET ${context.req.path} (${interval} activity fixtures)`);
   return context.json({ buckets: deploymentActivity(interval) });
+});
+
+app.get("/api/v1/cluster/events", (context) => {
+  const from = Date.parse(context.req.query("from") || "");
+  if (!Number.isFinite(from)) return context.json({ error_message: "invalid from timestamp" }, 400);
+
+  const nodeIDs = requestedValues(context, "node_id");
+  const stackNames = requestedValues(context, "stack_name");
+  const serviceNames = requestedValues(context, "service_name");
+  const objectTypes = requestedValues(context, "object_type");
+  const minimumSeverity = context.req.query("minimum_severity") || "info";
+  const minimumSeverityRank = clusterJournalSeverityRank[minimumSeverity];
+  if (minimumSeverityRank === undefined) return context.json({ error_message: "invalid minimum severity" }, 400);
+
+  const requestedLimit = Number.parseInt(context.req.query("limit") || "100", 10);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(1000, Math.max(1, requestedLimit)) : 100;
+  const events = clusterJournalEventFixtures.filter((event) => (
+    Date.parse(event.occurred_at) >= from
+    && (nodeIDs.length === 0 || nodeIDs.includes(event.node_id))
+    && (stackNames.length === 0 || stackNames.includes(event.stack_name))
+    && (serviceNames.length === 0 || serviceNames.includes(event.service_name))
+    && (objectTypes.length === 0 || objectTypes.includes(event.object_type))
+    && clusterJournalSeverityRank[event.severity] >= minimumSeverityRank
+  )).slice(0, limit);
+
+  console.log(`[mock-api] GET ${context.req.path} (${events.length} node journal fixtures)`);
+  return context.json({ events });
+});
+
+app.get("/api/v1/cluster/events/:id", (context) => {
+  const event = clusterJournalEventFixtures.find((item) => item.id === context.req.param("id"));
+  return event ? context.json(event) : context.json({ error_message: "Node Journal event not found" }, 404);
 });
 
 app.get("/api/v1/assistant/usage", (context) => {

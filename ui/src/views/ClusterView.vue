@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { enumLabel, formatNumber, plural, t } from "../i18n";
+import { enumLabel, t } from "../i18n";
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -60,20 +60,6 @@ const possibleStaleNodeIDs = computed(() => {
     return !isManager(node) && normalize(node.status) === "down" &&
       matching !== undefined && [...matching].some((id) => id !== node.id);
   }).map((node) => node.id));
-});
-
-const nodeSummary = computed(() => {
-  const total = nodes.value.length;
-  const ready = nodes.value.filter((node) => normalize(node.status) === "ready").length;
-  const managers = nodes.value.filter((node) => isManager(node)).length;
-  const workers = total - managers;
-
-  return t("cluster.nodeSummary", {
-    nodes: plural("cluster.nodeCount", total),
-    ready: formatNumber(ready),
-    managers: plural("cluster.managerCount", managers),
-    workers: plural("cluster.workerCount", workers),
-  });
 });
 
 function statusClass(status: string): string {
@@ -277,6 +263,9 @@ onMounted(() => {
 
 <template>
   <div class="cluster-page">
+    <header class="cluster-header">
+      <h2 class="mobile-title-duplicate">{{ t('navigation.cluster') }}</h2>
+    </header>
     <AppTabs
       v-if="journalEnabled"
       class="cluster-tabs"
@@ -293,13 +282,6 @@ onMounted(() => {
       role="tabpanel"
       :aria-labelledby="journalEnabled ? 'cluster-nodes-tab' : undefined"
     >
-    <header class="services-header nodes-header">
-      <div>
-        <h2>{{ t('cluster.nodes') }}</h2>
-        <p class="meta nodes-summary">{{ nodeSummary }}</p>
-      </div>
-    </header>
-
     <div v-if="loading && nodes.length === 0" class="services-empty">
       <p class="meta">{{ t('common.loading') }}</p>
     </div>
@@ -436,4 +418,9 @@ onMounted(() => {
 
 <style scoped>
 .cluster-page { display: grid; gap: 16px; min-width: 0; }
+.cluster-header h2 { margin: 0; }
+
+@media (max-width: 900px) {
+  .cluster-header { display: none; }
+}
 </style>
