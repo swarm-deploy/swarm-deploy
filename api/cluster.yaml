@@ -1,0 +1,212 @@
+paths:
+  /api/v1/cluster:
+    get:
+      operationId: getClusterInfo
+      responses:
+        '200':
+          description: Cluster UI capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterInfo'
+  /api/v1/cluster/events:
+    get:
+      operationId: listClusterJournalEvents
+      parameters:
+        - in: query
+          name: from
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: node_id
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+        - in: query
+          name: stack_name
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+        - in: query
+          name: service_name
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+        - in: query
+          name: object_type
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+        - in: query
+          name: minimum_severity
+          required: false
+          schema:
+            $ref: '#/components/schemas/ClusterJournalSeverity'
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 1000
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+      responses:
+        '200':
+          description: One Node Journal event page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterJournalEventsResponse'
+        '400':
+          description: The event filters or cursor are invalid.
+        '404':
+          description: Node Journal integration is disabled.
+        '502':
+          description: The configured Node Journal is unavailable.
+  /api/v1/cluster/events/{id}:
+    get:
+      operationId: getClusterJournalEvent
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 36
+            maxLength: 36
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      responses:
+        '200':
+          description: One complete Node Journal event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterJournalEvent'
+        '404':
+          description: Node Journal is disabled or the event is no longer retained.
+        '502':
+          description: The configured Node Journal is unavailable.
+components:
+  schemas:
+    ClusterInfo:
+      type: object
+      required: [journal_enabled]
+      properties:
+        journal_enabled:
+          type: boolean
+    ClusterJournalSeverity:
+      type: string
+      enum: [info, warning, error, critical]
+    ClusterJournalEvent:
+      type: object
+      required:
+        - id
+        - producer_id
+        - node_id
+        - sequence
+        - occurred_at
+        - received_at
+        - source
+        - scope
+        - object_type
+        - action
+        - actor_id
+        - actor_name
+        - stack_name
+        - service_name
+        - task_id
+        - task_name
+        - container_id
+        - image
+        - attributes
+        - severity
+        - severity_reason
+        - classifier
+      properties:
+        id:
+          type: string
+        producer_id:
+          type: string
+        node_id:
+          type: string
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        occurred_at:
+          type: string
+          format: date-time
+        received_at:
+          type: string
+          format: date-time
+        source:
+          type: string
+        scope:
+          type: string
+        object_type:
+          type: string
+        action:
+          type: string
+        actor_id:
+          type: string
+        actor_name:
+          type: string
+        stack_name:
+          type: string
+        service_name:
+          type: string
+        task_id:
+          type: string
+        task_name:
+          type: string
+        container_id:
+          type: string
+        image:
+          type: string
+        exit_code:
+          type: integer
+          format: int32
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+        raw:
+          type: string
+          description: Original UTF-8 JSON, returned only by the single-event endpoint.
+        severity:
+          $ref: '#/components/schemas/ClusterJournalSeverity'
+        severity_reason:
+          type: string
+        classifier:
+          type: string
+    ClusterJournalEventsResponse:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClusterJournalEvent'
+        nextCursor:
+          type: string
+          description: Opaque cursor for the following page.

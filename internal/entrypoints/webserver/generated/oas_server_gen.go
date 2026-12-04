@@ -63,6 +63,14 @@ type Handler interface {
 	//
 	// GET /api/v1/assistant/usage
 	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (*AssistantUsageResponse, error)
+	// GetClusterInfo implements getClusterInfo operation.
+	//
+	// GET /api/v1/cluster
+	GetClusterInfo(ctx context.Context) (*ClusterInfo, error)
+	// GetClusterJournalEvent implements getClusterJournalEvent operation.
+	//
+	// GET /api/v1/cluster/events/{id}
+	GetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (GetClusterJournalEventRes, error)
 	// GetConfig implements getConfig operation.
 	//
 	// GET /api/v1/config
@@ -149,6 +157,10 @@ type Handler interface {
 	//
 	// GET /api/v1/assistant/chats
 	ListAssistantChats(ctx context.Context) (*AssistantChatsResponse, error)
+	// ListClusterJournalEvents implements listClusterJournalEvents operation.
+	//
+	// GET /api/v1/cluster/events
+	ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error)
 	// ListDSNSuggestions implements listDSNSuggestions operation.
 	//
 	// GET /api/v1/secrets/suggestions/dsn

@@ -19,5 +19,9 @@ system:
     exporter:
       endpoint: http://jaeger:4318/v1/traces
 
+cluster:
+  journal:
+    endpoint: ""
+
 healthServer:
   address: ":8082"
