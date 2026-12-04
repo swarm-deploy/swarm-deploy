@@ -9,10 +9,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	"go.uber.org/mock/gomock"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	clusternode "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -20,8 +21,8 @@ import (
 func TestHandlerListSwarmServiceTasks_MapsNodeHostnameAndSortsTasksByCreatedAt(t *testing.T) {
 	t.Parallel()
 
-	nodeStore := clusternode.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, nodeStore.ReplaceSnapshot(t.Context(), []clusternode.Node{
+	nodeStore := clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))
+	require.NoError(t, nodeStore.ReplaceSnapshot(t.Context(), []clusterdomain.Node{
 		{
 			ID:       "node-1",
 			Hostname: "worker-1",
@@ -108,8 +109,8 @@ func TestHandlerListSwarmServiceTasks_MapsNodeHostnameAndSortsTasksByCreatedAt(t
 func TestHandlerListSwarmServiceTasks_LeavesNodeNameEmptyIfNodeIsUnknown(t *testing.T) {
 	t.Parallel()
 
-	nodeStore := clusternode.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, nodeStore.ReplaceSnapshot(t.Context(), []clusternode.Node{
+	nodeStore := clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))
+	require.NoError(t, nodeStore.ReplaceSnapshot(t.Context(), []clusterdomain.Node{
 		{
 			ID:       "node-2",
 			Hostname: "worker-2",

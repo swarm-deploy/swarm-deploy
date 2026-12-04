@@ -1,4 +1,4 @@
-package node
+package domain
 
 // ManagerStatus is a manager role/reachability projection.
 type ManagerStatus string

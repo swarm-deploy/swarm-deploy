@@ -1,4 +1,4 @@
-package node
+package collector
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 	dockerevents "github.com/docker/docker/api/types/events"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -199,7 +201,7 @@ func TestCollectorRunPreservesNodeEventSemantics(t *testing.T) {
 			db, err := storage.OpenSQLite(context.Background(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			store := NewSQLStore(db)
+			store := repository.NewNodeRepository(db)
 			require.NoError(t, store.ReplaceSnapshot(context.Background(), snapshotNodes(test.stored)))
 
 			eventsCh := make(chan swarm.NodeEvent, len(test.steps))
@@ -331,7 +333,7 @@ func TestCollectorRunStartsAndStopsWithContext(t *testing.T) {
 func newCollectorForTest(
 	t *testing.T,
 	stored []swarm.Node,
-) (*Collector, *swarm.MockNodeManager, *dispatcher.MockDispatcher, *SQLStore) {
+) (*NodeCollector, *swarm.MockNodeManager, *dispatcher.MockDispatcher, *repository.NodeRepository) {
 	t.Helper()
 	collector, inspector, dispatcherMock, store, _, _ := newCollectorWithSubscriptionForTest(t, stored)
 	return collector, inspector, dispatcherMock, store
@@ -340,7 +342,7 @@ func newCollectorForTest(
 func newCollectorWithSubscriptionForTest(
 	t *testing.T,
 	stored []swarm.Node,
-) (*Collector, *swarm.MockNodeManager, *dispatcher.MockDispatcher, *SQLStore, chan swarm.NodeEvent, chan swarm.ResyncEvent) {
+) (*NodeCollector, *swarm.MockNodeManager, *dispatcher.MockDispatcher, *repository.NodeRepository, chan swarm.NodeEvent, chan swarm.ResyncEvent) {
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
@@ -350,7 +352,7 @@ func newCollectorWithSubscriptionForTest(
 	db, err := storage.OpenSQLite(context.Background(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := NewSQLStore(db)
+	store := repository.NewNodeRepository(db)
 	require.NoError(t, store.ReplaceSnapshot(context.Background(), snapshotNodes(stored)))
 
 	eventsCh := make(chan swarm.NodeEvent)
@@ -474,10 +476,10 @@ func TestCreationFactJoinCandidateTTL(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			collector, _, _, store := newCollectorForTest(t, nil)
 			ctx := context.Background()
-			node := Node{ID: "node-1", Hostname: "worker-1", Status: "down"}
-			require.NoError(t, store.ReplaceSnapshot(ctx, []Node{node}))
+			node := domain.Node{ID: "node-1", Hostname: "worker-1", Status: "down"}
+			require.NoError(t, store.ReplaceSnapshot(ctx, []domain.Node{node}))
 			collector.joinCandidates[node.ID] = time.Now().Add(-test.age)
-			fact, err := collector.creationFact(ctx, node.ID, nodesByID([]Node{node}), nodesByID([]Node{node}))
+			fact, err := collector.creationFact(ctx, node.ID, nodesByID([]domain.Node{node}), nodesByID([]domain.Node{node}))
 			require.NoError(t, err)
 			if test.wantJoined {
 				assert.Equal(t, &events.NodeJoined{NodeID: node.ID, NodeName: node.Hostname}, fact)
@@ -559,7 +561,7 @@ func requireSignal(t *testing.T, signals <-chan struct{}) {
 	}
 }
 
-func readNodes(t *testing.T, store *SQLStore) []Node {
+func readNodes(t *testing.T, store *repository.NodeRepository) []domain.Node {
 	t.Helper()
 	nodes, err := store.ReadAll(context.Background())
 	require.NoError(t, err)

@@ -1,4 +1,4 @@
-package node
+package collector
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"go.uber.org/mock/gomock"
@@ -49,9 +50,9 @@ func TestCollectorRefreshPersistsAllNodeFields(t *testing.T) {
 	publisher.EXPECT().Publish(gomock.Any(), gomock.Any()).Times(0)
 
 	require.NoError(t, collector.refresh(t.Context()))
-	assert.Equal(t, []Node{{
+	assert.Equal(t, []domain.Node{{
 		ID: "manager-1", Hostname: "manager", Status: "ready", Availability: "active",
-		ManagerStatus: ManagerStatusLeader, EngineVersion: "28.3.0", Addr: "10.0.0.1",
+		ManagerStatus: domain.ManagerStatusLeader, EngineVersion: "28.3.0", Addr: "10.0.0.1",
 		CPUNano: 8_000_000_000, MemoryBytes: 34_359_738_368, Labels: map[string]string{"zone": "east"},
 	}}, readNodes(t, store))
 }

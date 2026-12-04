@@ -1,4 +1,4 @@
-package node
+package collector
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"time"
 
 	dockerevents "github.com/docker/docker/api/types/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -20,11 +21,11 @@ const defaultSnapshotRetryDelay = 5 * time.Second
 // while snapshot reconciliation is in progress. Expiration bounds the cache.
 const observedJoinTTL = 10 * time.Minute
 
-// Collector collects and persists swarm nodes snapshot.
-type Collector struct {
+// NodeCollector collects and persists swarm nodes snapshot.
+type NodeCollector struct {
 	db             storage.Database
 	inspector      swarm.NodeManager
-	store          *SQLStore
+	store          domain.NodeRepository
 	dispatcher     dispatcher.Dispatcher
 	subscription   swarm.EventSubscription[swarm.NodeEvent]
 	retryDelay     time.Duration
@@ -35,12 +36,12 @@ type Collector struct {
 // NewNodeCollector creates node collector.
 func NewNodeCollector(
 	inspector swarm.NodeManager,
-	store *SQLStore,
+	store domain.NodeRepository,
 	eventDispatcher dispatcher.Dispatcher,
 	db storage.Database,
 	subscription swarm.EventSubscription[swarm.NodeEvent],
-) *Collector {
-	return &Collector{
+) *NodeCollector {
+	return &NodeCollector{
 		db:             db,
 		inspector:      inspector,
 		store:          store,
@@ -52,7 +53,7 @@ func NewNodeCollector(
 }
 
 // Run performs initial refresh and subscribes to Docker node events.
-func (c *Collector) Run(ctx context.Context) error {
+func (c *NodeCollector) Run(ctx context.Context) error {
 	defer c.subscription.Close()
 
 	err := c.refresh(ctx)
@@ -62,7 +63,7 @@ func (c *Collector) Run(ctx context.Context) error {
 	return c.watch(ctx, err != nil)
 }
 
-func (c *Collector) watch(ctx context.Context, retryPending bool) error {
+func (c *NodeCollector) watch(ctx context.Context, retryPending bool) error {
 	retryTicker := time.NewTicker(c.retryDelay)
 	defer retryTicker.Stop()
 
@@ -116,7 +117,7 @@ func closedSubscription(ctx context.Context, message string) error {
 	return errors.New(message)
 }
 
-func (c *Collector) reconcileWithWarning(ctx context.Context, reason string) bool {
+func (c *NodeCollector) reconcileWithWarning(ctx context.Context, reason string) bool {
 	if err := c.reconcileAfterResync(ctx); err != nil {
 		slog.WarnContext(ctx, "[nodes] snapshot reconciliation failed",
 			slog.String("reason", reason),
@@ -132,7 +133,7 @@ func (c *Collector) reconcileWithWarning(ctx context.Context, reason string) boo
 // a resync and lose its NodeJoined fact when ObserveIdentity sees the node.
 // Events actually dropped on overflow cannot be reconstructed as historical
 // joins from a snapshot; reconciliation restores state, not missing facts.
-func (c *Collector) reconcileAfterResync(ctx context.Context) error {
+func (c *NodeCollector) reconcileAfterResync(ctx context.Context) error {
 	// A failed Create must be retried before a snapshot can consume its identity.
 	if c.pendingEvent != nil {
 		if err := c.handleEvent(ctx, *c.pendingEvent); err != nil {
@@ -159,7 +160,7 @@ func (c *Collector) reconcileAfterResync(ctx context.Context) error {
 	return c.refresh(ctx)
 }
 
-func (c *Collector) refresh(ctx context.Context) error {
+func (c *NodeCollector) refresh(ctx context.Context) error {
 	nodes, err := c.inspector.List(ctx)
 	if err != nil {
 		return fmt.Errorf("inspect nodes: %w", err)
@@ -171,7 +172,7 @@ func (c *Collector) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (c *Collector) handleEvent(ctx context.Context, event swarm.NodeEvent) error {
+func (c *NodeCollector) handleEvent(ctx context.Context, event swarm.NodeEvent) error {
 	slog.DebugContext(ctx, "[nodes] docker node event received",
 		slog.String("action", string(event.Action)),
 		slog.String("node_id", event.NodeID),
@@ -195,18 +196,18 @@ func (c *Collector) handleEvent(ctx context.Context, event swarm.NodeEvent) erro
 }
 
 // snapshotNodes converts live Swarm observations to the persisted read model.
-func snapshotNodes(nodes []swarm.Node) []Node {
+func snapshotNodes(nodes []swarm.Node) []domain.Node {
 	if nodes == nil {
 		return nil
 	}
-	result := make([]Node, 0, len(nodes))
+	result := make([]domain.Node, 0, len(nodes))
 	for _, n := range nodes {
-		result = append(result, Node{
+		result = append(result, domain.Node{
 			ID:            n.ID,
 			Hostname:      n.Hostname,
 			Status:        n.Status,
 			Availability:  n.Availability,
-			ManagerStatus: ManagerStatus(n.ManagerStatus),
+			ManagerStatus: domain.ManagerStatus(n.ManagerStatus),
 			EngineVersion: n.EngineVersion,
 			Addr:          n.Addr,
 			CPUNano:       n.CPUNano,
@@ -217,8 +218,8 @@ func snapshotNodes(nodes []swarm.Node) []Node {
 	return result
 }
 
-func nodesByID(nodes []Node) map[string]Node {
-	mapped := make(map[string]Node, len(nodes))
+func nodesByID(nodes []domain.Node) map[string]domain.Node {
+	mapped := make(map[string]domain.Node, len(nodes))
 	for _, node := range nodes {
 		mapped[node.ID] = node
 	}
@@ -226,25 +227,25 @@ func nodesByID(nodes []Node) map[string]Node {
 	return mapped
 }
 
-func nodeConnected(node Node) bool {
+func nodeConnected(node domain.Node) bool {
 	return node.Status == "ready"
 }
 
-func nodeRole(node Node) string {
+func nodeRole(node domain.Node) string {
 	switch node.ManagerStatus {
-	case ManagerStatusWorker:
+	case domain.ManagerStatusWorker:
 		return "worker"
-	case ManagerStatusLeader,
-		ManagerStatusManager,
-		ManagerStatusReachable,
-		ManagerStatusUnreachable:
+	case domain.ManagerStatusLeader,
+		domain.ManagerStatusManager,
+		domain.ManagerStatusReachable,
+		domain.ManagerStatusUnreachable:
 		return "manager"
 	default:
 		return ""
 	}
 }
 
-func (c *Collector) persistEvent(ctx context.Context, event dockerevents.Message, currentNodes []Node) error {
+func (c *NodeCollector) persistEvent(ctx context.Context, event dockerevents.Message, currentNodes []domain.Node) error {
 	freshIDs := []string{}
 	err := c.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		return c.persistEventTx(ctx, event, currentNodes, &freshIDs)
@@ -259,8 +260,8 @@ func (c *Collector) persistEvent(ctx context.Context, event dockerevents.Message
 	return nil
 }
 
-func (c *Collector) persistEventTx(
-	ctx context.Context, event dockerevents.Message, currentNodes []Node, freshIDs *[]string,
+func (c *NodeCollector) persistEventTx(
+	ctx context.Context, event dockerevents.Message, currentNodes []domain.Node, freshIDs *[]string,
 ) error {
 	previousNodes, err := c.store.ReadAll(ctx)
 	if err != nil {
@@ -297,7 +298,7 @@ func (c *Collector) persistEventTx(
 	return nil
 }
 
-func (c *Collector) rememberFreshNodes(ids []string) {
+func (c *NodeCollector) rememberFreshNodes(ids []string) {
 	now := time.Now()
 	for id, observed := range c.joinCandidates {
 		if now.Sub(observed) > observedJoinTTL {
@@ -309,7 +310,7 @@ func (c *Collector) rememberFreshNodes(ids []string) {
 	}
 }
 
-func connectionEvents(previousNodes, currentNodes []Node) []events.Event {
+func connectionEvents(previousNodes, currentNodes []domain.Node) []events.Event {
 	previousByID, currentByID := nodesByID(previousNodes), nodesByID(currentNodes)
 	facts := []events.Event{}
 	for _, current := range currentNodes {
@@ -334,8 +335,8 @@ func connectionEvents(previousNodes, currentNodes []Node) []events.Event {
 
 	return facts
 }
-func (c *Collector) reappearedNodes(
-	ctx context.Context, previous map[string]Node, current []Node, skipID string, freshIDs *[]string,
+func (c *NodeCollector) reappearedNodes(
+	ctx context.Context, previous map[string]domain.Node, current []domain.Node, skipID string, freshIDs *[]string,
 ) ([]events.Event, error) {
 	facts := []events.Event{}
 	for _, node := range current {
@@ -356,8 +357,8 @@ func (c *Collector) reappearedNodes(
 	return facts, nil
 }
 
-func (c *Collector) creationFact(
-	ctx context.Context, id string, previous, current map[string]Node,
+func (c *NodeCollector) creationFact(
+	ctx context.Context, id string, previous, current map[string]domain.Node,
 ) (events.Event, error) {
 	fresh, err := c.store.ObserveIdentity(ctx, id)
 	if err != nil {

@@ -1,10 +1,11 @@
-package node
+package repository
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -12,23 +13,23 @@ func TestNodeStorePhysicalContentAndRoundTrip(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := NewSQLStore(db)
+	store := NewNodeRepository(db)
 
 	empty, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, empty)
 
-	full := Node{
+	full := domain.Node{
 		ID: "n2", Hostname: "alpha", Status: "ready", Availability: "active",
-		ManagerStatus: ManagerStatusWorker, EngineVersion: "28", Addr: "10.0.0.2",
+		ManagerStatus: domain.ManagerStatusWorker, EngineVersion: "28", Addr: "10.0.0.2",
 		CPUNano: 4, MemoryBytes: 8, Labels: map[string]string{"zone": "a"},
 	}
-	sparse := Node{ID: "n1", Hostname: "beta"}
-	require.NoError(t, store.ReplaceSnapshot(t.Context(), []Node{sparse, full}))
+	sparse := domain.Node{ID: `n"1`, Hostname: `beta"worker`}
+	require.NoError(t, store.ReplaceSnapshot(t.Context(), []domain.Node{sparse, full}))
 
 	nodes, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []Node{full, sparse}, nodes, "sorted by hostname")
+	assert.Equal(t, []domain.Node{full, sparse}, nodes, "sorted by hostname")
 	lookup, err := store.Lookup(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, full, lookup["n2"])
@@ -69,13 +70,13 @@ func TestNodeStoreReplaceRollsBackOnDuplicate(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := NewSQLStore(db)
-	require.NoError(t, store.ReplaceSnapshot(t.Context(), []Node{{ID: "keep", Hostname: "h"}}))
+	store := NewNodeRepository(db)
+	require.NoError(t, store.ReplaceSnapshot(t.Context(), []domain.Node{{ID: "keep", Hostname: "h"}}))
 
-	require.Error(t, store.ReplaceSnapshot(t.Context(), []Node{{ID: "d", Hostname: "x"}, {ID: "d", Hostname: "y"}}))
+	require.Error(t, store.ReplaceSnapshot(t.Context(), []domain.Node{{ID: "d", Hostname: "x"}, {ID: "d", Hostname: "y"}}))
 	nodes, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []Node{{ID: "keep", Hostname: "h"}}, nodes)
+	assert.Equal(t, []domain.Node{{ID: "keep", Hostname: "h"}}, nodes)
 }
 
 // Read pre-existing rows rather than generating them with the new repository.
@@ -91,6 +92,7 @@ func TestNodeStoreReadsExistingRowsAndIdentities(t *testing.T) {
 	for _, row := range []struct{ id, hostname, payload string }{
 		{"legacy", "manager", legacyPayload},
 		{"sparse", "worker", sparsePayload},
+		{"null", "zero", "null"},
 	} {
 		_, err = db.Exec(t.Context(), "INSERT INTO nodes (id, hostname, payload) VALUES (?, ?, ?)",
 			row.id, row.hostname, row.payload)
@@ -99,14 +101,15 @@ func TestNodeStoreReadsExistingRowsAndIdentities(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	store := NewSQLStore(db)
-	want := []Node{
+	store := NewNodeRepository(db)
+	want := []domain.Node{
 		{
 			ID: "legacy", Hostname: "manager", Status: "down", Availability: "drain",
-			ManagerStatus: ManagerStatusUnreachable, EngineVersion: "28", Addr: "10.0.0.3",
+			ManagerStatus: domain.ManagerStatusUnreachable, EngineVersion: "28", Addr: "10.0.0.3",
 			CPUNano: 8_000_000_000, MemoryBytes: 34_359_738_368, Labels: map[string]string{"zone": "east"},
 		},
 		{ID: "sparse", Hostname: "worker"},
+		{ID: "null", Hostname: "zero"},
 	}
 	nodes, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
@@ -114,7 +117,7 @@ func TestNodeStoreReadsExistingRowsAndIdentities(t *testing.T) {
 
 	// Replacing the snapshot must not forget legacy identities.
 	require.NoError(t, store.ReplaceSnapshot(t.Context(), nil))
-	store = NewSQLStore(db)
+	store = NewNodeRepository(db)
 	fresh, err := store.ObserveIdentity(t.Context(), "legacy")
 	require.NoError(t, err)
 	assert.False(t, fresh)

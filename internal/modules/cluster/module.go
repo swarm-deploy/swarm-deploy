@@ -1,7 +1,9 @@
 package cluster
 
 import (
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/collector"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -10,9 +12,9 @@ import (
 // Module owns persisted cluster observations and their collectors.
 type Module struct {
 	// NodeStore provides access to the persisted node snapshot.
-	NodeStore node.Repository
+	NodeStore domain.NodeRepository
 	// NodeCollector maintains the node snapshot from live Swarm observations.
-	NodeCollector *node.Collector
+	NodeCollector *collector.NodeCollector
 }
 
 // Container supplies dependencies required by the cluster module.
@@ -29,10 +31,10 @@ type Container interface {
 func InitModule(cnt Container) *Module {
 	db := cnt.GetStorage()
 	swm := cnt.GetSwarm()
-	store := node.NewSQLStore(db)
+	store := repository.NewNodeRepository(db)
 	return &Module{
 		NodeStore: store,
-		NodeCollector: node.NewNodeCollector(
+		NodeCollector: collector.NewNodeCollector(
 			swm.Nodes, store, cnt.GetEventModule().Dispatcher, db, swm.Events.SubscribeNodes(),
 		),
 	}

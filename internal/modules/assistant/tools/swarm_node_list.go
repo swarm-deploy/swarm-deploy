@@ -6,7 +6,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	clusternode "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 )
 
 // ListNodes returns current Docker Swarm nodes snapshot.
@@ -43,7 +43,7 @@ func (l *ListNodes) Execute(ctx context.Context, _ routing.Request) (routing.Res
 		return routing.Response{}, err
 	}
 	payload := struct {
-		Nodes []clusternode.Node `json:"nodes"`
+		Nodes []clusterdomain.Node `json:"nodes"`
 	}{
 		Nodes: nodes,
 	}

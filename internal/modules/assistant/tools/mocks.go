@@ -15,7 +15,7 @@ import (
 	reflect "reflect"
 
 	githosting "github.com/swarm-deploy/swarm-deploy/internal/githosting"
-	node "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
+	domain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	history "github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	differ "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
 	diff "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ/diff"
@@ -130,10 +130,10 @@ func (m *MockNodesReader) EXPECT() *MockNodesReaderMockRecorder {
 }
 
 // ReadAll mocks base method.
-func (m *MockNodesReader) ReadAll(ctx context.Context) ([]node.Node, error) {
+func (m *MockNodesReader) ReadAll(ctx context.Context) ([]domain.Node, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ReadAll", ctx)
-	ret0, _ := ret[0].([]node.Node)
+	ret0, _ := ret[0].([]domain.Node)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

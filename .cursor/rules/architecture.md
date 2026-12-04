@@ -188,7 +188,7 @@ Path: `internal/modules/cluster`.
 
 ### Responsibilities
 
-- Own the persisted node read model, snapshot repository, identity tracking, and node collector.
+- Own the persisted node read model and repository contract in `domain`, the SQL implementation and identity tracking in `infrastructure/repository`, and the node collector in `infrastructure/collector`.
 - Observe live Swarm node state and publish node join and connectivity facts through Event.
 
 ### Non-responsibilities

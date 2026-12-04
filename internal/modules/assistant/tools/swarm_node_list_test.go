@@ -8,13 +8,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	clusternode "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/node"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
 func TestListNodesExecute(t *testing.T) {
-	store := clusternode.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, store.ReplaceSnapshot(t.Context(), []clusternode.Node{
+	store := clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))
+	require.NoError(t, store.ReplaceSnapshot(t.Context(), []clusterdomain.Node{
 		{
 			ID:            "node-1",
 			Hostname:      "manager-1",
@@ -34,7 +35,7 @@ func TestListNodesExecute(t *testing.T) {
 	require.NoError(t, err, "execute swarm_node_list tool")
 
 	var payload struct {
-		Nodes []clusternode.Node `json:"nodes"`
+		Nodes []clusterdomain.Node `json:"nodes"`
 	}
 
 	encoded, err := json.Marshal(response.Payload)
