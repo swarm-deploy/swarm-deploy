@@ -314,6 +314,7 @@
         "container_force_killed": "Контейнер принудительно остановлен",
         "network_event": "Изменение Docker-сети",
         "volume_event": "Изменение Docker volume",
+        "image_pulled": "Docker-образ загружен",
         "daemon_reloaded": "Docker daemon перезагружен",
         "event_history_gap": "Обнаружен пропуск в истории событий",
         "event_spool_overflow": "Локальная очередь событий переполнена",

@@ -90,4 +90,21 @@ describe("NodeEventsView", () => {
     expect(wrapper.get(".node-event-raw").text()).toContain('"status":"die"');
     wrapper.unmount();
   });
+
+  it("keeps the time boundary stable while following a page cursor", async () => {
+    vi.mocked(fetchClusterJournalEvents)
+      .mockResolvedValueOnce({ events: [event], nextCursor: "next-page" })
+      .mockResolvedValueOnce({ events: [] });
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+
+    await wrapper.get(".app-pagination button:last-child").trigger("click");
+    await flushPromises();
+
+    const first = vi.mocked(fetchClusterJournalEvents).mock.calls[0][0];
+    const second = vi.mocked(fetchClusterJournalEvents).mock.calls[1][0];
+    expect(second.from).toBe(first.from);
+    expect(second.cursor).toBe("next-page");
+    wrapper.unmount();
+  });
 });

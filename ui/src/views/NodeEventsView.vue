@@ -86,6 +86,7 @@ const activeFilterCount = computed(() => [
   Boolean(selectedService.value),
 ].filter(Boolean).length);
 const pageQuery = computed(() => ({
+  from: selectedPeriodStart(selectedPeriod.value),
   period: selectedPeriod.value,
   severity: selectedSeverity.value,
   node: selectedNode.value,
@@ -166,7 +167,7 @@ function selectedPeriodStart(period: Period): string {
 
 async function loadEvents(query: typeof pageQuery.value, cursor?: string) {
   const response = await fetchClusterJournalEvents({
-    from: selectedPeriodStart(query.period),
+    from: query.from,
     nodeIDs: query.node ? [query.node] : [],
     stackNames: query.stack ? [query.stack] : [],
     serviceNames: query.service ? [query.service] : [],
