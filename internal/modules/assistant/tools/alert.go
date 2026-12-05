@@ -136,7 +136,10 @@ func (l *AlertList) Definition() routing.ToolDefinition {
 						string(alertmodel.AlertKindGitRepositoryUnavailable)},
 					"description": "Optional alert kind."},
 				"resource_type": map[string]any{"type": "string", "description": "Optional resource type."},
-				"resource_id":   map[string]any{"type": "string", "description": "Optional resource identifier."},
+				"resource_id": map[string]any{
+					"type":        "string",
+					"description": "Optional exact resource identifier (stack/service for services); omit when unsure.",
+				},
 				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": maxAlertLimit,
 					"description": "Maximum alerts to return. Defaults to 20."},
 			},

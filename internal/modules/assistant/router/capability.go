@@ -261,3 +261,22 @@ func HasCapability(capabilities []Capability, target Capability) bool {
 	}
 	return false
 }
+
+// ReadOnlyCapabilities returns all capabilities that expose read-only tools for dynamic expansion.
+func ReadOnlyCapabilities() []Capability {
+	result := make([]Capability, 0, len(allCapabilities))
+	for _, capability := range allCapabilities {
+		if IsReadOnlyCapability(capability) {
+			result = append(result, capability)
+		}
+	}
+	return result
+}
+
+// IsReadOnlyCapability reports whether a capability can be enabled dynamically without write operations.
+func IsReadOnlyCapability(capability Capability) bool {
+	if !slices.Contains(allCapabilities, capability) {
+		return false
+	}
+	return capability != CapabilityServiceOperations && capability != CapabilityDeploymentSync
+}

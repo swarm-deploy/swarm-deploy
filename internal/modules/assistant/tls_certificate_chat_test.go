@@ -90,7 +90,7 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 			require.Len(t, requests, expectedRequests)
 			router, generation := <-requests, <-requests
 			assert.True(t, requestContains(router, tt.message))
-			assert.True(t, requestContains(router, "tls: live certificate"))
+			assert.True(t, requestContains(router, "tls: live TLS certificate"))
 			assert.True(t, requestContains(router, "Когда истекает TLS-сертификат"))
 			assert.True(t, requestContains(router, "Why does TLS certificate validation fail"))
 			if tt.wantTLS {

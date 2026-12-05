@@ -37,7 +37,7 @@ func TestServiceGenerateChecksIncidentInvestigation(t *testing.T) {
 				assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 			)
 
-			result, err := service.Generate(t.Context(), "chat")
+			result, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 			if testCase.wantError != nil {
 				require.ErrorIs(t, err, testCase.wantError)
 				assert.Empty(t, result.Postmortem.ID)
@@ -62,7 +62,7 @@ func TestServiceGeneratePersistsPostmortemAndArtifactAtomically(t *testing.T) {
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 
-	result, err := service.Generate(t.Context(), "chat")
+	result, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.NoError(t, err)
 	assert.Equal(t, "chat", result.Postmortem.SourceChatID)
 	assert.Equal(t, result.Postmortem.ID, result.Artifact.ID)
@@ -94,9 +94,9 @@ func TestServiceRegenerateUpdatesOnePostmortem(t *testing.T) {
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 
-	first, err := service.Generate(t.Context(), "chat")
+	first, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.NoError(t, err)
-	second, err := service.Generate(t.Context(), "chat")
+	second, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.NoError(t, err)
 	assert.Equal(t, first.Postmortem.ID, second.Postmortem.ID)
 	assert.Equal(t, first.Postmortem.CreatedAt, second.Postmortem.CreatedAt)
@@ -119,7 +119,7 @@ func TestServiceGeneratorFailureLeavesNoPartialData(t *testing.T) {
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 
-	_, err := service.Generate(t.Context(), "chat")
+	_, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.ErrorIs(t, err, assert.AnError)
 	assertPostmortemAndTurnCounts(t, db, 0, 2)
 }
@@ -136,7 +136,7 @@ func TestServiceArtifactFailureRollsBackPostmortem(t *testing.T) {
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 
-	_, err = service.Generate(t.Context(), "chat")
+	_, err = service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.Error(t, err)
 	assertPostmortemAndTurnCounts(t, db, 0, 2)
 }

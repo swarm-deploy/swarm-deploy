@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
@@ -15,7 +16,10 @@ import (
 )
 
 const (
-	maxRetrievedServices = 5
+	maxRetrievedServices      = 5
+	minLexicalTermRunes       = 2
+	serviceStaticSearchFields = 5
+	webRouteSearchFields      = 6
 
 	// RetrievalPlanBranchNone means no services are available for retrieval.
 	RetrievalPlanBranchNone = "none"
@@ -36,7 +40,6 @@ type Retriever struct {
 	modelName string
 	index     *Index
 	observer  Observer
-	documents *ServiceDocumentBuilder
 }
 
 // NewRetriever creates retriever with precomputed-document index support.
@@ -49,7 +52,6 @@ func NewRetriever(
 		modelName: strings.TrimSpace(modelName),
 		index:     index,
 		observer:  observer,
-		documents: NewServiceDocumentBuilder(),
 	}
 }
 
@@ -86,6 +88,9 @@ func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, llm
 	}
 
 	plan := &RetrievalPlan{query: query, services: services, branch: RetrievalPlanBranchLexical}
+	if r.modelName == "" {
+		return plan, llm.Usage{}, nil
+	}
 	indexed := r.index.get()
 	if !sameServices(indexed.services, services) {
 		r.recordFallback("index_stale")
@@ -165,7 +170,7 @@ func (r *Retriever) RetrieveSemantic(plan *RetrievalPlan) ([]model.Info, error) 
 	return selected, nil
 }
 
-// RetrieveLexical runs lexical ranking for a lexical plan.
+// RetrieveLexical runs lexical ranking for a lexical plan, returning only matching services.
 func (r *Retriever) RetrieveLexical(plan *RetrievalPlan) ([]model.Info, error) {
 	if plan == nil {
 		return nil, errNilRetrievalPlan
@@ -177,7 +182,7 @@ func (r *Retriever) RetrieveLexical(plan *RetrievalPlan) ([]model.Info, error) {
 		return append([]model.Info(nil), plan.services[:limit]...), nil
 	}
 
-	terms := strings.Fields(normalizedQuery)
+	terms := lexicalQueryTerms(normalizedQuery)
 	type scoredService struct {
 		service    model.Info
 		score      int
@@ -186,17 +191,21 @@ func (r *Retriever) RetrieveLexical(plan *RetrievalPlan) ([]model.Info, error) {
 	scored := make([]scoredService, 0, len(plan.services))
 
 	for _, serviceInfo := range plan.services {
-		doc := strings.ToLower(r.documents.Build(serviceInfo))
+		searchable := serviceSearchableText(serviceInfo)
 		score := 0
 		for _, term := range terms {
-			if strings.Contains(doc, term) {
+			if strings.Contains(searchable, term) {
 				score++
 			}
+		}
+		exactMatch := queryMentionsService(plan.query, serviceInfo)
+		if score == 0 && !exactMatch {
+			continue
 		}
 		scored = append(scored, scoredService{
 			service:    serviceInfo,
 			score:      score,
-			exactMatch: queryMentionsService(plan.query, serviceInfo),
+			exactMatch: exactMatch,
 		})
 	}
 
@@ -222,6 +231,56 @@ func (r *Retriever) RetrieveLexical(plan *RetrievalPlan) ([]model.Info, error) {
 	return selected, nil
 }
 
+func lexicalQueryTerms(normalizedQuery string) []string {
+	raw := strings.FieldsFunc(normalizedQuery, func(ch rune) bool {
+		return unicode.IsSpace(ch) || strings.ContainsRune(",;:!?()[]{}\"'`", ch)
+	})
+	terms := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, term := range raw {
+		term = strings.Trim(term, ".")
+		if len([]rune(term)) < minLexicalTermRunes {
+			continue
+		}
+		if _, dup := seen[term]; dup {
+			continue
+		}
+		seen[term] = struct{}{}
+		terms = append(terms, term)
+	}
+	return terms
+}
+
+func serviceSearchableText(serviceInfo model.Info) string {
+	parts := make([]string, 0, serviceStaticSearchFields+len(serviceInfo.WebRoutes)*webRouteSearchFields)
+	for _, value := range []string{
+		serviceInfo.Stack,
+		serviceInfo.Name,
+		string(serviceInfo.Type),
+		serviceInfo.Image,
+		serviceInfo.Description,
+	} {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			parts = append(parts, strings.ToLower(trimmed))
+		}
+	}
+	for _, route := range serviceInfo.WebRoutes {
+		for _, value := range []string{route.From.Domain, route.From.Address, route.From.Port} {
+			if trimmed := strings.TrimSpace(value); trimmed != "" {
+				parts = append(parts, strings.ToLower(trimmed))
+			}
+		}
+		if route.To != nil {
+			for _, value := range []string{route.To.Domain, route.To.Address, route.To.Port} {
+				if trimmed := strings.TrimSpace(value); trimmed != "" {
+					parts = append(parts, strings.ToLower(trimmed))
+				}
+			}
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 func queryMentionsService(query string, serviceInfo model.Info) bool {
 	normalizedQuery := strings.ToLower(strings.TrimSpace(query))
 	if normalizedQuery == "" {
@@ -230,14 +289,26 @@ func queryMentionsService(query string, serviceInfo model.Info) bool {
 
 	serviceName := strings.ToLower(strings.TrimSpace(serviceInfo.Name))
 	stackName := strings.ToLower(strings.TrimSpace(serviceInfo.Stack))
-	if serviceName != "" && strings.Contains(normalizedQuery, serviceName) {
+	if serviceName != "" && len([]rune(serviceName)) >= minLexicalTermRunes &&
+		containsIdentifierToken(normalizedQuery, serviceName) {
 		return true
 	}
-	if stackName != "" && serviceName != "" &&
-		strings.Contains(normalizedQuery, stackName+"/"+serviceName) {
+	if stackName != "" && serviceName != "" && containsIdentifierToken(normalizedQuery, stackName+"/"+serviceName) {
 		return true
 	}
 
+	return false
+}
+
+func containsIdentifierToken(query, identifier string) bool {
+	tokens := strings.FieldsFunc(query, func(ch rune) bool {
+		return unicode.IsSpace(ch) || strings.ContainsRune(",;:!?()[]{}\"'`", ch)
+	})
+	for _, token := range tokens {
+		if strings.Trim(token, ".") == identifier {
+			return true
+		}
+	}
 	return false
 }
 

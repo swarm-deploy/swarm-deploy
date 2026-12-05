@@ -43,18 +43,18 @@ func (m *MockPostmortemService) EXPECT() *MockPostmortemServiceMockRecorder {
 }
 
 // Generate mocks base method.
-func (m *MockPostmortemService) Generate(ctx context.Context, sourceChatID string) (postmortem.GenerationResult, error) {
+func (m *MockPostmortemService) Generate(ctx context.Context, sourceChatID string, current postmortem.CurrentInvestigation) (postmortem.GenerationResult, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Generate", ctx, sourceChatID)
+	ret := m.ctrl.Call(m, "Generate", ctx, sourceChatID, current)
 	ret0, _ := ret[0].(postmortem.GenerationResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Generate indicates an expected call of Generate.
-func (mr *MockPostmortemServiceMockRecorder) Generate(ctx, sourceChatID any) *gomock.Call {
+func (mr *MockPostmortemServiceMockRecorder) Generate(ctx, sourceChatID, current any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Generate", reflect.TypeOf((*MockPostmortemService)(nil).Generate), ctx, sourceChatID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Generate", reflect.TypeOf((*MockPostmortemService)(nil).Generate), ctx, sourceChatID, current)
 }
 
 // Get mocks base method.

@@ -134,3 +134,25 @@ func TestArtifactHistoryCapabilityUsesExistingPlatformRoute(t *testing.T) {
 	assert.Contains(t, routerSystemPrompt,
 		`"Покажи ветку из прошлого чата про self-heal" -> platform; artifact_history`)
 }
+
+func TestReadOnlyCapabilitiesExcludeMutatingCapabilities(t *testing.T) {
+	readOnly := ReadOnlyCapabilities()
+	assert.NotEmpty(t, readOnly)
+	assert.NotContains(t, readOnly, CapabilityServiceOperations)
+	assert.NotContains(t, readOnly, CapabilityDeploymentSync)
+	assert.Contains(t, readOnly, CapabilityPauseSync)
+	assert.Contains(t, readOnly, CapabilityTLS)
+	assert.Contains(t, readOnly, CapabilityConfiguration)
+	assert.Contains(t, readOnly, CapabilityIncidentHistory)
+
+	assert.False(t, IsReadOnlyCapability(CapabilityServiceOperations))
+	assert.False(t, IsReadOnlyCapability(CapabilityDeploymentSync))
+	assert.False(t, IsReadOnlyCapability(Capability("unknown")))
+	assert.True(t, IsReadOnlyCapability(CapabilityServiceRuntime))
+	assert.True(t, IsReadOnlyCapability(CapabilityPauseSync))
+}
+
+func TestRouterSystemPromptRemainsCompact(t *testing.T) {
+	assert.Less(t, len(routerSystemPrompt), 8000,
+		"router prompt should remain compact to keep cold routing token usage low")
+}

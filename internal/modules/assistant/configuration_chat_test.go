@@ -151,7 +151,7 @@ func TestConfigurationThroughChat(t *testing.T) {
 			require.Len(t, captures, expectedCalls)
 			router, generation := <-captures, <-captures
 			assert.True(t, requestContains(router, tt.userMessage))
-			assert.True(t, requestContains(router, "configuration: read actual global"))
+			assert.True(t, requestContains(router, "configuration: global swarm-deploy settings"))
 			assert.False(t, requestContains(router, configChatPrompt))
 			assert.True(t, requestContains(generation, "\n\nProject-specific instructions:\n"+configChatPrompt))
 			assert.False(t, requestContains(generation, "initJobDefaultTimeout"))

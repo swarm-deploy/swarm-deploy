@@ -73,7 +73,6 @@ func InitModule(
 	}
 
 	swarmManagers := cnt.GetSwarm()
-	imageVersionResolver := registry.NewImageVersionResolver(swarmManagers.Images)
 
 	hostingProviders, err := githosting.NewProviderManager(cfg.Spec.Hostings)
 	if err != nil {
@@ -86,7 +85,6 @@ func InitModule(
 	db := cnt.GetStorage()
 	artifactRepository := assistantrepository.NewArtifactRepository(db)
 	embeddingRepository := assistantrepository.NewEmbeddingRepository(db)
-	postmortemRepository := assistantrepository.NewPostmortemRepository(db)
 	history := conversation.NewSQLHistoryStorage(db)
 	modelProvider := llmprovider.NewOpenAI(
 		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
@@ -94,7 +92,7 @@ func InitModule(
 		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
 		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
 	)
-	postmortemService := postmortem.NewService(postmortemRepository, history,
+	postmortemService := postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history,
 		postmortem.NewProviderGenerator(
 			modelProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
 			postmortem.NewMarkdownRenderer(localizer.Text),
@@ -118,7 +116,7 @@ func InitModule(
 		swarmManagers,
 		cnt.GetTaskLogs(),
 		cnt.GetRecommendationsModule().Store,
-		imageVersionResolver,
+		registry.NewImageVersionResolver(swarmManagers.Images),
 		hostingProviders,
 		cnt.GetConfigStore().Stacks(),
 		cnt.GetMetrics().MCP,

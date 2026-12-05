@@ -72,7 +72,7 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 			execution, ok := routing.ExecutionContextFrom(ctx)
 			require.True(t, ok)
 			assert.Equal(t, "incident-chat", execution.ConversationID)
-			result, generateErr := postmortemService.Generate(ctx, execution.ConversationID)
+			result, generateErr := postmortemService.Generate(ctx, execution.ConversationID, postmortem.CurrentInvestigation{ToolCalls: execution.ToolCalls, Investigated: execution.Investigated})
 			if generateErr != nil {
 				return "", generateErr
 			}

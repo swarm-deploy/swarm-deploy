@@ -86,7 +86,7 @@ type AssistantSpec struct {
 type AssistantModelSpec struct {
 	// Name is a model identifier used for chat completion.
 	Name string `yaml:"name"`
-	// EmbeddingName is a model identifier used for embeddings generation.
+	// EmbeddingName selects the embedding model; empty disables embeddings and uses lexical retrieval.
 	EmbeddingName string `yaml:"embeddingName"`
 	// OpenAI contains OpenAI-compatible endpoint and auth settings.
 	OpenAI AssistantOpenAISpec `yaml:"openai"`

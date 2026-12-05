@@ -216,29 +216,45 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 	}
 }
 
-func TestAssistantToolExecutionLimitDoesNotExecuteFourthRound(t *testing.T) {
+func TestAssistantToolExecutionLimitDoesNotExecuteBeyondBudget(t *testing.T) {
 	controller := gomock.NewController(t)
 	toolExecutor := NewMockToolExecutor(controller)
 	toolExecutor.EXPECT().Definitions().Return(toolChainDefinitions()).AnyTimes()
-	gomock.InOrder(
-		toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "alert_list", ToolCallID: "tool-limit", Payload: `{}`}).Return(`{"step":1}`, nil),
-		toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "deployment_list", ToolCallID: "tool-limit", Payload: `{}`}).Return(`{"step":2}`, nil),
-		toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "deployment_get", ToolCallID: "tool-limit", Payload: `{}`}).Return(`{"step":3}`, nil),
-	)
+	toolNames := []string{
+		"alert_list", "deployment_list", "deployment_get",
+		"history_event_list", "recommendation_list", "git_commit_list",
+	}
+	require.Len(t, toolNames, maxToolIterations)
+	var previous *gomock.Call
+	for index, name := range toolNames {
+		round := strconv.Itoa(index + 1)
+		call := toolExecutor.EXPECT().Execute(
+			gomock.Any(),
+			routing.Request{ToolName: name, ToolCallID: "tool-limit-" + round, Payload: `{"round":` + round + `}`},
+		).Return(`{"step":`+round+`}`, nil)
+		if previous != nil {
+			call.After(previous)
+		}
+		previous = call
+	}
 
-	toolNames := []string{"alert_list", "deployment_list", "deployment_get"}
 	var requests []capturedChatRequest
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requests = append(requests, decodeCapturedChatRequest(t, req))
 		w.Header().Set("Content-Type", "application/json")
-		switch len(requests) {
-		case 1:
+		call := len(requests)
+		switch {
+		case call == 1:
 			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
-		case 2, 3, 4:
-			name := toolNames[len(requests)-2]
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("tool-limit", name)})
+		case call <= maxToolIterations+1:
+			index := call - 2
+			round := strconv.Itoa(index + 1)
+			writeChatResponse(t, w, "", []map[string]any{{
+				"id": "tool-limit-" + round, "type": "function",
+				"function": map[string]any{"name": toolNames[index], "arguments": `{"round":` + round + `}`},
+			}})
 		default:
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("forbidden-fourth", "alert_get")})
+			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("forbidden-extra", "alert_get")})
 		}
 	}))
 	defer server.Close()
@@ -248,9 +264,10 @@ func TestAssistantToolExecutionLimitDoesNotExecuteFourthRound(t *testing.T) {
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Contains(t, response.Answer, "I reached the tool execution limit")
-	require.Len(t, requests, 5, "router, three tool-generating completions, and one bounded finalization are expected")
-	assert.Empty(t, requests[4].Tools)
-	assert.True(t, requestContains(requests[4], toolLimitFinalAnswer))
+	require.Len(t, requests, maxToolIterations+2,
+		"router, bounded tool-generating completions, and one finalization are expected")
+	assert.Empty(t, requests[maxToolIterations+1].Tools)
+	assert.True(t, requestContains(requests[maxToolIterations+1], toolLimitFinalAnswer))
 }
 
 func TestAssistantAlertDeploymentToolChain(t *testing.T) {
@@ -354,7 +371,10 @@ func TestAssistantAlertWithoutDeploymentDoesNotInventAttempt(t *testing.T) {
 }
 
 func toolChainDefinitions() []routing.ToolDefinition {
-	names := []string{"alert_list", "alert_get", "deployment_list", "deployment_get"}
+	names := []string{
+		"alert_list", "alert_get", "deployment_list", "deployment_get",
+		"history_event_list", "recommendation_list", "git_commit_list",
+	}
 	definitions := make([]routing.ToolDefinition, 0, len(names))
 	for _, name := range names {
 		definitions = append(definitions, routing.ToolDefinition{

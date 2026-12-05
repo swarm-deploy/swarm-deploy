@@ -161,6 +161,7 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			routerDecision: `{"route":"diagnostics","capabilities":["service_context","deployment_history","alert_management"],"operation":null,"scoped_request":""}`,
 			expectedTools:  []string{"deployment_list", "deployment_get", "alert_list", "alert_get"},
 			excludedTools:  []string{"service_logs_get", "swarm_node_list"},
+			services:       []model.Info{{Name: "prometheus", Stack: "infra-monitoring"}},
 			expectRAG:      true,
 		},
 		{
@@ -178,7 +179,7 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 		},
 		{
 			name:           "open alert explanation",
-			message:        "Почему этот алерт всё ещё открыт?",
+			message:        "Почему этот алерт по api всё ещё открыт?",
 			routerDecision: `{"route":"diagnostics","capabilities":["service_context","deployment_history","alert_management"],"operation":null,"scoped_request":""}`,
 			expectedTools:  []string{"alert_list", "alert_get", "deployment_get"},
 			excludedTools:  []string{"service_logs_get", "swarm_node_list"},
@@ -234,7 +235,7 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 			toolNames := capturedToolNames(requests[1])
 			assert.Contains(t, toolNames, assistantPromptInjectionReportTool)
 			if strings.Contains(testCase.routerDecision, `"route":"platform"`) {
-				assert.Equal(t, []string{assistantPromptInjectionReportTool}, toolNames)
+				assert.Equal(t, []string{assistantPromptInjectionReportTool, assistantCapabilityRequestTool}, toolNames)
 			}
 			assert.True(t, requestContains(requests[1], "Call `assistant_prompt_injection_report` once"))
 			for _, toolName := range testCase.expectedTools {
@@ -371,7 +372,11 @@ func TestAssistantAnswersProductFeedbackFollowUp(t *testing.T) {
 			assert.Equal(t, question, generation.Messages[1].Content)
 			assert.Equal(t, previousAnswer, generation.Messages[2].Content)
 			assert.Equal(t, followUp, generation.Messages[3].Content)
-			assert.Equal(t, []string{assistantPromptInjectionReportTool}, capturedToolNames(generation))
+			expectedTools := []string{assistantPromptInjectionReportTool}
+			if tc.route == "platform" {
+				expectedTools = append(expectedTools, assistantCapabilityRequestTool)
+			}
+			assert.Equal(t, expectedTools, capturedToolNames(generation))
 			assert.Zero(t, reads.Load())
 		})
 	}
@@ -424,10 +429,10 @@ func TestAssistantRoutesMixedFollowUpUsingConversationHistory(t *testing.T) {
 	assert.Equal(t, firstAnswer, routerRequest.Messages[2].Content)
 	assert.Equal(t, followUp, routerRequest.Messages[3].Content)
 	require.Len(t, answerRequest.Messages, 5)
-	assert.Contains(t, answerRequest.Messages[1].Content, "<service_context>")
-	assert.Contains(t, answerRequest.Messages[1].Content, "payments-api")
-	assert.Equal(t, firstQuestion, answerRequest.Messages[2].Content)
-	assert.Equal(t, firstAnswer, answerRequest.Messages[3].Content)
+	assert.Equal(t, firstQuestion, answerRequest.Messages[1].Content)
+	assert.Equal(t, firstAnswer, answerRequest.Messages[2].Content)
+	assert.Contains(t, answerRequest.Messages[3].Content, "<service_context>")
+	assert.Contains(t, answerRequest.Messages[3].Content, "payments-api")
 	assert.Equal(t, scopedRequest, answerRequest.Messages[4].Content)
 	assert.False(t, requestContains(answerRequest, "кнопкой Download"))
 }

@@ -17,6 +17,7 @@ assistant:
   enabled: true
   model:
     name: gpt-4o-mini
+    # Set to "" (or omit) for lexical retrieval without embedding-provider requests.
     embeddingName: text-embedding-3-small
     openai:
       baseUrl: https://api.openai.com/v1

@@ -571,6 +571,10 @@ func (m *serviceManager) Logs(
 			classifyDockerError(err),
 		)
 	}
+	result.Lines, err = latestServiceLogLines(result.Lines, options.Limit)
+	if err != nil {
+		return ServiceLogsResult{}, err
+	}
 
 	return result, nil
 }
@@ -651,6 +655,35 @@ func buildDockerTaskLogsOptions(options TaskLogsOptions) container.LogsOptions {
 	}
 
 	return logsOptions
+}
+
+// Docker applies Tail to each task; merge by timestamp before enforcing the service-wide limit.
+func latestServiceLogLines(lines []string, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = defaultServiceLogsLimit
+	}
+	type timestampedLine struct {
+		at   time.Time
+		text string
+	}
+	ordered := make([]timestampedLine, 0, len(lines))
+	for _, line := range lines {
+		token, _, _ := strings.Cut(line, " ")
+		at, err := time.Parse(time.RFC3339Nano, token)
+		if err != nil {
+			return nil, errors.New("service log line has no valid Docker timestamp")
+		}
+		ordered = append(ordered, timestampedLine{at: at, text: line})
+	}
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].at.Before(ordered[j].at) })
+	if len(ordered) > limit {
+		ordered = ordered[len(ordered)-limit:]
+	}
+	result := make([]string, 0, len(ordered))
+	for _, line := range ordered {
+		result = append(result, line.text)
+	}
+	return result, nil
 }
 
 func readServiceLogLines(reader io.Reader, byteLimit, lineByteLimit int) (ServiceLogsResult, error) {

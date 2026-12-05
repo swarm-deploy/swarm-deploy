@@ -77,7 +77,9 @@ Startup does not read, import, update or delete `event-history.json`. The file m
 remain as an operator-owned archive, but SQLite is the only active Event History store.
 The Outbox uses a bounded worker pool after publication commits and preserves ordering
 within each subscription. Failed projections retry independently. The internal `ServiceCatalogUpdated` event updates
-RAG after service metadata is committed and is excluded from user history.
+RAG after service metadata is committed and is excluded from user history. When
+`assistant.model.embeddingName` is empty, the Assistant acknowledges these events without
+embedding-provider requests or embedding-cache changes; lexical retrieval reads the catalog directly.
 
 History can be viewed via API:
 

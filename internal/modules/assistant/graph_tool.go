@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,7 +20,7 @@ func (g *graph) executeToolCall(
 	ctx context.Context,
 	toolCall llm.ToolCall,
 	effectiveToolSet map[string]struct{},
-	conversationID string,
+	execution routing.ExecutionContext,
 ) (string, bool, error) {
 	definition, declared := g.toolDefinition(toolCall.Name)
 	if !declared {
@@ -32,7 +33,7 @@ func (g *graph) executeToolCall(
 		return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
 	}
 
-	ctx = routing.WithExecutionContext(ctx, routing.ExecutionContext{ConversationID: conversationID})
+	ctx = routing.WithExecutionContext(ctx, execution)
 	result, runErr := g.tools.Execute(ctx, routing.Request{
 		ToolName:   toolCall.Name,
 		ToolCallID: toolCall.ID,
@@ -47,7 +48,7 @@ func (g *graph) executeToolCall(
 
 func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) []routing.ToolDefinition {
 	definitions := g.tools.Definitions()
-	filtered := make([]routing.ToolDefinition, 0, len(definitions))
+	filtered := make([]routing.ToolDefinition, 0, len(definitions)+1)
 	for _, definition := range definitions {
 		if definition.Writable {
 			continue
@@ -56,27 +57,39 @@ func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) [
 			filtered = append(filtered, definition)
 		}
 	}
+	if _, ok := effectiveToolSet[assistantCapabilityRequestTool]; ok {
+		filtered = append(filtered, capabilityRequestDefinition())
+	}
 	return filtered
 }
 
 func modelTools(definitions []routing.ToolDefinition) []llm.Tool {
-	tools := make([]llm.Tool, 0, len(definitions))
+	modelToolList := make([]llm.Tool, 0, len(definitions))
 	for _, definition := range definitions {
-		tools = append(tools, llm.Tool{
+		modelToolList = append(modelToolList, llm.Tool{
 			Name:                 string(definition.Name),
 			Description:          definition.Description,
 			ParametersJSONSchema: definition.ParametersJSONSchema,
 		})
 	}
-	return tools
+	return modelToolList
 }
 
-// Guidance without live evidence only needs the built-in security report.
+// Guidance without live evidence only needs the built-in security report and read-only capability expansion.
 func (g *graph) responseToolSet(route router.Route, capabilities []router.Capability) map[string]struct{} {
-	if route == router.RouteGeneral || (route == router.RoutePlatform && len(capabilities) == 0) {
+	if route == router.RouteGeneral {
 		return map[string]struct{}{assistantPromptInjectionReportTool: {}}
 	}
-	return g.effectiveToolSet(capabilities)
+	var toolSet map[string]struct{}
+	if route == router.RoutePlatform && len(capabilities) == 0 {
+		toolSet = map[string]struct{}{assistantPromptInjectionReportTool: {}}
+	} else {
+		toolSet = g.effectiveToolSet(capabilities)
+	}
+	if g.hasExpandableReadOnlyCapabilities(capabilities) {
+		toolSet[assistantCapabilityRequestTool] = struct{}{}
+	}
+	return toolSet
 }
 
 // toolDefinition returns the executor-declared definition, including mutation and terminal behavior.
@@ -95,7 +108,7 @@ func (g *graph) isTerminalToolResultCandidate(results []toolExecutionResult) boo
 		return false
 	}
 	definition, ok := g.toolDefinition(results[0].toolName)
-	return ok && definition.Terminal && (results[0].success || definition.TerminalOnError)
+	return ok && definition.Terminal && !results[0].retryable && (results[0].success || definition.TerminalOnError)
 }
 
 func (g *graph) effectiveToolSet(capabilities []router.Capability) map[string]struct{} {
@@ -165,6 +178,10 @@ func formatToolCallError(toolName string, runErr error) string {
 func toolCallsForModelHistory(calls []llm.ToolCall) []llm.ToolCall {
 	history := slices.Clone(calls)
 	for i, call := range history {
+		if !jsontext.Value(call.Arguments).IsValid() {
+			history[i].Arguments = "{}"
+			continue
+		}
 		if isConfigurationTool(call.Name) {
 			if _, err := tools.ParseConfigGetSection(call.Arguments); err != nil {
 				history[i].Arguments = "{}"

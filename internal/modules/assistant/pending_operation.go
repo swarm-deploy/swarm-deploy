@@ -354,7 +354,11 @@ func (t *operationTurn) handlePendingCollection(
 	message string,
 	op PendingOperation,
 ) (bool, string, conversation.TokenUsage, error) {
-	if isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceReferenceReply(message)) {
+	if parseConfirmation(message) == confirmationNegative {
+		t.pending.delete(t.conversationID)
+		return true, t.texts.Text("operation.cancelled"), conversation.TokenUsage{}, nil
+	}
+	if isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceTargetReply(message)) {
 		t.pending.delete(t.conversationID)
 		return false, "", conversation.TokenUsage{}, nil
 	}
@@ -717,6 +721,22 @@ func isServiceReferenceReply(message string) bool {
 	stack, service, ok := strings.Cut(strings.TrimSpace(message), "/")
 	return ok && stack != "" && service != "" && !strings.Contains(service, "/") &&
 		!strings.ContainsFunc(message, unicode.IsSpace)
+}
+
+func isServiceTargetReply(message string) bool {
+	if isServiceReferenceReply(message) {
+		return true
+	}
+	value := strings.TrimSpace(message)
+	if value == "" {
+		return false
+	}
+	for _, ch := range value {
+		if !unicode.IsLetter(ch) && !unicode.IsDigit(ch) && ch != '-' && ch != '_' && ch != '.' {
+			return false
+		}
+	}
+	return true
 }
 
 func isUnrelatedPendingMessage(message string) bool {

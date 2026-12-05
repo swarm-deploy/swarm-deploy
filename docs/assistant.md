@@ -9,6 +9,26 @@ Assistant is available only when `assistant.enabled: true`.
 
 ## Service RAG index
 
+`assistant.model.embeddingName` controls embeddings. An omitted, empty, or whitespace-only value
+disables all embedding-provider requests and selects lexical service retrieval. It no longer defaults
+to the chat model. Set an explicit embedding model supported by the configured provider to enable
+semantic retrieval. Existing installations relying on the old fallback must set `embeddingName`
+explicitly to retain that behavior.
+
+With embeddings disabled, startup skips the saved embedding cache and `ServiceCatalogUpdated`
+does not rebuild embeddings. Saved vectors and metadata remain untouched. Re-enabling embeddings
+on restart validates that cache normally; stale entries use lexical fallback until catalog updates
+refresh them. Lexical retrieval reads the current service catalog directly.
+
+When the selected capabilities include `service_context`, the assistant runs the retrieval planner
+before generating the response. Matching service metadata enters the turn context after conversation
+history as untrusted data, with the existing prompt-injection check; lexical queries with no matching
+services omit service context. Retrieved metadata helps identify resources, while live state and logs
+still require tools. Confirmation, read-only blocking, and missing-argument replies continue through
+the existing pending-operation flow.
+
+When `embeddingName` is non-empty, the following semantic-index lifecycle applies.
+
 Service documents are built from the current Service Catalog. Their embeddings are stored in the
 Assistant-owned `assistant_rag_embeddings` SQLite table and loaded into the in-memory semantic index
 when an enabled Assistant starts. Startup only validates the current catalog against the saved model,
@@ -70,15 +90,17 @@ Both `yes` / `no` and `да` / `нет` work for operation confirmations. Resour
 
 The `date` tool returns the current time in `system.timezone` when called without arguments. The assistant uses it before interpreting relative dates such as today, yesterday, this morning, after midnight, or a weekday. A user can explicitly request another IANA timezone for one call. If `assistant.tools` is an explicit allowlist, it must include `date`; the utility tool is not enabled automatically. The setting affects only this calendar-time lookup: stored timestamps and timestamps returned by APIs and other assistant tools remain UTC, while the UI continues to display dates in the browser timezone.
 
-## Request routing
+## Request orchestration
 
-For a regular chat turn the configured model classifies the user's goal using the current message and up to six recent messages without calling tools. The assistant handles swarm-deploy usage and practical infrastructure tasks, including deployment, configuration, observability, operations, and troubleshooting. Supported tasks use the `platform`, `services`, `cluster`, `deployments`, `diagnostics`, or `lookups` profile. Exact greetings and acknowledgements use a local fast path.
+For a regular chat turn, exact greetings and acknowledgements use a local fast path. All other turns first run a compact structured LLM router with zero attached tools:
 
-The model router uses a strict OpenAI-compatible Structured Output with `response_format.type=json_schema` and `strict: true`. The configured assistant model and provider must support that contract. An invalid response, a model refusal, or an incomplete response fails the request. The router does not retry without the schema and has no prompt-only or JSON-mode fallback. Other assistant model calls continue to use their existing completion contracts.
+- Terminal routes (`out_of_scope`, `needs_clarification`) return localized responses directly without a second model call.
+- Mutating operations (`service_restart_trigger`, `service_replicas_set`, `service_self_heal_enable`, `service_self_heal_disable`, `service_image_pin`, `deploy_sync_trigger`, `sync_pause_set`, `sync_pause_resume`) are intercepted immediately after routing: read-only chats return a deterministic `operation_blocked` (`restriction=read_only`) reply, and writable chats stage a pending operation for target resolution, missing-input collection, and explicit user confirmation without loading read-only tool schemas.
+- Read-only and investigative routes attach only the route's domain prompt and the narrow read-only tools selected by capabilities, plus the built-in `capability_request` escape hatch on non-`general` routes when additional read-only capabilities are permitted by `assistant.tools`.
 
-The `general` route generates a reply using the conversation history and platform guidance. Its only available tool is the built-in security report. The `out_of_scope` and `needs_clarification` routes still finish locally with a description of the assistant's specialization or a clarifying question. For mixed requests, the router selects capabilities and passes the supported part to service retrieval and the response model. The original request text is stored in the conversation.
+If an investigation pivots to another domain mid-turn (for example from service logs to TLS certificates, global configuration, or incident postmortems), the model calls `capability_request` to enable additional read-only capabilities and receive that domain's prompt guidance in the tool result without mutating the system prompt or exposing writable tools.
 
-`platform` covers stable infrastructure guidance and product questions, including features, feedback, and how to report a bug or request a feature in GitHub Issues. Questions about the actual installation can request the configuration capability. Capabilities select operational tools independently of the response profile. Only `service_context` requests service catalog retrieval. Pure platform guidance reaches the response model with conversation history and the security-report tool.
+Tool execution runs for at most 6 rounds per turn with repeated-batch oscillation protection. Recent assistant turns (up to 8 turns) include a bounded, injection-filtered `Prior tool evidence` summary so multi-turn incident investigations preserve concrete facts across follow-up turns without bloating context.
 
 ## Terminal service actions
 
@@ -241,12 +263,12 @@ Example use-case:
 
 Tool access is controlled by `assistant.tools`:
 
-- empty list (`[]`) permits all built-in tools, subject to the selected route
-- a non-empty list sets the global allow-list. Selected capabilities determine which of those operational tools are available for the request
-- the built-in prompt-injection report tool is available regardless of `assistant.tools`
+- empty list (`[]`) permits all built-in tools
+- a non-empty list sets the global allow-list of operational tools attached to the model
+- the built-in prompt-injection report tool and domain guide loader (`assistant_guide_load`) are available regardless of `assistant.tools`
 - the effective allow-list is checked both when tools are sent to the model and immediately before execution
 
-Each assistant run permits at most three tool execution rounds. After the third round, the model receives one tool-free instruction to produce its final answer from the evidence already collected. Any further tool request is not executed, and the run terminates gracefully instead of restarting the tool loop.
+Each assistant run permits at most six tool execution rounds and stops repeated or oscillating tool-call batches without progress. After the sixth round (or a stopped repeat), the model receives one tool-free instruction to produce its final answer from the evidence already collected. Any further tool request is not executed, and the run terminates gracefully instead of restarting the tool loop.
 
 ## TLS certificate checks
 

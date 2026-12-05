@@ -186,7 +186,7 @@ func TestToolCallWithoutExecutorDefinitionIsRejected(t *testing.T) {
 
 	_, _, err := g.executeToolCall(t.Context(), llm.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
 		"undeclared_tool": {},
-	}, "")
+	}, routing.ExecutionContext{})
 
 	require.Error(t, err)
 	assert.Empty(t, tools.calls, "a tool without a declared definition must not reach the executor")

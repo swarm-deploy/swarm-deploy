@@ -147,8 +147,8 @@ func TestRetrieverFallsBackToLexicalSearchWhenQueryEmbeddingFails(t *testing.T) 
 	)
 
 	selected := runPlan(t, retriever, "jobs")
+	require.Len(t, selected, 1, "expected only matching lexical service")
 	assert.Equal(t, "queue", selected[0].Name, "expected lexical best match")
-	assert.Equal(t, "api", selected[1].Name, "expected second lexical match")
 	assert.Equal(t, []string{"query_embedding_error"}, observer.reasons, "expected fallback reason metric")
 }
 
@@ -174,7 +174,7 @@ func TestRetrieverFallsBackWhenQueryDimensionsChange(t *testing.T) {
 	assert.Equal(t, queryUsage, usage)
 	selected, err := retriever.RetrieveLexical(plan)
 	require.NoError(t, err)
-	require.Len(t, selected, 2)
+	require.Len(t, selected, 1)
 	assert.Equal(t, "zeta", selected[0].Name)
 }
 
@@ -276,7 +276,10 @@ func TestRetrieverLimitsLexicalFallbackResults(t *testing.T) {
 		nil,
 	)
 
-	selected := runPlan(t, retriever, "web-gateway-http")
+	selected := runPlan(t, retriever, "svc web-gateway-http")
 	require.Len(t, selected, maxRetrievedServices)
 	assert.Equal(t, "web-gateway-http", selected[0].Name)
+
+	unmatched := runPlan(t, retriever, "what is a docker service image?")
+	assert.Empty(t, unmatched, "lexical retrieval must not inject unrelated zero-score services")
 }
