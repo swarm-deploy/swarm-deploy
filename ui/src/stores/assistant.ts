@@ -317,7 +317,7 @@ export const useAssistantStore = defineStore("assistant", {
         });
       }
     },
-    async sendMessage(message: string) {
+    async sendMessage(message: string, options: { incidentInvestigation?: boolean } = {}) {
       if (this.pending) {
         return;
       }
@@ -337,6 +337,7 @@ export const useAssistantStore = defineStore("assistant", {
         const response = await this.pollSelectedChat({
           conversation_id: conversationID || undefined,
           message,
+          incident_investigation: options.incidentInvestigation || undefined,
         }, generation);
         if (!this.isCurrentChat(generation)) return;
         if (conversationID && (response?.status === "failed" || response?.status === "rejected")) {

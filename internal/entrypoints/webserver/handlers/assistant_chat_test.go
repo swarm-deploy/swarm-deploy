@@ -14,6 +14,30 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 )
 
+type capturingAssistant struct {
+	*assistant.DisabledAssistant
+	request assistant.ChatRequest
+}
+
+func (a *capturingAssistant) Chat(_ context.Context, request assistant.ChatRequest) assistant.ChatResponse {
+	a.request = request
+	return assistant.ChatResponse{Status: assistant.StatusCompleted}
+}
+
+func TestAssistantChatMapsIncidentInvestigationFlag(t *testing.T) {
+	localizer := newTestAssistantTexts(t, "en")
+	service := &capturingAssistant{DisabledAssistant: assistant.NewDisabledAssistant(localizer)}
+	h := &handler{assistant: service, assistantTexts: localizer}
+
+	_, err := h.AssistantChat(context.Background(), &generated.AssistantChatRequest{
+		Message:               generated.NewOptString("Create a postmortem"),
+		IncidentInvestigation: generated.NewOptBool(true),
+	})
+
+	require.NoError(t, err)
+	assert.True(t, service.request.IncidentInvestigation)
+}
+
 func TestAssistantChatRejectsOversizedRequest(t *testing.T) {
 	localizer := newTestAssistantTexts(t, "en")
 	h := &handler{assistant: assistant.NewDisabledAssistant(localizer), assistantTexts: localizer}

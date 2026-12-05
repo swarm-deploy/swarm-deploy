@@ -266,6 +266,10 @@ components:
           type: boolean
           default: false
           description: Creates a chat where writable assistant tools are disabled.
+        incident_investigation:
+          type: boolean
+          default: false
+          description: Marks a newly created chat as an incident investigation.
         wait_timeout_ms:
           type: integer
           format: int32
