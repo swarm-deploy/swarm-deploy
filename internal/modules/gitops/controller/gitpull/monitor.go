@@ -29,6 +29,8 @@ type Observation struct {
 type Failure struct {
 	// Category is the classified failure category.
 	Category gitx.FailureCategory
+	// Code is the safe, actionable failure reason.
+	Code gitx.FailureCode
 	// Description is a credential-free diagnostic message.
 	Description string
 }
@@ -116,6 +118,7 @@ func transition(previous *model.GitPullFailure, observation Observation) (*model
 		pending = append(pending, &events.GitPullFailed{
 			Repository:    observation.Repository,
 			Category:      events.GitFailureCategory(observation.Failure.Category),
+			Code:          events.GitFailureCode(observation.Failure.Code),
 			Description:   observation.Failure.Description,
 			TriggerReason: observation.TriggerReason,
 		})

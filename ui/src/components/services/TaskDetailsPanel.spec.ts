@@ -1,9 +1,16 @@
-import { mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SwarmTaskDetails } from "../../api/types";
+import { i18n } from "../../i18n";
 import TaskDetailsPanel from "./TaskDetailsPanel.vue";
+
+const apiMocks = vi.hoisted(() => ({
+  fetchClusterJournalEvents: vi.fn(),
+}));
+
+vi.mock("../../api/cluster", () => apiMocks);
 
 const secret = "synthetic-password=значение";
 const encodedSecret = btoa(String.fromCharCode(...new TextEncoder().encode(secret)));
@@ -39,9 +46,13 @@ describe("TaskDetailsPanel", () => {
     vi.stubGlobal("isSecureContext", true);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     writeText.mockClear();
+    apiMocks.fetchClusterJournalEvents.mockResolvedValue({ events: [] });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    i18n.global.locale.value = "en";
+    vi.unstubAllGlobals();
+  });
 
   it("renders the compact overview by default without a Task Details logs action or repeated slot field", () => {
     const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
@@ -68,6 +79,79 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.find("#task-overview-panel").exists()).toBe(false);
     expect(wrapper.find("#task-environment-panel h4").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("Runtime");
+  });
+
+  it("translates the Events tab into Russian", () => {
+    i18n.global.locale.value = "ru";
+
+    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+
+    expect(wrapper.get("#task-events-tab").text()).toBe("События");
+  });
+
+  it("loads exact task events only after the Events tab is selected", async () => {
+    apiMocks.fetchClusterJournalEvents.mockResolvedValue({ events: [{
+      id: "event-one",
+      producer_id: "node-journal-node-one",
+      node_id: "node-one",
+      sequence: 12,
+      occurred_at: "2026-10-28T20:00:30Z",
+      received_at: "2026-10-28T20:00:31Z",
+      source: "docker",
+      scope: "swarm",
+      object_type: "container",
+      action: "oom",
+      actor_id: "container-one",
+      actor_name: "infra_api.1",
+      stack_name: "infra",
+      service_name: "api",
+      task_id: "task-one",
+      task_name: "infra_api.1",
+      container_id: "container-one",
+      image: "example/api:v1",
+      exit_code: 137,
+      attributes: { signal: "SIGKILL" },
+      severity: "critical",
+      severity_reason: "container_oom",
+      classifier: "docker-events/v1",
+    }] });
+    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+
+    expect(apiMocks.fetchClusterJournalEvents).not.toHaveBeenCalled();
+    await wrapper.get("#task-events-tab").trigger("click");
+    await flushPromises();
+
+    expect(apiMocks.fetchClusterJournalEvents).toHaveBeenCalledExactlyOnceWith({
+      from: "2026-10-28T20:00:00Z",
+      taskIDs: ["task-one"],
+      limit: 50,
+      cursor: undefined,
+    });
+    expect(wrapper.get("#task-events-panel").attributes("aria-labelledby")).toBe("task-events-tab");
+    expect(wrapper.get(".realtime-task-event").text()).toContain("container oom");
+    expect(wrapper.get(".realtime-task-event").text()).toContain("Container ran out of memory");
+    expect(wrapper.get(".realtime-task-event-severity").text()).toBe("Critical");
+    expect(wrapper.get(".realtime-task-event-severity").classes()).toContain("realtime-task-event-severity--error");
+    expect(wrapper.get(".realtime-task-event-heading").element.firstElementChild).toBe(wrapper.get(".realtime-task-event-severity").element);
+    expect(wrapper.find(".realtime-task-event .app-status-badge").exists()).toBe(false);
+
+    await wrapper.get(".realtime-task-event summary").trigger("click");
+    expect(wrapper.get(".realtime-task-event-details").text()).toContain("container-one");
+    expect(wrapper.get(".realtime-task-event-attributes").text()).toContain("SIGKILL");
+  });
+
+  it("shows task event empty and error states", async () => {
+    const empty = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    await empty.get("#task-events-tab").trigger("click");
+    await flushPromises();
+    expect(empty.text()).toContain("No events were recorded for this task.");
+    empty.unmount();
+
+    apiMocks.fetchClusterJournalEvents.mockRejectedValue(new Error("journal unavailable"));
+    const failed = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    await failed.get("#task-events-tab").trigger("click");
+    await flushPromises();
+    expect(failed.get('[role="alert"]').text()).toContain("Failed to load task events: journal unavailable");
   });
 
   it("keeps the active tab for same-task refreshes and resets it when the task changes", async () => {

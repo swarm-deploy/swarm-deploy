@@ -78,7 +78,7 @@ async function mountView(path = "/events") {
 }
 
 function renderedMessages(wrapper: ReturnType<typeof mount>): string[] {
-  return wrapper.findAll("tbody tr:not(.events-details-row) td:nth-child(3)").map((cell) => cell.text());
+  return wrapper.findAll("tbody tr.events-row td:nth-child(3)").map((cell) => cell.text());
 }
 
 function filter(wrapper: ReturnType<typeof mount>, name: string) {
@@ -427,6 +427,10 @@ describe("EventsView", () => {
     vi.mocked(fetchEvents).mockResolvedValue({ events: [events[3]] });
     const { wrapper, router } = await mountView();
     await wrapper.find("tbody tr.app-table-row--clickable").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find(".events-details-row").exists()).toBe(false);
+    expect(wrapper.get(".app-drawer-panel").text()).toContain(events[3].id);
 
     const filterButtons = wrapper.findAll(".event-detail-filter");
     expect(filterButtons).toHaveLength(2);

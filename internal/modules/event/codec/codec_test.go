@@ -176,16 +176,18 @@ func TestMessengerHealthCodec(t *testing.T) {
 func TestGitPullLifecycleCodec(t *testing.T) {
 	failed := &events.GitPullFailed{
 		Repository: "git.example.com/team/app", Category: events.GitFailureAuthentication,
-		Description: "token=must-not-be-copied", TriggerReason: "webhook",
+		Code: events.GitFailureCodeAuthentication, Description: "token=must-not-be-copied", TriggerReason: "webhook",
 	}
 	payload, err := Encode(failed)
 	require.NoError(t, err)
+	assert.NotContains(t, string(payload), `"code"`, "keep the version 1 payload shape stable")
 	assert.NotContains(t, string(payload), "must-not-be-copied")
 	assert.Contains(t, string(payload), "Git repository authentication failed")
 	decoded, err := Decode(events.TypeNameGitPullFailed, Version, payload)
 	require.NoError(t, err)
 	assert.Equal(t, "git.example.com/team/app", decoded.(*events.GitPullFailed).Repository)
 	assert.Equal(t, events.GitFailureAuthentication, decoded.(*events.GitPullFailed).Category)
+	assert.Equal(t, events.GitFailureCodeAuthentication, decoded.(*events.GitPullFailed).Code)
 	assert.Equal(t, "webhook", decoded.(*events.GitPullFailed).TriggerReason)
 
 	succeeded := &events.GitPullSucceeded{Repository: "git.example.com/team/app", TriggerReason: "poll"}
@@ -201,6 +203,8 @@ func TestGitPullCodecRejectsUnsafePayloads(t *testing.T) {
 		&events.GitPullFailed{Repository: "https://user:secret@git.example.com/team/app", Category: events.GitFailureOther},
 		&events.GitPullFailed{Repository: "https://user:secret%zz@git.example.com/team/app", Category: events.GitFailureOther},
 		&events.GitPullFailed{Repository: "git.example.com/team/app", Category: "unclassified"},
+		&events.GitPullFailed{Repository: "git.example.com/team/app", Category: events.GitFailureNetwork,
+			Code: events.GitFailureCodeTLS},
 		&events.GitPullSucceeded{Repository: "https://git.example.com/team/app?token=secret"},
 	} {
 		_, err := Encode(event)
@@ -473,29 +477,44 @@ func TestGitAlertSnapshotDetailsSurviveCodec(t *testing.T) {
 }
 
 func TestGitNetworkDiagnosticsSurviveDurableCodec(t *testing.T) {
-	for _, description := range []string{
-		"Git repository is temporarily unreachable",
-		"Git repository connection refused",
-		"Git repository connection timed out",
-		"Git repository DNS lookup failed",
-		"Git repository host unreachable",
-		"Git repository network unreachable",
-		"Git remote returned HTTP 502 (Bad Gateway)",
-		"Git remote returned HTTP 503 (Service Unavailable)",
-		"Git remote returned HTTP 504 (Gateway Timeout)",
+	for code, description := range map[events.GitFailureCode]string{
+		events.GitFailureCodeNetworkUnavailable: "Git repository is temporarily unreachable",
+		events.GitFailureCodeConnectionRefused:  "Git repository connection refused",
+		events.GitFailureCodeConnectionReset:    "Git repository connection was reset",
+		events.GitFailureCodeTimeout:            "Git repository connection timed out",
+		events.GitFailureCodeDNS:                "Git repository DNS lookup failed",
+		events.GitFailureCodeHostUnreachable:    "Git repository host unreachable",
+		events.GitFailureCodeNetworkUnreachable: "Git repository network unreachable",
+		events.GitFailureCodeHTTP408:            "Git remote returned HTTP 408 (Request Timeout)",
+		events.GitFailureCodeHTTP429:            "Git remote returned HTTP 429 (Too Many Requests)",
+		events.GitFailureCodeHTTP500:            "Git remote returned HTTP 500 (Internal Server Error)",
+		events.GitFailureCodeHTTP502:            "Git remote returned HTTP 502 (Bad Gateway)",
+		events.GitFailureCodeHTTP503:            "Git remote returned HTTP 503 (Service Unavailable)",
+		events.GitFailureCodeHTTP504:            "Git remote returned HTTP 504 (Gateway Timeout)",
+		events.GitFailureCodeUnexpectedEOF:      "Git remote closed the connection unexpectedly",
 	} {
-		t.Run(description, func(t *testing.T) {
+		t.Run(string(code), func(t *testing.T) {
 			original := &events.GitPullFailed{
 				Repository: "git.example.com/team/app", Category: events.GitFailureNetwork,
-				Description: description, TriggerReason: "manual",
+				Code: code, Description: description, TriggerReason: "manual",
 			}
 			payload, err := Encode(original)
 			require.NoError(t, err)
 			decoded, err := Decode(events.TypeNameGitPullFailed, Version, payload)
 			require.NoError(t, err)
-			assert.Equal(t, description, decoded.(*events.GitPullFailed).Description)
+			failure := decoded.(*events.GitPullFailed)
+			assert.Equal(t, code, failure.Code)
+			assert.Equal(t, description, failure.Description)
 		})
 	}
+}
+
+func TestGitPullCodecInfersCodeForLegacyPayload(t *testing.T) {
+	decoded, err := Decode(events.TypeNameGitPullFailed, Version, []byte(
+		`{"repository":"git.example.com/team/app","category":"network","description":"Git repository connection timed out"}`,
+	))
+	require.NoError(t, err)
+	assert.Equal(t, events.GitFailureCodeTimeout, decoded.(*events.GitPullFailed).Code)
 }
 
 func TestGitNetworkDiagnosticsDoNotPersistUnsafeDescriptions(t *testing.T) {

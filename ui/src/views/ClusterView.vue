@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { enumLabel, formatNumber, plural, t } from "../i18n";
+import { enumLabel, t } from "../i18n";
 import { computed, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 import AppModal from "../components/common/AppModal.vue";
-import { addNodeLabel, deleteNodeLabel, fetchNodes, updateNodeLabel } from "../api/cluster";
+import AppTabs from "../components/common/AppTabs.vue";
+import { addNodeLabel, deleteNodeLabel, fetchClusterInfo, fetchNodes, updateNodeLabel } from "../api/cluster";
 import type { NodeInfo } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppCard from "../components/common/AppCard.vue";
+import NodeEventsView from "./NodeEventsView.vue";
 import { formatBytes, formatNanoCPU } from "../utils/format";
+
+type ClusterTab = "nodes" | "events";
 
 interface LabelEntry {
   key: string;
@@ -26,9 +31,19 @@ interface LabelDialogState {
 }
 
 const nodes = ref<NodeInfo[]>([]);
+const journalEnabled = ref(false);
 const loading = ref(false);
 const loadingError = ref("");
 const labelDialog = ref<LabelDialogState | null>(null);
+const route = useRoute();
+const router = useRouter();
+const clusterTabs = computed(() => [
+  { value: "nodes", label: t("cluster.nodes"), id: "cluster-nodes-tab", panelId: "cluster-nodes-panel" },
+  ...(journalEnabled.value ? [{
+    value: "events", label: t("cluster.eventsTab"), id: "cluster-events-tab", panelId: "cluster-events-panel",
+  }] : []),
+]);
+const activeTab = computed<ClusterTab>(() => journalEnabled.value && route.query.tab === "events" ? "events" : "nodes");
 
 const possibleStaleNodeIDs = computed(() => {
   const readyWorkers = new Map<string, Set<string>>();
@@ -45,20 +60,6 @@ const possibleStaleNodeIDs = computed(() => {
     return !isManager(node) && normalize(node.status) === "down" &&
       matching !== undefined && [...matching].some((id) => id !== node.id);
   }).map((node) => node.id));
-});
-
-const nodeSummary = computed(() => {
-  const total = nodes.value.length;
-  const ready = nodes.value.filter((node) => normalize(node.status) === "ready").length;
-  const managers = nodes.value.filter((node) => isManager(node)).length;
-  const workers = total - managers;
-
-  return t("cluster.nodeSummary", {
-    nodes: plural("cluster.nodeCount", total),
-    ready: formatNumber(ready),
-    managers: plural("cluster.managerCount", managers),
-    workers: plural("cluster.workerCount", workers),
-  });
 });
 
 function statusClass(status: string): string {
@@ -142,6 +143,24 @@ async function loadNodes() {
   } finally {
     loading.value = false;
   }
+}
+
+async function loadClusterInfo() {
+  try {
+    const info = await fetchClusterInfo();
+    journalEnabled.value = info.journal_enabled === true;
+  } catch {
+    journalEnabled.value = false;
+  }
+}
+
+function selectTab(tab: string): void {
+  if (tab !== "nodes" && tab !== "events") return;
+  if (tab === "events" && !journalEnabled.value) return;
+  const query = { ...route.query };
+  if (tab === "events") query.tab = "events";
+  else delete query.tab;
+  void router.replace({ query });
 }
 
 function openAddLabel(node: NodeInfo) {
@@ -237,19 +256,32 @@ function isManager(node: NodeInfo): boolean {
 
 
 onMounted(() => {
+  void loadClusterInfo();
   void loadNodes();
 });
 </script>
 
 <template>
-  <section class="services-page nodes-page">
-    <header class="services-header nodes-header">
-      <div>
-        <h2>{{ t('cluster.nodes') }}</h2>
-        <p class="meta nodes-summary">{{ nodeSummary }}</p>
-      </div>
+  <div class="cluster-page">
+    <header class="cluster-header">
+      <h2 class="mobile-title-duplicate">{{ t('navigation.cluster') }}</h2>
     </header>
+    <AppTabs
+      v-if="journalEnabled"
+      class="cluster-tabs"
+      :model-value="activeTab"
+      :tabs="clusterTabs"
+      :label="t('cluster.tabs')"
+      @update:model-value="selectTab"
+    />
 
+    <section
+      v-show="activeTab === 'nodes'"
+      id="cluster-nodes-panel"
+      class="services-page nodes-page"
+      role="tabpanel"
+      :aria-labelledby="journalEnabled ? 'cluster-nodes-tab' : undefined"
+    >
     <div v-if="loading && nodes.length === 0" class="services-empty">
       <p class="meta">{{ t('common.loading') }}</p>
     </div>
@@ -325,6 +357,18 @@ onMounted(() => {
       </AppCard>
     </div>
 
+    </section>
+
+    <section
+      v-if="journalEnabled"
+      v-show="activeTab === 'events'"
+      id="cluster-events-panel"
+      role="tabpanel"
+      aria-labelledby="cluster-events-tab"
+    >
+      <NodeEventsView :nodes="nodes" />
+    </section>
+
     <AppModal
       :open="Boolean(labelDialog)"
       labelledby="node-label-title"
@@ -369,5 +413,14 @@ onMounted(() => {
         </div>
       </form>
     </AppModal>
-  </section>
+  </div>
 </template>
+
+<style scoped>
+.cluster-page { display: grid; gap: 16px; min-width: 0; }
+.cluster-header h2 { margin: 0; }
+
+@media (max-width: 900px) {
+  .cluster-header { display: none; }
+}
+</style>

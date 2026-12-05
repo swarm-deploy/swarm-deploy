@@ -50,7 +50,7 @@ func (s *Subscriber) Handle(ctx context.Context, event events.Envelope) error {
 	if err != nil || len(actions) == 0 {
 		return err
 	}
-	return s.lifecycle.Apply(ctx, actions)
+	return s.lifecycle.Apply(ctx, actions, event.OccurredAt)
 }
 
 func (s *Subscriber) evaluatorFor(event events.Event) evaluators.Evaluator {

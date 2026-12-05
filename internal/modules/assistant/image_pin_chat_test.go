@@ -94,7 +94,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	pinner := usecase.NewServiceImagePinner(catalog, manager, proposals)
 	eventModule := &event.Module{Dispatcher: &dispatcher.NopDispatcher{}}
 	executor := tools.NewExecutor(
-		&resources.Module{ServiceStore: catalog}, &gitops.Module{}, nil, pinner, nil,
+		&resources.Module{ServiceStore: catalog}, nil, &gitops.Module{}, nil, pinner, nil,
 		&alertmanagement.Module{}, eventModule, &swarm.Swarm{Services: manager}, nil, nil, nil, nil, nil,
 		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec,
 	)

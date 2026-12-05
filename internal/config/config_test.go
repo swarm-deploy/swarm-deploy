@@ -476,6 +476,26 @@ web:
 	assert.Equal(t, defaultWebhookAddress, cfg.Spec.GitOps.Sync.Webhook.Address, "expected gitops.sync.webhook.address")
 }
 
+func TestLoadOptionalClusterJournalEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "stacks.yaml"), []byte("stacks: []\n"), 0o600))
+	configPath := filepath.Join(dir, "swarm-deploy.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte(`
+gitops:
+  git:
+    repository: https://example.com/repo.git
+  stacks:
+    file: ./stacks.yaml
+cluster:
+  journal:
+    endpoint: "  node-journal:9090  "
+`), 0o600))
+
+	cfg, err := Load(configPath)
+	require.NoError(t, err)
+	assert.Equal(t, "node-journal:9090", cfg.Spec.Cluster.Journal.Endpoint)
+}
+
 func TestLoadWebAddressDefaults(t *testing.T) {
 	dir := t.TempDir()
 

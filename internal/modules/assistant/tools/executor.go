@@ -48,6 +48,7 @@ type Executor struct {
 // NewExecutor creates an assistant tool executor from service components.
 func NewExecutor(
 	resourcesModule *resources.Module,
+	nodes NodesReader,
 	gitopsModule *gitops.Module,
 	selfHeal *usecase.ServiceSelfHealChanger,
 	imagePinner *usecase.ServiceImagePinner,
@@ -74,7 +75,7 @@ func NewExecutor(
 		NewSyncPauseSet(gitopsModule.SyncPauses),
 		NewSyncPauseResume(gitopsModule.SyncPauses),
 		NewSync(gitopsModule.Controller),
-		NewListNodes(resourcesModule.NodeStore),
+		NewListNodes(nodes),
 		NewDockerNetworkList(resourcesModule.NetworkStore),
 		NewDockerPluginList(swarmService.Plugins),
 		NewDockerSecretList(swarmService.Secrets),
@@ -84,7 +85,7 @@ func NewExecutor(
 		NewGetTaskLogs(taskLogs),
 		NewGetServiceSpec(swarmService.Services),
 		NewServiceHealthGet(
-			swarmService.Services, resourcesModule.NodeStore, alertModule.Store, deployments,
+			swarmService.Services, nodes, alertModule.Store, deployments,
 		),
 		NewDNSNameResolve(),
 		NewTLSCertificateCheck(),

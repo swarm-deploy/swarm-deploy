@@ -10,7 +10,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/node"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
@@ -25,10 +24,6 @@ type Module struct {
 	NetworkStore network.Repository
 	// NetworkCollector refreshes the observed network snapshot from Docker.
 	NetworkCollector *network.Collector
-	// NodeStore persists and queries observed node snapshots.
-	NodeStore node.Repository
-	// NodeCollector refreshes the observed node snapshot from Docker.
-	NodeCollector *node.Collector
 	// ServiceStore persists and queries service metadata snapshots.
 	ServiceStore modelstore.Store
 	// Secrets exposes persisted secret metadata and its collector.
@@ -57,19 +52,10 @@ func InitModule(
 		cfg: cfg,
 	}
 
-	nodeStore := node.NewSQLStore(cnt.GetStorage())
 	networkStore := network.NewSQLStore(cnt.GetStorage())
 	srv.NetworkStore = networkStore
-	srv.NodeStore = nodeStore
 	srv.ServiceStore = modelstore.NewSQLStore(cnt.GetStorage())
 
-	srv.NodeCollector = node.NewNodeCollector(
-		cnt.GetSwarm().Nodes,
-		nodeStore,
-		cnt.GetEventModule().Dispatcher,
-		cnt.GetStorage(),
-		cnt.GetSwarm().Events.SubscribeNodes(),
-	)
 	srv.NetworkCollector = network.NewCollector(
 		cnt.GetSwarm().Networks,
 		networkStore,

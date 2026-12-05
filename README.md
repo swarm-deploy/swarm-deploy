@@ -140,6 +140,11 @@ releaseManagement:
   # Disabled by default. Enable release projection, notification enrichment, and assistant tools.
   enabled: false
 
+cluster:
+  journal:
+    # Optional Node Journal gRPC endpoint. Omit or leave empty to keep node events disabled.
+    endpoint: node-journal:9090
+
 web:
   address: ":8080"
   # Optional public origin used for notification links. Omit it to send notifications without actions.
@@ -172,6 +177,8 @@ The 0.15.0 runtime configuration uses module sections. Update older configuratio
 `system.language` sets the UI and generated notification-action language for the entire installation. Use `en` for English (the default) or `ru` for Russian. After editing the setting, restart swarm-deploy and refresh the page. The installation setting takes precedence over browser language preferences.
 
 `system.timezone` sets the installation-wide calendar timezone using an IANA name such as `Europe/Moscow`, `Europe/Amsterdam`, or `Asia/Yekaterinburg`. It defaults to `UTC` and takes effect after swarm-deploy restarts. The assistant's `date` tool uses this timezone unless the user explicitly asks for another one. This setting does not change timestamp storage, API timestamp formats, or the browser timezone used by the UI.
+
+`cluster.journal.endpoint` enables the optional Node Journal integration. When configured, the Cluster page adds an Events tab backed by the Node Journal gRPC read API. Keep both services on a trusted network; this integration does not add a separate token. Omit the endpoint to keep the module disabled.
 
 Stacks are declared separately:
 

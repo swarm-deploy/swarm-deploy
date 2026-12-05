@@ -15,6 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -46,6 +47,8 @@ type Container interface {
 	// GetConfigStore returns the shared runtime configuration store.
 	GetConfigStore() *configstore.ConfigStore
 	GetResourcesModule() *resources.Module
+	// GetClusterModule returns the initialized cluster module.
+	GetClusterModule() *cluster.Module
 	// GetDeploymentsModule returns deployment persistence and execution infrastructure.
 	GetDeploymentsModule() *deployments.Module
 	GetGitOpsModule() *gitops.Module
@@ -105,6 +108,7 @@ func InitModule(
 	}
 	toolExecutor := tools.NewExecutor(
 		resourcesModule,
+		cnt.GetClusterModule().NodeStore,
 		gitopsModule,
 		selfHeal,
 		imagePinner,

@@ -28,7 +28,7 @@ func TestLifecycleFailureThresholdAndPartialReset(t *testing.T) {
 	}
 	for i := range 2 {
 		alert.LatestEventID = fmt.Sprintf("partial-failure-%d", i+1)
-		require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{model.NewRecordFailureAction(alert, 3, true)}))
+		require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{model.NewRecordFailureAction(alert, 3, true)}, time.Time{}))
 	}
 	_, err := store.FindOpenByFingerprint(ctx, fingerprint)
 	require.ErrorIs(t, err, modelstore.ErrAlertNotFound)
@@ -37,12 +37,12 @@ func TestLifecycleFailureThresholdAndPartialReset(t *testing.T) {
 	require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{
 		model.NewResetFailureStreakAction(fingerprint),
 		model.NewResolveAction(fingerprint, "partial-recovery", model.ResolutionReasonRecovered, "recovered"),
-	}))
+	}, time.Time{}))
 	assert.Zero(t, alertSignalCount(t, db, "AlertResolved"))
 
 	for i := range 3 {
 		alert.LatestEventID = fmt.Sprintf("failure-%d", i+1)
-		require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{model.NewRecordFailureAction(alert, 3, true)}))
+		require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{model.NewRecordFailureAction(alert, 3, true)}, time.Time{}))
 		if i < 2 {
 			_, findErr := store.FindOpenByFingerprint(ctx, fingerprint)
 			require.ErrorIs(t, findErr, modelstore.ErrAlertNotFound)
@@ -72,7 +72,7 @@ func TestLifecycleUpdatesOpenIncidentAndAccumulatesDistinctFindings(t *testing.T
 		Fingerprint: fingerprint, Kind: model.AlertKindSyncFailed, ResourceType: model.ResourceTypeStack, ResourceID: "app",
 		Message: "useful detail", LatestEventID: "failure",
 	}, 1, true, initialFinding)
-	require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{failure}))
+	require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{failure}, time.Time{}))
 	opened, err := store.FindOpenByFingerprint(ctx, fingerprint)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, opened.Occurrences)
@@ -84,7 +84,7 @@ func TestLifecycleUpdatesOpenIncidentAndAccumulatesDistinctFindings(t *testing.T
 		model.Finding{Code: faults.CodeImageNotFound, Summary: "No such image: api:2"},
 		model.Finding{Code: faults.CodeImageNotFound},
 	)
-	require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{failure}))
+	require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{failure}, time.Time{}))
 	updated, err := store.FindOpenByFingerprint(ctx, fingerprint)
 	require.NoError(t, err)
 	assert.Equal(t, opened.ID, updated.ID)
@@ -106,7 +106,7 @@ func TestLifecycleUpdatesOpenIncidentAndAccumulatesDistinctFindings(t *testing.T
 	resolution := model.AlertResolution{Reason: model.ResolutionReasonRecovered, Message: "recovered", EventID: "success"}
 	require.NoError(t, lifecycle.Apply(ctx, []model.AlertAction{
 		model.NewResolveAction(fingerprint, resolution.EventID, resolution.Reason, resolution.Message),
-	}))
+	}, time.Time{}))
 	resolved, err := store.Get(ctx, opened.ID)
 	require.NoError(t, err)
 	assert.Equal(t, model.AlertStatusResolved, resolved.Status)
@@ -125,7 +125,7 @@ func TestLifecycleSkipsStreaksForNodeAndDrift(t *testing.T) {
 		{Fingerprint: model.ServiceDriftFingerprint("app", "api"), Kind: model.AlertKindServiceDrift,
 			ResourceType: model.ResourceTypeService, ResourceID: "app/api", LatestEventID: "drift"},
 	} {
-		require.NoError(t, lifecycle.Apply(t.Context(), []model.AlertAction{model.NewRecordFailureAction(alert, 1, false)}))
+		require.NoError(t, lifecycle.Apply(t.Context(), []model.AlertAction{model.NewRecordFailureAction(alert, 1, false)}, time.Time{}))
 		opened, err := store.FindOpenByFingerprint(t.Context(), alert.Fingerprint)
 		require.NoError(t, err)
 		assert.EqualValues(t, 1, opened.Occurrences)
@@ -158,7 +158,7 @@ func TestLifecycleRejectsInvalidActions(t *testing.T) {
 		), "missing resolution event ID"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.ErrorContains(t, lifecycle.Apply(t.Context(), []model.AlertAction{tc.action}), tc.err)
+			require.ErrorContains(t, lifecycle.Apply(t.Context(), []model.AlertAction{tc.action}, time.Time{}), tc.err)
 		})
 	}
 	var streaks int

@@ -2228,6 +2228,376 @@ func (s *AssistantUsageResponse) SetBuckets(val []AssistantUsageBucket) {
 	s.Buckets = val
 }
 
+// Ref: #/components/schemas/ClusterInfo
+type ClusterInfo struct {
+	JournalEnabled bool `json:"journal_enabled"`
+}
+
+// GetJournalEnabled returns the value of JournalEnabled.
+func (s *ClusterInfo) GetJournalEnabled() bool {
+	return s.JournalEnabled
+}
+
+// SetJournalEnabled sets the value of JournalEnabled.
+func (s *ClusterInfo) SetJournalEnabled(val bool) {
+	s.JournalEnabled = val
+}
+
+// Ref: #/components/schemas/ClusterJournalEvent
+type ClusterJournalEvent struct {
+	ID             string                        `json:"id"`
+	ProducerID     string                        `json:"producer_id"`
+	NodeID         string                        `json:"node_id"`
+	Sequence       int64                         `json:"sequence"`
+	OccurredAt     time.Time                     `json:"occurred_at"`
+	ReceivedAt     time.Time                     `json:"received_at"`
+	Source         string                        `json:"source"`
+	Scope          string                        `json:"scope"`
+	ObjectType     string                        `json:"object_type"`
+	Action         string                        `json:"action"`
+	ActorID        string                        `json:"actor_id"`
+	ActorName      string                        `json:"actor_name"`
+	StackName      string                        `json:"stack_name"`
+	ServiceName    string                        `json:"service_name"`
+	TaskID         string                        `json:"task_id"`
+	TaskName       string                        `json:"task_name"`
+	ContainerID    string                        `json:"container_id"`
+	Image          string                        `json:"image"`
+	ExitCode       OptInt32                      `json:"exit_code"`
+	Attributes     ClusterJournalEventAttributes `json:"attributes"`
+	Severity       ClusterJournalSeverity        `json:"severity"`
+	SeverityReason string                        `json:"severity_reason"`
+	Classifier     string                        `json:"classifier"`
+}
+
+// GetID returns the value of ID.
+func (s *ClusterJournalEvent) GetID() string {
+	return s.ID
+}
+
+// GetProducerID returns the value of ProducerID.
+func (s *ClusterJournalEvent) GetProducerID() string {
+	return s.ProducerID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *ClusterJournalEvent) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetSequence returns the value of Sequence.
+func (s *ClusterJournalEvent) GetSequence() int64 {
+	return s.Sequence
+}
+
+// GetOccurredAt returns the value of OccurredAt.
+func (s *ClusterJournalEvent) GetOccurredAt() time.Time {
+	return s.OccurredAt
+}
+
+// GetReceivedAt returns the value of ReceivedAt.
+func (s *ClusterJournalEvent) GetReceivedAt() time.Time {
+	return s.ReceivedAt
+}
+
+// GetSource returns the value of Source.
+func (s *ClusterJournalEvent) GetSource() string {
+	return s.Source
+}
+
+// GetScope returns the value of Scope.
+func (s *ClusterJournalEvent) GetScope() string {
+	return s.Scope
+}
+
+// GetObjectType returns the value of ObjectType.
+func (s *ClusterJournalEvent) GetObjectType() string {
+	return s.ObjectType
+}
+
+// GetAction returns the value of Action.
+func (s *ClusterJournalEvent) GetAction() string {
+	return s.Action
+}
+
+// GetActorID returns the value of ActorID.
+func (s *ClusterJournalEvent) GetActorID() string {
+	return s.ActorID
+}
+
+// GetActorName returns the value of ActorName.
+func (s *ClusterJournalEvent) GetActorName() string {
+	return s.ActorName
+}
+
+// GetStackName returns the value of StackName.
+func (s *ClusterJournalEvent) GetStackName() string {
+	return s.StackName
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *ClusterJournalEvent) GetServiceName() string {
+	return s.ServiceName
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *ClusterJournalEvent) GetTaskID() string {
+	return s.TaskID
+}
+
+// GetTaskName returns the value of TaskName.
+func (s *ClusterJournalEvent) GetTaskName() string {
+	return s.TaskName
+}
+
+// GetContainerID returns the value of ContainerID.
+func (s *ClusterJournalEvent) GetContainerID() string {
+	return s.ContainerID
+}
+
+// GetImage returns the value of Image.
+func (s *ClusterJournalEvent) GetImage() string {
+	return s.Image
+}
+
+// GetExitCode returns the value of ExitCode.
+func (s *ClusterJournalEvent) GetExitCode() OptInt32 {
+	return s.ExitCode
+}
+
+// GetAttributes returns the value of Attributes.
+func (s *ClusterJournalEvent) GetAttributes() ClusterJournalEventAttributes {
+	return s.Attributes
+}
+
+// GetSeverity returns the value of Severity.
+func (s *ClusterJournalEvent) GetSeverity() ClusterJournalSeverity {
+	return s.Severity
+}
+
+// GetSeverityReason returns the value of SeverityReason.
+func (s *ClusterJournalEvent) GetSeverityReason() string {
+	return s.SeverityReason
+}
+
+// GetClassifier returns the value of Classifier.
+func (s *ClusterJournalEvent) GetClassifier() string {
+	return s.Classifier
+}
+
+// SetID sets the value of ID.
+func (s *ClusterJournalEvent) SetID(val string) {
+	s.ID = val
+}
+
+// SetProducerID sets the value of ProducerID.
+func (s *ClusterJournalEvent) SetProducerID(val string) {
+	s.ProducerID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *ClusterJournalEvent) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetSequence sets the value of Sequence.
+func (s *ClusterJournalEvent) SetSequence(val int64) {
+	s.Sequence = val
+}
+
+// SetOccurredAt sets the value of OccurredAt.
+func (s *ClusterJournalEvent) SetOccurredAt(val time.Time) {
+	s.OccurredAt = val
+}
+
+// SetReceivedAt sets the value of ReceivedAt.
+func (s *ClusterJournalEvent) SetReceivedAt(val time.Time) {
+	s.ReceivedAt = val
+}
+
+// SetSource sets the value of Source.
+func (s *ClusterJournalEvent) SetSource(val string) {
+	s.Source = val
+}
+
+// SetScope sets the value of Scope.
+func (s *ClusterJournalEvent) SetScope(val string) {
+	s.Scope = val
+}
+
+// SetObjectType sets the value of ObjectType.
+func (s *ClusterJournalEvent) SetObjectType(val string) {
+	s.ObjectType = val
+}
+
+// SetAction sets the value of Action.
+func (s *ClusterJournalEvent) SetAction(val string) {
+	s.Action = val
+}
+
+// SetActorID sets the value of ActorID.
+func (s *ClusterJournalEvent) SetActorID(val string) {
+	s.ActorID = val
+}
+
+// SetActorName sets the value of ActorName.
+func (s *ClusterJournalEvent) SetActorName(val string) {
+	s.ActorName = val
+}
+
+// SetStackName sets the value of StackName.
+func (s *ClusterJournalEvent) SetStackName(val string) {
+	s.StackName = val
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *ClusterJournalEvent) SetServiceName(val string) {
+	s.ServiceName = val
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *ClusterJournalEvent) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+// SetTaskName sets the value of TaskName.
+func (s *ClusterJournalEvent) SetTaskName(val string) {
+	s.TaskName = val
+}
+
+// SetContainerID sets the value of ContainerID.
+func (s *ClusterJournalEvent) SetContainerID(val string) {
+	s.ContainerID = val
+}
+
+// SetImage sets the value of Image.
+func (s *ClusterJournalEvent) SetImage(val string) {
+	s.Image = val
+}
+
+// SetExitCode sets the value of ExitCode.
+func (s *ClusterJournalEvent) SetExitCode(val OptInt32) {
+	s.ExitCode = val
+}
+
+// SetAttributes sets the value of Attributes.
+func (s *ClusterJournalEvent) SetAttributes(val ClusterJournalEventAttributes) {
+	s.Attributes = val
+}
+
+// SetSeverity sets the value of Severity.
+func (s *ClusterJournalEvent) SetSeverity(val ClusterJournalSeverity) {
+	s.Severity = val
+}
+
+// SetSeverityReason sets the value of SeverityReason.
+func (s *ClusterJournalEvent) SetSeverityReason(val string) {
+	s.SeverityReason = val
+}
+
+// SetClassifier sets the value of Classifier.
+func (s *ClusterJournalEvent) SetClassifier(val string) {
+	s.Classifier = val
+}
+
+func (*ClusterJournalEvent) getClusterJournalEventRes() {}
+
+type ClusterJournalEventAttributes map[string]string
+
+func (s *ClusterJournalEventAttributes) init() ClusterJournalEventAttributes {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/ClusterJournalEventsResponse
+type ClusterJournalEventsResponse struct {
+	Events []ClusterJournalEvent `json:"events"`
+	// Opaque cursor for the following page.
+	NextCursor OptString `json:"nextCursor"`
+}
+
+// GetEvents returns the value of Events.
+func (s *ClusterJournalEventsResponse) GetEvents() []ClusterJournalEvent {
+	return s.Events
+}
+
+// GetNextCursor returns the value of NextCursor.
+func (s *ClusterJournalEventsResponse) GetNextCursor() OptString {
+	return s.NextCursor
+}
+
+// SetEvents sets the value of Events.
+func (s *ClusterJournalEventsResponse) SetEvents(val []ClusterJournalEvent) {
+	s.Events = val
+}
+
+// SetNextCursor sets the value of NextCursor.
+func (s *ClusterJournalEventsResponse) SetNextCursor(val OptString) {
+	s.NextCursor = val
+}
+
+func (*ClusterJournalEventsResponse) listClusterJournalEventsRes() {}
+
+// Ref: #/components/schemas/ClusterJournalSeverity
+type ClusterJournalSeverity string
+
+const (
+	ClusterJournalSeverityInfo     ClusterJournalSeverity = "info"
+	ClusterJournalSeverityWarning  ClusterJournalSeverity = "warning"
+	ClusterJournalSeverityError    ClusterJournalSeverity = "error"
+	ClusterJournalSeverityCritical ClusterJournalSeverity = "critical"
+)
+
+// AllValues returns all ClusterJournalSeverity values.
+func (ClusterJournalSeverity) AllValues() []ClusterJournalSeverity {
+	return []ClusterJournalSeverity{
+		ClusterJournalSeverityInfo,
+		ClusterJournalSeverityWarning,
+		ClusterJournalSeverityError,
+		ClusterJournalSeverityCritical,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ClusterJournalSeverity) MarshalText() ([]byte, error) {
+	switch s {
+	case ClusterJournalSeverityInfo:
+		return []byte(s), nil
+	case ClusterJournalSeverityWarning:
+		return []byte(s), nil
+	case ClusterJournalSeverityError:
+		return []byte(s), nil
+	case ClusterJournalSeverityCritical:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ClusterJournalSeverity) UnmarshalText(data []byte) error {
+	switch ClusterJournalSeverity(data) {
+	case ClusterJournalSeverityInfo:
+		*s = ClusterJournalSeverityInfo
+		return nil
+	case ClusterJournalSeverityWarning:
+		*s = ClusterJournalSeverityWarning
+		return nil
+	case ClusterJournalSeverityError:
+		*s = ClusterJournalSeverityError
+		return nil
+	case ClusterJournalSeverityCritical:
+		*s = ClusterJournalSeverityCritical
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Ref: #/components/schemas/CreateExternalSecretRequest
 type CreateExternalSecretRequest struct {
 	Path        string    `json:"path"`
@@ -4642,6 +5012,16 @@ func (s *EventSeverity) UnmarshalText(data []byte) error {
 	}
 }
 
+// GetClusterJournalEventBadGateway is response for GetClusterJournalEvent operation.
+type GetClusterJournalEventBadGateway struct{}
+
+func (*GetClusterJournalEventBadGateway) getClusterJournalEventRes() {}
+
+// GetClusterJournalEventNotFound is response for GetClusterJournalEvent operation.
+type GetClusterJournalEventNotFound struct{}
+
+func (*GetClusterJournalEventNotFound) getClusterJournalEventRes() {}
+
 // GetDeploymentInitJobLogsNotFound is response for GetDeploymentInitJobLogs operation.
 type GetDeploymentInitJobLogsNotFound struct{}
 
@@ -5061,6 +5441,21 @@ func (s *LastWebhookStatus) SetAt(val OptDateTime) {
 func (s *LastWebhookStatus) SetQueued(val OptBool) {
 	s.Queued = val
 }
+
+// ListClusterJournalEventsBadGateway is response for ListClusterJournalEvents operation.
+type ListClusterJournalEventsBadGateway struct{}
+
+func (*ListClusterJournalEventsBadGateway) listClusterJournalEventsRes() {}
+
+// ListClusterJournalEventsBadRequest is response for ListClusterJournalEvents operation.
+type ListClusterJournalEventsBadRequest struct{}
+
+func (*ListClusterJournalEventsBadRequest) listClusterJournalEventsRes() {}
+
+// ListClusterJournalEventsNotFound is response for ListClusterJournalEvents operation.
+type ListClusterJournalEventsNotFound struct{}
+
+func (*ListClusterJournalEventsNotFound) listClusterJournalEventsRes() {}
 
 // MarkAssistantChatReadNoContent is response for MarkAssistantChatRead operation.
 type MarkAssistantChatReadNoContent struct{}
@@ -6070,6 +6465,52 @@ func (o OptBool) Get() (v bool, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptBool) Or(d bool) bool {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptClusterJournalSeverity returns new OptClusterJournalSeverity with value set to v.
+func NewOptClusterJournalSeverity(v ClusterJournalSeverity) OptClusterJournalSeverity {
+	return OptClusterJournalSeverity{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptClusterJournalSeverity is optional ClusterJournalSeverity.
+type OptClusterJournalSeverity struct {
+	Value ClusterJournalSeverity
+	Set   bool
+}
+
+// IsSet returns true if OptClusterJournalSeverity was set.
+func (o OptClusterJournalSeverity) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptClusterJournalSeverity) Reset() {
+	var v ClusterJournalSeverity
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptClusterJournalSeverity) SetTo(v ClusterJournalSeverity) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptClusterJournalSeverity) Get() (v ClusterJournalSeverity, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptClusterJournalSeverity) Or(d ClusterJournalSeverity) ClusterJournalSeverity {
 	if v, ok := o.Get(); ok {
 		return v
 	}

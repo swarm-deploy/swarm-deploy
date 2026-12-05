@@ -19,6 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
+	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
@@ -38,7 +40,8 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	gitRepository := gitx.NewMockRepository(ctrl)
-	secretsStore := secretstore.NewSQLStore(testutil.OpenSQLite(t))
+	db := testutil.OpenSQLite(t)
+	secretsStore := secretstore.NewSQLStore(db)
 	serviceManager := swarm.NewMockServiceManager(ctrl)
 
 	localizer, err := texts.New(string(language))
@@ -52,6 +55,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		&swarm.Swarm{Services: serviceManager},
 		&event.Module{},
 		&resources.Module{Secrets: &resourcesecrets.Domain{Store: secretsStore}},
+		&cluster.Module{NodeStore: clusterrepository.NewNodeRepository(db)},
 		nil,
 		nil,
 		nil,
