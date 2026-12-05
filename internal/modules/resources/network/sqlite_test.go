@@ -74,8 +74,8 @@ func TestSQLStoreReplaceSnapshotIsAtomicAndSupportsEmpty(t *testing.T) {
 	require.NoError(t, store.ReplaceSnapshot(t.Context(), []Info{keep}))
 
 	err := store.ReplaceSnapshot(t.Context(), []Info{
-		{ID: "one", Name: "duplicate", Scope: "swarm"},
-		{ID: "two", Name: "duplicate", Scope: "swarm"},
+		{ID: "duplicate", Name: "one", Scope: "swarm"},
+		{ID: "duplicate", Name: "two", Scope: "swarm"},
 	})
 	require.Error(t, err)
 	all, readErr := store.ReadAll(t.Context(), Filter{})
@@ -86,4 +86,39 @@ func TestSQLStoreReplaceSnapshotIsAtomicAndSupportsEmpty(t *testing.T) {
 	all, readErr = store.ReadAll(t.Context(), Filter{})
 	require.NoError(t, readErr)
 	assert.Empty(t, all)
+}
+
+func TestSQLStoreSupportsDuplicateNames(t *testing.T) {
+	store, _ := newNetworkStore(t)
+	first := Info{ID: "id-a", Name: "shared", Stack: "app", Scope: "swarm"}
+	second := Info{ID: "id-b", Name: "shared", Stack: "infra", Scope: "swarm"}
+	other := Info{ID: "id-c", Name: "unique", Scope: "swarm"}
+	require.NoError(t, store.ReplaceSnapshot(t.Context(), []Info{second, other, first}))
+
+	all, err := store.ReadAll(t.Context(), Filter{})
+	require.NoError(t, err)
+	assert.Equal(t, []Info{first, second, other}, all)
+	filtered, err := store.ReadAll(t.Context(), Filter{Stacks: []string{"app"}})
+	require.NoError(t, err)
+	assert.Equal(t, []Info{first}, filtered)
+
+	for _, item := range []Info{first, second} {
+		t.Run(item.ID, func(t *testing.T) {
+			found, findErr := store.Find(t.Context(), item.ID)
+			require.NoError(t, findErr)
+			assert.Equal(t, item, found)
+		})
+	}
+	_, err = store.Find(t.Context(), "shared")
+	assert.ErrorIs(t, err, ErrAmbiguous)
+	unique, err := store.Find(t.Context(), "unique")
+	require.NoError(t, err)
+	assert.Equal(t, other, unique)
+
+	// An exact ID still takes precedence over multiple matching names.
+	collision := Info{ID: "shared", Name: "zeta", Scope: "swarm"}
+	require.NoError(t, store.ReplaceSnapshot(t.Context(), []Info{first, second, other, collision}))
+	byID, err := store.Find(t.Context(), "shared")
+	require.NoError(t, err)
+	assert.Equal(t, collision, byID)
 }

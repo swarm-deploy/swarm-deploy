@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	dockernetwork "github.com/docker/docker/api/types/network"
@@ -176,6 +177,99 @@ func TestCollectorRetriesFailedRefreshAndStopsOnCancellation(t *testing.T) {
 	requireSignal(t, refreshed)
 	cancel()
 	require.NoError(t, <-done)
+}
+
+func TestCollectorPeriodicallyRefreshesRemoteEndpoints(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		t.Run(map[bool]string{false: "without events", true: "during continuous events"}[busy], func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctrl := gomock.NewController(t)
+				manager := swarm.NewMockNetworkManager(ctrl)
+				repository := NewMockRepository(ctrl)
+				events := make(chan swarm.NetworkEvent)
+				resync := make(chan swarm.ResyncEvent)
+				collector := NewCollector(manager, repository,
+					swarm.EventSubscription[swarm.NetworkEvent]{Events: events, Resync: resync})
+				initial := swarm.Network{ID: "network-1", Name: "backend", Scope: "swarm"}
+				updated := initial
+				updated.Services = map[string]dockernetwork.ServiceInfo{"app_api": {VIP: "10.0.0.10"}}
+				updated.Peers = []dockernetwork.PeerInfo{{Name: "worker", IP: "192.0.2.2"}}
+				manager.EXPECT().List(gomock.Any(), swarm.ListNetworksFilter{}).
+					Return([]swarm.Network{initial}, nil).Times(2)
+				options := dockernetwork.InspectOptions{Verbose: true, Scope: "swarm"}
+				gomock.InOrder(
+					manager.EXPECT().Get(gomock.Any(), initial.ID, options).Return(initial, nil),
+					manager.EXPECT().Get(gomock.Any(), initial.ID, options).Return(updated, nil),
+				)
+				var snapshots [][]Info
+				repository.EXPECT().ReplaceSnapshot(gomock.Any(), gomock.Any()).
+					DoAndReturn(func(_ context.Context, snapshot []Info) error {
+						snapshots = append(snapshots, snapshot)
+						return nil
+					}).Times(2)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan error, 1)
+				go func() { done <- collector.Run(ctx) }()
+				synctest.Wait()
+				require.Len(t, snapshots, 1)
+				if busy {
+					// Events arrive faster than debounce, but must not postpone periodic collection.
+					for elapsed := time.Duration(0); elapsed < defaultRefreshInterval; elapsed += 100 * time.Millisecond {
+						events <- swarm.NetworkEvent{NetworkID: "another-network", Action: "connect"}
+						synctest.Wait()
+						time.Sleep(100 * time.Millisecond)
+					}
+				} else {
+					time.Sleep(defaultRefreshInterval)
+				}
+				synctest.Wait()
+				require.Len(t, snapshots, 2)
+				require.Len(t, snapshots[1], 1)
+				assert.Equal(t, []ServiceEndpoint{{Name: "app_api", VIP: "10.0.0.10"}}, snapshots[1][0].Services)
+				assert.Equal(t, []Peer{{Name: "worker", IP: "192.0.2.2"}}, snapshots[1][0].Peers)
+				cancel()
+				require.NoError(t, <-done)
+				// Cancellation must stop the periodic collector as well.
+				time.Sleep(defaultRefreshInterval)
+				synctest.Wait()
+				assert.Len(t, snapshots, 2)
+			})
+		})
+	}
+}
+
+func TestCollectorRetriesFailedPeriodicRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		manager := swarm.NewMockNetworkManager(ctrl)
+		repository := NewMockRepository(ctrl)
+		collector := NewCollector(manager, repository, swarm.EventSubscription[swarm.NetworkEvent]{
+			Events: make(chan swarm.NetworkEvent), Resync: make(chan swarm.ResyncEvent),
+		})
+		gomock.InOrder(
+			manager.EXPECT().List(gomock.Any(), swarm.ListNetworksFilter{}).Return([]swarm.Network{}, nil),
+			manager.EXPECT().List(gomock.Any(), swarm.ListNetworksFilter{}).Return(nil, errors.New("Docker unavailable")),
+			manager.EXPECT().List(gomock.Any(), swarm.ListNetworksFilter{}).Return([]swarm.Network{}, nil),
+		)
+		saves := 0
+		repository.EXPECT().ReplaceSnapshot(gomock.Any(), []Info{}).
+			DoAndReturn(func(context.Context, []Info) error { saves++; return nil }).Times(2)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- collector.Run(ctx) }()
+		synctest.Wait()
+		require.Equal(t, 1, saves)
+		time.Sleep(defaultRefreshInterval)
+		synctest.Wait()
+		assert.Equal(t, 1, saves, "failed periodic refresh must preserve the snapshot")
+		time.Sleep(defaultRetryDelay)
+		synctest.Wait()
+		assert.Equal(t, 2, saves, "retry must recover before the next periodic refresh")
+		cancel()
+		require.NoError(t, <-done)
+	})
 }
 
 func requireSignal(t *testing.T, signal <-chan struct{}) {

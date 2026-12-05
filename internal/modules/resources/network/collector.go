@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	defaultDebounceDelay = 250 * time.Millisecond
-	defaultRetryDelay    = time.Second
-	defaultMaxRetryDelay = 30 * time.Second
-	retryDelayMultiplier = 2
+	defaultRefreshInterval = time.Minute
+	defaultDebounceDelay   = 250 * time.Millisecond
+	defaultRetryDelay      = time.Second
+	defaultMaxRetryDelay   = 30 * time.Second
+	retryDelayMultiplier   = 2
 )
 
 // Collector keeps the persisted network snapshot synchronized with Docker events.
@@ -26,9 +27,10 @@ type Collector struct {
 	repository   Repository
 	subscription swarm.EventSubscription[swarm.NetworkEvent]
 
-	debounceDelay time.Duration
-	retryDelay    time.Duration
-	maxRetryDelay time.Duration
+	debounceDelay   time.Duration
+	retryDelay      time.Duration
+	maxRetryDelay   time.Duration
+	refreshInterval time.Duration
 }
 
 // NewCollector creates an observed Docker network collector.
@@ -40,10 +42,11 @@ func NewCollector(
 	return &Collector{
 		manager: manager, repository: repository, subscription: subscription,
 		debounceDelay: defaultDebounceDelay, retryDelay: defaultRetryDelay, maxRetryDelay: defaultMaxRetryDelay,
+		refreshInterval: defaultRefreshInterval,
 	}
 }
 
-// Run performs an initial refresh and watches network events until cancellation.
+// Run refreshes initially, on network events, and periodically until cancellation.
 func (c *Collector) Run(ctx context.Context) error {
 	defer c.subscription.Close()
 
@@ -55,6 +58,9 @@ func (c *Collector) Run(ctx context.Context) error {
 }
 
 func (c *Collector) watch(ctx context.Context, retryPending bool) error {
+	// Remote endpoint and peer changes do not necessarily emit events on this daemon.
+	periodic := time.NewTicker(c.refreshInterval)
+	defer periodic.Stop()
 	debounce := newTimerState()
 	retry := newTimerState()
 	defer debounce.stop()
@@ -87,6 +93,9 @@ func (c *Collector) watch(ctx context.Context, retryPending bool) error {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-periodic.C:
+			debounce.stop()
+			refresh("[networks] periodic refresh failed", "")
 		case _, ok := <-c.subscription.Events:
 			if !ok {
 				return closedNetworkSubscription(ctx, "docker network events channel closed")

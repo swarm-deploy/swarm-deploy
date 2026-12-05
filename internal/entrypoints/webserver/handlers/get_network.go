@@ -19,6 +19,9 @@ func (h *handler) GetNetwork(
 	if errors.Is(err, resourcenetwork.ErrNotFound) {
 		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("%w: %q", resourcenetwork.ErrNotFound, params.NetworkID))
 	}
+	if errors.Is(err, resourcenetwork.ErrAmbiguous) {
+		return nil, withStatusError(http.StatusConflict, fmt.Errorf("%w: %q", err, params.NetworkID))
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get docker network: %w", err)
 	}

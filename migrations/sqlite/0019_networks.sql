@@ -6,7 +6,7 @@ CREATE TABLE networks (
     stack TEXT,
     payload TEXT NOT NULL CHECK (json_valid(payload))
 );
-CREATE UNIQUE INDEX idx_networks_name ON networks(name);
+CREATE INDEX idx_networks_name ON networks(name);
 CREATE INDEX idx_networks_stack ON networks(stack,name,id);
 
 -- +goose Down

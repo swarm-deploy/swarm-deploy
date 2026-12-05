@@ -15,6 +15,8 @@ import (
 // SQLStore stores the last successfully observed network snapshot.
 type SQLStore struct{ db storage.Database }
 
+const maxLookupMatches = 2
+
 type networkPayload struct {
 	Scope      string            `json:"scope"`
 	Driver     string            `json:"driver"`
@@ -71,7 +73,7 @@ func (s *SQLStore) ReadAll(ctx context.Context, filter Filter) ([]Info, error) {
 	return result, nil
 }
 
-// Find returns an observed network by exact identifier or name.
+// Find returns an observed network by exact identifier or unambiguous name.
 func (s *SQLStore) Find(ctx context.Context, identifier string) (Info, error) {
 	info, err := s.findBy(ctx, goqu.Ex{"id": identifier})
 	if err == nil || !errors.Is(err, ErrNotFound) {
@@ -83,19 +85,22 @@ func (s *SQLStore) Find(ctx context.Context, identifier string) (Info, error) {
 func (s *SQLStore) findBy(ctx context.Context, where goqu.Ex) (Info, error) {
 	query, args, err := s.db.Dialect().From("networks").Prepared(true).
 		Select("id", "name", "stack", "payload").
-		Where(where).Limit(1).ToSQL()
+		Where(where).Limit(maxLookupMatches).ToSQL()
 	if err != nil {
 		return Info{}, err
 	}
-	var row networkRow
-	err = s.db.Get(ctx, &row, query, args...)
-	if errors.Is(err, sql.ErrNoRows) {
+	var rows []networkRow
+	if err = s.db.Select(ctx, &rows, query, args...); err != nil {
+		return Info{}, err
+	}
+	switch len(rows) {
+	case 0:
 		return Info{}, ErrNotFound
+	case 1:
+		return buildInfo(rows[0])
+	default:
+		return Info{}, ErrAmbiguous
 	}
-	if err != nil {
-		return Info{}, err
-	}
-	return buildInfo(row)
 }
 
 // ReplaceSnapshot atomically replaces the complete observed snapshot.

@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -73,4 +74,19 @@ func TestHandlerGetNetworkReturnsNotFound(t *testing.T) {
 	_, err := h.GetNetwork(context.Background(), generated.GetNetworkParams{NetworkID: "missing"})
 	require.Error(t, err, "missing network must fail")
 	assert.True(t, errors.Is(err, resourcenetwork.ErrNotFound), "not-found cause must be preserved")
+}
+
+func TestHandlerGetNetworkReturnsConflictForAmbiguousName(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	networksReader := resourcenetwork.NewMockRepository(ctrl)
+	h := &handler{networks: networksReader}
+	networksReader.EXPECT().Find(gomock.Any(), "shared").
+		Return(resourcenetwork.Info{}, resourcenetwork.ErrAmbiguous)
+
+	_, err := h.GetNetwork(t.Context(), generated.GetNetworkParams{NetworkID: "shared"})
+	require.ErrorIs(t, err, resourcenetwork.ErrAmbiguous)
+	var statusErr *statusError
+	require.ErrorAs(t, err, &statusErr)
+	assert.Equal(t, http.StatusConflict, statusErr.code)
 }
