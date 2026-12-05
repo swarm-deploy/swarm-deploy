@@ -213,7 +213,16 @@ onUnmounted(() => {
 
 <template>
   <header class="topbar-shell" :class="{ 'mobile-search-expanded': mobileSearchExpanded }">
-    <h1 class="topbar-mobile-title">{{ mobileTitle }}</h1>
+    <div class="topbar-mobile-heading">
+      <h1 class="topbar-mobile-title">{{ mobileTitle }}</h1>
+      <span
+        v-if="pageStore.status"
+        class="live-indicator topbar-mobile-status"
+        :class="{ 'live-indicator--paused': pageStore.status.tone === 'muted' }"
+      >
+        <span aria-hidden="true" />{{ pageStore.status.label }}
+      </span>
+    </div>
     <div ref="searchRootRef" class="topbar-search" :class="{ 'mobile-open': mobileSearchExpanded }">
       <input
         ref="searchInputRef"

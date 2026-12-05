@@ -78,7 +78,7 @@ body {
   position: relative;
 }
 
-.topbar-mobile-title,
+.topbar-mobile-heading,
 .topbar-search-toggle,
 .mobile-navigation-shell {
   display: none;
@@ -713,8 +713,14 @@ body {
     padding: 4px 12px;
   }
 
+  .topbar-mobile-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
   .topbar-mobile-title {
-    display: block;
     min-width: 0;
     margin: 0;
     overflow: hidden;
@@ -723,6 +729,11 @@ body {
     color: var(--text);
     font-size: 1rem;
     font-weight: 650;
+  }
+
+  .topbar-mobile-status {
+    flex: 0 0 auto;
+    font-size: .72rem;
   }
 
   .topbar-search {
@@ -766,7 +777,7 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .topbar-shell.mobile-search-expanded .topbar-mobile-title {
+  .topbar-shell.mobile-search-expanded .topbar-mobile-heading {
     display: none;
   }
 
