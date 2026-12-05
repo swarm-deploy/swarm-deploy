@@ -67,16 +67,38 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 		},
 		{
 			name: "allowlist only enables existing tool", language: "en", initial: inherited,
-			first: "forbidden by `assistant.tools`", allow: []string{serviceSelfHealEnableTool},
+			first: "forbidden by assistant configuration", allow: []string{serviceSelfHealEnableTool},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				requests.Add(1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				call := requests.Add(1)
+				captured := decodeCapturedChatRequest(t, r)
 				w.Header().Set("Content-Type", "application/json")
+				if len(tc.allow) > 0 {
+					assert.NotContains(t, capturedToolNames(captured), serviceSelfHealDisableTool)
+					if call == 2 {
+						assert.Contains(t, messageForToolCall(captured, "self-heal-1"), "tool is not allowed")
+						assert.NoError(t, json.MarshalWrite(w, map[string]any{
+							"choices": []map[string]any{{"message": map[string]any{
+								"content": "Disabling self-heal is forbidden by assistant configuration.",
+							}}},
+						}))
+						return
+					}
+				}
 				assert.NoError(t, json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_self_heal_disable","target":"jobs/backup"},"scoped_request":""}`}}},
+					"choices": []map[string]any{{"message": map[string]any{
+						"tool_calls": []map[string]any{{
+							"id":   "self-heal-1",
+							"type": "function",
+							"function": map[string]any{
+								"name":      serviceSelfHealDisableTool,
+								"arguments": `{"target":"jobs/backup"}`,
+							},
+						}},
+					}}},
 				}))
 			}))
 			defer server.Close()
@@ -99,7 +121,11 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 			assertNoProposal()
 			if tc.confirmed == "" {
 				assert.Nil(t, first.Selection)
-				assert.EqualValues(t, 1, requests.Load())
+				expectedCalls := int32(1)
+				if len(tc.allow) > 0 {
+					expectedCalls = 2
+				}
+				assert.EqualValues(t, expectedCalls, requests.Load())
 				return
 			}
 			require.NotNil(t, first.Selection)

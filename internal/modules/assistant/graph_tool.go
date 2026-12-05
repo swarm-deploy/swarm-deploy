@@ -16,6 +16,14 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
 
+var assistantUtilityTools = []string{
+	"date",
+}
+
+var assistantSecurityTools = []string{
+	assistantPromptInjectionReportTool,
+}
+
 func (g *graph) executeToolCall(
 	ctx context.Context,
 	toolCall llm.ToolCall,
@@ -30,7 +38,7 @@ func (g *graph) executeToolCall(
 		return "", false, errors.New("mutating tools require deterministic confirmation")
 	}
 	if _, ok := effectiveToolSet[toolCall.Name]; !ok {
-		return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
+		return "", false, errors.New("tool is not allowed by assistant configuration")
 	}
 
 	ctx = routing.WithExecutionContext(ctx, execution)
@@ -46,20 +54,6 @@ func (g *graph) executeToolCall(
 	return result, definition.IncidentInvestigation, nil
 }
 
-func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) []routing.ToolDefinition {
-	definitions := g.tools.Definitions()
-	filtered := make([]routing.ToolDefinition, 0, len(definitions))
-	for _, definition := range definitions {
-		if definition.Writable {
-			continue
-		}
-		if _, ok := effectiveToolSet[string(definition.Name)]; ok {
-			filtered = append(filtered, definition)
-		}
-	}
-	return filtered
-}
-
 func modelTools(definitions []routing.ToolDefinition) []llm.Tool {
 	tools := make([]llm.Tool, 0, len(definitions))
 	for _, definition := range definitions {
@@ -70,14 +64,6 @@ func modelTools(definitions []routing.ToolDefinition) []llm.Tool {
 		})
 	}
 	return tools
-}
-
-// Guidance without live evidence only needs the built-in security report.
-func (g *graph) responseToolSet(route router.Route, capabilities []router.Capability) map[string]struct{} {
-	if route == router.RouteGeneral || (route == router.RoutePlatform && len(capabilities) == 0) {
-		return map[string]struct{}{assistantPromptInjectionReportTool: {}}
-	}
-	return g.effectiveToolSet(capabilities)
 }
 
 // toolDefinition returns the executor-declared definition, including mutation and terminal behavior.
@@ -97,10 +83,6 @@ func (g *graph) isTerminalToolResultCandidate(results []toolExecutionResult) boo
 	}
 	definition, ok := g.toolDefinition(results[0].toolName)
 	return ok && definition.Terminal && !results[0].retryable && (results[0].success || definition.TerminalOnError)
-}
-
-func (g *graph) effectiveToolSet(capabilities []router.Capability) map[string]struct{} {
-	return capabilityToolSet(g.allowedToolSet, capabilities)
 }
 
 // capabilityToolSet returns capability tools permitted by assistant.tools plus always-available built-ins.
@@ -132,16 +114,6 @@ func capabilityToolSet(allowedToolSet map[string]struct{}, capabilities []router
 		toolSet[toolName] = struct{}{}
 	}
 	return toolSet
-}
-
-func capabilitiesNeedServiceContext(capabilities []router.Capability) bool {
-	for _, capability := range capabilities {
-		profile, ok := router.Profile(capability)
-		if ok && profile.ServiceContext {
-			return true
-		}
-	}
-	return false
 }
 
 func toolCallFailure(ctx context.Context, toolName string, runErr error) string {

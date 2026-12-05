@@ -20,10 +20,12 @@ does not rebuild embeddings. Saved vectors and metadata remain untouched. Re-ena
 on restart validates that cache normally; stale entries use lexical fallback until catalog updates
 refresh them. Lexical retrieval reads the current service catalog directly.
 
-Variant B runs the existing retrieval planner before its tool loop, without a separate router
-completion. Retrieved service metadata enters the first model request as untrusted context, with
-the existing prompt-injection check. It helps identify resources; live state and logs still require
-tools. Confirmation and missing-argument replies continue through the existing pending-operation flow.
+The assistant runs the existing retrieval planner before its unified tool loop, without a separate
+router completion. Matching service metadata enters the turn context after conversation history as
+untrusted data, with the existing prompt-injection check; lexical queries with no matching services
+omit service context. Retrieved metadata helps identify resources, while live state and logs still
+require tools. Confirmation, read-only blocking, and missing-argument replies continue through the
+existing pending-operation flow.
 
 When `embeddingName` is non-empty, the following semantic-index lifecycle applies.
 
@@ -88,15 +90,13 @@ Both `yes` / `no` and `да` / `нет` work for operation confirmations. Resour
 
 The `date` tool returns the current time in `system.timezone` when called without arguments. The assistant uses it before interpreting relative dates such as today, yesterday, this morning, after midnight, or a weekday. A user can explicitly request another IANA timezone for one call. If `assistant.tools` is an explicit allowlist, it must include `date`; the utility tool is not enabled automatically. The setting affects only this calendar-time lookup: stored timestamps and timestamps returned by APIs and other assistant tools remain UTC, while the UI continues to display dates in the browser timezone.
 
-## Request routing
+## Request orchestration
 
-For a regular chat turn the configured model classifies the user's goal using the current message and up to six recent messages without calling tools. The assistant handles swarm-deploy usage and practical infrastructure tasks, including deployment, configuration, observability, operations, and troubleshooting. Supported tasks use the `platform`, `services`, `cluster`, `deployments`, `diagnostics`, or `lookups` profile. Exact greetings and acknowledgements use a local fast path.
+For a regular chat turn, the assistant runs one bounded tool-calling loop with a stable set of allowed tool schemas rather than a separate LLM router completion. Exact greetings and acknowledgements still use a local fast path.
 
-The model router uses a strict OpenAI-compatible Structured Output with `response_format.type=json_schema` and `strict: true`. The configured assistant model and provider must support that contract. An invalid response, a model refusal, or an incomplete response fails the request. The router does not retry without the schema and has no prompt-only or JSON-mode fallback. Other assistant model calls continue to use their existing completion contracts.
+The model receives one static system prompt, recent conversation history, per-turn installation time/timezone plus any matched `<service_context>` (placed after history to keep the prompt prefix cacheable), and the current user message. Specialized domain playbooks (`diagnostics`, `services`, `deployments`, `cluster`, `lookups`, `platform`) can be loaded on demand through the read-only `assistant_guide_load` tool without changing the attached tool schema list.
 
-The `general` route generates a reply using the conversation history and platform guidance. Its only available tool is the built-in security report. The `out_of_scope` and `needs_clarification` routes still finish locally with a description of the assistant's specialization or a clarifying question. For mixed requests, the router selects capabilities and passes the supported part to service retrieval and the response model. The original request text is stored in the conversation.
-
-`platform` covers stable infrastructure guidance and product questions, including features, feedback, and how to report a bug or request a feature in GitHub Issues. Questions about the actual installation can request the configuration capability. Capabilities select operational tools independently of the response profile. Only `service_context` requests service catalog retrieval. Pure platform guidance reaches the response model with conversation history and the security-report tool.
+Mutating tools are exposed with pending-operation intent schemas. Invoking a writable tool never executes a Docker or GitOps change directly: in read-only chats the backend blocks it deterministically (`outcome=operation_blocked`, `restriction=read_only`), and in writable chats it stages a pending operation for target resolution, missing-input collection, and explicit user confirmation.
 
 ## Terminal service actions
 
@@ -259,12 +259,12 @@ Example use-case:
 
 Tool access is controlled by `assistant.tools`:
 
-- empty list (`[]`) permits all built-in tools, subject to the selected route
-- a non-empty list sets the global allow-list. Selected capabilities determine which of those operational tools are available for the request
-- the built-in prompt-injection report tool is available regardless of `assistant.tools`
+- empty list (`[]`) permits all built-in tools
+- a non-empty list sets the global allow-list of operational tools attached to the model
+- the built-in prompt-injection report tool and domain guide loader (`assistant_guide_load`) are available regardless of `assistant.tools`
 - the effective allow-list is checked both when tools are sent to the model and immediately before execution
 
-Each assistant run permits at most three tool execution rounds. After the third round, the model receives one tool-free instruction to produce its final answer from the evidence already collected. Any further tool request is not executed, and the run terminates gracefully instead of restarting the tool loop.
+Each assistant run permits at most six tool execution rounds and stops repeated or oscillating tool-call batches without progress. After the sixth round (or a stopped repeat), the model receives one tool-free instruction to produce its final answer from the evidence already collected. Any further tool request is not executed, and the run terminates gracefully instead of restarting the tool loop.
 
 ## TLS certificate checks
 

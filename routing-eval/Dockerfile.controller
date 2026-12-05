@@ -1,4 +1,0 @@
-FROM wmb-prod.cr.cloud.ru/infra/deploy/swarm-deploy:latest
-
-ARG BINARY
-COPY ${BINARY} /usr/local/bin/swarm-deploy

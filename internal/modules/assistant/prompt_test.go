@@ -52,10 +52,14 @@ func TestBuildSystemPrompt(t *testing.T) {
 	}
 }
 
-func TestRoutePromptsDoNotContainPlaceholders(t *testing.T) {
-	for route, profile := range routeProfiles {
-		t.Run(string(route), func(t *testing.T) {
-			assert.NotContains(t, profile.Prompt, "{{")
+func TestGuidePromptsDoNotContainPlaceholders(t *testing.T) {
+	assert.NotContains(t, singleLoopPrompt, "{{")
+	for _, topic := range assistantGuideTopics {
+		t.Run(topic, func(t *testing.T) {
+			content, ok := domainGuideContent(topic)
+			assert.True(t, ok)
+			assert.NotEmpty(t, content)
+			assert.NotContains(t, content, "{{")
 		})
 	}
 }

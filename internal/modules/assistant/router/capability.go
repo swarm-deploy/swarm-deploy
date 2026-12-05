@@ -1,8 +1,6 @@
 package router
 
 import (
-	"slices"
-
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 )
 
@@ -45,26 +43,6 @@ const (
 	// CapabilityIncidentHistory enables saved postmortem generation and lookup.
 	CapabilityIncidentHistory Capability = "incident_history"
 )
-
-var allCapabilities = []Capability{
-	CapabilityServiceContext,
-	CapabilityServiceRuntime,
-	CapabilityServiceOperations,
-	CapabilityCluster,
-	CapabilityDeploymentHistory,
-	CapabilityAlertManagement,
-	CapabilityDeploymentSync,
-	CapabilityPauseSync,
-	CapabilityRegistry,
-	CapabilityExternalRelease,
-	CapabilityDNS,
-	CapabilityTLS,
-	CapabilityMetrics,
-	CapabilityPlatformDiagnostics,
-	CapabilityConfiguration,
-	CapabilityArtifactHistory,
-	CapabilityIncidentHistory,
-}
 
 // CapabilityProfile describes the context and tools enabled by a capability.
 type CapabilityProfile struct {
@@ -183,81 +161,4 @@ func Profile(capability Capability) (CapabilityProfile, bool) {
 	}
 	profile.Tools = append([]string(nil), profile.Tools...)
 	return profile, true
-}
-
-// DefaultCapabilities returns the legacy capability set for a route.
-func DefaultCapabilities(route Route) []Capability {
-	switch route {
-	case RouteGeneral, RouteOutOfScope, RouteNeedsClarification, RoutePlatform:
-		return nil
-	case RouteServices:
-		return []Capability{
-			CapabilityServiceContext,
-			CapabilityServiceRuntime,
-			CapabilityServiceOperations,
-			CapabilityPauseSync,
-			CapabilityRegistry,
-			CapabilityExternalRelease,
-		}
-	case RouteCluster:
-		return []Capability{CapabilityCluster, CapabilityAlertManagement}
-	case RouteDeployments:
-		return []Capability{
-			CapabilityDeploymentHistory, CapabilityAlertManagement, CapabilityDeploymentSync, CapabilityPauseSync,
-		}
-	case RouteDiagnostics:
-		return []Capability{
-			CapabilityServiceContext,
-			CapabilityServiceRuntime,
-			CapabilityDeploymentHistory,
-			CapabilityAlertManagement,
-			CapabilityCluster,
-			CapabilityRegistry,
-			CapabilityExternalRelease,
-			CapabilityDNS,
-			CapabilityTLS,
-			CapabilityMetrics,
-			CapabilityPlatformDiagnostics,
-		}
-	case RouteLookups:
-		return []Capability{
-			CapabilityRegistry,
-			CapabilityExternalRelease,
-			CapabilityDNS,
-			CapabilityTLS,
-			CapabilityMetrics,
-		}
-	default:
-		return nil
-	}
-}
-
-// NormalizeCapabilities validates capabilities and removes duplicates while preserving order.
-func NormalizeCapabilities(capabilities []Capability) ([]Capability, bool) {
-	if len(capabilities) == 0 {
-		return nil, true
-	}
-	result := make([]Capability, 0, len(capabilities))
-	seen := make(map[Capability]struct{}, len(capabilities))
-	for _, capability := range capabilities {
-		if !slices.Contains(allCapabilities, capability) {
-			return nil, false
-		}
-		if _, ok := seen[capability]; ok {
-			continue
-		}
-		seen[capability] = struct{}{}
-		result = append(result, capability)
-	}
-	return result, true
-}
-
-// HasCapability reports whether the capability list contains target.
-func HasCapability(capabilities []Capability, target Capability) bool {
-	for _, capability := range capabilities {
-		if capability == target {
-			return true
-		}
-	}
-	return false
 }

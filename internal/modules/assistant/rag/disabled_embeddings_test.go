@@ -43,7 +43,7 @@ func TestEmptyEmbeddingModelDisablesSemanticLifecycle(t *testing.T) {
 			assert.Empty(t, usage)
 			selected, err := retriever.RetrieveLexical(plan)
 			require.NoError(t, err)
-			require.Len(t, selected, 2)
+			require.Len(t, selected, 1)
 			assert.Equal(t, "worker", selected[0].Name)
 		})
 	}

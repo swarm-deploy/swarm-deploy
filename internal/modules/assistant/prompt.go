@@ -15,6 +15,9 @@ const customPromptHeading = "\n\nProject-specific instructions:\n"
 //go:embed prompts/base.md
 var basePrompt string
 
+//go:embed prompts/single_loop.md
+var singleLoopPrompt string
+
 //go:embed prompts/platform.md
 var platformPrompt string
 

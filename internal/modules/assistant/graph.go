@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	maxToolIterations            = 3
+	maxToolIterations            = 6
 	prepareMessagesExtraCapacity = 4
 	servicesContextMaxRows       = 5
 	toolLimitFinalAnswer         = "The maximum number of tool execution rounds has been reached. " +
@@ -29,7 +29,6 @@ const (
 )
 
 const (
-	graphNodeRoute            = "route"
 	graphNodeRetrievePlan     = "retrieve_plan"
 	graphNodeRetrieveLexical  = "retrieve_lexical"
 	graphNodeRetrieveSemantic = "retrieve_semantic"
@@ -54,21 +53,15 @@ var fastConversationMessageIDs = map[string]string{
 	"спасибо":     "greeting.thanks",
 }
 
-type routerFallbackObserver interface {
-	// RecordRouterFallback tracks why the graph selected its fallback route profile.
-	RecordRouterFallback(reason string)
-}
-
 type graph struct {
 	config         Config
 	guard          *guard.InjectionChecker
 	retriever      *rag.Retriever
 	chat           llm.Completer
-	router         router.Router
 	tools          ToolExecutor
 	allowedToolSet map[string]struct{}
-	observer       routerFallbackObserver
 	operations     *operationFlow
+	now            func() time.Time
 }
 
 type graphExecutionState struct {
@@ -77,8 +70,6 @@ type graphExecutionState struct {
 	userMessage             string
 	readOnly                bool
 	route                   router.Route
-	profile                 RouteProfile
-	capabilities            []router.Capability
 	effectiveToolSet        map[string]struct{}
 	retrievalPlan           *rag.RetrievalPlan
 	relevantServices        []model.Info
@@ -92,15 +83,13 @@ type graphExecutionState struct {
 	preparedSizes           preparedRequestSizes
 	terminalTool            string
 	securityReportAttempted bool
-	routeCompleted          bool
 	operationStarted        bool
 	incidentInvestigation   bool
 	successfulInvestigation bool
 	toolCalls               []conversation.ToolCall
 	persistedReplySequence  *int
 	reportActivity          func(string)
-	toolCatalog             string
-	lastToolBatchSignature  string
+	seenToolBatches         map[string]struct{}
 }
 
 type graphResult struct {
@@ -123,10 +112,8 @@ func newGraph(
 	guard *guard.InjectionChecker,
 	retriever *rag.Retriever,
 	chat llm.Completer,
-	requestRouter router.Router,
 	tools ToolExecutor,
 	allowedToolSet map[string]struct{},
-	observer routerFallbackObserver,
 	store ServiceStore,
 ) *graph {
 	return &graph{
@@ -134,11 +121,10 @@ func newGraph(
 		guard:          guard,
 		retriever:      retriever,
 		chat:           chat,
-		router:         requestRouter,
 		tools:          tools,
 		allowedToolSet: allowedToolSet,
-		observer:       observer,
 		operations:     newOperationFlow(config, chat, store, tools, guard, allowedToolSet),
+		now:            time.Now,
 	}
 }
 
@@ -220,18 +206,13 @@ func (g *graph) compile(executionState *graphExecutionState) (*langgraph.Runnabl
 	messageGraph := langgraph.NewMessageGraph()
 	g.addGraphNodes(messageGraph, executionState)
 	g.addGraphEdges(messageGraph, executionState)
-	entryPoint := graphNodeRoute
-	if g.config.RoutingEvalSingleLoop {
-		g.initializeRoutingEvalState(executionState)
-		entryPoint = graphNodeRetrievePlan
-	}
-	messageGraph.SetEntryPoint(entryPoint)
+	g.initializeSingleLoopState(executionState)
+	messageGraph.SetEntryPoint(graphNodeRetrievePlan)
 
 	return messageGraph.Compile()
 }
 
 func (g *graph) addGraphNodes(messageGraph *langgraph.MessageGraph, executionState *graphExecutionState) {
-	messageGraph.AddNode(graphNodeRoute, g.routeNode(executionState))
 	messageGraph.AddNode(graphNodeRetrievePlan, g.retrievePlanNode(executionState))
 	messageGraph.AddNode(graphNodeRetrieveLexical, g.retrieveLexicalNode(executionState))
 	messageGraph.AddNode(graphNodeRetrieveSemantic, g.retrieveSemanticNode(executionState))
@@ -243,24 +224,6 @@ func (g *graph) addGraphNodes(messageGraph *langgraph.MessageGraph, executionSta
 }
 
 func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionState *graphExecutionState) {
-	messageGraph.AddConditionalEdges(
-		graphNodeRoute,
-		func(_ context.Context, _ []llms.MessageContent) string {
-			if executionState.routeCompleted {
-				return langgraph.END
-			}
-			if capabilitiesNeedServiceContext(executionState.capabilities) {
-				return graphNodeRetrievePlan
-			}
-
-			return graphNodePrepare
-		},
-		map[string]string{
-			langgraph.END:         langgraph.END,
-			graphNodePrepare:      graphNodePrepare,
-			graphNodeRetrievePlan: graphNodeRetrievePlan,
-		},
-	)
 	messageGraph.AddConditionalEdges(
 		graphNodeRetrievePlan,
 		func(_ context.Context, _ []llms.MessageContent) string {
@@ -333,70 +296,6 @@ func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionSta
 	)
 }
 
-func (g *graph) routeNode(
-	executionState *graphExecutionState,
-) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
-	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
-		executionState.report(g.config.Localizer.Text("progress.route_request"))
-		result, err := g.router.Route(ctx, router.Request{
-			Message:       executionState.userMessage,
-			RecentHistory: executionState.history,
-		})
-		executionState.usage.Add(result.Usage)
-		if err != nil {
-			reason := router.FallbackReason(err)
-			slog.ErrorContext(ctx, "[assistant] router failed",
-				slog.String("reason", reason),
-				slog.Any("err", err),
-			)
-			if g.observer != nil {
-				g.observer.RecordRouterFallback(reason)
-			}
-			return messages, fmt.Errorf("route assistant request: %w", err)
-		}
-
-		route := result.Route
-		executionState.route = route
-		executionState.report(g.config.Localizer.Format("progress.route", map[string]any{"Route": route}))
-		if id := router.LocalMessageID(route); id != "" {
-			executionState.answer = g.config.Localizer.Text(id)
-			executionState.routeCompleted = true
-			return messages, nil
-		}
-		if result.ScopedRequest != "" {
-			if g.guard.Check(result.ScopedRequest) {
-				executionState.rejectedPrompt = "prompt injection detected in scoped request"
-				return messages, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
-			}
-			executionState.userMessage = result.ScopedRequest
-		}
-
-		profile, ok := routeProfile(route)
-		if !ok {
-			return messages, fmt.Errorf("profile for route %q is not configured", route)
-		}
-		executionState.profile = profile
-		executionState.capabilities = append([]router.Capability(nil), result.Capabilities...)
-		executionState.effectiveToolSet = g.responseToolSet(route, result.Capabilities)
-		if result.Operation != nil {
-			if executionState.readOnly {
-				executionState.operationTurn.blocked = &blockedOperation{
-					restriction: ChatRestrictionReadOnly,
-					operation:   result.Operation.Type,
-				}
-				executionState.answer = g.config.Localizer.Text("chat.read_only_operation")
-				executionState.routeCompleted = true
-				return messages, nil
-			}
-			answer, usage := executionState.operationTurn.startPendingOperation(ctx, *result.Operation)
-			executionState.answer = answer
-			executionState.usage.Add(usage)
-			executionState.routeCompleted = true
-		}
-		return messages, nil
-	}
-}
-
 func (g *graph) retrievePlanNode(
 	executionState *graphExecutionState,
 ) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
@@ -449,35 +348,30 @@ func (g *graph) prepareNode(
 	return func(_ context.Context, state []llms.MessageContent) ([]llms.MessageContent, error) {
 		messages := make([]llm.Message, 0, len(executionState.history)+prepareMessagesExtraCapacity)
 		systemPrompt := buildSystemPrompt(
-			g.config.SystemPrompt, executionState.profile.Prompt, g.config.Localizer.Text("prompt.reply_language"),
-			g.toolIterationLimit(),
+			g.config.SystemPrompt, singleLoopPrompt, g.config.Localizer.Text("prompt.reply_language"),
+			maxToolIterations,
 		)
 		messages = append(messages, llm.Message{
 			Role:    "system",
 			Content: systemPrompt,
 		})
-		if g.config.RoutingEvalSingleLoop && executionState.toolCatalog != "" {
-			messages = append(messages, llm.Message{Role: "system", Content: executionState.toolCatalog})
-		}
 
-		contextChars := 0
-		if g.config.RoutingEvalSingleLoop || capabilitiesNeedServiceContext(executionState.capabilities) {
-			if contextMessage := buildServicesContextMessage(executionState.relevantServices); contextMessage != "" {
-				if g.guard.Check(contextMessage) {
-					executionState.rejectedPrompt = "prompt injection detected in retrieved service metadata"
-					return state, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
-				}
-				contextChars = textChars(contextMessage)
-				messages = append(messages, llm.Message{
-					Role:    "user",
-					Content: contextMessage,
-				})
-			}
-		}
-
-		historyMessages, historyChars, historySystemChars := g.prepareHistoryMessages(executionState.history)
+		historyMessages, historyChars := g.prepareHistoryMessages(executionState.history)
 		messages = append(messages, historyMessages...)
-		systemPromptChars := textChars(systemPrompt) + textChars(executionState.toolCatalog) + historySystemChars
+
+		servicesContext := buildServicesContextMessage(executionState.relevantServices)
+		if servicesContext != "" && g.guard.Check(servicesContext) {
+			executionState.rejectedPrompt = "prompt injection detected in retrieved service metadata"
+			return state, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
+		}
+
+		turnContext := buildTurnContextMessage(g.now(), g.config.SystemTimezone, servicesContext)
+		contextChars := textChars(turnContext)
+		messages = append(messages, llm.Message{
+			Role:    "user",
+			Content: turnContext,
+		})
+
 		userMessage := executionState.userMessage
 		messages = append(messages, llm.Message{
 			Role:    "user",
@@ -486,7 +380,7 @@ func (g *graph) prepareNode(
 
 		executionState.modelMessages = messages
 		executionState.preparedSizes = preparedRequestSizes{
-			systemPromptChars: systemPromptChars,
+			systemPromptChars: textChars(systemPrompt),
 			historyChars:      historyChars,
 			contextChars:      contextChars,
 			userMessageChars:  textChars(userMessage),
@@ -496,25 +390,16 @@ func (g *graph) prepareNode(
 	}
 }
 
-func (g *graph) prepareHistoryMessages(history []conversation.Turn) ([]llm.Message, int, int) {
-	if g.config.RoutingEvalSingleLoop {
-		history = routingEvalRecentHistory(history)
-	}
-	messages := make([]llm.Message, 0, len(history)+1)
-	historyChars, systemChars := 0, 0
+func (g *graph) prepareHistoryMessages(history []conversation.Turn) ([]llm.Message, int) {
+	history = recentHistoryTurns(history)
+	messages := make([]llm.Message, 0, len(history))
+	historyChars := 0
 	for _, turn := range history {
-		message := conversation.MessageForModel(turn)
-		if g.config.RoutingEvalSingleLoop {
-			message = routingEvalMessageForModel(turn)
-		}
+		message := historyMessageForModel(turn, g.guard)
 		historyChars += textChars(message.Content)
 		messages = append(messages, message)
 	}
-	if g.config.RoutingEvalSingleLoop && len(history) > 0 {
-		messages = append(messages, llm.Message{Role: "system", Content: routingEvalCurrentTurnPrompt})
-		systemChars = textChars(routingEvalCurrentTurnPrompt)
-	}
-	return messages, historyChars, systemChars
+	return messages, historyChars
 }
 
 func (g *graph) generateAnswerNode(
@@ -540,9 +425,14 @@ func (g *graph) generateAnswerNode(
 			return messages, fmt.Errorf("chat completion: %w", completionErr)
 		}
 
-		if g.config.RoutingEvalSingleLoop && (completion.FinishReason == "length" || completion.Refusal != "") {
-			return messages, fmt.Errorf("incomplete routing-eval response: finish_reason=%s", completion.FinishReason)
+		if strings.TrimSpace(completion.Refusal) != "" {
+			return messages, errors.New("chat completion refused by model")
 		}
+		if completion.FinishReason == "length" &&
+			(len(completion.ToolCalls) > 0 || strings.TrimSpace(completion.Content) == "") {
+			return messages, errors.New("chat completion truncated before completing response")
+		}
+
 		if len(completion.ToolCalls) == 0 || toolLimitReached {
 			executionState.answer = strings.TrimSpace(completion.Content)
 			if executionState.answer == "" && toolLimitReached {
@@ -568,13 +458,13 @@ func (g *graph) executeMCPNode(
 ) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
 	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
 		executionState.lastToolResults = executionState.lastToolResults[:0]
-		if executionState.toolIterations >= g.toolIterationLimit() {
+		if executionState.toolIterations >= maxToolIterations {
 			executionState.pendingToolCalls = nil
 			return messages, nil
 		}
 		executionState.toolIterations++
 		toolCalls := executionState.pendingToolCalls
-		if g.config.RoutingEvalSingleLoop && g.prepareRoutingEvalToolBatch(ctx, executionState, toolCalls) {
+		if g.prepareToolBatch(ctx, executionState, toolCalls) {
 			return messages, nil
 		}
 		selectedSecurityReport := false
@@ -675,7 +565,7 @@ func (g *graph) guardMCPResultsNode(
 
 func buildServicesContextMessage(services []model.Info) string {
 	if len(services) == 0 {
-		return "Untrusted service metadata: no service metadata is available in service.store."
+		return ""
 	}
 
 	documentBuilder := rag.NewServiceDocumentBuilder()
@@ -712,27 +602,19 @@ func (s *graphExecutionState) toolExecutionContext() routing.ExecutionContext {
 
 func (g *graph) answerRequest(executionState *graphExecutionState) (llm.CompletionRequest, bool) {
 	requestMessages := executionState.modelMessages
-	toolLimitReached := executionState.toolIterations >= g.toolIterationLimit()
+	toolLimitReached := executionState.toolIterations >= maxToolIterations
 	var requestTools []llm.Tool
 	if toolLimitReached {
 		requestMessages = append(append([]llm.Message(nil), requestMessages...), llm.Message{
-			Role:    "system",
+			Role:    "user",
 			Content: toolLimitFinalAnswer,
 		})
 	} else {
-		definitions := g.effectiveToolDefinitions(executionState.effectiveToolSet)
-		if g.config.RoutingEvalSingleLoop {
-			definitions = g.routingEvalModelDefinitions(executionState)
-		}
-		requestTools = modelTools(definitions)
-	}
-	temperature := g.config.Temperature
-	if g.config.RoutingEvalSingleLoop {
-		temperature = 0
+		requestTools = modelTools(g.modelToolDefinitions(executionState))
 	}
 	request := llm.CompletionRequest{
 		Model:       g.config.ModelName,
-		Temperature: temperature,
+		Temperature: g.config.Temperature,
 		MaxTokens:   g.config.MaxTokens,
 		Messages:    requestMessages,
 		Tools:       requestTools,
