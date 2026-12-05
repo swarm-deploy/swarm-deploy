@@ -227,6 +227,9 @@ type Config struct {
 	PrepareImagePin func(
 		ctx context.Context, stack, service string,
 	) (usecase.ServiceImagePinAssessment, error)
+	// RoutingEvalSingleLoop enables the local router-removal experiment.
+	// It is intentionally not exposed as supported runtime configuration.
+	RoutingEvalSingleLoop bool
 }
 
 // ServiceStore reads current service metadata used by RAG retrieval.

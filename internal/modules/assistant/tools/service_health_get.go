@@ -144,7 +144,10 @@ func (g *ServiceHealthGet) Execute(ctx context.Context, request routing.Request)
 	if input.sources.Swarm == serviceHealthSourceOK && input.sources.Deployments == serviceHealthSourceOK &&
 		input.sources.Alerts == serviceHealthSourceOK && input.live == nil && input.latest == nil && len(input.alerts) == 0 {
 		return routing.Response{}, fmt.Errorf(
-			"service %q not found in stack %q: no live service and no deployment contains it", service, stack,
+			"service %q not found in stack %q: no live service and no deployment contains it. "+
+				"Only this exact pair was checked, not all stacks. If the stack was not verified, "+
+				"call service_list with {} and use its stack/service pair before concluding the service is absent",
+			service, stack,
 		)
 	}
 

@@ -99,7 +99,9 @@ func operationObject(properties orderedProperties, required []string) map[string
 }
 
 func nonNegativeIntegerSchema() map[string]any {
-	return map[string]any{"type": "integer", "minimum": 0}
+	// Bedrock Structured Outputs rejects numerical constraints such as minimum.
+	// The router validates the non-negative invariant after decoding instead.
+	return map[string]any{"type": "integer"}
 }
 
 func nullableNonNegativeIntegerSchema() map[string]any {

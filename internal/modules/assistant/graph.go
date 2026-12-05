@@ -13,6 +13,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/tmc/langchaingo/llms"
 	langgraph "github.com/tmc/langgraphgo/graph"
@@ -92,10 +93,14 @@ type graphExecutionState struct {
 	terminalTool            string
 	securityReportAttempted bool
 	routeCompleted          bool
+	operationStarted        bool
 	incidentInvestigation   bool
+	successfulInvestigation bool
 	toolCalls               []conversation.ToolCall
 	persistedReplySequence  *int
 	reportActivity          func(string)
+	toolCatalog             string
+	lastToolBatchSignature  string
 }
 
 type graphResult struct {
@@ -107,9 +112,10 @@ type graphResult struct {
 }
 
 type toolExecutionResult struct {
-	toolName string
-	content  string
-	success  bool
+	toolName  string
+	content   string
+	success   bool
+	retryable bool
 }
 
 func newGraph(
@@ -214,7 +220,12 @@ func (g *graph) compile(executionState *graphExecutionState) (*langgraph.Runnabl
 	messageGraph := langgraph.NewMessageGraph()
 	g.addGraphNodes(messageGraph, executionState)
 	g.addGraphEdges(messageGraph, executionState)
-	messageGraph.SetEntryPoint(graphNodeRoute)
+	entryPoint := graphNodeRoute
+	if g.config.RoutingEvalSingleLoop {
+		g.initializeRoutingEvalState(executionState)
+		entryPoint = graphNodePrepare
+	}
+	messageGraph.SetEntryPoint(entryPoint)
 
 	return messageGraph.Compile()
 }
@@ -291,6 +302,9 @@ func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionSta
 	messageGraph.AddConditionalEdges(
 		graphNodeGuardMCPResults,
 		func(_ context.Context, _ []llms.MessageContent) string {
+			if executionState.operationStarted {
+				return langgraph.END
+			}
 			if g.isTerminalToolResultCandidate(executionState.lastToolResults) {
 				return graphNodeFinalizeTerminal
 			}
@@ -298,6 +312,7 @@ func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionSta
 			return graphNodeGenerateAnswer
 		},
 		map[string]string{
+			langgraph.END:             langgraph.END,
 			graphNodeFinalizeTerminal: graphNodeFinalizeTerminal,
 			graphNodeGenerateAnswer:   graphNodeGenerateAnswer,
 		},
@@ -435,11 +450,15 @@ func (g *graph) prepareNode(
 		messages := make([]llm.Message, 0, len(executionState.history)+prepareMessagesExtraCapacity)
 		systemPrompt := buildSystemPrompt(
 			g.config.SystemPrompt, executionState.profile.Prompt, g.config.Localizer.Text("prompt.reply_language"),
+			g.toolIterationLimit(),
 		)
 		messages = append(messages, llm.Message{
 			Role:    "system",
 			Content: systemPrompt,
 		})
+		if g.config.RoutingEvalSingleLoop && executionState.toolCatalog != "" {
+			messages = append(messages, llm.Message{Role: "system", Content: executionState.toolCatalog})
+		}
 
 		contextChars := 0
 		if capabilitiesNeedServiceContext(executionState.capabilities) {
@@ -456,12 +475,9 @@ func (g *graph) prepareNode(
 			}
 		}
 
-		historyChars := 0
-		for _, turn := range executionState.history {
-			message := conversation.MessageForModel(turn)
-			historyChars += textChars(message.Content)
-			messages = append(messages, message)
-		}
+		historyMessages, historyChars, historySystemChars := g.prepareHistoryMessages(executionState.history)
+		messages = append(messages, historyMessages...)
+		systemPromptChars := textChars(systemPrompt) + textChars(executionState.toolCatalog) + historySystemChars
 		userMessage := executionState.userMessage
 		messages = append(messages, llm.Message{
 			Role:    "user",
@@ -470,7 +486,7 @@ func (g *graph) prepareNode(
 
 		executionState.modelMessages = messages
 		executionState.preparedSizes = preparedRequestSizes{
-			systemPromptChars: textChars(systemPrompt),
+			systemPromptChars: systemPromptChars,
 			historyChars:      historyChars,
 			contextChars:      contextChars,
 			userMessageChars:  textChars(userMessage),
@@ -478,6 +494,27 @@ func (g *graph) prepareNode(
 		}
 		return state, nil
 	}
+}
+
+func (g *graph) prepareHistoryMessages(history []conversation.Turn) ([]llm.Message, int, int) {
+	if g.config.RoutingEvalSingleLoop {
+		history = routingEvalRecentHistory(history)
+	}
+	messages := make([]llm.Message, 0, len(history)+1)
+	historyChars, systemChars := 0, 0
+	for _, turn := range history {
+		message := conversation.MessageForModel(turn)
+		if g.config.RoutingEvalSingleLoop {
+			message = routingEvalMessageForModel(turn)
+		}
+		historyChars += textChars(message.Content)
+		messages = append(messages, message)
+	}
+	if g.config.RoutingEvalSingleLoop && len(history) > 0 {
+		messages = append(messages, llm.Message{Role: "system", Content: routingEvalCurrentTurnPrompt})
+		systemChars = textChars(routingEvalCurrentTurnPrompt)
+	}
+	return messages, historyChars, systemChars
 }
 
 func (g *graph) generateAnswerNode(
@@ -490,24 +527,7 @@ func (g *graph) generateAnswerNode(
 			executionState.report(g.config.Localizer.Text("progress.review_tools"))
 		}
 
-		requestMessages := executionState.modelMessages
-		toolLimitReached := executionState.toolIterations >= maxToolIterations
-		var requestTools []llm.Tool
-		if toolLimitReached {
-			requestMessages = append(append([]llm.Message(nil), requestMessages...), llm.Message{
-				Role:    "system",
-				Content: toolLimitFinalAnswer,
-			})
-		} else {
-			requestTools = modelTools(g.effectiveToolDefinitions(executionState.effectiveToolSet))
-		}
-		request := llm.CompletionRequest{
-			Model:       g.config.ModelName,
-			Temperature: g.config.Temperature,
-			MaxTokens:   g.config.MaxTokens,
-			Messages:    requestMessages,
-			Tools:       requestTools,
-		}
+		request, toolLimitReached := g.answerRequest(executionState)
 		recordModelRequestDiagnostics(
 			ctx,
 			executionState.route,
@@ -520,6 +540,9 @@ func (g *graph) generateAnswerNode(
 			return messages, fmt.Errorf("chat completion: %w", completionErr)
 		}
 
+		if g.config.RoutingEvalSingleLoop && (completion.FinishReason == "length" || completion.Refusal != "") {
+			return messages, fmt.Errorf("incomplete routing-eval response: finish_reason=%s", completion.FinishReason)
+		}
 		if len(completion.ToolCalls) == 0 || toolLimitReached {
 			executionState.answer = strings.TrimSpace(completion.Content)
 			if executionState.answer == "" && toolLimitReached {
@@ -545,12 +568,15 @@ func (g *graph) executeMCPNode(
 ) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
 	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
 		executionState.lastToolResults = executionState.lastToolResults[:0]
-		if executionState.toolIterations >= maxToolIterations {
+		if executionState.toolIterations >= g.toolIterationLimit() {
 			executionState.pendingToolCalls = nil
 			return messages, nil
 		}
 		executionState.toolIterations++
 		toolCalls := executionState.pendingToolCalls
+		if g.config.RoutingEvalSingleLoop && g.prepareRoutingEvalToolBatch(ctx, executionState, toolCalls) {
+			return messages, nil
+		}
 		selectedSecurityReport := false
 		for _, toolCall := range toolCalls {
 			if toolCall.Name != assistantPromptInjectionReportTool || executionState.securityReportAttempted {
@@ -567,35 +593,7 @@ func (g *graph) executeMCPNode(
 				continue
 			}
 			slog.InfoContext(ctx, "[graph] running mcp tool", slog.String("tool.name", toolCall.Name))
-			executionState.report(g.config.Localizer.Format("progress.run_tool", map[string]any{"Tool": toolCall.Name}))
-			startedAt := time.Now()
-
-			toolResultMessage, incidentInvestigation, err := g.executeToolCall(
-				ctx, toolCall, executionState.effectiveToolSet, executionState.operationTurn.conversationID,
-			)
-			executionState.recordIncidentInvestigation(incidentInvestigation)
-			success := err == nil
-			g.reportToolActivity(executionState, toolCall.Name, time.Since(startedAt), err)
-			if err != nil {
-				toolResultMessage = toolCallFailure(ctx, toolCall.Name, err)
-			}
-			executionState.recordToolCall(toolCall, toolResultMessage, err)
-
-			if strings.TrimSpace(toolResultMessage) == "" {
-				toolResultMessage = "MCP tool returned empty content."
-			}
-
-			executionState.modelMessages = append(executionState.modelMessages, llm.Message{
-				Role:       "tool",
-				Name:       toolCall.Name,
-				ToolCallID: toolCall.ID,
-				Content:    strings.TrimSpace(toolResultMessage),
-			})
-			executionState.lastToolResults = append(executionState.lastToolResults, toolExecutionResult{
-				toolName: toolCall.Name,
-				content:  strings.TrimSpace(toolResultMessage),
-				success:  success,
-			})
+			g.runGraphToolCall(ctx, executionState, toolCall, len(toolCalls))
 		}
 
 		executionState.pendingToolCalls = nil
@@ -702,4 +700,80 @@ func buildServicesContextMessage(services []model.Info) string {
 	builder.WriteString("</service_context>\n")
 
 	return strings.TrimSpace(builder.String())
+}
+
+func (s *graphExecutionState) toolExecutionContext() routing.ExecutionContext {
+	return routing.ExecutionContext{
+		ConversationID: s.operationTurn.conversationID,
+		ToolCalls:      append([]conversation.ToolCall(nil), s.toolCalls...),
+		Investigated:   s.successfulInvestigation,
+	}
+}
+
+func (g *graph) answerRequest(executionState *graphExecutionState) (llm.CompletionRequest, bool) {
+	requestMessages := executionState.modelMessages
+	toolLimitReached := executionState.toolIterations >= g.toolIterationLimit()
+	var requestTools []llm.Tool
+	if toolLimitReached {
+		requestMessages = append(append([]llm.Message(nil), requestMessages...), llm.Message{
+			Role:    "system",
+			Content: toolLimitFinalAnswer,
+		})
+	} else {
+		definitions := g.effectiveToolDefinitions(executionState.effectiveToolSet)
+		if g.config.RoutingEvalSingleLoop {
+			definitions = g.routingEvalModelDefinitions(executionState)
+		}
+		requestTools = modelTools(definitions)
+	}
+	temperature := g.config.Temperature
+	if g.config.RoutingEvalSingleLoop {
+		temperature = 0
+	}
+	request := llm.CompletionRequest{
+		Model:       g.config.ModelName,
+		Temperature: temperature,
+		MaxTokens:   g.config.MaxTokens,
+		Messages:    requestMessages,
+		Tools:       requestTools,
+	}
+	return request, toolLimitReached
+}
+
+func (g *graph) runGraphToolCall(
+	ctx context.Context, executionState *graphExecutionState, toolCall llm.ToolCall, batchSize int,
+) {
+	executionState.report(g.config.Localizer.Format("progress.run_tool", map[string]any{"Tool": toolCall.Name}))
+	startedAt := time.Now()
+
+	toolResultMessage, incidentInvestigation, err := g.executeGraphToolCall(
+		ctx, executionState, toolCall, batchSize,
+	)
+	executionState.recordIncidentInvestigation(incidentInvestigation)
+	if incidentInvestigation && err == nil {
+		executionState.successfulInvestigation = true
+	}
+	success := err == nil
+	g.reportToolActivity(executionState, toolCall.Name, time.Since(startedAt), err)
+	if err != nil {
+		toolResultMessage = toolCallFailure(ctx, toolCall.Name, err)
+	}
+	executionState.recordToolCall(toolCall, toolResultMessage, err)
+
+	if strings.TrimSpace(toolResultMessage) == "" {
+		toolResultMessage = "MCP tool returned empty content."
+	}
+
+	executionState.modelMessages = append(executionState.modelMessages, llm.Message{
+		Role:       "tool",
+		Name:       toolCall.Name,
+		ToolCallID: toolCall.ID,
+		Content:    strings.TrimSpace(toolResultMessage),
+	})
+	executionState.lastToolResults = append(executionState.lastToolResults, toolExecutionResult{
+		toolName:  toolCall.Name,
+		content:   strings.TrimSpace(toolResultMessage),
+		success:   success,
+		retryable: g.retryableToolError(err),
+	})
 }

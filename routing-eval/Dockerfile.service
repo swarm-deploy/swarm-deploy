@@ -1,0 +1,7 @@
+FROM scratch
+
+COPY routing-eval-service /routing-eval-service
+
+EXPOSE 8080
+ENTRYPOINT ["/routing-eval-service"]
+CMD ["serve"]

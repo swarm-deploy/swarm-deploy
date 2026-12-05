@@ -1,0 +1,36 @@
+gitops:
+  git:
+    repository: git://routing-eval-git/stacks.git
+    branch: main
+    pull:
+      interval: 1h
+      timeout: 30s
+  sync:
+    mode: pull
+    interval: 1h
+    policy:
+      prune: true
+      selfHeal: false
+  stacks:
+    file: stacks.yaml
+
+deployments:
+  pollInterval: 1s
+
+assistant:
+  enabled: true
+  model:
+    name: qwen.qwen3-32b
+    embeddingName: routing-eval-disabled
+    openai:
+      baseUrl: https://bedrock-mantle.eu-north-1.api.aws/v1
+      apiTokenPath: /run/secrets/openai_api_token
+      temperature: "0"
+      maxTokens: 2400
+
+cluster:
+  journal:
+    endpoint: ""
+
+healthServer:
+  address: ":8082"

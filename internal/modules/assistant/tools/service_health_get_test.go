@@ -336,7 +336,9 @@ func TestServiceHealthGetErrors(t *testing.T) {
 			setup: func(services *swarm.MockServiceManager) {
 				services.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{}, nil)
 			},
-			message: `service "api" not found in stack "shop": no live service and no deployment contains it`,
+			message: `service "api" not found in stack "shop": no live service and no deployment contains it. ` +
+				"Only this exact pair was checked, not all stacks. If the stack was not verified, " +
+				"call service_list with {} and use its stack/service pair before concluding the service is absent",
 		},
 	}
 	for _, testCase := range testCases {

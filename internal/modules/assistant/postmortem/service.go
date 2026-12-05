@@ -75,6 +75,14 @@ type GenerationResult struct {
 	AnswerSequence int `json:"answer_sequence"`
 }
 
+// CurrentInvestigation carries trusted in-flight evidence from assistant orchestration, never model arguments.
+type CurrentInvestigation struct {
+	// ToolCalls contains preceding tool results for the current turn.
+	ToolCalls []conversation.ToolCall
+	// Investigated reports whether an incident-investigation tool succeeded in this turn.
+	Investigated bool
+}
+
 // Service is the single postmortem application service used by HTTP and assistant tools.
 type Service struct {
 	repository Repository
@@ -100,7 +108,9 @@ func NewService(
 }
 
 // Generate validates the source chat, generates typed content, and atomically saves the record and message artifact.
-func (s *Service) Generate(ctx context.Context, sourceChatID string) (GenerationResult, error) {
+func (s *Service) Generate(
+	ctx context.Context, sourceChatID string, current CurrentInvestigation,
+) (GenerationResult, error) {
 	sourceChatID = strings.TrimSpace(sourceChatID)
 	chat, found, err := s.history.ReadChat(ctx, sourceChatID)
 	if err != nil {
@@ -109,10 +119,14 @@ func (s *Service) Generate(ctx context.Context, sourceChatID string) (Generation
 	if !found {
 		return GenerationResult{}, ErrChatNotFound
 	}
-	if !chat.IncidentInvestigation {
+	if !chat.IncidentInvestigation && !current.Investigated {
 		return GenerationResult{}, ErrIncidentInvestigationRequired
 	}
 
+	if len(current.ToolCalls) > 0 {
+		// No invented message timestamp: this evidence has not yet been persisted.
+		chat.Turns = append(chat.Turns, conversation.Turn{Role: "assistant", ToolCalls: current.ToolCalls})
+	}
 	generated, usage, err := s.generator.Generate(ctx, evidenceFromChat(chat))
 	if err != nil {
 		return GenerationResult{}, err
@@ -133,6 +147,11 @@ func (s *Service) Generate(ctx context.Context, sourceChatID string) (Generation
 	}
 	result := GenerationResult{Answer: answer, AnswerSequence: -1}
 	err = s.tx.WithinTransaction(ctx, func(ctx context.Context) error {
+		if current.Investigated {
+			if markErr := s.history.MarkIncidentInvestigation(ctx, sourceChatID); markErr != nil {
+				return markErr
+			}
+		}
 		persisted, saveErr := s.repository.Upsert(ctx, postmortem)
 		if saveErr != nil {
 			return fmt.Errorf("save postmortem: %w", saveErr)
@@ -140,7 +159,9 @@ func (s *Service) Generate(ctx context.Context, sourceChatID string) (Generation
 		artifact := artifactFromPostmortem(persisted)
 		sequence, saveErr := s.history.SaveTurns(
 			ctx, sourceChatID, conversation.SaveOptions{}, usage,
-			conversation.Turn{Role: "assistant", Content: answer, Artifacts: []conversation.Artifact{artifact}},
+			conversation.Turn{
+				Role: "assistant", Content: answer, Artifacts: []conversation.Artifact{artifact}, ToolCalls: current.ToolCalls,
+			},
 		)
 		if saveErr != nil {
 			return fmt.Errorf("save postmortem artifact: %w", saveErr)

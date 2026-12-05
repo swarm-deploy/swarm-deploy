@@ -40,7 +40,7 @@ func TestBuildSystemPrompt(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			prompt := buildSystemPrompt(testCase.customPrompt, testCase.routePrompt, "Reply in English.")
+			prompt := buildSystemPrompt(testCase.customPrompt, testCase.routePrompt, "Reply in English.", maxToolIterations)
 			for _, text := range testCase.contains {
 				assert.Contains(t, prompt, text)
 			}

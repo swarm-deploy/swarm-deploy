@@ -1,0 +1,36 @@
+services:
+  routing-eval-controller:
+    image: ${ROUTING_EVAL_IMAGE:-routing-eval-swarm-deploy:baseline}
+    container_name: routing-eval-controller
+    depends_on:
+      routing-eval-git:
+        condition: service_healthy
+    environment:
+      OTEL_SERVICE_NAME: routing-eval-controller
+    ports:
+      - "18080:8080"
+      - "18082:8082"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /routing-eval/swarm-deploy.yaml:/etc/swarm-deploy/swarm-deploy.yaml:ro
+      - /routing-eval/.gitops.git:/routing-eval-git/stacks.git:ro
+      - /routing-eval/openai-api-token:/run/secrets/openai_api_token:ro
+      - routing-eval-controller-data:/etc/swarm-deploy/.swarm-deploy
+    stop_grace_period: 30s
+
+  routing-eval-git:
+    image: routing-eval-git:local
+    container_name: routing-eval-git
+    entrypoint: ["git"]
+    command: ["daemon", "--export-all", "--base-path=/srv/git", "--strict-paths", "/srv/git/stacks.git"]
+    volumes:
+      - /routing-eval/.gitops.git:/srv/git/stacks.git:ro
+    healthcheck:
+      test: ["CMD", "git", "ls-remote", "--exit-code", "git://127.0.0.1/stacks.git", "HEAD"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+volumes:
+  routing-eval-controller-data:
+    name: routing-eval-controller-data

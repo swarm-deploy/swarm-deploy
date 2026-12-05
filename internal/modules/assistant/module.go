@@ -73,7 +73,6 @@ func InitModule(
 	}
 
 	swarmManagers := cnt.GetSwarm()
-	imageVersionResolver := registry.NewImageVersionResolver(swarmManagers.Images)
 
 	hostingProviders, err := githosting.NewProviderManager(cfg.Spec.Hostings)
 	if err != nil {
@@ -88,12 +87,12 @@ func InitModule(
 	embeddingRepository := assistantrepository.NewEmbeddingRepository(db)
 	postmortemRepository := assistantrepository.NewPostmortemRepository(db)
 	history := conversation.NewSQLHistoryStorage(db)
-	modelProvider := llmprovider.NewOpenAI(
+	modelProvider := newRoutingEvalCompleter(llmprovider.NewOpenAI(
 		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
 		string(cfg.Spec.Assistant.Model.OpenAI.APIToken.Content),
 		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
 		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
-	)
+	), cfg.Spec.DataDir)
 	postmortemService := postmortem.NewService(postmortemRepository, history,
 		postmortem.NewProviderGenerator(
 			modelProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
@@ -118,7 +117,7 @@ func InitModule(
 		swarmManagers,
 		cnt.GetTaskLogs(),
 		cnt.GetRecommendationsModule().Store,
-		imageVersionResolver,
+		registry.NewImageVersionResolver(swarmManagers.Images),
 		hostingProviders,
 		cnt.GetConfigStore().Stacks(),
 		cnt.GetMetrics().MCP,
@@ -145,7 +144,8 @@ func InitModule(
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
-	}, resourcesModule.ServiceStore, embeddingRepository, modelProvider, modelProvider, toolExecutor,
+		RoutingEvalSingleLoop:   true,
+	}, resourcesModule.ServiceStore, embeddingRepository, modelProvider, routingEvalDisabledEmbedder{}, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 	if err != nil {
 		return nil, err

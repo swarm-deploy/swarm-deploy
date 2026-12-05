@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 )
 
 type executionContextKey struct{}
@@ -12,6 +13,10 @@ type executionContextKey struct{}
 type ExecutionContext struct {
 	// ConversationID identifies the current assistant chat.
 	ConversationID string
+	// ToolCalls contains backend-observed results preceding this call in the current turn.
+	ToolCalls []conversation.ToolCall
+	// Investigated reports a successful incident-investigation tool in the current turn.
+	Investigated bool
 }
 
 // WithExecutionContext attaches trusted assistant execution context to a tool call.

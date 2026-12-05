@@ -160,7 +160,7 @@ func (s *Service) GeneratePostmortem(ctx context.Context, sourceChatID string) (
 		return postmortem.GenerationResult{}, postmortem.ErrChatBusy
 	}
 
-	result, err := s.postmortems.Generate(ctx, sourceChatID)
+	result, err := s.postmortems.Generate(ctx, sourceChatID, postmortem.CurrentInvestigation{})
 	if err != nil {
 		return postmortem.GenerationResult{}, err
 	}
@@ -399,7 +399,7 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 		sequence = *result.persistedReplySequence
 		// The postmortem application service already saved this exact reply and artifact atomically.
 		reply.Activity = nil
-		reply.ToolCalls = nil
+		reply.ToolCalls = postmortemReplyToolCalls(result.toolCalls)
 		_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
 	} else {
 		unlock, lockErr := s.lockChatHistory(ctx, conversationID)
@@ -974,4 +974,14 @@ func (s *Service) publishPromptRejection(ctx context.Context, prompt string) {
 	if err != nil {
 		slog.ErrorContext(ctx, "persist prompt rejection event", "err", err)
 	}
+}
+
+func postmortemReplyToolCalls(calls []conversation.ToolCall) []conversation.ToolCall {
+	for index := len(calls) - 1; index >= 0; index-- {
+		call := calls[index]
+		if call.Name == string(appconfig.AssistantToolNamePostmortemGenerate) && call.Error == "" {
+			return append([]conversation.ToolCall(nil), calls[:index]...)
+		}
+	}
+	return nil
 }

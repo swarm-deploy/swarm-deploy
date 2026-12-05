@@ -237,6 +237,13 @@ func TestRouteValidatesStructuredResponse(t *testing.T) {
 			expectedReason: "invalid_response",
 		},
 		{
+			name: "negative replicas",
+			response: llm.CompletionResponse{
+				Content: `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_replicas_set","target":"prometheus","replicas":-1,"scope":"","expires_at":null},"scoped_request":""}`,
+			},
+			expectedReason: "invalid_response",
+		},
+		{
 			name: "missing capabilities",
 			response: llm.CompletionResponse{
 				Content: `{"route":"platform","operation":null,"scoped_request":""}`,
@@ -335,7 +342,7 @@ func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
 	replicasOptions, optionsOK := replicasSchema["anyOf"].([]any)
 	require.True(t, optionsOK)
 	require.Len(t, replicasOptions, 2)
-	assert.Equal(t, map[string]any{"type": "integer", "minimum": 0}, requireSchemaMap(t, replicasOptions[0]))
+	assert.Equal(t, map[string]any{"type": "integer"}, requireSchemaMap(t, replicasOptions[0]))
 	assert.Equal(t, map[string]any{"type": "null"}, requireSchemaMap(t, replicasOptions[1]))
 	assert.Equal(t, []string{"type", "target", "replicas", "scope", "expires_at"}, operationVariant["required"])
 	assert.Equal(t, false, operationVariant["additionalProperties"])

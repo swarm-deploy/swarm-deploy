@@ -33,9 +33,9 @@ var diagnosticsPrompt string
 //go:embed prompts/lookups.md
 var lookupsPrompt string
 
-func buildSystemPrompt(customPrompt, routePrompt, replyLanguage string) string {
+func buildSystemPrompt(customPrompt, routePrompt, replyLanguage string, rounds int) string {
 	prompt := strings.ReplaceAll(
-		strings.TrimSpace(basePrompt), maxToolRoundsPlaceholder, strconv.Itoa(maxToolIterations),
+		strings.TrimSpace(basePrompt), maxToolRoundsPlaceholder, strconv.Itoa(rounds),
 	)
 	prompt = strings.ReplaceAll(prompt, replyLanguagePlaceholder, replyLanguage)
 	if routePrompt = strings.TrimSpace(routePrompt); routePrompt != "" {

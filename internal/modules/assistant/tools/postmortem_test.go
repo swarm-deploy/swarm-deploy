@@ -55,7 +55,7 @@ func TestPostmortemGenerateUsesTrustedCurrentConversation(t *testing.T) {
 		ID: "postmortem-1", Type: conversation.ArtifactTypePostmortem, Label: "API outage",
 		Summary: "summary", CreatedAt: &createdAt,
 	}
-	service.EXPECT().Generate(gomock.Any(), "trusted-chat").Return(postmortem.GenerationResult{
+	service.EXPECT().Generate(gomock.Any(), "trusted-chat", postmortem.CurrentInvestigation{}).Return(postmortem.GenerationResult{
 		Postmortem: postmortemmodel.Postmortem{ID: "postmortem-1"}, Artifact: artifact,
 		Answer: "Postmortem created.", AnswerSequence: 4,
 	}, nil)

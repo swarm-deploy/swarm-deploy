@@ -17,7 +17,9 @@ import (
 // PostmortemService provides the shared postmortem application workflows to assistant tools.
 type PostmortemService interface {
 	// Generate creates or regenerates the postmortem for the trusted current chat.
-	Generate(ctx context.Context, sourceChatID string) (postmortem.GenerationResult, error)
+	Generate(
+		ctx context.Context, sourceChatID string, current postmortem.CurrentInvestigation,
+	) (postmortem.GenerationResult, error)
 	// Get returns one full postmortem by ID.
 	Get(ctx context.Context, id string) (postmortemmodel.Postmortem, error)
 	// Search returns compact persisted incident history.
@@ -163,7 +165,9 @@ func (g *PostmortemGenerate) Execute(ctx context.Context, _ routing.Request) (ro
 	if !ok || strings.TrimSpace(execution.ConversationID) == "" {
 		return routing.Response{}, fmt.Errorf("current assistant conversation is unavailable")
 	}
-	result, err := g.service.Generate(ctx, execution.ConversationID)
+	result, err := g.service.Generate(ctx, execution.ConversationID, postmortem.CurrentInvestigation{
+		ToolCalls: execution.ToolCalls, Investigated: execution.Investigated,
+	})
 	if err != nil {
 		return routing.Response{}, err
 	}

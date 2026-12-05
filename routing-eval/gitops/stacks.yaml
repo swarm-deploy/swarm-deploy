@@ -1,0 +1,3 @@
+stacks:
+  - name: routing-eval-main
+    composeFile: routing-eval-main.yaml

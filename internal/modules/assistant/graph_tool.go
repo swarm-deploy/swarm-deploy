@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,7 +20,7 @@ func (g *graph) executeToolCall(
 	ctx context.Context,
 	toolCall llm.ToolCall,
 	effectiveToolSet map[string]struct{},
-	conversationID string,
+	execution routing.ExecutionContext,
 ) (string, bool, error) {
 	definition, declared := g.toolDefinition(toolCall.Name)
 	if !declared {
@@ -32,7 +33,7 @@ func (g *graph) executeToolCall(
 		return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
 	}
 
-	ctx = routing.WithExecutionContext(ctx, routing.ExecutionContext{ConversationID: conversationID})
+	ctx = routing.WithExecutionContext(ctx, execution)
 	result, runErr := g.tools.Execute(ctx, routing.Request{
 		ToolName:   toolCall.Name,
 		ToolCallID: toolCall.ID,
@@ -95,7 +96,7 @@ func (g *graph) isTerminalToolResultCandidate(results []toolExecutionResult) boo
 		return false
 	}
 	definition, ok := g.toolDefinition(results[0].toolName)
-	return ok && definition.Terminal && (results[0].success || definition.TerminalOnError)
+	return ok && definition.Terminal && !results[0].retryable && (results[0].success || definition.TerminalOnError)
 }
 
 func (g *graph) effectiveToolSet(capabilities []router.Capability) map[string]struct{} {
@@ -165,6 +166,10 @@ func formatToolCallError(toolName string, runErr error) string {
 func toolCallsForModelHistory(calls []llm.ToolCall) []llm.ToolCall {
 	history := slices.Clone(calls)
 	for i, call := range history {
+		if !jsontext.Value(call.Arguments).IsValid() {
+			history[i].Arguments = "{}"
+			continue
+		}
 		if isConfigurationTool(call.Name) {
 			if _, err := tools.ParseConfigGetSection(call.Arguments); err != nil {
 				history[i].Arguments = "{}"
