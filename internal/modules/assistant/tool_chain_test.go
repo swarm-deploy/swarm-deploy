@@ -19,36 +19,36 @@ import (
 func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
 	testCases := []struct {
 		name         string
-		allowedTools []string
+		capabilities string
 		toolNames    []string
 		execute      []string
 		executeError bool
 		want         bool
 	}{
 		{
-			name:      "successful diagnostic tool",
+			name: "successful diagnostic tool", capabilities: `["alert_management"]`,
 			toolNames: []string{"alert_get"}, execute: []string{"alert_get"}, want: true,
 		},
 		{
-			name:      "failed diagnostic tool",
+			name: "failed diagnostic tool", capabilities: `["alert_management"]`,
 			toolNames: []string{"alert_get"}, execute: []string{"alert_get"}, executeError: true, want: true,
 		},
 		{
-			name: "diagnostic tool rejected before execution", allowedTools: []string{"deployment_list"},
+			name: "diagnostic tool rejected before execution", capabilities: `["deployment_history"]`,
 			toolNames: []string{"alert_get"}, want: false,
 		},
 		{
-			name:      "ordinary tool",
+			name: "ordinary tool", capabilities: `["alert_management"]`,
 			toolNames: []string{"alert_list"}, execute: []string{"alert_list"}, want: false,
 		},
 		{
-			name:      "multiple ordinary tools",
+			name: "multiple ordinary tools", capabilities: `["alert_management","deployment_history"]`,
 			toolNames: []string{"alert_list", "deployment_list"},
 			execute:   []string{"alert_list", "deployment_list"},
 			want:      false,
 		},
 		{
-			name:      "diagnostic tool among ordinary tools",
+			name: "diagnostic tool among ordinary tools", capabilities: `["alert_management","deployment_history"]`,
 			toolNames: []string{"alert_list", "alert_get", "deployment_list"},
 			execute:   []string{"alert_list", "alert_get", "deployment_list"},
 			want:      true,
@@ -82,6 +82,9 @@ func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch requestCount {
 				case 1:
+					writeChatResponse(t, w,
+						`{"route":"diagnostics","capabilities":`+testCase.capabilities+`,"operation":null,"scoped_request":""}`, nil)
+				case 2:
 					calls := make([]map[string]any, 0, len(testCase.toolNames))
 					for _, toolName := range testCase.toolNames {
 						calls = append(calls, modelFunctionToolCall("call-"+toolName, toolName))
@@ -95,7 +98,7 @@ func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
 
 			history := newSQLHistory(t)
 			service := newRoutingTestServiceWithHistory(
-				t, server.URL, serviceStore(t, nil), toolExecutor, testCase.allowedTools, history,
+				t, server.URL, serviceStore(t, nil), toolExecutor, nil, history,
 			)
 			response := service.Chat(t.Context(), ChatRequest{Message: "Investigate the incident"})
 			require.Equal(t, StatusCompleted, response.Status)
@@ -124,6 +127,9 @@ func TestAssistantPreservesIncidentInvestigationWhenGraphFailsAfterToolExecution
 		w.Header().Set("Content-Type", "application/json")
 		switch requestCount {
 		case 1:
+			writeChatResponse(t, w,
+				`{"route":"diagnostics","capabilities":["alert_management"],"operation":null,"scoped_request":""}`, nil)
+		case 2:
 			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("call-alert_get", "alert_get")})
 		default:
 			http.Error(w, "provider unavailable", http.StatusInternalServerError)
@@ -147,8 +153,8 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 		toolNames []string
 	}{
 		{name: "one round followed by final response", toolNames: []string{"alert_list"}},
-		{name: "six rounds followed by final response", toolNames: []string{
-			"alert_list", "alert_get", "deployment_list", "deployment_get", "alert_list", "deployment_get",
+		{name: "three rounds followed by final response", toolNames: []string{
+			"alert_list", "deployment_list", "deployment_get",
 		}},
 	}
 
@@ -174,8 +180,11 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 				requests = append(requests, decodeCapturedChatRequest(t, req))
 				w.Header().Set("Content-Type", "application/json")
 				call := len(requests)
-				if call <= len(testCase.toolNames) {
-					index := call - 1
+				switch {
+				case call == 1:
+					writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
+				case call <= len(testCase.toolNames)+1:
+					index := call - 2
 					round := strconv.Itoa(index + 1)
 					writeChatResponse(t, w, "", []map[string]any{{
 						"id": "tool-" + round, "type": "function",
@@ -183,9 +192,9 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 							"name": testCase.toolNames[index], "arguments": `{"round":` + round + `}`,
 						},
 					}})
-					return
+				default:
+					writeChatResponse(t, w, "final answer", nil)
 				}
-				writeChatResponse(t, w, "final answer", nil)
 			}))
 			defer server.Close()
 
@@ -194,7 +203,7 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "final answer", response.Answer)
-			require.Len(t, requests, len(testCase.toolNames)+1)
+			require.Len(t, requests, len(testCase.toolNames)+2)
 			finalRequest := requests[len(requests)-1]
 			if len(testCase.toolNames) == maxToolIterations {
 				assert.Empty(t, finalRequest.Tools)
@@ -207,19 +216,22 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 	}
 }
 
-func TestAssistantToolExecutionLimitDoesNotExecuteBeyondLimit(t *testing.T) {
+func TestAssistantToolExecutionLimitDoesNotExecuteBeyondBudget(t *testing.T) {
 	controller := gomock.NewController(t)
 	toolExecutor := NewMockToolExecutor(controller)
 	toolExecutor.EXPECT().Definitions().Return(toolChainDefinitions()).AnyTimes()
 	toolNames := []string{
-		"alert_list", "alert_get", "deployment_list", "deployment_get", "alert_list", "deployment_get",
+		"alert_list", "deployment_list", "deployment_get",
+		"history_event_list", "recommendation_list", "git_commit_list",
 	}
+	require.Len(t, toolNames, maxToolIterations)
 	var previous *gomock.Call
-	for idx, name := range toolNames {
-		round := strconv.Itoa(idx + 1)
-		call := toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{
-			ToolName: name, ToolCallID: "tool-limit-" + round, Payload: `{"step":` + round + `}`,
-		}).Return(`{"step":`+round+`}`, nil)
+	for index, name := range toolNames {
+		round := strconv.Itoa(index + 1)
+		call := toolExecutor.EXPECT().Execute(
+			gomock.Any(),
+			routing.Request{ToolName: name, ToolCallID: "tool-limit-" + round, Payload: `{"round":` + round + `}`},
+		).Return(`{"step":`+round+`}`, nil)
 		if previous != nil {
 			call.After(previous)
 		}
@@ -231,15 +243,19 @@ func TestAssistantToolExecutionLimitDoesNotExecuteBeyondLimit(t *testing.T) {
 		requests = append(requests, decodeCapturedChatRequest(t, req))
 		w.Header().Set("Content-Type", "application/json")
 		call := len(requests)
-		if call <= maxToolIterations {
-			round := strconv.Itoa(call)
+		switch {
+		case call == 1:
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
+		case call <= maxToolIterations+1:
+			index := call - 2
+			round := strconv.Itoa(index + 1)
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "tool-limit-" + round, "type": "function",
-				"function": map[string]any{"name": toolNames[call-1], "arguments": `{"step":` + round + `}`},
+				"function": map[string]any{"name": toolNames[index], "arguments": `{"round":` + round + `}`},
 			}})
-			return
+		default:
+			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("forbidden-extra", "alert_get")})
 		}
-		writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("forbidden-extra", "alert_get")})
 	}))
 	defer server.Close()
 
@@ -248,9 +264,10 @@ func TestAssistantToolExecutionLimitDoesNotExecuteBeyondLimit(t *testing.T) {
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Contains(t, response.Answer, "I reached the tool execution limit")
-	require.Len(t, requests, maxToolIterations+1, "six tool-generating completions and one bounded finalization are expected")
-	assert.Empty(t, requests[maxToolIterations].Tools)
-	assert.True(t, requestContains(requests[maxToolIterations], toolLimitFinalAnswer))
+	require.Len(t, requests, maxToolIterations+2,
+		"router, bounded tool-generating completions, and one finalization are expected")
+	assert.Empty(t, requests[maxToolIterations+1].Tools)
+	assert.True(t, requestContains(requests[maxToolIterations+1], toolLimitFinalAnswer))
 }
 
 func TestAssistantAlertDeploymentToolChain(t *testing.T) {
@@ -279,13 +296,15 @@ func TestAssistantAlertDeploymentToolChain(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch len(requests) {
 		case 1:
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["service_context","deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
+		case 2:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "alert-list-1", "type": "function", "function": map[string]any{
 					"name":      "alert_list",
 					"arguments": `{"status":"open","kind":"sync_failed","resource_type":"stack","resource_id":"infra-monitoring","limit":5}`,
 				},
 			}})
-		case 2:
+		case 3:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "deployment-get-1", "type": "function", "function": map[string]any{
 					"name": "deployment_get", "arguments": `{"id":"deploy-42"}`,
@@ -304,9 +323,9 @@ func TestAssistantAlertDeploymentToolChain(t *testing.T) {
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Contains(t, response.Answer, "monitor-overlay")
-	require.Len(t, requests, 3)
-	assert.True(t, requestContains(requests[1], alertResult), "alert result must reach the deployment selection completion")
-	assert.True(t, requestContains(requests[2], deploymentResult), "deployment diagnostics must reach final generation")
+	require.Len(t, requests, 4)
+	assert.True(t, requestContains(requests[2], alertResult), "alert result must reach the deployment selection completion")
+	assert.True(t, requestContains(requests[3], deploymentResult), "deployment diagnostics must reach final generation")
 	assert.False(t, requestCallsTool(requests, "alert_get"), "compact alert correlation must not require alert_get")
 }
 
@@ -328,6 +347,8 @@ func TestAssistantAlertWithoutDeploymentDoesNotInventAttempt(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch len(requests) {
 		case 1:
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
+		case 2:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "alert-list-1", "type": "function", "function": map[string]any{
 					"name": "alert_list", "arguments": `{"status":"open","resource_id":"infra-monitoring"}`,
@@ -344,13 +365,16 @@ func TestAssistantAlertWithoutDeploymentDoesNotInventAttempt(t *testing.T) {
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Contains(t, response.Answer, "попытка деплоя не создавалась")
-	require.Len(t, requests, 2)
+	require.Len(t, requests, 3)
 	assert.False(t, requestCallsTool(requests, "deployment_get"))
-	assert.True(t, requestContains(requests[1], alertResult))
+	assert.True(t, requestContains(requests[2], alertResult))
 }
 
 func toolChainDefinitions() []routing.ToolDefinition {
-	names := []string{"alert_list", "alert_get", "deployment_list", "deployment_get"}
+	names := []string{
+		"alert_list", "alert_get", "deployment_list", "deployment_get",
+		"history_event_list", "recommendation_list", "git_commit_list",
+	}
 	definitions := make([]routing.ToolDefinition, 0, len(names))
 	for _, name := range names {
 		definitions = append(definitions, routing.ToolDefinition{

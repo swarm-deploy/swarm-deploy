@@ -20,12 +20,12 @@ does not rebuild embeddings. Saved vectors and metadata remain untouched. Re-ena
 on restart validates that cache normally; stale entries use lexical fallback until catalog updates
 refresh them. Lexical retrieval reads the current service catalog directly.
 
-The assistant runs the existing retrieval planner before its unified tool loop, without a separate
-router completion. Matching service metadata enters the turn context after conversation history as
-untrusted data, with the existing prompt-injection check; lexical queries with no matching services
-omit service context. Retrieved metadata helps identify resources, while live state and logs still
-require tools. Confirmation, read-only blocking, and missing-argument replies continue through the
-existing pending-operation flow.
+When the selected capabilities include `service_context`, the assistant runs the retrieval planner
+before generating the response. Matching service metadata enters the turn context after conversation
+history as untrusted data, with the existing prompt-injection check; lexical queries with no matching
+services omit service context. Retrieved metadata helps identify resources, while live state and logs
+still require tools. Confirmation, read-only blocking, and missing-argument replies continue through
+the existing pending-operation flow.
 
 When `embeddingName` is non-empty, the following semantic-index lifecycle applies.
 
@@ -92,11 +92,15 @@ The `date` tool returns the current time in `system.timezone` when called withou
 
 ## Request orchestration
 
-For a regular chat turn, the assistant runs one bounded tool-calling loop with a stable set of allowed tool schemas rather than a separate LLM router completion. Exact greetings and acknowledgements still use a local fast path.
+For a regular chat turn, exact greetings and acknowledgements use a local fast path. All other turns first run a compact structured LLM router with zero attached tools:
 
-The model receives one static system prompt, recent conversation history, per-turn installation time/timezone plus any matched `<service_context>` (placed after history to keep the prompt prefix cacheable), and the current user message. Specialized domain playbooks (`diagnostics`, `services`, `deployments`, `cluster`, `lookups`, `platform`) can be loaded on demand through the read-only `assistant_guide_load` tool without changing the attached tool schema list.
+- Terminal routes (`out_of_scope`, `needs_clarification`) return localized responses directly without a second model call.
+- Mutating operations (`service_restart_trigger`, `service_replicas_set`, `service_self_heal_enable`, `service_self_heal_disable`, `service_image_pin`, `deploy_sync_trigger`, `sync_pause_set`, `sync_pause_resume`) are intercepted immediately after routing: read-only chats return a deterministic `operation_blocked` (`restriction=read_only`) reply, and writable chats stage a pending operation for target resolution, missing-input collection, and explicit user confirmation without loading read-only tool schemas.
+- Read-only and investigative routes attach only the route's domain prompt and the narrow read-only tools selected by capabilities, plus the built-in `capability_request` escape hatch on non-`general` routes when additional read-only capabilities are permitted by `assistant.tools`.
 
-Mutating tools are exposed with pending-operation intent schemas. Invoking a writable tool never executes a Docker or GitOps change directly: in read-only chats the backend blocks it deterministically (`outcome=operation_blocked`, `restriction=read_only`), and in writable chats it stages a pending operation for target resolution, missing-input collection, and explicit user confirmation.
+If an investigation pivots to another domain mid-turn (for example from service logs to TLS certificates, global configuration, or incident postmortems), the model calls `capability_request` to enable additional read-only capabilities and receive that domain's prompt guidance in the tool result without mutating the system prompt or exposing writable tools.
+
+Tool execution runs for at most 6 rounds per turn with repeated-batch oscillation protection. Recent assistant turns (up to 8 turns) include a bounded, injection-filtered `Prior tool evidence` summary so multi-turn incident investigations preserve concrete facts across follow-up turns without bloating context.
 
 ## Terminal service actions
 

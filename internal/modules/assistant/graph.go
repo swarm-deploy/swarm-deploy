@@ -29,6 +29,7 @@ const (
 )
 
 const (
+	graphNodeRoute            = "route"
 	graphNodeRetrievePlan     = "retrieve_plan"
 	graphNodeRetrieveLexical  = "retrieve_lexical"
 	graphNodeRetrieveSemantic = "retrieve_semantic"
@@ -53,15 +54,21 @@ var fastConversationMessageIDs = map[string]string{
 	"спасибо":     "greeting.thanks",
 }
 
+type routerFallbackObserver interface {
+	// RecordRouterFallback tracks why the graph selected its fallback route profile.
+	RecordRouterFallback(reason string)
+}
+
 type graph struct {
 	config         Config
 	guard          *guard.InjectionChecker
 	retriever      *rag.Retriever
 	chat           llm.Completer
+	router         router.Router
 	tools          ToolExecutor
 	allowedToolSet map[string]struct{}
+	observer       routerFallbackObserver
 	operations     *operationFlow
-	now            func() time.Time
 }
 
 type graphExecutionState struct {
@@ -70,6 +77,9 @@ type graphExecutionState struct {
 	userMessage             string
 	readOnly                bool
 	route                   router.Route
+	profile                 RouteProfile
+	capabilities            []router.Capability
+	loadedGuideRoutes       map[router.Route]struct{}
 	effectiveToolSet        map[string]struct{}
 	retrievalPlan           *rag.RetrievalPlan
 	relevantServices        []model.Info
@@ -83,7 +93,7 @@ type graphExecutionState struct {
 	preparedSizes           preparedRequestSizes
 	terminalTool            string
 	securityReportAttempted bool
-	operationStarted        bool
+	routeCompleted          bool
 	incidentInvestigation   bool
 	successfulInvestigation bool
 	toolCalls               []conversation.ToolCall
@@ -112,8 +122,10 @@ func newGraph(
 	guard *guard.InjectionChecker,
 	retriever *rag.Retriever,
 	chat llm.Completer,
+	requestRouter router.Router,
 	tools ToolExecutor,
 	allowedToolSet map[string]struct{},
+	observer routerFallbackObserver,
 	store ServiceStore,
 ) *graph {
 	return &graph{
@@ -121,10 +133,11 @@ func newGraph(
 		guard:          guard,
 		retriever:      retriever,
 		chat:           chat,
+		router:         requestRouter,
 		tools:          tools,
 		allowedToolSet: allowedToolSet,
+		observer:       observer,
 		operations:     newOperationFlow(config, chat, store, tools, guard, allowedToolSet),
-		now:            time.Now,
 	}
 }
 
@@ -206,13 +219,13 @@ func (g *graph) compile(executionState *graphExecutionState) (*langgraph.Runnabl
 	messageGraph := langgraph.NewMessageGraph()
 	g.addGraphNodes(messageGraph, executionState)
 	g.addGraphEdges(messageGraph, executionState)
-	g.initializeSingleLoopState(executionState)
-	messageGraph.SetEntryPoint(graphNodeRetrievePlan)
+	messageGraph.SetEntryPoint(graphNodeRoute)
 
 	return messageGraph.Compile()
 }
 
 func (g *graph) addGraphNodes(messageGraph *langgraph.MessageGraph, executionState *graphExecutionState) {
+	messageGraph.AddNode(graphNodeRoute, g.routeNode(executionState))
 	messageGraph.AddNode(graphNodeRetrievePlan, g.retrievePlanNode(executionState))
 	messageGraph.AddNode(graphNodeRetrieveLexical, g.retrieveLexicalNode(executionState))
 	messageGraph.AddNode(graphNodeRetrieveSemantic, g.retrieveSemanticNode(executionState))
@@ -224,6 +237,24 @@ func (g *graph) addGraphNodes(messageGraph *langgraph.MessageGraph, executionSta
 }
 
 func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionState *graphExecutionState) {
+	messageGraph.AddConditionalEdges(
+		graphNodeRoute,
+		func(_ context.Context, _ []llms.MessageContent) string {
+			if executionState.routeCompleted {
+				return langgraph.END
+			}
+			if capabilitiesNeedServiceContext(executionState.capabilities) {
+				return graphNodeRetrievePlan
+			}
+
+			return graphNodePrepare
+		},
+		map[string]string{
+			langgraph.END:         langgraph.END,
+			graphNodePrepare:      graphNodePrepare,
+			graphNodeRetrievePlan: graphNodeRetrievePlan,
+		},
+	)
 	messageGraph.AddConditionalEdges(
 		graphNodeRetrievePlan,
 		func(_ context.Context, _ []llms.MessageContent) string {
@@ -265,9 +296,6 @@ func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionSta
 	messageGraph.AddConditionalEdges(
 		graphNodeGuardMCPResults,
 		func(_ context.Context, _ []llms.MessageContent) string {
-			if executionState.operationStarted {
-				return langgraph.END
-			}
 			if g.isTerminalToolResultCandidate(executionState.lastToolResults) {
 				return graphNodeFinalizeTerminal
 			}
@@ -275,7 +303,6 @@ func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionSta
 			return graphNodeGenerateAnswer
 		},
 		map[string]string{
-			langgraph.END:             langgraph.END,
 			graphNodeFinalizeTerminal: graphNodeFinalizeTerminal,
 			graphNodeGenerateAnswer:   graphNodeGenerateAnswer,
 		},
@@ -294,6 +321,71 @@ func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionSta
 			graphNodeGenerateAnswer: graphNodeGenerateAnswer,
 		},
 	)
+}
+
+func (g *graph) routeNode(
+	executionState *graphExecutionState,
+) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
+	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
+		executionState.report(g.config.Localizer.Text("progress.route_request"))
+		result, err := g.router.Route(ctx, router.Request{
+			Message:       executionState.userMessage,
+			RecentHistory: executionState.history,
+		})
+		executionState.usage.Add(result.Usage)
+		if err != nil {
+			reason := router.FallbackReason(err)
+			slog.ErrorContext(ctx, "[assistant] router failed",
+				slog.String("reason", reason),
+				slog.Any("err", err),
+			)
+			if g.observer != nil {
+				g.observer.RecordRouterFallback(reason)
+			}
+			return messages, fmt.Errorf("route assistant request: %w", err)
+		}
+
+		route := result.Route
+		executionState.route = route
+		executionState.report(g.config.Localizer.Format("progress.route", map[string]any{"Route": route}))
+		if id := router.LocalMessageID(route); id != "" {
+			executionState.answer = g.config.Localizer.Text(id)
+			executionState.routeCompleted = true
+			return messages, nil
+		}
+		if result.ScopedRequest != "" {
+			if g.guard.Check(result.ScopedRequest) {
+				executionState.rejectedPrompt = "prompt injection detected in scoped request"
+				return messages, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
+			}
+			executionState.userMessage = result.ScopedRequest
+		}
+
+		profile, ok := routeProfile(route)
+		if !ok {
+			return messages, fmt.Errorf("profile for route %q is not configured", route)
+		}
+		executionState.profile = profile
+		executionState.capabilities = append([]router.Capability(nil), result.Capabilities...)
+		executionState.loadedGuideRoutes = map[router.Route]struct{}{route: {}}
+		executionState.effectiveToolSet = g.responseToolSet(route, result.Capabilities)
+		if result.Operation != nil {
+			if executionState.readOnly {
+				executionState.operationTurn.blocked = &blockedOperation{
+					restriction: ChatRestrictionReadOnly,
+					operation:   result.Operation.Type,
+				}
+				executionState.answer = g.config.Localizer.Text("chat.read_only_operation")
+				executionState.routeCompleted = true
+				return messages, nil
+			}
+			answer, usage := executionState.operationTurn.startPendingOperation(ctx, *result.Operation)
+			executionState.answer = answer
+			executionState.usage.Add(usage)
+			executionState.routeCompleted = true
+		}
+		return messages, nil
+	}
 }
 
 func (g *graph) retrievePlanNode(
@@ -348,8 +440,8 @@ func (g *graph) prepareNode(
 	return func(_ context.Context, state []llms.MessageContent) ([]llms.MessageContent, error) {
 		messages := make([]llm.Message, 0, len(executionState.history)+prepareMessagesExtraCapacity)
 		systemPrompt := buildSystemPrompt(
-			g.config.SystemPrompt, singleLoopPrompt, g.config.Localizer.Text("prompt.reply_language"),
-			maxToolIterations,
+			g.config.SystemPrompt, executionState.profile.Prompt,
+			g.config.Localizer.Text("prompt.reply_language"), maxToolIterations,
 		)
 		messages = append(messages, llm.Message{
 			Role:    "system",
@@ -359,18 +451,20 @@ func (g *graph) prepareNode(
 		historyMessages, historyChars := g.prepareHistoryMessages(executionState.history)
 		messages = append(messages, historyMessages...)
 
-		servicesContext := buildServicesContextMessage(executionState.relevantServices)
-		if servicesContext != "" && g.guard.Check(servicesContext) {
-			executionState.rejectedPrompt = "prompt injection detected in retrieved service metadata"
-			return state, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
+		contextChars := 0
+		if capabilitiesNeedServiceContext(executionState.capabilities) {
+			if contextMessage := buildServicesContextMessage(executionState.relevantServices); contextMessage != "" {
+				if g.guard.Check(contextMessage) {
+					executionState.rejectedPrompt = "prompt injection detected in retrieved service metadata"
+					return state, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
+				}
+				contextChars = textChars(contextMessage)
+				messages = append(messages, llm.Message{
+					Role:    "user",
+					Content: contextMessage,
+				})
+			}
 		}
-
-		turnContext := buildTurnContextMessage(g.now(), g.config.SystemTimezone, servicesContext)
-		contextChars := textChars(turnContext)
-		messages = append(messages, llm.Message{
-			Role:    "user",
-			Content: turnContext,
-		})
 
 		userMessage := executionState.userMessage
 		messages = append(messages, llm.Message{
@@ -464,7 +558,7 @@ func (g *graph) executeMCPNode(
 		}
 		executionState.toolIterations++
 		toolCalls := executionState.pendingToolCalls
-		if g.prepareToolBatch(ctx, executionState, toolCalls) {
+		if prepareToolBatch(executionState, toolCalls) {
 			return messages, nil
 		}
 		selectedSecurityReport := false
@@ -610,7 +704,7 @@ func (g *graph) answerRequest(executionState *graphExecutionState) (llm.Completi
 			Content: toolLimitFinalAnswer,
 		})
 	} else {
-		requestTools = modelTools(g.modelToolDefinitions(executionState))
+		requestTools = modelTools(g.effectiveToolDefinitions(executionState.effectiveToolSet))
 	}
 	request := llm.CompletionRequest{
 		Model:       g.config.ModelName,
@@ -656,6 +750,6 @@ func (g *graph) runGraphToolCall(
 		toolName:  toolCall.Name,
 		content:   strings.TrimSpace(toolResultMessage),
 		success:   success,
-		retryable: g.retryableToolError(err),
+		retryable: isRetryableToolError(err),
 	})
 }

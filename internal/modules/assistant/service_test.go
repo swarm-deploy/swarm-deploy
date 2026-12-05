@@ -177,6 +177,7 @@ func (f *fakeTools) Execute(_ context.Context, req routing.Request) (string, err
 
 func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	const organizationID = "org-test"
+	var chatCall atomic.Int64
 	var embeddingCall atomic.Int64
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -205,6 +206,17 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 				"usage": map[string]any{"prompt_tokens": promptTokens},
 			})
 		case "/chat/completions":
+			if chatCall.Add(1)%2 == 1 {
+				_ = json.MarshalWrite(w, map[string]any{
+					"choices": []map[string]any{{"message": map[string]any{
+						"content": `{"route":"services","capabilities":["service_context","service_runtime"],"operation":null,"scoped_request":""}`,
+					}}},
+					"usage": map[string]any{
+						"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6,
+					},
+				})
+				return
+			}
 			_ = json.MarshalWrite(w, map[string]any{
 				"choices": []map[string]any{
 					{
@@ -267,7 +279,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	chats, err := serviceInstance.ListChats(t.Context())
 	require.NoError(t, err)
 	require.Len(t, chats, 1)
-	assert.Equal(t, &conversation.TokenUsage{InputTokens: 49, OutputTokens: 8, TotalTokens: 57}, chats[0].Usage)
+	assert.Equal(t, &conversation.TokenUsage{InputTokens: 54, OutputTokens: 9, TotalTokens: 63}, chats[0].Usage)
 
 	for i, message := range []string{"Check api again", "Is api still healthy?"} {
 		followup := serviceInstance.Chat(t.Context(), ChatRequest{
@@ -279,7 +291,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 		require.Len(t, chats, 1)
 		exchanges := int64(i + 2)
 		assert.Equal(t, &conversation.TokenUsage{
-			InputTokens: 49 * exchanges, OutputTokens: 8 * exchanges, TotalTokens: 57 * exchanges,
+			InputTokens: 54 * exchanges, OutputTokens: 9 * exchanges, TotalTokens: 63 * exchanges,
 		}, chats[0].Usage)
 	}
 	chat, exists, err := history.ReadChat(t.Context(), response.ConversationID)
@@ -367,6 +379,10 @@ func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				requests = append(requests, decodeCapturedChatRequest(t, req))
 				w.Header().Set("Content-Type", "application/json")
+				if len(requests) == 1 {
+					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
+					return
+				}
 				writeChatResponse(t, w, "done", nil)
 			}))
 			defer server.Close()
@@ -377,14 +393,14 @@ func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
 
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "done", response.Answer)
-			require.Len(t, requests, 1)
+			require.Len(t, requests, 2)
 			assert.Empty(t, tools.calls)
 		})
 	}
 }
 
 func TestServiceChatHandlesToolCalls(t *testing.T) {
-	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
+	tools := &fakeTools{}
 	var chatCall int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -403,9 +419,7 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 					"usage": map[string]any{
 						"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6,
 					},
-					"choices": []map[string]any{{"message": map[string]any{
-						"tool_calls": []map[string]any{modelFunctionToolCall("sync-1", deploySyncTriggerTool)},
-					}}},
+					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`}}},
 				})
 				return
 			}
@@ -472,13 +486,21 @@ func TestServiceReadOnlyChatCanContinueWithoutWritableTools(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch atomic.AddInt64(&chatCall, 1) {
 		case 1:
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("sync-1", deploySyncTriggerTool)})
+			writeChatResponse(t, w,
+				`{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`,
+				nil,
+			)
 		case 2:
+			writeChatResponse(t, w,
+				`{"route":"deployments","capabilities":["deployment_history"],"operation":null,"scoped_request":""}`,
+				nil,
+			)
+		case 3:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "deployment-list", "type": "function",
 				"function": map[string]any{"name": "deployment_list", "arguments": `{}`},
 			}})
-		case 3:
+		case 4:
 			writeChatResponse(t, w, "Writable tools stay disabled.", nil)
 		default:
 			t.Fatalf("unexpected chat completion call")
@@ -535,14 +557,7 @@ func TestServiceReadOnlyChatBlocksPauseSync(t *testing.T) {
 	}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, "", []map[string]any{{
-			"id":   "pause-1",
-			"type": "function",
-			"function": map[string]any{
-				"name":      syncPauseSetTool,
-				"arguments": `{"target":"prod/api","scope":"service","expires_at":"2026-11-30T18:00:00+03:00","replicas":null}`,
-			},
-		}})
+		writeChatResponse(t, w, `{"route":"services","capabilities":["pause_sync"],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":"2026-11-30T18:00:00+03:00","replicas":null},"scoped_request":""}`, nil)
 	}))
 	defer server.Close()
 
@@ -890,15 +905,21 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			release := make(chan struct{})
 			unblock := sync.OnceFunc(func() { close(release) })
+			var calls atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				request := decodeCapturedChatRequest(t, req)
-				// Block from the first model call: the question must be saved before completion.
+				call := calls.Add(1)
+				// Block from the first model call: the question must be saved before routing.
 				select {
 				case <-release:
 				case <-req.Context().Done():
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
+				if call == 1 {
+					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
+					return
+				}
 				userMessages := 0
 				for _, message := range request.Messages {
 					if message.Role == "user" && message.Content == question {
@@ -964,7 +985,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			assert.Equal(t, "alice", chat.CreatedBy)
-			assert.Equal(t, &conversation.TokenUsage{InputTokens: 3, OutputTokens: 1, TotalTokens: 4}, chat.Usage)
+			assert.Equal(t, &conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8}, chat.Usage)
 		})
 	}
 }

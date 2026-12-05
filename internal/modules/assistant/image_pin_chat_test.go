@@ -38,11 +38,13 @@ import (
 func TestPinRunningImageThroughChat(t *testing.T) {
 	const digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		message := pinImageModelMessage(t, r, requests.Add(1))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		assert.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": message}},
+			"choices": []map[string]any{{"message": map[string]any{
+				"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_image_pin","target":"prod/api"},"scoped_request":""}`,
+			}}},
 		}))
 	}))
 	defer server.Close()
@@ -52,7 +54,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	require.NoError(t, err)
 	tree, err := repo.Worktree()
 	require.NoError(t, err)
-	const initial = "services:\n  cadvisor: {image: cadvisor:1.8, environment: [KEEP=yes]}\n  worker: {image: worker:2}\n"
+	const initial = "services:\n  api: {image: api:1.8, environment: [KEEP=yes]}\n  worker: {image: worker:2}\n"
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "stack.yaml"), []byte(initial), 0o600))
 	_, err = tree.Add("stack.yaml")
 	require.NoError(t, err)
@@ -80,11 +82,11 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 
 	db := testutil.OpenSQLite(t)
 	catalog := modelstore.NewSQLStore(db)
-	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []model.Info{{Stack: "prod", Name: "cadvisor"}}))
+	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []model.Info{{Stack: "prod", Name: "api"}}))
 	manager := swarm.NewMockServiceManager(gomock.NewController(t))
-	manager.EXPECT().ListTasks(gomock.Any(), "prod_cadvisor").Return([]swarm.ServiceTask{
+	manager.EXPECT().ListTasks(gomock.Any(), "prod_api").Return([]swarm.ServiceTask{
 		{CurrentState: swarm.TaskStateRunning, Spec: swarm.NewTaskSpec(dockerswarm.TaskSpec{
-			ContainerSpec: &dockerswarm.ContainerSpec{Image: "cadvisor:1.8@" + digest},
+			ContainerSpec: &dockerswarm.ContainerSpec{Image: "api:1.8@" + digest},
 		})},
 	}, nil).Times(2)
 	proposals, err := imagepin.New(cfg, cfg.Spec.GitOps.Git, cfg.Spec.DataDir)
@@ -96,33 +98,23 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 		&alertmanagement.Module{}, eventModule, &swarm.Swarm{Services: manager}, nil, nil, nil, nil, nil,
 		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec,
 	)
-	historyStorage := conversation.NewSQLHistoryStorage(db)
 	service, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, "ru"), SystemTimezone: time.UTC, Enabled: true,
 		ModelName: "test-model", BaseURL: server.URL, MaxTokens: 200,
 		ConversationInMemoryTTL: time.Hour,
-		ConversationHistory:     historyStorage,
+		ConversationHistory:     conversation.NewSQLHistoryStorage(db),
 		PrepareImagePin:         pinner.Prepare,
 	}, catalog, newRAGRepository(t), newTestModelProvider(server.URL, "", ""),
 		newTestModelProvider(server.URL, "", ""), executor, eventModule.Dispatcher, metrics.NopAssistant{})
 	require.NoError(t, err)
 
-	first := service.Chat(t.Context(), ChatRequest{Message: "Закрепи в Git образ, который сейчас запущен у cadvisor"})
+	first := service.Chat(t.Context(), ChatRequest{Message: "Закрепи в Git образ, который сейчас запущен у prod/api"})
 	require.Equal(t, StatusCompleted, first.Status, first.Answer)
 	require.NotNil(t, first.Selection)
-	assert.Equal(t, int32(1), requests.Load(), "mutation staging must take one completion without tools_load")
-	assert.Contains(t, first.Answer, "`prod/cadvisor`")
+	assert.Contains(t, first.Answer, "`prod/api`")
 	assert.Contains(t, first.Answer, "Запущенных задач: 1")
-	assert.Contains(t, first.Answer, "`cadvisor:1.8`")
-	assert.Contains(t, first.Answer, "`cadvisor:1.8@"+digest+"`")
-	savedFirst, found, historyErr := historyStorage.ReadChat(t.Context(), first.ConversationID)
-	require.NoError(t, historyErr)
-	require.True(t, found)
-	require.Len(t, savedFirst.Turns, 2)
-	calls := savedFirst.Turns[1].ToolCalls
-	require.Len(t, calls, 1)
-	assert.Equal(t, "service_image_pin", calls[0].Name)
-	assert.JSONEq(t, `{"target":"cadvisor"}`, calls[0].Arguments)
+	assert.Contains(t, first.Answer, "`api:1.8`")
+	assert.Contains(t, first.Answer, "`api:1.8@"+digest+"`")
 	branches, err := repo.Branches()
 	require.NoError(t, err)
 	require.NoError(t, branches.ForEach(func(ref *plumbing.Reference) error {
@@ -133,11 +125,11 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	confirmed := service.Chat(t.Context(), ChatRequest{ConversationID: first.ConversationID, Message: "да"})
 	require.Equal(t, StatusCompleted, confirmed.Status, confirmed.Answer)
 	assert.Nil(t, confirmed.Selection)
-	assert.Equal(t, int32(1), requests.Load(), "confirmation must not call the model")
+	assert.EqualValues(t, 1, requests.Load(), "confirmation must not call the model")
 	require.Len(t, confirmed.Artifacts, 1)
 	branchArtifact := confirmed.Artifacts[0]
 	assert.Equal(t, conversation.ArtifactTypeGitBranch, branchArtifact.Type)
-	assert.Regexp(t, regexp.MustCompile(`^prod-cadvisor-pin-image-.+`), branchArtifact.Label)
+	assert.Regexp(t, regexp.MustCompile(`^prod-api-pin-image-.+`), branchArtifact.Label)
 	history, found, err := service.GetChat(t.Context(), confirmed.ConversationID)
 	require.NoError(t, err)
 	require.True(t, found)
@@ -153,44 +145,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	body, err := file.Contents()
 	require.NoError(t, err)
 	assert.Equal(t,
-		"services:\n  cadvisor: {image: cadvisor:1.8@"+digest+", environment: [KEEP=yes]}\n  worker: {image: worker:2}\n",
+		"services:\n  api: {image: api:1.8@"+digest+", environment: [KEEP=yes]}\n  worker: {image: worker:2}\n",
 		body,
 	)
-}
-
-func pinImageModelMessage(t *testing.T, r *http.Request, call int32) map[string]any {
-	t.Helper()
-	var request struct {
-		Tools []struct {
-			Function struct {
-				Name        string         `json:"name"`
-				Description string         `json:"description"`
-				Parameters  map[string]any `json:"parameters"`
-			} `json:"function"`
-		} `json:"tools"`
-	}
-	if !assert.NoError(t, json.UnmarshalRead(r.Body, &request)) {
-		return map[string]any{"content": "invalid request"}
-	}
-	if call != 1 {
-		assert.Fail(t, "unexpected completion after pending operation was staged")
-		return map[string]any{"content": "unexpected completion"}
-	}
-	var foundPin bool
-	for _, tool := range request.Tools {
-		if tool.Function.Name == "service_image_pin" {
-			foundPin = true
-			assert.Contains(t, tool.Function.Description, "pending operation")
-			assert.Equal(t, []any{"target"}, tool.Function.Parameters["required"])
-		}
-	}
-	assert.True(t, foundPin, "service_image_pin must be attached immediately in the first completion")
-	return map[string]any{"tool_calls": []map[string]any{{
-		"id":   "pin-1",
-		"type": "function",
-		"function": map[string]any{
-			"name":      "service_image_pin",
-			"arguments": `{"target":"cadvisor"}`,
-		},
-	}}}
 }

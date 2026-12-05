@@ -33,17 +33,8 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 		requests++
 		w.Header().Set("Content-Type", "application/json")
 		require.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": map[string]any{
-				"tool_calls": []map[string]any{{
-					"id":   "restart-1",
-					"type": "function",
-					"function": map[string]any{
-						"name":      serviceRestartTriggerTool,
-						"arguments": `{"target":"core/api"}`,
-					},
-				}},
-			}}},
-			"usage": map[string]any{"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
+			"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_restart_trigger","target":"core/api"},"scoped_request":""}`}}},
+			"usage":   map[string]any{"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
 		}))
 	}))
 	defer server.Close()
@@ -94,16 +85,9 @@ func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testin
 		require.NoError(t, json.MarshalWrite(w, map[string]any{
 			"choices": []map[string]any{{
 				"message": map[string]any{
-					"tool_calls": []map[string]any{{
-						"id":   "scale-1",
-						"type": "function",
-						"function": map[string]any{
-							"name":      serviceReplicasSetTool,
-							"arguments": `{"target":"prod/api","replicas":null}`,
-						},
-					}},
+					"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_replicas_set","target":"prod/api","replicas":null},"scoped_request":""}`,
 				},
-				"finish_reason": "tool_calls",
+				"finish_reason": "stop",
 			}},
 			"usage": map[string]any{"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
 		}))
@@ -159,16 +143,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		require.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": map[string]any{
-				"tool_calls": []map[string]any{{
-					"id":   "restart-ambiguous",
-					"type": "function",
-					"function": map[string]any{
-						"name":      serviceRestartTriggerTool,
-						"arguments": `{"target":"prometheus"}`,
-					},
-				}},
-			}}},
+			"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_restart_trigger","target":"prometheus"},"scoped_request":""}`}}},
 		}))
 	}))
 	defer server.Close()
@@ -182,8 +157,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 		{Stack: "infra-monitoring", Name: "infra-prometheus"},
 		{Stack: "infra-monitoring", Name: "infra-prometheus-pushgateway"},
 	}), newRAGRepository(t), newTestModelProvider(server.URL, "", ""),
-		newTestModelProvider(server.URL, "", ""), &fakeTools{definitions: assistantTestToolDefinitions()},
-		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+		newTestModelProvider(server.URL, "", ""), &fakeTools{}, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 
 	response := assistantService.Chat(t.Context(), ChatRequest{Message: "Restart prometheus"})

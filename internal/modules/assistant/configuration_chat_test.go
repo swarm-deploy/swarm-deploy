@@ -86,15 +86,24 @@ func TestConfigurationThroughChat(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			spec := configurationChatSpec()
 			spec.Assistant.Tools = tt.allowedTools
+			route := `{"route":"platform","capabilities":["configuration"],"operation":null,"scoped_request":""}`
+			if tt.diagnostic {
+				route = `{"route":"diagnostics","capabilities":["configuration","alert_management","pause_sync"],"operation":null,"scoped_request":""}`
+			}
+			if tt.concept {
+				route = `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`
+			}
 			spanOffset := len(recorder.Ended())
 			loggerOffset := logs.Len()
-			captures := make(chan capturedChatRequest, 2)
+			captures := make(chan capturedChatRequest, 3)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				request := decodeCapturedChatRequest(t, req)
 				captures <- request
 				w.Header().Set("Content-Type", "application/json")
 				switch len(captures) {
 				case 1:
+					writeChatResponse(t, w, route, nil)
+				case 2:
 					if tt.concept {
 						writeChatResponse(t, w, tt.answer, nil)
 						return
@@ -105,7 +114,7 @@ func TestConfigurationThroughChat(t *testing.T) {
 							configurationChatCall("call-alert", "alert_list", `{"resource_id":"payments"}`))
 					}
 					writeChatResponse(t, w, "", calls)
-				case 2:
+				case 3:
 					if tt.providerError {
 						w.WriteHeader(http.StatusBadRequest)
 						_, err := fmt.Fprint(w, `{"error":{"code":"model_not_found","message":"provider-body-canary"}}`)
@@ -135,16 +144,18 @@ func TestConfigurationThroughChat(t *testing.T) {
 				assert.NotContains(t, fmt.Sprint(history.Messages[1].Activity), "canary")
 			}
 
-			expectedCalls := 2
+			expectedCalls := 3
 			if tt.concept {
-				expectedCalls = 1
+				expectedCalls = 2
 			}
 			require.Len(t, captures, expectedCalls)
-			generation := <-captures
-			assert.True(t, requestContains(generation, tt.userMessage))
+			router, generation := <-captures, <-captures
+			assert.True(t, requestContains(router, tt.userMessage))
+			assert.True(t, requestContains(router, "configuration: global swarm-deploy settings"))
+			assert.False(t, requestContains(router, configChatPrompt))
 			assert.True(t, requestContains(generation, "\n\nProject-specific instructions:\n"+configChatPrompt))
 			assert.False(t, requestContains(generation, "initJobDefaultTimeout"))
-			assert.Equal(t, !tt.forbidden,
+			assert.Equal(t, !tt.concept && !tt.forbidden,
 				slices.Contains(capturedToolNames(generation), configurationToolName))
 			if len(tt.allowedTools) != 0 && !tt.forbidden {
 				assert.Contains(t, capturedToolNames(generation), assistantPromptInjectionReportTool)

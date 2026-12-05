@@ -28,6 +28,8 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch chatCalls.Add(1) {
 		case 1:
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["incident_history"],"operation":null,"scoped_request":""}`, nil)
+		case 2:
 			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
 		default:
 			t.Fatal("postmortem terminal tool must not require another model completion")
@@ -90,7 +92,7 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 	assert.Equal(t, "Postmortem created.", response.Answer)
 	require.Len(t, response.Artifacts, 1)
 	assert.Equal(t, conversation.ArtifactTypePostmortem, response.Artifacts[0].Type)
-	assert.Equal(t, int64(1), chatCalls.Load())
+	assert.Equal(t, int64(2), chatCalls.Load())
 
 	chat, found, err := history.ReadChat(t.Context(), "incident-chat")
 	require.NoError(t, err)
@@ -108,6 +110,8 @@ func TestPostmortemToolFailureDoesNotFallBackToModelGeneration(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch chatCalls.Add(1) {
 		case 1:
+			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["incident_history"],"operation":null,"scoped_request":""}`, nil)
+		case 2:
 			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
 		default:
 			t.Fatal("failed postmortem tool must not fall back to model generation")
@@ -134,7 +138,7 @@ func TestPostmortemToolFailureDoesNotFallBackToModelGeneration(t *testing.T) {
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Equal(t, "Could not create the postmortem. Try again.", response.Answer)
 	assert.Empty(t, response.Artifacts)
-	assert.Equal(t, int64(1), chatCalls.Load())
+	assert.Equal(t, int64(2), chatCalls.Load())
 }
 
 func TestGeneratePostmortemUpdatesWarmConversationCache(t *testing.T) {
