@@ -127,7 +127,11 @@ function journalServiceName(service: ServiceInfo): string {
 }
 
 function eventResource(event: ClusterJournalEvent): string {
-  return [event.stack_name, event.service_name].filter(Boolean).join(" / ") || "—";
+  const prefix = event.stack_name ? `${event.stack_name}_` : "";
+  const service = prefix && event.service_name.startsWith(prefix) && event.service_name.length > prefix.length
+    ? event.service_name.slice(prefix.length)
+    : event.service_name;
+  return [event.stack_name, service].filter(Boolean).join(" / ") || "—";
 }
 
 function nodeName(event: ClusterJournalEvent): string {

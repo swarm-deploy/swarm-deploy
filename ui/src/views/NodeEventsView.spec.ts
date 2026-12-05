@@ -84,7 +84,8 @@ describe("NodeEventsView", () => {
     expect(wrapper.find('input[type="search"]').exists()).toBe(false);
     expect(wrapper.text()).toContain("worker-1");
     expect(wrapper.text()).toContain("container die");
-    expect(wrapper.text()).toContain("infra / infra_postgres");
+    expect(wrapper.text()).toContain("infra / postgres");
+    expect(wrapper.text()).not.toContain("infra / infra_postgres");
     expect(wrapper.text()).toContain("Container exited with a non-zero code");
     expect(fetchClusterJournalEvents).toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
     wrapper.unmount();
@@ -134,13 +135,17 @@ describe("NodeEventsView", () => {
   });
 
   it.each([
-    ["", "api", "api"],
-    ["prod", "prod_api", "prod_prod_api"],
-    ["my_stack", "my_api", "my_stack_my_api"],
-  ])("uses the complete catalog identity for stack=%s, service=%s", async (stack, name, fullName) => {
+    ["", "api", "api", "api"],
+    ["prod", "prod_api", "prod_prod_api", "prod / prod_api"],
+    ["my_stack", "my_api", "my_stack_my_api", "my_stack / my_api"],
+  ])("uses the complete catalog identity for stack=%s, service=%s", async (stack, name, fullName, resourceText) => {
+    vi.mocked(fetchClusterJournalEvents).mockResolvedValue({
+      events: [{ ...event, stack_name: stack, service_name: fullName }],
+    });
     vi.mocked(fetchServices).mockResolvedValue({ services: [catalogService(stack, name)] });
     const wrapper = mount(NodeEventsView, { props: { nodes } });
     await flushPromises();
+    expect(wrapper.get(".node-event-resource").text()).toBe(resourceText);
     await wrapper.findAll(".app-select")[5].findAll("button.app-select-option")[1].trigger("click");
     await flushPromises();
     expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ serviceNames: [fullName] }));

@@ -110,7 +110,7 @@ func (*DockerEventList) Definition() routing.ToolDefinition {
 					"without a stack, use name unchanged. Do not send a bare Compose name for a stack service."),
 				"task_ids": dockerEventArraySchema("Exact Swarm task IDs."),
 				"object_types": dockerEventArraySchema("Docker object types, e.g. container, service, network, " +
-					"node, volume, plugin, secret, image."),
+					"node, volume, plugin, secret, image, daemon, collector."),
 				"minimum_severity": map[string]any{"type": "string", "enum": []string{"info", "warning", "error", "critical"}},
 				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": maxDockerEventLimit,
 					"description": "Page size; defaults to 20."},

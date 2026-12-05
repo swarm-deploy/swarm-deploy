@@ -137,6 +137,8 @@ func TestDockerEventErrorsAreSafe(t *testing.T) {
 		{domain.ErrJournalEventNotFound, domain.ErrJournalEventNotFound},
 		{domain.ErrJournalQueryInvalid, domain.ErrJournalQueryInvalid},
 		{domain.ErrJournalUnavailable, domain.ErrJournalUnavailable},
+		{context.Canceled, context.Canceled},
+		{context.DeadlineExceeded, domain.ErrJournalUnavailable},
 		{errors.New("transport failure"), domain.ErrJournalUnavailable},
 	} {
 		t.Run(tc.failure.Error(), func(t *testing.T) {
