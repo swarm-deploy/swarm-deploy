@@ -9,6 +9,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
@@ -19,6 +20,10 @@ import (
 )
 
 type Module struct {
+	// NetworkStore persists and queries observed network snapshots.
+	NetworkStore network.Repository
+	// NetworkCollector refreshes the observed network snapshot from Docker.
+	NetworkCollector *network.Collector
 	// ServiceStore persists and queries service metadata snapshots.
 	ServiceStore modelstore.Store
 	// Secrets exposes persisted secret metadata and its collector.
@@ -47,8 +52,15 @@ func InitModule(
 		cfg: cfg,
 	}
 
+	networkStore := network.NewSQLStore(cnt.GetStorage())
+	srv.NetworkStore = networkStore
 	srv.ServiceStore = modelstore.NewSQLStore(cnt.GetStorage())
 
+	srv.NetworkCollector = network.NewCollector(
+		cnt.GetSwarm().Networks,
+		networkStore,
+		cnt.GetSwarm().Events.SubscribeNetworks(),
+	)
 	secretDomain, err := secrets.NewDomain(
 		cnt.GetStorage(),
 		cnt.GetSwarm().Secrets,

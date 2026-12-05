@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	dockernetwork "github.com/docker/docker/api/types/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
@@ -15,12 +14,12 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	resourcegraph "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/graph"
+	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretservice"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -479,7 +478,7 @@ func toGeneratedNodes(nodes []clusterdomain.Node) []generated.NodeInfo {
 	return mapped
 }
 
-func toGeneratedNetworks(networks []swarm.Network) []generated.NetworkInfo {
+func toGeneratedNetworks(networks []resourcenetwork.Info) []generated.NetworkInfo {
 	mapped := make([]generated.NetworkInfo, 0, len(networks))
 	for _, network := range networks {
 		mapped = append(mapped, toGeneratedNetwork(network))
@@ -488,7 +487,7 @@ func toGeneratedNetworks(networks []swarm.Network) []generated.NetworkInfo {
 	return mapped
 }
 
-func toGeneratedNetwork(network swarm.Network) generated.NetworkInfo {
+func toGeneratedNetwork(network resourcenetwork.Info) generated.NetworkInfo {
 	item := generated.NetworkInfo{
 		ID:         network.ID,
 		Name:       network.Name,
@@ -504,15 +503,12 @@ func toGeneratedNetwork(network swarm.Network) generated.NetworkInfo {
 		ConfigFrom: toOptString(network.ConfigFrom),
 		IpamDriver: toOptString(network.IPAMDriver),
 	}
-	if len(network.Labels) > 0 {
-		labels := cloneStringMap(network.Labels)
-		if stackName := labelsdict.GetStackName(labels); stackName != "" {
-			item.SetStackName(generated.NewOptString(stackName))
-		}
-		item.Managed = labelsdict.NetworkManaged(labels)
-		delete(labels, labelsdict.NetworkManagedKey)
-		delete(labels, labelsdict.StackNamespace)
-		item.Labels = generated.NewOptNetworkInfoLabels(labels)
+	if network.Stack != "" {
+		item.SetStackName(generated.NewOptString(network.Stack))
+	}
+	item.Managed = network.Managed
+	if network.Labels != nil {
+		item.Labels = generated.NewOptNetworkInfoLabels(cloneStringMap(network.Labels))
 	}
 	if len(network.Options) > 0 {
 		item.Options = generated.NewOptNetworkInfoOptions(cloneStringMap(network.Options))
@@ -521,25 +517,20 @@ func toGeneratedNetwork(network swarm.Network) generated.NetworkInfo {
 		mappedPool := generated.NetworkInfoIpamItem{
 			Subnet: toOptString(pool.Subnet), Gateway: toOptString(pool.Gateway), IPRange: toOptString(pool.IPRange),
 		}
-		if len(pool.AuxAddress) > 0 {
-			mappedPool.AuxAddresses = generated.NewOptNetworkInfoIpamItemAuxAddresses(cloneStringMap(pool.AuxAddress))
+		if len(pool.AuxAddresses) > 0 {
+			mappedPool.AuxAddresses = generated.NewOptNetworkInfoIpamItemAuxAddresses(cloneStringMap(pool.AuxAddresses))
 		}
 		item.Ipam = append(item.Ipam, mappedPool)
 	}
 
-	serviceNames := make([]string, 0, len(network.Services))
-	for name := range network.Services {
-		serviceNames = append(serviceNames, name)
-	}
-	sort.Strings(serviceNames)
-	for _, name := range serviceNames {
+	for _, service := range network.Services {
 		item.Services = append(item.Services, generated.NetworkServiceInfo{
-			Name: name,
-			Vip:  toOptString(network.Services[name].VIP),
+			Name: service.Name,
+			Vip:  toOptString(service.VIP),
 		})
 	}
 
-	peers := append([]dockernetwork.PeerInfo(nil), network.Peers...)
+	peers := append([]resourcenetwork.Peer(nil), network.Peers...)
 	sort.Slice(peers, func(i, j int) bool {
 		if peers[i].Name == peers[j].Name {
 			return peers[i].IP < peers[j].IP

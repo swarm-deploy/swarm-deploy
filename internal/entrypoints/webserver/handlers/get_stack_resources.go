@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -19,7 +20,7 @@ func (h *handler) GetStackResources(
 		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("stack %s not found", params.Stack))
 	}
 
-	networks, err := h.networks.List(ctx, swarm.ListNetworksFilter{Stacks: []string{params.Stack}})
+	networks, err := h.networks.ReadAll(ctx, resourcenetwork.Filter{Stacks: []string{params.Stack}})
 	if err != nil {
 		return nil, fmt.Errorf("list stack networks: %w", err)
 	}
@@ -32,15 +33,8 @@ func (h *handler) GetStackResources(
 		return nil, fmt.Errorf("list stack configs: %w", err)
 	}
 
-	ownedNetworks := make([]swarm.Network, 0, len(networks))
-	for _, network := range networks {
-		if labelsdict.GetStackName(network.Labels) == params.Stack {
-			network.Labels = cloneStringMap(network.Labels)
-			ownedNetworks = append(ownedNetworks, network)
-		}
-	}
 	result := &generated.StackResourcesResponse{
-		Networks: toGeneratedNetworks(ownedNetworks),
+		Networks: toGeneratedNetworks(networks),
 		Secrets:  make([]generated.StackResourceInfo, 0, len(secrets)),
 		Configs:  make([]generated.StackResourceInfo, 0, len(configs)),
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"go.uber.org/mock/gomock"
@@ -23,20 +24,22 @@ func TestGetStackResourcesMetadata(t *testing.T) {
 		t.Run(map[bool]string{false: "owned metadata", true: "empty arrays"}[empty], func(t *testing.T) {
 			t.Parallel()
 			ctrl := gomock.NewController(t)
-			networks := swarm.NewMockNetworkManager(ctrl)
+			networks := resourcenetwork.NewMockRepository(ctrl)
 			secrets := swarm.NewMockSecretManager(ctrl)
 			configs := swarm.NewMockConfigManager(ctrl)
 			owned := map[string]string{labelsdict.StackNamespace: "app"}
 			foreign := map[string]string{labelsdict.StackNamespace: "other"}
-			netItems := []swarm.Network{{ID: "foreign", Name: "other", Labels: foreign}, {ID: "prefix", Name: "app_external"}}
+			netItems := []resourcenetwork.Info{}
 			secretItems := []swarm.Secret{{ID: "foreign", Name: "other", Labels: foreign}, {ID: "prefix", Name: "app_external"}}
 			configItems := []swarm.Config{{ID: "foreign", Name: "other", Labels: foreign}, {ID: "prefix", Name: "app_external"}}
 			if !empty {
-				netItems = append(netItems, swarm.Network{ID: "net", Name: "app_default", Driver: "overlay", Scope: "swarm", Labels: owned})
+				netItems = append(netItems, resourcenetwork.Info{
+					ID: "net", Name: "app_default", Stack: "app", Driver: "overlay", Scope: "swarm",
+				})
 				secretItems = append(secretItems, swarm.Secret{ID: "sec", Name: "app_password", Labels: owned})
 				configItems = append(configItems, swarm.Config{ID: "cfg-z", Name: "z-config", Labels: owned, Data: []byte("DO_NOT_LEAK")}, swarm.Config{ID: "cfg-a", Name: "a-config", Labels: owned})
 			}
-			networks.EXPECT().List(gomock.Any(), swarm.ListNetworksFilter{Stacks: []string{"app"}}).Return(netItems, nil)
+			networks.EXPECT().ReadAll(gomock.Any(), resourcenetwork.Filter{Stacks: []string{"app"}}).Return(netItems, nil)
 			secrets.EXPECT().List(gomock.Any(), swarm.ListSecretsFilter{StackName: "app"}).Return(secretItems, nil)
 			configs.EXPECT().List(gomock.Any(), swarm.ListConfigsFilter{StackName: "app"}).Return(configItems, nil)
 			h := &handler{
@@ -71,7 +74,7 @@ func TestGetStackResourcesErrors(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			t.Parallel()
 			ctrl := gomock.NewController(t)
-			networks := swarm.NewMockNetworkManager(ctrl)
+			networks := resourcenetwork.NewMockRepository(ctrl)
 			secrets := swarm.NewMockSecretManager(ctrl)
 			configs := swarm.NewMockConfigManager(ctrl)
 			unavailable := errors.New("docker unavailable")
@@ -83,9 +86,9 @@ func TestGetStackResourcesErrors(t *testing.T) {
 			if stage == "unknown stack" {
 				name = "unknown"
 			} else if stage == "networks" {
-				networks.EXPECT().List(gomock.Any(), swarm.ListNetworksFilter{Stacks: []string{name}}).Return(nil, unavailable)
+				networks.EXPECT().ReadAll(gomock.Any(), resourcenetwork.Filter{Stacks: []string{name}}).Return(nil, unavailable)
 			} else {
-				networks.EXPECT().List(gomock.Any(), swarm.ListNetworksFilter{Stacks: []string{name}}).Return(nil, nil)
+				networks.EXPECT().ReadAll(gomock.Any(), resourcenetwork.Filter{Stacks: []string{name}}).Return(nil, nil)
 				if stage == "secrets" {
 					secrets.EXPECT().List(gomock.Any(), swarm.ListSecretsFilter{StackName: name}).Return(nil, unavailable)
 				} else {

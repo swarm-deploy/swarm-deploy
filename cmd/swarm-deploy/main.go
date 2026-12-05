@@ -325,6 +325,12 @@ func main() {
 			},
 		},
 		{
+			Name: "networks-collector",
+			Run: func(ctx context.Context) error {
+				return cnt.Resources.NetworkCollector.Run(ctx)
+			},
+		},
+		{
 			Name: "nodes-collector",
 			Run: func(ctx context.Context) error {
 				return cnt.Cluster.NodeCollector.Run(ctx)

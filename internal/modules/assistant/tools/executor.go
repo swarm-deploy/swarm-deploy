@@ -76,7 +76,7 @@ func NewExecutor(
 		NewSyncPauseResume(gitopsModule.SyncPauses),
 		NewSync(gitopsModule.Controller),
 		NewListNodes(nodes),
-		NewDockerNetworkList(swarmService.Networks),
+		NewDockerNetworkList(resourcesModule.NetworkStore),
 		NewDockerPluginList(swarmService.Plugins),
 		NewDockerSecretList(swarmService.Secrets),
 		NewServiceList(resourcesModule.ServiceStore),

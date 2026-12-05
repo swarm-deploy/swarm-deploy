@@ -71,7 +71,7 @@ func (h *handler) GetStackManifestos(
 
 	sortStackServicesByDesiredState(services, desiredCompose.Services)
 
-	liveCompose, err := livemanifest.NewComputer(h.serviceInspector, h.networks).ComputeStack(ctx, livemanifest.Stack{
+	liveCompose, err := livemanifest.NewComputer(h.serviceInspector, h.liveNetworks).ComputeStack(ctx, livemanifest.Stack{
 		Name:     params.Stack,
 		Services: services,
 	})

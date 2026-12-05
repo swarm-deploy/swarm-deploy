@@ -211,6 +211,7 @@ func NewApplication(
 		resourcesModule.ServiceStore,
 		clusterModule.NodeStore,
 		clusterModule.Journal,
+		resourcesModule.NetworkStore,
 		resourcesModule.Secrets.Store,
 		resourcesModule.SecretManagers,
 		recommendations,

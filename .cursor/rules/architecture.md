@@ -217,7 +217,7 @@ Path: `internal/modules/resources`.
 
 ### Responsibilities
 
-- Own persisted secret observations, service metadata enrichment, known-app/type discovery, web routes, resource relations, and inferred service dependency graphs.
+- Own persisted network/secret observations, service metadata enrichment, known-app/type discovery, web routes, resource relations, and inferred service dependency graphs.
 - Own discovery and supported controller calls for external Secret Managers (`secretmanager.Domain.List`, `Create`, `Sync`). External providers/controllers own their reconciliation.
 
 ### Non-responsibilities
@@ -227,7 +227,7 @@ Path: `internal/modules/resources`.
 
 ### Dependencies and Interactions
 
-- The secret collector uses Swarm managers and the shared Docker event stream.
+- Network/secret collectors use Swarm managers and the shared Docker event stream.
 - `module.go` subscribes service metadata to `DeploySuccess`; `service/subscriber.go` explicitly loads sanitized desired state through the Store exposed by Deployments. It inspects Docker outside a transaction, then persists the catalog and publishes `ServiceCatalogUpdated` atomically with its receipt.
 - API/assistant use resource repositories and `graph.Builder`; Assistant RAG consumes catalog updates. Secret Manager calls use the discovered cloud-secrets gRPC adapter.
 
