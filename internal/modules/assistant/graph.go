@@ -367,7 +367,8 @@ func (g *graph) routeNode(
 		}
 		executionState.profile = profile
 		executionState.capabilities = append([]router.Capability(nil), result.Capabilities...)
-		executionState.loadedGuideRoutes = map[router.Route]struct{}{route: {}}
+		executionState.loadedGuideRoutes = make(map[router.Route]struct{})
+		executionState.loadedGuideRoutes[route] = struct{}{}
 		executionState.effectiveToolSet = g.responseToolSet(route, result.Capabilities)
 		if result.Operation != nil {
 			if executionState.readOnly {

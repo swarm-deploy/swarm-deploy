@@ -124,7 +124,8 @@ func (g *graph) executeCapabilityRequest(
 	}
 
 	if executionState.loadedGuideRoutes == nil {
-		executionState.loadedGuideRoutes = map[router.Route]struct{}{executionState.route: {}}
+		executionState.loadedGuideRoutes = make(map[router.Route]struct{})
+		executionState.loadedGuideRoutes[executionState.route] = struct{}{}
 	}
 	if executionState.effectiveToolSet == nil {
 		executionState.effectiveToolSet = make(map[string]struct{})
