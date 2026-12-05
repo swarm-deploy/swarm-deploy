@@ -105,6 +105,9 @@ func (g *graph) routingEvalCatalog(state *graphExecutionState) string {
 			status = "unavailable"
 		}
 		description, _, _ := strings.Cut(strings.TrimSpace(definition.Description), ". ")
+		if definition.Writable {
+			description += " " + routingEvalOperationGuidance(definition.Name)
+		}
 		fmt.Fprintf(&catalog, "- %s [%s]: %s\n", name, status, description)
 	}
 	catalog.WriteString("Only loadable entries can be enabled by tools_load. " +
@@ -195,11 +198,14 @@ func routingEvalToolsLoadDefinition() routing.ToolDefinition {
 func routingEvalModelDefinition(definition routing.ToolDefinition) routing.ToolDefinition {
 	switch string(definition.Name) {
 	case "service_list":
-		definition.Description = "Discover exact stack/service pairs. If only a service name is known, call with {}. " +
+		definition.Description = "Discover exact stack/service pairs for read requests. " +
+			"Pending operations resolve their own targets; do not use this as a mutation prerequisite. " +
+			"If only a service name is known, call with {}. " +
 			"Use the stack filter ONLY for a stack explicitly named by the user or found in successful evidence. " +
 			"Never use a service name as the stack filter. " + definition.Description
 	case "service_health_get":
-		definition.Description = "Inspect health only AFTER the exact stack/service pair is known. " +
+		definition.Description = "Inspect health when the user requests health or diagnosis, not to prepare a mutation. " +
+			"Call only AFTER the exact stack/service pair is known. " +
 			"For an unqualified service name, call service_list with {} first and copy the returned pair. " +
 			strings.TrimPrefix(definition.Description, "Entry point for diagnosing one stack service. ")
 	case "service_logs_get":
@@ -224,14 +230,27 @@ func routingEvalModelDefinition(definition routing.ToolDefinition) routing.ToolD
 	if !definition.Writable {
 		return definition
 	}
-	definition.Description = "Requests a pending operation with backend clarification and confirmation; " +
-		"does not execute immediately. " + definition.Description
-	if definition.Name == config.AssistantToolNameServiceReplicasSet {
-		definition.Description += " If the user gave no replica count, send only target. " +
-			"Never invent a count; the backend asks for it."
-	}
+	definition.Description = routingEvalOperationGuidance(definition.Name) + " " + definition.Description
 	definition.ParametersJSONSchema = routingEvalOperationSchema(router.OperationType(definition.Name))
 	return definition
+}
+
+func routingEvalOperationGuidance(name config.AssistantToolName) string {
+	guidance := "Requests a pending operation, not immediate execution. " +
+		"The backend owns target resolution, prerequisites, missing-input clarification and confirmation. " +
+		"Load its schema if absent from the attached functions, then invoke it without diagnostic preflight."
+	switch string(name) {
+	case string(config.AssistantToolNameServiceImagePin):
+		guidance += " For 'pin the image' or 'запинь <service>', pass only target. " +
+			"When the schema is absent, FIRST call tools_load with {\"names\":[\"service_image_pin\"]}. " +
+			"After it returns loaded, call service_image_pin with {\"target\":\"<literal user target>\"}. " +
+			"The backend reads Git and running tasks, verifies a common image digest and prepares the pin plan. " +
+			"Do not fetch health, tasks, spec or digest first."
+	case string(config.AssistantToolNameServiceReplicasSet):
+		guidance += " If the user gave no replica count, send only target. " +
+			"Never invent a count; the backend asks for it."
+	}
+	return guidance
 }
 
 func routingEvalOperationSchema(operation router.OperationType) map[string]any {
