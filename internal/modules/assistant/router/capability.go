@@ -18,6 +18,8 @@ const (
 	CapabilityServiceOperations Capability = "service_operations"
 	// CapabilityCluster enables Swarm cluster inspection tools.
 	CapabilityCluster Capability = "cluster"
+	// CapabilityDockerEvents enables retrospective Docker Engine event queries across domains.
+	CapabilityDockerEvents Capability = "docker_events"
 	// CapabilityDeploymentHistory enables deployment, event, recommendation, and git history tools.
 	CapabilityDeploymentHistory Capability = "deployment_history"
 	// CapabilityAlertManagement enables read-only Alert Management inspection.
@@ -51,6 +53,7 @@ var allCapabilities = []Capability{
 	CapabilityServiceRuntime,
 	CapabilityServiceOperations,
 	CapabilityCluster,
+	CapabilityDockerEvents,
 	CapabilityDeploymentHistory,
 	CapabilityAlertManagement,
 	CapabilityDeploymentSync,
@@ -112,6 +115,9 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 			"docker_plugin_list",
 			"docker_secret_list",
 		},
+	},
+	CapabilityDockerEvents: {
+		Tools: []string{string(config.AssistantToolNameDockerEventList), string(config.AssistantToolNameDockerEventGet)},
 	},
 	CapabilityDeploymentHistory: {
 		Tools: []string{
@@ -212,6 +218,7 @@ func DefaultCapabilities(route Route) []Capability {
 			CapabilityDeploymentHistory,
 			CapabilityAlertManagement,
 			CapabilityCluster,
+			CapabilityDockerEvents,
 			CapabilityRegistry,
 			CapabilityExternalRelease,
 			CapabilityDNS,

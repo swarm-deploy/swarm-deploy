@@ -79,7 +79,7 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			spec := config.Spec{Assistant: config.AssistantSpec{Tools: tt.allowedTools}}
-			service := newConfigurationChatService(t, server.URL, spec)
+			service := newConfigurationChatService(t, server.URL, spec, nil)
 			response := service.Chat(t.Context(), ChatRequest{Message: tt.message, WaitTimeoutMS: 5000})
 			require.Equal(t, StatusCompleted, response.Status, response)
 			assert.Equal(t, "done", response.Answer)

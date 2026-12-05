@@ -314,6 +314,7 @@ func TestRouteDecisionSchemaContainsAllDomainConstants(t *testing.T) {
 		CapabilityServiceRuntime,
 		CapabilityServiceOperations,
 		CapabilityCluster,
+		CapabilityDockerEvents,
 		CapabilityDeploymentHistory,
 		CapabilityAlertManagement,
 		CapabilityDeploymentSync,

@@ -21,6 +21,7 @@ type globalConfiguration struct {
 }
 
 type configOverview struct {
+	Cluster           clusterSettings           `json:"cluster"`
 	GitOps            gitOpsSettings            `json:"gitops"`
 	Deployments       deploymentSettings        `json:"deployments"`
 	ReleaseManagement releaseManagementSettings `json:"releaseManagement"`
@@ -31,6 +32,10 @@ type configOverview struct {
 	HealthServer      healthServerSettings      `json:"healthServer"`
 	Assistant         assistantSettings         `json:"assistant"`
 	Hostings          hostingSettings           `json:"hostings"`
+}
+
+type clusterSettings struct {
+	JournalEnabled bool `json:"journalEnabled"`
 }
 
 type gitOpsSettings struct {
@@ -158,7 +163,8 @@ func projectGlobalConfiguration(
 
 	return globalConfiguration{
 		overview: configOverview{
-			GitOps: gitOps,
+			Cluster: clusterSettings{JournalEnabled: strings.TrimSpace(spec.Cluster.Journal.Endpoint) != ""},
+			GitOps:  gitOps,
 			Deployments: deploymentSettings{
 				PollInterval:          configDuration(spec.Deployments.PollInterval.Value),
 				InitJobDefaultTimeout: configDuration(spec.Deployments.InitJobs.MaxDuration.Value),
@@ -192,6 +198,8 @@ func projectGlobalConfiguration(
 
 func (c *globalConfiguration) section(section string) any {
 	switch section {
+	case "cluster":
+		return c.overview.Cluster
 	case "gitops":
 		settings := c.overview.GitOps
 		settings.GlobalPolicy.ImageTag = &c.imageTag

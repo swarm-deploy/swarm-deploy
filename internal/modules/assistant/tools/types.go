@@ -93,6 +93,14 @@ type NodesReader interface {
 	ReadAll(ctx context.Context) ([]clusterdomain.Node, error)
 }
 
+// DockerEventReader reads retained Docker Engine events through the Cluster port.
+type DockerEventReader interface {
+	// SearchEvents reads one filtered timeline page.
+	SearchEvents(ctx context.Context, query clusterdomain.JournalQuery) (clusterdomain.JournalEventPage, error)
+	// GetEvent reads one complete event.
+	GetEvent(ctx context.Context, id string) (clusterdomain.JournalEvent, error)
+}
+
 // PluginReader reads current Docker plugins snapshot.
 type PluginReader interface {
 	// List returns current Docker plugins snapshot.

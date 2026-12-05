@@ -51,7 +51,7 @@ func TestAssistantRunTracingSurvivesPolling(t *testing.T) {
 	defer server.Close()
 	defer unblock()
 
-	service := newConfigurationChatService(t, server.URL, configurationChatSpec())
+	service := newConfigurationChatService(t, server.URL, configurationChatSpec(), nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	response := service.Chat(ctx, ChatRequest{Message: "Check active alerts", WaitTimeoutMS: 1})

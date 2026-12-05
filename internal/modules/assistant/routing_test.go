@@ -1039,3 +1039,26 @@ func assistantTestToolDefinitions() []routing.ToolDefinition {
 	}
 	return definitions
 }
+
+func TestDockerEventsComposeWithOtherRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		route     router.Route
+		cap       router.Capability
+		otherTool string
+	}{
+		{router.RouteServices, router.CapabilityServiceRuntime, "service_health_get"},
+		{router.RouteDiagnostics, router.CapabilityAlertManagement, "alert_get"},
+		{router.RouteCluster, router.CapabilityCluster, "swarm_node_list"},
+		{router.RouteDeployments, router.CapabilityDeploymentHistory, "deployment_get"},
+	} {
+		t.Run(string(tc.route), func(t *testing.T) {
+			defs := assistantTestToolDefinitions()
+			defs = append(defs, routing.ToolDefinition{Name: config.AssistantToolNameDockerEventList}, routing.ToolDefinition{Name: config.AssistantToolNameDockerEventGet})
+			g := &graph{tools: &fakeTools{definitions: defs}}
+			set := g.responseToolSet(tc.route, []router.Capability{tc.cap, router.CapabilityDockerEvents})
+			assert.Contains(t, set, tc.otherTool)
+			assert.Contains(t, set, "docker_event_list")
+			assert.Contains(t, set, "docker_event_get")
+		})
+	}
+}

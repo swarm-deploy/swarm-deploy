@@ -294,11 +294,11 @@ func recentTurns(history []conversation.Turn, limit int) []conversation.Turn {
 
 //nolint:lll // Keeping prompt instructions on semantic lines makes the model-facing text easier to audit.
 const routerSystemPrompt = `Classify the user's request for the swarm-deploy assistant using the provided response schema.
-Identify the requested outcome from the latest message and recent conversation. Supported goals: learning about or using swarm-deploy, giving feedback, and deploying, configuring, observing, operating, or troubleshooting workloads and infrastructure (even without naming Docker or swarm-deploy). Classify the actual requested outcome; related terms alone do not make a task supported.
-An elliptical follow-up remains part of the preceding supported task when recent conversation identifies the referenced resource, property, section, result, or action; missing repeated identity alone is not needs_clarification. Re-read the original goal on objections to a previous answer.
-For mixed requests, classify only the supported parts and put them in scoped_request (user's language, keeping exact resource names and constraints); otherwise set scoped_request to "".
+Classify the actual outcome using the latest message and history. Supported: learning about, using, or giving feedback on swarm-deploy, and deploying, configuring, observing, operating or troubleshooting infrastructure/workloads (even without naming Docker). Related terms alone do not make a request supported.
+An elliptical follow-up remains part of the preceding supported task when history resolves the resource, property, section, result or action; missing repeated identity alone is not needs_clarification. Re-read the goal on objections.
+For mixed requests, put only supported parts in scoped_request (user's language, exact names and constraints); otherwise set scoped_request to "".
 For general, out_of_scope, or needs_clarification, return capabilities=[] and operation=null.
-Select only the minimal capabilities needed for this request (do not add capabilities just because a route commonly uses them); the response model can expand read-only capabilities during execution. Explanations/how-to questions use platform with capabilities=[] unless live data is needed. Date/time uses the built-in date tool and needs no capability. Combine service_context + deployment_history for deployment/release questions about a named service.
+Select only necessary capabilities, not route defaults; read-only capabilities can expand during execution. Explanations/how-to questions use platform with capabilities=[] unless live data is needed. Date/time uses the built-in date tool and needs no capability. Combine service_context + deployment_history for deployment/release questions about a named service.
 
 Routes:
 - general: greetings, thanks, who this assistant is
@@ -316,6 +316,7 @@ Capabilities:
 - service_runtime: read-only service health snapshot, logs, tasks, spec, web-route ping, dependencies
 - service_operations: mutating restart, replicas, self-heal toggle, or image pin
 - cluster: nodes, networks, plugins, secrets
+- docker_events: Docker Engine history (OOM, die, exit codes, tasks, services, stacks, networks, nodes); combine with diagnostics, services, cluster or deployments
 - deployment_history: deployments, releases, event history, recommendations, git diagnostics/commits/diffs
 - alert_management: open/resolved operational alerts
 - deployment_sync: trigger manual synchronization
@@ -359,6 +360,8 @@ Examples:
 - "Покажи release сервиса api" -> deployments; service_context + deployment_history
 - "Почему упал деплой infra-monitoring?" -> diagnostics; service_context + service_runtime + deployment_history + alert_management
 - "Почему у payments не сработал self-heal?" -> diagnostics; configuration + deployment_history + alert_management + pause_sync
+- "Почему контейнеры api падали с OOM?" -> diagnostics; service_context + docker_events
+- "Что происходило с сетями на нодах?" -> cluster; cluster + docker_events
 - "Какие проблемы сейчас есть в кластере?" -> cluster; cluster + alert_management
 - "Почему события не уходят из outbox?" -> diagnostics; platform_diagnostics
 - "Найди PR, который ассистент создавал для Pause Sync" -> platform; artifact_history
