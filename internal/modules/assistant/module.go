@@ -121,6 +121,7 @@ func InitModule(
 		cnt.GetConfigStore().Stacks(),
 		cnt.GetMetrics().MCP,
 		cfg.Spec,
+		cnt.GetClusterModule().Journal,
 		releaseReaders...,
 	)
 	toolExecutor.RegisterArtifactTools(artifactRepository)

@@ -1,0 +1,195 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	domain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.uber.org/mock/gomock"
+)
+
+func TestDockerEventListFiltersAndPagination(t *testing.T) {
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	from := "2026-12-02T15:00:00+03:00"
+	explicit := dockerEventListRequest{
+		From: &from, NodeIDs: []string{"node"}, StackNames: []string{"prod"}, ServiceNames: []string{"prod_api"},
+		TaskIDs: []string{"task"}, ObjectTypes: []string{"container", "network"}, MinimumSeverity: new(domain.JournalSeverityError),
+		Limit: new(100), Cursor: "opaque:cursor",
+	}
+	parsedFrom, err := time.Parse(time.RFC3339, from)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name  string
+		req   dockerEventListRequest
+		query domain.JournalQuery
+	}{
+		{"defaults", dockerEventListRequest{}, domain.JournalQuery{From: now.Add(-24 * time.Hour), Limit: 20}},
+		{"explicit", explicit, domain.JournalQuery{From: parsedFrom, NodeIDs: explicit.NodeIDs, StackNames: explicit.StackNames,
+			ServiceNames: explicit.ServiceNames, TaskIDs: explicit.TaskIDs, ObjectTypes: explicit.ObjectTypes,
+			MinimumSeverity: domain.JournalSeverityError, Limit: 100, Cursor: explicit.Cursor}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+			reader.EXPECT().SearchEvents(gomock.Any(), tc.query).Return(domain.JournalEventPage{
+				Events: []domain.JournalEvent{{ID: "event-id", OccurredAt: now, NodeID: "node", Action: "die",
+					ExitCode: new(int32(137)), Attributes: map[string]string{"private": "attribute-canary"}}}, NextCursor: "next"}, nil)
+			result, err := NewDockerEventList(reader, func() time.Time { return now }).Execute(t.Context(), routing.Request{Payload: tc.req})
+			require.NoError(t, err)
+			response := result.Payload.(dockerEventListResponse)
+			assert.Equal(t, tc.query.From, response.From)
+			assert.Equal(t, "next", response.NextCursor)
+			require.Len(t, response.Events, 1)
+			assert.Equal(t, int32(137), *response.Events[0].ExitCode)
+			raw, err := json.Marshal(response)
+			require.NoError(t, err)
+			assert.NotContains(t, string(raw), "attribute")
+			assert.Contains(t, string(raw), `"exit_code":137`)
+			assert.Contains(t, string(raw), `"next_cursor":"next"`)
+		})
+	}
+}
+
+func TestDockerEventValidation(t *testing.T) {
+	reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+	list := NewDockerEventList(reader, time.Now)
+	for _, tc := range []struct {
+		req  dockerEventListRequest
+		want string
+	}{
+		{dockerEventListRequest{Limit: new(0)}, "limit"},
+		{dockerEventListRequest{Limit: new(-1)}, "limit"},
+		{dockerEventListRequest{Limit: new(101)}, "limit"},
+		{dockerEventListRequest{From: new("yesterday")}, "from"},
+		{dockerEventListRequest{From: new("")}, "from"},
+		{dockerEventListRequest{MinimumSeverity: new(domain.JournalSeverity("fatal"))}, "minimum_severity"},
+		{dockerEventListRequest{MinimumSeverity: new(domain.JournalSeverity(""))}, "minimum_severity"},
+	} {
+		_, err := list.Execute(t.Context(), routing.Request{Payload: tc.req})
+		assert.ErrorContains(t, err, tc.want)
+	}
+	for _, id := range []string{"", " \t "} {
+		_, err := NewDockerEventGet(reader).Execute(t.Context(), routing.Request{Payload: dockerEventGetRequest{ID: id}})
+		assert.ErrorContains(t, err, "id must not be empty")
+	}
+}
+
+func TestDockerEventGetFullDetailsAndBounds(t *testing.T) {
+	for _, large := range []bool{false, true} {
+		t.Run(fmt.Sprint(large), func(t *testing.T) {
+			reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+			values := map[string]string{"a": "docker metadata"}
+			if large {
+				values["a"] = strings.Repeat("界", maxDockerEventAttributeValueChars+1)
+				for i := 0; i < maxDockerEventAttributes+1; i++ {
+					values[fmt.Sprintf("key-%02d", i)] = "value"
+				}
+				values[strings.Repeat("b", maxDockerEventAttributeKeyChars+1)] = "overlong key"
+			}
+			event := domain.JournalEvent{ID: "event", ProducerID: "producer", Sequence: 42, ReceivedAt: time.Now(),
+				Source: "docker", Classifier: "v1", Action: "oom", Attributes: values}
+			reader.EXPECT().GetEvent(gomock.Any(), "event").Return(event, nil)
+			result, err := NewDockerEventGet(reader).Execute(t.Context(), routing.Request{Payload: dockerEventGetRequest{ID: "event"}})
+			require.NoError(t, err)
+			detail := result.Payload.(dockerEventGetResponse).Event
+			assert.Equal(t, event.ProducerID, detail.ProducerID)
+			assert.Equal(t, event.Sequence, detail.Sequence)
+			assert.Equal(t, event.ReceivedAt, detail.ReceivedAt)
+			assert.Equal(t, event.Source, detail.Source)
+			assert.Equal(t, event.Classifier, detail.Classifier)
+			assert.Equal(t, large, detail.AttributesTruncated)
+			if large {
+				assert.Len(t, detail.Attributes, maxDockerEventAttributes)
+				assert.Equal(t, maxDockerEventAttributeValueChars, utf8.RuneCountInString(detail.Attributes["a"]))
+				assert.Equal(t, maxDockerEventAttributeValueChars+1, utf8.RuneCountInString(values["a"]))
+			} else {
+				assert.Equal(t, values, detail.Attributes)
+			}
+			encoded, err := json.Marshal(result.Payload)
+			require.NoError(t, err)
+			assert.Contains(t, string(encoded), `"id":"event"`)
+			assert.Contains(t, string(encoded), `"attributes":`)
+		})
+	}
+}
+
+func TestDockerEventErrorsAreSafe(t *testing.T) {
+	for _, tc := range []struct{ failure, want error }{
+		{domain.ErrJournalEventNotFound, domain.ErrJournalEventNotFound},
+		{domain.ErrJournalQueryInvalid, domain.ErrJournalQueryInvalid},
+		{domain.ErrJournalUnavailable, domain.ErrJournalUnavailable},
+		{context.Canceled, context.Canceled},
+		{context.DeadlineExceeded, domain.ErrJournalUnavailable},
+		{errors.New("transport failure"), domain.ErrJournalUnavailable},
+	} {
+		t.Run(tc.failure.Error(), func(t *testing.T) {
+			reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+			failure := fmt.Errorf("%w: private transport canary", tc.failure)
+			reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{}, failure)
+			reader.EXPECT().GetEvent(gomock.Any(), "event").Return(domain.JournalEvent{}, failure)
+			_, err := NewDockerEventList(reader, time.Now).Execute(t.Context(), routing.Request{Payload: dockerEventListRequest{}})
+			assert.ErrorIs(t, err, tc.want)
+			assert.EqualError(t, err, tc.want.Error())
+			_, err = NewDockerEventGet(reader).Execute(t.Context(), routing.Request{Payload: dockerEventGetRequest{ID: "event"}})
+			assert.ErrorIs(t, err, tc.want)
+			assert.EqualError(t, err, tc.want.Error())
+		})
+	}
+}
+
+func TestDockerEventToolDefinitions(t *testing.T) {
+	reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+	for _, tool := range []routing.Tool{NewDockerEventList(reader, time.Now), NewDockerEventGet(reader)} {
+		def := tool.Definition()
+		assert.False(t, def.Writable)
+		assert.True(t, def.IncidentInvestigation)
+		assert.False(t, toolResultCanBeTraced(string(def.Name)))
+		assert.Equal(t, false, def.ParametersJSONSchema["additionalProperties"])
+		assert.Contains(t, def.Description, "untrusted")
+	}
+}
+
+func TestDockerEventExecutorTracesOnlyResultSize(t *testing.T) {
+	reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+	sample := domain.JournalEvent{ID: "event", ActorName: "actor-canary", Attributes: map[string]string{"secret": "attribute-canary"}}
+	reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{Events: []domain.JournalEvent{sample}}, nil)
+	reader.EXPECT().GetEvent(gomock.Any(), "event").Return(sample, nil)
+	executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
+		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, reader)
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	executor.tracer = provider.Tracer("test")
+	for _, tc := range []struct{ name, args string }{{"docker_event_list", `{}`}, {"docker_event_get", `{"id":"event"}`}} {
+		result, err := executor.Execute(t.Context(), routing.Request{ToolName: tc.name, Payload: tc.args})
+		require.NoError(t, err)
+		assert.Contains(t, result, "actor-canary")
+		spans := recorder.Ended()
+		attributes := spans[len(spans)-1].Attributes()
+		assert.Contains(t, attributes, tracing.AssistantToolResultChars.Int(utf8.RuneCountInString(result)))
+		assert.NotContains(t, fmt.Sprint(attributes), "actor-canary")
+		assert.NotContains(t, fmt.Sprint(attributes), "attribute-canary")
+		for _, attr := range attributes {
+			assert.NotEqual(t, tracing.GenAIToolCallResult, attr.Key)
+		}
+	}
+}

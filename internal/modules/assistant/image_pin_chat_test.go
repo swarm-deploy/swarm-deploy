@@ -96,7 +96,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	executor := tools.NewExecutor(
 		&resources.Module{ServiceStore: catalog}, nil, &gitops.Module{}, nil, pinner, nil,
 		&alertmanagement.Module{}, eventModule, &swarm.Swarm{Services: manager}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec,
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec, nil,
 	)
 	service, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, "ru"), SystemTimezone: time.UTC, Enabled: true,

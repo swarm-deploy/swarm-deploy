@@ -201,7 +201,7 @@ Path: `internal/modules/cluster`.
 
 - The collector uses Swarm managers and the shared Docker event stream, converting live observations to its own node model before persistence.
 - HTTP and Assistant read the persisted node snapshot through Cluster's repository. Resources does not depend on Cluster.
-- HTTP reads retained Docker events through Cluster's Node Journal port when `cluster.journal.endpoint` is configured; an empty endpoint disables the integration.
+- HTTP and Assistant read retained Docker events through Cluster's Node Journal port when `cluster.journal.endpoint` is configured; an empty endpoint disables the integration.
 - The composition root initializes Cluster after Event and runs its collector as a separate entrypoint.
 
 ### Architectural Invariants

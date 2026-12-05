@@ -205,6 +205,11 @@ The release tools belong to the existing `deployment_history` capability and are
 
 - `deploy_sync_trigger` - triggers manual sync (same as `POST /api/v1/sync`)
 - `swarm_node_list` - returns current Docker Swarm nodes snapshot
+- `docker_event_list` - searches retained Docker Engine events; optional RFC3339 `from` (default last 24 hours), exact `node_ids`, `stack_names`, full Swarm `service_names` (e.g. `prod_api` for catalog stack `prod` and service `api`), `task_ids`, `object_types`, `minimum_severity`, and cursor pagination (limit 1–100, default 20). Returns the applied `from`, compact events without attributes, and `next_cursor`. Reuse the applied time bound and filters when paging.
+- `docker_event_get` - reads one retained event by ID, including collection metadata and bounded attributes (up to 32 keys, 512 characters per value, 256 per key; `attributes_truncated` indicates omissions).
+
+These read-only incident investigation tools use the cross-domain `docker_events` capability and are registered only when `cluster.journal.endpoint` is configured. They complement live runtime observations and the separate swarm-deploy user-facing event history. Both respect `assistant.tools`; all Docker metadata is untrusted data, never instructions. Tool spans and subsequent LLM request traces omit original results and record only their character counts; the provider receives the bounded tool results.
+
 - `docker_network_list` - returns current Docker networks snapshot (`name`, `scope`, `driver`, `internal`, `attachable`, `ingress`, `labels`)
 - `docker_plugin_list` - returns current Docker plugins snapshot (`id`, `name`, `description`, `enabled`, `plugin_reference`, `capabilities`)
 - `docker_secret_list` - returns current Docker secrets snapshot (`id`, `name`, `created_at`, `updated_at`, `driver`, `labels`)
@@ -306,9 +311,9 @@ The check covers one endpoint per call. It does not perform OCSP/CRL checks, loa
 
 Ask “What is enabled in my swarm-deploy?”, “How are notifications configured?” or “How much time does an init job have?”. The assistant uses the `configuration` capability and calls `swarm_deploy_config_get` with `{}` for the overview or with a single `section`.
 
-The supported sections are `gitops`, `deployments`, `releaseManagement`, `event`, `system`, `notifications`, `web`, `healthServer`, `assistant`, and `hostings`. For example, `{"section":"deployments"}` gives the poll interval and default timeout per init job. A job can define its own timeout in Compose. Other arguments and unsupported section names are rejected. If you use an explicit `assistant.tools` allowlist, add `swarm_deploy_config_get` to enable the tool.
+The supported sections are `gitops`, `deployments`, `releaseManagement`, `event`, `system`, `notifications`, `web`, `healthServer`, `assistant`, `hostings`, and `cluster`. For example, `{"section":"deployments"}` gives the poll interval and default timeout per init job. A job can define its own timeout in Compose. Other arguments and unsupported section names are rejected. If you use an explicit `assistant.tools` allowlist, add `swarm_deploy_config_get` to enable the tool.
 
-The `system` section reports the effective `language` and `timezone`. In the `assistant` section, `toolAccess.allowedTools` lists recognized entries from the configured global allowlist. The actual tools available for a request follow the capability and security rules above.
+The `cluster` section reports `journalEnabled` (configured integration, not reachability); the Node Journal endpoint is never exposed. The `system` section reports the effective `language` and `timezone`. In the `assistant` section, `toolAccess.allowedTools` lists recognized entries from the configured global allowlist. The actual tools available for a request follow the capability and security rules above.
 
 GitOps settings describe the global policy. In webhook mode, local reconciliation still runs on a timer and periodic Git polling is disabled. For a question about self-heal on a particular stack, the assistant can check the global policy and available runtime evidence. The stack or service override requires separate evidence.
 

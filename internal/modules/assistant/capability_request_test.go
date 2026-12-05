@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,8 +17,12 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	"go.uber.org/mock/gomock"
+	"time"
 )
 
 func TestCapabilityRequestExpandsReadOnlyToolsAndReturnsGuidance(t *testing.T) {
@@ -381,4 +386,47 @@ func (t *ctxCallbackTools) Definitions() []routing.ToolDefinition {
 
 func (t *ctxCallbackTools) Execute(ctx context.Context, req routing.Request) (string, error) {
 	return t.execute(ctx, req)
+}
+
+func TestDockerEventCapabilityExpansion(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		allowed []string
+		want    []string
+	}{
+		{"enabled", true, nil, []string{"docker_event_list", "docker_event_get"}},
+		{"partial allowlist", true, []string{"docker_event_get"}, []string{"docker_event_get"}},
+		{"disabled by allowlist", true, []string{"swarm_node_list"}, nil},
+		{"journal disabled", false, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defs := assistantTestToolDefinitions()
+			if tc.enabled {
+				reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+				defs = append(defs, tools.NewDockerEventList(reader, time.Now).Definition(), tools.NewDockerEventGet(reader).Definition())
+			}
+			g := &graph{tools: &fakeTools{definitions: defs}, allowedToolSet: config.NormalizeAssistantToolAllowlist(tc.allowed)}
+			state := &graphExecutionState{route: router.RouteServices, capabilities: []router.Capability{router.CapabilityServiceRuntime},
+				loadedGuideRoutes: map[router.Route]struct{}{router.RouteServices: {}},
+				effectiveToolSet:  g.responseToolSet(router.RouteServices, []router.Capability{router.CapabilityServiceRuntime})}
+			raw, err := g.executeCapabilityRequest(state, `{"capabilities":["docker_events"]}`)
+			require.NoError(t, err)
+			var result capabilityRequestOutput
+			require.NoError(t, json.Unmarshal([]byte(raw), &result))
+			require.Len(t, result.Results, 1)
+			if len(tc.want) == 0 {
+				assert.Equal(t, "forbidden", result.Results[0].Status)
+				assert.Empty(t, result.Results[0].Tools)
+			} else {
+				assert.Equal(t, "enabled", result.Results[0].Status)
+				assert.ElementsMatch(t, tc.want, result.Results[0].Tools)
+				assert.Contains(t, result.Results[0].Guidance, "docker_event_list")
+			}
+			for _, name := range []string{"docker_event_list", "docker_event_get"} {
+				_, ok := state.effectiveToolSet[name]
+				assert.Equal(t, slices.Contains(tc.want, name), ok)
+			}
+		})
+	}
 }

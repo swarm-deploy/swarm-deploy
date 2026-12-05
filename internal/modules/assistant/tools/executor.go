@@ -63,6 +63,7 @@ func NewExecutor(
 	stacks []config.StackSpec,
 	mcpMetrics metrics.MCP,
 	spec config.Spec,
+	journal DockerEventReader, // optional: nil when Node Journal is disabled
 	releaseReaders ...ReleaseReader,
 ) *Executor {
 	toolComponents := []routing.Tool{
@@ -105,7 +106,7 @@ func NewExecutor(
 		NewOutboxStatusGet(eventModule.Outbox),
 		NewReportPromptInjection(eventModule.Dispatcher),
 	}
-	toolComponents = appendReleaseTools(toolComponents, releaseReaders)
+	toolComponents = appendOptionalReadTools(toolComponents, journal, releaseReaders)
 	if selfHeal != nil {
 		toolComponents = append(toolComponents,
 			&serviceSelfHeal{
@@ -149,7 +150,12 @@ func NewExecutor(
 	}
 }
 
-func appendReleaseTools(components []routing.Tool, readers []ReleaseReader) []routing.Tool {
+func appendOptionalReadTools(
+	components []routing.Tool, journal DockerEventReader, readers []ReleaseReader,
+) []routing.Tool {
+	if journal != nil {
+		components = append(components, NewDockerEventList(journal, time.Now), NewDockerEventGet(journal))
+	}
 	if len(readers) == 0 {
 		return components
 	}
@@ -247,7 +253,7 @@ func (e *Executor) Execute(ctx context.Context, req routing.Request) (string, er
 	if toolResultCanBeTraced(req.ToolName) {
 		span.SetAttributes(tracing.GenAIToolCallResult.String(string(encoded)))
 	} else {
-		span.SetAttributes(tracing.AssistantToolResultChars.Int(len(encoded)))
+		span.SetAttributes(tracing.AssistantToolResultChars.Int(utf8.RuneCount(encoded)))
 	}
 	span.SetStatus(codes.Ok, "success")
 
@@ -306,7 +312,9 @@ func toolResultCanBeTraced(toolName string) bool {
 	return toolName != string(config.AssistantToolNameServiceLogsGet) &&
 		toolName != string(config.AssistantToolNameServiceTaskLogsGet) &&
 		toolName != string(config.AssistantToolNameReleaseList) &&
-		toolName != string(config.AssistantToolNameReleaseGet)
+		toolName != string(config.AssistantToolNameReleaseGet) &&
+		toolName != string(config.AssistantToolNameDockerEventList) &&
+		toolName != string(config.AssistantToolNameDockerEventGet)
 }
 
 func decodeToolRequestPayload(payload any, requestShape any) (any, error) {

@@ -3,8 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchClusterJournalEvent, fetchClusterJournalEvents } from "../api/cluster";
 import { fetchServices } from "../api/services";
-import type { ClusterJournalEvent, NodeInfo } from "../api/types";
+import type { ClusterJournalEvent, NodeInfo, ServiceInfo } from "../api/types";
 import NodeEventsView from "./NodeEventsView.vue";
+
+const { route, replace } = vi.hoisted(() => ({
+  route: { query: { tab: "events" } as Record<string, string> },
+  replace: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("../api/cluster", () => ({
   fetchClusterJournalEvents: vi.fn(),
@@ -12,8 +17,8 @@ vi.mock("../api/cluster", () => ({
 }));
 vi.mock("../api/services", () => ({ fetchServices: vi.fn() }));
 vi.mock("vue-router", () => ({
-  useRoute: () => ({ query: { tab: "events" } }),
-  useRouter: () => ({ replace: vi.fn().mockResolvedValue(undefined) }),
+  useRoute: () => route,
+  useRouter: () => ({ replace }),
 }));
 
 const event: ClusterJournalEvent = {
@@ -30,7 +35,7 @@ const event: ClusterJournalEvent = {
   actor_id: "container-1",
   actor_name: "postgres.1",
   stack_name: "infra",
-  service_name: "postgres",
+  service_name: "infra_postgres",
   task_id: "task-1",
   task_name: "postgres.1.task",
   container_id: "container-1",
@@ -54,8 +59,15 @@ const nodes: NodeInfo[] = [{
   memory_bytes: 4_000_000_000,
 }];
 
+function catalogService(stack: string, name: string): ServiceInfo {
+  return { stack, name, sync_status: "Synced", type: "application", type_title: "Application",
+    image: "example:1", image_version: "1" };
+}
+
 describe("NodeEventsView", () => {
   beforeEach(() => {
+    route.query = { tab: "events" };
+    replace.mockClear();
     vi.mocked(fetchClusterJournalEvents).mockReset();
     vi.mocked(fetchClusterJournalEvent).mockReset();
     vi.mocked(fetchServices).mockReset();
@@ -73,8 +85,70 @@ describe("NodeEventsView", () => {
     expect(wrapper.text()).toContain("worker-1");
     expect(wrapper.text()).toContain("container die");
     expect(wrapper.text()).toContain("infra / postgres");
+    expect(wrapper.text()).not.toContain("infra / infra_postgres");
     expect(wrapper.text()).toContain("Container exited with a non-zero code");
     expect(fetchClusterJournalEvents).toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
+    wrapper.unmount();
+  });
+
+  it("keeps short labels but queries distinct Swarm names for services in different stacks", async () => {
+    vi.mocked(fetchServices).mockResolvedValue({ services: [catalogService("prod", "api"), catalogService("stage", "api")] });
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+
+    const select = wrapper.findAll(".app-select")[5];
+    const options = select.findAll("button.app-select-option");
+    expect(options.slice(1).map((option) => option.get(".app-select-option-label").text())).toEqual(["api", "api"]);
+    expect(options.slice(1).map((option) => option.get("small").text())).toEqual(["prod", "stage"]);
+
+    for (const [index, fullName] of [[1, "prod_api"], [2, "stage_api"]] as const) {
+      await options[index].trigger("click");
+      await flushPromises();
+      expect(select.get("summary").text()).toBe("api");
+      expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ serviceNames: [fullName] }));
+      expect(replace).toHaveBeenLastCalledWith({ query: { tab: "events", journal_service: fullName } });
+      expect(options.filter((option) => option.attributes("aria-pressed") === "true")).toHaveLength(1);
+    }
+    wrapper.unmount();
+  });
+
+  it("preserves a service for its stack or all stacks and clears it for another stack", async () => {
+    vi.mocked(fetchServices).mockResolvedValue({ services: [catalogService("prod", "api"), catalogService("stage", "api")] });
+    route.query = { tab: "events", journal_service: "prod_api" };
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ serviceNames: ["prod_api"] }));
+
+    const stacks = wrapper.findAll(".app-select")[4].findAll("button.app-select-option");
+    await stacks[1].trigger("click");
+    await flushPromises();
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ stackNames: ["prod"], serviceNames: ["prod_api"] }));
+
+    await stacks[0].trigger("click");
+    await flushPromises();
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ stackNames: [], serviceNames: ["prod_api"] }));
+
+    await stacks[2].trigger("click");
+    await flushPromises();
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ stackNames: ["stage"], serviceNames: [] }));
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["", "api", "api", "api"],
+    ["prod", "prod_api", "prod_prod_api", "prod / prod_api"],
+    ["my_stack", "my_api", "my_stack_my_api", "my_stack / my_api"],
+  ])("uses the complete catalog identity for stack=%s, service=%s", async (stack, name, fullName, resourceText) => {
+    vi.mocked(fetchClusterJournalEvents).mockResolvedValue({
+      events: [{ ...event, stack_name: stack, service_name: fullName }],
+    });
+    vi.mocked(fetchServices).mockResolvedValue({ services: [catalogService(stack, name)] });
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+    expect(wrapper.get(".node-event-resource").text()).toBe(resourceText);
+    await wrapper.findAll(".app-select")[5].findAll("button.app-select-option")[1].trigger("click");
+    await flushPromises();
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ serviceNames: [fullName] }));
     wrapper.unmount();
   });
 

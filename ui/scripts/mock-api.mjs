@@ -226,7 +226,7 @@ const clusterJournalEventFixtures = [
   {
     id: "00000000-0000-4000-8000-000000000001", node_id: "node-worker-02", sequence: 1100,
     minutesAgo: 4, object_type: "container", action: "oom", actor_id: "container-worker-02",
-    actor_name: "platform_events-worker.2", stack_name: "platform", service_name: "events-worker",
+    actor_name: "platform_events-worker.2", stack_name: "platform", service_name: "platform_events-worker",
     task_id: "task-worker-02-failed", task_name: "platform_events-worker.2", container_id: "container-worker-02",
     image: "registry.example.test/platform/events-worker:v4.8.0", exit_code: 137,
     attributes: { signal: "SIGKILL", memory_limit: "512MiB" }, severity: "critical", severity_reason: "container_oom",
@@ -234,7 +234,7 @@ const clusterJournalEventFixtures = [
   {
     id: "00000000-0000-4000-8000-000000000002", node_id: "node-worker-01", sequence: 1099,
     minutesAgo: 11, object_type: "container", action: "restart", actor_id: "container-web-02",
-    actor_name: "platform_web-api.2", stack_name: "platform", service_name: "web-api",
+    actor_name: "platform_web-api.2", stack_name: "platform", service_name: "platform_web-api",
     task_id: "task-web-02-running-current", task_name: "platform_web-api.2", container_id: "container-web-02",
     image: "registry.example.test/platform/web-api:v2.14.3",
     attributes: { restart_count: "2" }, severity: "warning", severity_reason: "container_restarted",
@@ -242,7 +242,7 @@ const clusterJournalEventFixtures = [
   {
     id: "00000000-0000-4000-8000-000000000003", node_id: "node-manager-01", sequence: 1098,
     minutesAgo: 18, object_type: "container", action: "start", actor_id: "container-web-01",
-    actor_name: "platform_web-api.1", stack_name: "platform", service_name: "web-api",
+    actor_name: "platform_web-api.1", stack_name: "platform", service_name: "platform_web-api",
     task_id: "task-web-01-running-current", task_name: "platform_web-api.1", container_id: "container-web-01",
     image: "registry.example.test/platform/web-api:v2.14.3",
     attributes: { desired_state: "running" }, severity: "info", severity_reason: "container_lifecycle",
@@ -250,7 +250,7 @@ const clusterJournalEventFixtures = [
   {
     id: "00000000-0000-4000-8000-000000000004", node_id: "node-worker-02", sequence: 1097,
     minutesAgo: 29, object_type: "container", action: "health_status", actor_id: "container-web-03-old",
-    actor_name: "platform_web-api.3", stack_name: "platform", service_name: "web-api",
+    actor_name: "platform_web-api.3", stack_name: "platform", service_name: "platform_web-api",
     task_id: "task-web-03-failed-history", task_name: "platform_web-api.3", container_id: "container-web-03-old",
     image: "registry.example.test/platform/web-api:v2.14.2",
     attributes: { health_status: "unhealthy", failing_streak: "3" }, severity: "error", severity_reason: "container_unhealthy",
@@ -258,7 +258,7 @@ const clusterJournalEventFixtures = [
   {
     id: "00000000-0000-4000-8000-000000000005", node_id: "node-worker-01", sequence: 1096,
     minutesAgo: 41, object_type: "container", action: "health_status", actor_id: "container-worker-01",
-    actor_name: "platform_events-worker.1", stack_name: "platform", service_name: "events-worker",
+    actor_name: "platform_events-worker.1", stack_name: "platform", service_name: "platform_events-worker",
     task_id: "task-worker-01-running", task_name: "platform_events-worker.1", container_id: "container-worker-01",
     image: "registry.example.test/platform/events-worker:v4.8.0",
     attributes: { health_status: "healthy" }, severity: "info", severity_reason: "container_healthy",
@@ -266,13 +266,13 @@ const clusterJournalEventFixtures = [
   {
     id: "00000000-0000-4000-8000-000000000006", node_id: "node-manager-01", sequence: 1095,
     minutesAgo: 58, object_type: "network", action: "connect", actor_id: "network-platform-overlay",
-    actor_name: "platform-overlay", stack_name: "platform", service_name: "web-api",
+    actor_name: "platform-overlay", stack_name: "platform", service_name: "platform_web-api",
     attributes: { network_driver: "overlay", container: "container-web-01" }, severity: "info", severity_reason: "network_event",
   },
   {
     id: "00000000-0000-4000-8000-000000000007", node_id: "node-worker-02", sequence: 1094,
     minutesAgo: 76, object_type: "image", action: "pull", actor_id: "image-web-api-2143",
-    actor_name: "registry.example.test/platform/web-api:v2.14.3", stack_name: "platform", service_name: "web-api",
+    actor_name: "registry.example.test/platform/web-api:v2.14.3", stack_name: "platform", service_name: "platform_web-api",
     image: "registry.example.test/platform/web-api:v2.14.3",
     attributes: { digest: "sha256:4f63d87d7b4b1f1cc934d95c1e797c569a9f704efb43f9e3a79c23a33c8c0f1a" },
     severity: "info", severity_reason: "unclassified_event",
@@ -280,7 +280,7 @@ const clusterJournalEventFixtures = [
   {
     id: "00000000-0000-4000-8000-000000000008", node_id: "node-worker-01", sequence: 1093,
     minutesAgo: 103, object_type: "volume", action: "mount", actor_id: "volume-reports-data",
-    actor_name: "reports-data", stack_name: "backoffice", service_name: "reports",
+    actor_name: "reports-data", stack_name: "backoffice", service_name: "backoffice_reports",
     attributes: { mountpoint: "/var/lib/docker/volumes/reports-data/_data" }, severity: "info", severity_reason: "volume_event",
   },
   {

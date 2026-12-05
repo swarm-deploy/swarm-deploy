@@ -156,3 +156,15 @@ func TestRouterSystemPromptRemainsCompact(t *testing.T) {
 	assert.Less(t, len(routerSystemPrompt), 8000,
 		"router prompt should remain compact to keep cold routing token usage low")
 }
+
+func TestDockerEventsCapability(t *testing.T) {
+	profile, ok := Profile(CapabilityDockerEvents)
+	require.True(t, ok)
+	assert.Equal(t, []string{"docker_event_list", "docker_event_get"}, profile.Tools)
+	assert.Contains(t, allCapabilities, CapabilityDockerEvents)
+	assert.Contains(t, ReadOnlyCapabilities(), CapabilityDockerEvents)
+	assert.Contains(t, DefaultCapabilities(RouteDiagnostics), CapabilityDockerEvents)
+	assert.NotContains(t, DefaultCapabilities(RouteCluster), CapabilityDockerEvents)
+	assert.Contains(t, routerSystemPrompt, "service_context + docker_events")
+	assert.Contains(t, routerSystemPrompt, "cluster + docker_events")
+}
