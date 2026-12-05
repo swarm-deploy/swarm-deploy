@@ -206,4 +206,23 @@ describe("TopBar search", () => {
     expect(wrapper.get(".topbar-mobile-title").text()).toBe("app_backend");
     wrapper.unmount();
   });
+
+  it("shows the current page status next to the mobile title", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/realtime", name: "realtime", component: { template: "<div />" } }],
+    });
+    await router.push("/realtime");
+    usePageStore().setStatus({ label: "Live", tone: "success" });
+
+    const wrapper = mount(TopBar, {
+      props: { assistantEnabled: false },
+      global: { plugins: [router] },
+    });
+
+    expect(wrapper.get(".topbar-mobile-title").text()).toBe("Realtime");
+    expect(wrapper.get(".topbar-mobile-status").text()).toBe("Live");
+    expect(wrapper.get(".topbar-mobile-status").classes()).not.toContain("live-indicator--paused");
+    wrapper.unmount();
+  });
 });

@@ -73,4 +73,8 @@ function selectTab(tab: string): void {
   margin: 0;
 }
 
+@media (max-width: 900px) {
+  .events-alerts-header { display: none; }
+}
+
 </style>

@@ -1,7 +1,9 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import RealtimeView from "./RealtimeView.vue";
+import { usePageStore } from "../stores/page";
 
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }));
 vi.mock("vue-router", () => ({ useRoute: () => route }));
@@ -55,7 +57,11 @@ function taskDetails(id: string) {
 }
 
 async function mountView() {
-  const wrapper = mount(RealtimeView, { global: { stubs: { Teleport: true, RouterLink: true } } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const wrapper = mount(RealtimeView, {
+    global: { plugins: [pinia], stubs: { Teleport: true, RouterLink: true } },
+  });
   await flushPromises();
   return wrapper;
 }
@@ -103,6 +109,7 @@ describe("RealtimeView", () => {
     expect(wrapper.find(".realtime-auto-refresh").exists()).toBe(false);
     expect(wrapper.find(".realtime-refresh-status").exists()).toBe(false);
     expect(wrapper.get(".realtime-live-indicator").text()).toBe("Live");
+    expect(usePageStore().status).toEqual({ label: "Live", tone: "success" });
     expect(wrapper.findAll(".realtime-refresh-option").map((option) => option.text())).toEqual([
       "Off", "5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h",
     ]);
@@ -116,6 +123,7 @@ describe("RealtimeView", () => {
     await wrapper.findAll(".realtime-refresh-option")[0].trigger("click");
     expect(wrapper.get(".realtime-refresh-dropdown > summary").text()).toBe("Off");
     expect(wrapper.get(".realtime-live-indicator").text()).toBe("Paused");
+    expect(usePageStore().status).toEqual({ label: "Paused", tone: "muted" });
     expect(window.localStorage.getItem("realtime.refreshInterval")).toBe("0");
 
     await vi.advanceTimersByTimeAsync(60_000);

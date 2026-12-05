@@ -23,6 +23,7 @@ import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vu
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";
 import TaskStatusBadge from "../components/services/TaskStatusBadge.vue";
 import TaskLogsModal from "../components/services/TaskLogsModal.vue";
+import { usePageStore } from "../stores/page";
 import { copyText } from "../utils/clipboard";
 import { formatDate, formatRelativeTime } from "../utils/format";
 import { serviceRuntimeState, type RuntimeState } from "../utils/realtime";
@@ -60,6 +61,7 @@ function readRefreshInterval(): RefreshInterval {
 }
 
 const route = useRoute();
+const pageStore = usePageStore();
 const linkedService = computed(() => typeof route.query.service === "string" ? route.query.service : "");
 const linkedStack = computed(() => typeof route.query.stack === "string" ? route.query.stack : "");
 const services = ref<SwarmService[]>([]);
@@ -554,6 +556,13 @@ function handleRefreshMenuKeydown(event: KeyboardEvent): void {
 
 watch(refreshInterval, startPolling);
 
+watch(automaticRefresh, (active) => {
+  pageStore.setStatus({
+    label: active ? t("realtime.active") : t("realtime.paused"),
+    tone: active ? "success" : "muted",
+  });
+}, { immediate: true });
+
 watch([linkedService, linkedStack, services], ([name, stack], previous) => {
   if (!name) return;
   const service = services.value.find((item) => item.name === name && item.stack === stack);
@@ -569,6 +578,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  pageStore.clearStatus();
   disposed = true;
   serviceRequest++;
   detailRequest++;
@@ -1047,6 +1057,7 @@ onUnmounted(() => {
 
 @media (max-width: 900px) {
   .realtime-header { align-items: stretch; flex-direction: column; gap: 10px; }
+  .realtime-heading { display: none; }
   .realtime-refresh-control { align-self: flex-end; }
   .realtime-filters { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
   .realtime-search { grid-column: 1 / -1; }
