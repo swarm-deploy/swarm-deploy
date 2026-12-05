@@ -196,7 +196,7 @@ type Config struct {
 	Enabled bool
 	// ModelName is the model identifier used for chat completion.
 	ModelName string
-	// EmbeddingModelName is the model identifier used for embeddings generation.
+	// EmbeddingModelName selects the embedding model; empty disables embeddings and uses lexical retrieval.
 	EmbeddingModelName string
 	// BaseURL identifies the embedding endpoint for persisted RAG cache compatibility.
 	BaseURL string

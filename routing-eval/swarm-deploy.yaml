@@ -21,7 +21,7 @@ assistant:
   enabled: true
   model:
     name: qwen.qwen3-32b
-    embeddingName: routing-eval-disabled
+    embeddingName: "" # Disable embeddings; keep lexical service retrieval.
     openai:
       baseUrl: https://bedrock-mantle.eu-north-1.api.aws/v1
       apiTokenPath: /run/secrets/openai_api_token

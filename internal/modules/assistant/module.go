@@ -85,15 +85,15 @@ func InitModule(
 	db := cnt.GetStorage()
 	artifactRepository := assistantrepository.NewArtifactRepository(db)
 	embeddingRepository := assistantrepository.NewEmbeddingRepository(db)
-	postmortemRepository := assistantrepository.NewPostmortemRepository(db)
 	history := conversation.NewSQLHistoryStorage(db)
-	modelProvider := newRoutingEvalCompleter(llmprovider.NewOpenAI(
+	provider := llmprovider.NewOpenAI(
 		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
 		string(cfg.Spec.Assistant.Model.OpenAI.APIToken.Content),
 		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
 		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
-	), cfg.Spec.DataDir)
-	postmortemService := postmortem.NewService(postmortemRepository, history,
+	)
+	modelProvider := newRoutingEvalCompleter(provider, cfg.Spec.DataDir)
+	postmortemService := postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history,
 		postmortem.NewProviderGenerator(
 			modelProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
 			postmortem.NewMarkdownRenderer(localizer.Text),
@@ -145,7 +145,7 @@ func InitModule(
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
 		RoutingEvalSingleLoop:   true,
-	}, resourcesModule.ServiceStore, embeddingRepository, modelProvider, routingEvalDisabledEmbedder{}, toolExecutor,
+	}, resourcesModule.ServiceStore, embeddingRepository, modelProvider, provider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 	if err != nil {
 		return nil, err

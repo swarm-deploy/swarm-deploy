@@ -96,10 +96,7 @@ func NewService(
 	eventDispatcher dispatcher.Dispatcher,
 	metrics metrics.Assistant,
 ) (*Service, error) {
-	embeddingModelName := config.EmbeddingModelName
-	if embeddingModelName == "" {
-		embeddingModelName = config.ModelName
-	}
+	embeddingModelName := strings.TrimSpace(config.EmbeddingModelName)
 
 	ragIndex := rag.NewIndex()
 	restorer := rag.NewIndexRestorer(store, embeddingRepository, embeddingModelName, config.BaseURL, ragIndex, metrics)

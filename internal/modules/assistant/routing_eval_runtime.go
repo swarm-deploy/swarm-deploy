@@ -2,7 +2,6 @@ package assistant
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -78,16 +77,4 @@ func (c *routingEvalCompleter) Complete(
 	}
 	slog.InfoContext(ctx, "[routing-eval] completion", attributes...)
 	return response, err
-}
-
-// routingEvalDisabledEmbedder keeps the experiment on the existing lexical
-// fallback without sending an embeddings request to the completion provider.
-type routingEvalDisabledEmbedder struct{}
-
-func (routingEvalDisabledEmbedder) Embed(
-	context.Context,
-	string,
-	[]string,
-) ([][]float64, llm.Usage, error) {
-	return nil, llm.Usage{}, errors.New("routing evaluation semantic embeddings are disabled")
 }

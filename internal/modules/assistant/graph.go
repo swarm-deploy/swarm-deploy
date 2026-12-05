@@ -223,7 +223,7 @@ func (g *graph) compile(executionState *graphExecutionState) (*langgraph.Runnabl
 	entryPoint := graphNodeRoute
 	if g.config.RoutingEvalSingleLoop {
 		g.initializeRoutingEvalState(executionState)
-		entryPoint = graphNodePrepare
+		entryPoint = graphNodeRetrievePlan
 	}
 	messageGraph.SetEntryPoint(entryPoint)
 
@@ -461,7 +461,7 @@ func (g *graph) prepareNode(
 		}
 
 		contextChars := 0
-		if capabilitiesNeedServiceContext(executionState.capabilities) {
+		if g.config.RoutingEvalSingleLoop || capabilitiesNeedServiceContext(executionState.capabilities) {
 			if contextMessage := buildServicesContextMessage(executionState.relevantServices); contextMessage != "" {
 				if g.guard.Check(contextMessage) {
 					executionState.rejectedPrompt = "prompt injection detected in retrieved service metadata"

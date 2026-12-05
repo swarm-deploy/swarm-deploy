@@ -1134,12 +1134,7 @@ assistant:
 		cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value,
 		"expected default assistant conversation storage ttl",
 	)
-	assert.Equal(
-		t,
-		cfg.Spec.Assistant.Model.Name,
-		cfg.Spec.Assistant.Model.EmbeddingName,
-		"expected assistant embedding model name fallback to assistant.model.name",
-	)
+	assert.Empty(t, cfg.Spec.Assistant.Model.EmbeddingName, "omitted embeddingName disables embeddings")
 }
 
 func TestLoadUsesAssistantConversationInMemoryTTLSpecifiedInConfig(t *testing.T) {

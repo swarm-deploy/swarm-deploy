@@ -10,8 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
@@ -65,7 +67,8 @@ func TestRoutingEvalUsesOneLoopWithoutRouterCompletion(t *testing.T) {
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC,
 		ModelName: "test-model", MaxTokens: 200, RoutingEvalSingleLoop: true,
 	}
-	graph := newGraph(config, guard.NewInjectionChecker(), nil, model, nil, toolExecutor, nil, nil, nil)
+	retriever := rag.NewRetriever(serviceStore(t, nil), llm.NewMockEmbedder(controller), "", rag.NewIndex(), metrics.NopAssistant{})
+	graph := newGraph(config, guard.NewInjectionChecker(), retriever, model, nil, toolExecutor, nil, nil, nil)
 	result, err := graph.run(
 		t.Context(), graph.operations.beginTurn("routing-eval"), nil, "Use the extra tool", false, nil,
 	)
@@ -103,7 +106,8 @@ func TestRoutingEvalWritableCallStagesPendingOperation(t *testing.T) {
 		ModelName: "test-model", MaxTokens: 200, RoutingEvalSingleLoop: true,
 	}
 	store := serviceStore(t, []servicemodel.Info{{Stack: "routing-eval", Name: "routing-eval-api"}})
-	graph := newGraph(config, guard.NewInjectionChecker(), nil, model, nil, toolExecutor, nil, nil, store)
+	retriever := rag.NewRetriever(store, llm.NewMockEmbedder(controller), "", rag.NewIndex(), metrics.NopAssistant{})
+	graph := newGraph(config, guard.NewInjectionChecker(), retriever, model, nil, toolExecutor, nil, nil, store)
 	turn := graph.operations.beginTurn("routing-eval")
 	result, err := graph.run(t.Context(), turn, nil, "Scale routing-eval-api", false, nil)
 	require.NoError(t, err)
@@ -144,7 +148,8 @@ func TestRoutingEvalRejectsWritableCallBeforeSchemaLoad(t *testing.T) {
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC,
 		ModelName: "test-model", MaxTokens: 200, RoutingEvalSingleLoop: true,
 	}
-	graph := newGraph(config, guard.NewInjectionChecker(), nil, model, nil, toolExecutor, nil, nil, nil)
+	retriever := rag.NewRetriever(serviceStore(t, nil), llm.NewMockEmbedder(controller), "", rag.NewIndex(), metrics.NopAssistant{})
+	graph := newGraph(config, guard.NewInjectionChecker(), retriever, model, nil, toolExecutor, nil, nil, nil)
 	turn := graph.operations.beginTurn("routing-eval")
 	result, err := graph.run(t.Context(), turn, nil, "Scale routing-eval-api", false, nil)
 	require.NoError(t, err)

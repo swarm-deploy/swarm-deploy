@@ -43,11 +43,8 @@ func observedServiceStore(t *testing.T, services []model.Info) (*MockServiceStor
 	t.Helper()
 	store := serviceStore(t, services)
 	calls := &atomic.Int64{}
-	reads := &atomic.Int64{}
 	store.EXPECT().ReadAll(gomock.Any()).DoAndReturn(func(context.Context) ([]model.Info, error) {
-		if reads.Add(1) > 1 {
-			calls.Add(1)
-		}
+		calls.Add(1)
 		return services, nil
 	}).AnyTimes()
 	return store, calls
@@ -247,6 +244,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 			SystemTimezone:          time.UTC,
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
+			EmbeddingModelName:      "text-embedding-3-small",
 			BaseURL:                 server.URL,
 			Temperature:             0.2,
 			MaxTokens:               64,
@@ -601,7 +599,7 @@ func TestServiceChatCreatesReadOnlyAfterBusy(t *testing.T) {
 
 func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 	store := serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
-	store.EXPECT().ReadAll(gomock.Any()).Times(1)
+	store.EXPECT().ReadAll(gomock.Any()).Times(0)
 	ctrl := gomock.NewController(t)
 	completer := llm.NewMockCompleter(ctrl)
 	embedder := llm.NewMockEmbedder(ctrl)

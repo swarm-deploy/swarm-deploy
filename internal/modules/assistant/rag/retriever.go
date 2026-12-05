@@ -86,6 +86,9 @@ func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, llm
 	}
 
 	plan := &RetrievalPlan{query: query, services: services, branch: RetrievalPlanBranchLexical}
+	if r.modelName == "" {
+		return plan, llm.Usage{}, nil
+	}
 	indexed := r.index.get()
 	if !sameServices(indexed.services, services) {
 		r.recordFallback("index_stale")

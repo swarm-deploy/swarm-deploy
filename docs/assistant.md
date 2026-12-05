@@ -9,6 +9,24 @@ Assistant is available only when `assistant.enabled: true`.
 
 ## Service RAG index
 
+`assistant.model.embeddingName` controls embeddings. An omitted, empty, or whitespace-only value
+disables all embedding-provider requests and selects lexical service retrieval. It no longer defaults
+to the chat model. Set an explicit embedding model supported by the configured provider to enable
+semantic retrieval. Existing installations relying on the old fallback must set `embeddingName`
+explicitly to retain that behavior.
+
+With embeddings disabled, startup skips the saved embedding cache and `ServiceCatalogUpdated`
+does not rebuild embeddings. Saved vectors and metadata remain untouched. Re-enabling embeddings
+on restart validates that cache normally; stale entries use lexical fallback until catalog updates
+refresh them. Lexical retrieval reads the current service catalog directly.
+
+Variant B runs the existing retrieval planner before its tool loop, without a separate router
+completion. Retrieved service metadata enters the first model request as untrusted context, with
+the existing prompt-injection check. It helps identify resources; live state and logs still require
+tools. Confirmation and missing-argument replies continue through the existing pending-operation flow.
+
+When `embeddingName` is non-empty, the following semantic-index lifecycle applies.
+
 Service documents are built from the current Service Catalog. Their embeddings are stored in the
 Assistant-owned `assistant_rag_embeddings` SQLite table and loaded into the in-memory semantic index
 when an enabled Assistant starts. Startup only validates the current catalog against the saved model,

@@ -79,7 +79,7 @@ func (*IndexSubscriber) Name() string {
 // Handle incrementally updates one stack's embedding cache after ServiceCatalogUpdated events.
 func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) error {
 	updated, ok := event.Event.(*events.ServiceCatalogUpdated)
-	if !ok {
+	if !ok || s.modelName == "" {
 		return nil
 	}
 	stack := strings.TrimSpace(updated.StackName)

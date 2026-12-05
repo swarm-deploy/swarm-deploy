@@ -178,6 +178,8 @@ The 0.15.0 runtime configuration uses module sections. Update older configuratio
 
 `system.timezone` sets the installation-wide calendar timezone using an IANA name such as `Europe/Moscow`, `Europe/Amsterdam`, or `Asia/Yekaterinburg`. It defaults to `UTC` and takes effect after swarm-deploy restarts. The assistant's `date` tool uses this timezone unless the user explicitly asks for another one. This setting does not change timestamp storage, API timestamp formats, or the browser timezone used by the UI.
 
+`assistant.model.embeddingName` enables embeddings when set to an explicit model identifier. Omit it or set it to `""` to use lexical service retrieval without embedding-provider requests. It no longer falls back to `assistant.model.name`; deployments relying on that fallback must set the embedding model explicitly. See [Assistant RAG configuration](docs/assistant.md#service-rag-index).
+
 `cluster.journal.endpoint` enables the optional Node Journal integration. When configured, the Cluster page adds an Events tab backed by the Node Journal gRPC read API. Keep both services on a trusted network; this integration does not add a separate token. Omit the endpoint to keep the module disabled.
 
 Stacks are declared separately:
