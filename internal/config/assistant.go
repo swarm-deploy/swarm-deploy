@@ -22,6 +22,8 @@ const (
 	AssistantToolNameSyncPauseSet                       AssistantToolName = "sync_pause_set"
 	AssistantToolNameSyncPauseResume                    AssistantToolName = "sync_pause_resume"
 	AssistantToolNameSwarmNodeList                      AssistantToolName = "swarm_node_list"
+	AssistantToolNameDockerEventList                    AssistantToolName = "docker_event_list"
+	AssistantToolNameDockerEventGet                     AssistantToolName = "docker_event_get"
 	AssistantToolNameDockerNetworkList                  AssistantToolName = "docker_network_list"
 	AssistantToolNameDockerPluginList                   AssistantToolName = "docker_plugin_list"
 	AssistantToolNameDockerSecretList                   AssistantToolName = "docker_secret_list"

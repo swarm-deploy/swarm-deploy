@@ -73,7 +73,7 @@ const serviceOptions = computed(() => services.value
   .filter((service) => !selectedStack.value || service.stack === selectedStack.value)
   .sort((left, right) => left.name.localeCompare(right.name))
   .map((service) => ({
-    value: service.name,
+    value: journalServiceName(service),
     label: service.name,
     description: selectedStack.value ? undefined : service.stack,
   })));
@@ -120,6 +120,10 @@ function normalizeSeverity(value: unknown): ClusterJournalSeverity | "" {
 function normalizeObjectType(value: unknown): string {
   const objectType = firstQueryValue(value);
   return objectTypes.includes(String(objectType)) ? String(objectType) : "";
+}
+
+function journalServiceName(service: ServiceInfo): string {
+  return service.stack ? `${service.stack}_${service.name}` : service.name;
 }
 
 function eventResource(event: ClusterJournalEvent): string {
@@ -176,7 +180,9 @@ function closeDetails(): void {
 
 function selectStack(stack: string): void {
   if (stack !== selectedStack.value && selectedService.value) {
-    const compatible = services.value.some((service) => service.stack === stack && service.name === selectedService.value);
+    const compatible = !stack || services.value.some(
+      (service) => service.stack === stack && journalServiceName(service) === selectedService.value,
+    );
     if (!compatible) selectedService.value = "";
   }
   selectedStack.value = stack;

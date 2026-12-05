@@ -21,6 +21,7 @@ import (
 	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -32,6 +33,7 @@ import (
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.uber.org/mock/gomock"
 )
 
 const (
@@ -56,9 +58,9 @@ func TestConfigurationThroughChat(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(oldLogger) })
 
 	tests := []struct {
-		name, userMessage, arguments, answer, wantResult string
-		diagnostic, forbidden, concept, providerError    bool
-		allowedTools                                     []string
+		name, userMessage, arguments, answer, wantResult              string
+		diagnostic, forbidden, concept, providerError, journalEnabled bool
+		allowedTools                                                  []string
 	}{
 		{name: "overview", userMessage: "Что включено в моём swarm-deploy?", arguments: `{}`,
 			answer: "Telegram настроен. Self-heal включён глобально.", wantResult: `"historyCapacity":500`},
@@ -67,6 +69,9 @@ func TestConfigurationThroughChat(t *testing.T) {
 		{name: "configured tool allowlist", userMessage: "Какие инструменты разрешены?", arguments: `{"section":"assistant"}`,
 			allowedTools: []string{configurationToolName}, wantResult: `"allowedTools":["swarm_deploy_config_get"]`,
 			answer: "В глобальном списке разрешён инструмент чтения конфигурации. Защитный инструмент доступен отдельно."},
+		{name: "cluster journal disabled", userMessage: "Включён ли Node Journal?", arguments: `{"section":"cluster"}`, answer: "Node Journal disabled.", wantResult: `"journalEnabled":false`},
+		{name: "cluster journal enabled", userMessage: "Включён ли Node Journal?", arguments: `{"section":"cluster"}`, answer: "Node Journal enabled.", wantResult: `"journalEnabled":true`, journalEnabled: true},
+		{name: "journal tool allowlist", userMessage: "Какие инструменты разрешены?", arguments: `{"section":"assistant"}`, answer: "Docker event tools enabled.", wantResult: `"allowedTools":["docker_event_get","docker_event_list","swarm_deploy_config_get"]`, journalEnabled: true, allowedTools: []string{"docker_event_list", "docker_event_get", configurationToolName}},
 		{name: "init job timeout", userMessage: "Сколько времени отведено init job?", arguments: `{"section":"deployments"}`,
 			answer: "По умолчанию на init job отведено 17 минут.", wantResult: `"initJobDefaultTimeout":"17m"`},
 		{name: "self-heal diagnosis", userMessage: "Почему у payments не сработал self-heal?", arguments: `{"section":"gitops"}`,
@@ -128,7 +133,12 @@ func TestConfigurationThroughChat(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 
-			service := newConfigurationChatService(t, server.URL, spec)
+			var journal tools.DockerEventReader
+			if tt.journalEnabled {
+				spec.Cluster.Journal.Endpoint = "node-journal-canary.invalid:8090"
+				journal = journalmock.NewMockJournalReader(gomock.NewController(t))
+			}
+			service := newConfigurationChatService(t, server.URL, spec, journal)
 			response := service.Chat(t.Context(), ChatRequest{Message: tt.userMessage, WaitTimeoutMS: 5000})
 			if tt.providerError {
 				require.Equal(t, StatusFailed, response.Status, response)
@@ -234,12 +244,12 @@ func TestConfigurationThroughChat(t *testing.T) {
 	}
 }
 
-func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec) *Service {
+func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec, journal tools.DockerEventReader) *Service {
 	t.Helper()
 	db := testutil.OpenSQLite(t)
 	executor := tools.NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil,
 		&alertmanagement.Module{Store: alertstore.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{},
-		nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec)
+		nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, journal)
 	service, err := NewService(t.Context(), Config{
 		Localizer:      testAssistantTexts(t, "en"),
 		SystemTimezone: time.UTC,
