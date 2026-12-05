@@ -32,7 +32,7 @@ func TestDockerEventListFiltersAndPagination(t *testing.T) {
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	from := "2026-12-02T15:00:00+03:00"
 	explicit := dockerEventListRequest{
-		From: &from, NodeIDs: []string{"node"}, StackNames: []string{"prod"}, ServiceNames: []string{"api"},
+		From: &from, NodeIDs: []string{"node"}, StackNames: []string{"prod"}, ServiceNames: []string{"prod_api"},
 		TaskIDs: []string{"task"}, ObjectTypes: []string{"container", "network"}, MinimumSeverity: new(domain.JournalSeverityError),
 		Limit: new(100), Cursor: "opaque:cursor",
 	}

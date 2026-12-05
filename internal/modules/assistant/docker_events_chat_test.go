@@ -34,9 +34,9 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 	reader := journalmock.NewMockJournalReader(gomock.NewController(t))
 	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	journalEvent := domain.JournalEvent{ID: "event-1", OccurredAt: at, Action: "oom",
-		StackName: "prod", ServiceName: "api", Attributes: map[string]string{"exitCode": "137"}}
+		StackName: "prod", ServiceName: "prod_api", Attributes: map[string]string{"exitCode": "137"}}
 	reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{From: at, StackNames: []string{"prod"},
-		ServiceNames: []string{"api"}, Limit: 20}).Return(domain.JournalEventPage{Events: []domain.JournalEvent{journalEvent}}, nil)
+		ServiceNames: []string{"prod_api"}, Limit: 20}).Return(domain.JournalEventPage{Events: []domain.JournalEvent{journalEvent}}, nil)
 	reader.EXPECT().GetEvent(gomock.Any(), "event-1").Return(journalEvent, nil)
 	generator := postmortem.NewMockGenerator(gomock.NewController(t))
 	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, evidence postmortem.Evidence) (postmortem.Generated, conversation.TokenUsage, error) {
@@ -87,9 +87,10 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 		case 3:
 			assert.True(t, containsTool(req, "docker_event_list"))
 			assert.True(t, containsTool(req, "docker_event_get"))
-			return toolCall("list", "docker_event_list", `{"from":"2026-12-05T10:00:00Z","stack_names":["prod"],"service_names":["api"]}`), nil
+			return toolCall("list", "docker_event_list", `{"from":"2026-12-05T10:00:00Z","stack_names":["prod"],"service_names":["prod_api"]}`), nil
 		case 4:
 			assert.Contains(t, resultFor(req, "list"), "event-1")
+			assert.Contains(t, resultFor(req, "list"), `"service_name":"prod_api"`)
 			return toolCall("get", "docker_event_get", `{"id":"event-1"}`), nil
 		case 5:
 			assert.Contains(t, resultFor(req, "get"), `"exitCode":"137"`)

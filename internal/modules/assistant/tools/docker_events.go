@@ -105,7 +105,9 @@ func (*DockerEventList) Definition() routing.ToolDefinition {
 					"description": "RFC3339 lower bound; defaults to now minus 24 hours."},
 				"node_ids":      dockerEventArraySchema("Exact Swarm node IDs from swarm_node_list."),
 				"stack_names":   dockerEventArraySchema("Exact stack names."),
-				"service_names": dockerEventArraySchema("Exact Compose service names."),
+				"service_names": dockerEventArraySchema("Exact full Swarm service names, e.g. prod_api. " +
+					"For service_list or retrieved catalog entries, combine stack + '_' + name; " +
+					"without a stack, use name unchanged. Do not send a bare Compose name for a stack service."),
 				"task_ids":      dockerEventArraySchema("Exact Swarm task IDs."),
 				"object_types": dockerEventArraySchema("Docker object types, e.g. container, service, network, " +
 					"node, volume, plugin, secret, image."),
