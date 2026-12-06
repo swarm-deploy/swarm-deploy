@@ -11,6 +11,7 @@ import TaskStatusBadge from "./TaskStatusBadge.vue";
 import AppTabs from "../common/AppTabs.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import TaskEventsPanel from "./TaskEventsPanel.vue";
+import TaskResourceTimeline from "./TaskResourceTimeline.vue";
 
 const props = defineProps<{
   task: SwarmTaskDetails | null;
@@ -234,6 +235,7 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
             </div>
           </dl>
         </section>
+        <TaskResourceTimeline :task-id="task.id" />
         </div>
 
         <section
