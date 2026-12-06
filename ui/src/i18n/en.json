@@ -1187,6 +1187,7 @@
     "legend": "Chart series",
     "peak": "Peak",
     "taskTimeline": "Resource usage",
+    "usageTab": "Usage",
     "unlimited": "Unlimited",
     "throttled": "Throttled",
     "memoryLeak": "Memory Leak",
