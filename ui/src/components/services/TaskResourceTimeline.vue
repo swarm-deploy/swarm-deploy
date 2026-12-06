@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 import { ApiError } from "../../api/client";
-import { fetchClusterInfo } from "../../api/cluster";
 import {
   fetchTaskResourceTimeline,
   type ContainerTimeline,
@@ -12,7 +11,7 @@ import {
 import { formatNumber, locale, t } from "../../i18n";
 import { formatNanoCPU } from "../../utils/format";
 
-const props = defineProps<{ taskId: string }>();
+const props = defineProps<{ taskId: string; enabled: boolean }>();
 
 const chartWidth = 600;
 const chartHeight = 132;
@@ -21,8 +20,6 @@ const plotRight = 592;
 const plotTop = 8;
 const plotBottom = 122;
 
-const journalEnabled = ref(false);
-const journalChecked = ref(false);
 const window = ref<ResourceWindow>("1h");
 const timeline = ref<ContainerTimeline | null>(null);
 const loading = ref(false);
@@ -37,24 +34,13 @@ interface ChartDefinition {
   scaleMax: number;
 }
 
-onMounted(async () => {
-  try {
-    const info = await fetchClusterInfo();
-    journalEnabled.value = info.journal_enabled === true;
-  } catch {
-    journalEnabled.value = false;
-  } finally {
-    journalChecked.value = true;
-  }
-});
-
-watch([() => props.taskId, window, journalEnabled, journalChecked], async ([taskId, selectedWindow, enabled, checked], _, onCleanup) => {
+watch([() => props.taskId, window, () => props.enabled], async ([taskId, selectedWindow, enabled], _, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   timeline.value = null;
   failed.value = false;
   missing.value = false;
-  if (!checked || !enabled || !taskId) {
+  if (!enabled || !taskId) {
     loading.value = false;
     return;
   }
@@ -120,7 +106,7 @@ function tooltip(point: TimelinePoint, chart: ChartDefinition): string {
 </script>
 
 <template>
-  <section v-if="journalEnabled" class="task-resource-timeline" aria-labelledby="task-resource-timeline-title">
+  <section v-if="enabled" class="task-resource-timeline" aria-labelledby="task-resource-timeline-title">
     <header class="task-resource-timeline-header">
       <h4 id="task-resource-timeline-title">{{ t('resourceProfiles.taskTimeline') }}</h4>
       <label>
