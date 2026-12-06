@@ -2598,6 +2598,187 @@ func (s *ClusterJournalSeverity) UnmarshalText(data []byte) error {
 	}
 }
 
+// Ref: #/components/schemas/ConfiguredResources
+type ConfiguredResources struct {
+	// CPULimit is the configured limit in cores.
+	CPULimit float64 `json:"cpu_limit"`
+	// CPUReservation is the configured reservation in cores.
+	CPUReservation float64 `json:"cpu_reservation"`
+	// MemLimitMB is the configured memory limit in MiB.
+	MemLimitMB float64 `json:"mem_limit_mb"`
+	// MemReservationMB is the configured memory reservation in MiB.
+	MemReservationMB float64 `json:"mem_reservation_mb"`
+	// Replicas is the configured replica count (zero for global services).
+	Replicas int64 `json:"replicas"`
+	// Mode identifies replicated, global or job scheduling.
+	Mode string `json:"mode"`
+}
+
+// GetCPULimit returns the value of CPULimit.
+func (s *ConfiguredResources) GetCPULimit() float64 {
+	return s.CPULimit
+}
+
+// GetCPUReservation returns the value of CPUReservation.
+func (s *ConfiguredResources) GetCPUReservation() float64 {
+	return s.CPUReservation
+}
+
+// GetMemLimitMB returns the value of MemLimitMB.
+func (s *ConfiguredResources) GetMemLimitMB() float64 {
+	return s.MemLimitMB
+}
+
+// GetMemReservationMB returns the value of MemReservationMB.
+func (s *ConfiguredResources) GetMemReservationMB() float64 {
+	return s.MemReservationMB
+}
+
+// GetReplicas returns the value of Replicas.
+func (s *ConfiguredResources) GetReplicas() int64 {
+	return s.Replicas
+}
+
+// GetMode returns the value of Mode.
+func (s *ConfiguredResources) GetMode() string {
+	return s.Mode
+}
+
+// SetCPULimit sets the value of CPULimit.
+func (s *ConfiguredResources) SetCPULimit(val float64) {
+	s.CPULimit = val
+}
+
+// SetCPUReservation sets the value of CPUReservation.
+func (s *ConfiguredResources) SetCPUReservation(val float64) {
+	s.CPUReservation = val
+}
+
+// SetMemLimitMB sets the value of MemLimitMB.
+func (s *ConfiguredResources) SetMemLimitMB(val float64) {
+	s.MemLimitMB = val
+}
+
+// SetMemReservationMB sets the value of MemReservationMB.
+func (s *ConfiguredResources) SetMemReservationMB(val float64) {
+	s.MemReservationMB = val
+}
+
+// SetReplicas sets the value of Replicas.
+func (s *ConfiguredResources) SetReplicas(val int64) {
+	s.Replicas = val
+}
+
+// SetMode sets the value of Mode.
+func (s *ConfiguredResources) SetMode(val string) {
+	s.Mode = val
+}
+
+// Ref: #/components/schemas/ContainerMetadata
+type ContainerMetadata struct {
+	// Container identifier.
+	ContainerID string `json:"container_id"`
+	// Workload kind (swarm_task, compose, standalone).
+	Kind string `json:"kind"`
+	// Observed workload name.
+	WorkloadName string `json:"workload_name"`
+	// Swarm task identifier if applicable.
+	TaskID string `json:"task_id"`
+	// Swarm replica slot if applicable.
+	Slot int64 `json:"slot"`
+	// Swarm node identifier.
+	NodeID string `json:"node_id"`
+}
+
+// GetContainerID returns the value of ContainerID.
+func (s *ContainerMetadata) GetContainerID() string {
+	return s.ContainerID
+}
+
+// GetKind returns the value of Kind.
+func (s *ContainerMetadata) GetKind() string {
+	return s.Kind
+}
+
+// GetWorkloadName returns the value of WorkloadName.
+func (s *ContainerMetadata) GetWorkloadName() string {
+	return s.WorkloadName
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *ContainerMetadata) GetTaskID() string {
+	return s.TaskID
+}
+
+// GetSlot returns the value of Slot.
+func (s *ContainerMetadata) GetSlot() int64 {
+	return s.Slot
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *ContainerMetadata) GetNodeID() string {
+	return s.NodeID
+}
+
+// SetContainerID sets the value of ContainerID.
+func (s *ContainerMetadata) SetContainerID(val string) {
+	s.ContainerID = val
+}
+
+// SetKind sets the value of Kind.
+func (s *ContainerMetadata) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetWorkloadName sets the value of WorkloadName.
+func (s *ContainerMetadata) SetWorkloadName(val string) {
+	s.WorkloadName = val
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *ContainerMetadata) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+// SetSlot sets the value of Slot.
+func (s *ContainerMetadata) SetSlot(val int64) {
+	s.Slot = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *ContainerMetadata) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// Ref: #/components/schemas/ContainerTimeline
+type ContainerTimeline struct {
+	Container ContainerMetadata `json:"container"`
+	// Time-ordered five-minute observations.
+	Points []TimelinePoint `json:"points"`
+}
+
+// GetContainer returns the value of Container.
+func (s *ContainerTimeline) GetContainer() ContainerMetadata {
+	return s.Container
+}
+
+// GetPoints returns the value of Points.
+func (s *ContainerTimeline) GetPoints() []TimelinePoint {
+	return s.Points
+}
+
+// SetContainer sets the value of Container.
+func (s *ContainerTimeline) SetContainer(val ContainerMetadata) {
+	s.Container = val
+}
+
+// SetPoints sets the value of Points.
+func (s *ContainerTimeline) SetPoints(val []TimelinePoint) {
+	s.Points = val
+}
+
+func (*ContainerTimeline) getTaskResourceTimelineRes() {}
+
 // Ref: #/components/schemas/CreateExternalSecretRequest
 type CreateExternalSecretRequest struct {
 	Path        string    `json:"path"`
@@ -4695,6 +4876,128 @@ func (s *EffectiveSyncPauseSource) UnmarshalText(data []byte) error {
 	}
 }
 
+// Ref: #/components/schemas/EnrichedResourceProfile
+type EnrichedResourceProfile struct {
+	// ServiceName is the exact full Swarm service name.
+	ServiceName       string              `json:"service_name"`
+	Configured        ConfiguredResources `json:"configured"`
+	PlacementHeadroom PlacementHeadroom   `json:"placement_headroom"`
+	Usage             ResourceUsage       `json:"usage"`
+	Signals           ResourceSignals     `json:"signals"`
+	// Number of containers observed in detail coverage.
+	ObservedContainers int64 `json:"observed_containers"`
+	// Maximum simultaneous active tasks.
+	ActiveTasksMax int64 `json:"active_tasks_max"`
+	// Start of available five-minute detail.
+	ContainerDetailFrom OptDateTime `json:"container_detail_from"`
+	// End of available five-minute detail.
+	ContainerDetailThrough OptDateTime `json:"container_detail_through"`
+	// Latest headroom observations.
+	NodesHeadroom []LiveNodeHeadroom `json:"nodes_headroom"`
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *EnrichedResourceProfile) GetServiceName() string {
+	return s.ServiceName
+}
+
+// GetConfigured returns the value of Configured.
+func (s *EnrichedResourceProfile) GetConfigured() ConfiguredResources {
+	return s.Configured
+}
+
+// GetPlacementHeadroom returns the value of PlacementHeadroom.
+func (s *EnrichedResourceProfile) GetPlacementHeadroom() PlacementHeadroom {
+	return s.PlacementHeadroom
+}
+
+// GetUsage returns the value of Usage.
+func (s *EnrichedResourceProfile) GetUsage() ResourceUsage {
+	return s.Usage
+}
+
+// GetSignals returns the value of Signals.
+func (s *EnrichedResourceProfile) GetSignals() ResourceSignals {
+	return s.Signals
+}
+
+// GetObservedContainers returns the value of ObservedContainers.
+func (s *EnrichedResourceProfile) GetObservedContainers() int64 {
+	return s.ObservedContainers
+}
+
+// GetActiveTasksMax returns the value of ActiveTasksMax.
+func (s *EnrichedResourceProfile) GetActiveTasksMax() int64 {
+	return s.ActiveTasksMax
+}
+
+// GetContainerDetailFrom returns the value of ContainerDetailFrom.
+func (s *EnrichedResourceProfile) GetContainerDetailFrom() OptDateTime {
+	return s.ContainerDetailFrom
+}
+
+// GetContainerDetailThrough returns the value of ContainerDetailThrough.
+func (s *EnrichedResourceProfile) GetContainerDetailThrough() OptDateTime {
+	return s.ContainerDetailThrough
+}
+
+// GetNodesHeadroom returns the value of NodesHeadroom.
+func (s *EnrichedResourceProfile) GetNodesHeadroom() []LiveNodeHeadroom {
+	return s.NodesHeadroom
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *EnrichedResourceProfile) SetServiceName(val string) {
+	s.ServiceName = val
+}
+
+// SetConfigured sets the value of Configured.
+func (s *EnrichedResourceProfile) SetConfigured(val ConfiguredResources) {
+	s.Configured = val
+}
+
+// SetPlacementHeadroom sets the value of PlacementHeadroom.
+func (s *EnrichedResourceProfile) SetPlacementHeadroom(val PlacementHeadroom) {
+	s.PlacementHeadroom = val
+}
+
+// SetUsage sets the value of Usage.
+func (s *EnrichedResourceProfile) SetUsage(val ResourceUsage) {
+	s.Usage = val
+}
+
+// SetSignals sets the value of Signals.
+func (s *EnrichedResourceProfile) SetSignals(val ResourceSignals) {
+	s.Signals = val
+}
+
+// SetObservedContainers sets the value of ObservedContainers.
+func (s *EnrichedResourceProfile) SetObservedContainers(val int64) {
+	s.ObservedContainers = val
+}
+
+// SetActiveTasksMax sets the value of ActiveTasksMax.
+func (s *EnrichedResourceProfile) SetActiveTasksMax(val int64) {
+	s.ActiveTasksMax = val
+}
+
+// SetContainerDetailFrom sets the value of ContainerDetailFrom.
+func (s *EnrichedResourceProfile) SetContainerDetailFrom(val OptDateTime) {
+	s.ContainerDetailFrom = val
+}
+
+// SetContainerDetailThrough sets the value of ContainerDetailThrough.
+func (s *EnrichedResourceProfile) SetContainerDetailThrough(val OptDateTime) {
+	s.ContainerDetailThrough = val
+}
+
+// SetNodesHeadroom sets the value of NodesHeadroom.
+func (s *EnrichedResourceProfile) SetNodesHeadroom(val []LiveNodeHeadroom) {
+	s.NodesHeadroom = val
+}
+
+func (*EnrichedResourceProfile) getServiceResourceProfileRes() {}
+
 // Ref: #/components/schemas/EnvironmentVariable
 type EnvironmentVariable struct {
 	Name  string `json:"name"`
@@ -5068,6 +5371,180 @@ type GetNetworkNotFound struct{}
 
 func (*GetNetworkNotFound) getNetworkRes() {}
 
+// GetNodeTopConsumersBadGateway is response for GetNodeTopConsumers operation.
+type GetNodeTopConsumersBadGateway struct{}
+
+func (*GetNodeTopConsumersBadGateway) getNodeTopConsumersRes() {}
+
+// GetNodeTopConsumersBadRequest is response for GetNodeTopConsumers operation.
+type GetNodeTopConsumersBadRequest struct{}
+
+func (*GetNodeTopConsumersBadRequest) getNodeTopConsumersRes() {}
+
+// GetNodeTopConsumersNotFound is response for GetNodeTopConsumers operation.
+type GetNodeTopConsumersNotFound struct{}
+
+func (*GetNodeTopConsumersNotFound) getNodeTopConsumersRes() {}
+
+type GetNodeTopConsumersSortBy string
+
+const (
+	GetNodeTopConsumersSortByMemMax   GetNodeTopConsumersSortBy = "mem_max"
+	GetNodeTopConsumersSortByCPUMax   GetNodeTopConsumersSortBy = "cpu_max"
+	GetNodeTopConsumersSortByOomKills GetNodeTopConsumersSortBy = "oom_kills"
+)
+
+// AllValues returns all GetNodeTopConsumersSortBy values.
+func (GetNodeTopConsumersSortBy) AllValues() []GetNodeTopConsumersSortBy {
+	return []GetNodeTopConsumersSortBy{
+		GetNodeTopConsumersSortByMemMax,
+		GetNodeTopConsumersSortByCPUMax,
+		GetNodeTopConsumersSortByOomKills,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetNodeTopConsumersSortBy) MarshalText() ([]byte, error) {
+	switch s {
+	case GetNodeTopConsumersSortByMemMax:
+		return []byte(s), nil
+	case GetNodeTopConsumersSortByCPUMax:
+		return []byte(s), nil
+	case GetNodeTopConsumersSortByOomKills:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetNodeTopConsumersSortBy) UnmarshalText(data []byte) error {
+	switch GetNodeTopConsumersSortBy(data) {
+	case GetNodeTopConsumersSortByMemMax:
+		*s = GetNodeTopConsumersSortByMemMax
+		return nil
+	case GetNodeTopConsumersSortByCPUMax:
+		*s = GetNodeTopConsumersSortByCPUMax
+		return nil
+	case GetNodeTopConsumersSortByOomKills:
+		*s = GetNodeTopConsumersSortByOomKills
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type GetNodeTopConsumersWindow string
+
+const (
+	GetNodeTopConsumersWindow1h  GetNodeTopConsumersWindow = "1h"
+	GetNodeTopConsumersWindow24h GetNodeTopConsumersWindow = "24h"
+	GetNodeTopConsumersWindow7d  GetNodeTopConsumersWindow = "7d"
+)
+
+// AllValues returns all GetNodeTopConsumersWindow values.
+func (GetNodeTopConsumersWindow) AllValues() []GetNodeTopConsumersWindow {
+	return []GetNodeTopConsumersWindow{
+		GetNodeTopConsumersWindow1h,
+		GetNodeTopConsumersWindow24h,
+		GetNodeTopConsumersWindow7d,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetNodeTopConsumersWindow) MarshalText() ([]byte, error) {
+	switch s {
+	case GetNodeTopConsumersWindow1h:
+		return []byte(s), nil
+	case GetNodeTopConsumersWindow24h:
+		return []byte(s), nil
+	case GetNodeTopConsumersWindow7d:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetNodeTopConsumersWindow) UnmarshalText(data []byte) error {
+	switch GetNodeTopConsumersWindow(data) {
+	case GetNodeTopConsumersWindow1h:
+		*s = GetNodeTopConsumersWindow1h
+		return nil
+	case GetNodeTopConsumersWindow24h:
+		*s = GetNodeTopConsumersWindow24h
+		return nil
+	case GetNodeTopConsumersWindow7d:
+		*s = GetNodeTopConsumersWindow7d
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// GetServiceResourceProfileBadGateway is response for GetServiceResourceProfile operation.
+type GetServiceResourceProfileBadGateway struct{}
+
+func (*GetServiceResourceProfileBadGateway) getServiceResourceProfileRes() {}
+
+// GetServiceResourceProfileBadRequest is response for GetServiceResourceProfile operation.
+type GetServiceResourceProfileBadRequest struct{}
+
+func (*GetServiceResourceProfileBadRequest) getServiceResourceProfileRes() {}
+
+// GetServiceResourceProfileNotFound is response for GetServiceResourceProfile operation.
+type GetServiceResourceProfileNotFound struct{}
+
+func (*GetServiceResourceProfileNotFound) getServiceResourceProfileRes() {}
+
+type GetServiceResourceProfileWindow string
+
+const (
+	GetServiceResourceProfileWindow1h  GetServiceResourceProfileWindow = "1h"
+	GetServiceResourceProfileWindow24h GetServiceResourceProfileWindow = "24h"
+	GetServiceResourceProfileWindow7d  GetServiceResourceProfileWindow = "7d"
+)
+
+// AllValues returns all GetServiceResourceProfileWindow values.
+func (GetServiceResourceProfileWindow) AllValues() []GetServiceResourceProfileWindow {
+	return []GetServiceResourceProfileWindow{
+		GetServiceResourceProfileWindow1h,
+		GetServiceResourceProfileWindow24h,
+		GetServiceResourceProfileWindow7d,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetServiceResourceProfileWindow) MarshalText() ([]byte, error) {
+	switch s {
+	case GetServiceResourceProfileWindow1h:
+		return []byte(s), nil
+	case GetServiceResourceProfileWindow24h:
+		return []byte(s), nil
+	case GetServiceResourceProfileWindow7d:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetServiceResourceProfileWindow) UnmarshalText(data []byte) error {
+	switch GetServiceResourceProfileWindow(data) {
+	case GetServiceResourceProfileWindow1h:
+		*s = GetServiceResourceProfileWindow1h
+		return nil
+	case GetServiceResourceProfileWindow24h:
+		*s = GetServiceResourceProfileWindow24h
+		return nil
+	case GetServiceResourceProfileWindow7d:
+		*s = GetServiceResourceProfileWindow7d
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // GetStackSyncPausesNotFound is response for GetStackSyncPauses operation.
 type GetStackSyncPausesNotFound struct{}
 
@@ -5103,6 +5580,69 @@ func (s *GetTaskLogsOKRawTextEventStream) SetResponse(val *http.Response) {
 }
 
 func (*GetTaskLogsOKRawTextEventStream) getTaskLogsRes() {}
+
+// GetTaskResourceTimelineBadGateway is response for GetTaskResourceTimeline operation.
+type GetTaskResourceTimelineBadGateway struct{}
+
+func (*GetTaskResourceTimelineBadGateway) getTaskResourceTimelineRes() {}
+
+// GetTaskResourceTimelineBadRequest is response for GetTaskResourceTimeline operation.
+type GetTaskResourceTimelineBadRequest struct{}
+
+func (*GetTaskResourceTimelineBadRequest) getTaskResourceTimelineRes() {}
+
+// GetTaskResourceTimelineNotFound is response for GetTaskResourceTimeline operation.
+type GetTaskResourceTimelineNotFound struct{}
+
+func (*GetTaskResourceTimelineNotFound) getTaskResourceTimelineRes() {}
+
+type GetTaskResourceTimelineWindow string
+
+const (
+	GetTaskResourceTimelineWindow1h  GetTaskResourceTimelineWindow = "1h"
+	GetTaskResourceTimelineWindow24h GetTaskResourceTimelineWindow = "24h"
+	GetTaskResourceTimelineWindow7d  GetTaskResourceTimelineWindow = "7d"
+)
+
+// AllValues returns all GetTaskResourceTimelineWindow values.
+func (GetTaskResourceTimelineWindow) AllValues() []GetTaskResourceTimelineWindow {
+	return []GetTaskResourceTimelineWindow{
+		GetTaskResourceTimelineWindow1h,
+		GetTaskResourceTimelineWindow24h,
+		GetTaskResourceTimelineWindow7d,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetTaskResourceTimelineWindow) MarshalText() ([]byte, error) {
+	switch s {
+	case GetTaskResourceTimelineWindow1h:
+		return []byte(s), nil
+	case GetTaskResourceTimelineWindow24h:
+		return []byte(s), nil
+	case GetTaskResourceTimelineWindow7d:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetTaskResourceTimelineWindow) UnmarshalText(data []byte) error {
+	switch GetTaskResourceTimelineWindow(data) {
+	case GetTaskResourceTimelineWindow1h:
+		*s = GetTaskResourceTimelineWindow1h
+		return nil
+	case GetTaskResourceTimelineWindow24h:
+		*s = GetTaskResourceTimelineWindow24h
+		return nil
+	case GetTaskResourceTimelineWindow7d:
+		*s = GetTaskResourceTimelineWindow7d
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // Ref: #/components/schemas/GitCommitDetailsResponse
 type GitCommitDetailsResponse struct {
@@ -5442,6 +5982,70 @@ func (s *LastWebhookStatus) SetQueued(val OptBool) {
 	s.Queued = val
 }
 
+// Ref: #/components/schemas/LeakingContainer
+type LeakingContainer struct {
+	// Observed container identifier.
+	ContainerID string `json:"container_id"`
+	// Swarm task identifier.
+	TaskID string `json:"task_id"`
+	// Swarm node identifier.
+	NodeID string `json:"node_id"`
+	// Estimated growth in MiB per hour.
+	SlopeMBPerHour float64 `json:"slope_mb_per_hour"`
+	// Regression coefficient of determination.
+	RSquared float64 `json:"r_squared"`
+}
+
+// GetContainerID returns the value of ContainerID.
+func (s *LeakingContainer) GetContainerID() string {
+	return s.ContainerID
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *LeakingContainer) GetTaskID() string {
+	return s.TaskID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *LeakingContainer) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetSlopeMBPerHour returns the value of SlopeMBPerHour.
+func (s *LeakingContainer) GetSlopeMBPerHour() float64 {
+	return s.SlopeMBPerHour
+}
+
+// GetRSquared returns the value of RSquared.
+func (s *LeakingContainer) GetRSquared() float64 {
+	return s.RSquared
+}
+
+// SetContainerID sets the value of ContainerID.
+func (s *LeakingContainer) SetContainerID(val string) {
+	s.ContainerID = val
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *LeakingContainer) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *LeakingContainer) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetSlopeMBPerHour sets the value of SlopeMBPerHour.
+func (s *LeakingContainer) SetSlopeMBPerHour(val float64) {
+	s.SlopeMBPerHour = val
+}
+
+// SetRSquared sets the value of RSquared.
+func (s *LeakingContainer) SetRSquared(val float64) {
+	s.RSquared = val
+}
+
 // ListClusterJournalEventsBadGateway is response for ListClusterJournalEvents operation.
 type ListClusterJournalEventsBadGateway struct{}
 
@@ -5456,6 +6060,45 @@ func (*ListClusterJournalEventsBadRequest) listClusterJournalEventsRes() {}
 type ListClusterJournalEventsNotFound struct{}
 
 func (*ListClusterJournalEventsNotFound) listClusterJournalEventsRes() {}
+
+// Ref: #/components/schemas/LiveNodeHeadroom
+type LiveNodeHeadroom struct {
+	// Swarm node identifier.
+	NodeID string `json:"node_id"`
+	// Timestamp of the live observation.
+	CollectedAt time.Time    `json:"collected_at"`
+	Headroom    NodeHeadroom `json:"headroom"`
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *LiveNodeHeadroom) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetCollectedAt returns the value of CollectedAt.
+func (s *LiveNodeHeadroom) GetCollectedAt() time.Time {
+	return s.CollectedAt
+}
+
+// GetHeadroom returns the value of Headroom.
+func (s *LiveNodeHeadroom) GetHeadroom() NodeHeadroom {
+	return s.Headroom
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *LiveNodeHeadroom) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetCollectedAt sets the value of CollectedAt.
+func (s *LiveNodeHeadroom) SetCollectedAt(val time.Time) {
+	s.CollectedAt = val
+}
+
+// SetHeadroom sets the value of Headroom.
+func (s *LiveNodeHeadroom) SetHeadroom(val NodeHeadroom) {
+	s.Headroom = val
+}
 
 // MarkAssistantChatReadNoContent is response for MarkAssistantChatRead operation.
 type MarkAssistantChatReadNoContent struct{}
@@ -5968,6 +6611,58 @@ func (o NilInt) Or(d int) int {
 	return d
 }
 
+// Ref: #/components/schemas/NodeHeadroom
+type NodeHeadroom struct {
+	// Node CPU capacity in cores.
+	TotalCPU float64 `json:"total_cpu"`
+	// Free CPU in cores.
+	FreeCPU float64 `json:"free_cpu"`
+	// Memory capacity in MiB.
+	TotalMemMB float64 `json:"total_mem_mb"`
+	// Available memory in MiB.
+	FreeMemMB float64 `json:"free_mem_mb"`
+}
+
+// GetTotalCPU returns the value of TotalCPU.
+func (s *NodeHeadroom) GetTotalCPU() float64 {
+	return s.TotalCPU
+}
+
+// GetFreeCPU returns the value of FreeCPU.
+func (s *NodeHeadroom) GetFreeCPU() float64 {
+	return s.FreeCPU
+}
+
+// GetTotalMemMB returns the value of TotalMemMB.
+func (s *NodeHeadroom) GetTotalMemMB() float64 {
+	return s.TotalMemMB
+}
+
+// GetFreeMemMB returns the value of FreeMemMB.
+func (s *NodeHeadroom) GetFreeMemMB() float64 {
+	return s.FreeMemMB
+}
+
+// SetTotalCPU sets the value of TotalCPU.
+func (s *NodeHeadroom) SetTotalCPU(val float64) {
+	s.TotalCPU = val
+}
+
+// SetFreeCPU sets the value of FreeCPU.
+func (s *NodeHeadroom) SetFreeCPU(val float64) {
+	s.FreeCPU = val
+}
+
+// SetTotalMemMB sets the value of TotalMemMB.
+func (s *NodeHeadroom) SetTotalMemMB(val float64) {
+	s.TotalMemMB = val
+}
+
+// SetFreeMemMB sets the value of FreeMemMB.
+func (s *NodeHeadroom) SetFreeMemMB(val float64) {
+	s.FreeMemMB = val
+}
+
 // Ref: #/components/schemas/NodeInfo
 type NodeInfo struct {
 	ID            string            `json:"id"`
@@ -6133,6 +6828,35 @@ func (s *NodeLabelUpdateRequest) GetValue() string {
 func (s *NodeLabelUpdateRequest) SetValue(val string) {
 	s.Value = val
 }
+
+// Ref: #/components/schemas/NodeTopConsumers
+type NodeTopConsumers struct {
+	Headroom OptNodeHeadroom `json:"headroom"`
+	// Ranked containers of all workload kinds.
+	Containers []TopConsumer `json:"containers"`
+}
+
+// GetHeadroom returns the value of Headroom.
+func (s *NodeTopConsumers) GetHeadroom() OptNodeHeadroom {
+	return s.Headroom
+}
+
+// GetContainers returns the value of Containers.
+func (s *NodeTopConsumers) GetContainers() []TopConsumer {
+	return s.Containers
+}
+
+// SetHeadroom sets the value of Headroom.
+func (s *NodeTopConsumers) SetHeadroom(val OptNodeHeadroom) {
+	s.Headroom = val
+}
+
+// SetContainers sets the value of Containers.
+func (s *NodeTopConsumers) SetContainers(val []TopConsumer) {
+	s.Containers = val
+}
+
+func (*NodeTopConsumers) getNodeTopConsumersRes() {}
 
 // Ref: #/components/schemas/NodesResponse
 type NodesResponse struct {
@@ -6701,6 +7425,190 @@ func (o OptEventHistoryItemDetails) Or(d EventHistoryItemDetails) EventHistoryIt
 	return d
 }
 
+// NewOptGetNodeTopConsumersSortBy returns new OptGetNodeTopConsumersSortBy with value set to v.
+func NewOptGetNodeTopConsumersSortBy(v GetNodeTopConsumersSortBy) OptGetNodeTopConsumersSortBy {
+	return OptGetNodeTopConsumersSortBy{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetNodeTopConsumersSortBy is optional GetNodeTopConsumersSortBy.
+type OptGetNodeTopConsumersSortBy struct {
+	Value GetNodeTopConsumersSortBy
+	Set   bool
+}
+
+// IsSet returns true if OptGetNodeTopConsumersSortBy was set.
+func (o OptGetNodeTopConsumersSortBy) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetNodeTopConsumersSortBy) Reset() {
+	var v GetNodeTopConsumersSortBy
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetNodeTopConsumersSortBy) SetTo(v GetNodeTopConsumersSortBy) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetNodeTopConsumersSortBy) Get() (v GetNodeTopConsumersSortBy, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetNodeTopConsumersSortBy) Or(d GetNodeTopConsumersSortBy) GetNodeTopConsumersSortBy {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGetNodeTopConsumersWindow returns new OptGetNodeTopConsumersWindow with value set to v.
+func NewOptGetNodeTopConsumersWindow(v GetNodeTopConsumersWindow) OptGetNodeTopConsumersWindow {
+	return OptGetNodeTopConsumersWindow{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetNodeTopConsumersWindow is optional GetNodeTopConsumersWindow.
+type OptGetNodeTopConsumersWindow struct {
+	Value GetNodeTopConsumersWindow
+	Set   bool
+}
+
+// IsSet returns true if OptGetNodeTopConsumersWindow was set.
+func (o OptGetNodeTopConsumersWindow) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetNodeTopConsumersWindow) Reset() {
+	var v GetNodeTopConsumersWindow
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetNodeTopConsumersWindow) SetTo(v GetNodeTopConsumersWindow) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetNodeTopConsumersWindow) Get() (v GetNodeTopConsumersWindow, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetNodeTopConsumersWindow) Or(d GetNodeTopConsumersWindow) GetNodeTopConsumersWindow {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGetServiceResourceProfileWindow returns new OptGetServiceResourceProfileWindow with value set to v.
+func NewOptGetServiceResourceProfileWindow(v GetServiceResourceProfileWindow) OptGetServiceResourceProfileWindow {
+	return OptGetServiceResourceProfileWindow{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetServiceResourceProfileWindow is optional GetServiceResourceProfileWindow.
+type OptGetServiceResourceProfileWindow struct {
+	Value GetServiceResourceProfileWindow
+	Set   bool
+}
+
+// IsSet returns true if OptGetServiceResourceProfileWindow was set.
+func (o OptGetServiceResourceProfileWindow) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetServiceResourceProfileWindow) Reset() {
+	var v GetServiceResourceProfileWindow
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetServiceResourceProfileWindow) SetTo(v GetServiceResourceProfileWindow) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetServiceResourceProfileWindow) Get() (v GetServiceResourceProfileWindow, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetServiceResourceProfileWindow) Or(d GetServiceResourceProfileWindow) GetServiceResourceProfileWindow {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGetTaskResourceTimelineWindow returns new OptGetTaskResourceTimelineWindow with value set to v.
+func NewOptGetTaskResourceTimelineWindow(v GetTaskResourceTimelineWindow) OptGetTaskResourceTimelineWindow {
+	return OptGetTaskResourceTimelineWindow{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetTaskResourceTimelineWindow is optional GetTaskResourceTimelineWindow.
+type OptGetTaskResourceTimelineWindow struct {
+	Value GetTaskResourceTimelineWindow
+	Set   bool
+}
+
+// IsSet returns true if OptGetTaskResourceTimelineWindow was set.
+func (o OptGetTaskResourceTimelineWindow) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetTaskResourceTimelineWindow) Reset() {
+	var v GetTaskResourceTimelineWindow
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetTaskResourceTimelineWindow) SetTo(v GetTaskResourceTimelineWindow) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetTaskResourceTimelineWindow) Get() (v GetTaskResourceTimelineWindow, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetTaskResourceTimelineWindow) Or(d GetTaskResourceTimelineWindow) GetTaskResourceTimelineWindow {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptInt returns new OptInt with value set to v.
 func NewOptInt(v int) OptInt {
 	return OptInt{
@@ -7109,6 +8017,52 @@ func (o OptNetworkInfoOptions) Get() (v NetworkInfoOptions, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNetworkInfoOptions) Or(d NetworkInfoOptions) NetworkInfoOptions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNodeHeadroom returns new OptNodeHeadroom with value set to v.
+func NewOptNodeHeadroom(v NodeHeadroom) OptNodeHeadroom {
+	return OptNodeHeadroom{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNodeHeadroom is optional NodeHeadroom.
+type OptNodeHeadroom struct {
+	Value NodeHeadroom
+	Set   bool
+}
+
+// IsSet returns true if OptNodeHeadroom was set.
+func (o OptNodeHeadroom) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNodeHeadroom) Reset() {
+	var v NodeHeadroom
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptNodeHeadroom) SetTo(v NodeHeadroom) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNodeHeadroom) Get() (v NodeHeadroom, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNodeHeadroom) Or(d NodeHeadroom) NodeHeadroom {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -7667,6 +8621,70 @@ func (o OptSynchronizedSecretIdentity) Or(d SynchronizedSecretIdentity) Synchron
 	return d
 }
 
+// Ref: #/components/schemas/PlacementHeadroom
+type PlacementHeadroom struct {
+	// EligibleNodesCount counts matching nodes with current headroom observations.
+	EligibleNodesCount int32 `json:"eligible_nodes_count"`
+	// MinFreeMemMB is the smallest observed available memory in MiB.
+	MinFreeMemMB float64 `json:"min_free_mem_mb"`
+	// MaxFreeMemMB is the largest observed available memory in MiB.
+	MaxFreeMemMB float64 `json:"max_free_mem_mb"`
+	// MinFreeCPU is the smallest observed free CPU in cores.
+	MinFreeCPU float64 `json:"min_free_cpu"`
+	// MaxFreeCPU is the largest observed free CPU in cores.
+	MaxFreeCPU float64 `json:"max_free_cpu"`
+}
+
+// GetEligibleNodesCount returns the value of EligibleNodesCount.
+func (s *PlacementHeadroom) GetEligibleNodesCount() int32 {
+	return s.EligibleNodesCount
+}
+
+// GetMinFreeMemMB returns the value of MinFreeMemMB.
+func (s *PlacementHeadroom) GetMinFreeMemMB() float64 {
+	return s.MinFreeMemMB
+}
+
+// GetMaxFreeMemMB returns the value of MaxFreeMemMB.
+func (s *PlacementHeadroom) GetMaxFreeMemMB() float64 {
+	return s.MaxFreeMemMB
+}
+
+// GetMinFreeCPU returns the value of MinFreeCPU.
+func (s *PlacementHeadroom) GetMinFreeCPU() float64 {
+	return s.MinFreeCPU
+}
+
+// GetMaxFreeCPU returns the value of MaxFreeCPU.
+func (s *PlacementHeadroom) GetMaxFreeCPU() float64 {
+	return s.MaxFreeCPU
+}
+
+// SetEligibleNodesCount sets the value of EligibleNodesCount.
+func (s *PlacementHeadroom) SetEligibleNodesCount(val int32) {
+	s.EligibleNodesCount = val
+}
+
+// SetMinFreeMemMB sets the value of MinFreeMemMB.
+func (s *PlacementHeadroom) SetMinFreeMemMB(val float64) {
+	s.MinFreeMemMB = val
+}
+
+// SetMaxFreeMemMB sets the value of MaxFreeMemMB.
+func (s *PlacementHeadroom) SetMaxFreeMemMB(val float64) {
+	s.MaxFreeMemMB = val
+}
+
+// SetMinFreeCPU sets the value of MinFreeCPU.
+func (s *PlacementHeadroom) SetMinFreeCPU(val float64) {
+	s.MinFreeCPU = val
+}
+
+// SetMaxFreeCPU sets the value of MaxFreeCPU.
+func (s *PlacementHeadroom) SetMaxFreeCPU(val float64) {
+	s.MaxFreeCPU = val
+}
+
 // Ref: #/components/schemas/QueueResponse
 type QueueResponse struct {
 	Queued bool `json:"queued"`
@@ -7855,6 +8873,158 @@ func (*RenameAssistantChatInternalServerError) renameAssistantChatRes() {}
 type RenameAssistantChatNotFound struct{}
 
 func (*RenameAssistantChatNotFound) renameAssistantChatRes() {}
+
+// Ref: #/components/schemas/ResourceSignals
+type ResourceSignals struct {
+	// Total observed OOM kills.
+	OomKillsTotal int64 `json:"oom_kills_total"`
+	// Node Journal memory trend classification.
+	MemTrend string `json:"mem_trend"`
+	// Memory skew across replicas.
+	MemSkewRatio float64 `json:"mem_skew_ratio"`
+	// CPU skew across replicas.
+	CPUSkewRatio float64 `json:"cpu_skew_ratio"`
+	// Containers with monotonic memory growth.
+	LeakingContainers []LeakingContainer `json:"leaking_containers"`
+}
+
+// GetOomKillsTotal returns the value of OomKillsTotal.
+func (s *ResourceSignals) GetOomKillsTotal() int64 {
+	return s.OomKillsTotal
+}
+
+// GetMemTrend returns the value of MemTrend.
+func (s *ResourceSignals) GetMemTrend() string {
+	return s.MemTrend
+}
+
+// GetMemSkewRatio returns the value of MemSkewRatio.
+func (s *ResourceSignals) GetMemSkewRatio() float64 {
+	return s.MemSkewRatio
+}
+
+// GetCPUSkewRatio returns the value of CPUSkewRatio.
+func (s *ResourceSignals) GetCPUSkewRatio() float64 {
+	return s.CPUSkewRatio
+}
+
+// GetLeakingContainers returns the value of LeakingContainers.
+func (s *ResourceSignals) GetLeakingContainers() []LeakingContainer {
+	return s.LeakingContainers
+}
+
+// SetOomKillsTotal sets the value of OomKillsTotal.
+func (s *ResourceSignals) SetOomKillsTotal(val int64) {
+	s.OomKillsTotal = val
+}
+
+// SetMemTrend sets the value of MemTrend.
+func (s *ResourceSignals) SetMemTrend(val string) {
+	s.MemTrend = val
+}
+
+// SetMemSkewRatio sets the value of MemSkewRatio.
+func (s *ResourceSignals) SetMemSkewRatio(val float64) {
+	s.MemSkewRatio = val
+}
+
+// SetCPUSkewRatio sets the value of CPUSkewRatio.
+func (s *ResourceSignals) SetCPUSkewRatio(val float64) {
+	s.CPUSkewRatio = val
+}
+
+// SetLeakingContainers sets the value of LeakingContainers.
+func (s *ResourceSignals) SetLeakingContainers(val []LeakingContainer) {
+	s.LeakingContainers = val
+}
+
+// Ref: #/components/schemas/ResourceUsage
+type ResourceUsage struct {
+	// Average CPU in cores.
+	CPUAvg float64 `json:"cpu_avg"`
+	// 95th percentile CPU in cores.
+	CPUP95 float64 `json:"cpu_p95"`
+	// Maximum CPU in cores.
+	CPUMax float64 `json:"cpu_max"`
+	// CPU throttling ratio (0–1).
+	CPUThrottledRatio float64 `json:"cpu_throttled_ratio"`
+	// Average memory in MiB.
+	MemAvgMB float64 `json:"mem_avg_mb"`
+	// 95th percentile memory in MiB.
+	MemP95MB float64 `json:"mem_p95_mb"`
+	// Maximum memory in MiB.
+	MemMaxMB float64 `json:"mem_max_mb"`
+}
+
+// GetCPUAvg returns the value of CPUAvg.
+func (s *ResourceUsage) GetCPUAvg() float64 {
+	return s.CPUAvg
+}
+
+// GetCPUP95 returns the value of CPUP95.
+func (s *ResourceUsage) GetCPUP95() float64 {
+	return s.CPUP95
+}
+
+// GetCPUMax returns the value of CPUMax.
+func (s *ResourceUsage) GetCPUMax() float64 {
+	return s.CPUMax
+}
+
+// GetCPUThrottledRatio returns the value of CPUThrottledRatio.
+func (s *ResourceUsage) GetCPUThrottledRatio() float64 {
+	return s.CPUThrottledRatio
+}
+
+// GetMemAvgMB returns the value of MemAvgMB.
+func (s *ResourceUsage) GetMemAvgMB() float64 {
+	return s.MemAvgMB
+}
+
+// GetMemP95MB returns the value of MemP95MB.
+func (s *ResourceUsage) GetMemP95MB() float64 {
+	return s.MemP95MB
+}
+
+// GetMemMaxMB returns the value of MemMaxMB.
+func (s *ResourceUsage) GetMemMaxMB() float64 {
+	return s.MemMaxMB
+}
+
+// SetCPUAvg sets the value of CPUAvg.
+func (s *ResourceUsage) SetCPUAvg(val float64) {
+	s.CPUAvg = val
+}
+
+// SetCPUP95 sets the value of CPUP95.
+func (s *ResourceUsage) SetCPUP95(val float64) {
+	s.CPUP95 = val
+}
+
+// SetCPUMax sets the value of CPUMax.
+func (s *ResourceUsage) SetCPUMax(val float64) {
+	s.CPUMax = val
+}
+
+// SetCPUThrottledRatio sets the value of CPUThrottledRatio.
+func (s *ResourceUsage) SetCPUThrottledRatio(val float64) {
+	s.CPUThrottledRatio = val
+}
+
+// SetMemAvgMB sets the value of MemAvgMB.
+func (s *ResourceUsage) SetMemAvgMB(val float64) {
+	s.MemAvgMB = val
+}
+
+// SetMemP95MB sets the value of MemP95MB.
+func (s *ResourceUsage) SetMemP95MB(val float64) {
+	s.MemP95MB = val
+}
+
+// SetMemMaxMB sets the value of MemMaxMB.
+func (s *ResourceUsage) SetMemMaxMB(val float64) {
+	s.MemMaxMB = val
+}
 
 // RestartSwarmServiceNoContent is response for RestartSwarmService operation.
 type RestartSwarmServiceNoContent struct{}
@@ -10490,6 +11660,145 @@ func (s *SynchronizedSecretIdentity) SetID(val string) {
 // SetName sets the value of Name.
 func (s *SynchronizedSecretIdentity) SetName(val string) {
 	s.Name = val
+}
+
+// Ref: #/components/schemas/TimelinePoint
+type TimelinePoint struct {
+	// Start of the observation bucket.
+	BucketTs time.Time `json:"bucket_ts"`
+	// Average CPU in cores.
+	CPUAvg float64 `json:"cpu_avg"`
+	// Maximum CPU in cores.
+	CPUMax float64 `json:"cpu_max"`
+	// CPU throttling ratio.
+	CPUThrottledRatio float64 `json:"cpu_throttled_ratio"`
+	// Average memory in MiB.
+	MemAvgMB float64 `json:"mem_avg_mb"`
+	// Maximum memory in MiB.
+	MemMaxMB float64 `json:"mem_max_mb"`
+	// OOM kills in the bucket.
+	OomKills int64 `json:"oom_kills"`
+}
+
+// GetBucketTs returns the value of BucketTs.
+func (s *TimelinePoint) GetBucketTs() time.Time {
+	return s.BucketTs
+}
+
+// GetCPUAvg returns the value of CPUAvg.
+func (s *TimelinePoint) GetCPUAvg() float64 {
+	return s.CPUAvg
+}
+
+// GetCPUMax returns the value of CPUMax.
+func (s *TimelinePoint) GetCPUMax() float64 {
+	return s.CPUMax
+}
+
+// GetCPUThrottledRatio returns the value of CPUThrottledRatio.
+func (s *TimelinePoint) GetCPUThrottledRatio() float64 {
+	return s.CPUThrottledRatio
+}
+
+// GetMemAvgMB returns the value of MemAvgMB.
+func (s *TimelinePoint) GetMemAvgMB() float64 {
+	return s.MemAvgMB
+}
+
+// GetMemMaxMB returns the value of MemMaxMB.
+func (s *TimelinePoint) GetMemMaxMB() float64 {
+	return s.MemMaxMB
+}
+
+// GetOomKills returns the value of OomKills.
+func (s *TimelinePoint) GetOomKills() int64 {
+	return s.OomKills
+}
+
+// SetBucketTs sets the value of BucketTs.
+func (s *TimelinePoint) SetBucketTs(val time.Time) {
+	s.BucketTs = val
+}
+
+// SetCPUAvg sets the value of CPUAvg.
+func (s *TimelinePoint) SetCPUAvg(val float64) {
+	s.CPUAvg = val
+}
+
+// SetCPUMax sets the value of CPUMax.
+func (s *TimelinePoint) SetCPUMax(val float64) {
+	s.CPUMax = val
+}
+
+// SetCPUThrottledRatio sets the value of CPUThrottledRatio.
+func (s *TimelinePoint) SetCPUThrottledRatio(val float64) {
+	s.CPUThrottledRatio = val
+}
+
+// SetMemAvgMB sets the value of MemAvgMB.
+func (s *TimelinePoint) SetMemAvgMB(val float64) {
+	s.MemAvgMB = val
+}
+
+// SetMemMaxMB sets the value of MemMaxMB.
+func (s *TimelinePoint) SetMemMaxMB(val float64) {
+	s.MemMaxMB = val
+}
+
+// SetOomKills sets the value of OomKills.
+func (s *TimelinePoint) SetOomKills(val int64) {
+	s.OomKills = val
+}
+
+// Ref: #/components/schemas/TopConsumer
+type TopConsumer struct {
+	Container ContainerMetadata `json:"container"`
+	// Maximum memory in MiB.
+	MemMaxMB float64 `json:"mem_max_mb"`
+	// Maximum CPU in cores.
+	CPUMax float64 `json:"cpu_max"`
+	// OOM kills in the requested window.
+	OomKills int64 `json:"oom_kills"`
+}
+
+// GetContainer returns the value of Container.
+func (s *TopConsumer) GetContainer() ContainerMetadata {
+	return s.Container
+}
+
+// GetMemMaxMB returns the value of MemMaxMB.
+func (s *TopConsumer) GetMemMaxMB() float64 {
+	return s.MemMaxMB
+}
+
+// GetCPUMax returns the value of CPUMax.
+func (s *TopConsumer) GetCPUMax() float64 {
+	return s.CPUMax
+}
+
+// GetOomKills returns the value of OomKills.
+func (s *TopConsumer) GetOomKills() int64 {
+	return s.OomKills
+}
+
+// SetContainer sets the value of Container.
+func (s *TopConsumer) SetContainer(val ContainerMetadata) {
+	s.Container = val
+}
+
+// SetMemMaxMB sets the value of MemMaxMB.
+func (s *TopConsumer) SetMemMaxMB(val float64) {
+	s.MemMaxMB = val
+}
+
+// SetCPUMax sets the value of CPUMax.
+func (s *TopConsumer) SetCPUMax(val float64) {
+	s.CPUMax = val
+}
+
+// SetOomKills sets the value of OomKills.
+func (s *TopConsumer) SetOomKills(val int64) {
+	s.OomKills = val
 }
 
 // Ref: #/components/schemas/UIConfigResponse

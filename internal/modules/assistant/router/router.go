@@ -298,7 +298,7 @@ Classify the actual outcome using the latest message and history. Supported: lea
 An elliptical follow-up remains part of the preceding supported task when history resolves the resource, property, section, result or action; missing repeated identity alone is not needs_clarification. Re-read the goal on objections.
 For mixed requests, put only supported parts in scoped_request (user's language, exact names and constraints); otherwise set scoped_request to "".
 For general, out_of_scope, or needs_clarification, return capabilities=[] and operation=null.
-Select only necessary capabilities, not route defaults; read-only capabilities can expand during execution. Explanations/how-to questions use platform with capabilities=[] unless live data is needed. Date/time uses the built-in date tool and needs no capability. Combine service_context + deployment_history for deployment/release questions about a named service.
+Select needed capabilities, not route defaults; read-only capabilities can expand. Explanations/how-to use platform with capabilities=[] unless live data is needed. Date/time uses the built-in date tool and needs no capability. Combine service_context + deployment_history for deployment/release questions about a named service.
 
 Routes:
 - general: greetings, thanks, who this assistant is
@@ -316,6 +316,7 @@ Capabilities:
 - service_runtime: read-only service health snapshot, logs, tasks, spec, web-route ping, dependencies
 - service_operations: mutating restart, replicas, self-heal toggle, or image pin
 - cluster: nodes, networks, plugins, secrets
+- resource_profiles: CPU/RAM limits/reservations, OOM/leaks/throttling, timelines, headroom/consumers
 - docker_events: Docker Engine history (OOM, die, exit codes, tasks, services, stacks, networks, nodes); combine with diagnostics, services, cluster or deployments
 - deployment_history: deployments, releases, event history, recommendations, git diagnostics/commits/diffs
 - alert_management: open/resolved operational alerts
@@ -360,7 +361,7 @@ Examples:
 - "Покажи release сервиса api" -> deployments; service_context + deployment_history
 - "Почему упал деплой infra-monitoring?" -> diagnostics; service_context + service_runtime + deployment_history + alert_management
 - "Почему у payments не сработал self-heal?" -> diagnostics; configuration + deployment_history + alert_management + pause_sync
-- "Почему контейнеры api падали с OOM?" -> diagnostics; service_context + docker_events
+- "Почему контейнеры api падали с OOM?" -> diagnostics; service_context + docker_events + resource_profiles
 - "Что происходило с сетями на нодах?" -> cluster; cluster + docker_events
 - "Какие проблемы сейчас есть в кластере?" -> cluster; cluster + alert_management
 - "Почему события не уходят из outbox?" -> diagnostics; platform_diagnostics

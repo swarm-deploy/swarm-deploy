@@ -107,6 +107,10 @@ type Handler interface {
 	//
 	// GET /api/v1/networks/{network_id}
 	GetNetwork(ctx context.Context, params GetNetworkParams) (GetNetworkRes, error)
+	// GetNodeTopConsumers implements getNodeTopConsumers operation.
+	//
+	// GET /api/v1/nodes/{nodeId}/top-consumers
+	GetNodeTopConsumers(ctx context.Context, params GetNodeTopConsumersParams) (GetNodeTopConsumersRes, error)
 	// GetSecretByName implements getSecretByName operation.
 	//
 	// GET /api/v1/secrets/{name}
@@ -115,6 +119,10 @@ type Handler interface {
 	//
 	// GET /api/v1/stacks/{stack}/services/{service}
 	GetService(ctx context.Context, params GetServiceParams) (*ServiceStatusResponse, error)
+	// GetServiceResourceProfile implements getServiceResourceProfile operation.
+	//
+	// GET /api/v1/swarm/services/{service}/resource-profile
+	GetServiceResourceProfile(ctx context.Context, params GetServiceResourceProfileParams) (GetServiceResourceProfileRes, error)
 	// GetServiceSyncPause implements getServiceSyncPause operation.
 	//
 	// GET /api/v1/stacks/{stack}/services/{service}/sync-pause
@@ -145,6 +153,10 @@ type Handler interface {
 	//
 	// GET /api/v1/swarm/tasks/{taskID}
 	GetSwarmTask(ctx context.Context, params GetSwarmTaskParams) (*SwarmTaskDetailsHeaders, error)
+	// GetTaskResourceTimeline implements getTaskResourceTimeline operation.
+	//
+	// GET /api/v1/swarm/tasks/{taskId}/resource-timeline
+	GetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (GetTaskResourceTimelineRes, error)
 	// ListAlerts implements listAlerts operation.
 	//
 	// GET /api/v1/alerts

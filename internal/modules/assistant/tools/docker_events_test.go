@@ -174,7 +174,7 @@ func TestDockerEventExecutorTracesOnlyResultSize(t *testing.T) {
 	reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{Events: []domain.JournalEvent{sample}}, nil)
 	reader.EXPECT().GetEvent(gomock.Any(), "event").Return(sample, nil)
 	executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, reader)
+		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, reader, nil)
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })

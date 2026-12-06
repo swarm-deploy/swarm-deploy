@@ -20,6 +20,8 @@ const (
 	CapabilityCluster Capability = "cluster"
 	// CapabilityDockerEvents enables retrospective Docker Engine event queries across domains.
 	CapabilityDockerEvents Capability = "docker_events"
+	// CapabilityResourceProfiles enables Node Journal resource diagnostics.
+	CapabilityResourceProfiles Capability = "resource_profiles"
 	// CapabilityDeploymentHistory enables deployment, event, recommendation, and git history tools.
 	CapabilityDeploymentHistory Capability = "deployment_history"
 	// CapabilityAlertManagement enables read-only Alert Management inspection.
@@ -54,6 +56,7 @@ var allCapabilities = []Capability{
 	CapabilityServiceOperations,
 	CapabilityCluster,
 	CapabilityDockerEvents,
+	CapabilityResourceProfiles,
 	CapabilityDeploymentHistory,
 	CapabilityAlertManagement,
 	CapabilityDeploymentSync,
@@ -114,6 +117,13 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 			"docker_network_list",
 			"docker_plugin_list",
 			"docker_secret_list",
+		},
+	},
+	CapabilityResourceProfiles: {
+		Tools: []string{
+			string(config.AssistantToolNameGetServiceResourceProfile),
+			string(config.AssistantToolNameGetContainerTimeline),
+			string(config.AssistantToolNameGetNodeTopConsumers),
 		},
 	},
 	CapabilityDockerEvents: {
@@ -200,13 +210,14 @@ func DefaultCapabilities(route Route) []Capability {
 		return []Capability{
 			CapabilityServiceContext,
 			CapabilityServiceRuntime,
+			CapabilityResourceProfiles,
 			CapabilityServiceOperations,
 			CapabilityPauseSync,
 			CapabilityRegistry,
 			CapabilityExternalRelease,
 		}
 	case RouteCluster:
-		return []Capability{CapabilityCluster, CapabilityAlertManagement}
+		return []Capability{CapabilityCluster, CapabilityAlertManagement, CapabilityResourceProfiles}
 	case RouteDeployments:
 		return []Capability{
 			CapabilityDeploymentHistory, CapabilityAlertManagement, CapabilityDeploymentSync, CapabilityPauseSync,
@@ -219,6 +230,7 @@ func DefaultCapabilities(route Route) []Capability {
 			CapabilityAlertManagement,
 			CapabilityCluster,
 			CapabilityDockerEvents,
+			CapabilityResourceProfiles,
 			CapabilityRegistry,
 			CapabilityExternalRelease,
 			CapabilityDNS,

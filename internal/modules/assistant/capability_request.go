@@ -222,7 +222,7 @@ func capabilityGuidanceRoute(capability router.Capability) (router.Route, bool) 
 	case router.CapabilityDeploymentHistory, router.CapabilityPauseSync:
 		return router.RouteDeployments, true
 	case router.CapabilityAlertManagement, router.CapabilityPlatformDiagnostics, router.CapabilityIncidentHistory,
-		router.CapabilityDockerEvents:
+		router.CapabilityDockerEvents, router.CapabilityResourceProfiles:
 		return router.RouteDiagnostics, true
 	case router.CapabilityRegistry, router.CapabilityExternalRelease,
 		router.CapabilityDNS, router.CapabilityTLS, router.CapabilityMetrics:

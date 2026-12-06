@@ -144,7 +144,7 @@ var modules = []module{
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
 			mod, err := assistant.InitModule(
 				ctx, cfg, cnt, cnt.AssistantTexts, cnt.ServiceSelfHealChanger, cnt.ServiceImagePinner,
-				cnt.ReleaseManagement.Store,
+				cnt.ReleaseManagement.Store, cnt.ResourceProfiles,
 			)
 			cnt.Assistant = mod
 			return err
@@ -162,6 +162,11 @@ func deploymentModuleConfig(cfg *config.Config) deployments.ModuleConfig {
 }
 
 func initializeUseCases(_ context.Context, cfg *config.Config, cnt *container) error {
+	if cnt.Cluster.ResourceProfiles != nil {
+		cnt.ResourceProfiles = usecase.NewResourceProfiles(
+			cnt.Cluster.ResourceProfiles, cnt.Resources.ServiceStore, cnt.Swarm.Services, cnt.Swarm.Nodes,
+		)
+	}
 	proposals, err := selfheal.New(
 		cnt.ConfigStore, cfg.Spec.GitOps.Sync.Policy.SelfHeal, cfg.Spec.GitOps.Git, cfg.Spec.DataDir,
 	)
@@ -289,6 +294,7 @@ func main() {
 		cnt.Assistant.Service,
 		assistantTexts,
 		cnt.TaskLogs,
+		cnt.ResourceProfiles,
 	)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to init web server", slog.Any("err", err))
@@ -461,6 +467,8 @@ type container struct {
 	ServiceSelfHealChanger *usecase.ServiceSelfHealChanger
 	// ServiceImagePinner coordinates runtime task evidence and GitOps image proposals.
 	ServiceImagePinner *usecase.ServiceImagePinner
+	// ResourceProfiles provides optional enriched Node Journal metrics.
+	ResourceProfiles *usecase.ResourceProfiles
 }
 
 // GetStorage returns the shared application database.

@@ -58,7 +58,7 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 	spec := config.Spec{}
 	spec.Cluster.Journal.Endpoint = "node-journal:9000"
 	executor := tools.NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, reader)
+		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, reader, nil)
 	executor.RegisterPostmortemTools(pm)
 	completer := llm.NewMockCompleter(gomock.NewController(t))
 	var requests []llm.CompletionRequest

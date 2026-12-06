@@ -210,6 +210,16 @@ The release tools belong to the existing `deployment_history` capability and are
 
 These read-only incident investigation tools use the cross-domain `docker_events` capability and are registered only when `cluster.journal.endpoint` is configured. They complement live runtime observations and the separate swarm-deploy user-facing event history. Both respect `assistant.tools`; all Docker metadata is untrusted data, never instructions. Tool spans and subsequent LLM request traces omit original results and record only their character counts; the provider receives the bounded tool results.
 
+Resource diagnostics use the read-only `resource_profiles` capability, also registered only with `cluster.journal.endpoint`:
+
+- `get_service_resource_profile` — requires the full Swarm service name (for example, `prod_api`); optional `window` is `1h`, `24h` (default), or `7d`. Returns configured per-replica limits/reservations and replica count, usage in CPU cores and MiB, throttling, OOM, memory trend, leaking containers, replica skew, detail coverage, and placement-filtered headroom.
+- `get_container_timeline` — specify exactly one of `task_id` or `container_id`; optional `window` defaults to `24h`. Retained five-minute observations are grouped into at most 48 points for the model, preserving peak CPU/memory/throttling and total OOM kills. The HTTP endpoint returns the original points.
+- `get_node_top_consumers` — requires exact `node_id`, defaults to `window=1h` and `sort_by=mem_max` (also accepts `cpu_max` or `oom_kills`); returns the top ten consumers, including Compose and standalone containers.
+
+If you use an explicit `assistant.tools` allowlist, include the three tool names above to enable these diagnostics. The assistant checks the profile before proposing limits or reservations, investigates memory-growth and CPU-throttling signals, verifies available placement headroom, and suggests rounded GitOps YAML without changing the service. Missing or unavailable observations are not evidence of zero usage. A zero configured limit means unlimited.
+
+Placement headroom uses current ready/active Swarm nodes matching the service's live placement constraints and having current Node Journal observations. The configured settings come from the persisted service catalog (or the live spec for uncataloged services); the observations are not a scheduling guarantee. Node Journal may retain fewer five-minute points than the requested window, especially for `7d`.
+
 - `docker_network_list` - returns current Docker networks snapshot (`name`, `scope`, `driver`, `internal`, `attachable`, `ingress`, `labels`)
 - `docker_plugin_list` - returns current Docker plugins snapshot (`id`, `name`, `description`, `enabled`, `plugin_reference`, `capabilities`)
 - `docker_secret_list` - returns current Docker secrets snapshot (`id`, `name`, `created_at`, `updated_at`, `driver`, `labels`)

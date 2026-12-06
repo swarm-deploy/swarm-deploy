@@ -132,7 +132,7 @@ hostings: {github: {token: github-token-canary}}
 func configToolExecutor(spec config.Spec, releaseReaders ...ReleaseReader) *Executor {
 	return NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, nil, releaseReaders...)
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, nil, nil, releaseReaders...)
 }
 
 func TestReleaseToolsAreRegisteredOnlyWithReleaseReader(t *testing.T) {
@@ -366,7 +366,7 @@ func TestDockerEventToolsAreRegisteredOnlyWithJournalReader(t *testing.T) {
 				reader = journalmock.NewMockJournalReader(gomock.NewController(t))
 			}
 			executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-				&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, reader)
+				&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, reader, nil)
 			response, err := executor.Execute(t.Context(), routing.Request{ToolName: configGetToolName, Payload: `{"section":"assistant"}`})
 			require.NoError(t, err)
 			for _, name := range []string{"docker_event_list", "docker_event_get"} {

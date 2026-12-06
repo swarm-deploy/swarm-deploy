@@ -61,6 +61,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		nil,
 		localizer,
 		logparser.NewService(serviceManager),
+		nil,
 	)
 	require.NoError(t, err, "new application")
 	return app

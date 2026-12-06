@@ -20,8 +20,10 @@ type Module struct {
 	// NodeCollector maintains the node snapshot from live Swarm observations.
 	NodeCollector *collector.NodeCollector
 	// Journal provides the optional Node Journal read API. It is nil when disabled.
-	Journal       domain.JournalReader
-	journalClient *journalclient.Client
+	Journal domain.JournalReader
+	// ResourceProfiles provides the optional metrics read API over the same journal connection.
+	ResourceProfiles domain.ResourceProfileReader
+	journalClient    *journalclient.Client
 }
 
 // Container supplies dependencies required by the cluster module.
@@ -53,6 +55,7 @@ func InitModule(spec config.ClusterSpec, cnt Container) (*Module, error) {
 		return nil, fmt.Errorf("initialize node journal: %w", err)
 	}
 	module.Journal = client
+	module.ResourceProfiles = client
 	module.journalClient = client
 	return module, nil
 }

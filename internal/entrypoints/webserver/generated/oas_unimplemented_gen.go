@@ -192,6 +192,13 @@ func (UnimplementedHandler) GetNetwork(ctx context.Context, params GetNetworkPar
 	return r, ht.ErrNotImplemented
 }
 
+// GetNodeTopConsumers implements getNodeTopConsumers operation.
+//
+// GET /api/v1/nodes/{nodeId}/top-consumers
+func (UnimplementedHandler) GetNodeTopConsumers(ctx context.Context, params GetNodeTopConsumersParams) (r GetNodeTopConsumersRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetSecretByName implements getSecretByName operation.
 //
 // GET /api/v1/secrets/{name}
@@ -203,6 +210,13 @@ func (UnimplementedHandler) GetSecretByName(ctx context.Context, params GetSecre
 //
 // GET /api/v1/stacks/{stack}/services/{service}
 func (UnimplementedHandler) GetService(ctx context.Context, params GetServiceParams) (r *ServiceStatusResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetServiceResourceProfile implements getServiceResourceProfile operation.
+//
+// GET /api/v1/swarm/services/{service}/resource-profile
+func (UnimplementedHandler) GetServiceResourceProfile(ctx context.Context, params GetServiceResourceProfileParams) (r GetServiceResourceProfileRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -259,6 +273,13 @@ func (UnimplementedHandler) GetSwarmTask(ctx context.Context, params GetSwarmTas
 // GET /api/tasks/{taskID}/logs
 func (UnimplementedHandler) GetTaskLogs(ctx context.Context, params GetTaskLogsParams, w http.ResponseWriter) error {
 	return ht.ErrNotImplemented
+}
+
+// GetTaskResourceTimeline implements getTaskResourceTimeline operation.
+//
+// GET /api/v1/swarm/tasks/{taskId}/resource-timeline
+func (UnimplementedHandler) GetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (r GetTaskResourceTimelineRes, _ error) {
+	return r, ht.ErrNotImplemented
 }
 
 // ListAlerts implements listAlerts operation.

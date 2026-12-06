@@ -22,6 +22,7 @@ import (
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
 type handler struct {
@@ -47,6 +48,7 @@ type handler struct {
 	services         servicestore.Store
 	nodes            clusterdomain.NodeRepository
 	journal          clusterdomain.JournalReader
+	profiles         *usecase.ResourceProfiles
 	recommendations  recommendationstore.Store
 	alerts           alertstore.Store
 	assistant        assistant.Assistant
@@ -79,6 +81,7 @@ func New(
 	deployments *deploymentstore.Store,
 	taskLogs *logparser.Service,
 	eventDispatcher dispatcher.Dispatcher,
+	profiles *usecase.ResourceProfiles,
 ) *handler {
 	return &handler{deployments: deployments,
 		uiConfig:         uiConfig,
@@ -101,6 +104,7 @@ func New(
 		services:         services,
 		nodes:            nodes,
 		journal:          journal,
+		profiles:         profiles,
 		recommendations:  recommendations,
 		alerts:           alerts,
 		assistant:        assistantService,

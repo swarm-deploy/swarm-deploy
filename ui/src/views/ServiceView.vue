@@ -17,6 +17,7 @@ import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
+import ServiceResourceProfile from "../components/services/ServiceResourceProfile.vue";
 import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import ServiceSyncPauseModal from "../components/services/ServiceSyncPauseModal.vue";
 import { useOverviewStore } from "../stores/overview";
@@ -312,6 +313,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
               <tr><th scope="row">{{ t('service.cpu') }}</th><td>{{ spec.requested_cpu_nano ? formatNanoCPU(spec.requested_cpu_nano) : 0 }} / {{ spec.limit_cpu_nano ? formatNanoCPU(spec.limit_cpu_nano) : "∞" }}</td></tr>
             </AppTable>
           </AppPanel>
+          <ServiceResourceProfile :service="liveService?.full_name || (stackName ? stackName + '_' + serviceName : serviceName)" />
         </div>
 
         <div class="service-related">
