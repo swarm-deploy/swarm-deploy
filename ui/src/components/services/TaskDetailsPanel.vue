@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { enumLabel, formatNumber, plural, t } from "../../i18n";
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 
+import { fetchClusterInfo } from "../../api/cluster";
 import type { EnvironmentVariable, SwarmTaskDetails, SwarmTaskResources } from "../../api/types";
 import { formatBytes, formatDate, formatNanoCPU } from "../../utils/format";
 import { decodeBase64Utf8 } from "../../utils/realtime";
@@ -26,12 +27,16 @@ const emit = defineEmits<{
 const environmentSearch = ref("");
 const revealed = ref(new Set<string>());
 const activeTab = ref("overview");
+const usageEnabled = ref(false);
 
-const tabs = [
+const tabs = computed(() => [
   { value: "overview", label: t("common.overview"), id: "task-overview-tab", panelId: "task-overview-panel" },
+  ...(usageEnabled.value ? [{
+    value: "usage", label: t("resourceProfiles.usageTab"), id: "task-usage-tab", panelId: "task-usage-panel",
+  }] : []),
   { value: "environment", label: t("realtime.environment"), id: "task-environment-tab", panelId: "task-environment-panel" },
   { value: "events", label: t("realtime.events"), id: "task-events-tab", panelId: "task-events-panel" },
-] as const;
+]);
 
 interface ImageReferenceParts {
   name: string;
@@ -52,6 +57,15 @@ const filteredEnvironment = computed(() => {
   const environment = props.task?.environment ?? [];
   if (!query) return environment;
   return environment.filter((variable) => variable.name.toLocaleLowerCase().includes(query));
+});
+
+onMounted(async () => {
+  try {
+    const info = await fetchClusterInfo();
+    usageEnabled.value = info.journal_enabled === true;
+  } catch {
+    usageEnabled.value = false;
+  }
 });
 
 watch(
@@ -235,7 +249,16 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
             </div>
           </dl>
         </section>
-        <TaskResourceTimeline :task-id="task.id" />
+        </div>
+
+        <div
+          v-else-if="activeTab === 'usage'"
+          id="task-usage-panel"
+          class="realtime-task-tab-panel"
+          role="tabpanel"
+          aria-labelledby="task-usage-tab"
+        >
+          <TaskResourceTimeline :task-id="task.id" :enabled="usageEnabled" />
         </div>
 
         <section
