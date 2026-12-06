@@ -244,6 +244,7 @@
       "copyID": "Copy node ID",
       "role": "Role",
       "availability": "Availability",
+      "operatingSystem": "OS",
       "total": "total",
       "availableCPU": "Available CPU",
       "availableRAM": "Available RAM",

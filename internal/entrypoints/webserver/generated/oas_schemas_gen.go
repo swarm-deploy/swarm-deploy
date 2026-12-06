@@ -6670,16 +6670,20 @@ func (s *NodeHeadroom) SetFreeMemMB(val float64) {
 
 // Ref: #/components/schemas/NodeInfo
 type NodeInfo struct {
-	ID            string            `json:"id"`
-	Hostname      string            `json:"hostname"`
-	Status        string            `json:"status"`
-	Availability  string            `json:"availability"`
-	ManagerStatus string            `json:"manager_status"`
-	EngineVersion string            `json:"engine_version"`
-	Addr          string            `json:"addr"`
-	CPUNano       int64             `json:"cpu_nano"`
-	MemoryBytes   int64             `json:"memory_bytes"`
-	Labels        OptNodeInfoLabels `json:"labels"`
+	ID            string `json:"id"`
+	Hostname      string `json:"hostname"`
+	Status        string `json:"status"`
+	Availability  string `json:"availability"`
+	ManagerStatus string `json:"manager_status"`
+	EngineVersion string `json:"engine_version"`
+	// Operating system reported by Docker; empty when unknown.
+	PlatformOs string `json:"platform_os"`
+	// Architecture reported by Docker; empty when unknown.
+	PlatformArchitecture string            `json:"platform_architecture"`
+	Addr                 string            `json:"addr"`
+	CPUNano              int64             `json:"cpu_nano"`
+	MemoryBytes          int64             `json:"memory_bytes"`
+	Labels               OptNodeInfoLabels `json:"labels"`
 }
 
 // GetID returns the value of ID.
@@ -6710,6 +6714,16 @@ func (s *NodeInfo) GetManagerStatus() string {
 // GetEngineVersion returns the value of EngineVersion.
 func (s *NodeInfo) GetEngineVersion() string {
 	return s.EngineVersion
+}
+
+// GetPlatformOs returns the value of PlatformOs.
+func (s *NodeInfo) GetPlatformOs() string {
+	return s.PlatformOs
+}
+
+// GetPlatformArchitecture returns the value of PlatformArchitecture.
+func (s *NodeInfo) GetPlatformArchitecture() string {
+	return s.PlatformArchitecture
 }
 
 // GetAddr returns the value of Addr.
@@ -6760,6 +6774,16 @@ func (s *NodeInfo) SetManagerStatus(val string) {
 // SetEngineVersion sets the value of EngineVersion.
 func (s *NodeInfo) SetEngineVersion(val string) {
 	s.EngineVersion = val
+}
+
+// SetPlatformOs sets the value of PlatformOs.
+func (s *NodeInfo) SetPlatformOs(val string) {
+	s.PlatformOs = val
+}
+
+// SetPlatformArchitecture sets the value of PlatformArchitecture.
+func (s *NodeInfo) SetPlatformArchitecture(val string) {
+	s.PlatformArchitecture = val
 }
 
 // SetAddr sets the value of Addr.

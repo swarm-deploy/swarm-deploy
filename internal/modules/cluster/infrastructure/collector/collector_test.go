@@ -608,6 +608,36 @@ func TestCollectorRefreshPersistsAllNodeFields(t *testing.T) {
 	assert.Equal(t, []domain.Node{{
 		ID: "manager-1", Hostname: "manager", Status: "ready", Availability: "active",
 		ManagerStatus: domain.ManagerStatusLeader, EngineVersion: "28.3.0", Addr: "10.0.0.1",
+		PlatformOS: "linux", PlatformArchitecture: "amd64",
 		CPUNano: 8_000_000_000, MemoryBytes: 34_359_738_368, Labels: map[string]string{"zone": "east"},
 	}}, readNodes(t, store))
+}
+
+func TestCollectorUpdatesPlatformWithoutPublishingNodeFacts(t *testing.T) {
+	for _, platform := range []struct{ os, architecture string }{
+		{"linux", "aarch64"},
+		{"", ""},
+	} {
+		t.Run(platform.os+"/"+platform.architecture, func(t *testing.T) {
+			previous := swarm.Node{
+				ID: "worker-1", Hostname: "worker", Status: "ready",
+				ManagerStatus: swarm.NodeManagerStatusWorker,
+				PlatformOS:    "linux", PlatformArchitecture: "x86_64",
+			}
+			collector, inspector, publisher, store := newCollectorForTest(t, []swarm.Node{previous})
+			updated := previous
+			updated.PlatformOS = platform.os
+			updated.PlatformArchitecture = platform.architecture
+			inspector.EXPECT().List(gomock.Any()).Return([]swarm.Node{updated}, nil)
+			publisher.EXPECT().Publish(gomock.Any(), gomock.Any()).Times(0)
+
+			require.NoError(t, collector.handleEvent(t.Context(), swarm.NodeEvent{
+				NodeID: previous.ID, Action: swarm.EventActionUpdate,
+			}))
+			nodes := readNodes(t, store)
+			require.Len(t, nodes, 1)
+			assert.Equal(t, platform.os, nodes[0].PlatformOS)
+			assert.Equal(t, platform.architecture, nodes[0].PlatformArchitecture)
+		})
+	}
 }

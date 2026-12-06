@@ -203,16 +203,18 @@ func snapshotNodes(nodes []swarm.Node) []domain.Node {
 	result := make([]domain.Node, 0, len(nodes))
 	for _, n := range nodes {
 		result = append(result, domain.Node{
-			ID:            n.ID,
-			Hostname:      n.Hostname,
-			Status:        n.Status,
-			Availability:  n.Availability,
-			ManagerStatus: domain.ManagerStatus(n.ManagerStatus),
-			EngineVersion: n.EngineVersion,
-			Addr:          n.Addr,
-			CPUNano:       n.CPUNano,
-			MemoryBytes:   n.MemoryBytes,
-			Labels:        n.Labels,
+			ID:                   n.ID,
+			Hostname:             n.Hostname,
+			Status:               n.Status,
+			Availability:         n.Availability,
+			ManagerStatus:        domain.ManagerStatus(n.ManagerStatus),
+			EngineVersion:        n.EngineVersion,
+			PlatformOS:           n.PlatformOS,
+			PlatformArchitecture: n.PlatformArchitecture,
+			Addr:                 n.Addr,
+			CPUNano:              n.CPUNano,
+			MemoryBytes:          n.MemoryBytes,
+			Labels:               n.Labels,
 		})
 	}
 	return result

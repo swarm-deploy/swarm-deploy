@@ -14572,6 +14572,14 @@ func (s *NodeInfo) encodeFields(e *jx.Encoder) {
 		e.Str(s.EngineVersion)
 	}
 	{
+		e.FieldStart("platform_os")
+		e.Str(s.PlatformOs)
+	}
+	{
+		e.FieldStart("platform_architecture")
+		e.Str(s.PlatformArchitecture)
+	}
+	{
 		e.FieldStart("addr")
 		e.Str(s.Addr)
 	}
@@ -14591,17 +14599,19 @@ func (s *NodeInfo) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfNodeInfo = [10]string{
-	0: "id",
-	1: "hostname",
-	2: "status",
-	3: "availability",
-	4: "manager_status",
-	5: "engine_version",
-	6: "addr",
-	7: "cpu_nano",
-	8: "memory_bytes",
-	9: "labels",
+var jsonFieldsNameOfNodeInfo = [12]string{
+	0:  "id",
+	1:  "hostname",
+	2:  "status",
+	3:  "availability",
+	4:  "manager_status",
+	5:  "engine_version",
+	6:  "platform_os",
+	7:  "platform_architecture",
+	8:  "addr",
+	9:  "cpu_nano",
+	10: "memory_bytes",
+	11: "labels",
 }
 
 // Decode decodes NodeInfo from json.
@@ -14685,8 +14695,32 @@ func (s *NodeInfo) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"engine_version\"")
 			}
-		case "addr":
+		case "platform_os":
 			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.PlatformOs = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"platform_os\"")
+			}
+		case "platform_architecture":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.PlatformArchitecture = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"platform_architecture\"")
+			}
+		case "addr":
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.Addr = string(v)
@@ -14698,7 +14732,7 @@ func (s *NodeInfo) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"addr\"")
 			}
 		case "cpu_nano":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int64()
 				s.CPUNano = int64(v)
@@ -14710,7 +14744,7 @@ func (s *NodeInfo) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cpu_nano\"")
 			}
 		case "memory_bytes":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Int64()
 				s.MemoryBytes = int64(v)
@@ -14742,7 +14776,7 @@ func (s *NodeInfo) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00000001,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

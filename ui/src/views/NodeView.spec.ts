@@ -26,6 +26,7 @@ vi.mock("../api/services", () => ({
 const node = {
   id: "node-1", hostname: "worker-1", addr: "192.0.2.1", manager_status: "worker",
   status: "ready", availability: "active", engine_version: "29.1.5",
+  platform_os: "linux", platform_architecture: "aarch64",
   cpu_nano: 2_000_000_000, memory_bytes: 4_000_000_000, labels: { zone: "east" },
 };
 const service = { id: "service-1", name: "api", full_name: "infra_api", stack: "infra" };
@@ -62,6 +63,39 @@ beforeEach(() => {
 });
 
 afterEach(() => { i18n.global.locale.value = "en"; });
+
+it.each([
+  { locale: "en" as const, osLabel: "OS" },
+  { locale: "ru" as const, osLabel: "ОС" },
+])("shows Docker platform in one OS row with $locale labels", async ({ locale, osLabel }) => {
+  i18n.global.locale.value = locale;
+  const wrapper = await render();
+  const rows = wrapper.get('[aria-labelledby="node-metadata-title"]').findAll("tr");
+  const osIndex = rows.findIndex((row) => row.get("th").text() === osLabel);
+  expect(osIndex).toBeGreaterThan(-1);
+  expect(rows[osIndex].get("td").text()).toBe("linux / aarch64");
+  expect(rows[osIndex + 1].get("td").text()).toBe("Docker 29.1.5");
+  wrapper.unmount();
+});
+
+it.each(["", undefined])("shows placeholders for unavailable platform values (%s)", async (value) => {
+  api.fetchNode.mockResolvedValue({ ...node, platform_os: value, platform_architecture: value });
+  const wrapper = await render();
+  const rows = wrapper.get('[aria-labelledby="node-metadata-title"]').findAll("tr");
+  expect(rows.find((row) => row.get("th").text() === "OS")?.get("td").text()).toBe(i18n.global.t("common.notApplicable"));
+  wrapper.unmount();
+});
+
+it.each([
+  { os: "linux", architecture: "", expected: "linux" },
+  { os: "", architecture: "aarch64", expected: "aarch64" },
+])("shows available platform data without an empty separator ($expected)", async ({ os, architecture, expected }) => {
+  api.fetchNode.mockResolvedValue({ ...node, platform_os: os, platform_architecture: architecture });
+  const wrapper = await render();
+  const rows = wrapper.get('[aria-labelledby="node-metadata-title"]').findAll("tr");
+  expect(rows.find((row) => row.get("th").text() === "OS")?.get("td").text()).toBe(expected);
+  wrapper.unmount();
+});
 
 it("shows node details and tasks obtained through the filtered realtime service list", async () => {
   const wrapper = await render("/cluster/nodes/node-1?tab=tasks");

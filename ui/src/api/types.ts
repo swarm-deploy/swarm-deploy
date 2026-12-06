@@ -421,6 +421,8 @@ export interface NodeInfo {
   availability: string;
   manager_status: string;
   engine_version: string;
+  platform_os: string;
+  platform_architecture: string;
   addr: string;
   cpu_nano: number;
   memory_bytes: number;

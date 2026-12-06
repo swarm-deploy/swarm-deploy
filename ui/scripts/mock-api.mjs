@@ -648,6 +648,7 @@ const metricsNodes = [
 ];
 const mockNodes = metricsNodes.map((node) => ({
   ...node, status: "ready", availability: "active", engine_version: "28.3.3",
+  platform_os: "linux", platform_architecture: "x86_64",
   cpu_nano: 4e9, memory_bytes: 8 * 1024 ** 3, labels: { region: "eu" },
 }));
 app.get("/api/v1/nodes", (context) => context.json({ nodes: mockNodes }));

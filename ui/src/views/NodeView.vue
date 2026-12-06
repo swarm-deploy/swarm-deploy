@@ -72,6 +72,7 @@ const roleLabel = computed(() => {
   return status && status !== "worker" ? t("cluster.manager") : t("cluster.worker");
 });
 const statusVariant = computed(() => node.value?.status.trim().toLowerCase() === "ready" ? "success" : "error");
+const platformLabel = computed(() => [node.value?.platform_os, node.value?.platform_architecture].filter(Boolean).join(" / "));
 const runningTasks = computed(() => tasks.value.filter(({ task }) => task.current_state.toLowerCase() === "running").length);
 const availableCPU = computed(() => headroom.value?.free_cpu ?? ((node.value?.cpu_nano ?? 0) / 1e9));
 const availableRAM = computed(() => headroom.value ? headroom.value.free_mem_mb * 1024 * 1024 : (node.value?.memory_bytes ?? 0));
@@ -236,6 +237,7 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
               <tr><th scope="row">{{ t('cluster.nodeDetails.role') }}</th><td>{{ roleLabel }}</td></tr>
               <tr><th scope="row">{{ t('common.status') }}</th><td>{{ enumLabel('nodeStates', node.status || 'unknown') }}</td></tr>
               <tr><th scope="row">{{ t('cluster.nodeDetails.availability') }}</th><td>{{ enumLabel('nodeStates', node.availability || 'unknown') }}</td></tr>
+              <tr><th scope="row">{{ t('cluster.nodeDetails.operatingSystem') }}</th><td>{{ platformLabel || t('common.notApplicable') }}</td></tr>
               <tr><th scope="row">{{ t('cluster.engine') }}</th><td>{{ node.engine_version ? `Docker ${node.engine_version}` : t('common.notApplicable') }}</td></tr>
               <tr><th scope="row">{{ t('common.labels') }}</th><td><NodeLabels :node="node" @updated="refreshNode" /></td></tr>
             </AppTable>

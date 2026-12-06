@@ -244,6 +244,7 @@
       "copyID": "Скопировать ID узла",
       "role": "Роль",
       "availability": "Доступность",
+      "operatingSystem": "ОС",
       "total": "всего",
       "availableCPU": "Доступно CPU",
       "availableRAM": "Доступно ОЗУ",

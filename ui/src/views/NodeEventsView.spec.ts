@@ -54,6 +54,8 @@ const nodes: NodeInfo[] = [{
   availability: "active",
   manager_status: "worker",
   engine_version: "29.8.1",
+  platform_os: "linux",
+  platform_architecture: "x86_64",
   addr: "192.0.2.10",
   cpu_nano: 2_000_000_000,
   memory_bytes: 4_000_000_000,

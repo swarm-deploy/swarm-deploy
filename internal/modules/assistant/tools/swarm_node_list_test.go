@@ -17,16 +17,18 @@ func TestListNodesExecute(t *testing.T) {
 	store := clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))
 	require.NoError(t, store.ReplaceSnapshot(t.Context(), []clusterdomain.Node{
 		{
-			ID:            "node-1",
-			Hostname:      "manager-1",
-			Status:        "ready",
-			Availability:  "active",
-			ManagerStatus: "leader",
-			EngineVersion: "28.3.0",
-			Addr:          "10.0.0.1",
-			CPUNano:       8_000_000_000,
-			MemoryBytes:   34_359_738_368,
-			Labels:        map[string]string{"zone": "east"},
+			ID:                   "node-1",
+			Hostname:             "manager-1",
+			Status:               "ready",
+			Availability:         "active",
+			ManagerStatus:        "leader",
+			EngineVersion:        "28.3.0",
+			PlatformOS:           "linux",
+			PlatformArchitecture: "aarch64",
+			Addr:                 "10.0.0.1",
+			CPUNano:              8_000_000_000,
+			MemoryBytes:          34_359_738_368,
+			Labels:               map[string]string{"zone": "east"},
 		},
 	}))
 	tool := NewListNodes(store)
@@ -42,6 +44,7 @@ func TestListNodesExecute(t *testing.T) {
 	require.NoError(t, err, "encode response payload")
 	assert.JSONEq(t, `{"nodes":[{"id":"node-1","hostname":"manager-1","status":"ready",
 		"availability":"active","manager_status":"leader","engine_version":"28.3.0","addr":"10.0.0.1",
+		"platform_os":"linux","platform_architecture":"aarch64",
 		"cpu_nano":8000000000,"memory_bytes":34359738368,"labels":{"zone":"east"}}]}`, string(encoded))
 	require.NoError(t, json.Unmarshal(encoded, &payload), "decode response")
 	require.Len(t, payload.Nodes, 1, "expected one node")
