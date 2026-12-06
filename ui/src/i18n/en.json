@@ -1014,6 +1014,15 @@
     "taskDetails": "Task details",
     "taskErrorCopied": "Task error copied",
     "taskEventPages": "Task event pages",
+    "taskEventAttributes": {
+      "desired_state": "Desired state",
+      "failing_streak": "Consecutive failures",
+      "health_status": "Health status",
+      "memory_limit": "Memory limit",
+      "network_driver": "Network driver",
+      "restart_count": "Restart count",
+      "signal": "Signal"
+    },
     "taskId": "Task ID",
     "taskLogs": "Task logs",
     "taskSections": "Task details sections",

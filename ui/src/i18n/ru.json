@@ -1014,6 +1014,15 @@
     "taskDetails": "Сведения о задаче",
     "taskErrorCopied": "Ошибка задачи скопирована",
     "taskEventPages": "Страницы событий задачи",
+    "taskEventAttributes": {
+      "desired_state": "Желаемое состояние",
+      "failing_streak": "Сбоев подряд",
+      "health_status": "Состояние здоровья",
+      "memory_limit": "Лимит памяти",
+      "network_driver": "Драйвер сети",
+      "restart_count": "Число перезапусков",
+      "signal": "Сигнал"
+    },
     "taskId": "ID задачи",
     "taskLogs": "Логи задачи",
     "taskSections": "Разделы сведений о задаче",

@@ -158,16 +158,23 @@ describe("TaskDetailsPanel", () => {
       cursor: undefined,
     });
     expect(wrapper.get("#task-events-panel").attributes("aria-labelledby")).toBe("task-events-tab");
-    expect(wrapper.get(".realtime-task-event").text()).toContain("container oom");
-    expect(wrapper.get(".realtime-task-event").text()).toContain("Container ran out of memory");
+    expect(wrapper.get(".realtime-task-event-columns").text()).toContain("Description");
+    expect(wrapper.get(".realtime-task-event summary").text()).toContain("Container ran out of memory");
+    expect(wrapper.get(".realtime-task-event summary").text()).not.toContain("container oom");
     expect(wrapper.get(".realtime-task-event-severity").text()).toBe("Critical");
     expect(wrapper.get(".realtime-task-event-severity").classes()).toContain("realtime-task-event-severity--error");
-    expect(wrapper.get(".realtime-task-event-heading").element.firstElementChild).toBe(wrapper.get(".realtime-task-event-severity").element);
     expect(wrapper.find(".realtime-task-event .app-status-badge").exists()).toBe(false);
 
     await wrapper.get(".realtime-task-event summary").trigger("click");
+    expect(wrapper.get(".realtime-task-event-details").text()).toContain("container oom");
     expect(wrapper.get(".realtime-task-event-details").text()).toContain("container-one");
+    expect(wrapper.get(".realtime-task-event-attributes").text()).toContain("Signal");
     expect(wrapper.get(".realtime-task-event-attributes").text()).toContain("SIGKILL");
+
+    i18n.global.locale.value = "ru";
+    await nextTick();
+    expect(wrapper.get(".realtime-task-event summary").text()).toContain("Контейнер остановлен из-за нехватки памяти");
+    expect(wrapper.get(".realtime-task-event-attributes").text()).toContain("Сигнал");
   });
 
   it("shows task event empty and error states", async () => {
