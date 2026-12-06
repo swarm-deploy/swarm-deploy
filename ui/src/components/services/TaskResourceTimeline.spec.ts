@@ -45,7 +45,8 @@ describe("TaskResourceTimeline", () => {
     const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one", enabled: true } });
     await flushPromises();
 
-    await wrapper.get("select").setValue("24h");
+    expect(wrapper.get(".app-select > summary").attributes("aria-label")).toBe("Window");
+    await wrapper.get(".app-select-option:nth-child(2)").trigger("click");
     await flushPromises();
     expect(fetchTaskResourceTimeline).toHaveBeenLastCalledWith("task-one", "24h");
 

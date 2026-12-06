@@ -10,6 +10,7 @@ import {
 } from "../../api/resourceProfiles";
 import { formatNumber, locale, t } from "../../i18n";
 import { formatNanoCPU } from "../../utils/format";
+import AppSelect from "../common/AppSelect.vue";
 
 const props = defineProps<{ taskId: string; enabled: boolean }>();
 
@@ -21,6 +22,11 @@ const plotTop = 8;
 const plotBottom = 122;
 
 const window = ref<ResourceWindow>("1h");
+const windowOptions: { value: ResourceWindow; label: string }[] = [
+  { value: "1h", label: "1h" },
+  { value: "24h", label: "24h" },
+  { value: "7d", label: "7d" },
+];
 const timeline = ref<ContainerTimeline | null>(null);
 const loading = ref(false);
 const failed = ref(false);
@@ -109,14 +115,10 @@ function tooltip(point: TimelinePoint, chart: ChartDefinition): string {
   <section v-if="enabled" class="task-resource-timeline" aria-labelledby="task-resource-timeline-title">
     <header class="task-resource-timeline-header">
       <h4 id="task-resource-timeline-title">{{ t('resourceProfiles.taskTimeline') }}</h4>
-      <label>
+      <div class="task-resource-window">
         <span>{{ t('resourceProfiles.window') }}</span>
-        <select v-model="window" :aria-label="t('resourceProfiles.window')">
-          <option value="1h">1h</option>
-          <option value="24h">24h</option>
-          <option value="7d">7d</option>
-        </select>
-      </label>
+        <AppSelect v-model="window" :options="windowOptions" :label="t('resourceProfiles.window')" />
+      </div>
     </header>
 
     <p v-if="loading" class="task-resource-status" role="status">{{ t('common.loading') }}</p>
@@ -174,8 +176,10 @@ function tooltip(point: TimelinePoint, chart: ChartDefinition): string {
 .task-resource-timeline { min-width: 0; display: grid; gap: 12px; padding: 14px; border-bottom: 1px solid var(--border-subtle); }
 .task-resource-timeline-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .task-resource-timeline-header h4 { margin: 0; font-size: .84rem; }
-.task-resource-timeline-header label { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: .7rem; }
-.task-resource-timeline-header select { min-height: 28px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-input); color: var(--text); padding: 3px 7px; font: inherit; }
+.task-resource-window { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: .7rem; }
+.task-resource-window :deep(.app-select) { min-width: 72px; --app-select-height: 28px; }
+.task-resource-window :deep(.app-select > summary) { padding: 3px 7px; font-size: .7rem; }
+.task-resource-window :deep(.app-select-menu) { right: 0; left: auto; }
 .task-resource-charts { display: grid; gap: 16px; }
 .task-resource-chart { min-width: 0; display: grid; gap: 7px; }
 .task-resource-chart-header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
