@@ -63,11 +63,13 @@ describe("TaskDetailsPanel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the compact overview by default without a Task Details logs action or repeated slot field", async () => {
+  it("renders content-only compact overview without its own window header or close action", async () => {
     const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
     await flushPromises();
 
-    expect(wrapper.get(".realtime-task-panel-header").text()).toContain("Slot 1");
+    expect(wrapper.classes()).toContain("realtime-task-details");
+    expect(wrapper.find(".realtime-task-panel-header").exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Close task details"]').exists()).toBe(false);
     expect(wrapper.get(".realtime-task-tabs").attributes("role")).toBe("tablist");
     expect(wrapper.get("#task-overview-tab").attributes("aria-selected")).toBe("true");
     expect(wrapper.get("#task-overview-panel").attributes("role")).toBe("tabpanel");
