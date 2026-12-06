@@ -1179,6 +1179,21 @@
     "valueFormat": "Value format",
     "versionId": "Version ID"
   },
+  "resourceProfiles": {
+    "title": "Resource Profile",
+    "window": "Window",
+    "unlimited": "Unlimited",
+    "throttled": "Throttled",
+    "memoryLeak": "Memory Leak",
+    "replicaSkew": "Replica Skew",
+    "analyze": "Analyze with assistant",
+    "analyzePrompt": "Analyze CPU and memory resource usage for Swarm service {service} over {window}. Check limits, reservations, throttling, OOM, memory leaks, replica skew and placement headroom; recommend settings only when supported by evidence.",
+    "unavailable": "Resource observations are unavailable.",
+    "noData": "No observations in this window.",
+    "topConsumers": "Top Consumers",
+    "sortBy": "Sort by",
+    "workload": "Workload"
+  },
   "service": {
     "actions": "Service actions",
     "configDetails": "Config details",

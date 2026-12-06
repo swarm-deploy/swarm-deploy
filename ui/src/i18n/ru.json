@@ -1179,6 +1179,21 @@
     "valueFormat": "Формат значения",
     "versionId": "ID версии"
   },
+  "resourceProfiles": {
+    "title": "Профиль ресурсов",
+    "window": "Период",
+    "unlimited": "Без лимита",
+    "throttled": "Throttled",
+    "memoryLeak": "Memory Leak",
+    "replicaSkew": "Replica Skew",
+    "analyze": "Разобрать с ассистентом",
+    "analyzePrompt": "Проанализируй потребление CPU и RAM сервиса Swarm {service} за {window}. Проверь limits, reservations, throttling, OOM, утечки памяти, дисбаланс реплик и placement headroom; рекомендуй настройки только на основе фактических данных.",
+    "unavailable": "Наблюдения ресурсов недоступны.",
+    "noData": "Нет наблюдений за этот период.",
+    "topConsumers": "Топ потребителей",
+    "sortBy": "Сортировка",
+    "workload": "Контейнер"
+  },
   "service": {
     "actions": "Действия с сервисом",
     "configDetails": "Сведения о конфигурации",

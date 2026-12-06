@@ -8,6 +8,7 @@ import AppTabs from "../components/common/AppTabs.vue";
 import { addNodeLabel, deleteNodeLabel, fetchClusterInfo, fetchNodes, updateNodeLabel } from "../api/cluster";
 import type { NodeInfo } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
+import NodeTopConsumers from "../components/cluster/NodeTopConsumers.vue";
 import AppCard from "../components/common/AppCard.vue";
 import NodeEventsView from "./NodeEventsView.vue";
 import { formatBytes, formatNanoCPU } from "../utils/format";
@@ -354,6 +355,7 @@ onMounted(() => {
             </div>
           </div>
         </div>
+        <NodeTopConsumers v-if="journalEnabled" :node-id="node.id" />
       </AppCard>
     </div>
 

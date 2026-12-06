@@ -249,7 +249,7 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec,
 	db := testutil.OpenSQLite(t)
 	executor := tools.NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil,
 		&alertmanagement.Module{Store: alertstore.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{},
-		nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, journal)
+		nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, journal, nil)
 	service, err := NewService(t.Context(), Config{
 		Localizer:      testAssistantTexts(t, "en"),
 		SystemTimezone: time.UTC,

@@ -122,8 +122,40 @@ paths:
     $ref: './search.yaml#/paths/~1api~1v1~1search'
   /api/v1/users/me:
     $ref: './users.yaml#/paths/~1api~1v1~1users~1me'
+  /api/v1/swarm/services/{service}/resource-profile:
+    $ref: './resource-profiles.yaml#/paths/~1api~1v1~1swarm~1services~1{service}~1resource-profile'
+  /api/v1/swarm/tasks/{taskId}/resource-timeline:
+    $ref: './resource-profiles.yaml#/paths/~1api~1v1~1swarm~1tasks~1{taskId}~1resource-timeline'
+  /api/v1/nodes/{nodeId}/top-consumers:
+    $ref: './resource-profiles.yaml#/paths/~1api~1v1~1nodes~1{nodeId}~1top-consumers'
 components:
   schemas:
+    ResourceUsage:
+      $ref: './resource-profiles.yaml#/components/schemas/ResourceUsage'
+    LeakingContainer:
+      $ref: './resource-profiles.yaml#/components/schemas/LeakingContainer'
+    ResourceSignals:
+      $ref: './resource-profiles.yaml#/components/schemas/ResourceSignals'
+    NodeHeadroom:
+      $ref: './resource-profiles.yaml#/components/schemas/NodeHeadroom'
+    LiveNodeHeadroom:
+      $ref: './resource-profiles.yaml#/components/schemas/LiveNodeHeadroom'
+    ContainerMetadata:
+      $ref: './resource-profiles.yaml#/components/schemas/ContainerMetadata'
+    TimelinePoint:
+      $ref: './resource-profiles.yaml#/components/schemas/TimelinePoint'
+    ContainerTimeline:
+      $ref: './resource-profiles.yaml#/components/schemas/ContainerTimeline'
+    TopConsumer:
+      $ref: './resource-profiles.yaml#/components/schemas/TopConsumer'
+    NodeTopConsumers:
+      $ref: './resource-profiles.yaml#/components/schemas/NodeTopConsumers'
+    ConfiguredResources:
+      $ref: './resource-profiles.yaml#/components/schemas/ConfiguredResources'
+    PlacementHeadroom:
+      $ref: './resource-profiles.yaml#/components/schemas/PlacementHeadroom'
+    EnrichedResourceProfile:
+      $ref: './resource-profiles.yaml#/components/schemas/EnrichedResourceProfile'
     AssistantSuggestion:
       $ref: './assistant.yaml#/components/schemas/AssistantSuggestion'
     AssistantSuggestionsResponse:

@@ -276,8 +276,8 @@ github.com/swarm-deploy/downward-otel/go v0.1.0 h1:BJovrDJ+QKj3wPSp9YODcCjtGhVh7
 github.com/swarm-deploy/downward-otel/go v0.1.0/go.mod h1:1Sv6iK4ZSY3zEd3L72LYBHzWRRHyFCDJubxVAmS0Giw=
 github.com/swarm-deploy/downward/go v0.1.1 h1:ye4yAN39VPBvhgi88W+s758CEVIk3fpytAvwLDalRu0=
 github.com/swarm-deploy/downward/go v0.1.1/go.mod h1:thC14ycMfpd2iPMAzP3+L5XSXushakDa9Gc8fIwKMHY=
-github.com/swarm-deploy/node-journal/pkg/grpc-api v0.1.1 h1:yQe9plpknD/ULXDFtXA5mGRMZKk7VMXsliFmW/DWBgY=
-github.com/swarm-deploy/node-journal/pkg/grpc-api v0.1.1/go.mod h1:D3VgI0ErZo9F6Mx8bCp7JjjiG67HlMHlAr1NJr7dAoQ=
+github.com/swarm-deploy/node-journal/pkg/grpc-api v0.2.0 h1:+7iTZaCQa2LPSHBJ7JxpOCixxz5nDzw7oKECm8ZLuEw=
+github.com/swarm-deploy/node-journal/pkg/grpc-api v0.2.0/go.mod h1:D3VgI0ErZo9F6Mx8bCp7JjjiG67HlMHlAr1NJr7dAoQ=
 github.com/swarm-deploy/webroute v0.2.0 h1:uUFQRwAo6AdNwdMNkz2PnImeROdypqcYvdEghDObaFY=
 github.com/swarm-deploy/webroute v0.2.0/go.mod h1:553CLrLsEYUItCpdTuBdu/wRKuVZfyyAfsz596CwfiI=
 github.com/tg123/go-htpasswd v1.2.4 h1:HgH8KKCjdmo7jjXWN9k1nefPBd7Be3tFCTjc2jPraPU=

@@ -17,12 +17,24 @@ type GetNetworkRes interface {
 	getNetworkRes()
 }
 
+type GetNodeTopConsumersRes interface {
+	getNodeTopConsumersRes()
+}
+
+type GetServiceResourceProfileRes interface {
+	getServiceResourceProfileRes()
+}
+
 type GetStackSyncPausesRes interface {
 	getStackSyncPausesRes()
 }
 
 type GetTaskLogsRes interface {
 	getTaskLogsRes()
+}
+
+type GetTaskResourceTimelineRes interface {
+	getTaskResourceTimelineRes()
 }
 
 type ListClusterJournalEventsRes interface {

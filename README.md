@@ -180,7 +180,7 @@ The 0.15.0 runtime configuration uses module sections. Update older configuratio
 
 `assistant.model.embeddingName` enables embeddings when set to an explicit model identifier. Omit it or set it to `""` to use lexical service retrieval without embedding-provider requests. It no longer falls back to `assistant.model.name`; deployments relying on that fallback must set the embedding model explicitly. See [Assistant RAG configuration](docs/assistant.md#service-rag-index).
 
-`cluster.journal.endpoint` enables the optional Node Journal integration. When configured, the Cluster page adds an Events tab backed by the Node Journal gRPC read API. Keep both services on a trusted network; this integration does not add a separate token. Omit the endpoint to keep the module disabled.
+`cluster.journal.endpoint` enables the optional Node Journal integration. When configured, the Cluster page adds an Events tab backed by the Node Journal gRPC read API. With a Node Journal server exposing `swarm_deploy.nodejournal.metrics.v1.ResourceProfileService` (gRPC API v0.2.0), Service Details shows historical resource profiles and Cluster node cards expose Top Consumers. The optional assistant can diagnose resource usage using the same connection; no extra endpoint is needed. Keep both services on a trusted network; this integration does not add a separate token. Omit the endpoint to keep the module disabled.
 
 Stacks are declared separately:
 
