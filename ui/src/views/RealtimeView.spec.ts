@@ -337,12 +337,19 @@ describe("RealtimeView", () => {
     await taskButtons[0].trigger("click");
     await taskButtons[1].trigger("click");
     await flushPromises();
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-history");
+    const drawer = wrapper.get('[aria-labelledby="realtime-task-drawer-title"]');
+    expect(drawer.classes()).toContain("realtime-task-drawer");
+    expect(drawer.attributes("aria-modal")).toBe("true");
+    expect(drawer.get("#realtime-task-drawer-title").text()).toBe("Slot 1");
+    expect(drawer.get(".realtime-task-details").text()).toContain("task-history");
 
     resolveFirst(taskDetails("task-current"));
     await flushPromises();
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-history");
-    expect(wrapper.get(".realtime-task-panel").text()).not.toContain("task-current");
+    expect(drawer.get(".realtime-task-details").text()).toContain("task-history");
+    expect(drawer.get(".realtime-task-details").text()).not.toContain("task-current");
+
+    await drawer.get('[aria-label="Close task details"]').trigger("click");
+    expect(wrapper.find('[aria-labelledby="realtime-task-drawer-title"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -523,14 +530,15 @@ describe("Realtime service scaling", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(apiMocks.scaleSwarmService).toHaveBeenCalledExactlyOnceWith("one", 0);
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(wrapper.find('form[role="dialog"]').exists()).toBe(false);
+    expect(wrapper.get('[aria-labelledby="realtime-task-drawer-title"]').attributes("aria-modal")).toBe("true");
     expect(apiMocks.fetchSwarmServices).toHaveBeenCalledTimes(2);
     expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledTimes(2);
     expect(wrapper.get<HTMLInputElement>('input[type="search"]').element.value).toBe("infra_api");
     expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
     expect(wrapper.findAll(".realtime-task-row")).toHaveLength(2);
     expect(wrapper.get(".realtime-state-cell").text()).toBe("2/0");
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-current");
+    expect(wrapper.get(".realtime-task-details").text()).toContain("task-current");
     wrapper.unmount();
   });
 
