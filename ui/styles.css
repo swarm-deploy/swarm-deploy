@@ -597,15 +597,13 @@ button:hover,
   gap: 12px;
   border-color: var(--border-subtle);
   overflow: hidden;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 120ms ease;
 }
 
 .overview-stack-card:hover {
-  border-color: var(--surface-muted-strong);
-  background:
-    linear-gradient(var(--surface-hover), var(--surface-hover)),
-    var(--card);
+  border-color: color-mix(in srgb, var(--border-subtle) 50%, transparent);
 }
+:root[data-theme="light"] .overview-stack-card:hover { border-color: color-mix(in srgb, var(--border-default) 25%, var(--border-strong)); }
 
 .overview-stack-card-header {
   min-width: 0;
