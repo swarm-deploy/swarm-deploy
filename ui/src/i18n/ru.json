@@ -1182,6 +1182,11 @@
   "resourceProfiles": {
     "title": "Профиль ресурсов",
     "window": "Период",
+    "average": "Среднее",
+    "chartLabel": "Потребление {metric} во времени",
+    "legend": "Ряды графика",
+    "peak": "Пик",
+    "taskTimeline": "Потребление ресурсов",
     "unlimited": "Без лимита",
     "throttled": "Throttled",
     "memoryLeak": "Memory Leak",
@@ -1189,10 +1194,7 @@
     "analyze": "Разобрать с ассистентом",
     "analyzePrompt": "Проанализируй потребление CPU и RAM сервиса Swarm {service} за {window}. Проверь limits, reservations, throttling, OOM, утечки памяти, дисбаланс реплик и placement headroom; рекомендуй настройки только на основе фактических данных.",
     "unavailable": "Наблюдения ресурсов недоступны.",
-    "noData": "Нет наблюдений за этот период.",
-    "topConsumers": "Топ потребителей",
-    "sortBy": "Сортировка",
-    "workload": "Контейнер"
+    "noData": "Нет наблюдений за этот период."
   },
   "service": {
     "actions": "Действия с сервисом",
@@ -1340,4 +1342,3 @@
     "starting": "Запускается"
   }
 }
-
