@@ -1187,6 +1187,7 @@
     "legend": "Ряды графика",
     "peak": "Пик",
     "taskTimeline": "Потребление ресурсов",
+    "usageTab": "Usage",
     "unlimited": "Без лимита",
     "throttled": "Throttled",
     "memoryLeak": "Memory Leak",
