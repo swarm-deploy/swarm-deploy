@@ -61,7 +61,7 @@ type Container interface {
 func InitModule(
 	ctx context.Context, cfg *config.Config, cnt Container, localizer *texts.Localizer,
 	selfHeal *usecase.ServiceSelfHealChanger, imagePinner *usecase.ServiceImagePinner,
-	releases tools.ReleaseReader,
+	releases tools.ReleaseReader, profiles *usecase.ResourceProfiles,
 ) (*Module, error) {
 	if !cfg.Spec.Assistant.Enabled {
 		return &Module{Service: NewDisabledAssistant(localizer)}, nil
@@ -121,7 +121,7 @@ func InitModule(
 		cnt.GetConfigStore().Stacks(),
 		cnt.GetMetrics().MCP,
 		cfg.Spec,
-		cnt.GetClusterModule().Journal,
+		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles),
 		releaseReaders...,
 	)
 	toolExecutor.RegisterArtifactTools(artifactRepository)
@@ -158,4 +158,12 @@ func InitModule(
 	}
 
 	return &Module{Service: service}, nil
+}
+
+// optionalResourceProfileReader preserves a nil interface when Node Journal is disabled.
+func optionalResourceProfileReader(profiles *usecase.ResourceProfiles) tools.ResourceProfileQuery {
+	if profiles == nil {
+		return nil
+	}
+	return profiles
 }

@@ -24,7 +24,7 @@ const api = vi.hoisted(() => ({
   setServiceSyncPause: vi.fn(),
 }));
 
-vi.mock("../api/cluster", () => ({ fetchNetworks: api.fetchNetworks }));
+vi.mock("../api/cluster", () => ({ fetchNetworks: api.fetchNetworks, fetchClusterInfo: vi.fn().mockResolvedValue({ journal_enabled: false }) }));
 vi.mock("../api/overview", async (importOriginal) => ({
   ...await importOriginal<typeof import("../api/overview")>(),
   fetchDeployment: api.fetchDeployment,

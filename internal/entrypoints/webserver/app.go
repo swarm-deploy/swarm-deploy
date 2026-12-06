@@ -31,6 +31,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"github.com/swarm-deploy/swarm-deploy/ui"
 )
 
@@ -198,6 +199,7 @@ func NewApplication(
 	assistantService assistant.Assistant,
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,
+	profiles *usecase.ResourceProfiles,
 ) (*Application, error) {
 	h := handlers.New(
 		webConfig.UI,
@@ -221,6 +223,7 @@ func NewApplication(
 		deploymentsModule.Store,
 		taskLogs,
 		eventModule.Dispatcher,
+		profiles,
 	)
 
 	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(handlers.HandleHTTPError))

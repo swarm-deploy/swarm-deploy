@@ -379,7 +379,7 @@ func (m *serviceManager) GetStatus(ctx context.Context, serviceRef ServiceRefere
 	status := ServiceStatus{
 		Stack:   serviceRef.StackName(),
 		Service: serviceRef.ServiceName(),
-		Spec:    toServiceSpec(service.Spec),
+		Spec:    ProjectServiceSpec(service.Spec),
 	}
 
 	containerSpec := service.Spec.TaskTemplate.ContainerSpec
@@ -539,7 +539,7 @@ func (m *serviceManager) Get(ctx context.Context, serviceRef ServiceReference) (
 		CreatedAt:    service.CreatedAt,
 		UpdatedAt:    service.UpdatedAt,
 		Secrets:      toServiceSecrets(service.Spec.TaskTemplate.ContainerSpec),
-		Spec:         toServiceSpec(service.Spec),
+		Spec:         ProjectServiceSpec(service.Spec),
 		PreviousSpec: toPreviousServiceSpec(service.PreviousSpec),
 		UpdateStatus: toServiceUpdateStatus(service.UpdateStatus),
 	}, nil
@@ -1003,7 +1003,8 @@ func parseDockerLogEntry(stream string, rawLine string) (LogEntry, bool) {
 	}, true
 }
 
-func toServiceSpec(spec dockerswarm.ServiceSpec) ServiceSpec {
+// ProjectServiceSpec maps a Docker service spec into the compact service projection.
+func ProjectServiceSpec(spec dockerswarm.ServiceSpec) ServiceSpec {
 	mode, replicas := resolveServiceDeployMode(spec.Mode)
 
 	mapped := ServiceSpec{
@@ -1060,7 +1061,7 @@ func toPreviousServiceSpec(previous *dockerswarm.ServiceSpec) *ServiceSpec {
 		return nil
 	}
 
-	mapped := toServiceSpec(*previous)
+	mapped := ProjectServiceSpec(*previous)
 
 	return &mapped
 }

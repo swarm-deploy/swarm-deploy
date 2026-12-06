@@ -36,6 +36,7 @@ export interface AssistantMessage {
 
 interface AssistantState {
   enabled: boolean;
+  prefilledPrompt: string;
   pending: boolean;
   conversationID: string;
   readOnly: boolean;
@@ -56,6 +57,7 @@ interface AssistantState {
 export const useAssistantStore = defineStore("assistant", {
   state: (): AssistantState => ({
     enabled: true,
+    prefilledPrompt: "",
     pending: false,
     conversationID: "",
     readOnly: false,

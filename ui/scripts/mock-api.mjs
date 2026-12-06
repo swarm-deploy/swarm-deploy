@@ -617,7 +617,95 @@ app.get("/api/v1/stacks/:stack/deployments/activity", (context) => {
   return context.json({ buckets: deploymentActivity(interval) });
 });
 
+// Deterministic optional Node Journal metrics for UI development.
+const metricsEnabled = process.env.MOCK_JOURNAL_DISABLED !== "1";
+app.get("/api/v1/cluster", (context) => context.json({ journal_enabled: metricsEnabled }));
+
+const metricsNodes = [
+  { id: "node-manager-01", hostname: "manager-1", manager_status: "leader", addr: "192.0.2.10" },
+  { id: "node-worker-01", hostname: "worker-1", manager_status: "worker", addr: "192.0.2.11" },
+  { id: "node-worker-02", hostname: "worker-2", manager_status: "worker", addr: "192.0.2.12" },
+];
+app.get("/api/v1/nodes", (context) => context.json({ nodes: metricsNodes.map((node) => ({
+  ...node, status: "ready", availability: "active", engine_version: "28.3.3",
+  cpu_nano: 4e9, memory_bytes: 8 * 1024 ** 3, labels: { region: "eu" },
+})) }));
+
+const validResourceWindow = (window) => ["1h", "24h", "7d"].includes(window);
+const resourceWindowMs = { "1h": 3600000, "24h": 86400000, "7d": 604800000 };
+const mockHeadroom = (index) => ({ total_cpu: 4, free_cpu: 0.8 + index, total_mem_mb: 8192, free_mem_mb: 1024 + 512 * index });
+const mockMetadata = (nodeId, kind, name, id, taskId = "", slot = 0) => ({
+  node_id: nodeId, container_id: id, kind, workload_name: name, task_id: taskId, slot,
+});
+
+app.get("/api/v1/swarm/services/:service/resource-profile", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
+  const window = context.req.query("window") || "24h";
+  if (!validResourceWindow(window)) return context.json({ error_message: "invalid resource window" }, 400);
+  const name = context.req.param("service");
+  const service = swarmServices.find((item) => item.full_name === name);
+  const observed = service?.replicas.running > 0;
+  const scale = window === "1h" ? 0.7 : window === "7d" ? 1.12 : 1;
+  const problematic = name === "platform_events-worker";
+  const nodes = metricsNodes.map((node, index) => ({ node_id: node.id, collected_at: new Date().toISOString(), headroom: mockHeadroom(index) }));
+  return context.json({
+    service_name: name,
+    configured: { cpu_limit: 1, cpu_reservation: 0.25, mem_limit_mb: 512, mem_reservation_mb: 128, replicas: service?.replicas.desired ?? 0, mode: service?.mode ?? "replicated" },
+    usage: { cpu_avg: observed ? 0.24 * scale : 0, cpu_p95: observed ? 0.62 * scale : 0, cpu_max: observed ? 0.91 * scale : 0,
+      cpu_throttled_ratio: observed ? (problematic ? 0.21 : 0.03) : 0, mem_avg_mb: observed ? 185 * scale : 0,
+      mem_p95_mb: observed ? 310 * scale : 0, mem_max_mb: observed ? (problematic ? 498 : 370) * scale : 0 },
+    signals: { oom_kills_total: observed && problematic ? 2 : 0, mem_trend: observed ? (problematic ? "MONOTONIC_GROWTH" : "STABLE") : "INSUFFICIENT_DATA",
+      mem_skew_ratio: problematic ? 2.4 : 1.2, cpu_skew_ratio: 1.1,
+      leaking_containers: observed && problematic ? [{ container_id: "container-worker-01", task_id: "task-worker-01-running", node_id: "node-worker-01", slope_mb_per_hour: 17.3, r_squared: 0.96 }] : [] },
+    observed_containers: observed ? service.replicas.running : 0, active_tasks_max: observed ? service.replicas.running : 0,
+    ...(observed ? { container_detail_from: new Date(Date.now() - resourceWindowMs[window]).toISOString(), container_detail_through: new Date().toISOString() } : {}),
+    nodes_headroom: nodes,
+    placement_headroom: { eligible_nodes_count: nodes.length, min_free_mem_mb: 1024, max_free_mem_mb: 2048, min_free_cpu: 0.8, max_free_cpu: 2.8 },
+  });
+});
+
+app.get("/api/v1/swarm/tasks/:taskId/resource-timeline", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
+  const window = context.req.query("window") || "24h";
+  if (!validResourceWindow(window)) return context.json({ error_message: "invalid resource window" }, 400);
+  const taskId = context.req.param("taskId");
+  const task = Object.values(tasksByService).flat().find((item) => item.id === taskId && item.container_id);
+  if (!task) return context.json({ error_message: "resource observations not found" }, 404);
+  const count = resourceWindowMs[window] / 300000;
+  return context.json({
+    container: mockMetadata(task.node, "swarm_task", task.id.includes("worker") ? "platform_events-worker" : "platform_web-api", task.container_id, task.id, task.slot),
+    points: Array.from({ length: count }, (_, i) => ({
+      bucket_ts: new Date(Date.now() - (count - i) * 300000).toISOString(),
+      cpu_avg: 0.3 + (i % 5) / 10, cpu_max: 0.85, cpu_throttled_ratio: 0.08,
+      mem_avg_mb: 160 + i / count * 200, mem_max_mb: 200 + i / count * 200,
+      oom_kills: task.exit_code === 137 && i === count - 1 ? 1 : 0,
+    })),
+  });
+});
+
+app.get("/api/v1/nodes/:nodeId/top-consumers", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
+  const nodeId = context.req.param("nodeId");
+  const window = context.req.query("window") || "1h";
+  const sortBy = context.req.query("sortBy") || "mem_max";
+  const limit = Number(context.req.query("limit") || "10");
+  if (!validResourceWindow(window) || !["mem_max", "cpu_max", "oom_kills"].includes(sortBy) || !Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    return context.json({ error_message: "invalid consumer query" }, 400);
+  }
+  const index = metricsNodes.findIndex((node) => node.id === nodeId);
+  if (index < 0) return context.json({ containers: [] });
+  const consumers = [
+    { container: mockMetadata(nodeId, "swarm_task", "platform_web-api", "container-api", "task-web-01-running-current", 1), cpu_max: 0.82, mem_max_mb: 396, oom_kills: 0 },
+    { container: mockMetadata(nodeId, "compose", "monitoring_prometheus", "container-prometheus"), cpu_max: 1.4, mem_max_mb: 1450, oom_kills: 0 },
+    { container: mockMetadata(nodeId, "standalone", "debug-proxy", "container-debug"), cpu_max: 0.38, mem_max_mb: 242, oom_kills: 2 },
+  ];
+  const sortKey = sortBy === "mem_max" ? "mem_max_mb" : sortBy;
+  consumers.sort((left, right) => right[sortKey] - left[sortKey]);
+  return context.json({ headroom: mockHeadroom(index), containers: consumers.slice(0, limit) });
+});
+
 app.get("/api/v1/cluster/events", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
   const from = Date.parse(context.req.query("from") || "");
   if (!Number.isFinite(from)) return context.json({ error_message: "invalid from timestamp" }, 400);
 
@@ -647,6 +735,7 @@ app.get("/api/v1/cluster/events", (context) => {
 });
 
 app.get("/api/v1/cluster/events/:id", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
   const event = clusterJournalEventFixtures.find((item) => item.id === context.req.param("id"));
   return event ? context.json(event) : context.json({ error_message: "Node Journal event not found" }, 404);
 });

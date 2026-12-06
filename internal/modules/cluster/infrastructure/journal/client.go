@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	metricsv1 "github.com/swarm-deploy/node-journal/pkg/grpc-api/nodejournal/metrics/v1"
 	nodejournalv1 "github.com/swarm-deploy/node-journal/pkg/grpc-api/nodejournal/v1"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"google.golang.org/grpc"
@@ -22,6 +23,7 @@ const requestTimeout = 10 * time.Second
 type Client struct {
 	connection *grpc.ClientConn
 	reader     nodejournalv1.JournalReadServiceClient
+	profiles   metricsv1.ResourceProfileServiceClient
 }
 
 var _ domain.JournalReader = (*Client)(nil)
@@ -35,6 +37,7 @@ func NewClient(endpoint string) (*Client, error) {
 	return &Client{
 		connection: connection,
 		reader:     nodejournalv1.NewJournalReadServiceClient(connection),
+		profiles:   metricsv1.NewResourceProfileServiceClient(connection),
 	}, nil
 }
 

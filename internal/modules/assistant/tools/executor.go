@@ -64,6 +64,7 @@ func NewExecutor(
 	mcpMetrics metrics.MCP,
 	spec config.Spec,
 	journal DockerEventReader, // optional: nil when Node Journal is disabled
+	profiles ResourceProfileQuery, // optional: nil when resource profiles are disabled
 	releaseReaders ...ReleaseReader,
 ) *Executor {
 	toolComponents := []routing.Tool{
@@ -106,7 +107,7 @@ func NewExecutor(
 		NewOutboxStatusGet(eventModule.Outbox),
 		NewReportPromptInjection(eventModule.Dispatcher),
 	}
-	toolComponents = appendOptionalReadTools(toolComponents, journal, releaseReaders)
+	toolComponents = appendOptionalReadTools(toolComponents, journal, releaseReaders, profiles)
 	if selfHeal != nil {
 		toolComponents = append(toolComponents,
 			&serviceSelfHeal{
@@ -151,8 +152,9 @@ func NewExecutor(
 }
 
 func appendOptionalReadTools(
-	components []routing.Tool, journal DockerEventReader, readers []ReleaseReader,
+	components []routing.Tool, journal DockerEventReader, readers []ReleaseReader, profiles ResourceProfileQuery,
 ) []routing.Tool {
+	components = append(components, resourceProfileTools(profiles)...)
 	if journal != nil {
 		components = append(components, NewDockerEventList(journal, time.Now), NewDockerEventGet(journal))
 	}
