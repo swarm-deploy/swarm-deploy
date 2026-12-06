@@ -31,6 +31,7 @@ const (
 	GetGitCommitOperation                OperationName = "GetGitCommit"
 	GetGraphOperation                    OperationName = "GetGraph"
 	GetNetworkOperation                  OperationName = "GetNetwork"
+	GetNodeOperation                     OperationName = "GetNode"
 	GetNodeTopConsumersOperation         OperationName = "GetNodeTopConsumers"
 	GetSecretByNameOperation             OperationName = "GetSecretByName"
 	GetServiceOperation                  OperationName = "GetService"

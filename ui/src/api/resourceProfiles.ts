@@ -24,6 +24,15 @@ export interface NodeHeadroom {
   total_mem_mb: number;
   free_mem_mb: number;
 }
+export interface NodeTopConsumers {
+  headroom?: NodeHeadroom;
+  containers: Array<{
+    container: ContainerMetadata;
+    mem_max_mb: number;
+    cpu_max: number;
+    oom_kills: number;
+  }>;
+}
 export interface ResourceProfile {
   service_name: string;
   configured: {
@@ -82,5 +91,9 @@ export function fetchServiceResourceProfile(service: string, window: ResourceWin
 
 export function fetchTaskResourceTimeline(taskId: string, window: ResourceWindow = "24h"): Promise<ContainerTimeline> {
   return apiRequest(`/api/v1/swarm/tasks/${encodeURIComponent(taskId)}/resource-timeline?${new URLSearchParams({ window })}`);
+}
+
+export function fetchNodeTopConsumers(nodeID: string): Promise<NodeTopConsumers> {
+  return apiRequest<NodeTopConsumers>(`/api/v1/nodes/${encodeURIComponent(nodeID)}/top-consumers?limit=1`);
 }
 

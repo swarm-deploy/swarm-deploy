@@ -9,6 +9,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NodesResponse'
+  /api/v1/nodes/{id}:
+    get:
+      operationId: getNode
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: One node from the latest observed Swarm snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeInfo'
+        '404':
+          description: Node not found in the latest observed snapshot.
   /api/v1/nodes/{id}/labels:
     post:
       operationId: addNodeLabel

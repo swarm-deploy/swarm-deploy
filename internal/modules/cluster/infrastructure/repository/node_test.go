@@ -26,6 +26,13 @@ func TestNodeStorePhysicalContentAndRoundTrip(t *testing.T) {
 	}
 	sparse := domain.Node{ID: `n"1`, Hostname: `beta"worker`}
 	require.NoError(t, store.ReplaceSnapshot(t.Context(), []domain.Node{sparse, full}))
+	observed, found, err := store.ReadByID(t.Context(), full.ID)
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Equal(t, full, observed)
+	_, found, err = store.ReadByID(t.Context(), "missing")
+	require.NoError(t, err)
+	assert.False(t, found)
 
 	nodes, err := store.ReadAll(t.Context())
 	require.NoError(t, err)

@@ -5371,6 +5371,11 @@ type GetNetworkNotFound struct{}
 
 func (*GetNetworkNotFound) getNetworkRes() {}
 
+// GetNodeNotFound is response for GetNode operation.
+type GetNodeNotFound struct{}
+
+func (*GetNodeNotFound) getNodeRes() {}
+
 // GetNodeTopConsumersBadGateway is response for GetNodeTopConsumers operation.
 type GetNodeTopConsumersBadGateway struct{}
 
@@ -6776,6 +6781,8 @@ func (s *NodeInfo) SetMemoryBytes(val int64) {
 func (s *NodeInfo) SetLabels(val OptNodeInfoLabels) {
 	s.Labels = val
 }
+
+func (*NodeInfo) getNodeRes() {}
 
 type NodeInfoLabels map[string]string
 

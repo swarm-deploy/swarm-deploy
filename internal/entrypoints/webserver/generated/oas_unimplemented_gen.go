@@ -192,6 +192,13 @@ func (UnimplementedHandler) GetNetwork(ctx context.Context, params GetNetworkPar
 	return r, ht.ErrNotImplemented
 }
 
+// GetNode implements getNode operation.
+//
+// GET /api/v1/nodes/{id}
+func (UnimplementedHandler) GetNode(ctx context.Context, params GetNodeParams) (r GetNodeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetNodeTopConsumers implements getNodeTopConsumers operation.
 //
 // GET /api/v1/nodes/{nodeId}/top-consumers
@@ -397,7 +404,7 @@ func (UnimplementedHandler) ListSwarmServiceTasks(ctx context.Context, params Li
 // ListSwarmServices implements listSwarmServices operation.
 //
 // GET /api/v1/swarm/services
-func (UnimplementedHandler) ListSwarmServices(ctx context.Context) (r *SwarmServicesResponse, _ error) {
+func (UnimplementedHandler) ListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (r *SwarmServicesResponse, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

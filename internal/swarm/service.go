@@ -43,6 +43,8 @@ var ErrTaskNotFound = errors.New("task not found")
 type ListServicesFilter struct {
 	// Stack limits services to the Docker stack namespace when specified.
 	Stack string
+	// NodeIDs limits services to those with tasks assigned to any listed node.
+	NodeIDs []string
 }
 
 // ServiceStatus contains compact status snapshot of a stack service.

@@ -107,6 +107,10 @@ type Handler interface {
 	//
 	// GET /api/v1/networks/{network_id}
 	GetNetwork(ctx context.Context, params GetNetworkParams) (GetNetworkRes, error)
+	// GetNode implements getNode operation.
+	//
+	// GET /api/v1/nodes/{id}
+	GetNode(ctx context.Context, params GetNodeParams) (GetNodeRes, error)
 	// GetNodeTopConsumers implements getNodeTopConsumers operation.
 	//
 	// GET /api/v1/nodes/{nodeId}/top-consumers
@@ -224,7 +228,7 @@ type Handler interface {
 	// ListSwarmServices implements listSwarmServices operation.
 	//
 	// GET /api/v1/swarm/services
-	ListSwarmServices(ctx context.Context) (*SwarmServicesResponse, error)
+	ListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (*SwarmServicesResponse, error)
 	// MarkAssistantChatRead implements markAssistantChatRead operation.
 	//
 	// PUT /api/v1/assistant/chats/{conversationID}/read

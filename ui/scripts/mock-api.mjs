@@ -224,12 +224,26 @@ const uniqueTasks = new Map(allTasks.map((task) => [task.id, task]));
 
 const clusterJournalEventFixtures = [
   {
+    id: "00000000-0000-4000-8000-000000000011", node_id: "node-worker-01", sequence: 1102,
+    minutesAgo: 2, object_type: "container", action: "oom", actor_id: "container-debug",
+    actor_name: "debug-proxy", container_id: "container-debug", exit_code: 137,
+    attributes: { signal: "SIGKILL", memory_limit: "256MiB" }, severity: "critical", severity_reason: "container_oom",
+  },
+  {
     id: "00000000-0000-4000-8000-000000000001", node_id: "node-worker-02", sequence: 1100,
     minutesAgo: 4, object_type: "container", action: "oom", actor_id: "container-worker-02",
     actor_name: "platform_events-worker.2", stack_name: "platform", service_name: "platform_events-worker",
     task_id: "task-worker-02-failed", task_name: "platform_events-worker.2", container_id: "container-worker-02",
     image: "registry.example.test/platform/events-worker:v4.8.0", exit_code: 137,
     attributes: { signal: "SIGKILL", memory_limit: "512MiB" }, severity: "critical", severity_reason: "container_oom",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000012", node_id: "node-worker-01", sequence: 1101,
+    minutesAgo: 7, object_type: "container", action: "health_status", actor_id: "container-worker-01",
+    actor_name: "platform_events-worker.1", stack_name: "platform", service_name: "platform_events-worker",
+    task_id: "task-worker-01-running", task_name: "platform_events-worker.1", container_id: "container-worker-01",
+    image: "registry.example.test/platform/events-worker:v4.8.0",
+    attributes: { health_status: "unhealthy", failing_streak: "3" }, severity: "error", severity_reason: "container_unhealthy",
   },
   {
     id: "00000000-0000-4000-8000-000000000002", node_id: "node-worker-01", sequence: 1099,
@@ -409,7 +423,13 @@ app.put("/api/v1/swarm/services/:serviceID/replicas", async (context) => {
   return context.body(null, 204);
 });
 
-app.get("/api/v1/swarm/services", (context) => context.json({ services: swarmServices }));
+app.get("/api/v1/swarm/services", (context) => {
+  const nodeIDs = context.req.queries("node_id") || [];
+  if (!nodeIDs.length) return context.json({ services: swarmServices });
+  const selected = new Set(nodeIDs);
+  return context.json({ services: swarmServices.filter((service) =>
+    (tasksByService[service.id] || []).some((task) => selected.has(task.node))) });
+});
 
 // Synthetic database services for local DSN Builder verification; no real credentials.
 app.get("/api/v1/secrets/suggestions/dsn", (context) => context.json({ suggestions: [
@@ -626,10 +646,15 @@ const metricsNodes = [
   { id: "node-worker-01", hostname: "worker-1", manager_status: "worker", addr: "192.0.2.11" },
   { id: "node-worker-02", hostname: "worker-2", manager_status: "worker", addr: "192.0.2.12" },
 ];
-app.get("/api/v1/nodes", (context) => context.json({ nodes: metricsNodes.map((node) => ({
+const mockNodes = metricsNodes.map((node) => ({
   ...node, status: "ready", availability: "active", engine_version: "28.3.3",
   cpu_nano: 4e9, memory_bytes: 8 * 1024 ** 3, labels: { region: "eu" },
-})) }));
+}));
+app.get("/api/v1/nodes", (context) => context.json({ nodes: mockNodes }));
+app.get("/api/v1/nodes/:nodeId", (context) => {
+  const node = mockNodes.find((item) => item.id === context.req.param("nodeId"));
+  return node ? context.json(node) : context.json({ error_message: "Node not found" }, 404);
+});
 
 const validResourceWindow = (window) => ["1h", "24h", "7d"].includes(window);
 const resourceWindowMs = { "1h": 3600000, "24h": 86400000, "7d": 604800000 };

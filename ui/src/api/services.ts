@@ -10,8 +10,11 @@ export function fetchServices(): Promise<ServicesResponse> {
   return apiRequest<ServicesResponse>("/api/v1/services");
 }
 
-export function fetchSwarmServices(): Promise<SwarmServicesResponse> {
-  return apiRequest<SwarmServicesResponse>("/api/v1/swarm/services");
+export function fetchSwarmServices(options: { nodeIDs?: string[] } = {}): Promise<SwarmServicesResponse> {
+  const params = new URLSearchParams();
+  for (const id of options.nodeIDs ?? []) params.append("node_id", id);
+  const query = params.toString();
+  return apiRequest<SwarmServicesResponse>(`/api/v1/swarm/services${query ? `?${query}` : ""}`);
 }
 
 export function fetchSwarmServiceTasks(serviceIDOrName: string): Promise<ServiceRealtimeResponse> {

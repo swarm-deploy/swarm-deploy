@@ -82,12 +82,28 @@ describe("NodeEventsView", () => {
 
     expect(wrapper.findAll(".app-select")).toHaveLength(6);
     expect(wrapper.find('input[type="search"]').exists()).toBe(false);
+    expect(wrapper.get(".node-events-table thead").text()).toContain("Node");
     expect(wrapper.text()).toContain("worker-1");
     expect(wrapper.text()).toContain("container die");
     expect(wrapper.text()).toContain("infra / postgres");
     expect(wrapper.text()).not.toContain("infra / infra_postgres");
     expect(wrapper.text()).toContain("Container exited with a non-zero code");
     expect(fetchClusterJournalEvents).toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
+    wrapper.unmount();
+  });
+
+  it("omits the Node column for a single node while keeping event details", async () => {
+    const wrapper = mount(NodeEventsView, { props: { nodes, nodeId: "node-1" } });
+    await flushPromises();
+
+    expect(wrapper.findAll(".app-select")).toHaveLength(5);
+    expect(wrapper.get(".node-events-table thead").text()).not.toContain("Node");
+    expect(wrapper.find(".node-event-node").exists()).toBe(false);
+    expect(wrapper.findAll(".node-events-row td")).toHaveLength(6);
+    expect(fetchClusterJournalEvents).toHaveBeenCalledWith(expect.objectContaining({ nodeIDs: ["node-1"] }));
+    await wrapper.get(".node-events-row").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".app-drawer-panel").text()).toContain("worker-1");
     wrapper.unmount();
   });
 
