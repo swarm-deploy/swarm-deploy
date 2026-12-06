@@ -123,6 +123,38 @@ func TestServiceManagerListServices(t *testing.T) {
 	assert.Equal(t, []string{"infra_paused", "infra_postgres"}, []string{stacked[0].FullName, stacked[1].FullName})
 }
 
+func TestServiceManagerListServicesFiltersByNodeIDs(t *testing.T) {
+	t.Parallel()
+	serviceCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch req.URL.Path {
+		case "/v1.48/tasks":
+			assert.JSONEq(t, `{"node":{"node-a":true,"node-b":true}}`, req.URL.Query().Get("filters"))
+			require.NoError(t, json.MarshalWrite(w, []dockerswarm.Task{
+				{ServiceID: "service-a", NodeID: "node-a"},
+				{ServiceID: "service-c", NodeID: "node-b"},
+			}, jsonv1.DefaultOptionsV1()))
+		case "/v1.48/services":
+			serviceCalls++
+			require.NoError(t, json.MarshalWrite(w, []dockerswarm.Service{
+				{ID: "service-a", Spec: dockerswarm.ServiceSpec{Annotations: dockerswarm.Annotations{Name: "api"}}},
+				{ID: "service-b", Spec: dockerswarm.ServiceSpec{Annotations: dockerswarm.Annotations{Name: "db"}}},
+				{ID: "service-c", Spec: dockerswarm.ServiceSpec{Annotations: dockerswarm.Annotations{Name: "worker"}}},
+			}, jsonv1.DefaultOptionsV1()))
+		default:
+			http.NotFound(w, req)
+		}
+	}))
+	t.Cleanup(server.Close)
+	services, err := newServiceManager(newTestDockerClient(t, server)).ListServices(t.Context(), ListServicesFilter{
+		NodeIDs: []string{"node-a", "node-b"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"api", "worker"}, []string{services[0].Name, services[1].Name})
+	assert.Equal(t, 1, serviceCalls)
+}
+
 func TestServiceManagerNativeApplyOperations(t *testing.T) {
 	t.Parallel()
 	requests := make([]string, 0, 3)

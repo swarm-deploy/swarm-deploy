@@ -17,6 +17,10 @@ type GetNetworkRes interface {
 	getNetworkRes()
 }
 
+type GetNodeRes interface {
+	getNodeRes()
+}
+
 type GetNodeTopConsumersRes interface {
 	getNodeTopConsumersRes()
 }

@@ -459,15 +459,17 @@ func toGeneratedNodes(nodes []clusterdomain.Node) []generated.NodeInfo {
 	mapped := make([]generated.NodeInfo, 0, len(nodes))
 	for _, node := range nodes {
 		mapped = append(mapped, generated.NodeInfo{
-			ID:            node.ID,
-			Hostname:      node.Hostname,
-			Status:        node.Status,
-			Availability:  node.Availability,
-			ManagerStatus: string(node.ManagerStatus),
-			EngineVersion: node.EngineVersion,
-			Addr:          node.Addr,
-			CPUNano:       node.CPUNano,
-			MemoryBytes:   node.MemoryBytes,
+			ID:                   node.ID,
+			Hostname:             node.Hostname,
+			Status:               node.Status,
+			Availability:         node.Availability,
+			ManagerStatus:        string(node.ManagerStatus),
+			EngineVersion:        node.EngineVersion,
+			PlatformOs:           node.PlatformOS,
+			PlatformArchitecture: node.PlatformArchitecture,
+			Addr:                 node.Addr,
+			CPUNano:              node.CPUNano,
+			MemoryBytes:          node.MemoryBytes,
 		})
 		last := &mapped[len(mapped)-1]
 		if len(node.Labels) > 0 {

@@ -16,6 +16,14 @@ export function journalEventObject(event: ClusterJournalEvent): string {
   return event.actor_name || event.task_name || event.service_name || event.actor_id || t("cluster.nodeEvents.unknownObject");
 }
 
+export function journalEventResource(event: ClusterJournalEvent): string {
+  const prefix = event.stack_name ? `${event.stack_name}_` : "";
+  const service = prefix && event.service_name.startsWith(prefix) && event.service_name.length > prefix.length
+    ? event.service_name.slice(prefix.length)
+    : event.service_name;
+  return [event.stack_name, service].filter(Boolean).join(" / ") || "—";
+}
+
 export function journalEventSummary(event: ClusterJournalEvent): string {
   if (knownReasons.has(event.severity_reason)) {
     return t(`cluster.nodeEvents.reasons.${event.severity_reason}`);

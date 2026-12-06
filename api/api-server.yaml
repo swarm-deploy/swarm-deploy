@@ -76,6 +76,8 @@ paths:
     $ref: './resources/graph.yaml#/paths/~1api~1v1~1graph'
   /api/v1/nodes:
     $ref: './resources/nodes.yaml#/paths/~1api~1v1~1nodes'
+  /api/v1/nodes/{id}:
+    $ref: './resources/nodes.yaml#/paths/~1api~1v1~1nodes~1{id}'
   /api/v1/nodes/{id}/labels:
     $ref: './resources/nodes.yaml#/paths/~1api~1v1~1nodes~1{id}~1labels'
   /api/v1/nodes/{id}/labels/{key}:

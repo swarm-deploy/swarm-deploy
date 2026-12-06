@@ -37,6 +37,16 @@ paths:
   /api/v1/swarm/services:
     get:
       operationId: listSwarmServices
+      parameters:
+        - in: query
+          name: node_id
+          required: false
+          description: Return services with tasks assigned to any of these Swarm node IDs.
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
       responses:
         '200':
           description: Live services read directly from Docker Swarm

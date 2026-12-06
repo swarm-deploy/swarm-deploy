@@ -22,10 +22,18 @@ func TestNodeStorePhysicalContentAndRoundTrip(t *testing.T) {
 	full := domain.Node{
 		ID: "n2", Hostname: "alpha", Status: "ready", Availability: "active",
 		ManagerStatus: domain.ManagerStatusWorker, EngineVersion: "28", Addr: "10.0.0.2",
+		PlatformOS: "linux", PlatformArchitecture: "aarch64",
 		CPUNano: 4, MemoryBytes: 8, Labels: map[string]string{"zone": "a"},
 	}
 	sparse := domain.Node{ID: `n"1`, Hostname: `beta"worker`}
 	require.NoError(t, store.ReplaceSnapshot(t.Context(), []domain.Node{sparse, full}))
+	observed, found, err := store.ReadByID(t.Context(), full.ID)
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Equal(t, full, observed)
+	_, found, err = store.ReadByID(t.Context(), "missing")
+	require.NoError(t, err)
+	assert.False(t, found)
 
 	nodes, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
@@ -52,6 +60,7 @@ func TestNodeStorePhysicalContentAndRoundTrip(t *testing.T) {
 	var payload string
 	require.NoError(t, db.Get(t.Context(), &payload, "SELECT payload FROM nodes WHERE id='n2'"))
 	assert.JSONEq(t, `{"status":"ready","availability":"active","manager_status":"worker","engine_version":"28",
+		"platform_os":"linux","platform_architecture":"aarch64",
 		"addr":"10.0.0.2","cpu_nano":4,"memory_bytes":8,"labels":{"zone":"a"}}`, payload)
 
 	var identities int
@@ -114,6 +123,12 @@ func TestNodeStoreReadsExistingRowsAndIdentities(t *testing.T) {
 	nodes, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, want, nodes)
+	for _, node := range want {
+		observed, found, readErr := store.ReadByID(t.Context(), node.ID)
+		require.NoError(t, readErr)
+		assert.True(t, found)
+		assert.Equal(t, node, observed)
+	}
 
 	// Replacing the snapshot must not forget legacy identities.
 	require.NoError(t, store.ReplaceSnapshot(t.Context(), nil))

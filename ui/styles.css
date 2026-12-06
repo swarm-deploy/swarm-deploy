@@ -272,6 +272,41 @@ button:hover,
   min-width: 0;
 }
 
+.detail-section {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.detail-section h3 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.detail-section .app-table-wrap {
+  border: 0;
+  border-block-start: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.detail-section .app-table--summary tbody th,
+.detail-section .app-table--summary tbody td {
+  padding: 8px 0;
+  vertical-align: middle;
+  font-size: .84rem;
+}
+
+.detail-section .app-table--summary tbody th {
+  padding-inline-end: 8px;
+  overflow-wrap: anywhere;
+}
+
+.detail-section .app-table tr:last-child > * {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
 .app-status-badge {
   display: inline-flex;
   align-items: center;
@@ -562,15 +597,13 @@ button:hover,
   gap: 12px;
   border-color: var(--border-subtle);
   overflow: hidden;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 120ms ease;
 }
 
 .overview-stack-card:hover {
-  border-color: var(--surface-muted-strong);
-  background:
-    linear-gradient(var(--surface-hover), var(--surface-hover)),
-    var(--card);
+  border-color: color-mix(in srgb, var(--border-subtle) 50%, transparent);
 }
+:root[data-theme="light"] .overview-stack-card:hover { border-color: color-mix(in srgb, var(--border-default) 25%, var(--border-strong)); }
 
 .overview-stack-card-header {
   min-width: 0;
@@ -1142,12 +1175,19 @@ a.overview-summary-row:focus-visible {
 }
 
 .node-card {
+  position: relative;
   border-color: var(--line);
   padding: 12px 14px;
   display: grid;
   gap: 10px;
   animation: reveal 260ms ease both;
+  transition: border-color 120ms ease;
 }
+.node-card:hover { border-color: color-mix(in srgb, var(--border-subtle) 50%, transparent); }
+:root[data-theme="light"] .node-card:hover { border-color: color-mix(in srgb, var(--border-default) 25%, var(--border-strong)); }
+.node-card:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.node-card-link { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.node-card .node-label-list { position: relative; z-index: 2; }
 
 .node-main-row,
 .node-meta-list,

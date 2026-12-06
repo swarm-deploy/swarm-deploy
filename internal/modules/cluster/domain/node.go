@@ -30,6 +30,10 @@ type Node struct {
 	ManagerStatus ManagerStatus `json:"manager_status"`
 	// EngineVersion is a Docker engine version on node.
 	EngineVersion string `json:"engine_version"`
+	// PlatformOS is the node operating system reported by Docker.
+	PlatformOS string `json:"platform_os"`
+	// PlatformArchitecture is the node architecture reported by Docker.
+	PlatformArchitecture string `json:"platform_architecture"`
 	// Addr is a node address from node status.
 	Addr string `json:"addr"`
 	// CPUNano is total CPU capacity in nano-CPU units.

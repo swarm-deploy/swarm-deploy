@@ -6,6 +6,7 @@ import type {
   ClusterJournalSeverity,
   NetworkInfo,
   NetworksResponse,
+  NodeInfo,
   NodeLabelCreateRequest,
   NodeLabelUpdateRequest,
   NodesResponse,
@@ -17,6 +18,10 @@ export function fetchClusterInfo(): Promise<ClusterInfo> {
 
 export function fetchNodes(): Promise<NodesResponse> {
   return apiRequest<NodesResponse>("/api/v1/nodes");
+}
+
+export function fetchNode(nodeID: string): Promise<NodeInfo> {
+  return apiRequest<NodeInfo>(`/api/v1/nodes/${encodeURIComponent(nodeID)}`);
 }
 
 export function addNodeLabel(nodeID: string, request: NodeLabelCreateRequest): Promise<void> {

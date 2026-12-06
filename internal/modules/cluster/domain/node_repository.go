@@ -6,6 +6,8 @@ import "context"
 type NodeRepository interface {
 	// ReadAll lists observed nodes.
 	ReadAll(context.Context) ([]Node, error)
+	// ReadByID returns one observed node, if present.
+	ReadByID(context.Context, string) (Node, bool, error)
 	// Lookup returns the node map.
 	Lookup(context.Context) (map[string]Node, error)
 	// ReplaceSnapshot persists the complete observed snapshot.

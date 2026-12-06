@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { fetchClusterJournalEvent, fetchClusterJournalEvents, fetchNetwork, fetchNetworks } from "./cluster";
+import { fetchClusterJournalEvent, fetchClusterJournalEvents, fetchNetwork, fetchNetworks, fetchNode } from "./cluster";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,6 +20,14 @@ it("encodes the network identifier", async () => {
   await fetchNetwork("network/id");
 
   expect(fetch).toHaveBeenLastCalledWith("/api/v1/networks/network%2Fid", undefined);
+});
+
+it("reads one node by its encoded identifier", async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: "node/id" }) });
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(fetchNode("node/id")).resolves.toEqual({ id: "node/id" });
+  expect(fetch).toHaveBeenLastCalledWith("/api/v1/nodes/node%2Fid", undefined);
 });
 
 it("preserves a network not-found response", async () => {

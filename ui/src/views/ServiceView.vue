@@ -224,7 +224,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
       <p v-if="loadingError || runtimeError" class="meta" role="status">{{ loadingError || runtimeError }}</p>
       <div class="service-dossier">
         <div class="service-primary">
-          <AppPanel tag="section" class="service-section service-metadata" header-class="service-metadata-header" aria-labelledby="service-metadata-title">
+          <AppPanel tag="section" class="service-section detail-section service-metadata" header-class="service-metadata-header" aria-labelledby="service-metadata-title">
             <template #header>
               <h3 id="service-metadata-title">{{ t('common.service') }}</h3>
               <ServiceReplicasBadge
@@ -306,7 +306,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             </AppTable>
           </AppPanel>
 
-          <AppPanel v-if="spec" tag="section" class="service-section" aria-labelledby="service-resources-title">
+          <AppPanel v-if="spec" tag="section" class="service-section detail-section" aria-labelledby="service-resources-title">
             <template #header><h3 id="service-resources-title">{{ t('common.resources') }}</h3></template>
             <AppTable summary fixed :aria-label="t('service.resources')">
               <tr><th scope="row">{{ t('service.memory') }}</th><td>{{ spec.requested_ram_bytes ? formatBytes(spec.requested_ram_bytes) : 0 }} / {{ spec.limit_ram_bytes ? formatBytes(spec.limit_ram_bytes) : "∞" }}</td></tr>
@@ -317,7 +317,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
         </div>
 
         <div class="service-related">
-          <AppPanel tag="section" class="service-section" aria-labelledby="service-related-title">
+          <AppPanel tag="section" class="service-section detail-section" aria-labelledby="service-related-title">
             <template #header><h3 id="service-related-title">{{ t('service.related') }}</h3></template>
             <ul v-if="attachedNetworks.length || secrets.length || configs.length" class="service-entities">
               <li v-for="{ target, info } in attachedNetworks" :key="`network-${target}`">
@@ -339,7 +339,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             <AppTableEmpty v-else :message="t('service.noRelated')" />
           </AppPanel>
 
-          <AppPanel tag="section" class="service-section service-deployments" aria-labelledby="service-deployments-title">
+          <AppPanel tag="section" class="service-section detail-section service-deployments" aria-labelledby="service-deployments-title">
             <template #header>
               <h3 id="service-deployments-title"><RouterLink :to="{ name: 'deployments', query: { stack_name: stackName, service_name: serviceName } }">{{ t('service.deployments') }}</RouterLink></h3>
             </template>
@@ -508,19 +508,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   padding-inline-start: 24px;
 }
 
-.service-section {
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.service-section h3 {
-  margin: 0 0 8px;
-  color: var(--text);
-  font-size: 1rem;
-}
-
 .service-section h3 a {
   color: inherit;
   text-decoration: none;
@@ -541,29 +528,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
 
 .service-section h3 a:hover {
   color: var(--accent-strong);
-}
-
-.service-section :deep(.app-table-wrap) {
-  border-radius: 0;
-  border: 0;
-  border-block-start: 1px solid var(--border-subtle);
-  background: transparent;
-}
-
-.service-section :deep(.app-table--summary tbody th),
-.service-section :deep(.app-table--summary tbody td) {
-  padding: 8px 0;
-  vertical-align: middle;
-  font-size: .84rem;
-}
-
-.service-section :deep(.app-table--summary tbody th) {
-  padding-inline-end: 8px;
-  overflow-wrap: anywhere;
-}
-
-.service-section :deep(.app-table tr:last-child > *) {
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .service-metadata-label {

@@ -19,6 +19,15 @@ it("preserves the configured count separately from Docker task counts", async ()
   await expect(fetchSwarmServices()).resolves.toEqual({ services });
 });
 
+it("passes multiple node IDs to the realtime service list", async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ services: [] }) });
+  vi.stubGlobal("fetch", fetch);
+
+  await fetchSwarmServices({ nodeIDs: ["node/a", "node-b"] });
+
+  expect(fetch).toHaveBeenLastCalledWith("/api/v1/swarm/services?node_id=node%2Fa&node_id=node-b", undefined);
+});
+
 it("propagates meaningful API conflicts", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
     ok: false, status: 409, json: async () => ({ error_message: "service changed; refresh and retry" }),

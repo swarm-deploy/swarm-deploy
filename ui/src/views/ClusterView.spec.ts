@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchClusterInfo, fetchNodes } from "../api/cluster";
 import type { NodeInfo } from "../api/types";
+import { i18n } from "../i18n";
 import ClusterView from "./ClusterView.vue";
 
 vi.mock("../api/cluster", () => ({
@@ -30,6 +31,8 @@ function node(partial: Partial<NodeInfo>): NodeInfo {
     availability: "active",
     manager_status: "worker",
     engine_version: "29.8.1",
+    platform_os: "linux",
+    platform_architecture: "x86_64",
     addr: "192.0.2.10",
     cpu_nano: 2_000_000_000,
     memory_bytes: 4_000_000_000,
@@ -81,6 +84,21 @@ describe("ClusterView stale worker hint", () => {
 
     expect(wrapper.findAll(".node-stale-hint")).toHaveLength(0);
     wrapper.unmount();
+  });
+
+  it("makes the node card a link while keeping label controls separate", async () => {
+    const wrapper = await render([node({ id: "node-1", hostname: "worker-1" })]);
+    const card = wrapper.get(".node-card");
+    expect(card.get(".node-card-link").attributes("aria-label")).toBe("Open node worker-1");
+    expect(card.get(".node-name").find("a").exists()).toBe(false);
+    expect(card.get(".node-label-add").element.closest("a")).toBeNull();
+    wrapper.unmount();
+
+    i18n.global.locale.value = "ru";
+    const russian = await render([node({ id: "node-1", hostname: "worker-1" })]);
+    expect(russian.get(".node-card-link").attributes("aria-label")).toBe("Открыть узел worker-1");
+    russian.unmount();
+    i18n.global.locale.value = "en";
   });
 
   it("ignores empty hostnames and matches hostnames case-insensitively", async () => {

@@ -59,6 +59,8 @@ const mobileTitle = computed(() => {
       return t("navigation.graph");
     case "cluster":
       return t("navigation.cluster");
+    case "node-details":
+      return pageStore.title || String(route.params.id ?? t("navigation.cluster"));
     case "networks":
       return t("common.networks");
     case "network-details":

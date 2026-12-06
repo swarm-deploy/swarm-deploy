@@ -43,6 +43,29 @@ func (s *NodeRepository) ReadAll(ctx context.Context) ([]domain.Node, error) {
 	return result, nil
 }
 
+// ReadByID returns one node from the last observed snapshot.
+func (s *NodeRepository) ReadByID(ctx context.Context, id string) (domain.Node, bool, error) {
+	payload := goqu.Case().When(goqu.Func("json_type", goqu.I("payload")).Eq("null"), "{}").Else(goqu.I("payload"))
+	query, args, err := s.db.Dialect().From("nodes").Prepared(true).
+		Select(goqu.Func("json_set", payload, "$.id", goqu.I("id"), "$.hostname", goqu.I("hostname"))).
+		Where(goqu.I("id").Eq(id)).Limit(1).ToSQL()
+	if err != nil {
+		return domain.Node{}, false, err
+	}
+	var rows []string
+	if err = s.db.Select(ctx, &rows, query, args...); err != nil {
+		return domain.Node{}, false, err
+	}
+	if len(rows) == 0 {
+		return domain.Node{}, false, nil
+	}
+	var node domain.Node
+	if err = json.Unmarshal([]byte(rows[0]), &node); err != nil {
+		return domain.Node{}, false, err
+	}
+	return node, true, nil
+}
+
 // Lookup returns an independent node lookup.
 func (s *NodeRepository) Lookup(ctx context.Context) (map[string]domain.Node, error) {
 	nodes, err := s.ReadAll(ctx)
