@@ -1,11 +1,9 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchClusterInfo } from "../../api/cluster";
 import { fetchTaskResourceTimeline } from "../../api/resourceProfiles";
 import TaskResourceTimeline from "./TaskResourceTimeline.vue";
 
-vi.mock("../../api/cluster", () => ({ fetchClusterInfo: vi.fn() }));
 vi.mock("../../api/resourceProfiles", () => ({ fetchTaskResourceTimeline: vi.fn() }));
 
 const timeline = {
@@ -26,12 +24,11 @@ const timeline = {
 describe("TaskResourceTimeline", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(fetchClusterInfo).mockResolvedValue({ journal_enabled: true });
     vi.mocked(fetchTaskResourceTimeline).mockResolvedValue(timeline);
   });
 
   it("renders separate CPU and RAM timelines for one task", async () => {
-    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one" } });
+    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one", enabled: true } });
     await flushPromises();
 
     expect(fetchTaskResourceTimeline).toHaveBeenCalledExactlyOnceWith("task-one", "1h");
@@ -45,7 +42,7 @@ describe("TaskResourceTimeline", () => {
   });
 
   it("reloads the selected task and window", async () => {
-    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one" } });
+    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one", enabled: true } });
     await flushPromises();
 
     await wrapper.get("select").setValue("24h");
@@ -58,8 +55,7 @@ describe("TaskResourceTimeline", () => {
   });
 
   it("stays hidden when Node Journal is disabled", async () => {
-    vi.mocked(fetchClusterInfo).mockResolvedValueOnce({ journal_enabled: false });
-    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one" } });
+    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one", enabled: false } });
     await flushPromises();
 
     expect(wrapper.find(".task-resource-timeline").exists()).toBe(false);
@@ -68,7 +64,7 @@ describe("TaskResourceTimeline", () => {
 
   it("shows an empty state for a timeline without points", async () => {
     vi.mocked(fetchTaskResourceTimeline).mockResolvedValueOnce({ ...timeline, points: [] });
-    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one" } });
+    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one", enabled: true } });
     await flushPromises();
 
     expect(wrapper.text()).toContain("No observations in this window.");
@@ -77,7 +73,7 @@ describe("TaskResourceTimeline", () => {
 
   it("shows an unavailable state when loading fails", async () => {
     vi.mocked(fetchTaskResourceTimeline).mockRejectedValueOnce(new Error("unavailable"));
-    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one" } });
+    const wrapper = mount(TaskResourceTimeline, { props: { taskId: "task-one", enabled: true } });
     await flushPromises();
 
     expect(wrapper.get('[role="alert"]').text()).toContain("Resource observations are unavailable.");
