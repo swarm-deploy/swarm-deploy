@@ -8,12 +8,13 @@ import TaskDetailsPanel from "./TaskDetailsPanel.vue";
 
 vi.mock("./TaskResourceTimeline.vue", () => ({
   default: {
-    props: ["taskId"],
+    props: ["taskId", "enabled"],
     template: '<div class="task-resource-timeline-stub">{{ taskId }}</div>',
   },
 }));
 
 const apiMocks = vi.hoisted(() => ({
+  fetchClusterInfo: vi.fn(),
   fetchClusterJournalEvents: vi.fn(),
 }));
 
@@ -53,6 +54,7 @@ describe("TaskDetailsPanel", () => {
     vi.stubGlobal("isSecureContext", true);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     writeText.mockClear();
+    apiMocks.fetchClusterInfo.mockResolvedValue({ journal_enabled: true });
     apiMocks.fetchClusterJournalEvents.mockResolvedValue({ events: [] });
   });
 
@@ -61,8 +63,9 @@ describe("TaskDetailsPanel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the compact overview by default without a Task Details logs action or repeated slot field", () => {
+  it("renders the compact overview by default without a Task Details logs action or repeated slot field", async () => {
     const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    await flushPromises();
 
     expect(wrapper.get(".realtime-task-panel-header").text()).toContain("Slot 1");
     expect(wrapper.get(".realtime-task-tabs").attributes("role")).toBe("tablist");
@@ -74,11 +77,18 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.get(".realtime-task-runtime").findAll(":scope > div")).toHaveLength(3);
     expect(wrapper.get(".realtime-task-runtime .app-status-badge").classes()).not.toContain("app-status-badge--filled");
     expect(wrapper.get(".realtime-task-identifiers").text()).not.toContain("Slot");
-    expect(wrapper.get(".task-resource-timeline-stub").text()).toBe("task-one");
+    expect(wrapper.find(".task-resource-timeline-stub").exists()).toBe(false);
   });
 
-  it("switches between Overview and Environment tabs", async () => {
+  it("shows task graphs only on the Usage tab and switches to Environment", async () => {
     const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    await flushPromises();
+
+    await wrapper.get("#task-usage-tab").trigger("click");
+    expect(wrapper.get("#task-usage-tab").attributes("aria-selected")).toBe("true");
+    expect(wrapper.get("#task-usage-panel").attributes("aria-labelledby")).toBe("task-usage-tab");
+    expect(wrapper.get(".task-resource-timeline-stub").text()).toBe("task-one");
+    expect(wrapper.find("#task-overview-panel").exists()).toBe(false);
 
     await selectEnvironment(wrapper);
 
@@ -87,6 +97,14 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.find("#task-overview-panel").exists()).toBe(false);
     expect(wrapper.find("#task-environment-panel h4").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("Runtime");
+  });
+
+  it("hides the Usage tab when Node Journal is disabled", async () => {
+    apiMocks.fetchClusterInfo.mockResolvedValueOnce({ journal_enabled: false });
+    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    await flushPromises();
+
+    expect(wrapper.find("#task-usage-tab").exists()).toBe(false);
   });
 
   it("translates the Events tab into Russian", () => {
