@@ -107,11 +107,13 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.find("#task-usage-tab").exists()).toBe(false);
   });
 
-  it("translates the Events tab into Russian", () => {
+  it("translates task tabs into Russian", async () => {
     i18n.global.locale.value = "ru";
 
     const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    await flushPromises();
 
+    expect(wrapper.get("#task-usage-tab").text()).toBe("Ресурсы");
     expect(wrapper.get("#task-events-tab").text()).toBe("События");
   });
 
