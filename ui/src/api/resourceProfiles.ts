@@ -1,7 +1,6 @@
 import { apiRequest } from "./client";
 
 export type ResourceWindow = "1h" | "24h" | "7d";
-export type ConsumerSort = "mem_max" | "cpu_max" | "oom_kills";
 
 export interface ResourceUsage {
   cpu_avg: number;
@@ -77,17 +76,6 @@ export interface ContainerTimeline {
   container: ContainerMetadata;
   points: TimelinePoint[];
 }
-export interface TopConsumer {
-  container: ContainerMetadata;
-  mem_max_mb: number;
-  cpu_max: number;
-  oom_kills: number;
-}
-export interface NodeTopConsumers {
-  headroom?: NodeHeadroom;
-  containers: TopConsumer[];
-}
-
 export function fetchServiceResourceProfile(service: string, window: ResourceWindow = "24h"): Promise<ResourceProfile> {
   return apiRequest(`/api/v1/swarm/services/${encodeURIComponent(service)}/resource-profile?${new URLSearchParams({ window })}`);
 }
@@ -96,7 +84,3 @@ export function fetchTaskResourceTimeline(taskId: string, window: ResourceWindow
   return apiRequest(`/api/v1/swarm/tasks/${encodeURIComponent(taskId)}/resource-timeline?${new URLSearchParams({ window })}`);
 }
 
-export function fetchNodeTopConsumers(nodeId: string, window: ResourceWindow = "1h", limit = 10, sortBy: ConsumerSort = "mem_max"): Promise<NodeTopConsumers> {
-  const params = new URLSearchParams({ window, limit: String(limit), sortBy });
-  return apiRequest(`/api/v1/nodes/${encodeURIComponent(nodeId)}/top-consumers?${params}`);
-}
