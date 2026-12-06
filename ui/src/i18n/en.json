@@ -1182,6 +1182,11 @@
   "resourceProfiles": {
     "title": "Resource Profile",
     "window": "Window",
+    "average": "Average",
+    "chartLabel": "{metric} usage over time",
+    "legend": "Chart series",
+    "peak": "Peak",
+    "taskTimeline": "Resource usage",
     "unlimited": "Unlimited",
     "throttled": "Throttled",
     "memoryLeak": "Memory Leak",
@@ -1189,10 +1194,7 @@
     "analyze": "Analyze with assistant",
     "analyzePrompt": "Analyze CPU and memory resource usage for Swarm service {service} over {window}. Check limits, reservations, throttling, OOM, memory leaks, replica skew and placement headroom; recommend settings only when supported by evidence.",
     "unavailable": "Resource observations are unavailable.",
-    "noData": "No observations in this window.",
-    "topConsumers": "Top Consumers",
-    "sortBy": "Sort by",
-    "workload": "Workload"
+    "noData": "No observations in this window."
   },
   "service": {
     "actions": "Service actions",
@@ -1340,4 +1342,3 @@
     "starting": "Starting"
   }
 }
-
