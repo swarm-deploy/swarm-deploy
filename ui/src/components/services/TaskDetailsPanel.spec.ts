@@ -6,6 +6,13 @@ import type { SwarmTaskDetails } from "../../api/types";
 import { i18n } from "../../i18n";
 import TaskDetailsPanel from "./TaskDetailsPanel.vue";
 
+vi.mock("./TaskResourceTimeline.vue", () => ({
+  default: {
+    props: ["taskId"],
+    template: '<div class="task-resource-timeline-stub">{{ taskId }}</div>',
+  },
+}));
+
 const apiMocks = vi.hoisted(() => ({
   fetchClusterJournalEvents: vi.fn(),
 }));
@@ -67,6 +74,7 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.get(".realtime-task-runtime").findAll(":scope > div")).toHaveLength(3);
     expect(wrapper.get(".realtime-task-runtime .app-status-badge").classes()).not.toContain("app-status-badge--filled");
     expect(wrapper.get(".realtime-task-identifiers").text()).not.toContain("Slot");
+    expect(wrapper.get(".task-resource-timeline-stub").text()).toBe("task-one");
   });
 
   it("switches between Overview and Environment tabs", async () => {
