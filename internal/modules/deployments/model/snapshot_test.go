@@ -55,3 +55,35 @@ func TestPublicChangeFieldsHideGoModelRepresentation(t *testing.T) {
 		})
 	}
 }
+
+func TestPrepareDoesNotPersistInlineConfigContent(t *testing.T) {
+	content := "private-inline-config-value"
+	file := compose.File{Compose: compose.Compose{
+		Services: compose.Services{{Name: "app", Image: "alpine:3", Configs: []compose.ObjectRef{{Source: "settings"}}}},
+		Configs:  compose.Configs{"settings": {Content: &content, Data: []byte(content)}},
+	}}
+	before, err := Prepare(file)
+	require.NoError(t, err)
+	config := before.Definition.Compose.Configs["settings"]
+	require.NotNil(t, config)
+	assert.Nil(t, config.Content)
+	assert.Nil(t, config.Data)
+	assert.NotEmpty(t, before.Definition.ResourceDigests["configs/settings"])
+	assert.True(t, before.Redacted["resources/configs/settings"])
+	rendered, err := before.Definition.MarshalYAML()
+	require.NoError(t, err)
+	assert.NotContains(t, string(rendered), content)
+
+	changed := "different-private-config-value"
+	file.Compose.Configs["settings"].Content = &changed
+	file.Compose.Configs["settings"].Data = []byte(changed)
+	after, err := Prepare(file)
+	require.NoError(t, err)
+	assert.NotEqual(t, before.Digest, after.Digest)
+	changes := Compare(before, after)
+	require.Len(t, changes, 1)
+	assert.Equal(t, "config", changes[0].ResourceType)
+	assert.Equal(t, "settings", changes[0].ResourceName)
+	assert.Equal(t, "content", changes[0].Field)
+	assert.True(t, changes[0].Redacted)
+}
