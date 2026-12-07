@@ -182,6 +182,16 @@ timeouts, and cancellations retain an interrupted, `verification_unknown` outcom
 Diagnostics retain the service, update state, and available task ID/exit code,
 with existing sanitization.
 
+Repeated failed, rejected, or orphaned tasks in the same desired replica slot or
+eligible global node can also fail verification early. Each Attempt starts a
+30-second budget at its first observed failure and requires distinct failed task
+IDs. Task replacement and gaps in task history preserve the budget; an observed
+running or completed replacement resets it. A pending replacement alone cannot
+exhaust the budget, so slow pulls without repeated failure evidence retain the
+normal convergence timeout. Only matching tasks from the verified generation count.
+This ends the Attempt, not Swarm's own task retries. Other unverified targets remain
+unresolved for the next Attempt, and the successful deployment baseline is unchanged.
+
 The native applier supplies the exact created/updated service names to the waiter.
 The waiter waits for the applied service version and a fresh rollout status before
 accepting running tasks. Old running tasks do not satisfy a new task generation.
@@ -194,9 +204,12 @@ Accepted updates still in progress are verified even when their specs are unchan
 With no mutations or active updates, stack apply is a no-op rather than a health check.
 
 Periodic reconciliation does not retry an unchanged non-retryable failure,
-including `convergence_failed`. Transient failures (such
-as interrupted verification or explicitly classified temporary infrastructure
-errors) are retried indefinitely with exponential delays of 1, 2, 4, ...
+including terminal Swarm update failures. Exhausting the repeated task failure
+budget is retryable unless a terminal Swarm failure was also observed. Fault codes
+such as `image_not_found` describe the cause and do not by themselves disable retry.
+These failures and transient failures (such as interrupted verification or
+explicitly classified temporary infrastructure errors) are retried indefinitely
+with exponential delays of 1, 2, 4, ...
 minutes, capped at 1 hour. The retry classification, persisted Attempt count,
 and finish time preserve the delay across restarts. Unclassified apply, Init Job,
 and cleanup failures are not assumed to be temporary.

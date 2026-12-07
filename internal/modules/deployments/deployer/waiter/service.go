@@ -32,7 +32,7 @@ var serviceWaiterTracer = otel.Tracer(
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/servicewaiter",
 )
 
-// ErrConvergenceFailed identifies an observed terminal Swarm failure, rather than an observation error.
+// ErrConvergenceFailed identifies a confirmed convergence failure, rather than an observation error.
 var ErrConvergenceFailed = errors.New("service convergence failed")
 
 // ServiceState describes the current convergence state of a service.
@@ -43,7 +43,7 @@ const (
 	ServicePending ServiceState = "pending"
 	// ServiceReady means that the requested verification succeeded; see SpecificationOnly.
 	ServiceReady ServiceState = "ready"
-	// ServiceFailed means that the service cannot converge without another update.
+	// ServiceFailed means that verification failed during this wait.
 	ServiceFailed ServiceState = "failed"
 )
 
@@ -61,16 +61,18 @@ type ServiceProgress struct {
 	Running uint64
 	// SpecificationOnly limits verification to spec acceptance, without checking task health.
 	SpecificationOnly bool
-	// FailedTaskID identifies the task responsible for a confirmed terminal failure.
+	// FailedTaskID identifies the task responsible for a confirmed convergence failure.
 	FailedTaskID string
 	// Message contains a bounded convergence diagnostic.
 	Message string
 
-	taskFault            faults.Coded
-	taskContext          string
-	pendingTaskFaults    []faults.Coded
-	placementConstraints []string
-	taskLookupFailed     bool
+	taskFault             faults.Coded
+	taskContext           string
+	pendingTaskFaults     []faults.Coded
+	placementConstraints  []string
+	taskLookupFailed      bool
+	startup               *startupObservation
+	startupBudgetExceeded bool
 }
 
 func (p *ServiceProgress) failTask(task swarm.ServiceTask, message string) {
@@ -93,7 +95,7 @@ type ServiceProgressCallback func(ServiceProgress)
 type ServiceWaitResult struct {
 	// SpecificationOnlyServices lists services verified for spec acceptance rather than task health.
 	SpecificationOnlyServices []string
-	// FailedTasks retains confirmed terminal task failures, ordered by service name.
+	// FailedTasks retains confirmed task failures, ordered by service name.
 	FailedTasks []ServiceProgress
 	// UnresolvedServices contains every target whose last observed state was not ready.
 	UnresolvedServices []string
@@ -191,6 +193,12 @@ func (w *ServiceWaiter) wait(
 
 	for {
 		settled, observeErr := w.poll(waitCtx, span, request, baseline, targets, state)
+		if state.startupBudgetExceeded() {
+			if observeErr != nil {
+				return w.withObservationFailure(ctx, state, observeErr)
+			}
+			return state.terminalError()
+		}
 		if !settled && waitCtx.Err() != nil {
 			break
 		}
@@ -292,6 +300,7 @@ func (w *ServiceWaiter) observeTargets(
 		}
 		progress, err := w.observeService(ctx, name, baseline[name], service,
 			slices.Contains(request.UnresolvedServices, name), request.ExpectedSpecs[name], request.UpdateGenerations[name])
+		progress = state.observeStartupFailures(service, progress, time.Now())
 		state.observe(span, request.Progress, service, progress)
 		if err != nil {
 			observationErrs = append(observationErrs, err)
