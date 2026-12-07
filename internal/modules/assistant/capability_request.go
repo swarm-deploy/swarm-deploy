@@ -238,7 +238,7 @@ func prepareToolBatch(
 	executionState *graphExecutionState,
 	toolCalls []llm.ToolCall,
 ) bool {
-	signature := toolBatchSignature(toolCalls)
+	signature := toolBatchSignature(toolCalls, executionState.capabilities)
 	if executionState.seenToolBatches == nil {
 		executionState.seenToolBatches = make(map[string]struct{})
 	}
@@ -259,8 +259,9 @@ func prepareToolBatch(
 	return false
 }
 
-func toolBatchSignature(toolCalls []llm.ToolCall) string {
+func toolBatchSignature(toolCalls []llm.ToolCall, capabilities []router.Capability) string {
 	parts := make([]string, 0, len(toolCalls))
+	capabilityRequest := false
 	for _, call := range toolCalls {
 		args := strings.TrimSpace(call.Arguments)
 		raw := jsontext.Value(args)
@@ -268,8 +269,17 @@ func toolBatchSignature(toolCalls []llm.ToolCall) string {
 			args = string(raw)
 		}
 		parts = append(parts, strings.TrimSpace(call.Name)+"="+args)
+		capabilityRequest = capabilityRequest || call.Name == assistantCapabilityRequestTool
 	}
 	slices.Sort(parts)
+	if !capabilityRequest {
+		capabilityNames := make([]string, 0, len(capabilities))
+		for _, capability := range capabilities {
+			capabilityNames = append(capabilityNames, string(capability))
+		}
+		slices.Sort(capabilityNames)
+		parts = append(parts, "capabilities="+strings.Join(capabilityNames, ","))
+	}
 	return strings.Join(parts, "\x00")
 }
 

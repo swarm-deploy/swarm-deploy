@@ -765,7 +765,8 @@ func TestAssistantRejectsToolOutsideSelectedRouteAtExecution(t *testing.T) {
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Empty(t, tools.calls, "out-of-route tool must not reach executor")
 	require.Len(t, requests, 3)
-	assert.True(t, requestContains(requests[2], "not allowed by the selected assistant capabilities"))
+	assert.True(t, requestContains(requests[2],
+		`call capability_request with {"capabilities":["service_runtime"]} before retrying`))
 }
 
 func TestAssistantRouterFailureStopsMainRequest(t *testing.T) {
