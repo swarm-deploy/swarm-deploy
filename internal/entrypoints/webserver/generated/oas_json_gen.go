@@ -2326,6 +2326,12 @@ func (s *AssistantChatRequest) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.IncidentInvestigation.Set {
+			e.FieldStart("incident_investigation")
+			s.IncidentInvestigation.Encode(e)
+		}
+	}
+	{
 		if s.WaitTimeoutMs.Set {
 			e.FieldStart("wait_timeout_ms")
 			s.WaitTimeoutMs.Encode(e)
@@ -2333,12 +2339,13 @@ func (s *AssistantChatRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantChatRequest = [5]string{
+var jsonFieldsNameOfAssistantChatRequest = [6]string{
 	0: "conversation_id",
 	1: "request_id",
 	2: "message",
 	3: "read_only",
-	4: "wait_timeout_ms",
+	4: "incident_investigation",
+	5: "wait_timeout_ms",
 }
 
 // Decode decodes AssistantChatRequest from json.
@@ -2389,6 +2396,16 @@ func (s *AssistantChatRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"read_only\"")
+			}
+		case "incident_investigation":
+			if err := func() error {
+				s.IncidentInvestigation.Reset()
+				if err := s.IncidentInvestigation.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"incident_investigation\"")
 			}
 		case "wait_timeout_ms":
 			if err := func() error {

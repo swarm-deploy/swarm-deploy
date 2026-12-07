@@ -592,6 +592,7 @@ export interface AssistantChatRequest {
   request_id?: string;
   message?: string;
   read_only?: boolean;
+  incident_investigation?: boolean;
   wait_timeout_ms?: number;
 }
 

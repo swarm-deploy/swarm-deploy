@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
 import { enumLabel, formatNumber, plural, t } from "../../i18n";
 
 import AppButton from "../common/AppButton.vue";
 import AppModal from "../common/AppModal.vue";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";
+import { openNewAssistantChat } from "../../router/assistant";
+import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
 import {
   alertFindingTitle, alertKindLabel, alertMessage, alertResolutionMessage, alertResourceLabel, alertStatusLabel, alertTitle,
@@ -13,7 +16,10 @@ import {
 import { formatDate, shortCommitHash } from "../../utils/format";
 
 const props = defineProps<{ linked?: boolean }>();
+const router = useRouter();
+const assistantStore = useAssistantStore();
 const overviewStore = useOverviewStore();
+const modal = ref<InstanceType<typeof AppModal> | null>(null);
 
 const timestampOptions: Intl.DateTimeFormatOptions = {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
@@ -43,6 +49,9 @@ const serviceTarget = computed(() => {
   };
 });
 const resourceTarget = computed(() => stackTarget.value ?? serviceTarget.value);
+const assistantActionLabel = computed(() => (
+  isResolved.value ? t("alerts.createPostmortem") : t("alerts.investigateWithAssistant")
+));
 
 function closeAlertDetailsModal() {
   overviewStore.closeAlertDetailsModal();
@@ -65,10 +74,55 @@ function openCommit() {
   closeAlertDetailsModal();
   void overviewStore.openCommitDetailsModal(commit);
 }
+
+function assistantDestinationQuery() {
+  const query = { ...router.currentRoute.value.query };
+  delete query.alert_id;
+  return query;
+}
+
+function alertPromptContext() {
+  const currentAlert = alert.value;
+  if (!currentAlert) return "{}";
+  return JSON.stringify({
+    id: currentAlert.id,
+    kind: currentAlert.kind,
+    status: currentAlert.status,
+    resource_type: currentAlert.resourceType,
+    resource_id: currentAlert.resourceId,
+    title: currentAlert.title,
+    message: currentAlert.message,
+    error_code: currentAlert.errorCode,
+    occurrences: currentAlert.occurrences,
+    opened_at: currentAlert.openedAt,
+    updated_at: currentAlert.updatedAt,
+    resolved_at: currentAlert.resolvedAt,
+    resolution: currentAlert.resolution,
+    findings: currentAlert.findings,
+    deployment_id: currentAlert.deploymentId,
+    commit: currentAlert.commit,
+  }, null, 2);
+}
+
+async function handleAssistantAction() {
+  const currentAlert = alert.value;
+  if (!currentAlert || !assistantStore.enabled || assistantStore.pending) return;
+  const promptKey = currentAlert.status === "resolved"
+    ? "assistant.createAlertPostmortemPrompt"
+    : "assistant.investigateAlertPrompt";
+  const prompt = t(promptKey, { alert: alertPromptContext() });
+  modal.value?.forgetReturnFocus();
+  if (!await openNewAssistantChat(router, assistantDestinationQuery())) return;
+  closeAlertDetailsModal();
+  await assistantStore.sendMessage(prompt, {
+    incidentInvestigation: true,
+  });
+}
 </script>
 
 <template>
   <AppModal
+    ref="modal"
     :open="overviewStore.alertDetailsModalOpen"
     labelledby="alert-details-title"
     card-class="alert-details-card"
@@ -184,9 +238,17 @@ function openCommit() {
 
       <footer class="alert-details-footer">
         <span>{{ t('common.updated') }} <time :datetime="alert.updatedAt" :title="formatDate(alert.updatedAt)">{{ formatDate(alert.updatedAt, timestampOptions) }}</time></span>
-        <nav v-if="stackTarget || alert.deploymentId" class="alert-details-actions" :aria-label="t('alerts.relatedResources')">
+        <nav v-if="assistantStore.enabled || stackTarget || alert.deploymentId" class="alert-details-actions" :aria-label="t('alerts.actions')">
+          <AppButton
+            v-if="assistantStore.enabled"
+            compact
+            :disabled="assistantStore.pending"
+            @click="handleAssistantAction"
+          >
+            {{ assistantActionLabel }}
+          </AppButton>
           <AppButton v-if="stackTarget" :to="stackTarget" variant="secondary" compact @click="closeOnResourceNavigation">{{ t('alerts.viewStack') }}</AppButton>
-          <AppButton v-if="alert.deploymentId" compact @click="openDeployment">
+          <AppButton v-if="alert.deploymentId" variant="secondary" compact @click="openDeployment">
             {{ t('alerts.viewDeployment') }} <span aria-hidden="true">↗</span>
           </AppButton>
         </nav>
@@ -377,7 +439,6 @@ function openCommit() {
   font-size: 12.5px;
   font-weight: 700;
 }
-
 @media (max-height: 760px) {
   :deep(.alert-details-header) { min-height: 54px; }
   :deep(.alert-details-header .modal-close) { top: 9px; }

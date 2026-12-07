@@ -8,4 +8,8 @@ func (s *AssistantChatRequest) setDefaults() {
 		val := bool(false)
 		s.ReadOnly.SetTo(val)
 	}
+	{
+		val := bool(false)
+		s.IncidentInvestigation.SetTo(val)
+	}
 }
