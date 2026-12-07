@@ -316,7 +316,10 @@ func toolResultCanBeTraced(toolName string) bool {
 		toolName != string(config.AssistantToolNameReleaseList) &&
 		toolName != string(config.AssistantToolNameReleaseGet) &&
 		toolName != string(config.AssistantToolNameDockerEventList) &&
-		toolName != string(config.AssistantToolNameDockerEventGet)
+		toolName != string(config.AssistantToolNameDockerEventGet) &&
+		toolName != string(config.AssistantToolNameGetServiceResourceProfile) &&
+		toolName != string(config.AssistantToolNameGetContainerTimeline) &&
+		toolName != string(config.AssistantToolNameGetNodeTopConsumers)
 }
 
 func decodeToolRequestPayload(payload any, requestShape any) (any, error) {
