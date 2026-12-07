@@ -184,6 +184,70 @@ func TestCapabilityRequestRecoversFromPlatformEmptyCapabilities(t *testing.T) {
 	assert.Contains(t, capturedToolNames(requests[2]), string(config.AssistantToolNameSwarmDeployConfigGet))
 }
 
+func TestCapabilityRequestRecoversMissingServiceRuntimeAfterRejectedToolCall(t *testing.T) {
+	toolExecutor := &fakeTools{
+		definitions:   assistantTestToolDefinitions(),
+		executeResult: `{"stack_name":"checklist","service_name":"school-check-list"}`,
+	}
+
+	var requests []capturedChatRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests = append(requests, decodeCapturedChatRequest(t, req))
+		w.Header().Set("Content-Type", "application/json")
+		switch len(requests) {
+		case 1:
+			writeChatResponse(t, w,
+				`{"route":"services","capabilities":["service_context"],"operation":null,"scoped_request":""}`,
+				nil,
+			)
+		case 2:
+			writeChatResponse(t, w, "", []map[string]any{{
+				"id": "spec-denied", "type": "function",
+				"function": map[string]any{
+					"name":      string(config.AssistantToolNameServiceSpecGet),
+					"arguments": `{"stack_name":"checklist","service_name":"school-check-list"}`,
+				},
+			}})
+		case 3:
+			writeChatResponse(t, w, "", []map[string]any{{
+				"id": "runtime-capability", "type": "function",
+				"function": map[string]any{
+					"name":      assistantCapabilityRequestTool,
+					"arguments": `{"capabilities":["service_runtime"]}`,
+				},
+			}})
+		case 4:
+			writeChatResponse(t, w, "", []map[string]any{{
+				"id": "spec-retry", "type": "function",
+				"function": map[string]any{
+					"name":      string(config.AssistantToolNameServiceSpecGet),
+					"arguments": `{"stack_name":"checklist","service_name":"school-check-list"}`,
+				},
+			}})
+		default:
+			writeChatResponse(t, w, "Service spec loaded.", nil)
+		}
+	}))
+	defer server.Close()
+
+	svc := newRoutingTestService(t, server.URL,
+		serviceStore(t, []model.Info{{Name: "school-check-list", Stack: "checklist"}}), toolExecutor, nil)
+	response := svc.Chat(t.Context(), ChatRequest{Message: "Покажи текущий service spec school-check-list"})
+	require.Equal(t, StatusCompleted, response.Status, response.ErrorMessage)
+	assert.Equal(t, "Service spec loaded.", response.Answer)
+	require.Len(t, requests, 5)
+
+	initialTools := capturedToolNames(requests[1])
+	assert.Contains(t, initialTools, assistantCapabilityRequestTool)
+	assert.NotContains(t, initialTools, string(config.AssistantToolNameServiceSpecGet))
+	assert.Contains(t, messageForToolCall(requests[2], "spec-denied"),
+		`call capability_request with {"capabilities":["service_runtime"]} before retrying`)
+
+	expandedTools := capturedToolNames(requests[3])
+	assert.Contains(t, expandedTools, string(config.AssistantToolNameServiceSpecGet))
+	assert.Equal(t, []string{string(config.AssistantToolNameServiceSpecGet)}, toolExecutor.calls)
+}
+
 func TestCapabilityRequestRespectsToolAllowlist(t *testing.T) {
 	tools := &fakeTools{
 		definitions: append(assistantTestToolDefinitions(),

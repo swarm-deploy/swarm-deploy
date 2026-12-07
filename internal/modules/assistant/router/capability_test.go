@@ -106,6 +106,11 @@ func TestRouterUsesDeploymentHistoryForReleases(t *testing.T) {
 	assert.NotContains(t, routerSystemPrompt, "route: releases")
 }
 
+func TestRouterUsesServiceRuntimeForServiceSpec(t *testing.T) {
+	assert.Contains(t, routerSystemPrompt,
+		`"Service spec prod/api" -> services; service_context + service_runtime`)
+}
+
 func TestIncidentHistoryCapabilityUsesExistingDiagnosticsRoute(t *testing.T) {
 	profile, ok := Profile(CapabilityIncidentHistory)
 	require.True(t, ok)
@@ -150,6 +155,28 @@ func TestReadOnlyCapabilitiesExcludeMutatingCapabilities(t *testing.T) {
 	assert.False(t, IsReadOnlyCapability(Capability("unknown")))
 	assert.True(t, IsReadOnlyCapability(CapabilityServiceRuntime))
 	assert.True(t, IsReadOnlyCapability(CapabilityPauseSync))
+}
+
+func TestReadOnlyCapabilityForTool(t *testing.T) {
+	testCases := []struct {
+		name       string
+		tool       string
+		capability Capability
+		found      bool
+	}{
+		{name: "service spec", tool: "service_spec_get", capability: CapabilityServiceRuntime, found: true},
+		{name: "configuration", tool: string(config.AssistantToolNameSwarmDeployConfigGet),
+			capability: CapabilityConfiguration, found: true},
+		{name: "writable service operation", tool: "service_restart_trigger"},
+		{name: "unknown tool", tool: "unknown"},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			capability, found := ReadOnlyCapabilityForTool(testCase.tool)
+			assert.Equal(t, testCase.found, found)
+			assert.Equal(t, testCase.capability, capability)
+		})
+	}
 }
 
 func TestRouterSystemPromptRemainsCompact(t *testing.T) {

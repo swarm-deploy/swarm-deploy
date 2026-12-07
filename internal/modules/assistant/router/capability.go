@@ -299,3 +299,17 @@ func IsReadOnlyCapability(capability Capability) bool {
 	}
 	return capability != CapabilityServiceOperations && capability != CapabilityDeploymentSync
 }
+
+// ReadOnlyCapabilityForTool returns the read-only capability that exposes a tool.
+func ReadOnlyCapabilityForTool(toolName string) (Capability, bool) {
+	for _, capability := range allCapabilities {
+		if !IsReadOnlyCapability(capability) {
+			continue
+		}
+		profile, ok := capabilityProfiles[capability]
+		if ok && slices.Contains(profile.Tools, toolName) {
+			return capability, true
+		}
+	}
+	return "", false
+}

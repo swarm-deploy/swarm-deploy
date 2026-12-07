@@ -30,6 +30,13 @@ func (g *graph) executeToolCall(
 		return "", false, errors.New("mutating tools require deterministic confirmation")
 	}
 	if _, ok := effectiveToolSet[toolCall.Name]; !ok {
+		if capability, expandable := g.expandableCapabilityForTool(effectiveToolSet, toolCall.Name); expandable {
+			return "", false, fmt.Errorf(
+				"tool is not enabled by the selected assistant capabilities; "+
+					`call capability_request with {"capabilities":[%q]} before retrying`,
+				string(capability),
+			)
+		}
 		return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
 	}
 
@@ -44,6 +51,20 @@ func (g *graph) executeToolCall(
 	}
 
 	return result, definition.IncidentInvestigation, nil
+}
+
+func (g *graph) expandableCapabilityForTool(
+	effectiveToolSet map[string]struct{}, toolName string,
+) (router.Capability, bool) {
+	if _, available := effectiveToolSet[assistantCapabilityRequestTool]; !available {
+		return "", false
+	}
+	if len(g.allowedToolSet) > 0 {
+		if _, allowed := g.allowedToolSet[toolName]; !allowed {
+			return "", false
+		}
+	}
+	return router.ReadOnlyCapabilityForTool(toolName)
 }
 
 func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) []routing.ToolDefinition {

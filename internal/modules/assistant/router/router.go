@@ -350,7 +350,7 @@ Examples:
 - "Что такое self-heal?" -> platform; []
 - "Как у меня настроены уведомления?" -> platform; configuration
 - "Дай ссылку на графану" -> services; service_context
-- "Покажи логи api" -> services; service_context + service_runtime
+- "Service spec prod/api" -> services; service_context + service_runtime
 - "Проверь DNS api.example.com" -> lookups; dns
 - "Когда истекает TLS-сертификат api.example.com?" -> lookups; tls
 - "Why does TLS certificate validation fail on 10.0.0.15:8443?" -> diagnostics; tls
