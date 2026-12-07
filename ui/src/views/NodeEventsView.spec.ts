@@ -1,9 +1,10 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchClusterJournalEvent, fetchClusterJournalEvents } from "../api/cluster";
 import { fetchServices } from "../api/services";
 import type { ClusterJournalEvent, NodeInfo, ServiceInfo } from "../api/types";
+import { i18n } from "../i18n";
 import NodeEventsView from "./NodeEventsView.vue";
 
 const { route, replace } = vi.hoisted(() => ({
@@ -47,6 +48,30 @@ const event: ClusterJournalEvent = {
   classifier: "docker-events/v1",
 };
 
+const serviceEvent: ClusterJournalEvent = {
+  ...event,
+  scope: "swarm",
+  object_type: "service",
+  action: "update",
+  actor_id: "service-1",
+  actor_name: "prod_api",
+  stack_name: "",
+  service_name: "prod_api",
+  task_id: "",
+  task_name: "",
+  container_id: "",
+  image: "",
+  exit_code: undefined,
+  attributes: {
+    image_old: "registry.example/api:1",
+    image_new: "registry.example/api:2",
+    update_state_old: "updating",
+    update_state_new: "paused",
+  },
+  severity_reason: "service_update_paused",
+  classifier: "docker-events/v2",
+};
+
 const nodes: NodeInfo[] = [{
   id: "node-1",
   hostname: "worker-1",
@@ -67,6 +92,8 @@ function catalogService(stack: string, name: string): ServiceInfo {
 }
 
 describe("NodeEventsView", () => {
+  afterEach(() => { i18n.global.locale.value = "en"; });
+
   beforeEach(() => {
     route.query = { tab: "events" };
     replace.mockClear();
@@ -78,12 +105,12 @@ describe("NodeEventsView", () => {
     vi.mocked(fetchServices).mockResolvedValue({ services: [] });
   });
 
-  it("uses the shared filters and table without a local search field", async () => {
+  it("uses the shared filters and table with search limited to stack and service filters", async () => {
     const wrapper = mount(NodeEventsView, { props: { nodes } });
     await flushPromises();
 
     expect(wrapper.findAll(".app-select")).toHaveLength(6);
-    expect(wrapper.find('input[type="search"]').exists()).toBe(false);
+    expect(wrapper.findAll('input[type="search"]')).toHaveLength(2);
     expect(wrapper.get(".node-events-table thead").text()).toContain("Node");
     expect(wrapper.text()).toContain("worker-1");
     expect(wrapper.text()).toContain("container die");
@@ -91,6 +118,95 @@ describe("NodeEventsView", () => {
     expect(wrapper.text()).not.toContain("infra / infra_postgres");
     expect(wrapper.text()).toContain("Container exited with a non-zero code");
     expect(fetchClusterJournalEvents).toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["en", "Search stacks", "Search services", "No matching services"],
+    ["ru", "Поиск стеков", "Поиск сервисов", "Подходящих сервисов нет"],
+  ] as const)("searches stack and service filter options in %s", async (locale, stackSearchLabel, serviceSearchLabel, emptyMessage) => {
+    i18n.global.locale.value = locale;
+    vi.mocked(fetchServices).mockResolvedValue({
+      services: [catalogService("prod", "api"), catalogService("prod", "worker"), catalogService("stage", "api")],
+    });
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+
+    const stackSelect = wrapper.findAll(".app-select")[4];
+    const serviceSelect = wrapper.findAll(".app-select")[5];
+    const stackSearch = stackSelect.get<HTMLInputElement>('input[type="search"]');
+    const serviceSearch = serviceSelect.get<HTMLInputElement>('input[type="search"]');
+    expect(stackSearch.attributes("aria-label")).toBe(stackSearchLabel);
+    expect(stackSearch.attributes("placeholder")).toBe(stackSearchLabel);
+    expect(serviceSearch.attributes("aria-label")).toBe(serviceSearchLabel);
+    expect(serviceSearch.attributes("placeholder")).toBe(serviceSearchLabel);
+
+    const initialRequests = vi.mocked(fetchClusterJournalEvents).mock.calls.length;
+    (stackSelect.element as HTMLDetailsElement).open = true;
+    await stackSelect.trigger("toggle");
+    await stackSearch.setValue("PRO");
+    const stackOptions = stackSelect.findAll("button.app-select-option");
+    expect(stackOptions.slice(1).map((option) => option.text())).toEqual(["prod"]);
+    expect(fetchClusterJournalEvents).toHaveBeenCalledTimes(initialRequests);
+    await stackOptions[1].trigger("click");
+    await flushPromises();
+
+    const filteredRequests = vi.mocked(fetchClusterJournalEvents).mock.calls.length;
+    (serviceSelect.element as HTMLDetailsElement).open = true;
+    await serviceSelect.trigger("toggle");
+    await serviceSearch.setValue("missing");
+    expect(serviceSelect.get(".app-select-empty").text()).toBe(emptyMessage);
+    expect(serviceSelect.findAll("button.app-select-option")).toHaveLength(1);
+    await serviceSearch.setValue("API");
+    const serviceOptions = serviceSelect.findAll("button.app-select-option");
+    expect(serviceOptions.slice(1).map((option) => option.text())).toEqual(["api"]);
+    expect(fetchClusterJournalEvents).toHaveBeenCalledTimes(filteredRequests);
+    await serviceOptions[1].trigger("click");
+    await flushPromises();
+
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({
+      stackNames: ["prod"], serviceNames: ["prod_api"],
+    }));
+    expect(serviceSearch.element.value).toBe("");
+    wrapper.unmount();
+  });
+
+  it("offers the service object filter and sends it to the journal API", async () => {
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+
+    const objectTypeSelect = wrapper.findAll(".app-select")[3];
+    const serviceOption = objectTypeSelect.findAll("button.app-select-option")
+      .find((option) => option.text() === "service");
+    expect(serviceOption).toBeDefined();
+
+    await serviceOption!.trigger("click");
+    await flushPromises();
+
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ objectTypes: ["service"] }));
+    expect(replace).toHaveBeenLastCalledWith({ query: { tab: "events", journal_type: "service" } });
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["en", "Service update paused", "Previous image", "New update state"],
+    ["ru", "Обновление сервиса приостановлено", "Предыдущий образ", "Новое состояние обновления"],
+  ] as const)("presents service rollout events in %s", async (locale, summary, imageLabel, stateLabel) => {
+    i18n.global.locale.value = locale;
+    vi.mocked(fetchClusterJournalEvents).mockResolvedValue({ events: [serviceEvent] });
+    vi.mocked(fetchClusterJournalEvent).mockResolvedValue(serviceEvent);
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+
+    expect(wrapper.get(".node-event-summary").text()).toBe(summary);
+    await wrapper.get(".node-events-row").trigger("click");
+    await flushPromises();
+
+    const drawer = wrapper.get(".app-drawer-panel");
+    expect(drawer.text()).toContain(imageLabel);
+    expect(drawer.text()).toContain(stateLabel);
+    expect(drawer.text()).toContain("registry.example/api:1");
+    expect(drawer.text()).toContain("paused");
     wrapper.unmount();
   });
 

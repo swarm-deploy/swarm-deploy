@@ -41,7 +41,7 @@ const periods: { value: Period; label: string; milliseconds: number }[] = [
   { value: "168h", label: t("cluster.nodeEvents.lastWeek"), milliseconds: 7 * 24 * 60 * 60 * 1000 },
 ];
 const severities: ClusterJournalSeverity[] = ["info", "warning", "error", "critical"];
-const objectTypes = ["container", "network", "volume", "image", "daemon", "collector"];
+const objectTypes = ["container", "service", "network", "volume", "image", "daemon", "collector"];
 const selectedPeriod = ref<Period>(normalizePeriod(route.query.journal_period));
 const selectedSeverity = ref<ClusterJournalSeverity | "">(normalizeSeverity(route.query.journal_severity));
 const selectedNode = ref(normalizeText(route.query.journal_node));
@@ -240,6 +240,10 @@ onMounted(async () => {
         :options="stackOptions"
         :reset-option="{ value: '', label: t('cluster.nodeEvents.allStacks') }"
         :label="t('cluster.nodeEvents.filterStack')"
+        searchable
+        :search-label="t('common.searchStacks')"
+        :search-placeholder="t('common.searchStacks')"
+        :empty-message="t('common.noMatchingStacks')"
         @update:model-value="selectStack"
       />
       <AppSelect
@@ -247,6 +251,10 @@ onMounted(async () => {
         :options="serviceOptions"
         :reset-option="{ value: '', label: t('cluster.nodeEvents.allServices') }"
         :label="t('cluster.nodeEvents.filterService')"
+        searchable
+        :search-label="t('common.searchServices')"
+        :search-placeholder="t('common.searchServices')"
+        :empty-message="t('common.noMatchingServices')"
         descriptive
       />
     </AppFilterPanel>

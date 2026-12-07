@@ -5,7 +5,14 @@ const knownReasons = new Set([
   "container_lifecycle", "container_healthy", "container_unhealthy", "container_restarted",
   "container_exited", "container_exit_non_zero", "container_exit_code_unknown", "container_oom",
   "container_terminated", "container_force_killed", "network_event", "volume_event",
+  "service_created", "service_removed", "service_updated", "service_update_started",
+  "service_update_completed", "service_update_paused", "service_rollback_started",
+  "service_rollback_completed", "service_rollback_paused",
   "daemon_reloaded", "event_history_gap", "event_spool_overflow", "unclassified_event",
+]);
+
+const knownAttributeLabels = new Set([
+  "image_old", "image_new", "replicas_old", "replicas_new", "update_state_old", "update_state_new",
 ]);
 
 export function journalEventName(event: ClusterJournalEvent): string {
@@ -29,6 +36,10 @@ export function journalEventSummary(event: ClusterJournalEvent): string {
     return t(`cluster.nodeEvents.reasons.${event.severity_reason}`);
   }
   return event.severity_reason || journalEventName(event);
+}
+
+export function journalEventAttributeLabel(key: string): string {
+  return knownAttributeLabels.has(key) ? t(`cluster.nodeEvents.attributeLabels.${key}`) : key;
 }
 
 export function journalSeverityLabel(value: ClusterJournalSeverity): string {
