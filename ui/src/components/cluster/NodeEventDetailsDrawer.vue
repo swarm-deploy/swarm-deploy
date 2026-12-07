@@ -4,7 +4,7 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { fetchClusterJournalEvent } from "../../api/cluster";
 import type { ClusterJournalEvent, NodeInfo } from "../../api/types";
 import { t } from "../../i18n";
-import { journalEventResource, journalSeverityLabel } from "../../utils/clusterJournal";
+import { journalEventAttributeLabel, journalEventResource, journalSeverityLabel } from "../../utils/clusterJournal";
 import { formatDate } from "../../utils/format";
 import AppDrawer from "../common/AppDrawer.vue";
 import AppTable from "../common/AppTable.vue";
@@ -77,7 +77,7 @@ onUnmounted(() => { request++; });
           <h3>{{ t('cluster.nodeEvents.attributes') }}</h3>
           <dl v-if="sortedAttributes.length > 0" class="node-event-attributes">
             <template v-for="[key, value] in sortedAttributes" :key="key">
-              <dt>{{ key }}</dt><dd><code>{{ value }}</code></dd>
+              <dt :title="key">{{ journalEventAttributeLabel(key) }}</dt><dd><code>{{ value }}</code></dd>
             </template>
           </dl>
           <p v-else class="meta">{{ t('cluster.nodeEvents.noAttributes') }}</p>

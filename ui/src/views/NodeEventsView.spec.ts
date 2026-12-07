@@ -1,9 +1,10 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchClusterJournalEvent, fetchClusterJournalEvents } from "../api/cluster";
 import { fetchServices } from "../api/services";
 import type { ClusterJournalEvent, NodeInfo, ServiceInfo } from "../api/types";
+import { i18n } from "../i18n";
 import NodeEventsView from "./NodeEventsView.vue";
 
 const { route, replace } = vi.hoisted(() => ({
@@ -47,6 +48,30 @@ const event: ClusterJournalEvent = {
   classifier: "docker-events/v1",
 };
 
+const serviceEvent: ClusterJournalEvent = {
+  ...event,
+  scope: "swarm",
+  object_type: "service",
+  action: "update",
+  actor_id: "service-1",
+  actor_name: "prod_api",
+  stack_name: "",
+  service_name: "prod_api",
+  task_id: "",
+  task_name: "",
+  container_id: "",
+  image: "",
+  exit_code: undefined,
+  attributes: {
+    image_old: "registry.example/api:1",
+    image_new: "registry.example/api:2",
+    update_state_old: "updating",
+    update_state_new: "paused",
+  },
+  severity_reason: "service_update_paused",
+  classifier: "docker-events/v2",
+};
+
 const nodes: NodeInfo[] = [{
   id: "node-1",
   hostname: "worker-1",
@@ -67,6 +92,8 @@ function catalogService(stack: string, name: string): ServiceInfo {
 }
 
 describe("NodeEventsView", () => {
+  afterEach(() => { i18n.global.locale.value = "en"; });
+
   beforeEach(() => {
     route.query = { tab: "events" };
     replace.mockClear();
@@ -91,6 +118,45 @@ describe("NodeEventsView", () => {
     expect(wrapper.text()).not.toContain("infra / infra_postgres");
     expect(wrapper.text()).toContain("Container exited with a non-zero code");
     expect(fetchClusterJournalEvents).toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
+    wrapper.unmount();
+  });
+
+  it("offers the service object filter and sends it to the journal API", async () => {
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+
+    const objectTypeSelect = wrapper.findAll(".app-select")[3];
+    const serviceOption = objectTypeSelect.findAll("button.app-select-option")
+      .find((option) => option.text() === "service");
+    expect(serviceOption).toBeDefined();
+
+    await serviceOption!.trigger("click");
+    await flushPromises();
+
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ objectTypes: ["service"] }));
+    expect(replace).toHaveBeenLastCalledWith({ query: { tab: "events", journal_type: "service" } });
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["en", "Service update paused", "Previous image", "New update state"],
+    ["ru", "Обновление сервиса приостановлено", "Предыдущий образ", "Новое состояние обновления"],
+  ] as const)("presents service rollout events in %s", async (locale, summary, imageLabel, stateLabel) => {
+    i18n.global.locale.value = locale;
+    vi.mocked(fetchClusterJournalEvents).mockResolvedValue({ events: [serviceEvent] });
+    vi.mocked(fetchClusterJournalEvent).mockResolvedValue(serviceEvent);
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+
+    expect(wrapper.get(".node-event-summary").text()).toBe(summary);
+    await wrapper.get(".node-events-row").trigger("click");
+    await flushPromises();
+
+    const drawer = wrapper.get(".app-drawer-panel");
+    expect(drawer.text()).toContain(imageLabel);
+    expect(drawer.text()).toContain(stateLabel);
+    expect(drawer.text()).toContain("registry.example/api:1");
+    expect(drawer.text()).toContain("paused");
     wrapper.unmount();
   });
 

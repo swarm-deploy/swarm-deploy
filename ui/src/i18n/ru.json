@@ -340,6 +340,15 @@
         "container_oom": "Контейнер остановлен из-за нехватки памяти",
         "container_terminated": "Контейнер остановлен сигналом TERM",
         "container_force_killed": "Контейнер принудительно остановлен",
+        "service_created": "Swarm-сервис создан",
+        "service_removed": "Swarm-сервис удалён",
+        "service_updated": "Swarm-сервис обновлён",
+        "service_update_started": "Обновление сервиса началось",
+        "service_update_completed": "Обновление сервиса завершено",
+        "service_update_paused": "Обновление сервиса приостановлено",
+        "service_rollback_started": "Откат сервиса начался",
+        "service_rollback_completed": "Откат сервиса завершён",
+        "service_rollback_paused": "Откат сервиса приостановлен",
         "network_event": "Изменение Docker-сети",
         "volume_event": "Изменение Docker volume",
         "image_pulled": "Docker-образ загружен",
@@ -347,6 +356,14 @@
         "event_history_gap": "Обнаружен пропуск в истории событий",
         "event_spool_overflow": "Локальная очередь событий переполнена",
         "unclassified_event": "Событие не классифицировано"
+      },
+      "attributeLabels": {
+        "image_old": "Предыдущий образ",
+        "image_new": "Новый образ",
+        "replicas_old": "Предыдущее число реплик",
+        "replicas_new": "Новое число реплик",
+        "update_state_old": "Предыдущее состояние обновления",
+        "update_state_new": "Новое состояние обновления"
       }
     }
   },
