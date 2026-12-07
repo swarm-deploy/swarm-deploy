@@ -240,6 +240,10 @@ onMounted(async () => {
         :options="stackOptions"
         :reset-option="{ value: '', label: t('cluster.nodeEvents.allStacks') }"
         :label="t('cluster.nodeEvents.filterStack')"
+        searchable
+        :search-label="t('common.searchStacks')"
+        :search-placeholder="t('common.searchStacks')"
+        :empty-message="t('common.noMatchingStacks')"
         @update:model-value="selectStack"
       />
       <AppSelect
@@ -247,6 +251,10 @@ onMounted(async () => {
         :options="serviceOptions"
         :reset-option="{ value: '', label: t('cluster.nodeEvents.allServices') }"
         :label="t('cluster.nodeEvents.filterService')"
+        searchable
+        :search-label="t('common.searchServices')"
+        :search-placeholder="t('common.searchServices')"
+        :empty-message="t('common.noMatchingServices')"
         descriptive
       />
     </AppFilterPanel>
