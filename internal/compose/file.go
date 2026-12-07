@@ -154,6 +154,8 @@ func (l *fileLoader) Load(ctx context.Context, path string) (*File, error) {
 		return nil, fmt.Errorf("load config files: %w", err)
 	}
 
+	loadInlineConfigContents(schema.Configs, configFiles)
+
 	secretFiles, err := loadObjectFiles(
 		ctx, l.fileReader, baseDir, "secrets", schema.Secrets,
 		func(secret *Secret) (string, bool) { return secret.File, secret.External },
@@ -197,6 +199,15 @@ func resourceDigests(configs, secrets objectFileContents) map[string]string {
 		result["secrets/"+name] = hex.EncodeToString(sum[:])
 	}
 	return result
+}
+
+func loadInlineConfigContents(configs Configs, contents objectFileContents) {
+	for alias, config := range configs {
+		if config.Content != nil {
+			setConfigData(config, []byte(*config.Content))
+			contents[alias] = config.Data
+		}
+	}
 }
 
 func setConfigData(config *Config, content []byte) {
