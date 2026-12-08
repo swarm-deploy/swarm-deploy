@@ -20,6 +20,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webhookserver"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
@@ -133,6 +134,13 @@ var modules = []module{
 			mod, err := gitops.InitModule(ctx, cfg, cnt)
 			cnt.GitOps = mod
 			return err
+		},
+	},
+	{
+		Name: "aggregation",
+		Initialize: func(_ context.Context, _ *config.Config, cnt *container) error {
+			cnt.Aggregation = aggregation.NewModule(cnt.Deployments.Store, cnt.GitOps.GitRepository, cnt.Cluster.Journal)
+			return nil
 		},
 	},
 	{
@@ -453,7 +461,9 @@ type container struct {
 
 	Event *event.Module
 	// Deployments owns deployment execution infrastructure.
-	Deployments       *deployments.Module
+	Deployments *deployments.Module
+	// Aggregation provides shared read-only projections.
+	Aggregation       *aggregation.Module
 	ReleaseManagement *releasemanagement.Module
 	Resources         *resources.Module
 	// Cluster owns persisted node observations.
@@ -532,3 +542,6 @@ func (c *container) GetRecommendationsModule() *recommendations.Module {
 func (c *container) GetAlertManagementModule() *alertmanagement.Module {
 	return c.AlertManagement
 }
+
+// GetAggregationModule returns initialized shared read projections.
+func (c *container) GetAggregationModule() *aggregation.Module { return c.Aggregation }

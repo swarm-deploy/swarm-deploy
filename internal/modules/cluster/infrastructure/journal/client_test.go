@@ -2,6 +2,7 @@ package journal
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"testing"
 	"time"
@@ -112,4 +113,29 @@ func TestClientMapsNotFound(t *testing.T) {
 	assert.ErrorIs(t, err, domain.ErrJournalEventNotFound)
 	_, err = client.SearchEvents(t.Context(), domain.JournalQuery{From: time.Now(), Limit: 10})
 	assert.ErrorIs(t, err, domain.ErrJournalQueryInvalid)
+}
+
+func TestClientSearchEventsUpperBoundAndOrder(t *testing.T) {
+	for _, ascending := range []bool{false, true} {
+		t.Run(fmt.Sprint(ascending), func(t *testing.T) {
+			from := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+			to := from.Add(time.Minute)
+			server := &journalServer{search: func(_ context.Context, request *nodejournalv1.SearchEventsRequest) (*nodejournalv1.SearchEventsResponse, error) {
+				assert.Equal(t, from, request.GetFrom().AsTime())
+				require.NotNil(t, request.To)
+				assert.Equal(t, to, request.To.AsTime())
+				expected := nodejournalv1.SortOrder_SORT_ORDER_DESC
+				if ascending {
+					expected = nodejournalv1.SortOrder_SORT_ORDER_ASC
+				}
+				assert.Equal(t, expected, request.GetSortOrder())
+				assert.Equal(t, []string{"prod"}, request.GetStackNames())
+				assert.Equal(t, []string{"prod_api"}, request.GetServiceNames())
+				return &nodejournalv1.SearchEventsResponse{}, nil
+			}}
+			_, err := newTestClient(t, server).SearchEvents(t.Context(), domain.JournalQuery{From: from, To: &to,
+				Ascending: ascending, StackNames: []string{"prod"}, ServiceNames: []string{"prod_api"}, Limit: 100})
+			require.NoError(t, err)
+		})
+	}
 }

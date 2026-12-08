@@ -134,6 +134,7 @@ var capabilityProfiles = map[Capability]CapabilityProfile{
 			"history_event_list",
 			"deployment_list",
 			"deployment_get",
+			string(config.AssistantToolNameDeployTimelineGet),
 			"release_list",
 			"release_get",
 			"recommendation_list",

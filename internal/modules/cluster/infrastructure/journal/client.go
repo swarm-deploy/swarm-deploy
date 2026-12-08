@@ -51,15 +51,24 @@ func (c *Client) SearchEvents(ctx context.Context, query domain.JournalQuery) (d
 	requestCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 
+	sortOrder := nodejournalv1.SortOrder_SORT_ORDER_DESC
+	if query.Ascending {
+		sortOrder = nodejournalv1.SortOrder_SORT_ORDER_ASC
+	}
+	var to *timestamppb.Timestamp
+	if query.To != nil {
+		to = timestamppb.New(*query.To)
+	}
 	response, err := c.reader.SearchEvents(requestCtx, &nodejournalv1.SearchEventsRequest{
 		From:            timestamppb.New(query.From),
+		To:              to,
 		NodeIds:         query.NodeIDs,
 		StackNames:      query.StackNames,
 		ServiceNames:    query.ServiceNames,
 		TaskIds:         query.TaskIDs,
 		ObjectTypes:     query.ObjectTypes,
 		MinimumSeverity: toProtoSeverity(query.MinimumSeverity),
-		SortOrder:       nodejournalv1.SortOrder_SORT_ORDER_DESC,
+		SortOrder:       sortOrder,
 		Limit:           uint32(query.Limit), //nolint:gosec // OpenAPI bounds the page size to 1..1000.
 		PageToken:       query.Cursor,
 	})

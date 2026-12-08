@@ -83,6 +83,10 @@ type JournalEvent struct {
 type JournalQuery struct {
 	// From is the inclusive lower time bound.
 	From time.Time
+	// To is the optional inclusive upper time bound.
+	To *time.Time
+	// Ascending requests chronological order; false preserves existing newest-first reads.
+	Ascending bool
 	// NodeIDs selects exact node IDs.
 	NodeIDs []string
 	// StackNames selects exact stack names.

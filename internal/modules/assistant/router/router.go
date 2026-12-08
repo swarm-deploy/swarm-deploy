@@ -294,10 +294,11 @@ func recentTurns(history []conversation.Turn, limit int) []conversation.Turn {
 
 //nolint:lll // Keeping prompt instructions on semantic lines makes the model-facing text easier to audit.
 const routerSystemPrompt = `Classify the user's request for the swarm-deploy assistant using the provided response schema.
-Classify the actual outcome using the latest message and history. Supported: learning about, using, or giving feedback on swarm-deploy, and deploying, configuring, observing, operating or troubleshooting infrastructure/workloads (even without naming Docker). Related terms alone do not make a request supported.
-An elliptical follow-up remains part of the preceding supported task when history resolves the resource, property, section, result or action; missing repeated identity alone is not needs_clarification. Re-read the goal on objections.
+Use latest message and history. Supported: swarm-deploy learning/usage/feedback and infrastructure/workload deployment, configuration, observation, operations or troubleshooting, even without naming Docker. Related terms alone are insufficient.
+An elliptical follow-up remains part of the preceding supported task when history resolves its subject; omitted identity alone is not needs_clarification. Re-read the goal on objections.
 For mixed requests, put only supported parts in scoped_request (user's language, exact names and constraints); otherwise set scoped_request to "".
 For general, out_of_scope, or needs_clarification, return capabilities=[] and operation=null.
+Read-only inspection, including timeline follow-ups, requires operation=null. Operations require a mutation requested now; history/offers or route=deployments do not authorize sync.
 Select needed capabilities, not route defaults; read-only capabilities can expand. Explanations/how-to use platform with capabilities=[] unless live data is needed. Date/time uses the built-in date tool and needs no capability. Combine service_context + deployment_history for deployment/release questions about a named service.
 
 Routes:
@@ -318,7 +319,7 @@ Capabilities:
 - cluster: nodes, networks, plugins, secrets
 - resource_profiles: CPU/RAM limits/reservations, OOM/leaks/throttling, timelines, headroom/consumers
 - docker_events: Docker Engine history (OOM, die, exit codes, tasks, services, stacks, networks, nodes); combine with diagnostics, services, cluster or deployments
-- deployment_history: deployments, releases, event history, recommendations, git diagnostics/commits/diffs
+- deployment_history: deployment timelines/slow rollouts, releases, events, recommendations, Git
 - alert_management: open/resolved operational alerts
 - deployment_sync: trigger manual synchronization
 - pause_sync: inspect Pause Sync or confirm pause/resume changes
@@ -332,12 +333,12 @@ Capabilities:
 - artifact_history: search assistant-created PRs, Git branches, and postmortem links
 - incident_history: generate a postmortem for this chat or search/read saved postmortems (add in diagnostics only when comparing past incidents is useful)
 
-Operations (non-null object fields in order: type, target, replicas, scope, expires_at; use "" for unused strings, null for unused replicas/expires_at; copy target literally from current message, never infer mutation target from history; pending confirmation is handled by backend):
-- service_restart_trigger (route=services, cap=service_operations): target, replicas=null, scope="", expires_at=null
-- service_replicas_set (route=services, cap=service_operations): target, replicas=non-negative int or null (null if count omitted), scope="", expires_at=null
-- service_self_heal_enable | service_self_heal_disable (route=services, cap=service_operations): target, replicas=null, scope="", expires_at=null (GitOps proposal; policy questions have operation=null)
-- service_image_pin (route=services, cap=service_operations): target, replicas=null, scope="", expires_at=null (pins running Swarm task digest in Git; never route as registry lookup/restart/sync)
-- deploy_sync_trigger (route=deployments, cap=deployment_sync): target="", replicas=null, scope="", expires_at=null
+Operations (fields in order: type, target, replicas, scope, expires_at; unused strings="", unused replicas/expires_at=null; copy target literally from current message, never from history; backend handles confirmation):
+- service_restart_trigger (route=services, cap=service_operations): target
+- service_replicas_set (route=services, cap=service_operations): target, replicas=non-negative int or null if omitted
+- service_self_heal_enable | service_self_heal_disable (route=services, cap=service_operations): target (GitOps proposal; policy questions have operation=null)
+- service_image_pin (route=services, cap=service_operations): target (pins running Swarm task digest in Git; never route as registry lookup/restart/sync)
+- deploy_sync_trigger (route=deployments, cap=deployment_sync): only an explicit request to start synchronization; never viewing deployment history
 - sync_pause_set (route=services|deployments, cap=pause_sync): target=stack or stack/service, replicas=non-negative int or null (combines pause+scale), scope="stack"|"service", expires_at=RFC3339 with UTC offset or null
 - sync_pause_resume (route=services|deployments, cap=pause_sync): target=stack or stack/service, replicas=null, scope="stack"|"service", expires_at=null
 
@@ -357,6 +358,7 @@ Examples:
 - "Какой сегодня день?" -> lookups; []
 - "Отключи self-heal у jobs/backup" -> services; service_operations; op=service_self_heal_disable target=jobs/backup
 - "Закрепи в Git образ, который сейчас запущен у prod/api" -> services; service_operations; op=service_image_pin target=prod/api
+- Assistant offers a deployment timeline; user "да, покажи таймлайн" -> deployments; deployment_history; operation=null
 - "Что раскатилось в deployment-42?" -> deployments; deployment_history
 - "Покажи release сервиса api" -> deployments; service_context + deployment_history
 - "Почему упал деплой infra-monitoring?" -> diagnostics; service_context + service_runtime + deployment_history + alert_management
