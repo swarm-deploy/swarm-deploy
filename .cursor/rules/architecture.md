@@ -16,7 +16,7 @@ and their implementation.
 Changes to ownership, dependency direction, or architectural contracts require explicit
 maintainer approval. Approval of a task does not imply approval of architectural changes.
 
-All ten directories under `internal/modules` are covered below. Supporting boundaries
+All eleven directories under `internal/modules` are covered below. Supporting boundaries
 are documented separately. `cmd/swarm-deploy/main.go` and each module's `module.go`
 assemble dependencies through module-specific inputs. An exported Go package or a shared
 database does not by itself authorize a new cross-module dependency.
@@ -260,6 +260,27 @@ Path: `internal/modules/recommendations`.
 
 - Analysis produces advice without mutating desired or live state. Preserve `sqlite_subscriber.go` ordering guards so delayed events cannot overwrite newer results.
 - Recommendation analysis depends on the Deployments-owned Store, not on GitOps.
+
+## Aggregation
+
+Path: `internal/modules/aggregation`.
+
+### Responsibilities
+
+- Build read-only projections across existing source modules for multiple consumers.
+- `application/deploymenttimeline.Builder` combines pinned Git metadata, persisted Deployment/Attempt and Init Job lifecycle facts, and scoped Node Journal evidence into one chronological stream.
+
+### Dependencies and Interactions
+
+- Builder-owned ports consume the Deployments domain model and Cluster journal domain contract. `module.go` adapts Git's `Repository.Show` to metadata without exposing diffs.
+- The composition root initializes Aggregation after Deployments, GitOps and Cluster. Assistant receives its shared builder; future HTTP consumers can reuse it directly.
+- Source modules do not import Aggregation. The builder owns correlation, normalization, deterministic ordering, reduction and completeness; consumers own transport and model guidance.
+
+### Architectural Invariants
+
+- No persistence, reconciliation decisions, source mutation, Docker operations, or Assistant/HTTP-specific DTOs.
+- Use only source timestamps; persisted stage statuses do not imply transition times. Missing Git/Journal evidence yields explicit partial completeness.
+- Journal reads require attempt windows, exact stack and explicit target service scope; skipped targets and ambiguous overlapping attempts are excluded.
 
 ## Assistant
 

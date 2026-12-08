@@ -8,6 +8,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/configstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
@@ -49,6 +50,8 @@ type Container interface {
 	GetResourcesModule() *resources.Module
 	// GetClusterModule returns the initialized cluster module.
 	GetClusterModule() *cluster.Module
+	// GetAggregationModule returns shared read-only projections.
+	GetAggregationModule() *aggregation.Module
 	// GetDeploymentsModule returns deployment persistence and execution infrastructure.
 	GetDeploymentsModule() *deployments.Module
 	GetGitOpsModule() *gitops.Module
@@ -124,6 +127,7 @@ func InitModule(
 		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles),
 		releaseReaders...,
 	)
+	toolExecutor.RegisterDeploymentTimelineTool(cnt.GetAggregationModule().DeploymentTimeline)
 	toolExecutor.RegisterArtifactTools(artifactRepository)
 	toolExecutor.RegisterPostmortemTools(postmortemService)
 	service, err := NewService(ctx, Config{

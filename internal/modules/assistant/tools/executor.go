@@ -164,6 +164,11 @@ func appendOptionalReadTools(
 	return append(components, NewReleaseList(readers[0]), NewReleaseGet(readers[0]))
 }
 
+// RegisterDeploymentTimelineTool adds the shared projection before assistant execution starts.
+func (e *Executor) RegisterDeploymentTimelineTool(builder DeploymentTimelineBuilder) {
+	e.registerTools(NewDeploymentTimelineGet(builder))
+}
+
 // RegisterArtifactTools adds durable artifact catalog tools before assistant execution starts.
 func (e *Executor) RegisterArtifactTools(repository artifact.Repository) {
 	e.registerTools(NewArtifactSearch(repository))
@@ -311,7 +316,8 @@ func (e *Executor) executeConfigGet(ctx context.Context, req routing.Request) (e
 }
 
 func toolResultCanBeTraced(toolName string) bool {
-	return toolName != string(config.AssistantToolNameServiceLogsGet) &&
+	return toolName != string(config.AssistantToolNameDeployTimelineGet) &&
+		toolName != string(config.AssistantToolNameServiceLogsGet) &&
 		toolName != string(config.AssistantToolNameServiceTaskLogsGet) &&
 		toolName != string(config.AssistantToolNameReleaseList) &&
 		toolName != string(config.AssistantToolNameReleaseGet) &&

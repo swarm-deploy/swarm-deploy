@@ -24,6 +24,7 @@ func TestOperationalToolCapabilities(t *testing.T) {
 	assert.Contains(t, deploymentProfile.Tools, "git_repository_diagnostics")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_list")
 	assert.Contains(t, deploymentProfile.Tools, "deployment_get")
+	assert.Contains(t, deploymentProfile.Tools, "deploy_timeline_get")
 	assert.Contains(t, deploymentProfile.Tools, "release_list")
 	assert.Contains(t, deploymentProfile.Tools, "release_get")
 	assert.Contains(t, deploymentProfile.Tools, "history_event_list")
@@ -167,4 +168,13 @@ func TestDockerEventsCapability(t *testing.T) {
 	assert.NotContains(t, DefaultCapabilities(RouteCluster), CapabilityDockerEvents)
 	assert.Contains(t, routerSystemPrompt, "service_context + docker_events")
 	assert.Contains(t, routerSystemPrompt, "cluster + docker_events")
+}
+
+func TestDeploymentTimelineRoutingExamples(t *testing.T) {
+	assert.Contains(t, routerSystemPrompt, "deployment timelines/slow rollouts")
+	profile, ok := Profile(CapabilityDeploymentHistory)
+	require.True(t, ok)
+	assert.Contains(t, profile.Tools, "deploy_timeline_get")
+	assert.NotContains(t, profile.Tools, "docker_event_list")
+	assert.Len(t, profile.Tools, 10)
 }

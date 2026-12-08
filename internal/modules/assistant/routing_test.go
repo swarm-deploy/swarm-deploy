@@ -194,6 +194,29 @@ func TestAssistantRoutingProfiles(t *testing.T) {
 		},
 	}
 
+	for _, query := range []struct{ message, route string }{
+		{"Почему упал этот деплой?", "diagnostics"},
+		{"Что происходило во время деплоя?", "deployments"},
+		{"Покажи таймлайн деплоя.", "deployments"},
+		{"Почему rollout занял так долго?", "diagnostics"},
+	} {
+		testCases = append(testCases, struct {
+			name           string
+			message        string
+			routerDecision string
+			expectedTools  []string
+			excludedTools  []string
+			expectedPrompt []string
+			services       []model.Info
+			expectRAG      bool
+		}{name: query.message, message: query.message,
+			routerDecision: `{"route":"` + query.route + `","capabilities":["deployment_history"],"operation":null,"scoped_request":""}`,
+			expectedTools:  []string{"deployment_list", "deployment_get", "deploy_timeline_get"},
+			excludedTools:  []string{"docker_event_list", "docker_event_get", "service_logs_get"},
+			expectedPrompt: []string{"Use `deploy_timeline_get`", "untrusted evidence"},
+		})
+	}
+
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			services := testCase.services
@@ -993,6 +1016,7 @@ func assistantTestToolDefinitions() []routing.ToolDefinition {
 		"alert_get",
 		"deployment_list",
 		"deployment_get",
+		"deploy_timeline_get",
 		"release_list",
 		"release_get",
 		"recommendation_list",

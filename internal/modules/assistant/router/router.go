@@ -318,7 +318,7 @@ Capabilities:
 - cluster: nodes, networks, plugins, secrets
 - resource_profiles: CPU/RAM limits/reservations, OOM/leaks/throttling, timelines, headroom/consumers
 - docker_events: Docker Engine history (OOM, die, exit codes, tasks, services, stacks, networks, nodes); combine with diagnostics, services, cluster or deployments
-- deployment_history: deployments, releases, event history, recommendations, git diagnostics/commits/diffs
+- deployment_history: deployment timelines/slow rollouts, releases, events, recommendations, Git
 - alert_management: open/resolved operational alerts
 - deployment_sync: trigger manual synchronization
 - pause_sync: inspect Pause Sync or confirm pause/resume changes
