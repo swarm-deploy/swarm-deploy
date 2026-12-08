@@ -51,6 +51,9 @@ func routeDecisionSchema() map[string]any {
 				},
 			}},
 			{name: "operation", value: map[string]any{
+				"description": "Mutation explicitly requested in the current user message. Null for read-only inspection, " +
+					"including accepting an offered deployment timeline. " +
+					"History and assistant offers do not authorize synchronization.",
 				"anyOf": operationSchemas(),
 			}},
 			{name: "scoped_request", value: map[string]any{
