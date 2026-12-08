@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -548,12 +548,12 @@ func saveSuccessfulDeployment(
 	desired compose.File,
 ) string {
 	t.Helper()
-	lifecycle := deployments.NewService(db, &dispatcher.NopDispatcher{})
-	attempt, err := lifecycle.StartIfChanged(t.Context(), stack, "commit", desired, true, deployments.StartOptions{TargetServices: desired.Compose.Services.Names()})
+	lifecycle := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
+	attempt, err := lifecycle.StartIfChanged(t.Context(), stack, "commit", desired, true, deploymentcontroller.StartOptions{TargetServices: desired.Compose.Services.Names()})
 	require.NoError(t, err)
 	require.NotNil(t, attempt)
-	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deployments.Completion{
-		Outcome: deployments.CompletionSucceeded,
+	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionSucceeded,
 	}))
 	return attempt.DeploymentID
 }

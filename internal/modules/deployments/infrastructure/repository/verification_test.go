@@ -1,4 +1,4 @@
-package modelstore
+package repository
 
 import (
 	"encoding/json/jsontext"
@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 )
 
 func TestVerificationReadsHistoricalPayloadsAndPreservesKnownEmptyResults(t *testing.T) {

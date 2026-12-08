@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop/drift"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop/policies"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
@@ -95,7 +95,7 @@ func (r *Reconciler) healService(
 	)
 
 	remediation := serviceRemediation{attempted: true}
-	_, err = r.executor.ExecuteService(ctx, deployments.ExecuteServiceRequest{
+	_, err = r.executor.ExecuteService(ctx, deploymentcontroller.ExecuteServiceRequest{
 		VerifyOnly:        verifyOnly,
 		StackName:         payload.Stack.Name,
 		SourceComposePath: payload.Desired.Path,
@@ -144,7 +144,7 @@ func (r *Reconciler) markVerificationFailed(payload *pipelinePayload, err error)
 			if remediation.applyErr != nil {
 				payload.RemediationErr = append(payload.RemediationErr,
 					fmt.Errorf("restore service %s: %w", name, remediation.applyErr))
-				if errors.Is(remediation.applyErr, deployments.ErrConvergenceFailed) {
+				if errors.Is(remediation.applyErr, deploymentcontroller.ErrConvergenceFailed) {
 					remediation.failure = "Self Heal Convergence Failed"
 				}
 			}
@@ -174,7 +174,7 @@ func (r *Reconciler) applyVerifiedDrift(
 		remediation.failure = "Self Heal Execution Outcome Unknown"
 		if drifted {
 			remediation.failure = "Self Heal Verification Failed: " + remaining.Reason
-		} else if errors.Is(remediation.applyErr, deployments.ErrConvergenceFailed) {
+		} else if errors.Is(remediation.applyErr, deploymentcontroller.ErrConvergenceFailed) {
 			remediation.failure = "Self Heal Convergence Failed"
 		}
 		if remediation.applyErr != nil {

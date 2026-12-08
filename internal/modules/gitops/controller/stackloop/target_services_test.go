@@ -19,10 +19,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
 	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -46,7 +46,7 @@ func TestReconcileTargetsUnappliedServiceRevisions(t *testing.T) {
 	cfg := &config.Config{Spec: config.Spec{DataDir: t.TempDir()}}
 	bus := &dispatcher.NopDispatcher{}
 	create := func() *Reconciler {
-		return newTestReconciler(cfg, repository, deployments.NewService(db, bus), executor, &swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, store, db)
+		return newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), executor, &swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, store, db)
 	}
 	var previous model.Stack
 	for _, step := range []struct {
@@ -129,7 +129,7 @@ func TestReconcileAppliesPendingRevisionAfterServiceResumes(t *testing.T) {
 	mockRepositoryFiles(repository, dir)
 	cfg := &config.Config{Spec: config.Spec{DataDir: t.TempDir()}}
 	bus := &dispatcher.NopDispatcher{}
-	reconciler := newTestReconciler(cfg, repository, deployments.NewService(db, bus), executor,
+	reconciler := newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), executor,
 		&swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, runtime, db)
 	pauses := syncpause.NewService(db, runtime, syncpause.NewMockStackProvider(ctrl), bus)
 	reconciler.pauseService = pauses
@@ -187,7 +187,7 @@ func TestReconcileRevertAfterPersistingDesiredCreatesNewDeployment(t *testing.T)
 	mockRepositoryFiles(repository, dir)
 	cfg := &config.Config{Spec: config.Spec{DataDir: t.TempDir()}}
 	bus := &dispatcher.NopDispatcher{}
-	reconciler := newTestReconciler(cfg, repository, deployments.NewService(db, bus), executor,
+	reconciler := newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), executor,
 		&swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, runtime, db)
 	req := ReconciliationRequest{Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}}
 	reconcile := func(commit string, api string, targets []string) {
@@ -244,7 +244,7 @@ func TestReconcilePreservesAppliedRevisionWhenDriftAnalysisFails(t *testing.T) {
 	require.NoError(t, dispatcher.SubscribeMany(bus, []events.TypeName{
 		events.TypeNameDeploySuccess, events.TypeNameDeployPreparationFailed,
 	}, "alert-management", subscriber))
-	reconciler := newTestReconciler(cfg, repository, deployments.NewService(db, bus), executor,
+	reconciler := newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), executor,
 		&swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, runtime, db)
 	req := ReconciliationRequest{Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "one"}
 	writeManifest := func(image string) {
@@ -392,7 +392,7 @@ func TestReconcileAdoptsLegacyDeploymentReceiptWithoutRedeploy(t *testing.T) {
 	bus := &dispatcher.NopDispatcher{}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("services:\n  api:\n    image: api:1\n"), 0600))
 	stack := config.StackSpec{Name: "app", ComposeFile: "app.yaml"}
-	lifecycle := deployments.NewService(db, bus)
+	lifecycle := deploymentcontroller.NewService(db, bus)
 	reconciler := newTestReconciler(cfg, repository, lifecycle, executor,
 		&swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, store, db)
 	desired, err := reconciler.preparer.Load(t.Context(), stack, "legacy")
@@ -403,7 +403,7 @@ func TestReconcileAdoptsLegacyDeploymentReceiptWithoutRedeploy(t *testing.T) {
 	// A successful deployment recorded before per-service digests and receipts existed.
 	attempt, err := lifecycle.StartIfChanged(t.Context(), "app", "legacy", *prepared, true)
 	require.NoError(t, err)
-	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deployments.Completion{Outcome: deployments.CompletionSucceeded}))
+	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionSucceeded}))
 	_, err = db.Exec(t.Context(), "UPDATE deployments SET desired_payload = json_remove(desired_payload, '$.service_digests')")
 	require.NoError(t, err)
 	_, err = db.Exec(t.Context(),
@@ -466,7 +466,7 @@ func TestReconcileRestoresServiceAfterPartialPruneFailure(t *testing.T) {
 	cfg.Spec.GitOps.Sync.Policy.SelfHeal = false
 	bus := &dispatcher.NopDispatcher{}
 	create := func() *Reconciler {
-		return newTestReconciler(cfg, repository, deployments.NewService(db, bus), executor,
+		return newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), executor,
 			&swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, store, db)
 	}
 	live := []swarm.StackService{

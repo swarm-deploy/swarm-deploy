@@ -16,8 +16,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/configstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/codec"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -761,10 +761,10 @@ func TestDeploymentCompletionOutboxPreservesAlertThresholds(t *testing.T) {
 				require.NoError(t, bus.Subscribe(typ, "alerts", subscriber))
 				var deploymentID string
 				for i := range 3 {
-					service := deployments.NewService(db, bus)
+					service := deploymentcontroller.NewService(db, bus)
 					attempt, startErr := service.StartIfChanged(ctx, "app", fmt.Sprint(i), compose.File{
 						Compose: compose.Compose{Services: compose.Services{{Name: "api", Image: "api:1"}}},
-					}, true, deployments.StartOptions{ManualRetry: true, TargetServices: []string{"api"}})
+					}, true, deploymentcontroller.StartOptions{ManualRetry: true, TargetServices: []string{"api"}})
 					require.NoError(t, startErr)
 					if i == 0 {
 						deploymentID = attempt.DeploymentID
@@ -778,17 +778,17 @@ func TestDeploymentCompletionOutboxPreservesAlertThresholds(t *testing.T) {
 					}
 					switch phase {
 					case "apply":
-						err = service.Complete(ctx, attempt.ID, deployments.Completion{
-							Outcome: deployments.CompletionApplyFailed, Diagnostic: cause,
+						err = service.Complete(ctx, attempt.ID, deploymentcontroller.Completion{
+							Outcome: deploymentcontroller.CompletionApplyFailed, Diagnostic: cause,
 						})
 					case "verification":
-						err = service.Complete(ctx, attempt.ID, deployments.Completion{
-							Outcome: deployments.CompletionVerificationInterrupted, Diagnostic: cause,
+						err = service.Complete(ctx, attempt.ID, deploymentcontroller.Completion{
+							Outcome: deploymentcontroller.CompletionVerificationInterrupted, Diagnostic: cause,
 						})
 					case "cleanup":
 						observedAt := time.Now()
-						err = service.Complete(ctx, attempt.ID, deployments.Completion{
-							Outcome: deployments.CompletionCleanupFailed, Diagnostic: cause, ObservedAt: &observedAt,
+						err = service.Complete(ctx, attempt.ID, deploymentcontroller.Completion{
+							Outcome: deploymentcontroller.CompletionCleanupFailed, Diagnostic: cause, ObservedAt: &observedAt,
 						})
 					}
 					require.NoError(t, err)
@@ -839,16 +839,16 @@ func TestConvergenceFailureSkippedTicksDoNotIncreaseOccurrencesAndRecoveryResolv
 		require.NoError(t, bus.Subscribe(typ, "alerts", subscriber))
 	}
 	desired := compose.File{Compose: compose.Compose{Services: compose.Services{{Name: "api", Image: "api:1"}}}}
-	lifecycle := deployments.NewService(db, bus)
-	attempt, err := lifecycle.StartIfChanged(ctx, "app", "first", desired, true, deployments.StartOptions{TargetServices: desired.Compose.Services.Names()})
+	lifecycle := deploymentcontroller.NewService(db, bus)
+	attempt, err := lifecycle.StartIfChanged(ctx, "app", "first", desired, true, deploymentcontroller.StartOptions{TargetServices: desired.Compose.Services.Names()})
 	require.NoError(t, err)
 	for number := 1; number <= 2; number++ {
-		require.NoError(t, lifecycle.Complete(ctx, attempt.ID, deployments.Completion{Outcome: deployments.CompletionConvergenceFailed, Diagnostic: errors.New("service api paused; task failed-task exit_code=1")}))
+		require.NoError(t, lifecycle.Complete(ctx, attempt.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionConvergenceFailed, Diagnostic: errors.New("service api paused; task failed-task exit_code=1")}))
 		processed, err := bus.ProcessNext(ctx)
 		require.NoError(t, err)
 		require.True(t, processed)
 		for range 10 {
-			skipped, err := lifecycle.StartIfChanged(ctx, "app", "tick", desired, true, deployments.StartOptions{TargetServices: desired.Compose.Services.Names()})
+			skipped, err := lifecycle.StartIfChanged(ctx, "app", "tick", desired, true, deploymentcontroller.StartOptions{TargetServices: desired.Compose.Services.Names()})
 			require.NoError(t, err)
 			assert.Nil(t, skipped)
 			processed, err := bus.ProcessNext(ctx)
@@ -873,12 +873,12 @@ func TestConvergenceFailureSkippedTicksDoNotIncreaseOccurrencesAndRecoveryResolv
 		for _, typ := range []events.TypeName{events.TypeNameDeployFailed, events.TypeNameDeploySuccess} {
 			require.NoError(t, bus.Subscribe(typ, "alerts", subscriber))
 		}
-		lifecycle = deployments.NewService(db, bus)
-		attempt, err = lifecycle.StartIfChanged(ctx, "app", "manual", desired, false, deployments.StartOptions{ManualRetry: true, TargetServices: desired.Compose.Services.Names()})
+		lifecycle = deploymentcontroller.NewService(db, bus)
+		attempt, err = lifecycle.StartIfChanged(ctx, "app", "manual", desired, false, deploymentcontroller.StartOptions{ManualRetry: true, TargetServices: desired.Compose.Services.Names()})
 		require.NoError(t, err)
 		require.NotNil(t, attempt)
 	}
-	require.NoError(t, lifecycle.Complete(ctx, attempt.ID, deployments.Completion{Outcome: deployments.CompletionSucceeded}))
+	require.NoError(t, lifecycle.Complete(ctx, attempt.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionSucceeded}))
 	processed, err := bus.ProcessNext(ctx)
 	require.NoError(t, err)
 	require.True(t, processed)

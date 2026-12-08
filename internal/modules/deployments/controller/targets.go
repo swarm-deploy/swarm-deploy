@@ -1,4 +1,4 @@
-package deployments
+package controller
 
 import (
 	"context"
@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 )
 
 // normalizedServiceNames keeps nil distinct from an empty scope.

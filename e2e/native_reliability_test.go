@@ -24,11 +24,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/converter"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -120,7 +120,7 @@ func TestRealSwarmMetadataUpdatePartialApplyRetry(t *testing.T) {
 		file.Compose.Networks = map[string]compose.Network{"default": {External: true, Name: "host"}}
 		return file
 	}
-	req := deployments.ExecuteRequest{
+	req := deploymentcontroller.ExecuteRequest{
 		Stack: config.StackSpec{Name: f.stack}, Commit: "initial", Desired: load("initial", false), SourceChanged: true, TargetServices: []string{"a"},
 	}
 	result, err := f.executor.Execute(f.ctx, req)

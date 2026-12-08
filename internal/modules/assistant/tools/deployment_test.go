@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -19,38 +19,38 @@ import (
 func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	publisher := &dispatcher.NopDispatcher{}
-	service := deployments.NewService(db, publisher)
+	service := deploymentcontroller.NewService(db, publisher)
 	store := deploymentstore.NewStore(db)
 	failedIDs := make([]string, 0, 3)
 	for index, stack := range []string{"api", "other", "api", "api"} {
 		file := deploymentToolCompose(index)
 		attempt, err := service.StartIfChanged(
-			t.Context(), stack, string(rune('a'+index)), file, true, deployments.StartOptions{TargetServices: file.Compose.Services.Names()},
+			t.Context(), stack, string(rune('a'+index)), file, true, deploymentcontroller.StartOptions{TargetServices: file.Compose.Services.Names()},
 		)
 		require.NoError(t, err)
 		if index == 1 {
-			require.NoError(t, service.Complete(t.Context(), attempt.ID, deployments.Completion{
-				Outcome: deployments.CompletionSucceeded,
+			require.NoError(t, service.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{
+				Outcome: deploymentcontroller.CompletionSucceeded,
 			}))
 			continue
 		}
 		failedIDs = append(failedIDs, attempt.DeploymentID)
-		require.NoError(t, service.Complete(t.Context(), attempt.ID, deployments.Completion{
-			Outcome:    deployments.CompletionApplyFailed,
+		require.NoError(t, service.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{
+			Outcome:    deploymentcontroller.CompletionApplyFailed,
 			Diagnostic: errors.New("registry request failed: token=private-value"),
 		}))
 	}
 	running, err := service.StartIfChanged(
-		t.Context(), "running", "running", deploymentToolCompose(10), true, deployments.StartOptions{TargetServices: deploymentToolCompose(10).Compose.Services.Names()},
+		t.Context(), "running", "running", deploymentToolCompose(10), true, deploymentcontroller.StartOptions{TargetServices: deploymentToolCompose(10).Compose.Services.Names()},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, running)
 	interrupted, err := service.StartIfChanged(
-		t.Context(), "interrupted", "interrupted", deploymentToolCompose(11), true, deployments.StartOptions{TargetServices: deploymentToolCompose(11).Compose.Services.Names()},
+		t.Context(), "interrupted", "interrupted", deploymentToolCompose(11), true, deploymentcontroller.StartOptions{TargetServices: deploymentToolCompose(11).Compose.Services.Names()},
 	)
 	require.NoError(t, err)
-	require.NoError(t, service.Complete(t.Context(), interrupted.ID, deployments.Completion{
-		Outcome: deployments.CompletionProcessInterrupted,
+	require.NoError(t, service.Complete(t.Context(), interrupted.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionProcessInterrupted,
 	}))
 	require.NotNil(t, interrupted)
 

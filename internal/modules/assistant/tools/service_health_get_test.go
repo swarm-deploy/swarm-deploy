@@ -14,9 +14,9 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -27,7 +27,7 @@ import (
 type serviceHealthTestStores struct {
 	alerts      *alertstore.SQLStore
 	deployments *deploymentstore.Store
-	service     *deployments.Service
+	service     *deploymentcontroller.Service
 }
 
 func newServiceHealthTestStores(t *testing.T) serviceHealthTestStores {
@@ -38,21 +38,21 @@ func newServiceHealthTestStores(t *testing.T) serviceHealthTestStores {
 	return serviceHealthTestStores{
 		alerts:      alertstore.NewSQLStore(db),
 		deployments: deploymentstore.NewStore(db),
-		service: deployments.NewService(db, &dispatcher.NopDispatcher{}, deployments.WithClock(func() time.Time {
+		service: deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{}, deploymentcontroller.WithClock(func() time.Time {
 			clock = clock.Add(time.Minute)
 			return clock
 		})),
 	}
 }
 
-func (s serviceHealthTestStores) deploy(t *testing.T, index int, outcome deployments.CompletionOutcome) string {
+func (s serviceHealthTestStores) deploy(t *testing.T, index int, outcome deploymentcontroller.CompletionOutcome) string {
 	t.Helper()
 	attempt, err := s.service.StartIfChanged(
 		t.Context(), "shop", string(rune('a'+index)), deploymentToolCompose(index), true,
 	)
 	require.NoError(t, err)
-	completion := deployments.Completion{Outcome: outcome}
-	if outcome != deployments.CompletionSucceeded {
+	completion := deploymentcontroller.Completion{Outcome: outcome}
+	if outcome != deploymentcontroller.CompletionSucceeded {
 		completion.Diagnostic = errors.New("apply failed")
 	}
 	require.NoError(t, s.service.Complete(t.Context(), attempt.ID, completion))
@@ -97,8 +97,8 @@ func expectServiceHealthLiveAPI(services *swarm.MockServiceManager, live *swarm.
 
 func TestServiceHealthGetCollectsAndLinksEvidence(t *testing.T) {
 	stores := newServiceHealthTestStores(t)
-	succeededID := stores.deploy(t, 0, deployments.CompletionSucceeded)
-	failedID := stores.deploy(t, 1, deployments.CompletionApplyFailed)
+	succeededID := stores.deploy(t, 0, deploymentcontroller.CompletionSucceeded)
+	failedID := stores.deploy(t, 1, deploymentcontroller.CompletionApplyFailed)
 
 	openedAt := serviceHealthTestNow.Add(-time.Hour)
 	resolvedAt := openedAt.Add(time.Minute)
@@ -232,27 +232,27 @@ func TestServiceHealthGetSourceAvailability(t *testing.T) {
 
 func TestServiceHealthGetUsesLastAttemptForRequestedService(t *testing.T) {
 	stores := newServiceHealthTestStores(t)
-	succeededID := stores.deploy(t, 0, deployments.CompletionSucceeded)
+	succeededID := stores.deploy(t, 0, deploymentcontroller.CompletionSucceeded)
 	desired := deploymentToolCompose(1)
 	desired.Compose.Services = append(desired.Compose.Services, compose.Service{Name: "worker", Image: "worker:v1"})
 
-	failed, err := stores.service.StartIfChanged(t.Context(), "shop", "stack-commit", desired, true, deployments.StartOptions{
+	failed, err := stores.service.StartIfChanged(t.Context(), "shop", "stack-commit", desired, true, deploymentcontroller.StartOptions{
 		TargetServices: []string{"api"}, ServiceCommits: map[string]string{"api": "api-commit"},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, failed)
-	require.NoError(t, stores.service.Complete(t.Context(), failed.ID, deployments.Completion{
-		Outcome:    deployments.CompletionConvergenceFailed,
+	require.NoError(t, stores.service.Complete(t.Context(), failed.ID, deploymentcontroller.Completion{
+		Outcome:    deploymentcontroller.CompletionConvergenceFailed,
 		Diagnostic: errors.New("api did not converge"),
 	}))
-	retry, err := stores.service.StartIfChanged(t.Context(), "shop", "retry-commit", desired, false, deployments.StartOptions{
+	retry, err := stores.service.StartIfChanged(t.Context(), "shop", "retry-commit", desired, false, deploymentcontroller.StartOptions{
 		TargetServices: []string{"worker"}, ManualRetry: true,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, retry)
 	require.Equal(t, failed.DeploymentID, retry.DeploymentID)
-	require.NoError(t, stores.service.Complete(t.Context(), retry.ID, deployments.Completion{
-		Outcome: deployments.CompletionSucceeded,
+	require.NoError(t, stores.service.Complete(t.Context(), retry.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionSucceeded,
 	}))
 
 	services := swarm.NewMockServiceManager(gomock.NewController(t))
