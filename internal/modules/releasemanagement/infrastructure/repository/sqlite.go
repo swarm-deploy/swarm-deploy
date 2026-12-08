@@ -1,5 +1,5 @@
-// Package modelstore persists Release Management models in SQLite.
-package modelstore
+// Package repository persists Release Management models in SQLite.
+package repository
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/google/uuid"
-	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
+	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 

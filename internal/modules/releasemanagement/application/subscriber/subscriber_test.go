@@ -1,4 +1,4 @@
-package releasemanagement
+package subscriber
 
 import (
 	"testing"
@@ -13,8 +13,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
-	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
-	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/modelstore"
+	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
+	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
