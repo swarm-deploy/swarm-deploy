@@ -87,7 +87,7 @@ Path: `internal/modules/releasemanagement`.
 
 - Own service-scoped Release identity, descriptions, Release-to-Deployment links, persistence, pagination, and read-only queries.
 - Project release metadata from existing Deployment lifecycle events when enabled.
-- Keep Release models in `model`, the SQL repository in `infrastructure/repository`, and the lifecycle event projection in `application/subscriber`.
+- Keep Release models in `domain`, the SQL repository in `infrastructure/repository`, and the lifecycle event projection in `application/subscriber`.
 
 ### Non-responsibilities
 

@@ -10,8 +10,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/application/subscriber"
+	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/infrastructure/repository"
-	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 

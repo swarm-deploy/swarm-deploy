@@ -6,7 +6,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
+	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel"
 )

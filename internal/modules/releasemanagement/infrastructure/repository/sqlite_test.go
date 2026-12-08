@@ -9,7 +9,7 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
+	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"

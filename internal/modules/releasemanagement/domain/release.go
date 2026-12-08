@@ -1,5 +1,5 @@
-// Package model defines the Release Management read model.
-package model
+// Package domain defines the Release Management read model.
+package domain
 
 import "time"
 
