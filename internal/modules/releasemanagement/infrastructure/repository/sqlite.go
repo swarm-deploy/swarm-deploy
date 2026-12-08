@@ -1,5 +1,5 @@
-// Package modelstore persists Release Management models in SQLite.
-package modelstore
+// Package repository persists Release Management models in SQLite.
+package repository
 
 import (
 	"context"

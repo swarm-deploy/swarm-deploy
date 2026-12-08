@@ -1,4 +1,4 @@
-package releasemanagement
+package subscriber
 
 import (
 	"context"

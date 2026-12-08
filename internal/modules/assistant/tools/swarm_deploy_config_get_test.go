@@ -19,7 +19,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
-	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/modelstore"
+	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
-	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/modelstore"
+	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )

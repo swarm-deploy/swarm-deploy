@@ -87,6 +87,7 @@ Path: `internal/modules/releasemanagement`.
 
 - Own service-scoped Release identity, descriptions, Release-to-Deployment links, persistence, pagination, and read-only queries.
 - Project release metadata from existing Deployment lifecycle events when enabled.
+- Keep Release models in `model`, the SQL repository in `infrastructure/repository`, and the lifecycle event projection in `application/subscriber`.
 
 ### Non-responsibilities
 
@@ -96,7 +97,7 @@ Path: `internal/modules/releasemanagement`.
 
 ### Dependencies and Interactions
 
-- `module.go` registers a transactional durable DB subscriber for `DeploySuccess`, `DeployFailed`, and `DeployInterrupted` only when `releaseManagement.enabled` is true. It is external to Deployments, but is not a `dispatcher.External` network-I/O consumer.
+- `module.go` wires the SQL repository and registers the transactional durable DB subscriber from `application/subscriber` for `DeploySuccess`, `DeployFailed`, and `DeployInterrupted` only when `releaseManagement.enabled` is true. It is external to Deployments, but is not a `dispatcher.External` network-I/O consumer.
 - The subscriber uses the public Deployments Store to load service-scoped metadata from the persisted desired snapshot by `deployment_id`; it does not rely on in-memory `StackDefinition`.
 - Notifications independently read the same Deployments snapshot for `DeploySuccess` presentation and never read Release Management tables. Assistant tools use the read-only Release Management Reader.
 

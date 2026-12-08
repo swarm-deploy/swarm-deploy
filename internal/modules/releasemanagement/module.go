@@ -9,8 +9,9 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/application/subscriber"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/infrastructure/repository"
 	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -50,12 +51,12 @@ type Container interface {
 
 // InitModule initializes the release read model and optional durable projection.
 func InitModule(_ context.Context, cfg *config.Config, cnt Container) (*Module, error) {
-	store := modelstore.NewSQLStore(cnt.GetStorage())
+	store := repository.NewSQLStore(cnt.GetStorage())
 	module := &Module{Store: store, Enabled: cfg.Spec.ReleaseManagement.Enabled}
 	if !module.Enabled {
 		return module, nil
 	}
-	subscriber := NewSubscriber(cnt.GetDeploymentsModule().Store, store)
+	projection := subscriber.NewSubscriber(cnt.GetDeploymentsModule().Store, store)
 	if err := dispatcher.SubscribeMany(
 		cnt.GetEventModule().Dispatcher,
 		[]events.TypeName{
@@ -64,7 +65,7 @@ func InitModule(_ context.Context, cfg *config.Config, cnt Container) (*Module, 
 			events.TypeNameDeployInterrupted,
 		},
 		subscriptionID,
-		subscriber,
+		projection,
 	); err != nil {
 		return nil, err
 	}
