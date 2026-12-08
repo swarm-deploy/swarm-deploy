@@ -24,7 +24,7 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
-// FailureCategory is a stable classification of a remote Git failure.
+// FailureCategory is a stable classification of a Git failure.
 type FailureCategory string
 
 const (
@@ -61,10 +61,21 @@ const (
 	FailureCodeUnexpectedEOF       FailureCode = "git_unexpected_eof"
 	FailureCodeReferenceNotFound   FailureCode = "git_reference_not_found"
 	FailureCodeSSHHostVerification FailureCode = "git_ssh_host_verification_failed"
+	FailureCodeLocalRepositoryOpen FailureCode = "git_local_repository_open_failed"
+	FailureCodeLocalWorktreeOpen   FailureCode = "git_local_worktree_open_failed"
+	FailureCodeLocalHeadRead       FailureCode = "git_local_head_read_failed"
+	FailureCodeLocalIndexRead      FailureCode = "git_local_index_read_failed"
 	FailureCodeRepositoryLock      FailureCode = "git_repository_lock_timeout"
 	FailureCodeOriginMissing       FailureCode = "git_origin_missing"
 	FailureCodeOriginMismatch      FailureCode = "git_origin_mismatch"
 	FailureCodePullFailed          FailureCode = "git_pull_failed"
+)
+
+const (
+	localRepositoryOpenDiagnostic = "Local Git repository could not be opened"
+	localWorktreeOpenDiagnostic   = "Local Git worktree could not be opened"
+	localHeadReadDiagnostic       = "Local Git repository HEAD could not be read"
+	localIndexReadDiagnostic      = "Local Git repository index could not be read"
 )
 
 var (
@@ -85,8 +96,14 @@ type PullError struct {
 
 func (e *PullError) Error() string { return e.diagnostic }
 
-// Category returns the stable remote failure classification.
+// Category returns the stable Git failure classification.
 func (e *PullError) Category() FailureCategory { return e.category }
+
+func newLocalPullError(code FailureCode, diagnostic string, err error) error {
+	return &PullError{
+		category: FailureOther, code: code, diagnostic: diagnostic, errorTypes: gitErrorTypeChain(err),
+	}
+}
 
 // ClassifyPullError converts transport-specific failures to safe structured errors.
 func ClassifyPullError(err error, repository string, authType config.GitAuthType) error {

@@ -205,12 +205,15 @@ func (r *GoGitRepository) Pull(ctx context.Context) (PullResult, error) {
 
 	worktree, err := r.repository.Worktree()
 	if err != nil {
-		return PullResult{}, fmt.Errorf("open worktree: %w", err)
+		return PullResult{}, newLocalPullError(FailureCodeLocalWorktreeOpen, localWorktreeOpenDiagnostic, err)
 	}
 
 	previousHash, err := r.head()
 	if err != nil {
-		return PullResult{}, fmt.Errorf("get current head: %w", err)
+		return PullResult{}, newLocalPullError(FailureCodeLocalHeadRead, localHeadReadDiagnostic, err)
+	}
+	if _, err = r.repository.Storer.Index(); err != nil {
+		return PullResult{}, newLocalPullError(FailureCodeLocalIndexRead, localIndexReadDiagnostic, err)
 	}
 
 	err = worktree.PullContext(ctx, &gogit.PullOptions{
@@ -228,7 +231,7 @@ func (r *GoGitRepository) Pull(ctx context.Context) (PullResult, error) {
 
 	newHash, err := r.head()
 	if err != nil {
-		return PullResult{}, fmt.Errorf("get current head after pull: %w", err)
+		return PullResult{}, newLocalPullError(FailureCodeLocalHeadRead, localHeadReadDiagnostic, err)
 	}
 
 	return PullResult{
@@ -502,11 +505,11 @@ func openRepository(
 		return repo, nil
 	}
 	if !errors.Is(err, gogit.ErrRepositoryNotExists) {
-		return nil, err
+		return nil, newLocalPullError(FailureCodeLocalRepositoryOpen, localRepositoryOpenDiagnostic, err)
 	}
 
 	if err = os.MkdirAll(path, 0o755); err != nil {
-		return nil, fmt.Errorf("create repository dir: %w", err)
+		return nil, newLocalPullError(FailureCodeLocalRepositoryOpen, localRepositoryOpenDiagnostic, err)
 	}
 
 	repo, err = gogit.PlainCloneContext(ctx, path, false, &gogit.CloneOptions{

@@ -1,6 +1,6 @@
 package events
 
-// GitFailureCategory identifies a stable class of Git remote failure.
+// GitFailureCategory identifies a stable class of Git failure.
 type GitFailureCategory string
 
 const (
@@ -37,13 +37,17 @@ const (
 	GitFailureCodeUnexpectedEOF       GitFailureCode = "git_unexpected_eof"
 	GitFailureCodeReferenceNotFound   GitFailureCode = "git_reference_not_found"
 	GitFailureCodeSSHHostVerification GitFailureCode = "git_ssh_host_verification_failed"
+	GitFailureCodeLocalRepositoryOpen GitFailureCode = "git_local_repository_open_failed"
+	GitFailureCodeLocalWorktreeOpen   GitFailureCode = "git_local_worktree_open_failed"
+	GitFailureCodeLocalHeadRead       GitFailureCode = "git_local_head_read_failed"
+	GitFailureCodeLocalIndexRead      GitFailureCode = "git_local_index_read_failed"
 	GitFailureCodeRepositoryLock      GitFailureCode = "git_repository_lock_timeout"
 	GitFailureCodeOriginMissing       GitFailureCode = "git_origin_missing"
 	GitFailureCodeOriginMismatch      GitFailureCode = "git_origin_mismatch"
 	GitFailureCodePullFailed          GitFailureCode = "git_pull_failed"
 )
 
-// GitPullFailed is an internal durable observation of a failed remote pull.
+// GitPullFailed is an internal durable observation of a failed Git pull attempt.
 type GitPullFailed struct {
 	// Repository is the credential-free repository identifier.
 	Repository string

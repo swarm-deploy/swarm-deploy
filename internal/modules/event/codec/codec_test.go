@@ -509,6 +509,29 @@ func TestGitNetworkDiagnosticsSurviveDurableCodec(t *testing.T) {
 	}
 }
 
+func TestGitLocalDiagnosticsSurviveDurableCodec(t *testing.T) {
+	for code, description := range map[events.GitFailureCode]string{
+		events.GitFailureCodeLocalRepositoryOpen: "Local Git repository could not be opened",
+		events.GitFailureCodeLocalWorktreeOpen:   "Local Git worktree could not be opened",
+		events.GitFailureCodeLocalHeadRead:       "Local Git repository HEAD could not be read",
+		events.GitFailureCodeLocalIndexRead:      "Local Git repository index could not be read",
+	} {
+		t.Run(string(code), func(t *testing.T) {
+			original := &events.GitPullFailed{
+				Repository: "git.example.com/team/app", Category: events.GitFailureOther,
+				Code: code, Description: description, TriggerReason: "manual",
+			}
+			payload, err := Encode(original)
+			require.NoError(t, err)
+			decoded, err := Decode(events.TypeNameGitPullFailed, Version, payload)
+			require.NoError(t, err)
+			failure := decoded.(*events.GitPullFailed)
+			assert.Equal(t, code, failure.Code)
+			assert.Equal(t, description, failure.Description)
+		})
+	}
+}
+
 func TestGitPullCodecInfersCodeForLegacyPayload(t *testing.T) {
 	decoded, err := Decode(events.TypeNameGitPullFailed, Version, []byte(
 		`{"repository":"git.example.com/team/app","category":"network","description":"Git repository connection timed out"}`,
