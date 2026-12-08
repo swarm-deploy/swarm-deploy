@@ -13,9 +13,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertlifecycle "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/lifecycle"
+	alertsubscriber "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/subscriber"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
@@ -120,9 +121,9 @@ func TestReconcileReplicaDriftPolicy(t *testing.T) {
 			state := readSQLState(t, stateStore).Stacks["app"].Services["api"]
 			assert.Equal(t, tt.status, state.SyncStatus)
 			var types []events.TypeName
-			alerts := alertstore.NewSQLStore(db)
-			subscriber := alertmanagement.NewSQLSubscriber(alerts, &dispatcher.NopDispatcher{},
-				func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, cfg)
+			alerts := alertrepository.NewSQLStore(db)
+			subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
+				alertlifecycle.NewLifecycle(alerts, &dispatcher.NopDispatcher{}, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), cfg))
 			for i, event := range captured {
 				types = append(types, event.Type().Name())
 				require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{
@@ -130,7 +131,7 @@ func TestReconcileReplicaDriftPolicy(t *testing.T) {
 				}))
 			}
 			assert.Equal(t, tt.eventTypes, types)
-			stored, err := alerts.List(t.Context(), alertstore.ListFilter{})
+			stored, err := alerts.List(t.Context(), alertdomain.ListFilter{})
 			require.NoError(t, err)
 			assert.Len(t, stored, tt.alerts)
 		})

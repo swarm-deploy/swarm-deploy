@@ -7,32 +7,32 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
 func TestAlertListFiltersDefaultsAndRepresentations(t *testing.T) {
-	store := alertstore.NewSQLStore(testutil.OpenSQLite(t))
+	store := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
 	now := time.Date(2026, time.October, 11, 12, 0, 0, 0, time.UTC)
 	resolvedAt := now.Add(time.Minute)
-	alerts := []alertmodel.Alert{
-		{ID: "open-stack", Fingerprint: "sync_failed:stack:api", Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: alertmodel.ResourceTypeStack, ResourceID: "api", Status: alertmodel.AlertStatusOpen,
+	alerts := []alertdomain.Alert{
+		{ID: "open-stack", Fingerprint: "sync_failed:stack:api", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "api", Status: alertdomain.AlertStatusOpen,
 			Title: "Synchronization failed", Message: "apply failed", FailureStage: "apply", ErrorCode: "apply_failed",
-			Findings: []alertmodel.Finding{{Code: faults.CodeImageNotFound, Summary: "api:1 is missing", DetectedAt: now}},
+			Findings: []alertdomain.Finding{{Code: faults.CodeImageNotFound, Summary: "api:1 is missing", DetectedAt: now}},
 			Commit:   "abc", Occurrences: 2, OpenedAt: now, UpdatedAt: now,
 			OpenEventID: "event-open", LatestEventID: "event-latest"},
-		{ID: "open-node", Fingerprint: "node_disconnected:node:node-1", Kind: alertmodel.AlertKindNodeDisconnected,
-			ResourceType: alertmodel.ResourceTypeNode, ResourceID: "node-1", Status: alertmodel.AlertStatusOpen,
+		{ID: "open-node", Fingerprint: "node_disconnected:node:node-1", Kind: alertdomain.AlertKindNodeDisconnected,
+			ResourceType: alertdomain.ResourceTypeNode, ResourceID: "node-1", Status: alertdomain.AlertStatusOpen,
 			Title: "Node disconnected", Occurrences: 1, OpenedAt: now, UpdatedAt: now.Add(time.Second)},
-		{ID: "resolved-stack", Fingerprint: "sync_failed:stack:web", Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: alertmodel.ResourceTypeStack, ResourceID: "web", Status: alertmodel.AlertStatusResolved,
+		{ID: "resolved-stack", Fingerprint: "sync_failed:stack:web", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "web", Status: alertdomain.AlertStatusResolved,
 			Title: "Synchronization failed", DeploymentID: "deployment-1", Occurrences: 1, OpenedAt: now,
 			UpdatedAt: resolvedAt, ResolvedAt: &resolvedAt,
-			Resolution: &alertmodel.AlertResolution{Reason: alertmodel.ResolutionReasonRecovered, Message: "recovered"}},
+			Resolution: &alertdomain.AlertResolution{Reason: alertdomain.ResolutionReasonRecovered, Message: "recovered"}},
 	}
 	for _, alert := range alerts {
 		require.NoError(t, store.Create(t.Context(), alert))
@@ -40,7 +40,7 @@ func TestAlertListFiltersDefaultsAndRepresentations(t *testing.T) {
 	tool := NewAlertList(store)
 	properties := tool.Definition().ParametersJSONSchema["properties"].(map[string]any)
 	kind := properties["kind"].(map[string]any)
-	assert.Contains(t, kind["enum"].([]string), string(alertmodel.AlertKindGitRepositoryUnavailable))
+	assert.Contains(t, kind["enum"].([]string), string(alertdomain.AlertKindGitRepositoryUnavailable))
 
 	testCases := []struct {
 		name    string
@@ -49,9 +49,9 @@ func TestAlertListFiltersDefaultsAndRepresentations(t *testing.T) {
 	}{
 		{name: "default open", request: alertListRequest{}, wantIDs: []string{"open-node", "open-stack"}},
 		{name: "resolved", request: alertListRequest{Status: "resolved"}, wantIDs: []string{"resolved-stack"}},
-		{name: "all kind", request: alertListRequest{Status: "all", Kind: string(alertmodel.AlertKindSyncFailed)},
+		{name: "all kind", request: alertListRequest{Status: "all", Kind: string(alertdomain.AlertKindSyncFailed)},
 			wantIDs: []string{"resolved-stack", "open-stack"}},
-		{name: "resource type", request: alertListRequest{ResourceType: string(alertmodel.ResourceTypeNode)},
+		{name: "resource type", request: alertListRequest{ResourceType: string(alertdomain.ResourceTypeNode)},
 			wantIDs: []string{"open-node"}},
 		{name: "resource id", request: alertListRequest{ResourceID: "api"}, wantIDs: []string{"open-stack"}},
 		{name: "empty", request: alertListRequest{ResourceID: "missing"}, wantIDs: []string{}},
@@ -137,7 +137,7 @@ func TestAlertListFiltersDefaultsAndRepresentations(t *testing.T) {
 }
 
 func TestAlertToolsValidateLimitsAndNotFound(t *testing.T) {
-	store := alertstore.NewSQLStore(testutil.OpenSQLite(t))
+	store := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
 	tool := NewAlertList(store)
 	for _, limit := range []int{0, maxAlertLimit + 1} {
 		t.Run("limit", func(t *testing.T) {
@@ -146,5 +146,5 @@ func TestAlertToolsValidateLimitsAndNotFound(t *testing.T) {
 		})
 	}
 	_, err := NewAlertGet(store).Execute(t.Context(), routing.Request{Payload: alertGetRequest{ID: "missing"}})
-	require.ErrorIs(t, err, alertstore.ErrAlertNotFound)
+	require.ErrorIs(t, err, alertdomain.ErrAlertNotFound)
 }

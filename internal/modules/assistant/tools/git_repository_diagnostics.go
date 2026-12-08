@@ -6,8 +6,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
@@ -122,10 +121,10 @@ func (g *GitRepositoryDiagnostics) readAccess(ctx context.Context, result *repos
 	if state != nil && state.GitAccess != nil && state.GitAccess.Repository == g.identifier {
 		result.Availability = &state.GitAccess.Available
 	}
-	alerts := diagnosticMetric(ctx, "alertId", result.Errors, func(ctx context.Context) ([]alertmodel.Alert, error) {
-		return g.alerts.List(ctx, alertstore.ListFilter{
-			Status: alertmodel.AlertStatusOpen, Kind: alertmodel.AlertKindGitRepositoryUnavailable,
-			ResourceType: alertmodel.ResourceTypeRepository, ResourceID: g.identifier, Limit: 1,
+	alerts := diagnosticMetric(ctx, "alertId", result.Errors, func(ctx context.Context) ([]alertdomain.Alert, error) {
+		return g.alerts.List(ctx, alertdomain.ListFilter{
+			Status: alertdomain.AlertStatusOpen, Kind: alertdomain.AlertKindGitRepositoryUnavailable,
+			ResourceType: alertdomain.ResourceTypeRepository, ResourceID: g.identifier, Limit: 1,
 		})
 	})
 	if alerts != nil && len(*alerts) > 0 {

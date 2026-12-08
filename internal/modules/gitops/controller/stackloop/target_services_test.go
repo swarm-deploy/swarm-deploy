@@ -16,9 +16,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertlifecycle "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/lifecycle"
+	alertsubscriber "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/subscriber"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
@@ -238,9 +239,9 @@ func TestReconcilePreservesAppliedRevisionWhenDriftAnalysisFails(t *testing.T) {
 	cfg := &config.Config{Spec: config.Spec{DataDir: t.TempDir()}}
 	publications := outbox.New(db)
 	bus := dispatcher.NewOutboxDispatcher(publications)
-	alerts := alertstore.NewSQLStore(db)
-	subscriber := alertmanagement.NewSQLSubscriber(alerts, bus,
-		func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, cfg)
+	alerts := alertrepository.NewSQLStore(db)
+	subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
+		alertlifecycle.NewLifecycle(alerts, bus, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), cfg))
 	require.NoError(t, dispatcher.SubscribeMany(bus, []events.TypeName{
 		events.TypeNameDeploySuccess, events.TypeNameDeployPreparationFailed,
 	}, "alert-management", subscriber))
@@ -306,14 +307,14 @@ func TestReconcilePreservesAppliedRevisionWhenDriftAnalysisFails(t *testing.T) {
 	processed, err := bus.ProcessNext(t.Context())
 	require.NoError(t, err)
 	require.True(t, processed)
-	beforeFailure, err := alerts.List(t.Context(), alertstore.ListFilter{Kind: alertmodel.AlertKindSyncFailed})
+	beforeFailure, err := alerts.List(t.Context(), alertdomain.ListFilter{Kind: alertdomain.AlertKindSyncFailed})
 	require.NoError(t, err)
 	assert.Empty(t, beforeFailure, "the successful attempt is delivered before the reconciliation failure")
 	drainOutbox(t, t.Context(), bus)
-	alert, err := alerts.FindOpenByFingerprint(t.Context(), alertmodel.SyncFailedFingerprint(req.Stack.Name))
+	alert, err := alerts.FindOpenByFingerprint(t.Context(), alertdomain.SyncFailedFingerprint(req.Stack.Name))
 	require.NoError(t, err)
-	assert.Equal(t, alertmodel.AlertKindSyncFailed, alert.Kind)
-	assert.Equal(t, alertmodel.AlertStatusOpen, alert.Status)
+	assert.Equal(t, alertdomain.AlertKindSyncFailed, alert.Kind)
+	assert.Equal(t, alertdomain.AlertStatusOpen, alert.Status)
 	assert.Equal(t, failure.Error.Error(), alert.Message)
 	assert.Equal(t, failure.ErrorCode, alert.ErrorCode)
 	assert.Equal(t, failure.Stage, alert.FailureStage)

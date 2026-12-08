@@ -8,8 +8,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -56,8 +55,8 @@ type serviceHealthSources struct {
 
 // serviceHealthAlert is an open alert relevant to the service.
 type serviceHealthAlert struct {
-	alert  alertmodel.Alert
-	scope  alertmodel.ResourceType
+	alert  alertdomain.Alert
+	scope  alertdomain.ResourceType
 	linked bool
 }
 
@@ -306,17 +305,17 @@ func (g *ServiceHealthGet) getServiceDeployment(
 }
 
 func (g *ServiceHealthGet) collectAlerts(ctx context.Context, input *serviceHealthInput) {
-	serviceAlerts, err := g.alerts.List(ctx, alertstore.ListFilter{
-		Status:       alertmodel.AlertStatusOpen,
-		ResourceType: alertmodel.ResourceTypeService,
+	serviceAlerts, err := g.alerts.List(ctx, alertdomain.ListFilter{
+		Status:       alertdomain.AlertStatusOpen,
+		ResourceType: alertdomain.ResourceTypeService,
 		ResourceID:   input.stack + "/" + input.service,
 	})
 	if err != nil {
 		return
 	}
-	stackAlerts, err := g.alerts.List(ctx, alertstore.ListFilter{
-		Status:       alertmodel.AlertStatusOpen,
-		ResourceType: alertmodel.ResourceTypeStack,
+	stackAlerts, err := g.alerts.List(ctx, alertdomain.ListFilter{
+		Status:       alertdomain.AlertStatusOpen,
+		ResourceType: alertdomain.ResourceTypeStack,
 		ResourceID:   input.stack,
 	})
 	if err != nil {
@@ -326,14 +325,14 @@ func (g *ServiceHealthGet) collectAlerts(ctx context.Context, input *serviceHeal
 	relevant := make([]serviceHealthAlert, 0, len(serviceAlerts)+len(stackAlerts))
 	for _, alert := range serviceAlerts {
 		relevant = append(relevant, serviceHealthAlert{
-			alert: alert, scope: alertmodel.ResourceTypeService, linked: true,
+			alert: alert, scope: alertdomain.ResourceTypeService, linked: true,
 		})
 	}
 	for _, alert := range stackAlerts {
 		linked, include := stackAlertRelevance(alert, input.deploymentIDs)
 		if include {
 			relevant = append(relevant, serviceHealthAlert{
-				alert: alert, scope: alertmodel.ResourceTypeStack, linked: linked,
+				alert: alert, scope: alertdomain.ResourceTypeStack, linked: linked,
 			})
 		}
 	}
@@ -349,7 +348,7 @@ func (g *ServiceHealthGet) collectAlerts(ctx context.Context, input *serviceHeal
 
 // stackAlertRelevance links a stack alert to the service through a deployment that contains it.
 // Alerts without a deployment (for example preparation failures) stay visible but unlinked.
-func stackAlertRelevance(alert alertmodel.Alert, deploymentIDs map[string]bool) (linked, include bool) {
+func stackAlertRelevance(alert alertdomain.Alert, deploymentIDs map[string]bool) (linked, include bool) {
 	if alert.DeploymentID == "" || deploymentIDs == nil {
 		return false, true
 	}
