@@ -17,11 +17,11 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
 	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -95,12 +95,12 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 				}}
 			}))
 			mockRepositoryFiles(repository, dir)
-			seedAppliedDesired(t, newTestReconciler(cfg, repository, deployments.NewService(db, publisher), stackDeployer, &swarm.Swarm{Services: manager}, publisher, &metrics.NopDeploys{}, store, db), config.StackSpec{Name: "app", ComposeFile: "app.yaml"})
+			seedAppliedDesired(t, newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, publisher), stackDeployer, &swarm.Swarm{Services: manager}, publisher, &metrics.NopDeploys{}, store, db), config.StackSpec{Name: "app", ComposeFile: "app.yaml"})
 			// Recreate the reconciler and lifecycle controller on every tick. The clock
 			// stays before the automatic retry deadline to exercise persisted backoff.
 			clock := time.Now().UTC()
 			reconcile := func() error {
-				lifecycle := deployments.NewService(db, publisher, deployments.WithClock(func() time.Time { return clock }))
+				lifecycle := deploymentcontroller.NewService(db, publisher, deploymentcontroller.WithClock(func() time.Time { return clock }))
 				return newTestReconciler(cfg, repository, lifecycle, stackDeployer, &swarm.Swarm{Services: manager}, publisher,
 					&metrics.NopDeploys{}, store, db).Reconcile(ctx, ReconciliationRequest{
 					Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "one",

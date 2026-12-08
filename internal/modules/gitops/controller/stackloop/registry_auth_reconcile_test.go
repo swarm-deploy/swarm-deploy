@@ -19,10 +19,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
@@ -208,7 +208,7 @@ func newCredentialReconcileFixture(t *testing.T, extra string) *credentialReconc
 	sw := &swarm.Swarm{Services: manager, Networks: networks, Configs: configs, Secrets: secrets}
 	native := deployer.NewDeployer(time.Millisecond, time.Second, sw, &metrics.NopDeploys{},
 		deployer.NewSecretResolver(deployer.PlaintextDecoder{}))
-	f.reconciler = newTestReconciler(cfg, repository, deployments.NewService(db, bus), native, sw,
+	f.reconciler = newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), native, sw,
 		bus, &metrics.NopDeploys{}, state, db)
 	return f
 }

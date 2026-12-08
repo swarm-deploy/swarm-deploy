@@ -1,4 +1,4 @@
-package deployments
+package controller
 
 import (
 	"context"
@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
@@ -49,6 +49,9 @@ func NewService(db storage.Database, publisher Publisher, options ...ServiceOpti
 	}
 	return service
 }
+
+// Store returns the repository shared by lifecycle operations and module consumers.
+func (s *Service) Store() *deploymentstore.Store { return s.store }
 
 const automaticRetryDelay = time.Minute
 const maximumRetryDelay = time.Hour

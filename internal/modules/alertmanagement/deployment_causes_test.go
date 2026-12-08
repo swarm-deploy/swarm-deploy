@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/codec"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -44,7 +44,7 @@ func TestDeploymentCompletionOutboxDeliversAllCauses(t *testing.T) {
 			bus := dispatcher.NewOutboxDispatcher(outbox.New(db))
 			subscriber := newTestSQLSubscriber(repo)
 			require.NoError(t, bus.Subscribe(events.TypeNameDeployFailed, "alerts", subscriber))
-			service := deployments.NewService(db, bus)
+			service := deploymentcontroller.NewService(db, bus)
 			desired := compose.File{Compose: compose.Compose{Services: compose.Services{
 				{Name: "api", Image: "api:2"}, {Name: "worker", Image: "worker:2"},
 			}}}
@@ -55,11 +55,11 @@ func TestDeploymentCompletionOutboxDeliversAllCauses(t *testing.T) {
 			diagnostic := fmt.Errorf("verify service convergence: %w", errors.Join(branches...))
 			for number := 1; number <= tc.openAfter; number++ {
 				attempt, err := service.StartIfChanged(ctx, "app", fmt.Sprint(number), desired, true,
-					deployments.StartOptions{ManualRetry: true, TargetServices: desired.Compose.Services.Names()})
+					deploymentcontroller.StartOptions{ManualRetry: true, TargetServices: desired.Compose.Services.Names()})
 				require.NoError(t, err)
 				require.NotNil(t, attempt)
-				require.NoError(t, service.Complete(ctx, attempt.ID, deployments.Completion{
-					Outcome: deployments.CompletionConvergenceFailed, Diagnostic: diagnostic,
+				require.NoError(t, service.Complete(ctx, attempt.ID, deploymentcontroller.Completion{
+					Outcome: deploymentcontroller.CompletionConvergenceFailed, Diagnostic: diagnostic,
 				}))
 				var payloads []string
 				require.NoError(t, db.Select(ctx, &payloads, "SELECT payload FROM outbox_events WHERE event_type=?", events.TypeNameDeployFailed))

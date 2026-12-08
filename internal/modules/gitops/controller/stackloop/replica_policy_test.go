@@ -16,7 +16,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
 	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -109,8 +109,8 @@ func TestReconcileReplicaDriftPolicy(t *testing.T) {
 				pruner:        pruner.NewServicePruner(services, publisher, false),
 				driftAnalyzer: drift.NewAnalyzer(), serviceManager: services,
 			}
-			r.executor = deployments.NewController(
-				deployments.NewService(db, publisher), stackDeployer, services, r.pruner, r.deployMetrics)
+			r.executor = deploymentcontroller.NewController(
+				deploymentcontroller.NewService(db, publisher), stackDeployer, services, r.pruner, r.deployMetrics)
 			r.preparer = preparation.New(cfg, repository, r.composeRotator)
 			r.attachPipeline()
 			seedAppliedDesired(t, r, config.StackSpec{Name: "app", ComposeFile: "app.yaml"})

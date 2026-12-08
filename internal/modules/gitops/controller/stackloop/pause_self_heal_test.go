@@ -8,19 +8,19 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop/drift"
 )
 
 type pauseSelfHealExecutor struct{ services []string }
 
-func (e *pauseSelfHealExecutor) Execute(context.Context, deployments.ExecuteRequest) (deployments.ExecuteResult, error) {
-	return deployments.ExecuteResult{}, nil
+func (e *pauseSelfHealExecutor) Execute(context.Context, deploymentcontroller.ExecuteRequest) (deploymentcontroller.ExecuteResult, error) {
+	return deploymentcontroller.ExecuteResult{}, nil
 }
 
 func (e *pauseSelfHealExecutor) ExecuteService(
-	_ context.Context, request deployments.ExecuteServiceRequest,
+	_ context.Context, request deploymentcontroller.ExecuteServiceRequest,
 ) (deployer.Result, error) {
 	e.services = append(e.services, request.ServiceName)
 	return deployer.Result{}, nil

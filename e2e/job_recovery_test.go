@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -53,12 +53,12 @@ networks:
 					require.NoError(t, err)
 					return *file
 				}
-				req := deployments.ExecuteRequest{Stack: f.request.Stack, Desired: load(), Commit: "broken", SourceChanged: true, TargetServices: []string{"job"}}
+				req := deploymentcontroller.ExecuteRequest{Stack: f.request.Stack, Desired: load(), Commit: "broken", SourceChanged: true, TargetServices: []string{"job"}}
 				started := time.Now()
 				failed, err := f.executor.Execute(f.ctx, req)
 				require.ErrorIs(t, err, waiter.ErrConvergenceFailed)
 				require.Less(t, time.Since(started), 30*time.Second, "a known failure must finish before the 40s verification deadline")
-				require.Equal(t, model.Failed, failed.Status)
+				require.Equal(t, deploymentmodel.Failed, failed.Status)
 				require.Equal(t, "convergence_failed", failed.ErrorCode)
 				first := f.inspect(t, "job")
 				require.NotNil(t, first.JobStatus)
@@ -97,7 +97,7 @@ networks:
 				req.Desired = load()
 				recovered, err := f.executor.Execute(f.ctx, req)
 				require.NoError(t, err)
-				require.Equal(t, model.Succeeded, recovered.Status)
+				require.Equal(t, deploymentmodel.Succeeded, recovered.Status)
 				completed := f.inspect(t, "job")
 				require.Greater(t, completed.JobStatus.JobIteration.Index, second.JobStatus.JobIteration.Index)
 				expectedForce := second.Spec.TaskTemplate.ForceUpdate
@@ -127,7 +127,7 @@ networks:
 				req.TargetServices = req.Desired.Compose.Services.Names()
 				updated, err := f.executor.Execute(f.ctx, req)
 				require.NoError(t, err)
-				require.Equal(t, model.Succeeded, updated.Status)
+				require.Equal(t, deploymentmodel.Succeeded, updated.Status)
 				after := f.inspect(t, "job")
 				assert.Equal(t, completed.JobStatus.JobIteration, after.JobStatus.JobIteration)
 				assert.Equal(t, completed.Spec.TaskTemplate.ForceUpdate, after.Spec.TaskTemplate.ForceUpdate)
@@ -161,12 +161,12 @@ func TestRealSwarmJobManualRetryAfterMaxAttempts(t *testing.T) {
       mode: replicated-job
       restart_policy: {%smax_attempts: 1, delay: 100ms}
 `, input, tc.condition)
-			req := deployments.ExecuteRequest{
+			req := deploymentcontroller.ExecuteRequest{
 				Stack: f.request.Stack, Desired: f.manifest(t, services), Commit: "failed", SourceChanged: true, TargetServices: []string{"job"},
 			}
 			failed, err := f.executor.Execute(f.ctx, req)
 			require.ErrorIs(t, err, waiter.ErrConvergenceFailed)
-			require.Equal(t, model.Failed, failed.Status)
+			require.Equal(t, deploymentmodel.Failed, failed.Status)
 			first := f.inspect(t, "job")
 			require.NotNil(t, first.JobStatus)
 			var failedIDs []string
@@ -182,7 +182,7 @@ func TestRealSwarmJobManualRetryAfterMaxAttempts(t *testing.T) {
 			req.ManualRetry = true
 			retried, err := f.executor.Execute(f.ctx, req)
 			require.NoError(t, err)
-			require.Equal(t, model.Succeeded, retried.Status)
+			require.Equal(t, deploymentmodel.Succeeded, retried.Status)
 			second := f.inspect(t, "job")
 			require.Greater(t, second.JobStatus.JobIteration.Index, first.JobStatus.JobIteration.Index)
 			require.Equal(t, first.Spec.TaskTemplate.ForceUpdate+1, second.Spec.TaskTemplate.ForceUpdate)

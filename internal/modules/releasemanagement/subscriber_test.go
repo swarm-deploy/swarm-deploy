@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/codec"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -21,7 +21,7 @@ import (
 
 func TestSubscriberProjectsOnlyDurableEventTargets(t *testing.T) {
 	db := testutil.OpenSQLite(t)
-	lifecycle := deployments.NewService(db, &dispatcher.NopDispatcher{})
+	lifecycle := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
 	desired := compose.File{
 		Path: "compose.yaml", Digest: "source",
 		Compose: compose.Compose{Services: compose.Services{
@@ -37,7 +37,7 @@ func TestSubscriberProjectsOnlyDurableEventTargets(t *testing.T) {
 	}
 	attempt, err := lifecycle.StartIfChanged(
 		t.Context(), "prod", "commit", desired, true,
-		deployments.StartOptions{TargetServices: []string{"api", "worker"}},
+		deploymentcontroller.StartOptions{TargetServices: []string{"api", "worker"}},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, attempt)
@@ -98,7 +98,7 @@ func TestSubscriberProjectsEveryTerminalDeploymentLifecycleEvent(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			db := testutil.OpenSQLite(t)
-			lifecycle := deployments.NewService(db, &dispatcher.NopDispatcher{})
+			lifecycle := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
 			desired := compose.File{
 				Path: "compose.yaml", Digest: "source",
 				Compose: compose.Compose{Services: compose.Services{{Name: "api", Image: "example/api:1"}}},
@@ -108,7 +108,7 @@ func TestSubscriberProjectsEveryTerminalDeploymentLifecycleEvent(t *testing.T) {
 			}
 			attempt, err := lifecycle.StartIfChanged(
 				t.Context(), "prod", "commit", desired, true,
-				deployments.StartOptions{TargetServices: []string{"api"}},
+				deploymentcontroller.StartOptions{TargetServices: []string{"api"}},
 			)
 			require.NoError(t, err)
 
@@ -135,7 +135,7 @@ func TestSubscriberProjectsEveryTerminalDeploymentLifecycleEvent(t *testing.T) {
 
 func TestSubscriberRollsBackAllTargetsAndRetriesDurableDelivery(t *testing.T) {
 	db := testutil.OpenSQLite(t)
-	lifecycle := deployments.NewService(db, &dispatcher.NopDispatcher{})
+	lifecycle := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
 	desired := compose.File{
 		Path: "compose.yaml", Digest: "source",
 		Compose: compose.Compose{Services: compose.Services{
@@ -149,7 +149,7 @@ func TestSubscriberRollsBackAllTargetsAndRetriesDurableDelivery(t *testing.T) {
 	}
 	attempt, err := lifecycle.StartIfChanged(
 		t.Context(), "prod", "commit", desired, true,
-		deployments.StartOptions{TargetServices: []string{"api", "worker"}},
+		deploymentcontroller.StartOptions{TargetServices: []string{"api", "worker"}},
 	)
 	require.NoError(t, err)
 

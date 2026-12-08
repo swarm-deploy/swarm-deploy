@@ -13,9 +13,9 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -33,7 +33,7 @@ import (
 type lifecycleFixture struct {
 	*externalSwarmFixture
 	db         storage.Database
-	executor   *deployments.Controller
+	executor   *deploymentcontroller.Controller
 	reconciler *stackloop.Reconciler
 	store      *deploymentstore.Store
 	state      *gitopsstore.SQLStore
@@ -73,7 +73,7 @@ func newLifecycleComponents(t *testing.T, base *externalSwarmFixture, cfg *confi
 	} {
 		require.NoError(t, f.bus.Subscribe(typ, "e2e-history", f.history))
 	}
-	f.executor = deployments.NewController(deployments.NewService(db, f.bus), f.deployer, f.sw.Services,
+	f.executor = deploymentcontroller.NewController(deploymentcontroller.NewService(db, f.bus), f.deployer, f.sw.Services,
 		pruner.NewServicePruner(f.sw.Services, f.bus, cfg.Spec.GitOps.Sync.Policy.Prune), &metrics.NopDeploys{})
 	rotator := stackloop.NewRotator()
 	f.reconciler = stackloop.New(cfg, f.executor, f.sw, f.bus, &metrics.NopDeploys{}, f.state,
@@ -123,7 +123,7 @@ func (f *lifecycleFixture) reconcile(t *testing.T) {
 	require.NoError(t, f.reconciler.Reconcile(f.ctx, f.request))
 }
 
-func (f *lifecycleFixture) latest(t *testing.T) model.Deployment {
+func (f *lifecycleFixture) latest(t *testing.T) deploymentmodel.Deployment {
 	t.Helper()
 	item, _, err := f.store.Latest(f.ctx, f.stack)
 	require.NoError(t, err)

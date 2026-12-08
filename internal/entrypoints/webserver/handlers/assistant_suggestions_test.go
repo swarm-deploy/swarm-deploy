@@ -18,8 +18,8 @@ import (
 	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
 	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -316,14 +316,14 @@ func createSuccessfulDeployment(
 ) {
 	t.Helper()
 	publisher := eventbus.NewOutboxDispatcher(outbox.New(db))
-	service := deployments.NewService(db, publisher)
+	service := deploymentcontroller.NewService(db, publisher)
 	attempt, err := service.StartIfChanged(
-		t.Context(), stack, commit, file, true, deployments.StartOptions{TargetServices: file.Compose.Services.Names()},
+		t.Context(), stack, commit, file, true, deploymentcontroller.StartOptions{TargetServices: file.Compose.Services.Names()},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, attempt)
-	require.NoError(t, service.Complete(t.Context(), attempt.ID, deployments.Completion{
-		Outcome: deployments.CompletionSucceeded,
+	require.NoError(t, service.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionSucceeded,
 	}))
 }
 

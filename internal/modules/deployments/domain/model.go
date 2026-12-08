@@ -1,5 +1,5 @@
-// Package model owns desired-state deployments, their attempts and successful baselines.
-package model
+// Package domain owns desired-state deployments, their attempts and successful baselines.
+package domain
 
 import (
 	"time"

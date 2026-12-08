@@ -39,7 +39,7 @@ Path: `internal/modules/gitops`.
 
 ### Dependencies and Interactions
 
-- `controller/stackloop/reconciler.go` uses `deployments.Executor.Execute` and `ExecuteService`; the public execution call is synchronous even though sync runs dispatch stacks asynchronously.
+- `controller/stackloop/reconciler.go` uses `deployments/controller.Executor.Execute` and `ExecuteService`; the public execution call is synchronous even though sync runs dispatch stacks asynchronously.
 - `controller/controller.go` acquires process ownership before calling `Executor.Recover` and starting reconciliation. GitOps coordinates when recovery runs; Deployments performs it.
 - `deployment/projection.go` consumes completion events and reads through the Store exposed by the Deployments module. Reconciliation also updates GitOps runtime state directly for preparation failures, drift, and no-Attempt results.
 - Uses `git.Repository`, `compose.FileLoader`, `configstore.ConfigStore`, Swarm managers, Event publication, shared storage, and metrics. `networkloop` handles networks from runtime configuration; Deployments handles Compose networks. No-Attempt pruning reuses `deployments/pruner.ServicePruner`.
@@ -67,7 +67,7 @@ Path: `internal/modules/deployments`.
 
 ### Dependencies and Interactions
 
-- `module.go` exposes the Deployment Store alongside `Controller`. `controller.go` exposes `Executor` (`Execute`, `ExecuteService`, `Recover`); `service.go` and `completion.go` persist lifecycle state and publish Event contracts through shared storage transactions.
+- `domain` owns deployment models and desired-state snapshots; `infrastructure/repository` implements the Deployment Store. `module.go` exposes the Store alongside `controller.Controller`. `controller/controller.go` exposes `Executor` (`Execute`, `ExecuteService`, `Recover`); `controller/service.go` and `controller/completion.go` persist lifecycle state and publish Event contracts through shared storage transactions.
 - `deployer/pipeline.go` consumes prepared in-memory Compose and Swarm manager interfaces; registry auth comes from `registry.AuthManager`. Single-service remediation does not create a stack Deployment or run Init Jobs.
 - For successful unchanged executions, `Controller` shares one live-service observation between registry credential maintenance and the GitOps pruning/drift pipeline through `ExecuteResult`; GitOps reads services itself only when no observation was returned.
 - Module wiring receives deployment-owned settings and explicit composition inputs. Docker operations use Swarm managers. It does not import the GitOps module.
