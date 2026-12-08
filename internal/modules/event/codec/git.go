@@ -151,6 +151,18 @@ var gitFailuresByCode = map[events.GitFailureCode]safeGitFailure{
 	events.GitFailureCodeUnexpectedEOF:       {events.GitFailureNetwork, "Git remote closed the connection unexpectedly"},
 	events.GitFailureCodeReferenceNotFound:   {events.GitFailureOther, "Git reference was not found"},
 	events.GitFailureCodeSSHHostVerification: {events.GitFailureSSHHostVerification, "SSH host verification failed"},
+	events.GitFailureCodeLocalRepositoryOpen: {
+		events.GitFailureOther, "Local Git repository could not be opened",
+	},
+	events.GitFailureCodeLocalWorktreeOpen: {
+		events.GitFailureOther, "Local Git worktree could not be opened",
+	},
+	events.GitFailureCodeLocalHeadRead: {
+		events.GitFailureOther, "Local Git repository HEAD could not be read",
+	},
+	events.GitFailureCodeLocalIndexRead: {
+		events.GitFailureOther, "Local Git repository index could not be read",
+	},
 	events.GitFailureCodeRepositoryLock: {
 		events.GitFailureOther, "Timed out waiting for access to the local Git repository",
 	},

@@ -717,6 +717,32 @@ func TestGitNetworkDiagnosticReachesAlertAfterDurableCodec(t *testing.T) {
 	assert.Equal(t, diagnostic, alertSnapshot(alerts[0]).Message)
 }
 
+func TestGitLocalDiagnosticReachesAlertAfterDurableCodec(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	defer db.Close()
+	store := modelstore.NewSQLStore(db)
+	subscriber := newTestSQLSubscriber(store)
+	const diagnostic = "Local Git repository index could not be read"
+	payload, err := codec.Encode(&events.GitPullFailed{
+		Repository: "git.example.com/team/app", Category: events.GitFailureOther,
+		Code: events.GitFailureCodeLocalIndexRead, Description: diagnostic,
+	})
+	require.NoError(t, err)
+	decoded, err := codec.Decode(events.TypeNameGitPullFailed, codec.Version, payload)
+	require.NoError(t, err)
+	require.NoError(t, subscriber.Handle(ctx, events.Envelope{
+		ID: "git-local-failure", OccurredAt: time.Now().UTC(), Event: decoded,
+	}))
+	alerts, err := store.List(ctx, modelstore.ListFilter{})
+	require.NoError(t, err)
+	require.Len(t, alerts, 1)
+	assert.Equal(t, diagnostic, alerts[0].Message)
+	assert.Equal(t, string(events.GitFailureCodeLocalIndexRead), alerts[0].ErrorCode)
+	assert.EqualValues(t, 1, alerts[0].Occurrences)
+}
+
 func TestDeploymentCompletionOutboxPreservesAlertThresholds(t *testing.T) {
 	for _, phase := range []string{"apply", "verification", "cleanup"} {
 		for _, temporary := range []bool{false, true} {
