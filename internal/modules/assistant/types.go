@@ -49,6 +49,8 @@ type ChatRequest struct {
 	RequestID string
 	// Message is a user message for a new run.
 	Message string
+	// Title is the optional initial title used only when the chat is first persisted.
+	Title string
 	// CreatedBy is the authenticated username to use if the chat is first persisted by this run.
 	CreatedBy string
 	// ReadOnly creates a chat where writable assistant tools are disabled.

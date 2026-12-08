@@ -123,6 +123,8 @@ type HistoryStorage interface {
 
 // SaveOptions contains chat metadata used only when SaveTurns creates a chat.
 type SaveOptions struct {
+	// Title overrides the automatic title on creation when non-empty.
+	Title string
 	// CreatedBy is the authenticated username that created the chat.
 	CreatedBy string
 	// ReadOnly disables writable assistant tools for the created chat.

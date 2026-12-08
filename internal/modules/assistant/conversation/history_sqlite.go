@@ -252,6 +252,9 @@ func (s *SQLHistoryStorage) SaveTurns(
 				ID: id, Title: defaultChatTitle, CreatedAt: now, CreatedBy: options.CreatedBy,
 				UpdatedAt: now, ReadOnly: options.ReadOnly,
 			}
+			if options.Title != "" {
+				chat.Title = options.Title
+			}
 		}
 		chat.addUsage(usage)
 		if len(turns) == 0 {
@@ -264,7 +267,7 @@ func (s *SQLHistoryStorage) SaveTurns(
 				return err
 			}
 		}
-		if next == 0 && chat.Title == defaultChatTitle {
+		if next == 0 && chat.Title == defaultChatTitle && (exists || options.Title == "") {
 			chat.Title = buildChatTitle(turns)
 		}
 		chat.UpdatedAt = now

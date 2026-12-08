@@ -196,6 +196,41 @@ func TestSQLMarkIncidentInvestigationIsMonotonic(t *testing.T) {
 	assert.True(t, summaries[0].IncidentInvestigation)
 }
 
+func TestSQLChatInitialTitle(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+
+	for _, tc := range []struct {
+		name  string
+		title string
+		want  string
+	}{
+		{name: "automatic", want: "First message"},
+		{name: "explicit", title: "Telegram: API incident", want: "Telegram: API incident"},
+		{name: "default literal", title: "New chat", want: "New chat"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := repo.SaveTurns(t.Context(), tc.name, SaveOptions{Title: tc.title}, TokenUsage{},
+				Turn{Role: "user", Content: "First message"})
+			require.NoError(t, err)
+			chat, found, err := repo.ReadChat(t.Context(), tc.name)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, tc.want, chat.Title)
+
+			_, err = repo.SaveTurns(t.Context(), tc.name, SaveOptions{Title: "Different title"}, TokenUsage{},
+				Turn{Role: "user", Content: "Follow-up message"})
+			require.NoError(t, err)
+			chat, found, err = repo.ReadChat(t.Context(), tc.name)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, tc.want, chat.Title)
+		})
+	}
+}
+
 func TestSQLUpdateChatTitleChangesOnlyTitle(t *testing.T) {
 	ctx := t.Context()
 	db, err := storage.OpenSQLite(ctx, t.TempDir())

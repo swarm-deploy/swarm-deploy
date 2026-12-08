@@ -19,7 +19,8 @@ func TestAssistantChatRejectsOversizedRequest(t *testing.T) {
 	h := &handler{assistant: assistant.NewDisabledAssistant(localizer), assistantTexts: localizer}
 
 	response, err := h.AssistantChat(context.Background(), &generated.AssistantChatRequest{
-		Message: generated.NewOptString(strings.Repeat("x", assistantChatRequestMaxBytes+1)),
+		Message: generated.NewOptString(strings.Repeat("x", assistantChatRequestMaxBytes)),
+		Title:   generated.NewOptString("Title"),
 	})
 
 	require.Error(t, err)
