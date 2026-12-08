@@ -1059,6 +1059,9 @@ type AssistantChatRequest struct {
 	ConversationID OptString `json:"conversation_id"`
 	RequestID      OptString `json:"request_id"`
 	Message        OptString `json:"message"`
+	// Optional initial chat title. Surrounding whitespace is trimmed. If empty, the title is derived
+	// from the first user message. Existing chats and polling requests are unchanged.
+	Title OptString `json:"title"`
 	// Creates a chat where writable assistant tools are disabled.
 	ReadOnly      OptBool  `json:"read_only"`
 	WaitTimeoutMs OptInt32 `json:"wait_timeout_ms"`
@@ -1077,6 +1080,11 @@ func (s *AssistantChatRequest) GetRequestID() OptString {
 // GetMessage returns the value of Message.
 func (s *AssistantChatRequest) GetMessage() OptString {
 	return s.Message
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantChatRequest) GetTitle() OptString {
+	return s.Title
 }
 
 // GetReadOnly returns the value of ReadOnly.
@@ -1102,6 +1110,11 @@ func (s *AssistantChatRequest) SetRequestID(val OptString) {
 // SetMessage sets the value of Message.
 func (s *AssistantChatRequest) SetMessage(val OptString) {
 	s.Message = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantChatRequest) SetTitle(val OptString) {
+	s.Title = val
 }
 
 // SetReadOnly sets the value of ReadOnly.

@@ -822,6 +822,52 @@ func TestServiceChatRejectsOversizedMessage(t *testing.T) {
 	assert.Nil(t, response.ReadOnly)
 }
 
+func TestServiceChatPersistsInitialTitle(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		title string
+		want  string
+	}{
+		{name: "automatic", want: "hi"},
+		{name: "blank", title: "  ", want: "hi"},
+		{name: "explicit", title: "  Telegram: API incident  ", want: "Telegram: API incident"},
+		{name: "Unicode limit", title: strings.Repeat("я", 60), want: strings.Repeat("я", 60)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			history := newSQLHistory(t)
+			service := newRoutingTestServiceWithHistory(t, "", serviceStore(t, nil), &fakeTools{}, nil, history)
+			created := service.Chat(t.Context(), ChatRequest{Message: "hi", Title: tc.title})
+			require.Equal(t, StatusCompleted, created.Status)
+
+			chats, err := service.ListChats(t.Context())
+			require.NoError(t, err)
+			require.Len(t, chats, 1)
+			assert.Equal(t, tc.want, chats[0].Title)
+
+			reply := service.Chat(t.Context(), ChatRequest{
+				ConversationID: created.ConversationID, Message: "thanks", Title: "Different title",
+			})
+			require.Equal(t, StatusCompleted, reply.Status)
+			chat, found, err := service.GetChat(t.Context(), created.ConversationID)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, tc.want, chat.Title)
+		})
+	}
+}
+
+func TestServiceChatRejectsOversizedTitle(t *testing.T) {
+	history := newSQLHistory(t)
+	service := newRoutingTestServiceWithHistory(t, "", serviceStore(t, nil), &fakeTools{}, nil, history)
+
+	response := service.Chat(t.Context(), ChatRequest{Message: "Check the cluster", Title: strings.Repeat("я", 61)})
+	assert.Equal(t, StatusFailed, response.Status)
+	assert.Contains(t, response.ErrorMessage, "60 Unicode characters")
+	chats, err := history.ReadChats(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, chats)
+}
+
 func TestServiceInMemoryChatRetainsModeAfterRunEviction(t *testing.T) {
 	service := newRoutingTestServiceWithHistory(t, "", serviceStore(t, nil), &fakeTools{}, nil, nil)
 	first := service.Chat(t.Context(), ChatRequest{Message: "hi", ReadOnly: true})
@@ -894,11 +940,17 @@ func TestServiceChatFailsWhenModeCannotBeRead(t *testing.T) {
 func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 	const question = "Check the cluster"
 	for _, testCase := range []struct {
-		name     string
-		previous []conversation.Turn
+		name      string
+		title     string
+		wantTitle string
+		previous  []conversation.Turn
 	}{
-		{name: "new chat"},
-		{name: "follow-up", previous: []conversation.Turn{
+		{name: "new chat", wantTitle: question},
+		{name: "custom title", title: "  Telegram: API incident  ", wantTitle: "Telegram: API incident"},
+		{name: "blank title", title: "  ", wantTitle: question},
+		{name: "explicit default title", title: "New chat", wantTitle: "New chat"},
+		{name: "Unicode limit", title: strings.Repeat("я", 60), wantTitle: strings.Repeat("я", 60)},
+		{name: "follow-up", title: "Do not rename", wantTitle: "Hello", previous: []conversation.Turn{
 			{Role: "user", Content: "Hello"}, {Role: "assistant", Content: "Hi"},
 		}},
 	} {
@@ -945,7 +997,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), tools, nil, history)
 
 			started := service.Chat(t.Context(), ChatRequest{
-				ConversationID: conversationID, Message: question, CreatedBy: "alice", WaitTimeoutMS: 1,
+				ConversationID: conversationID, Message: question, Title: testCase.title, CreatedBy: "alice", WaitTimeoutMS: 1,
 			})
 			require.Equal(t, StatusInProgress, started.Status)
 			require.NotEmpty(t, started.ConversationID)
@@ -957,6 +1009,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			visible, found, err := service.GetChat(t.Context(), started.ConversationID)
 			require.NoError(t, err)
 			require.True(t, found)
+			assert.Equal(t, testCase.wantTitle, visible.Title)
 			message := visible.Messages[len(visible.Messages)-1]
 			assert.False(t, message.CreatedAt.IsZero())
 			assert.Equal(t, ChatMessage{
@@ -975,6 +1028,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			assert.Nil(t, final.ActiveRequest)
+			assert.Equal(t, testCase.wantTitle, final.Title)
 			require.Len(t, final.Messages, len(testCase.previous)+2)
 			assert.Equal(t, question, final.Messages[len(final.Messages)-2].Content)
 			assert.Equal(t, "Cluster is healthy", final.Messages[len(final.Messages)-1].Content)
@@ -1111,7 +1165,7 @@ func TestServiceRenameChatSerializesWithSavingTurns(t *testing.T) {
 			return
 		}
 		defer unlock()
-		_, saveErr := service.persistConversation(ctx, "chat", "", false, conversation.TokenUsage{},
+		_, saveErr := service.persistConversation(ctx, "chat", conversation.SaveOptions{}, conversation.TokenUsage{},
 			conversation.Turn{Role: "assistant", Content: "Reply"})
 		saveDone <- saveErr
 	}()

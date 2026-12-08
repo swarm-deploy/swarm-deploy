@@ -17,7 +17,7 @@ func (h *handler) AssistantChat(
 	ctx context.Context,
 	req *generated.AssistantChatRequest,
 ) (*generated.AssistantChatResponse, error) {
-	requestSize := len(req.ConversationID.Value) + len(req.RequestID.Value) + len(req.Message.Value)
+	requestSize := len(req.ConversationID.Value) + len(req.RequestID.Value) + len(req.Message.Value) + len(req.Title.Value)
 	if requestSize > assistantChatRequestMaxBytes {
 		return nil, withStatusError(
 			http.StatusRequestEntityTooLarge,
@@ -29,6 +29,7 @@ func (h *handler) AssistantChat(
 		ConversationID: req.ConversationID.Value,
 		RequestID:      req.RequestID.Value,
 		Message:        req.Message.Value,
+		Title:          req.Title.Value,
 		ReadOnly:       req.ReadOnly.Value,
 		WaitTimeoutMS:  int(req.WaitTimeoutMs.Value),
 	}

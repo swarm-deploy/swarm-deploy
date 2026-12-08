@@ -254,18 +254,16 @@ func (s *SQLHistoryStorage) SaveTurns(
 			}
 		}
 		chat.addUsage(usage)
-		if len(turns) == 0 {
-			return s.saveChatSummary(ctx, chat)
-		}
 		next := 0
-		if exists {
+		if exists && len(turns) > 0 {
 			next, err = s.nextTurnSequence(ctx, id)
 			if err != nil {
 				return err
 			}
 		}
-		if next == 0 && chat.Title == defaultChatTitle {
-			chat.Title = buildChatTitle(turns)
+		chat.Title = resolveSavedChatTitle(chat.Title, options.Title, exists, next, turns)
+		if len(turns) == 0 {
+			return s.saveChatSummary(ctx, chat)
 		}
 		chat.UpdatedAt = now
 		persistedTurns := turnsCreatedAt(turns, now)

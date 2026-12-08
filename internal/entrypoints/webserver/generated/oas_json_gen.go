@@ -2320,6 +2320,12 @@ func (s *AssistantChatRequest) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Title.Set {
+			e.FieldStart("title")
+			s.Title.Encode(e)
+		}
+	}
+	{
 		if s.ReadOnly.Set {
 			e.FieldStart("read_only")
 			s.ReadOnly.Encode(e)
@@ -2333,12 +2339,13 @@ func (s *AssistantChatRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantChatRequest = [5]string{
+var jsonFieldsNameOfAssistantChatRequest = [6]string{
 	0: "conversation_id",
 	1: "request_id",
 	2: "message",
-	3: "read_only",
-	4: "wait_timeout_ms",
+	3: "title",
+	4: "read_only",
+	5: "wait_timeout_ms",
 }
 
 // Decode decodes AssistantChatRequest from json.
@@ -2379,6 +2386,16 @@ func (s *AssistantChatRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"message\"")
+			}
+		case "title":
+			if err := func() error {
+				s.Title.Reset()
+				if err := s.Title.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"title\"")
 			}
 		case "read_only":
 			if err := func() error {
