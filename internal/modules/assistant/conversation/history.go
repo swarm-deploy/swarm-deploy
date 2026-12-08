@@ -131,6 +131,17 @@ type SaveOptions struct {
 	ReadOnly bool
 }
 
+// resolveSavedChatTitle applies an explicit title only on creation and preserves existing titles.
+func resolveSavedChatTitle(currentTitle, initialTitle string, exists bool, next int, turns []Turn) string {
+	if !exists && initialTitle != "" {
+		return initialTitle
+	}
+	if next == 0 && currentTitle == defaultChatTitle {
+		return buildChatTitle(turns)
+	}
+	return currentTitle
+}
+
 func buildChatTitle(turns []Turn) string {
 	for _, turn := range turns {
 		if turn.Role != "user" {

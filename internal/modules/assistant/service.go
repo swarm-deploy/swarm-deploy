@@ -303,7 +303,9 @@ func (s *Service) startRun(ctx context.Context, run *chatRun, options conversati
 }
 
 // prepareRun rejects prompt injection, then reads model history and saves the question under one chat lock.
-func (s *Service) prepareRun(ctx context.Context, run *chatRun, options conversation.SaveOptions) ([]conversation.Turn, bool) {
+func (s *Service) prepareRun(
+	ctx context.Context, run *chatRun, options conversation.SaveOptions,
+) ([]conversation.Turn, bool) {
 	if s.graph.guard.Check(run.message) {
 		s.publishPromptRejection(ctx, run.message)
 		run.finish(StatusRejected, s.config.Localizer.Text("chat.rejected"))
@@ -336,7 +338,9 @@ func (s *Service) prepareRun(ctx context.Context, run *chatRun, options conversa
 	return history, true
 }
 
-func (s *Service) runAssistant(ctx context.Context, options conversation.SaveOptions, history []conversation.Turn, run *chatRun) {
+func (s *Service) runAssistant(
+	ctx context.Context, options conversation.SaveOptions, history []conversation.Turn, run *chatRun,
+) {
 	ctx, span := s.tracer.Start(ctx, "assistant.Run", trace.WithAttributes(
 		tracing.GenAIConversationID.String(run.conversationID),
 	))
