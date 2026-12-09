@@ -21,11 +21,11 @@ func validateAnswerCompletion(completion llm.CompletionResponse) error {
 }
 
 // This is an output contract, not an executable or loadable operational tool.
-func finalAnswerDefinition() llm.Tool {
+func finalAnswerDefinition(replyLanguage string) llm.Tool {
 	return llm.Tool{
 		Name: finalAnswerName,
 		Description: "Finish the request and present the answer after completing all necessary investigation. " +
-			"Call this alone, never together with another tool. It does not execute any operation.",
+			"Call this alone, never together with another tool. It does not execute any operation. " + replyLanguage,
 		ParametersJSONSchema: map[string]any{
 			"type": "object", "additionalProperties": false,
 			"required": []string{"summary", "details"},

@@ -22,6 +22,8 @@ type CompletionRequest struct {
 	Messages []Message
 	// Tools defines the tools available to the model for this request.
 	Tools []Tool
+	// RequireToolCall prevents a free-text response when tools define the output contract.
+	RequireToolCall bool
 	// StructuredOutput requests a strict JSON Schema response when present.
 	StructuredOutput *StructuredOutput
 }

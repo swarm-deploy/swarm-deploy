@@ -46,6 +46,7 @@ type capturedChatRequest struct {
 	Temperature    float64        `json:"temperature"`
 	MaxTokens      int64          `json:"max_tokens"`
 	ResponseFormat map[string]any `json:"response_format"`
+	ToolChoice     string         `json:"tool_choice"`
 }
 
 func TestAssistantRejectsPromptInjectionInServiceMetadata(t *testing.T) {

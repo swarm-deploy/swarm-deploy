@@ -25,6 +25,7 @@ func TestAssistantStructuredAnswerPreservesDetailsWithoutExtraCompletion(t *test
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		captured := decodeCapturedChatRequest(t, req)
 		assert.Contains(t, capturedToolNames(captured), "final_answer")
+		assert.Equal(t, "required", captured.ToolChoice)
 		assert.Empty(t, captured.ResponseFormat, "tool calling must remain available throughout investigation")
 		requests++
 		switch requests {
