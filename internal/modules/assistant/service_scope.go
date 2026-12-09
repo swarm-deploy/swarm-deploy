@@ -170,6 +170,11 @@ func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 			userText += "\n" + strings.ToLower(turn.Content)
 		}
 	}
+	if call.Name == dockerEventListToolName {
+		if err := validateJournalServiceNames(state, args, userText); err != nil {
+			return err
+		}
+	}
 	for _, service := range state.relevantServices {
 		if scopedReadArguments(args, service.Stack, service.Name) &&
 			!strings.Contains(userText, strings.ToLower(service.Stack)) && !hasCrossStackEvidence(calls, service.Stack) {
@@ -183,6 +188,38 @@ func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 				"First use deployment_list with service=%q and no stack/status filter, or alert_list without resource_id. "+
 				"Read failures across stacks before choosing a target", service.Stack, service.Name)
 		}
+	}
+	return nil
+}
+
+func validateJournalServiceNames(state *graphExecutionState, args map[string]any, userText string) error {
+	known := make([]string, 0)
+	groups := readScopeGroups(state)
+	for service, stacks := range groups {
+		for _, stack := range stacks {
+			if stack == "" {
+				known = append(known, service)
+				continue
+			}
+			known = append(known, stack+"_"+service, stack+"/"+service)
+		}
+	}
+	if len(known) == 0 {
+		return nil
+	}
+	slices.Sort(known)
+	known = slices.Compact(known)
+	values, _ := args["service_names"].([]any)
+	for _, value := range values {
+		name, _ := value.(string)
+		_, shortName := groups[name]
+		if name == "" || slices.Contains(known, name) || (!shortName && strings.Contains(userText, strings.ToLower(name))) {
+			continue
+		}
+		return fmt.Errorf("Journal service filter %q is not an observed name or an explicit user identifier. "+
+			"Use the exact stack/service pair from evidence, preserving punctuation; known identities: %s. "+
+			"For a different historical service discover deployment_list first; do not infer absence from a guessed filter",
+			name, strings.Join(known, ", "))
 	}
 	return nil
 }

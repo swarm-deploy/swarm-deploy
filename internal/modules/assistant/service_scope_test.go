@@ -78,3 +78,19 @@ func TestFailedDeploymentsParticipateInReadAmbiguity(t *testing.T) {
 	state.userMessage = "api in healthy"
 	assert.Empty(t, ambiguousReadTargets(state, call))
 }
+
+func TestReadScopeRejectsInventedJournalServiceName(t *testing.T) {
+	state := &graphExecutionState{userMessage: "events for api in prod-blue",
+		effectiveToolSet: map[string]struct{}{dockerEventListToolName: {}},
+		relevantServices: []model.Info{{Stack: "prod-blue", Name: "api"}}}
+	for _, tc := range []struct {
+		name  string
+		valid bool
+	}{{"api", false}, {"prod_blue_api", false}, {"prod-blue_api", true}, {"prod-blue/api", true}} {
+		call := llm.ToolCall{Name: dockerEventListToolName, Arguments: `{"service_names":["` + tc.name + `"]}`}
+		assert.Equal(t, tc.valid, unverifiedReadScope(state, call) == nil)
+	}
+	state.userMessage = "events for removed_old-api"
+	assert.NoError(t, unverifiedReadScope(state, llm.ToolCall{Name: dockerEventListToolName,
+		Arguments: `{"service_names":["removed_old-api"]}`}), "an explicit historical identifier remains usable")
+}
