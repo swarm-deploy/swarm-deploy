@@ -74,7 +74,8 @@ func alertReferencesDeployment(state *graphExecutionState, args map[string]any) 
 		if json.Unmarshal([]byte(call.Result), &result) != nil {
 			continue
 		}
-		alerts := append(result.Alerts, result.DiscoveryAlerts...)
+		alerts := result.Alerts
+		alerts = append(alerts, result.DiscoveryAlerts...)
 		alerts = append(alerts, result.Alert)
 		if slices.ContainsFunc(alerts, func(alert scopeAlert) bool { return alert.ID != "" && alert.DeploymentID == id }) {
 			return true
