@@ -97,8 +97,25 @@ func readScopeGroups(state *graphExecutionState) map[string][]string {
 	for _, service := range state.relevantServices {
 		groups[service.Name] = append(groups[service.Name], service.Stack)
 	}
-	for _, call := range state.toolCalls {
-		if call.Name != deploymentListToolName || call.Error != "" {
+	calls := slices.Clone(state.toolCalls)
+	for _, turn := range state.history {
+		calls = append(calls, turn.ToolCalls...)
+	}
+	for _, call := range calls {
+		if call.Error != "" {
+			continue
+		}
+		if call.Name == serviceListToolName {
+			var page serviceScopePage
+			if json.Unmarshal([]byte(call.Result), &page) != nil {
+				continue
+			}
+			for _, service := range page.Services {
+				groups[service.Name] = append(groups[service.Name], service.Stack)
+			}
+			continue
+		}
+		if call.Name != deploymentListToolName {
 			continue
 		}
 		var args struct {
@@ -112,12 +129,8 @@ func readScopeGroups(state *graphExecutionState) map[string][]string {
 			json.Unmarshal([]byte(call.Result), &result) != nil {
 			continue
 		}
-		stacks := make([]string, 0, len(result.Deployments))
 		for _, deployment := range result.Deployments {
-			stacks = append(stacks, deployment.Stack)
-		}
-		if len(stacks) > 0 {
-			groups[args.Service] = append(groups[args.Service], stacks...)
+			groups[args.Service] = append(groups[args.Service], deployment.Stack)
 		}
 	}
 	return groups
@@ -174,30 +187,39 @@ func deploymentStackFromEvidence(calls []conversation.ToolCall, id string) strin
 }
 
 func scopedReadArguments(args map[string]any, stack, service string) bool {
+	stackMatches := false
 	for _, key := range []string{"stack", "stack_name"} {
 		if args[key] == stack {
-			return true
+			stackMatches = true
 		}
+	}
+	stacks, _ := args["stack_names"].([]any)
+	stackMatches = stackMatches || slices.Contains(stacks, any(stack))
+	hasService := false
+	matchesService := func(value any) bool {
+		name, _ := value.(string)
+		if name == "" {
+			return false
+		}
+		hasService = true
+		return name == stack+"_"+service || name == stack+"/"+service || (stackMatches && name == service)
 	}
 	for _, key := range []string{"service", "service_name", "resource_id"} {
-		if args[key] == stack+"_"+service || args[key] == stack+"/"+service {
+		if matchesService(args[key]) {
 			return true
 		}
 	}
-	for _, key := range []string{"stack_names", "service_names"} {
-		values, _ := args[key].([]any)
-		for _, value := range values {
-			if value == stack || value == stack+"_"+service || value == stack+"/"+service {
-				return true
-			}
+	values, _ := args["service_names"].([]any)
+	for _, value := range values {
+		if matchesService(value) {
+			return true
 		}
 	}
-	return false
+	return !hasService && stackMatches
 }
 
-// Catalog enrichment projects successful deployments only. A model must establish
-// an inferred stack through a cross-stack source read rather than treating the
-// sole retrieved catalog hit as a unique identity.
+// RAG alone cannot establish identity. A complete catalog can establish a current
+// runtime target, but does not replace cross-stack discovery of failed deployments.
 func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 	if _, loaded := state.effectiveToolSet[call.Name]; !loaded {
 		return nil
@@ -221,19 +243,77 @@ func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 	}
 	for _, service := range state.relevantServices {
 		if scopedReadArguments(args, service.Stack, service.Name) &&
-			!mentionsScope(userText, service.Stack, service.Name) && !hasCrossStackEvidence(calls, service.Stack) {
+			!mentionsScope(userText, service.Stack, service.Name) && !hasCrossStackEvidence(calls, service.Stack) &&
+			(!isRuntimeServiceRead(call.Name) || !hasRuntimeServiceEvidence(calls, service.Stack, service.Name)) {
 			if call.Name == alertListToolName {
 				return fmt.Errorf("resource_id is an Alert Management identity, not a Docker service name. " +
 					"Call alert_list without resource_id to discover actual incidents, then follow their deployment_id. " +
 					"Do not construct resource IDs from catalog stack/service names")
 			}
-			return fmt.Errorf("stack %q was inferred from an incomplete success-only catalog, "+
-				"not established by the user or discovery. "+
-				"First use deployment_list with service=%q and no stack/status filter, or alert_list without resource_id. "+
-				"Read failures across stacks before choosing a target", service.Stack, service.Name)
+			return fmt.Errorf("target %q was inferred from retrieved context, not established by the user or discovery. "+
+				"Use an available cross-stack discovery tool or ask the user for the exact stack/service. "+
+				"Current runtime reads can use a complete unfiltered service catalog; "+
+				"failed deployment diagnosis requires deployment or incident evidence across stacks",
+				service.Stack+"/"+service.Name)
 		}
 	}
 	return nil
+}
+
+func isRuntimeServiceRead(name string) bool {
+	switch name {
+	case "service_spec_get", "service_health_get", "service_task_list", "service_logs_get",
+		"get_service_resource_profile", "service_webroute_ping":
+		return true
+	default:
+		return false
+	}
+}
+
+type serviceScopePage struct {
+	// Services contains the catalog identities observed on this page.
+	Services []struct {
+		// Stack identifies the Docker stack.
+		Stack string `json:"stack"`
+		// Name identifies the service within its stack.
+		Name string `json:"name"`
+	} `json:"services"`
+	// HasMore must be present to establish catalog completeness.
+	HasMore *bool `json:"has_more"`
+	// NextOffset links the next page of an unfiltered catalog read.
+	NextOffset int `json:"next_offset"`
+}
+
+// Follow a complete successful chain from offset zero. A last page alone or a
+// filtered catalog cannot establish uniqueness across stacks.
+func hasRuntimeServiceEvidence(calls []conversation.ToolCall, stack, service string) bool {
+	offset := 0
+	found := false
+	for _, call := range calls {
+		if call.Name != serviceListToolName || call.Error != "" {
+			continue
+		}
+		var args struct {
+			Stack  string `json:"stack"`
+			Offset int    `json:"offset"`
+		}
+		var page serviceScopePage
+		if json.Unmarshal([]byte(call.Arguments), &args) != nil || args.Stack != "" || args.Offset != offset ||
+			json.Unmarshal([]byte(call.Result), &page) != nil || page.HasMore == nil {
+			continue
+		}
+		for _, item := range page.Services {
+			found = found || (item.Stack == stack && item.Name == service)
+		}
+		if !*page.HasMore {
+			return found
+		}
+		if page.NextOffset <= offset {
+			return false
+		}
+		offset = page.NextOffset
+	}
+	return false
 }
 
 func validateJournalServiceNames(state *graphExecutionState, args map[string]any, userText string) error {

@@ -332,8 +332,7 @@ func (t *operationTurn) handlePendingConfirmation(
 		t.pending.delete(t.conversationID)
 		return true, t.texts.Text("operation.cancelled"), conversation.TokenUsage{}, nil
 	case confirmationUnknown:
-		if isUnrelatedPendingMessage(message) ||
-			(strings.ContainsFunc(message, unicode.IsPunct) && len([]rune(message)) > 12) {
+		if isUnrelatedPendingMessage(message) || len(strings.Fields(message)) > 1 {
 			t.pending.delete(t.conversationID)
 			return false, "", conversation.TokenUsage{}, nil
 		}
@@ -354,7 +353,12 @@ func (t *operationTurn) handlePendingCollection(
 		t.pending.delete(t.conversationID)
 		return true, t.texts.Text("operation.cancelled"), conversation.TokenUsage{}, nil
 	}
-	if isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceTargetReply(message)) {
+	// Once the target is resolved, collection expects a replica count rather
+	// than another free-form target. Multiword requests belong to the main
+	// graph; retain short invalid answers so the count can be clarified.
+	expectsCount := op.Type == OperationServiceReplicasSet && op.Stack != "" && op.Service != "" && op.Replicas == nil
+	if (expectsCount && len(strings.Fields(message)) > 1) ||
+		(isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceTargetReply(message))) {
 		t.pending.delete(t.conversationID)
 		return false, "", conversation.TokenUsage{}, nil
 	}
@@ -736,6 +740,9 @@ func isServiceTargetReply(message string) bool {
 
 func isUnrelatedPendingMessage(message string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(message))
+	if strings.ContainsAny(normalized, "?？") {
+		return true
+	}
 	prefixes := []string{
 		"покажи ", "расскажи ", "почему ", "как ", "что ",
 		"show ", "list ", "why ", "how ", "what ",

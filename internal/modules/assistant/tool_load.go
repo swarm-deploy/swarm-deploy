@@ -18,6 +18,7 @@ const toolLoadName = "tool_load"
 const deploymentGetToolName = "deployment_get"
 const deploymentListToolName = "deployment_list"
 const alertListToolName = "alert_list"
+const serviceListToolName = "service_list"
 const dockerEventListToolName = "docker_event_list"
 const deploymentTimelineToolName = "deploy_timeline_get"
 const operationPrepareName = "operation_prepare"
@@ -46,9 +47,10 @@ func toolLoadingGuidance(name string) string {
 		return "Global application settings only. For a deployment UUID and its YAML, use " +
 			"deployment_get with include_configuration=true. For a live service spec use service_spec_get. " +
 			"The deployments section here is server execution policy, never a deployment snapshot."
-	case "service_list":
+	case serviceListToolName:
 		return "This is the persisted catalog, not live Docker. A failed or interrupted deployment may not " +
-			"appear here. For a known stack/service inspect service_health_get directly."
+			"appear here. Read all unfiltered pages to establish current runtime targets. " +
+			"This catalog does not establish complete failed deployment history."
 	case deploymentListToolName:
 		return "For a short service name use service, omit stack unless the user specified one. " +
 			"Discover failure/init history across stacks; service catalog misses unsuccessful deployments. " +

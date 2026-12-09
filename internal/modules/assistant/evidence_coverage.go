@@ -15,7 +15,7 @@ func onlyUnavailableJournalEvidence(state *graphExecutionState) bool {
 		return false
 	}
 	for _, call := range state.toolCalls {
-		if call.Error == "" && call.Name != toolLoadName && call.Name != "service_list" &&
+		if call.Error == "" && call.Name != toolLoadName && call.Name != serviceListToolName &&
 			!identityDiscoveryReceipt(state, call) {
 			return false
 		}
