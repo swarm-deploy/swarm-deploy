@@ -50,7 +50,7 @@ func TestGraphStopsRepeatedIdenticalToolBatchOscillation(t *testing.T) {
 	assert.Equal(t, "No open alerts found.", response.Answer)
 	require.Len(t, requests, 4)
 	assert.Len(t, tools.calls, 1, "repeated identical tool batch must not re-execute the tool")
-	assert.Equal(t, []string{finalAnswerName}, capturedToolNames(requests[3]), "oscillation fallback exposes only the final answer contract")
+	assert.Empty(t, requests[3].Tools, "oscillation fallback must force a final answer without tools")
 	assert.True(t, requestContains(requests[3], repeatedToolBatchMessage))
 }
 

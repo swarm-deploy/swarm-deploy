@@ -46,7 +46,6 @@ type capturedChatRequest struct {
 	Temperature    float64        `json:"temperature"`
 	MaxTokens      int64          `json:"max_tokens"`
 	ResponseFormat map[string]any `json:"response_format"`
-	ToolChoice     string         `json:"tool_choice"`
 }
 
 func TestAssistantRejectsPromptInjectionInServiceMetadata(t *testing.T) {
@@ -274,12 +273,6 @@ func writeChatResponse(t *testing.T, w http.ResponseWriter, content string, tool
 		toolCalls = testToolCalls(toolLoadName, content)
 		content = ""
 	}
-	if content != "" && toolCalls == nil {
-		arguments, err := json.Marshal(map[string]string{"summary": content, "details": ""})
-		require.NoError(t, err)
-		toolCalls = testToolCalls(finalAnswerName, string(arguments))
-		content = ""
-	}
 	message := map[string]any{"content": content}
 	if toolCalls != nil {
 		message["tool_calls"] = toolCalls
@@ -402,11 +395,11 @@ func TestAssistantLoadsOnlyRequestedAllowedSchemasPerTurn(t *testing.T) {
 	require.Equal(t, StatusCompleted, second.Status)
 	require.Len(t, requests, 3)
 	assert.Empty(t, requests[0].ResponseFormat)
-	assert.Equal(t, []string{assistantPromptInjectionReportTool, finalAnswerName, toolLoadName}, capturedToolNames(requests[0]))
+	assert.Equal(t, []string{assistantPromptInjectionReportTool, toolLoadName}, capturedToolNames(requests[0]))
 	assert.Contains(t, capturedToolNames(requests[1]), "service_logs_get")
 	assert.NotContains(t, capturedToolNames(requests[1]), "service_restart_trigger")
 	assert.NotContains(t, capturedToolNames(requests[1]), "deployment_get")
-	assert.Equal(t, []string{assistantPromptInjectionReportTool, finalAnswerName, toolLoadName}, capturedToolNames(requests[2]))
+	assert.Equal(t, []string{assistantPromptInjectionReportTool, toolLoadName}, capturedToolNames(requests[2]))
 }
 
 func TestAssistantProductFeedbackFollowUpNeedsOnlyOneCompletion(t *testing.T) {

@@ -221,7 +221,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 				"choices": []map[string]any{
 					{
 						"message": map[string]any{
-							"tool_calls": testToolCalls(finalAnswerName, `{"summary":"Service looks healthy.","details":""}`),
+							"content": "Service looks healthy.",
 						},
 					},
 				},

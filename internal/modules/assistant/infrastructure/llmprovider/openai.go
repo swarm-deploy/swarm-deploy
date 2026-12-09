@@ -95,9 +95,6 @@ func (c *OpenAI) Complete(ctx context.Context, req llm.CompletionRequest) (llm.C
 		MaxTokens:   openai.Int(int64(req.MaxTokens)),
 		Tools:       tools,
 	}
-	if req.RequireToolCall {
-		params.ToolChoice = openai.ChatCompletionToolChoiceOptionUnionParam{OfAuto: openai.String("required")}
-	}
 	if req.StructuredOutput != nil {
 		params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
 			OfJSONSchema: &openai.ResponseFormatJSONSchemaParam{

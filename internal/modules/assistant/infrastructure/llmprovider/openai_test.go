@@ -84,34 +84,6 @@ func TestCompleteOmitsResponseFormatWithoutSchema(t *testing.T) {
 	assert.NotContains(t, <-requests, "response_format")
 }
 
-func TestCompleteRequestsToolChoiceOnlyWhenRequired(t *testing.T) {
-	for _, required := range []bool{false, true} {
-		t.Run(fmt.Sprint(required), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var request map[string]any
-				require.NoError(t, json.UnmarshalRead(r.Body, &request))
-				if required {
-					assert.Equal(t, "required", request["tool_choice"])
-				} else {
-					assert.NotContains(t, request, "tool_choice")
-				}
-				w.Header().Set("Content-Type", "application/json")
-				_, err := fmt.Fprint(w, `{"choices":[{"message":{"tool_calls":[{"id":"answer-1","type":"function","function":{"name":"answer","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
-				assert.NoError(t, err)
-			}))
-			defer server.Close()
-			client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
-			response, err := client.Complete(t.Context(), llm.CompletionRequest{
-				Model: "test-model", RequireToolCall: required,
-				Tools: []llm.Tool{{Name: "answer", ParametersJSONSchema: map[string]any{"type": "object"}}},
-			})
-			require.NoError(t, err)
-			require.Len(t, response.ToolCalls, 1)
-			assert.Equal(t, "answer", response.ToolCalls[0].Name)
-		})
-	}
-}
-
 func TestCompletePreservesRefusalAndFinishReason(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
