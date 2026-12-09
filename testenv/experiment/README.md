@@ -89,18 +89,14 @@ python3 -m unittest discover -s testenv/experiment -p 'test_*.py'
 
 ```bash
 python3 testenv/experiment/compare_short.py --candidate C
-python3 testenv/experiment/lab.py switch C
-python3 testenv/experiment/run.py --variant C --stage final --ids all \
-  --suite testenv/experiment/holdout-short.json
-python3 testenv/experiment/run.py --variant C --stage final \
-  --ids S05-bad-image,S09-postmortem,S10-previous-config,S12-confirm,S14-clarify,S17-api-error \
-  --suite testenv/experiment/scenarios-short.json
+python3 testenv/experiment/finish_short.py --variant C
 python3 testenv/experiment/budget.py stop
 python3 testenv/experiment/label_chats.py
 python3 testenv/experiment/analyze.py
 ```
 
-The main suite has 21 short-name dialogues. The comparison rotates A/B/C order,
+The main suite has 21 short-name dialogues. `finish_short.py` runs six frozen
+held-out paraphrases and two additional repetitions of seven key cases. The comparison rotates A/B/C order,
 uses separate chats and resets replicas before each dialogue. Git failure starts
 only after a real error alert is visible; a fixture timeout is recorded separately
 without a model call. Faults are restored in `finally`. Journal history is real
@@ -114,6 +110,9 @@ postmortems, traces and all model attempts. `analyze.py` uses API usage for toke
 prompt component diagnostics are explicitly character counts. Do not equate
 characters with tokens. Outcomes require factual review; no model judge is used.
 `CONTINUATION_ASSESSMENTS.json` grades recorded runs only, not future repetitions.
+`verify_recorded.py results/finish-short-C.json` checks before/after Specs, confirmed
+replica changes, running tasks and persisted postmortem links without a model.
+It does not score prose or replace manual factual review.
 Do not overwrite failed runs with successful repeats or mix development/holdout
 scores. Viewing saved UI chats needs no active model lease.
 
@@ -122,3 +121,21 @@ usage, costs, failures, dialogue content and trace IDs. Raw originals and the ac
 SQLite ledger remain local. See `REPORT.md` for results and validation limitations.
 Stop the gateway when finished; the labelled lab and its persistent volumes may
 remain available for inspection.
+
+## Validation scope
+
+Run `make check` for the ordinary router build and the focused loader tests with
+all four experiment tags. The legacy assistant chat mocks assume router-first
+completion sequences; the full tagged suite still has failures recorded in the
+report. Do not treat this opt-in experiment as a default-rollout change or claim
+that the full tagged suite passes. No UI source code is changed; a local bundle
+is built for browsing chats and is intentionally not committed.
+
+Inspect the published recordings in a separate directory so they cannot overwrite
+an active experiment's results or accounting:
+
+```bash
+mkdir -p /tmp/tool-load-recorded
+tar -xzf testenv/experiment/artifacts/raw-results.tar.gz -C /tmp/tool-load-recorded
+python3 testenv/experiment/verify_recorded.py /tmp/tool-load-recorded/results/c51-full.json
+```

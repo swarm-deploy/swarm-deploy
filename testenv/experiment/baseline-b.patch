@@ -1,0 +1,396 @@
+diff --git a/internal/modules/assistant/capability_request.go b/internal/modules/assistant/capability_request.go
+index ae0cbeb2..52ea3592 100644
+--- a/internal/modules/assistant/capability_request.go
++++ b/internal/modules/assistant/capability_request.go
+@@ -281,0 +282,9 @@ func (g *graph) executeGraphToolCall(
++	if experimentToolLoading {
++		switch toolCall.Name {
++		case toolLoadName:
++			result, err := g.executeToolLoad(executionState, toolCall.Arguments)
++			return result, false, err
++		case operationPrepareName:
++			return g.prepareLoadedOperation(ctx, executionState, toolCall, batchSize)
++		}
++	}
+diff --git a/internal/modules/assistant/graph.go b/internal/modules/assistant/graph.go
+index 5b45de76..707462ff 100644
+--- a/internal/modules/assistant/graph.go
++++ b/internal/modules/assistant/graph.go
+@@ -327,0 +328,12 @@ func (g *graph) routeNode(
++) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
++	if experimentToolLoading {
++		return func(_ context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
++			g.initializeToolLoading(executionState)
++			return messages, nil
++		}
++	}
++	return g.llmRouteNode(executionState)
++}
++
++func (g *graph) llmRouteNode(
++	executionState *graphExecutionState,
+@@ -503,0 +516,4 @@ func (g *graph) generateAnswerNode(
++		if executionState.terminalTool == operationPrepareName {
++			executionState.pendingToolCalls = nil
++			return messages, nil
++		}
+@@ -562 +578,2 @@ func (g *graph) executeMCPNode(
+-		if prepareToolBatch(executionState, toolCalls) {
++		loaderOnly := experimentToolLoading && len(toolCalls) == 1 && toolCalls[0].Name == toolLoadName
++		if !loaderOnly && prepareToolBatch(executionState, toolCalls) {
+diff --git a/internal/modules/assistant/graph_tool.go b/internal/modules/assistant/graph_tool.go
+index 4d714af4..04e3edfe 100644
+--- a/internal/modules/assistant/graph_tool.go
++++ b/internal/modules/assistant/graph_tool.go
+@@ -62,0 +63,6 @@ func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) [
++	if _, ok := effectiveToolSet[toolLoadName]; ok {
++		filtered = append(filtered, toolLoadDefinition())
++	}
++	if _, ok := effectiveToolSet[operationPrepareName]; ok {
++		filtered = append(filtered, g.operationPrepareDefinition())
++	}
+diff --git a/internal/modules/assistant/router/experiment_schema_test.go b/internal/modules/assistant/router/experiment_schema_test.go
+new file mode 100644
+index 00000000..308fa8e4
+--- /dev/null
++++ b/internal/modules/assistant/router/experiment_schema_test.go
+@@ -0,0 +1,21 @@
++//go:build tool_load_experiment
++
++package router
++
++import (
++	"encoding/json"
++	"os"
++	"testing"
++
++	"github.com/stretchr/testify/require"
++)
++
++func TestExportExperimentRouterSchema(t *testing.T) {
++	path := os.Getenv("EXPERIMENT_ROUTER_SCHEMA")
++	if path == "" {
++		t.Skip("schema export only for the explicit provider compatibility smoke test")
++	}
++	data, err := json.Marshal(routeDecisionSchema())
++	require.NoError(t, err)
++	require.NoError(t, os.WriteFile(path, data, 0o600))
++}
+diff --git a/internal/modules/assistant/router/router.go b/internal/modules/assistant/router/router.go
+index 6925ce0f..ed01930c 100644
+--- a/internal/modules/assistant/router/router.go
++++ b/internal/modules/assistant/router/router.go
+@@ -135,0 +136,5 @@ func normalizeRouteDecision(decision RouteDecision) (Result, error) {
++// ValidateOperationIntent enforces the same intent contract for routing and tool-based preparation.
++func ValidateOperationIntent(operation *OperationIntent) error {
++	return validateOperationIntent(operation)
++}
++
+diff --git a/internal/modules/assistant/tool_load.go b/internal/modules/assistant/tool_load.go
+new file mode 100644
+index 00000000..5e470207
+--- /dev/null
++++ b/internal/modules/assistant/tool_load.go
+@@ -0,0 +1,172 @@
++package assistant
++
++import (
++	"context"
++	"encoding/json/v2"
++	"errors"
++	"fmt"
++	"slices"
++	"strings"
++
++	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
++	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
++	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
++)
++
++const toolLoadName = "tool_load"
++const catalogDescriptionLimit = 160
++const operationPrepareName = "operation_prepare"
++
++// Loader state is request-scoped. Conversation evidence remains in the existing
++// history; a later request must reload any schema it uses. Loading grants no rights.
++func (g *graph) loadableDefinitions() []routing.ToolDefinition {
++	definitions := make([]routing.ToolDefinition, 0, len(g.tools.Definitions())+1)
++	for _, definition := range g.tools.Definitions() {
++		if definition.Writable {
++			continue
++		}
++		name := string(definition.Name)
++		if len(g.allowedToolSet) > 0 && name != assistantPromptInjectionReportTool {
++			if _, ok := g.allowedToolSet[name]; !ok {
++				continue
++			}
++		}
++		definitions = append(definitions, definition)
++	}
++	definitions = append(definitions, g.operationPrepareDefinition())
++	return definitions
++}
++
++func (g *graph) initializeToolLoading(state *graphExecutionState) {
++	state.route = router.RoutePlatform
++	state.effectiveToolSet = map[string]struct{}{toolLoadName: {}, assistantPromptInjectionReportTool: {}}
++	state.loadedGuideRoutes = make(map[router.Route]struct{})
++	// Reuse the same lexical retriever; semantic retrieval remains governed by the
++	// same configuration as the control. No model-based classification is added.
++	state.capabilities = []router.Capability{router.CapabilityServiceContext}
++	var catalog strings.Builder
++	catalog.WriteString("\nAvailable capabilities (name: purpose). " +
++		"Call tool_load with exact names, multiple at once when useful. " +
++		"Schemas are attached in tools on the next completion, not in the loader result. " +
++		"Load before calling; repeated loading is harmless. Resolve unknown identities using service_list. " +
++		"For mutations load operation_prepare and pass the user's literal target and intention; " +
++		"the backend collects missing details and asks for confirmation. Never execute a mutation directly. " +
++		"Use deploy_timeline_get for deployment chronology, deployment_list to find its ID. " +
++		"Load tools yourself before telling the user to run commands.\n")
++	for _, definition := range g.loadableDefinitions() {
++		description := []rune(strings.Join(strings.Fields(definition.Description), " "))
++		if len(description) > catalogDescriptionLimit {
++			description = description[:catalogDescriptionLimit]
++		}
++		fmt.Fprintf(&catalog, "%s: %s\n", definition.Name, string(description))
++	}
++	state.profile = RouteProfile{Prompt: catalog.String()}
++}
++
++func toolLoadDefinition() routing.ToolDefinition {
++	return routing.ToolDefinition{
++		Name: toolLoadName,
++		Description: "Load full schemas for named capabilities; call with several names together. " +
++			"Loading never executes tools or grants permissions.",
++		ParametersJSONSchema: map[string]any{
++			"type": "object", "additionalProperties": false, "required": []string{"names"},
++			"properties": map[string]any{"names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
++		},
++	}
++}
++
++func (g *graph) operationPrepareDefinition() routing.ToolDefinition {
++	operations := make([]string, 0)
++	for _, definition := range g.tools.Definitions() {
++		if !definition.Writable {
++			continue
++		}
++		name := string(definition.Name)
++		if len(g.allowedToolSet) > 0 {
++			if _, ok := g.allowedToolSet[name]; !ok {
++				continue
++			}
++		}
++		operations = append(operations, name)
++	}
++	return routing.ToolDefinition{
++		Name: operationPrepareName,
++		Description: "Prepare a supported operation for deterministic clarification and explicit confirmation. " +
++			"No mutation is executed. Preserve the literal user target. Supported operations: " + strings.Join(operations, ", "),
++		ParametersJSONSchema: map[string]any{
++			"type": "object", "additionalProperties": false, "required": []string{"type", "target"},
++			"properties": map[string]any{
++				"type": map[string]any{"type": "string", "enum": operations},
++				"target": map[string]any{"type": "string",
++					"description": "Literal user target, preferably stack/service; empty only when omitted by user."},
++				"replicas":   map[string]any{"type": "integer"},
++				"scope":      map[string]any{"type": "string", "enum": []string{"stack", "service"}},
++				"expires_at": map[string]any{"type": "string", "format": "date-time"},
++			},
++		},
++	}
++}
++
++func (g *graph) executeToolLoad(state *graphExecutionState, arguments string) (string, error) {
++	var request struct {
++		Names []string `json:"names"`
++	}
++	if err := json.Unmarshal([]byte(arguments), &request, json.RejectUnknownMembers(true)); err != nil {
++		return "", errors.New("tool_load expects names as an array of exact tool names")
++	}
++	if len(request.Names) == 0 || len(request.Names) > 12 {
++		return "", errors.New("load between 1 and 12 tool names")
++	}
++	available := g.loadableDefinitions()
++	loaded := make([]string, 0, len(request.Names))
++	for _, name := range request.Names {
++		if !slices.ContainsFunc(available, func(d routing.ToolDefinition) bool { return string(d.Name) == name }) {
++			return "", fmt.Errorf("tool %q is unavailable or disallowed", name)
++		}
++	}
++	for _, name := range request.Names {
++		state.effectiveToolSet[name] = struct{}{}
++		if !slices.Contains(loaded, name) {
++			loaded = append(loaded, name)
++		}
++	}
++	encoded, err := json.Marshal(map[string]any{"loaded": loaded})
++	return string(encoded), err
++}
++
++func (g *graph) prepareLoadedOperation(
++	ctx context.Context, state *graphExecutionState, call llm.ToolCall, batchSize int,
++) (string, bool, error) {
++	if _, ok := state.effectiveToolSet[operationPrepareName]; !ok {
++		return "", false, errors.New("load operation_prepare before calling it")
++	}
++	if batchSize != 1 {
++		return "", false, errors.New("operation_prepare must be called alone")
++	}
++	var intent router.OperationIntent
++	if err := json.Unmarshal([]byte(call.Arguments), &intent, json.RejectUnknownMembers(true)); err != nil {
++		return "", false, errors.New("invalid operation intent")
++	}
++	definition, ok := g.toolDefinition(string(intent.Type))
++	if !ok || !definition.Writable {
++		return "", false, errors.New("unsupported operation")
++	}
++	if err := router.ValidateOperationIntent(&intent); err != nil {
++		return "", false, err
++	}
++	if len(g.allowedToolSet) > 0 {
++		if _, allowed := g.allowedToolSet[string(intent.Type)]; !allowed {
++			return "", false, errors.New("operation is disallowed")
++		}
++	}
++	if state.readOnly {
++		state.operationTurn.blocked = &blockedOperation{restriction: ChatRestrictionReadOnly, operation: intent.Type}
++		state.answer = g.config.Localizer.Text("chat.read_only_operation")
++	} else {
++		answer, usage := state.operationTurn.startPendingOperation(ctx, intent)
++		state.answer = answer
++		state.usage.Add(usage)
++	}
++	state.terminalTool = operationPrepareName
++	return state.answer, false, nil
++}
+diff --git a/internal/modules/assistant/tool_load_mode.go b/internal/modules/assistant/tool_load_mode.go
+new file mode 100644
+index 00000000..267b245b
+--- /dev/null
++++ b/internal/modules/assistant/tool_load_mode.go
+@@ -0,0 +1,5 @@
++//go:build !tool_load_experiment
++
++package assistant
++
++const experimentToolLoading = false
+diff --git a/internal/modules/assistant/tool_load_mode_experiment.go b/internal/modules/assistant/tool_load_mode_experiment.go
+new file mode 100644
+index 00000000..eb9b9a27
+--- /dev/null
++++ b/internal/modules/assistant/tool_load_mode_experiment.go
+@@ -0,0 +1,6 @@
++//go:build tool_load_experiment
++
++package assistant
++
++// The experiment is compile-time only; no runtime configuration contract changes.
++const experimentToolLoading = true
+diff --git a/internal/modules/assistant/tool_load_test.go b/internal/modules/assistant/tool_load_test.go
+new file mode 100644
+index 00000000..4f0d6d3b
+--- /dev/null
++++ b/internal/modules/assistant/tool_load_test.go
+@@ -0,0 +1,101 @@
++package assistant
++
++import (
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"github.com/swarm-deploy/swarm-deploy/internal/config"
++	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
++	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
++	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
++	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
++	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
++	"go.uber.org/mock/gomock"
++)
++
++func TestToolLoadingPreservesExecutionBoundary(t *testing.T) {
++	for _, test := range []struct {
++		name      string
++		arguments string
++		wantError bool
++	}{
++		{"batch", `{"names":["service_list","service_spec_get"]}`, false},
++		{"writable", `{"names":["service_replicas_set"]}`, true},
++		{"unknown atomic batch", `{"names":["service_list","no_such_tool"]}`, true},
++		{"empty", `{"names":[]}`, true},
++	} {
++		t.Run(test.name, func(t *testing.T) {
++			executor := NewMockToolExecutor(gomock.NewController(t))
++			executor.EXPECT().Definitions().Return([]routing.ToolDefinition{
++				{Name: config.AssistantToolNameServiceList, Description: "List services", ParametersJSONSchema: map[string]any{"type": "object"}},
++				{Name: config.AssistantToolNameServiceSpecGet, Description: "Read spec", ParametersJSONSchema: map[string]any{"type": "object"}},
++				{Name: config.AssistantToolNameServiceReplicasSet, Writable: true},
++			}).AnyTimes()
++			g := &graph{tools: executor}
++			state := &graphExecutionState{effectiveToolSet: map[string]struct{}{toolLoadName: {}}}
++			result, err := g.executeToolLoad(state, test.arguments)
++			if test.wantError {
++				require.Error(t, err)
++				assert.Len(t, state.effectiveToolSet, 1, "invalid batch must not partially load")
++				return
++			}
++			require.NoError(t, err)
++			assert.NotContains(t, result, "properties")
++			assert.NotContains(t, result, "description")
++			again, err := g.executeToolLoad(state, test.arguments)
++			require.NoError(t, err)
++			assert.Equal(t, result, again)
++			assert.Len(t, state.effectiveToolSet, 3)
++			_, _, err = g.executeToolCall(t.Context(), llm.ToolCall{Name: "service_replicas_set"}, map[string]struct{}{"service_replicas_set": {}}, routing.ExecutionContext{})
++			require.ErrorContains(t, err, "deterministic confirmation")
++		})
++	}
++}
++
++func TestToolLoadingEnforcesAllowlist(t *testing.T) {
++	executor := NewMockToolExecutor(gomock.NewController(t))
++	executor.EXPECT().Definitions().Return([]routing.ToolDefinition{
++		{Name: config.AssistantToolNameServiceList}, {Name: config.AssistantToolNameServiceSpecGet},
++	}).AnyTimes()
++	g := &graph{tools: executor, allowedToolSet: map[string]struct{}{"service_list": {}}}
++	_, err := g.executeToolLoad(&graphExecutionState{effectiveToolSet: map[string]struct{}{}}, `{"names":["service_spec_get"]}`)
++	require.ErrorContains(t, err, "disallowed")
++}
++
++func TestToolLoadingOperationUsesPendingConfirmation(t *testing.T) {
++	for _, readOnly := range []bool{false, true} {
++		t.Run(map[bool]string{false: "writable", true: "read only"}[readOnly], func(t *testing.T) {
++			ctrl := gomock.NewController(t)
++			executor := NewMockToolExecutor(ctrl)
++			executor.EXPECT().Definitions().Return([]routing.ToolDefinition{{Name: config.AssistantToolNameServiceReplicasSet, Writable: true}}).AnyTimes()
++			cfg := Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, ModelName: "unused", ConversationInMemoryTTL: time.Hour}
++			flow := newOperationFlow(cfg, llm.NewMockCompleter(ctrl), serviceStore(t, []model.Info{{Stack: "test", Name: "api"}}), executor, guard.NewInjectionChecker(), nil)
++			turn := flow.beginTurn("load-test")
++			g := &graph{config: cfg, tools: executor, operations: flow}
++			state := &graphExecutionState{readOnly: readOnly, operationTurn: turn, effectiveToolSet: map[string]struct{}{operationPrepareName: {}}}
++			_, _, err := g.prepareLoadedOperation(t.Context(), state, llm.ToolCall{Name: operationPrepareName, Arguments: `{"type":"service_replicas_set","target":"test/api","replicas":2}`}, 1)
++			require.NoError(t, err)
++			turn.publish()
++			op, exists := flow.pending.get("load-test")
++			if readOnly {
++				assert.False(t, exists)
++				require.NotNil(t, turn.blocked)
++				return
++			}
++			require.True(t, exists)
++			assert.Equal(t, router.OperationServiceReplicasSet, op.Type)
++			assert.Equal(t, PendingOperationConfirmation, op.Stage)
++			require.NotNil(t, op.Replicas)
++			assert.EqualValues(t, 2, *op.Replicas)
++			cancel := flow.beginTurn("load-test")
++			handled, _, _, err := cancel.handlePendingOperation(t.Context(), "cancel")
++			require.NoError(t, err)
++			assert.True(t, handled)
++			cancel.publish()
++			_, exists = flow.pending.get("load-test")
++			assert.False(t, exists)
++		})
++	}
++}

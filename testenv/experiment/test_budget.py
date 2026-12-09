@@ -1,8 +1,9 @@
 """No network calls: exercise durable reservation and hard limits."""
 import tempfile
+import json
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import budget
 
 
@@ -58,6 +59,46 @@ class BudgetTests(unittest.TestCase):
             db.execute("UPDATE lease SET expires=0")
         with self.assertRaises(ValueError):
             budget.reserve()
+
+    def test_gateway_reserves_before_transport_and_persists_only_alias(self):
+        settings = dict(base_url="https://example.invalid/v1", model="private-model-id",
+                        price_verified_at="2026-12-09 test region",
+                        max_billable_input_tokens=32768, max_billable_output_tokens=8192)
+        secret = Path(self.temp.name) / "secret"
+        secret.write_text("test-secret-never-persist")
+        for usage in ({"prompt_tokens": 100, "completion_tokens": 20}, None):
+            with self.subTest(usage=usage):
+                budget.start("transport-" + str(usage is None), "smoke", "test", max_calls=1)
+                response = MagicMock()
+                response.status = 200
+                response.read.return_value = json.dumps({"model": "private-model-id", "usage": usage}).encode()
+                opener = MagicMock()
+
+                def open_reserved(request, **_):
+                    with budget.connect() as db:
+                        latest = db.execute("SELECT charged,reserved FROM calls ORDER BY started DESC LIMIT 1").fetchone()
+                        self.assertIsNone(latest['charged'])
+                        self.assertEqual(latest['reserved'], budget.RESERVE)
+                    self.assertEqual(json.loads(request.data)['model'], "private-model-id")
+                    manager = MagicMock()
+                    manager.__enter__.return_value = response
+                    return manager
+
+                opener.open.side_effect = open_reserved
+                with patch.object(budget, 'SETTINGS', settings), patch.object(budget.urllib.request, 'build_opener', return_value=opener):
+                    _, _, call_id = budget.invoke(dict(model=budget.MODEL_ALIAS, max_tokens=100,
+                                                       messages=[dict(role='user', content='test')]), secret)
+                opener.open.assert_called_once()
+                with budget.connect() as db:
+                    row = db.execute('SELECT * FROM calls WHERE id=?', (call_id,)).fetchone()
+                    if usage:
+                        self.assertAlmostEqual(row['charged'], 100 * budget.INPUT_PRICE + 20 * budget.OUTPUT_PRICE)
+                    else:
+                        self.assertIsNone(row['charged'])
+                for suffix in ('request', 'response'):
+                    recorded = (budget.RESULTS / (call_id + '.' + suffix + '.json')).read_text()
+                    self.assertNotIn(secret.read_text(), recorded)
+                    self.assertNotIn('private-model-id', recorded)
 
 
 if __name__ == "__main__":

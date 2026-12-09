@@ -1,12 +1,15 @@
 """Create two real GitOps revisions and verify Journal events/metrics (no LLM)."""
 import collections
+import datetime
 import json
 import time
+import urllib.parse
 from pathlib import Path
 import lab
 from run import request
 
 lab.guard()
+started = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=1)
 manifest = lab.ROOT / "testenv/gitops/whoami.yaml"
 original = manifest.read_text()
 try:
@@ -34,7 +37,9 @@ finally:
 evidence = lab.LAB / "results/preflight"
 evidence.mkdir(parents=True, exist_ok=True)
 for _ in range(30):
-    events = request("/api/v1/cluster/events?limit=1000")
+    query = urllib.parse.urlencode({"from": started.isoformat(), "limit": 1000,
+                                   "service_name": "testenv-whoami_whoami", "object_type": "container"})
+    events = request("/api/v1/cluster/events?" + query)
     metrics = request("/api/v1/swarm/services/testenv-whoami_whoami/resource-profile?window=1h")
     if any(e.get("service_name") == "testenv-whoami_whoami" and e["action"] == "start"
            for e in events.get("events", [])) and metrics.get("observed_containers", 0) > 0:

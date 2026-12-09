@@ -43,7 +43,9 @@ def validate_settings():
     for key in ("max_billable_input_tokens", "max_billable_output_tokens"):
         if type(SETTINGS.get(key)) is not int or SETTINGS[key] < 2048:
             raise ValueError("documented billable token bounds are required")
-    ceiling = (SETTINGS["max_billable_input_tokens"] * INPUT_PRICE +
+    # Bytes conservatively cover accepted input and a possibly billable rejected
+    # oversized prompt; do not assume rejection means zero input usage.
+    ceiling = (max(160_000, SETTINGS["max_billable_input_tokens"]) * INPUT_PRICE +
                SETTINGS["max_billable_output_tokens"] * OUTPUT_PRICE)
     if ceiling > RESERVE or RESERVE > 1:
         raise ValueError("reservation must cover the documented bound and fit the smoke budget")

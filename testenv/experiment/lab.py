@@ -80,7 +80,7 @@ def build(variant, with_ui=False):
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(temp, filter="data")
         if variant == "B":
-            command(["git", "apply", str(LAB / "baseline-b.patch")], cwd=temp)
+            command(["git", "apply", "--unidiff-zero", str(LAB / "baseline-b.patch")], cwd=temp)
         dist = Path(temp) / "ui/dist"
         if with_ui:
             if not (ROOT / "ui/dist/assets").is_dir():
