@@ -12,9 +12,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertlifecycle "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/lifecycle"
+	alertsubscriber "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/subscriber"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/converter"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
@@ -46,8 +47,9 @@ func TestNativeDeploymentCarriesUnresolvedRolloutAcrossDesiredDigests(t *testing
 	create := func() *Controller {
 		return NewController(NewService(db, bus), native, manager, pruner.NewServicePruner(manager, bus, false), &metrics.NopDeploys{})
 	}
-	alerts := alertstore.NewSQLStore(db)
-	subscriber := alertmanagement.NewSQLSubscriber(alerts, &dispatcher.NopDispatcher{}, func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, &config.Config{})
+	alerts := alertrepository.NewSQLStore(db)
+	subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
+		alertlifecycle.NewLifecycle(alerts, &dispatcher.NopDispatcher{}, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), &config.Config{}))
 	for _, typ := range []events.TypeName{events.TypeNameDeployFailed, events.TypeNameDeploySuccess} {
 		require.NoError(t, bus.Subscribe(typ, "alerts", subscriber))
 	}
@@ -185,7 +187,7 @@ func TestNativeDeploymentCarriesUnresolvedRolloutAcrossDesiredDigests(t *testing
 		assert.Equal(t, []string{"a"}, result.UnresolvedServices)
 	}
 	drain()
-	incident, err := alerts.FindOpenByFingerprint(t.Context(), alertmodel.SyncFailedFingerprint("app"))
+	incident, err := alerts.FindOpenByFingerprint(t.Context(), alertdomain.SyncFailedFingerprint("app"))
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, incident.Occurrences, "only two real failed Attempts")
 	for _, detail := range []string{"service a", "failed-new-task", "state=failed exit_code=1", "application starting", "migration failed: missing table"} {
@@ -219,10 +221,10 @@ func TestNativeDeploymentCarriesUnresolvedRolloutAcrossDesiredDigests(t *testing
 	assert.Equal(t, deploymentmodel.Failed, original.Attempts[0].Status)
 	assert.Equal(t, 1, original.AttemptCount)
 	drain()
-	allAlerts, err := alerts.List(t.Context(), alertstore.ListFilter{})
+	allAlerts, err := alerts.List(t.Context(), alertdomain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, allAlerts, 1)
-	assert.Equal(t, alertmodel.AlertStatusResolved, allAlerts[0].Status)
+	assert.Equal(t, alertdomain.AlertStatusResolved, allAlerts[0].Status)
 	assert.EqualValues(t, 2, allAlerts[0].Occurrences)
 }
 

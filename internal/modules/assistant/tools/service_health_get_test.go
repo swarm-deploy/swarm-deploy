@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
@@ -25,7 +25,7 @@ import (
 )
 
 type serviceHealthTestStores struct {
-	alerts      *alertstore.SQLStore
+	alerts      *alertrepository.SQLStore
 	deployments *deploymentstore.Store
 	service     *deploymentcontroller.Service
 }
@@ -36,7 +36,7 @@ func newServiceHealthTestStores(t *testing.T) serviceHealthTestStores {
 	clock := serviceHealthTestNow.Add(-time.Hour)
 
 	return serviceHealthTestStores{
-		alerts:      alertstore.NewSQLStore(db),
+		alerts:      alertrepository.NewSQLStore(db),
 		deployments: deploymentstore.NewStore(db),
 		service: deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{}, deploymentcontroller.WithClock(func() time.Time {
 			clock = clock.Add(time.Minute)
@@ -102,28 +102,28 @@ func TestServiceHealthGetCollectsAndLinksEvidence(t *testing.T) {
 
 	openedAt := serviceHealthTestNow.Add(-time.Hour)
 	resolvedAt := openedAt.Add(time.Minute)
-	alerts := []alertmodel.Alert{
-		{ID: "drift", Fingerprint: "service_drift:service:shop/api", Kind: alertmodel.AlertKindServiceDrift,
-			ResourceType: alertmodel.ResourceTypeService, ResourceID: "shop/api", Status: alertmodel.AlertStatusOpen,
+	alerts := []alertdomain.Alert{
+		{ID: "drift", Fingerprint: "service_drift:service:shop/api", Kind: alertdomain.AlertKindServiceDrift,
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: "shop/api", Status: alertdomain.AlertStatusOpen,
 			Title: "Service drifted", Occurrences: 1, OpenedAt: openedAt, UpdatedAt: openedAt},
-		{ID: "linked", Fingerprint: "sync_failed:stack:shop:linked", Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: alertmodel.ResourceTypeStack, ResourceID: "shop", Status: alertmodel.AlertStatusOpen,
+		{ID: "linked", Fingerprint: "sync_failed:stack:shop:linked", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "shop", Status: alertdomain.AlertStatusOpen,
 			Title: "Synchronization failed", DeploymentID: failedID, Occurrences: 2,
-			Findings: []alertmodel.Finding{{Code: faults.CodeImageNotFound, Summary: "api:b is missing",
+			Findings: []alertdomain.Finding{{Code: faults.CodeImageNotFound, Summary: "api:b is missing",
 				DetectedAt: openedAt}},
 			OpenedAt: openedAt, UpdatedAt: openedAt.Add(time.Minute)},
-		{ID: "unrelated", Fingerprint: "sync_failed:stack:shop:unrelated", Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: alertmodel.ResourceTypeStack, ResourceID: "shop", Status: alertmodel.AlertStatusOpen,
+		{ID: "unrelated", Fingerprint: "sync_failed:stack:shop:unrelated", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "shop", Status: alertdomain.AlertStatusOpen,
 			Title: "Synchronization failed", DeploymentID: "deployment-of-another-service", Occurrences: 1,
 			OpenedAt: openedAt, UpdatedAt: openedAt},
-		{ID: "preparation", Fingerprint: "sync_failed:stack:shop:preparation", Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: alertmodel.ResourceTypeStack, ResourceID: "shop", Status: alertmodel.AlertStatusOpen,
+		{ID: "preparation", Fingerprint: "sync_failed:stack:shop:preparation", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "shop", Status: alertdomain.AlertStatusOpen,
 			Title: "Synchronization failed", Occurrences: 1,
 			OpenedAt: openedAt, UpdatedAt: openedAt.Add(-time.Minute)},
-		{ID: "resolved", Fingerprint: "service_drift:service:shop/api:resolved", Kind: alertmodel.AlertKindServiceDrift,
-			ResourceType: alertmodel.ResourceTypeService, ResourceID: "shop/api", Status: alertmodel.AlertStatusResolved,
+		{ID: "resolved", Fingerprint: "service_drift:service:shop/api:resolved", Kind: alertdomain.AlertKindServiceDrift,
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: "shop/api", Status: alertdomain.AlertStatusResolved,
 			Title: "Service drifted", Occurrences: 1, OpenedAt: openedAt, UpdatedAt: resolvedAt, ResolvedAt: &resolvedAt,
-			Resolution: &alertmodel.AlertResolution{Reason: alertmodel.ResolutionReasonRecovered, Message: "recovered"}},
+			Resolution: &alertdomain.AlertResolution{Reason: alertdomain.ResolutionReasonRecovered, Message: "recovered"}},
 	}
 	for _, alert := range alerts {
 		require.NoError(t, stores.alerts.Create(t.Context(), alert))
@@ -277,9 +277,9 @@ func TestServiceHealthGetUsesLastAttemptForRequestedService(t *testing.T) {
 
 func TestServiceHealthGetReportsPreparationFailureWithoutDeployment(t *testing.T) {
 	stores := newServiceHealthTestStores(t)
-	require.NoError(t, stores.alerts.Create(t.Context(), alertmodel.Alert{
-		ID: "prepare", Fingerprint: "sync_failed:stack:shop", Kind: alertmodel.AlertKindSyncFailed,
-		ResourceType: alertmodel.ResourceTypeStack, ResourceID: "shop", Status: alertmodel.AlertStatusOpen,
+	require.NoError(t, stores.alerts.Create(t.Context(), alertdomain.Alert{
+		ID: "prepare", Fingerprint: "sync_failed:stack:shop", Kind: alertdomain.AlertKindSyncFailed,
+		ResourceType: alertdomain.ResourceTypeStack, ResourceID: "shop", Status: alertdomain.AlertStatusOpen,
 		Title: "Synchronization failed", Message: "services.api: undefined network", FailureStage: "validation",
 		Occurrences: 1, OpenedAt: serviceHealthTestNow, UpdatedAt: serviceHealthTestNow,
 	}))

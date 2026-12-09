@@ -19,7 +19,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/middlewares"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
@@ -195,7 +195,7 @@ func NewApplication(
 	resourcesModule *resources.Module,
 	clusterModule *cluster.Module,
 	recommendations recommendationstore.Store,
-	alerts alertstore.Store,
+	alerts alertdomain.Store,
 	assistantService assistant.Assistant,
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,

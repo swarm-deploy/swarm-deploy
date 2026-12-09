@@ -8,7 +8,7 @@ import (
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -379,20 +379,20 @@ func TestServiceHealthAlertsAndConvergence(t *testing.T) {
 	openedAt := serviceHealthTestNow.Add(-2 * time.Hour)
 	input.alerts = []serviceHealthAlert{
 		{
-			alert: alertmodel.Alert{
-				ID: "alert-drift", Kind: alertmodel.AlertKindServiceDrift, Title: "Service drifted",
+			alert: alertdomain.Alert{
+				ID: "alert-drift", Kind: alertdomain.AlertKindServiceDrift, Title: "Service drifted",
 				OpenedAt: openedAt, UpdatedAt: openedAt,
 			},
-			scope:  alertmodel.ResourceTypeService,
+			scope:  alertdomain.ResourceTypeService,
 			linked: true,
 		},
 		{
-			alert: alertmodel.Alert{
-				ID: "alert-sync", Kind: alertmodel.AlertKindSyncFailed, Title: "Sync failed",
+			alert: alertdomain.Alert{
+				ID: "alert-sync", Kind: alertdomain.AlertKindSyncFailed, Title: "Sync failed",
 				DeploymentID: "dep-3", OpenedAt: openedAt, UpdatedAt: openedAt,
-				Findings: []alertmodel.Finding{{Code: faults.CodeImagePullDenied, Summary: "denied", DetectedAt: openedAt}},
+				Findings: []alertdomain.Finding{{Code: faults.CodeImagePullDenied, Summary: "denied", DetectedAt: openedAt}},
 			},
-			scope:  alertmodel.ResourceTypeStack,
+			scope:  alertdomain.ResourceTypeStack,
 			linked: true,
 		},
 	}

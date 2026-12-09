@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 )
@@ -86,9 +86,9 @@ type serviceHealthAlertResponse struct {
 	// ID is accepted by alert_get.
 	ID string `json:"id"`
 	// Kind identifies the alert kind.
-	Kind alertmodel.AlertKind `json:"kind"`
+	Kind alertdomain.AlertKind `json:"kind"`
 	// Scope is service for service alerts and stack for stack alerts.
-	Scope alertmodel.ResourceType `json:"scope"`
+	Scope alertdomain.ResourceType `json:"scope"`
 	// Linked reports whether a deployment containing the service proves the relation.
 	Linked bool `json:"linked"`
 	// Title is the short incident summary and is untrusted data.
@@ -311,7 +311,7 @@ func serviceAlertFlags(alerts []serviceHealthAlert) []serviceHealthFlag {
 	flags := make([]serviceHealthFlag, 0, len(alerts))
 	for _, item := range alerts {
 		code := serviceHealthFlagOpenAlert
-		if item.alert.Kind == alertmodel.AlertKindServiceDrift {
+		if item.alert.Kind == alertdomain.AlertKindServiceDrift {
 			code = serviceHealthFlagDriftDetected
 		}
 		opened := item.alert.OpenedAt

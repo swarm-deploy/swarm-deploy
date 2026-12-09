@@ -14,7 +14,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -187,12 +187,13 @@ func (s *Subscriber) opened(ctx context.Context, alert events.AlertSnapshot) err
 	rule, chatName := s.route(alert.Kind)
 	payload := alert
 	parseMode := ""
-	if alert.Kind == string(alertmodel.AlertKindGitRepositoryUnavailable) && strings.TrimSpace(rule.Opened.Message) == "" {
+	if alert.Kind == string(alertdomain.AlertKindGitRepositoryUnavailable) &&
+		strings.TrimSpace(rule.Opened.Message) == "" {
 		payload.ResourceID = html.EscapeString(alert.ResourceID)
 		payload.Title = html.EscapeString(alert.Title)
 		payload.Message = html.EscapeString(alert.Message)
 		parseMode = telegramHTMLParseMode
-	} else if alert.Kind == string(alertmodel.AlertKindSyncFailed) && strings.TrimSpace(rule.Opened.Message) == "" {
+	} else if alert.Kind == string(alertdomain.AlertKindSyncFailed) && strings.TrimSpace(rule.Opened.Message) == "" {
 		payload = defaultSyncFailedPayload(alert)
 		parseMode = telegramHTMLParseMode
 	}
@@ -226,7 +227,7 @@ func (s *Subscriber) resolved(ctx context.Context, event *events.AlertResolved) 
 	rule, chatName := s.route(alert.Kind)
 	payload := alert
 	parseMode := ""
-	if alert.Kind == string(alertmodel.AlertKindGitRepositoryUnavailable) &&
+	if alert.Kind == string(alertdomain.AlertKindGitRepositoryUnavailable) &&
 		strings.TrimSpace(rule.Resolved.Message) == "" {
 		payload.ResourceID = html.EscapeString(alert.ResourceID)
 		parseMode = telegramHTMLParseMode
@@ -332,8 +333,8 @@ func (s *Subscriber) notifier(kind, chatName string, options notifiers.TelegramO
 	options.SOCKS5Address = telegram.Proxy.SOCKS5.Address.Value
 	options.APIBaseURL = s.apiBaseURL
 	publisher := s.publisher
-	if kind == string(alertmodel.AlertKindMessengerUnavailable) ||
-		kind == string(alertmodel.AlertKindMessengerMisconfigured) {
+	if kind == string(alertdomain.AlertKindMessengerUnavailable) ||
+		kind == string(alertdomain.AlertKindMessengerMisconfigured) {
 		// Messenger health alerts cannot create or resolve other messenger health alerts.
 		publisher = &dispatcher.NopDispatcher{}
 	}

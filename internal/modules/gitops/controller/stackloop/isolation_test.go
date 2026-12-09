@@ -13,9 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertlifecycle "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/lifecycle"
+	alertsubscriber "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/subscriber"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
@@ -62,8 +63,9 @@ func TestDeferredDeploymentIsolatesIndependentReconciliation(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "app.yaml"), []byte(manifest), 0o600))
 			mockRepositoryFiles(repository, dir)
 			cfg := &config.Config{Spec: config.Spec{DataDir: filepath.Join(dir, ".data"), GitOps: config.GitOpsSpec{Sync: config.SyncSpec{Policy: config.SyncPolicySpec{SelfHeal: tc.global, Prune: true}}}}}
-			alerts := alertstore.NewSQLStore(db)
-			subscriber := alertmanagement.NewSQLSubscriber(alerts, &dispatcher.NopDispatcher{}, func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, cfg)
+			alerts := alertrepository.NewSQLStore(db)
+			subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
+				alertlifecycle.NewLifecycle(alerts, &dispatcher.NopDispatcher{}, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), cfg))
 			var published []events.TypeName
 			bus.EXPECT().Publish(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, e events.Event) error {
 				published = append(published, e.Type().Name())
@@ -125,9 +127,9 @@ func TestDeferredDeploymentIsolatesIndependentReconciliation(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, deploymentmodel.Failed, after.Status)
 			assert.Equal(t, failed, after, "maintenance cannot change the failed deployment or create Attempts")
-			incident, err := alerts.FindOpenByFingerprint(t.Context(), alertmodel.SyncFailedFingerprint("app"))
+			incident, err := alerts.FindOpenByFingerprint(t.Context(), alertdomain.SyncFailedFingerprint("app"))
 			require.NoError(t, err)
-			assert.Equal(t, alertmodel.AlertStatusOpen, incident.Status)
+			assert.Equal(t, alertdomain.AlertStatusOpen, incident.Status)
 			assert.EqualValues(t, 1, incident.Occurrences)
 			count := 0
 			for _, typ := range published {

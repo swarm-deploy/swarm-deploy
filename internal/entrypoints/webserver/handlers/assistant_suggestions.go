@@ -9,8 +9,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 )
@@ -131,7 +130,7 @@ func desiredHasService(services compose.Services, name string) bool {
 func (h *handler) latestAlertSuggestion(
 	ctx context.Context,
 ) (generated.AssistantSuggestion, bool, error) {
-	alerts, err := h.alerts.List(ctx, modelstore.ListFilter{Limit: modelstore.MaxStoredAlerts})
+	alerts, err := h.alerts.List(ctx, alertdomain.ListFilter{Limit: alertdomain.MaxStoredAlerts})
 	if err != nil {
 		return generated.AssistantSuggestion{}, false, err
 	}
@@ -151,7 +150,7 @@ func (h *handler) latestAlertSuggestion(
 }
 
 func assistantAlertSuggestion(
-	localizer *texts.Localizer, alert alertmodel.Alert,
+	localizer *texts.Localizer, alert alertdomain.Alert,
 ) (generated.AssistantSuggestion, bool) {
 	alertID := singleLine(alert.ID)
 	if alertID == "" || alert.OpenedAt.IsZero() {
@@ -160,7 +159,7 @@ func assistantAlertSuggestion(
 
 	question := alertQuestion(localizer, alert)
 	stack := ""
-	if alert.ResourceType == alertmodel.ResourceTypeStack {
+	if alert.ResourceType == alertdomain.ResourceTypeStack {
 		stack = alert.ResourceID
 	}
 	fields := []struct{ id, value string }{
@@ -190,28 +189,28 @@ func assistantAlertSuggestion(
 	return generated.AssistantSuggestion{ID: "latest-alert", Title: question, Prompt: prompt}, true
 }
 
-func alertQuestion(localizer *texts.Localizer, alert alertmodel.Alert) string {
+func alertQuestion(localizer *texts.Localizer, alert alertdomain.Alert) string {
 	resourceID := singleLine(alert.ResourceID)
 	data := map[string]any{"ResourceID": resourceID}
 	switch alert.Kind {
-	case alertmodel.AlertKindSyncFailed:
+	case alertdomain.AlertKindSyncFailed:
 		if resourceID != "" {
 			return localizer.Format("suggestions.alert.sync", data)
 		}
 		return localizer.Text("suggestions.alert.sync_no_resource")
-	case alertmodel.AlertKindGitRepositoryUnavailable:
+	case alertdomain.AlertKindGitRepositoryUnavailable:
 		return localizer.Text("suggestions.alert.git")
-	case alertmodel.AlertKindNodeDisconnected:
+	case alertdomain.AlertKindNodeDisconnected:
 		if resourceID != "" {
 			return localizer.Format("suggestions.alert.node", data)
 		}
 		return localizer.Text("suggestions.alert.node_no_resource")
-	case alertmodel.AlertKindServiceDrift:
+	case alertdomain.AlertKindServiceDrift:
 		if resourceID != "" {
 			return localizer.Format("suggestions.alert.drift", data)
 		}
 		return localizer.Text("suggestions.alert.drift_no_resource")
-	case alertmodel.AlertKindMessengerUnavailable, alertmodel.AlertKindMessengerMisconfigured:
+	case alertdomain.AlertKindMessengerUnavailable, alertdomain.AlertKindMessengerMisconfigured:
 	}
 	resourceType := singleLine(string(alert.ResourceType))
 	if resourceType != "" && resourceID != "" {

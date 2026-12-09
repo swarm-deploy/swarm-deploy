@@ -7,7 +7,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 )
@@ -312,10 +312,10 @@ func projectEventNotifications(spec config.NotificationSpec) (notificationSettin
 }
 
 func projectAlertRouting(spec config.NotificationSpec, telegramConfigured bool) []alertRouteSettings {
-	kinds := [...]alertmodel.AlertKind{
-		alertmodel.AlertKindSyncFailed, alertmodel.AlertKindNodeDisconnected, alertmodel.AlertKindGitRepositoryUnavailable,
-		alertmodel.AlertKindServiceDrift, alertmodel.AlertKindMessengerUnavailable,
-		alertmodel.AlertKindMessengerMisconfigured,
+	kinds := [...]alertdomain.AlertKind{
+		alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected, alertdomain.AlertKindGitRepositoryUnavailable,
+		alertdomain.AlertKindServiceDrift, alertdomain.AlertKindMessengerUnavailable,
+		alertdomain.AlertKindMessengerMisconfigured,
 	}
 	routingSettings := make([]alertRouteSettings, 0, len(kinds))
 	for _, kind := range kinds {
@@ -324,13 +324,13 @@ func projectAlertRouting(spec config.NotificationSpec, telegramConfigured bool) 
 		if telegramConfigured {
 			settings.ConfiguredRecipients = len(spec.AlertRecipients(string(kind)))
 			switch kind {
-			case alertmodel.AlertKindMessengerUnavailable:
+			case alertdomain.AlertKindMessengerUnavailable:
 				settings.ConfiguredRecipients = 0
 				settings.RecipientPolicy = "disabledForMessengerUnavailable"
-			case alertmodel.AlertKindMessengerMisconfigured:
+			case alertdomain.AlertKindMessengerMisconfigured:
 				settings.RecipientPolicy = "excludeFailingDestination"
-			case alertmodel.AlertKindSyncFailed, alertmodel.AlertKindNodeDisconnected,
-				alertmodel.AlertKindGitRepositoryUnavailable, alertmodel.AlertKindServiceDrift:
+			case alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected,
+				alertdomain.AlertKindGitRepositoryUnavailable, alertdomain.AlertKindServiceDrift:
 			}
 		}
 		if settings.ConfiguredRecipients > 0 {

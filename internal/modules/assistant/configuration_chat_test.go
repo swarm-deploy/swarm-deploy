@@ -18,7 +18,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
@@ -248,7 +248,7 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec,
 	t.Helper()
 	db := testutil.OpenSQLite(t)
 	executor := tools.NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil,
-		&alertmanagement.Module{Store: alertstore.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{},
+		&alertmanagement.Module{Store: alertrepository.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{},
 		nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, journal, nil)
 	service, err := NewService(t.Context(), Config{
 		Localizer:      testAssistantTexts(t, "en"),

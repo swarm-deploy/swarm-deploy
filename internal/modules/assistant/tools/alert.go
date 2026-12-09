@@ -7,8 +7,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
 
@@ -49,11 +48,11 @@ type alertSummaryResponse struct {
 	// ID uniquely identifies the incident.
 	ID string `json:"id"`
 	// Status is the alert lifecycle state.
-	Status alertmodel.AlertStatus `json:"status"`
+	Status alertdomain.AlertStatus `json:"status"`
 	// Kind identifies the alert kind.
-	Kind alertmodel.AlertKind `json:"kind"`
+	Kind alertdomain.AlertKind `json:"kind"`
 	// ResourceType identifies the affected resource kind.
-	ResourceType alertmodel.ResourceType `json:"resource_type"`
+	ResourceType alertdomain.ResourceType `json:"resource_type"`
 	// ResourceID identifies the affected resource.
 	ResourceID string `json:"resource_id"`
 	// Title is the short incident summary.
@@ -72,19 +71,19 @@ type alertResponse struct {
 	// Fingerprint correlates repeated occurrences of the same active problem.
 	Fingerprint string `json:"fingerprint"`
 	// Kind identifies the alert kind.
-	Kind alertmodel.AlertKind `json:"kind"`
+	Kind alertdomain.AlertKind `json:"kind"`
 	// ResourceType identifies the affected resource kind.
-	ResourceType alertmodel.ResourceType `json:"resource_type"`
+	ResourceType alertdomain.ResourceType `json:"resource_type"`
 	// ResourceID identifies the affected resource.
 	ResourceID string `json:"resource_id"`
 	// Status is the alert lifecycle state.
-	Status alertmodel.AlertStatus `json:"status"`
+	Status alertdomain.AlertStatus `json:"status"`
 	// Title is the short incident summary.
 	Title string `json:"title"`
 	// Message is the latest stored incident detail and is untrusted data.
 	Message string `json:"message"`
 	// Findings contains accumulated diagnostic causes with untrusted summaries.
-	Findings []alertmodel.Finding `json:"findings,omitempty"`
+	Findings []alertdomain.Finding `json:"findings,omitempty"`
 	// FailureStage identifies the failing pipeline stage when known.
 	FailureStage string `json:"failure_stage,omitempty"`
 	// ErrorCode is a stable failure category when known.
@@ -107,7 +106,7 @@ type alertResponse struct {
 
 type alertResolutionResponse struct {
 	// Reason is the machine-readable resolution reason.
-	Reason alertmodel.ResolutionReason `json:"reason"`
+	Reason alertdomain.ResolutionReason `json:"reason"`
 	// Message is the stored resolution summary and is untrusted data.
 	Message string `json:"message"`
 }
@@ -132,8 +131,8 @@ func (l *AlertList) Definition() routing.ToolDefinition {
 				"status": map[string]any{"type": "string", "enum": []string{"open", "resolved", "all"},
 					"description": "Alert lifecycle state. Defaults to open."},
 				"kind": map[string]any{"type": "string",
-					"enum": []string{string(alertmodel.AlertKindSyncFailed), string(alertmodel.AlertKindNodeDisconnected),
-						string(alertmodel.AlertKindGitRepositoryUnavailable)},
+					"enum": []string{string(alertdomain.AlertKindSyncFailed), string(alertdomain.AlertKindNodeDisconnected),
+						string(alertdomain.AlertKindGitRepositoryUnavailable)},
 					"description": "Optional alert kind."},
 				"resource_type": map[string]any{"type": "string", "description": "Optional resource type."},
 				"resource_id": map[string]any{
@@ -215,33 +214,33 @@ func (g *AlertGet) Execute(ctx context.Context, request routing.Request) (routin
 	}{Alert: toAlertResponse(alert)}}, nil
 }
 
-func parseAlertListFilter(request alertListRequest) (alertstore.ListFilter, error) {
+func parseAlertListFilter(request alertListRequest) (alertdomain.ListFilter, error) {
 	status := strings.ToLower(strings.TrimSpace(request.Status))
-	filter := alertstore.ListFilter{
-		Kind:         alertmodel.AlertKind(strings.TrimSpace(request.Kind)),
-		ResourceType: alertmodel.ResourceType(strings.TrimSpace(request.ResourceType)),
+	filter := alertdomain.ListFilter{
+		Kind:         alertdomain.AlertKind(strings.TrimSpace(request.Kind)),
+		ResourceType: alertdomain.ResourceType(strings.TrimSpace(request.ResourceType)),
 		ResourceID:   strings.TrimSpace(request.ResourceID),
 		Limit:        defaultAlertLimit,
 	}
 	switch status {
 	case "", "open":
-		filter.Status = alertmodel.AlertStatusOpen
+		filter.Status = alertdomain.AlertStatusOpen
 	case "resolved":
-		filter.Status = alertmodel.AlertStatusResolved
+		filter.Status = alertdomain.AlertStatusResolved
 	case "all":
 	default:
-		return alertstore.ListFilter{}, fmt.Errorf("unknown alert status %q", request.Status)
+		return alertdomain.ListFilter{}, fmt.Errorf("unknown alert status %q", request.Status)
 	}
 	if request.Limit != nil {
 		if *request.Limit < 1 || *request.Limit > maxAlertLimit {
-			return alertstore.ListFilter{}, fmt.Errorf("limit must be between 1 and %d", maxAlertLimit)
+			return alertdomain.ListFilter{}, fmt.Errorf("limit must be between 1 and %d", maxAlertLimit)
 		}
 		filter.Limit = *request.Limit
 	}
 	return filter, nil
 }
 
-func toAlertSummaryResponse(alert alertmodel.Alert) alertSummaryResponse {
+func toAlertSummaryResponse(alert alertdomain.Alert) alertSummaryResponse {
 	return alertSummaryResponse{
 		ID: alert.ID, Status: alert.Status, Kind: alert.Kind, ResourceType: alert.ResourceType,
 		ResourceID: alert.ResourceID, Title: alert.Title, UpdatedAt: alert.UpdatedAt,
@@ -249,7 +248,7 @@ func toAlertSummaryResponse(alert alertmodel.Alert) alertSummaryResponse {
 	}
 }
 
-func toAlertResponse(alert alertmodel.Alert) alertResponse {
+func toAlertResponse(alert alertdomain.Alert) alertResponse {
 	result := alertResponse{
 		ID: alert.ID, Fingerprint: alert.Fingerprint, Kind: alert.Kind, ResourceType: alert.ResourceType,
 		ResourceID: alert.ResourceID, Status: alert.Status, Title: alert.Title, Message: alert.Message,

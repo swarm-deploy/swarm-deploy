@@ -3,7 +3,7 @@ package handlers
 import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
@@ -50,7 +50,7 @@ type handler struct {
 	journal          clusterdomain.JournalReader
 	profiles         *usecase.ResourceProfiles
 	recommendations  recommendationstore.Store
-	alerts           alertstore.Store
+	alerts           alertdomain.Store
 	assistant        assistant.Assistant
 	assistantTexts   *texts.Localizer
 	git              gitx.Repository
@@ -75,7 +75,7 @@ func New(
 	secrets secretstore.Store,
 	secretManagers *secretmanager.Domain,
 	recommendations recommendationstore.Store,
-	alerts alertstore.Store,
+	alerts alertdomain.Store,
 	assistantService assistant.Assistant,
 	assistantTexts *texts.Localizer,
 	deployments *deploymentstore.Store,
