@@ -31,6 +31,24 @@ func TestToolLoadingModelReceivesReadOnlyAccessBeforeTargetClarification(t *test
 	}
 }
 
+func TestToolLoadingReadOnlyCatalogDoesNotOfferOperationPreparation(t *testing.T) {
+	executor := NewMockToolExecutor(gomock.NewController(t))
+	executor.EXPECT().Definitions().Return([]routing.ToolDefinition{
+		{Name: config.AssistantToolNameServiceList},
+		{Name: config.AssistantToolNameServiceReplicasSet, Writable: true},
+	}).AnyTimes()
+	g := &graph{tools: executor}
+	state := &graphExecutionState{readOnly: true}
+	g.initializeToolLoading(state)
+	assert.NotContains(t, state.profile.Prompt, "operation_prepare: Prepare")
+	_, err := g.executeToolLoad(state, `{"names":["operation_prepare"]}`)
+	require.ErrorContains(t, err, "unavailable or disallowed")
+	_, err = g.executeToolLoad(state, `{"names":["service_list"]}`)
+	require.NoError(t, err)
+	assert.Contains(t, state.effectiveToolSet, "service_list")
+	assert.NotContains(t, state.effectiveToolSet, operationPrepareName)
+}
+
 func TestToolLoadingPreservesExecutionBoundary(t *testing.T) {
 	for _, test := range []struct {
 		name      string

@@ -120,7 +120,7 @@ func toolLoadingPrompt(base string) string {
 
 // Loader state is request-scoped. Conversation evidence remains in the existing
 // history; a later request must reload any schema it uses. Loading grants no rights.
-func (g *graph) loadableDefinitions() []routing.ToolDefinition {
+func (g *graph) loadableDefinitions(readOnly bool) []routing.ToolDefinition {
 	definitions := make([]routing.ToolDefinition, 0, len(g.tools.Definitions())+1)
 	for _, definition := range g.tools.Definitions() {
 		if definition.Writable {
@@ -134,7 +134,9 @@ func (g *graph) loadableDefinitions() []routing.ToolDefinition {
 		}
 		definitions = append(definitions, definition)
 	}
-	definitions = append(definitions, g.operationPrepareDefinition())
+	if !readOnly {
+		definitions = append(definitions, g.operationPrepareDefinition())
+	}
 	return definitions
 }
 
@@ -149,12 +151,17 @@ func (g *graph) initializeToolLoading(state *graphExecutionState) {
 	catalog.WriteString("\nAvailable capabilities (name: purpose). " +
 		"Call tool_load with exact names, multiple at once when useful. " +
 		"Schemas are attached in tools on the next completion, not in the loader result. " +
-		"Load before calling; repeated loading is harmless. Resolve unknown identities using service_list. " +
-		"For mutations load operation_prepare and pass the user's literal target and intention; " +
-		"the backend collects missing details and asks for confirmation. Never execute a mutation directly. " +
-		"Use deploy_timeline_get for deployment chronology, deployment_list to find its ID. " +
+		"Load before calling; repeated loading is harmless. Resolve unknown identities using service_list. ")
+	if state.readOnly {
+		catalog.WriteString("This chat permits read-only tools only. operation_prepare is unavailable. " +
+			"Decline any request to change state directly; do not ask for a target or confirmation. ")
+	} else {
+		catalog.WriteString("For mutations load operation_prepare and pass the user's literal target and intention; " +
+			"the backend collects missing details and asks for confirmation. Never execute a mutation directly. ")
+	}
+	catalog.WriteString("Use deploy_timeline_get for deployment chronology, deployment_list to find its ID. " +
 		"Load tools yourself before telling the user to run commands.\n")
-	for _, definition := range g.loadableDefinitions() {
+	for _, definition := range g.loadableDefinitions(state.readOnly) {
 		description := []rune(strings.Join(strings.Fields(definition.Description), " "))
 		if len(description) > catalogDescriptionLimit {
 			description = description[:catalogDescriptionLimit]
@@ -230,7 +237,7 @@ func (g *graph) executeToolLoad(state *graphExecutionState, arguments string) (s
 	if len(request.Names) == 0 || len(request.Names) > 12 {
 		return "", errors.New("load between 1 and 12 tool names")
 	}
-	available := g.loadableDefinitions()
+	available := g.loadableDefinitions(state.readOnly)
 	loaded := make([]string, 0, len(request.Names))
 	for _, name := range request.Names {
 		if !slices.ContainsFunc(available, func(d routing.ToolDefinition) bool { return string(d.Name) == name }) {
