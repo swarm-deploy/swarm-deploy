@@ -352,9 +352,12 @@ func (g *graph) prepareNode(
 		}
 		// Active pending replies are handled before entering this graph. Reaching
 		// model generation means no operation remains awaiting input/confirmation.
-		systemPrompt = "Current pending operation: none. Historical preparation questions are inactive. " +
-			"A bare confirmation cannot restart a historical mutation. " +
-			"It may continue a read-only follow-up offered in the last answer.\n\n" + systemPrompt
+		if len(executionState.history) > 0 {
+			systemPrompt = "Current pending operation: none. Historical preparation questions are inactive. " +
+				"Do not repeat or offer to restart historical operations in response to a bare confirmation. " +
+				"It may continue a read-only follow-up offered in the last answer; otherwise ask which action is wanted.\n\n" +
+				systemPrompt
+		}
 		messages = append(messages, llm.Message{
 			Role:    "system",
 			Content: systemPrompt,
