@@ -22,6 +22,11 @@ func ambiguousReadTargets(state *graphExecutionState, call llm.ToolCall) []strin
 	if json.Unmarshal([]byte(call.Arguments), &args) != nil {
 		return nil
 	}
+	if call.Name == deploymentGetToolName && alertReferencesDeployment(state, args) {
+		// Reading the exact deployment linked by an observed incident is part of
+		// discovery, not selecting a duplicate service for runtime operations.
+		return nil
+	}
 	userText := strings.ToLower(state.userMessage)
 	for _, turn := range state.history {
 		if turn.Role == "user" {
@@ -46,6 +51,43 @@ func ambiguousReadTargets(state *graphExecutionState, call llm.ToolCall) []strin
 		}
 	}
 	return nil
+}
+
+func alertReferencesDeployment(state *graphExecutionState, args map[string]any) bool {
+	id, _ := args["id"].(string)
+	if id == "" {
+		return false
+	}
+	calls := slices.Clone(state.toolCalls)
+	for _, turn := range state.history {
+		calls = append(calls, turn.ToolCalls...)
+	}
+	for _, call := range calls {
+		if call.Error != "" || (call.Name != alertListToolName && call.Name != "alert_get") {
+			continue
+		}
+		var result struct {
+			Alerts          []scopeAlert `json:"alerts"`
+			DiscoveryAlerts []scopeAlert `json:"discovery_alerts"`
+			Alert           scopeAlert   `json:"alert"`
+		}
+		if json.Unmarshal([]byte(call.Result), &result) != nil {
+			continue
+		}
+		alerts := append(result.Alerts, result.DiscoveryAlerts...)
+		alerts = append(alerts, result.Alert)
+		if slices.ContainsFunc(alerts, func(alert scopeAlert) bool { return alert.ID != "" && alert.DeploymentID == id }) {
+			return true
+		}
+	}
+	return false
+}
+
+type scopeAlert struct {
+	// ID identifies an observed persisted incident.
+	ID string `json:"id"`
+	// DeploymentID identifies the exact deployment linked by that incident.
+	DeploymentID string `json:"deployment_id"`
 }
 
 func readScopeGroups(state *graphExecutionState) map[string][]string {

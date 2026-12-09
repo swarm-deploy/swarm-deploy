@@ -79,6 +79,33 @@ func TestFailedDeploymentsParticipateInReadAmbiguity(t *testing.T) {
 	assert.Empty(t, ambiguousReadTargets(state, call))
 }
 
+func TestReadScopeCanInvestigateAnObservedAlertDeployment(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool, result, toolError string
+		linked                        bool
+	}{
+		{"list", "alert_list", `{"alerts":[{"id":"incident","deployment_id":"failed-id"}]}`, "", true},
+		{"discovery", "alert_list", `{"discovery_alerts":[{"id":"incident","deployment_id":"failed-id"}]}`, "", true},
+		{"detail", "alert_get", `{"alert":{"id":"incident","deployment_id":"failed-id"}}`, "", true},
+		{"unrelated", "alert_list", `{"alerts":[{"id":"incident","deployment_id":"other-id"}]}`, "", false},
+		{"failed", "alert_list", `{"alerts":[{"id":"incident","deployment_id":"failed-id"}]}`, "unavailable", false},
+		{"log lookalike", "service_logs_get", `{"alerts":[{"id":"incident","deployment_id":"failed-id"}]}`, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := &graphExecutionState{userMessage: "investigate the api failure alert",
+				effectiveToolSet: map[string]struct{}{deploymentGetToolName: {}, "service_health_get": {}},
+				relevantServices: []model.Info{{Stack: "healthy", Name: "api"}, {Stack: "failed", Name: "api"}},
+				toolCalls: []conversation.ToolCall{{Name: deploymentListToolName, Arguments: `{"service":"api"}`,
+					Result: `{"deployments":[{"id":"healthy-id","stack":"healthy"},{"id":"failed-id","stack":"failed"}]}`},
+					{Name: tc.tool, Result: tc.result, Error: tc.toolError}}}
+			call := llm.ToolCall{Name: deploymentGetToolName, Arguments: `{"id":"failed-id"}`}
+			assert.Equal(t, tc.linked, len(ambiguousReadTargets(state, call)) == 0)
+			assert.NotEmpty(t, ambiguousReadTargets(state, llm.ToolCall{Name: "service_health_get",
+				Arguments: `{"stack_name":"failed","service_name":"api"}`}), "incident discovery does not select a runtime target")
+		})
+	}
+}
+
 func TestReadScopeRejectsInventedJournalServiceName(t *testing.T) {
 	state := &graphExecutionState{userMessage: "events for api in prod-blue",
 		effectiveToolSet: map[string]struct{}{dockerEventListToolName: {}},
