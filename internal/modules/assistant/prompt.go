@@ -2,13 +2,13 @@ package assistant
 
 import (
 	_ "embed"
-	"fmt"
 	"strconv"
 	"strings"
 )
 
 const maxToolRoundsPlaceholder = "{{max_tool_rounds}}"
 const replyLanguagePlaceholder = "{{reply_language}}"
+const toolCatalogPlaceholder = "{{tool_catalog}}"
 
 const customPromptHeading = "\n\nProject-specific instructions:\n"
 
@@ -21,9 +21,7 @@ func buildSystemPrompt(customPrompt, catalogPrompt, replyLanguage string, rounds
 		strings.TrimSpace(base), maxToolRoundsPlaceholder, strconv.Itoa(rounds),
 	)
 	prompt = strings.ReplaceAll(prompt, replyLanguagePlaceholder, replyLanguage)
-	if catalogPrompt = strings.TrimSpace(catalogPrompt); catalogPrompt != "" {
-		prompt = fmt.Sprintf("%s\n\n%s", prompt, catalogPrompt)
-	}
+	prompt = strings.ReplaceAll(prompt, toolCatalogPlaceholder, strings.TrimSpace(catalogPrompt))
 
 	return prompt + customPromptSuffix(customPrompt)
 }
