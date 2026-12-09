@@ -279,6 +279,11 @@ func (g *graph) prepareLoadedOperation(
 		state.operationTurn.blocked = &blockedOperation{restriction: ChatRestrictionReadOnly, operation: intent.Type}
 		state.answer = g.config.Localizer.Text("chat.read_only_operation")
 	} else {
+		if parseConfirmation(state.userMessage) == confirmationAffirmative {
+			state.answer = g.config.Localizer.Text("operation.none_pending")
+			state.terminalTool = operationPrepareName
+			return "", false, errors.New("no pending operation to confirm")
+		}
 		if intent.Target != "" &&
 			!strings.Contains(strings.ToLower(state.userMessage), strings.ToLower(intent.Target)) {
 			return "", false, errors.New("target must be copied literally from the current user message; " +

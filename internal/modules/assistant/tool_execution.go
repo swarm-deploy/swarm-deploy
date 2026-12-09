@@ -98,6 +98,14 @@ func (g *graph) executeGraphToolCall(
 	if toolCall.Name == string(config.AssistantToolNamePostmortemGenerate) && batchSize > 1 {
 		return "", false, errPostmortemMixedBatch
 	}
+	// An inferred catalog filter is a discovery mistake, not a request to
+	// select one of the unrelated duplicate names inside that stack.
+	if toolCall.Name == serviceListToolName {
+		if err := unverifiedReadScope(executionState, toolCall); err != nil {
+			executionState.scopeDiscoveryRequired = true
+			return "", false, err
+		}
+	}
 	if targets := ambiguousReadTargets(executionState, toolCall); len(targets) > 0 {
 		executionState.operationTurn.selection = serviceTargetSelection(targets)
 		executionState.answer = g.config.Localizer.Text("operation.ambiguous_target")
@@ -124,6 +132,15 @@ func recentHistoryTurns(history []conversation.Turn) []conversation.Turn {
 }
 
 func historyMessageForModel(turn conversation.Turn, checker *guard.InjectionChecker) llm.Message {
+	if turn.Role == "assistant" && slices.ContainsFunc(turn.ToolCalls, func(call conversation.ToolCall) bool {
+		return call.Name == operationPrepareName && call.Error == ""
+	}) {
+		// Pending state belongs to the backend. A historical preparation question
+		// is neither an active operation nor authorization to recreate one.
+		turn.Content = "An operation was prepared in this earlier turn. " +
+			"Its questions and confirmation request are historical; use the current backend operation state."
+		turn.Selection = nil
+	}
 	message := conversation.MessageForModel(turn)
 	if message.Role != "assistant" || len(turn.ToolCalls) == 0 {
 		return message
@@ -147,7 +164,7 @@ func formatPriorToolEvidence(calls []conversation.ToolCall, checker *guard.Injec
 	used := 0
 	for _, call := range calls {
 		if call.Error != "" || call.Name == legacyCapabilityRequestTool ||
-			call.Name == toolLoadName || call.Name == operationBlockedName {
+			call.Name == toolLoadName || call.Name == operationBlockedName || call.Name == operationPrepareName {
 			continue
 		}
 		result := strings.TrimSpace(call.Result)

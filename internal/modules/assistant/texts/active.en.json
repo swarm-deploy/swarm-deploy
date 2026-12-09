@@ -91,6 +91,7 @@
   "operation.gitops_service_not_found": "The service was not found in GitOps. Specify the target as `stack/service`.",
   "operation.gitops_stack_changed": "The stack changed or is no longer managed by GitOps. Operation cancelled.",
   "operation.no_longer_pending": "The operation is already running or no longer awaiting confirmation.",
+  "operation.none_pending": "There is no operation awaiting confirmation. Please specify the action you want.",
   "operation.pause_unavailable": "Pause Sync is unavailable.",
   "operation.pause_expiration_future": "Specify a future Pause Sync expiration time.",
   "operation.remaining_pauses": {

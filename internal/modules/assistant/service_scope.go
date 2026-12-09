@@ -3,6 +3,7 @@ package assistant
 import (
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -12,6 +13,29 @@ import (
 )
 
 const serviceScopeClarification = "service_scope_clarification"
+
+// Restrict only this request's schema; the shared catalog still supports explicit
+// stack queries. Pagination remains available until discovery is complete.
+func restrictCatalogDiscoverySchema(tools []llm.Tool) {
+	for i := range tools {
+		if tools[i].Name != serviceListToolName {
+			continue
+		}
+		original, ok := tools[i].ParametersJSONSchema.(map[string]any)
+		if !ok {
+			continue
+		}
+		schema := maps.Clone(original)
+		properties, _ := schema["properties"].(map[string]any)
+		properties = maps.Clone(properties)
+		delete(properties, "stack")
+		schema["properties"] = properties
+		schema["additionalProperties"] = false
+		tools[i].ParametersJSONSchema = schema
+		tools[i].Description += " Scope discovery requires an unfiltered catalog: omit stack, " +
+			"and follow next_offset until has_more=false."
+	}
+}
 
 // ambiguousReadTargets prevents a model-selected stack from resolving a duplicate
 // catalog name. This validates scope only; it neither loads nor authorizes tools.
@@ -228,6 +252,12 @@ func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 	if err := json.Unmarshal([]byte(call.Arguments), &args); err != nil {
 		return err
 	}
+	if call.Name == serviceListToolName && state.scopeDiscoveryRequired {
+		if stack, _ := args["stack"].(string); stack != "" {
+			return fmt.Errorf("scope discovery requires an unfiltered service_list: omit stack, " +
+				"start with {}, then follow next_offset until has_more=false")
+		}
+	}
 	userText := strings.ToLower(state.userMessage)
 	var calls []conversation.ToolCall
 	for _, turn := range state.history {
@@ -259,8 +289,9 @@ func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 }
 
 func readScopeDiscoveryGuidance(state *graphExecutionState, tool, service string) string {
-	if _, available := state.loadableToolSet[serviceListToolName]; available && isRuntimeServiceRead(tool) {
-		return "Load service_list and call it with {}. Follow next_offset until has_more=false, " +
+	if _, available := state.loadableToolSet[serviceListToolName]; available &&
+		(tool == serviceListToolName || isRuntimeServiceRead(tool)) {
+		return "Load service_list and call it unfiltered with {}. Follow next_offset until has_more=false, " +
 			"then retry this runtime read with the observed stack/service. " +
 			"Ask for a target only if discovery finds duplicates or cannot establish it. " +
 			"The catalog does not establish complete failed deployment history."

@@ -171,7 +171,7 @@ func TestAssistantScopeDiscoveryGuidanceUsesAllowedCatalog(t *testing.T) {
 			assert.Contains(t, capturedToolNames(captured), serviceListToolName)
 			writeChatResponse(t, w, "", testToolCalls("service_spec_get", `{"stack_name":"prod","service_name":"worker"}`))
 		case 3:
-			assert.True(t, requestContains(captured, "Load service_list and call it with {}"))
+			assert.True(t, requestContains(captured, "Load service_list and call it unfiltered with {}"))
 			assert.False(t, requestContains(captured, "Load deployment_list"))
 			writeChatResponse(t, w, "", testToolCalls(serviceListToolName, `{}`))
 		default:

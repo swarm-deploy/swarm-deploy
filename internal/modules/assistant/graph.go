@@ -350,6 +350,11 @@ func (g *graph) prepareNode(
 		if executionState.readOnly {
 			systemPrompt = readOnlySystemPrompt(systemPrompt)
 		}
+		// Active pending replies are handled before entering this graph. Reaching
+		// model generation means no operation remains awaiting input/confirmation.
+		systemPrompt = "Current pending operation: none. Historical preparation questions are inactive. " +
+			"A bare confirmation cannot restart a historical mutation. " +
+			"It may continue a read-only follow-up offered in the last answer.\n\n" + systemPrompt
 		messages = append(messages, llm.Message{
 			Role:    "system",
 			Content: systemPrompt,
@@ -621,6 +626,9 @@ func (g *graph) answerRequest(executionState *graphExecutionState) (llm.Completi
 		})
 	} else {
 		requestTools = modelTools(g.effectiveToolDefinitions(executionState.effectiveToolSet))
+		if executionState.scopeDiscoveryRequired {
+			restrictCatalogDiscoverySchema(requestTools)
+		}
 	}
 	request := llm.CompletionRequest{
 		Model:       g.config.ModelName,
