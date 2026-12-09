@@ -5,9 +5,9 @@ import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import DeploymentsView from "./DeploymentsView.vue";
 
-const store = vi.hoisted(() => ({ openDeploymentDetailsModal: vi.fn(), openCommitDetailsModal: vi.fn() }));
+const store = vi.hoisted(() => ({ openCommitDetailsModal: vi.fn() }));
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }));
-const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock("../stores/overview", () => ({ useOverviewStore: () => store }));
 vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => router }));
 vi.mock("../api/overview", () => ({ fetchDeployments: vi.fn(), fetchDeploymentFilters: vi.fn() }));
@@ -64,7 +64,7 @@ describe("Deployments page", () => {
     await rows[0].trigger("click");
     await rows[1].trigger("keydown", { key: "Enter" });
     await rows[0].trigger("keydown", { key: " " });
-    expect(store.openDeploymentDetailsModal.mock.calls).toEqual([["d2"], ["d1"], ["d2"]]);
+    expect(router.push.mock.calls).toEqual(["d2", "d1", "d2"].map(id => [{ name: "deployment-details", params: { id } }]));
 
     const commitLink = wrapper.find('[aria-label="Open Git commit abcdef012345"]');
     expect(commitLink.element.tagName).toBe("A");
@@ -72,7 +72,7 @@ describe("Deployments page", () => {
     await commitLink.trigger("keydown", { key: " " });
     expect(store.openCommitDetailsModal).toHaveBeenNthCalledWith(1, "abcdef012345");
     expect(store.openCommitDetailsModal).toHaveBeenNthCalledWith(2, "abcdef012345");
-    expect(store.openDeploymentDetailsModal).toHaveBeenCalledTimes(3);
+    expect(router.push).toHaveBeenCalledTimes(3);
 
     await wrapper.findAll(".deployment-pages button")[1].trigger("click");
     await flushPromises();

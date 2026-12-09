@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from "vue-router";
 import { deploymentStatus, deploymentPhase } from "../../utils/deployments";
 import { t } from "../../i18n";
 import type { RouteLocationRaw } from "vue-router";
@@ -26,6 +27,7 @@ defineProps<{
 }>();
 
 const store = useOverviewStore();
+const router = useRouter();
 
 function deploymentStatusClass(status: string): string {
   switch (status) {
@@ -59,7 +61,7 @@ function deploymentTitle(status: string): string {
 function openDeploymentFromKeyboard(event: KeyboardEvent, id: string) {
   if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
   event.preventDefault();
-  void store.openDeploymentDetailsModal(id);
+  void router.push({ name: 'deployment-details', params: { id: id } });
 }
 </script>
 
@@ -84,7 +86,7 @@ function openDeploymentFromKeyboard(event: KeyboardEvent, id: string) {
         :class="deploymentStatusClass(deployment.status)"
         tabindex="0"
         :aria-label="t('deployments.openRecentDetails', { status: deploymentStatus(deployment.status, true) })"
-        @click="store.openDeploymentDetailsModal(deployment.id)"
+        @click="router.push({ name: 'deployment-details', params: { id: deployment.id } })"
         @keydown="openDeploymentFromKeyboard($event, deployment.id)"
       >
         <span class="stack-deployment-icon"><DeploymentIcon :name="deploymentIcon(deployment.status)" /></span>

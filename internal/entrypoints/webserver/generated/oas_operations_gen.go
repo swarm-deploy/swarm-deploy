@@ -26,6 +26,7 @@ const (
 	GetDeploymentOperation               OperationName = "GetDeployment"
 	GetDeploymentFiltersOperation        OperationName = "GetDeploymentFilters"
 	GetDeploymentInitJobLogsOperation    OperationName = "GetDeploymentInitJobLogs"
+	GetDeploymentTimelineOperation       OperationName = "GetDeploymentTimeline"
 	GetEventOperation                    OperationName = "GetEvent"
 	GetEventFiltersOperation             OperationName = "GetEventFilters"
 	GetGitCommitOperation                OperationName = "GetGitCommit"

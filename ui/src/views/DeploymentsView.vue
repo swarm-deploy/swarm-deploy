@@ -183,7 +183,7 @@ function statusVariant(status: unknown): "success" | "error" | "info" | "neutral
 }
 
 function openDeployment(deploymentID: string): void {
-  store.openDeploymentDetailsModal(deploymentID);
+  router.push({ name: 'deployment-details', params: { id: deploymentID } });
 }
 
 function openDeploymentFromKeyboard(event: KeyboardEvent, deploymentID: string): void {

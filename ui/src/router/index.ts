@@ -28,6 +28,7 @@ export const router = createRouter({
     }] : []),
     { path: "/stacks/:stack", name: "stack-details", component: StackView },
     { path: "/deployments", name: "deployments", component: DeploymentsView },
+    { path: "/deployments/:id", name: "deployment-details", component: () => import("../views/DeploymentView.vue") },
     {
       path: "/",
       redirect: "/overview",

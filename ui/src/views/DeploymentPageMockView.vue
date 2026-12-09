@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import DeploymentPageAttemptMockView from "./DeploymentPageAttemptMockView.vue";
+import DeploymentPageDetails from "./DeploymentPageDetails.vue";
 import { useRoute, useRouter } from "vue-router";
 
 import type { ClusterJournalEvent, DeploymentAttempt } from "../api/types";
@@ -18,6 +18,8 @@ import {
   singleAttemptDeployment,
   initJobLogs,
   journalEvents,
+  refinedDeployment as refineMockDeployment,
+  mockDeploymentTimeline,
 } from "../mocks/deploymentPage";
 import {
   journalEventName,
@@ -45,6 +47,9 @@ const activeVariant = computed<Variant>(() => {
 // Only the refined mock page supports this extra scenario. The other design
 // variants continue using their original retry fixture.
 const attemptPageDeployment = computed(() => route.query.attempts === "1" ? singleAttemptDeployment : deployment);
+const refinedDeployment = computed(() => refineMockDeployment(attemptPageDeployment.value));
+const mockEvidence = computed(() => mockDeploymentTimeline(attemptPageDeployment.value));
+function mockLogs(attemptID: string, ordinal: number) { return ordinal === 1 ? initJobLogs[attemptID] ?? "" : ""; }
 const tabs = computed(() => [
   {
     value: "attempt",
@@ -259,7 +264,7 @@ watch(activeVariant, () => {
     </div>
 
     <section v-if="activeVariant === 'attempt'" id="design-attempt-panel">
-      <DeploymentPageAttemptMockView :key="attemptPageDeployment.id" :deployment="attemptPageDeployment" :selected-number="selectedNumber" @update:selected-number="selectAttempt" />
+      <DeploymentPageDetails :key="attemptPageDeployment.id" :deployment="refinedDeployment" :evidence="mockEvidence" :load-logs="mockLogs" :mock-commit="commit" mock-time-zone="Europe/Moscow" :selected-number="selectedNumber" @update:selected-number="selectAttempt" />
     </section>
 
     <section

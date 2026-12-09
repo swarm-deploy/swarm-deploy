@@ -5,7 +5,6 @@ import { ApiError } from "../api/client";
 import {
   fetchAlert,
   fetchGitCommit,
-  fetchDeployment,
   fetchStackManifestos,
   fetchStacks,
   triggerSync,
@@ -13,7 +12,6 @@ import {
 import { fetchServices } from "../api/services";
 import type {
   Alert,
-  Deployment,
   GitCommitDetailsResponse,
   ServiceInfo,
   StackView,
@@ -39,12 +37,6 @@ interface OverviewState {
   stackManifestComposeFile: string;
   stackManifestDesired: string;
   stackManifestLive: string;
-  deploymentDetailsModalOpen: boolean;
-  deploymentDetailsID: string;
-  deploymentDetailsData: Deployment | null;
-  deploymentDetailsLoading: boolean;
-  deploymentDetailsError: string;
-  deploymentDetailsRequest: number;
   alertDetailsModalOpen: boolean;
   alertDetailsID: string;
   alertDetailsAlert: Alert | null;
@@ -73,12 +65,6 @@ export const useOverviewStore = defineStore("overview", {
     stackManifestComposeFile: "",
     stackManifestDesired: "",
     stackManifestLive: "",
-    deploymentDetailsModalOpen: false,
-    deploymentDetailsID: "",
-    deploymentDetailsData: null,
-    deploymentDetailsLoading: false,
-    deploymentDetailsError: "",
-    deploymentDetailsRequest: 0,
     alertDetailsModalOpen: false,
     alertDetailsID: "",
     alertDetailsAlert: null,
@@ -189,33 +175,6 @@ export const useOverviewStore = defineStore("overview", {
       this.stackManifestComposeFile = "";
       this.stackManifestDesired = "";
       this.stackManifestLive = "";
-    },
-    async openDeploymentDetailsModal(id: string) {
-      if (!id) return;
-      const request = ++this.deploymentDetailsRequest;
-      this.deploymentDetailsModalOpen = true;
-      this.deploymentDetailsID = id;
-      this.deploymentDetailsData = null;
-      this.deploymentDetailsError = "";
-      this.deploymentDetailsLoading = true;
-      try {
-        const detail = await fetchDeployment(id);
-        if (request === this.deploymentDetailsRequest) this.deploymentDetailsData = detail;
-      } catch (error) {
-        if (request === this.deploymentDetailsRequest) {
-          this.deploymentDetailsError = error instanceof Error ? error.message : t("deployments.detailsFallback");
-        }
-      } finally {
-        if (request === this.deploymentDetailsRequest) this.deploymentDetailsLoading = false;
-      }
-    },
-    closeDeploymentDetailsModal() {
-      ++this.deploymentDetailsRequest;
-      this.deploymentDetailsModalOpen = false;
-      this.deploymentDetailsID = "";
-      this.deploymentDetailsData = null;
-      this.deploymentDetailsLoading = false;
-      this.deploymentDetailsError = "";
     },
     openAlertDetailsModal(alert: Alert) {
       ++this.alertDetailsRequest;

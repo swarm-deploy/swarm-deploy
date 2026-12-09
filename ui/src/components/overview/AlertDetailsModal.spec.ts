@@ -2,6 +2,7 @@ import { mount, RouterLinkStub } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
+import { routerKey } from "vue-router";
 
 import type { Alert, AlertFinding } from "../../api/types";
 import { i18n } from "../../i18n";
@@ -25,8 +26,9 @@ const imageFinding: AlertFinding = {
 function mountAlert(overrides: Partial<Alert> = {}) {
   const store = useOverviewStore();
   store.openAlertDetailsModal({ ...alert, ...overrides });
-  const wrapper = mount(AlertDetailsModal, { global: { stubs: { RouterLink: RouterLinkStub } } });
-  return { store, wrapper };
+  const push = vi.fn();
+  const wrapper = mount(AlertDetailsModal, { global: { provide: { [routerKey as symbol]: { push } }, stubs: { RouterLink: RouterLinkStub } } });
+  return { store, wrapper, push };
 }
 
 describe("Alert details modal", () => {
@@ -131,8 +133,7 @@ describe("Alert details modal", () => {
 
   it("uses the existing stack, commit and deployment destinations", async () => {
     const details = { ...alert, resourceId: "app/name", deploymentId: "deployment", commit: "abcdef012345" };
-    const { store, wrapper } = mountAlert(details);
-    const openDeployment = vi.spyOn(store, "openDeploymentDetailsModal").mockResolvedValue();
+    const { store, wrapper, push } = mountAlert(details);
     const openCommit = vi.spyOn(store, "openCommitDetailsModal").mockResolvedValue();
 
     const links = wrapper.findAllComponents(RouterLinkStub);
@@ -147,7 +148,7 @@ describe("Alert details modal", () => {
     store.openAlertDetailsModal(details);
     await nextTick();
     await wrapper.get("footer button").trigger("click");
-    expect(openDeployment).toHaveBeenCalledWith("deployment");
+    expect(push).toHaveBeenCalledWith({ name: "deployment-details", params: { id: "deployment" } });
     expect(store.alertDetailsModalOpen).toBe(false);
     wrapper.unmount();
   });

@@ -303,6 +303,7 @@ func main() {
 		assistantTexts,
 		cnt.TaskLogs,
 		cnt.ResourceProfiles,
+		cnt.Aggregation,
 	)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to init web server", slog.Any("err", err))

@@ -157,6 +157,13 @@ func (UnimplementedHandler) GetDeploymentInitJobLogs(ctx context.Context, params
 	return ht.ErrNotImplemented
 }
 
+// GetDeploymentTimeline implements getDeploymentTimeline operation.
+//
+// GET /api/v1/deployments/{id}/timeline
+func (UnimplementedHandler) GetDeploymentTimeline(ctx context.Context, params GetDeploymentTimelineParams) (r *DeploymentTimelineResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetEvent implements getEvent operation.
 //
 // GET /api/v1/events/{id}

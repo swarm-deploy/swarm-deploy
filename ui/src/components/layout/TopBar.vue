@@ -71,6 +71,7 @@ const mobileTitle = computed(() => {
       return String(route.params.secret ?? t("secrets.details"));
     case "deployments":
       return t("deployments.title");
+    case "deployment-details":
     case "deployment-page-mock":
       return t("deploymentMock.detail");
     case "recommendations":

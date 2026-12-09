@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from "vue-router";
 import { deploymentStatus } from "../utils/deployments";
 import { plural, t } from "../i18n";
 import { computed, onMounted, onUnmounted, ref } from "vue";
@@ -17,6 +18,7 @@ import { formatDate, formatRelativeTime, shortCommitHash } from "../utils/format
 import { recommendationSeverityLabel, recommendationTitle } from "../utils/recommendationPresentation";
 
 const overviewStore = useOverviewStore();
+const router = useRouter();
 const deployments = ref<DeploymentSummary[]>([]);
 const alerts = ref<Alert[]>([]);
 const recommendations = ref<Recommendation[]>([]);
@@ -327,7 +329,7 @@ onUnmounted(() => {
           <button type="button" class="overview-deployment-details"
             :aria-label="t('overview.openDeployment', { status: deploymentStatus(event.status, true), stack: event.stack || t('overview.unknownStack'), changes: deploymentChangeState(event) })"
             :title="deploymentChangeState(event)"
-            @click="overviewStore.openDeploymentDetailsModal(event.id)" />
+            @click="router.push({ name: 'deployment-details', params: { id: event.id } })" />
           <span
             class="overview-summary-severity overview-deployment-result"
             :class="deploymentResultClass(event)"

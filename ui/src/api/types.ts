@@ -866,6 +866,43 @@ export interface Deployment extends DeploymentSummary {
   changes: DeploymentChange[];
   attempts: DeploymentAttempt[];
 }
+export interface DeploymentTimelineEvent {
+  id: string;
+  occurred_at: string;
+  kind: string;
+  severity: ClusterJournalSeverity;
+  title: string;
+  attempt_id?: string;
+  attempt_number?: number;
+  service_name?: string;
+  task_id?: string;
+  node_id?: string;
+  node_name?: string;
+  runtime_action?: string;
+  object_type?: string;
+  object_id?: string;
+  container_id?: string;
+  exit_code?: number;
+  init_job_ordinal?: number;
+  init_job_name?: string;
+  diagnostic_code?: string;
+  diagnostic_summary?: string;
+  diagnostic_detail?: string;
+  commit_hash?: string;
+  commit_message?: string;
+  author?: string;
+}
+export interface DeploymentTimelineResponse {
+  events: DeploymentTimelineEvent[];
+  completeness: {
+    commit_resolved: boolean;
+    journal_available: boolean;
+    journal_truncated: boolean;
+    correlation_incomplete: boolean;
+    omitted_events: number;
+    truncated: boolean;
+  };
+}
 export interface DeploymentsResponse {
   deployments: DeploymentSummary[];
   next_cursor?: string;

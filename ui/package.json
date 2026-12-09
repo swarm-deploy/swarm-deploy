@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "concurrently --kill-others --names api,ui --prefix-colors cyan,magenta \"npm:mock:api\" \"vite --mode mock\"",
-    "mock:api": "node scripts/mock-api.mjs",
+    "mock:api": "node --experimental-strip-types scripts/mock-api.mjs",
     "build": "vue-tsc --noEmit && vite build",
     "test": "vitest run",
     "preview": "vite preview"

@@ -30,6 +30,7 @@ function testRouter() {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: "/deployments/:id", name: "deployment-details", component: { template: "<div />" } },
       { path: "/deployments", component: { template: "<div />" } },
       { path: "/events", name: "events", component: { template: "<div />" } },
     ],
@@ -103,7 +104,6 @@ describe("global modal navigation", () => {
     await router.push("/deployments");
     const overviewStore = useOverviewStore();
     overviewStore.alertDetailsModalOpen = true;
-    overviewStore.deploymentDetailsModalOpen = true;
     overviewStore.commitDetailsModalOpen = true;
     overviewStore.stackManifestModalOpen = true;
     const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
@@ -112,7 +112,6 @@ describe("global modal navigation", () => {
     await flushPromises();
 
     expect(overviewStore.alertDetailsModalOpen).toBe(false);
-    expect(overviewStore.deploymentDetailsModalOpen).toBe(false);
     expect(overviewStore.commitDetailsModalOpen).toBe(false);
     expect(overviewStore.stackManifestModalOpen).toBe(false);
     wrapper.unmount();
@@ -134,49 +133,19 @@ describe("global modal navigation", () => {
 });
 
 describe("deployment details deep link", () => {
-  beforeEach(() => {
-    setActivePinia(createPinia());
-    vi.clearAllMocks();
-  });
+  beforeEach(() => setActivePinia(createPinia()));
 
-  it("opens the deployment modal from the deployment_id query and removes it when closed", async () => {
+  it("redirects old notification links to the standalone page", async () => {
     const router = testRouter();
     await router.push("/deployments?deployment_id=deployment-1&source=notification");
-    await router.isReady();
-    const store = useOverviewStore();
-    const open = vi.spyOn(store, "openDeploymentDetailsModal").mockImplementation(async (deploymentID: string) => {
-      store.deploymentDetailsID = deploymentID;
-      store.deploymentDetailsModalOpen = true;
-    });
     const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
     await flushPromises();
-
-    expect(open).toHaveBeenCalledWith("deployment-1");
-    store.closeDeploymentDetailsModal();
-    await flushPromises();
-
+    expect(router.currentRoute.value.name).toBe("deployment-details");
+    expect(router.currentRoute.value.params.id).toBe("deployment-1");
     expect(router.currentRoute.value.query).toEqual({ source: "notification" });
-    wrapper.unmount();
-  });
-
-  it("closes a linked deployment modal when browser navigation removes the query", async () => {
-    const router = testRouter();
-    await router.push("/deployments?deployment_id=deployment-2");
-    await router.isReady();
-    const store = useOverviewStore();
-    vi.spyOn(store, "openDeploymentDetailsModal").mockImplementation(async (deploymentID: string) => {
-      store.deploymentDetailsID = deploymentID;
-      store.deploymentDetailsModalOpen = true;
-    });
-    const close = vi.spyOn(store, "closeDeploymentDetailsModal");
-    const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
-    await flushPromises();
-
     await router.push("/deployments");
     await flushPromises();
-
-    expect(close).toHaveBeenCalledOnce();
-    expect(store.deploymentDetailsModalOpen).toBe(false);
+    expect(router.currentRoute.value.path).toBe("/deployments");
     wrapper.unmount();
   });
 });

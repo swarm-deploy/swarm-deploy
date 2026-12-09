@@ -56,7 +56,7 @@ async function render(overrides: Partial<InstanceType<typeof RecentDeploymentsPa
   const pinia = createPinia();
   setActivePinia(pinia);
   const store = useOverviewStore(pinia);
-  vi.spyOn(store, "openDeploymentDetailsModal").mockResolvedValue(undefined);
+  const push = vi.spyOn(router, "push").mockResolvedValue(undefined);
   vi.spyOn(store, "openCommitDetailsModal").mockResolvedValue(undefined);
   const wrapper = mount(RecentDeploymentsPanel, {
     props: {
@@ -69,7 +69,7 @@ async function render(overrides: Partial<InstanceType<typeof RecentDeploymentsPa
     global: { plugins: [pinia, router] },
   });
 
-  return { wrapper, store };
+  return { wrapper, store, push };
 }
 
 describe("RecentDeploymentsPanel", () => {
@@ -109,19 +109,19 @@ describe("RecentDeploymentsPanel", () => {
   });
 
   it("opens deployment details by pointer and keyboard while isolating the commit action", async () => {
-    const { wrapper, store } = await render();
+    const { wrapper, store, push } = await render();
     const rows = wrapper.findAll(".stack-deployment");
 
     await rows[0].trigger("click");
     await rows[1].trigger("keydown", { key: "Enter" });
     await rows[2].trigger("keydown", { key: " " });
-    expect(store.openDeploymentDetailsModal).toHaveBeenNthCalledWith(1, "deploy-succeeded");
-    expect(store.openDeploymentDetailsModal).toHaveBeenNthCalledWith(2, "deploy-failed");
-    expect(store.openDeploymentDetailsModal).toHaveBeenNthCalledWith(3, "deploy-running");
+    expect(push).toHaveBeenNthCalledWith(1, { name: "deployment-details", params: { id: "deploy-succeeded" } });
+    expect(push).toHaveBeenNthCalledWith(2, { name: "deployment-details", params: { id: "deploy-failed" } });
+    expect(push).toHaveBeenNthCalledWith(3, { name: "deployment-details", params: { id: "deploy-running" } });
 
     await rows[0].get(".stack-commit-button").trigger("click");
     expect(store.openCommitDetailsModal).toHaveBeenCalledWith("abcdef012345");
-    expect(store.openDeploymentDetailsModal).toHaveBeenCalledTimes(3);
+    expect(push).toHaveBeenCalledTimes(3);
   });
 
   it.each([

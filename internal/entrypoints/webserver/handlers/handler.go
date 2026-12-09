@@ -3,6 +3,7 @@ package handlers
 import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
@@ -27,6 +28,7 @@ import (
 
 type handler struct {
 	deployments *deploymentstore.Store
+	timeline    *deploymenttimeline.Builder
 	generated.UnimplementedHandler
 	uiConfig         config.WebUISpec
 	stackProvider    config.StackProvider
@@ -82,8 +84,9 @@ func New(
 	taskLogs *logparser.Service,
 	eventDispatcher dispatcher.Dispatcher,
 	profiles *usecase.ResourceProfiles,
+	timeline *deploymenttimeline.Builder,
 ) *handler {
-	return &handler{deployments: deployments,
+	return &handler{deployments: deployments, timeline: timeline,
 		uiConfig:         uiConfig,
 		stackProvider:    stackProvider,
 		stateStore:       stateStore,

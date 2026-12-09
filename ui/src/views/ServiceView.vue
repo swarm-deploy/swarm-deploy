@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { enumLabel, plural, t } from "../i18n";
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 import { fetchNetworks } from "../api/cluster";
 import { fetchServiceDeployments, fetchServiceStatus } from "../api/overview";
@@ -20,7 +20,6 @@ import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import ServiceResourceProfile from "../components/services/ServiceResourceProfile.vue";
 import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import ServiceSyncPauseModal from "../components/services/ServiceSyncPauseModal.vue";
-import { useOverviewStore } from "../stores/overview";
 import { formatBytes, formatDate, formatNanoCPU } from "../utils/format";
 
 const repositoryIcons = new Map([
@@ -31,7 +30,7 @@ const repositoryIcons = new Map([
 ]);
 
 const route = useRoute();
-const overviewStore = useOverviewStore();
+const router = useRouter();
 
 const stackName = computed(() => String(route.params.stack ?? ""));
 const serviceName = computed(() => String(route.params.service ?? ""));
@@ -348,11 +347,11 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             <AppTableEmpty v-else-if="!deployments.length" :message="t('service.noDeployments')" />
             <AppTable v-else fixed :aria-label="t('service.deploymentHistory')">
               <template #head><tr><th scope="col">{{ t('common.version') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('common.date') }}</th><th scope="col"><span class="sr-only">{{ t('common.details') }}</span></th></tr></template>
-              <tr v-for="deployment in deployments" :key="deployment.id" class="app-table-row--clickable" @click="overviewStore.openDeploymentDetailsModal(deployment.id)">
+              <tr v-for="deployment in deployments" :key="deployment.id" class="app-table-row--clickable" @click="router.push({ name: 'deployment-details', params: { id: deployment.id } })">
                 <td><strong :title="deployment.image">{{ deployment.image_version || t('common.notApplicable') }}</strong></td>
                 <td><AppStatusBadge :variant="deploymentBadge(deployment.status).variant" filled>{{ deploymentBadge(deployment.status).label }}</AppStatusBadge></td>
                 <td><time :datetime="deployment.created_at">{{ formatDate(deployment.created_at) }}</time></td>
-                <td><button class="service-deployment-open" type="button" :aria-label="t('service.openDeployment', { deployment: deployment.image_version || deployment.id })" @click.stop="overviewStore.openDeploymentDetailsModal(deployment.id)"><span aria-hidden="true">›</span></button></td>
+                <td><button class="service-deployment-open" type="button" :aria-label="t('service.openDeployment', { deployment: deployment.image_version || deployment.id })" @click.stop="router.push({ name: 'deployment-details', params: { id: deployment.id } })"><span aria-hidden="true">›</span></button></td>
               </tr>
             </AppTable>
           </AppPanel>

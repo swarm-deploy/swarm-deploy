@@ -14,10 +14,10 @@ var (
 	rn5AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn98AllowedHeaders = map[string]string{
+	rn100AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn99AllowedHeaders = map[string]string{
+	rn101AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn3AllowedHeaders = map[string]string{
@@ -38,7 +38,7 @@ var (
 	rn22AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn103AllowedHeaders = map[string]string{
+	rn105AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 )
@@ -432,7 +432,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "PUT",
-														allowedHeaders: rn98AllowedHeaders,
+														allowedHeaders: rn100AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -459,7 +459,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "PUT",
-														allowedHeaders: rn99AllowedHeaders,
+														allowedHeaders: rn101AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -784,77 +784,118 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							return
 						}
 						switch elem[0] {
-						case '/': // Prefix: "/attempts/"
+						case '/': // Prefix: "/"
 
-							if l := len("/attempts/"); len(elem) >= l && elem[0:l] == "/attempts/" {
+							if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 								elem = elem[l:]
 							} else {
 								break
 							}
 
-							// Param: "attemptID"
-							// Match until "/"
-							idx := strings.IndexByte(elem, '/')
-							if idx < 0 {
-								idx = len(elem)
-							}
-							args[1] = elem[:idx]
-							elem = elem[idx:]
-
 							if len(elem) == 0 {
 								break
 							}
 							switch elem[0] {
-							case '/': // Prefix: "/init-jobs/"
+							case 'a': // Prefix: "attempts/"
 
-								if l := len("/init-jobs/"); len(elem) >= l && elem[0:l] == "/init-jobs/" {
+								if l := len("attempts/"); len(elem) >= l && elem[0:l] == "attempts/" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
-								// Param: "ordinal"
+								// Param: "attemptID"
 								// Match until "/"
 								idx := strings.IndexByte(elem, '/')
 								if idx < 0 {
 									idx = len(elem)
 								}
-								args[2] = elem[:idx]
+								args[1] = elem[:idx]
 								elem = elem[idx:]
 
 								if len(elem) == 0 {
 									break
 								}
 								switch elem[0] {
-								case '/': // Prefix: "/logs"
+								case '/': // Prefix: "/init-jobs/"
 
-									if l := len("/logs"); len(elem) >= l && elem[0:l] == "/logs" {
+									if l := len("/init-jobs/"); len(elem) >= l && elem[0:l] == "/init-jobs/" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
+									// Param: "ordinal"
+									// Match until "/"
+									idx := strings.IndexByte(elem, '/')
+									if idx < 0 {
+										idx = len(elem)
+									}
+									args[2] = elem[:idx]
+									elem = elem[idx:]
+
 									if len(elem) == 0 {
-										// Leaf node.
-										switch r.Method {
-										case "GET":
-											s.handleGetDeploymentInitJobLogsRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
-										default:
-											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "GET",
-												allowedHeaders: nil,
-												acceptPost:     "",
-												acceptPatch:    "",
-											})
+										break
+									}
+									switch elem[0] {
+									case '/': // Prefix: "/logs"
+
+										if l := len("/logs"); len(elem) >= l && elem[0:l] == "/logs" {
+											elem = elem[l:]
+										} else {
+											break
 										}
 
-										return
+										if len(elem) == 0 {
+											// Leaf node.
+											switch r.Method {
+											case "GET":
+												s.handleGetDeploymentInitJobLogsRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "GET",
+													allowedHeaders: nil,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+
 									}
 
+								}
+
+							case 't': // Prefix: "timeline"
+
+								if l := len("timeline"); len(elem) >= l && elem[0:l] == "timeline" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									// Leaf node.
+									switch r.Method {
+									case "GET":
+										s.handleGetDeploymentTimelineRequest([1]string{
+											args[0],
+										}, elemIsEscaped, w, r)
+									default:
+										s.notAllowed(w, r, notAllowedParams{
+											allowedMethods: "GET",
+											allowedHeaders: nil,
+											acceptPost:     "",
+											acceptPatch:    "",
+										})
+									}
+
+									return
 								}
 
 							}
@@ -2067,7 +2108,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "PUT",
-														allowedHeaders: rn103AllowedHeaders,
+														allowedHeaders: rn105AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -3071,73 +3112,112 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 							}
 						}
 						switch elem[0] {
-						case '/': // Prefix: "/attempts/"
+						case '/': // Prefix: "/"
 
-							if l := len("/attempts/"); len(elem) >= l && elem[0:l] == "/attempts/" {
+							if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 								elem = elem[l:]
 							} else {
 								break
 							}
 
-							// Param: "attemptID"
-							// Match until "/"
-							idx := strings.IndexByte(elem, '/')
-							if idx < 0 {
-								idx = len(elem)
-							}
-							args[1] = elem[:idx]
-							elem = elem[idx:]
-
 							if len(elem) == 0 {
 								break
 							}
 							switch elem[0] {
-							case '/': // Prefix: "/init-jobs/"
+							case 'a': // Prefix: "attempts/"
 
-								if l := len("/init-jobs/"); len(elem) >= l && elem[0:l] == "/init-jobs/" {
+								if l := len("attempts/"); len(elem) >= l && elem[0:l] == "attempts/" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
-								// Param: "ordinal"
+								// Param: "attemptID"
 								// Match until "/"
 								idx := strings.IndexByte(elem, '/')
 								if idx < 0 {
 									idx = len(elem)
 								}
-								args[2] = elem[:idx]
+								args[1] = elem[:idx]
 								elem = elem[idx:]
 
 								if len(elem) == 0 {
 									break
 								}
 								switch elem[0] {
-								case '/': // Prefix: "/logs"
+								case '/': // Prefix: "/init-jobs/"
 
-									if l := len("/logs"); len(elem) >= l && elem[0:l] == "/logs" {
+									if l := len("/init-jobs/"); len(elem) >= l && elem[0:l] == "/init-jobs/" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
+									// Param: "ordinal"
+									// Match until "/"
+									idx := strings.IndexByte(elem, '/')
+									if idx < 0 {
+										idx = len(elem)
+									}
+									args[2] = elem[:idx]
+									elem = elem[idx:]
+
 									if len(elem) == 0 {
-										// Leaf node.
-										switch method {
-										case "GET":
-											r.name = GetDeploymentInitJobLogsOperation
-											r.summary = ""
-											r.operationID = "getDeploymentInitJobLogs"
-											r.operationGroup = ""
-											r.pathPattern = "/api/v1/deployments/{id}/attempts/{attemptID}/init-jobs/{ordinal}/logs"
-											r.args = args
-											r.count = 3
-											return r, true
-										default:
-											return
+										break
+									}
+									switch elem[0] {
+									case '/': // Prefix: "/logs"
+
+										if l := len("/logs"); len(elem) >= l && elem[0:l] == "/logs" {
+											elem = elem[l:]
+										} else {
+											break
 										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch method {
+											case "GET":
+												r.name = GetDeploymentInitJobLogsOperation
+												r.summary = ""
+												r.operationID = "getDeploymentInitJobLogs"
+												r.operationGroup = ""
+												r.pathPattern = "/api/v1/deployments/{id}/attempts/{attemptID}/init-jobs/{ordinal}/logs"
+												r.args = args
+												r.count = 3
+												return r, true
+											default:
+												return
+											}
+										}
+
 									}
 
+								}
+
+							case 't': // Prefix: "timeline"
+
+								if l := len("timeline"); len(elem) >= l && elem[0:l] == "timeline" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									// Leaf node.
+									switch method {
+									case "GET":
+										r.name = GetDeploymentTimelineOperation
+										r.summary = ""
+										r.operationID = "getDeploymentTimeline"
+										r.operationGroup = ""
+										r.pathPattern = "/api/v1/deployments/{id}/timeline"
+										r.args = args
+										r.count = 1
+										return r, true
+									default:
+										return
+									}
 								}
 
 							}

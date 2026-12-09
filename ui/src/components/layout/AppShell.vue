@@ -14,7 +14,6 @@ import SidebarNav from "./SidebarNav.vue";
 import TopBar from "./TopBar.vue";
 import AlertDetailsModal from "../overview/AlertDetailsModal.vue";
 import CommitDetailsModal from "../overview/CommitDetailsModal.vue";
-import DeploymentDetailsModal from "../overview/DeploymentDetailsModal.vue";
 import StackManifestModal from "../overview/StackManifestModal.vue";
 
 const route = useRoute();
@@ -33,7 +32,6 @@ const assistantPinnedActive = computed(
 watch(() => route.path, (path, previousPath) => {
   if (!previousPath || path === previousPath) return;
   if (overviewStore.alertDetailsModalOpen) overviewStore.closeAlertDetailsModal();
-  if (overviewStore.deploymentDetailsModalOpen) overviewStore.closeDeploymentDetailsModal();
   if (overviewStore.commitDetailsModalOpen) overviewStore.closeCommitDetailsModal();
   if (overviewStore.stackManifestModalOpen) overviewStore.closeStackManifestModal();
 }, { flush: "sync" });
@@ -45,25 +43,12 @@ const linkedDeploymentID = computed(() => {
   return "";
 });
 
-watch(linkedDeploymentID, (deploymentID, previousDeploymentID) => {
-  if (deploymentID) {
-    if (!overviewStore.deploymentDetailsModalOpen || overviewStore.deploymentDetailsID !== deploymentID) {
-      void overviewStore.openDeploymentDetailsModal(deploymentID);
-    }
-    return;
-  }
-  if (previousDeploymentID && overviewStore.deploymentDetailsModalOpen &&
-      overviewStore.deploymentDetailsID === previousDeploymentID) {
-    overviewStore.closeDeploymentDetailsModal();
-  }
-}, { immediate: true });
-
-watch(() => overviewStore.deploymentDetailsModalOpen, (open, wasOpen) => {
-  if (open || !wasOpen || !linkedDeploymentID.value) return;
+watch(linkedDeploymentID, deploymentID => {
+  if (!deploymentID) return;
   const query = { ...route.query };
   delete query.deployment_id;
-  void router.replace({ query });
-});
+  void router.replace({ name: "deployment-details", params: { id: deploymentID }, query, hash: route.hash });
+}, { immediate: true });
 
 const linkedAlertID = computed(() => {
   const id = route.query.alert_id;
@@ -123,7 +108,6 @@ onMounted(() => {
       @toggle-assistant="handleAssistantToggle"
     />
     <AlertDetailsModal :linked="Boolean(linkedAlertID)" />
-    <DeploymentDetailsModal />
     <CommitDetailsModal />
     <StackManifestModal />
     <AssistantDrawer />

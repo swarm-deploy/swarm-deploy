@@ -109,6 +109,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/deployments/{id}/attempts/{attemptID}/init-jobs/{ordinal}/logs
 	GetDeploymentInitJobLogs(ctx context.Context, params GetDeploymentInitJobLogsParams) (GetDeploymentInitJobLogsRes, error)
+	// GetDeploymentTimeline invokes getDeploymentTimeline operation.
+	//
+	// GET /api/v1/deployments/{id}/timeline
+	GetDeploymentTimeline(ctx context.Context, params GetDeploymentTimelineParams) (*DeploymentTimelineResponse, error)
 	// GetEvent invokes getEvent operation.
 	//
 	// GET /api/v1/events/{id}
@@ -2160,6 +2164,97 @@ func (c *Client) sendGetDeploymentInitJobLogs(ctx context.Context, params GetDep
 
 	stage = "DecodeResponse"
 	result, err := decodeGetDeploymentInitJobLogsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetDeploymentTimeline invokes getDeploymentTimeline operation.
+//
+// GET /api/v1/deployments/{id}/timeline
+func (c *Client) GetDeploymentTimeline(ctx context.Context, params GetDeploymentTimelineParams) (*DeploymentTimelineResponse, error) {
+	res, err := c.sendGetDeploymentTimeline(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetDeploymentTimeline(ctx context.Context, params GetDeploymentTimelineParams) (res *DeploymentTimelineResponse, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getDeploymentTimeline"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/deployments/{id}/timeline"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetDeploymentTimelineOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/deployments/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/timeline"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetDeploymentTimelineResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

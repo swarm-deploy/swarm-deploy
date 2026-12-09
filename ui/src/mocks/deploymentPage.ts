@@ -1,4 +1,4 @@
-import type { ClusterJournalEvent, Deployment } from "../api/types";
+import type { ClusterJournalEvent, Deployment, DeploymentTimelineResponse } from "../api/types";
 
 // Design fixture for the mock-only route. It deliberately shows a successful retry
 // after a failed Init Job so the page cannot conflate an Attempt with its Deployment.
@@ -218,3 +218,30 @@ export const journalEvents: ClusterJournalEvent[] = [
     container_id: "container-1",
   },
 ];
+
+// Shared by the design preview and mock HTTP routes for the real page.
+export function refinedDeployment(base: Deployment): Deployment {
+  return {
+    ...base,
+    attempts: base.attempts.map(attempt => attempt.status !== "succeeded" ? attempt : {
+      ...attempt, init_jobs: [...attempt.init_jobs, {
+        ordinal: 2, job_name: "check-schema", service_name: "api", status: "succeeded",
+        started_at: "2026-12-09T10:08:20+03:00", finished_at: "2026-12-09T10:08:22+03:00",
+        logs_available: false, logs_truncated: false,
+      }],
+    }),
+  };
+}
+
+export function mockDeploymentTimeline(base: Deployment): DeploymentTimelineResponse {
+  return {
+    events: journalEvents.map(event => ({
+      id: event.id, occurred_at: event.occurred_at, kind: event.action, severity: event.severity,
+      title: [event.object_type, event.action].join(" "), runtime_action: event.action, object_type: event.object_type,
+      attempt_id: base.latest_attempt_id, node_id: event.node_id,
+      service_name: event.service_name, task_id: event.task_id, diagnostic_summary: event.severity_reason,
+    })),
+    completeness: { commit_resolved: true, journal_available: true, journal_truncated: false,
+      correlation_incomplete: false, omitted_events: 0, truncated: false },
+  };
+}
