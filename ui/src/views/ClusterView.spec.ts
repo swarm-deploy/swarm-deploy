@@ -40,10 +40,10 @@ function node(partial: Partial<NodeInfo>): NodeInfo {
   };
 }
 
-async function render(nodes: NodeInfo[]) {
+async function render(nodes: NodeInfo[], attachTo?: HTMLElement) {
   vi.mocked(fetchClusterInfo).mockResolvedValue({ journal_enabled: false });
   vi.mocked(fetchNodes).mockResolvedValue({ nodes });
-  const wrapper = mount(ClusterView);
+  const wrapper = mount(ClusterView, { attachTo });
   await flushPromises();
   return wrapper;
 }
@@ -136,6 +136,41 @@ describe("ClusterView stale worker hint", () => {
     } finally {
       wrapper.unmount();
       i18n.global.locale.value = "en";
+    }
+  });
+
+  it.each([
+    { selector: ".node-label-add", title: "Add label", readonly: false },
+    { selector: ".node-label-chip", title: "Edit label", readonly: true },
+  ])("renders $title outside the animated card and restores focus on close", async ({ selector, title, readonly }) => {
+    const root = document.createElement("div");
+    root.className = "app-root";
+    document.body.append(root);
+    const wrapper = await render([
+      node({ id: "node-1", hostname: "worker-1", labels: { frontend: "true" } }),
+      node({ id: "node-2", hostname: "worker-2" }),
+    ], root);
+    try {
+      const opener = wrapper.get<HTMLButtonElement>(selector);
+      opener.element.focus();
+      await opener.trigger("click");
+      await flushPromises();
+
+      const modal = root.querySelector<HTMLElement>(".modal");
+      expect(modal?.parentElement).toBe(root);
+      expect(wrapper.find(".node-card .modal").exists()).toBe(false);
+      const dialog = modal?.querySelector('[role="dialog"]');
+      expect(dialog?.querySelector("h2")?.textContent).toBe(title);
+      expect(dialog?.querySelector<HTMLInputElement>("input")?.readOnly).toBe(readonly);
+      expect(dialog?.contains(document.activeElement)).toBe(true);
+
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await flushPromises();
+      expect(root.querySelector(".modal")).toBeNull();
+      expect(document.activeElement).toBe(opener.element);
+    } finally {
+      wrapper.unmount();
+      root.remove();
     }
   });
 

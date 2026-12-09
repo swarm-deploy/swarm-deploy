@@ -1421,8 +1421,8 @@ a.overview-summary-row:focus-visible {
   padding: 4px 0;
 }
 
-.node-label-dialog {
-  width: min(420px, 94vw);
+.modal-card.node-label-dialog {
+  width: min(420px, calc(100vw - 16px));
 }
 
 .node-label-form {
