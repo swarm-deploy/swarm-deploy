@@ -216,7 +216,7 @@ func validateJournalServiceNames(state *graphExecutionState, args map[string]any
 		if name == "" || slices.Contains(known, name) || (!shortName && strings.Contains(userText, strings.ToLower(name))) {
 			continue
 		}
-		return fmt.Errorf("Journal service filter %q is not an observed name or an explicit user identifier. "+
+		return fmt.Errorf("journal service filter %q is not an observed name or an explicit user identifier. "+
 			"Use the exact stack/service pair from evidence, preserving punctuation; known identities: %s. "+
 			"For a different historical service discover deployment_list first; do not infer absence from a guessed filter",
 			name, strings.Join(known, ", "))
