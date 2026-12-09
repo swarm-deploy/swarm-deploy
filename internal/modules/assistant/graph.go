@@ -633,16 +633,6 @@ func (g *graph) answerRequest(executionState *graphExecutionState) (llm.Completi
 			restrictCatalogDiscoverySchema(requestTools)
 		}
 	}
-	for _, call := range executionState.toolCalls {
-		if call.Name == toolLoadName {
-			continue
-		}
-		requestMessages = append(append([]llm.Message(nil), requestMessages...), llm.Message{
-			Role:    "system",
-			Content: strings.TrimSpace(responsePrompt),
-		})
-		break
-	}
 	request := llm.CompletionRequest{
 		Model:       g.config.ModelName,
 		Temperature: g.config.Temperature,
