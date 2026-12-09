@@ -114,6 +114,24 @@ export const deployment: Deployment = {
     "services:\n  api:\n    image: example/checklist:v0.16.6\n    deploy:\n      replicas: 2\n  worker:\n    image: example/worker:v0.16.6\n",
 };
 
+// Separate coherent mock scenario: a deployment that succeeds on its first
+// attempt. Reuse the successful execution's evidence, without the earlier retry.
+const singleSuccessfulAttempt = {
+  ...deployment.attempts[1],
+  id: "attempt-single-1",
+  number: 1,
+};
+export const singleAttemptDeployment: Deployment = {
+  ...deployment,
+  id: "demo-deployment-single",
+  started_at: singleSuccessfulAttempt.started_at,
+  finished_at: singleSuccessfulAttempt.finished_at,
+  duration_ms: singleSuccessfulAttempt.duration_ms,
+  latest_attempt_id: singleSuccessfulAttempt.id,
+  attempt_count: 1,
+  attempts: [singleSuccessfulAttempt],
+};
+
 export const commit = {
   author: "Артём",
   at: "2026-12-09T10:00:00+03:00",
@@ -126,6 +144,7 @@ export const initJobLogs: Record<string, string> = {
   "attempt-2":
     "10:08:02  migration 0243_add_index started\n10:08:18  index created successfully\n10:08:20  migrations complete",
 };
+initJobLogs[singleSuccessfulAttempt.id] = initJobLogs["attempt-2"];
 
 const eventBase = {
   producer_id: "agent-node-1",
@@ -161,7 +180,7 @@ export const journalEvents: ClusterJournalEvent[] = [
     ...eventBase,
     id: "22222222-2222-4222-8222-222222222222",
     occurred_at: "2026-12-09T10:08:30+03:00",
-    node_id: "node-2",
+    node_id: "worker-long-name",
     object_type: "task",
     action: "create",
     task_id: "task-c82a",
@@ -171,7 +190,7 @@ export const journalEvents: ClusterJournalEvent[] = [
     ...eventBase,
     id: "33333333-3333-4333-8333-333333333333",
     occurred_at: "2026-12-09T10:08:41+03:00",
-    node_id: "node-2",
+    node_id: "worker-long-name",
     object_type: "task",
     action: "reject",
     task_id: "task-c82a",

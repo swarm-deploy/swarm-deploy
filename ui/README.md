@@ -38,8 +38,20 @@ long alert title for responsive checks, and `/stacks/storefront` has no active a
 Alert fixtures respect the `stack`, `status`, and `limit` filters.
 
 Deployment page design preview: in `npm run dev:mock`, open
-`/mock/deployment-page`. Switch between three page layouts using the tabs, select
-attempt #1 or #2, inspect each Init Job log, and open the commit, recorded
+`/mock/deployment-page`. Variant A is the default; the earlier B/C layouts remain available through
+`?variant=investigation` and `?variant=table`. Select attempt #1 or #2, inspect each Init Job log, and open the commit, recorded
 changes, Compose snapshot, and Node Journal event details. The typed data in
 `src/mocks/deploymentPage.ts` is illustrative; this route is excluded from
 production builds and does not change the deployment API.
+
+Variant A now follows the existing Deployment Details modal's metadata and
+three product tabs (Attempts, Changes, Configuration), using Service Details'
+compact, flat dossier layout and row spacing. It adds a newest-first attempt carousel within the timeline, deployment metadata
+followed by stage summaries in the left rail, and one chronological timeline of attempt lifecycle, Init Jobs and scoped Node Journal
+evidence, with log disclosure on the matching job completion. Use attempt #1 for failure diagnostics and the truncated log, or
+attempt #2 for a successful retry and an additional job with no stored log.
+The single-attempt scenario is available at `/mock/deployment-page?attempts=1`;
+it omits the carousel and shows the sole attempt directly.
+The Explain action previews the Assistant prompt without sending it. The
+existing production modal and API are unchanged; B and C remain available for
+comparison.

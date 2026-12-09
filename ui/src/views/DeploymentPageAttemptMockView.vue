@@ -1,0 +1,481 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from "vue";
+import yaml from "@speed-highlight/core/languages/yaml.js";
+import { tokenizeWith } from "@speed-highlight/core/tokenize";
+import type { ClusterJournalEvent, Deployment, DeploymentChange, DeploymentInitJobExecution } from "../api/types";
+import AppButton from "../components/common/AppButton.vue";
+import AppCopyButton from "../components/common/AppCopyButton.vue";
+import AppDrawer from "../components/common/AppDrawer.vue";
+import AppInfoPopover from "../components/common/AppInfoPopover.vue";
+import AppPanel from "../components/common/AppPanel.vue";
+import AppStatusBadge from "../components/common/AppStatusBadge.vue";
+import AppTable from "../components/common/AppTable.vue";
+import AppTabs from "../components/common/AppTabs.vue";
+import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
+import { formatNumber, t } from "../i18n";
+import { commit, initJobLogs, journalEvents, singleAttemptDeployment } from "../mocks/deploymentPage";
+import { journalEventName, journalEventSummary, journalSeverityVariant } from "../utils/clusterJournal";
+import { copyText } from "../utils/clipboard";
+import { deploymentPhase, deploymentStatus } from "../utils/deployments";
+import { formatDate, shortCommitHash } from "../utils/format";
+
+type DetailsTab = "attempts" | "changes" | "configuration";
+type Drawer = "commit" | "event" | "assistant" | null;
+type TimelineRecord = {
+  key: string;
+  at: string;
+  kind: "attempt-start" | "attempt-end" | "job-start" | "job-end" | "journal";
+  source: string;
+  action: string;
+  level: "success" | "error" | "warning" | "info" | "neutral";
+  outcome?: string;
+  job?: DeploymentInitJobExecution;
+  event?: ClusterJournalEvent;
+};
+const props = defineProps<{ selectedNumber: number; deployment: Deployment }>();
+// The mock-route parent remounts this component when the fixture changes.
+const deployment = props.deployment;
+const emit = defineEmits<{ "update:selectedNumber": [value: number] }>();
+const tab = ref<DetailsTab>("attempts");
+const tabs = computed(() => [
+  { value: "attempts", label: t("deployments.attempts"), id: "attempt-v2-attempts-tab", panelId: "attempt-v2-attempts-panel" },
+  { value: "changes", label: t("deployments.changes"), id: "attempt-v2-changes-tab", panelId: "attempt-v2-changes-panel" },
+  { value: "configuration", label: t("deployments.configuration"), id: "attempt-v2-configuration-tab", panelId: "attempt-v2-configuration-panel" },
+]);
+function selectTab(value: string) {
+  if (value === "attempts" || value === "changes" || value === "configuration") tab.value = value;
+}
+const attempts = [...deployment.attempts].sort((a, b) => b.number - a.number);
+const selected = computed(() => attempts.find(a => a.number === props.selectedNumber) ?? attempts[0]);
+const selectedIndex = computed(() => attempts.findIndex(a => a.id === selected.value.id));
+const attemptTrack = ref<HTMLElement | null>(null);
+function moveAttempt(offset: number) {
+  const target = attempts[selectedIndex.value + offset];
+  if (target) emit("update:selectedNumber", target.number);
+}
+function revealSelectedAttempt() {
+  void nextTick(() => {
+    const track = attemptTrack.value;
+    const active = track?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!track || !active) return;
+    const left = active.offsetLeft;
+    const right = left + active.offsetWidth;
+    if (left < track.scrollLeft) track.scrollLeft = left;
+    else if (right > track.scrollLeft + track.clientWidth) track.scrollLeft = right - track.clientWidth;
+  });
+}
+const drawer = ref<Drawer>(null);
+const selectedEvent = ref<ClusterJournalEvent | null>(null);
+// The mock reproduces a missing stored log without fabricating output. Keep the
+// original fixture for B/C and add this second execution only to the refined A.
+const extraJob: DeploymentInitJobExecution = {
+  ordinal: 2, job_name: "check-schema", service_name: "api", status: "succeeded",
+  started_at: "2026-12-09T10:08:20+03:00", finished_at: "2026-12-09T10:08:22+03:00",
+  logs_available: false, logs_truncated: false,
+};
+const jobs = computed(() => selected.value.id === deployment.latest_attempt_id && selected.value.status === "succeeded" ? [...selected.value.init_jobs, extraJob] : selected.value.init_jobs);
+const openLogs = ref<Record<string, boolean>>({});
+function logKey(job: DeploymentInitJobExecution) { return `${selected.value.id}:${job.ordinal}`; }
+function toggleLogs(job: DeploymentInitJobExecution) {
+  if (job.logs_available) openLogs.value[logKey(job)] = !openLogs.value[logKey(job)];
+}
+function logFor(job: DeploymentInitJobExecution) { return job.ordinal === 1 ? initJobLogs[selected.value.id] ?? "" : ""; }
+watch(() => props.selectedNumber, revealSelectedAttempt);
+watch(tab, value => { if (value === "attempts") revealSelectedAttempt(); });
+const stageSteps = computed(() => [
+  { label: t("deploymentMock.initStage"), status: jobs.value.some(j => j.status === "failed") ? "failed" : jobs.value.some(j => j.status === "interrupted") ? "interrupted" : jobs.value.length ? "succeeded" : "skipped" },
+  { label: t("deploymentPhases.apply"), status: selected.value.apply_status },
+  { label: t("deploymentPhases.verification"), status: selected.value.verification_status },
+  { label: t("deploymentPhases.cleanup"), status: selected.value.cleanup_status },
+]);
+// Mock the backend projection's scoped records, never correlate all desired
+// services client-side; the production Aggregation builder owns correlation.
+const journalByAttempt: Record<string, { events: ClusterJournalEvent[]; targetServices: string[] }> = {
+  "attempt-1": { events: [], targetServices: ["checklist_api", "checklist_worker"] },
+  "attempt-2": { events: journalEvents, targetServices: ["checklist_api", "checklist_worker"] },
+  [singleAttemptDeployment.latest_attempt_id]: { events: journalEvents, targetServices: ["checklist_api", "checklist_worker"] },
+};
+const journal = computed(() => journalByAttempt[selected.value.id]);
+const events = computed(() => journal.value?.events ?? []);
+// Present the selected attempt's persisted lifecycle facts and the mock
+// Aggregation projection in one chronology. No stage transition timestamps
+// are fabricated from status alone. Stable sort preserves recorded order on ties.
+const timeline = computed<TimelineRecord[]>(() => {
+  const attempt = selected.value;
+  const rows: TimelineRecord[] = [{
+    key: `${attempt.id}:start`, at: attempt.started_at, kind: "attempt-start",
+    source: t("deploymentMock.timelineAttempt"), action: t("deploymentMock.timelineStart"), level: "info",
+  }];
+  for (const job of jobs.value) {
+    rows.push({
+      key: `${attempt.id}:job:${job.ordinal}:start`, at: job.started_at, kind: "job-start",
+      source: t("deploymentMock.initStage"), action: t("deploymentMock.timelineStart"), level: "info", job,
+    });
+    rows.push({
+      key: `${attempt.id}:job:${job.ordinal}:end`, at: job.finished_at, kind: "job-end",
+      source: t("deploymentMock.initStage"), action: t("deploymentMock.timelineEnd"), level: variant(job.status), outcome: job.status, job,
+    });
+  }
+  for (const event of events.value) {
+    rows.push({
+      key: event.id, at: event.occurred_at, kind: "journal",
+      source: event.node_id || t("cluster.nodeEvents.unknownNode"), action: journalEventName(event),
+      level: journalSeverityVariant(event.severity), event,
+    });
+  }
+  if (attempt.finished_at) rows.push({
+    key: `${attempt.id}:end`, at: attempt.finished_at, kind: "attempt-end",
+    source: t("deploymentMock.timelineAttempt"), action: t("deploymentMock.timelineEnd"), level: variant(attempt.status), outcome: attempt.status,
+  });
+  return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+});
+const errorCount = computed(() => timeline.value.filter(row => row.level === "error").length);
+function variant(status: string): "success" | "error" | "info" | "warning" | "neutral" {
+  return status === "succeeded" ? "success" : status === "failed" ? "error" : status === "running" ? "info" : status === "interrupted" ? "warning" : "neutral";
+}
+function stageLabel(status: string) {
+  return status === "skipped" ? t("deploymentMock.skippedStage") : deploymentStatus(status);
+}
+function shortNodeName(name: string): string {
+  const characters = Array.from(name);
+  return characters.length > 8 ? characters.slice(0, 7).join("") + "…" : name;
+}
+function clock(raw?: string) { return raw ? raw.slice(11, 19) : "—"; }
+function duration(ms?: number) {
+  if (ms == null) return "—";
+  const seconds = Math.round(ms / 1000);
+  return seconds < 60 ? t("common.seconds", { count: formatNumber(seconds) }) : t("deploymentMock.durationMinutes", { m: Math.floor(seconds / 60), s: String(seconds % 60).padStart(2, "0") });
+}
+function date(raw?: string) {
+  return raw ? formatDate(raw, { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) : "—";
+}
+function openEvent(event: ClusterJournalEvent) { selectedEvent.value = event; drawer.value = "event"; }
+const diagnostic = computed(() => selected.value.diagnostic || selected.value.reason || t("deployments.noDiagnostics"));
+const prompt = computed(() => t("assistant.explainDeploymentPrompt", {
+  deployment: deployment.id, stack: deployment.stack,
+  services: (deployment.services ?? []).map(s => s.name).join(", "),
+  diagnostic: diagnostic.value,
+}));
+const copied = ref("");
+async function copy(value: string, key: string) {
+  await copyText(value); copied.value = key;
+  window.setTimeout(() => { if (copied.value === key) copied.value = ""; }, 1200);
+}
+// These are the existing modal's desired-state sections, not a runtime diff.
+const groups = computed(() => {
+  const byResource = new Map<string, { type: string; name: string; changes: DeploymentChange[] }>();
+  for (const change of deployment.changes) {
+    const key = `${change.resourceType}:${change.resourceName}`;
+    if (!byResource.has(key)) byResource.set(key, { type: change.resourceType, name: change.resourceName, changes: [] });
+    byResource.get(key)!.changes.push(change);
+  }
+  return [...byResource.values()];
+});
+const changeCounts = computed(() => t("deployments.changeCounts", { added: deployment.summary.added, changed: deployment.summary.changed, removed: deployment.summary.removed }));
+const configuration = deployment.configuration_yaml ?? "";
+const yamlTokens = computed(() => {
+  const tokens: { text: string; token: string }[] = [];
+  tokenizeWith(configuration, yaml, (text, token) => tokens.push({ text, token: token ?? "" }));
+  return tokens;
+});
+function displayValue(raw: string | undefined, redacted: boolean) { return redacted ? "****" : raw ?? "—"; }
+function changeLabel(field: string) { return field === "deploy.replicas" ? t("common.replicas") : field; }
+function changeSections(changes: DeploymentChange[]) {
+  const sections = new Map<string, DeploymentChange[]>();
+  for (const change of changes) {
+    const section = change.field.startsWith("deploy.") ? "deploySection" : "general";
+    sections.set(section, [...(sections.get(section) ?? []), change]);
+  }
+  return [...sections.entries()];
+}
+</script>
+
+<template>
+  <div class="attempt-page">
+    <header class="attempt-header">
+      <div class="attempt-heading">
+        <DeploymentIcon name="stack" class="attempt-heading-icon" />
+        <div class="attempt-heading-content">
+          <div class="attempt-eyebrow"><RouterLink :to="{ name: 'deployments' }" class="service-inline-link">{{ t("deployments.title") }}</RouterLink></div>
+          <div class="attempt-title-row">
+            <h1><RouterLink class="attempt-stack-link" :to="{name:'stack-details', params:{stack:deployment.stack}}">{{ deployment.stack }}</RouterLink></h1>
+            <AppStatusBadge variant="success" filled>{{ deploymentStatus(deployment.status) }}</AppStatusBadge>
+            <span class="heading-divider" aria-hidden="true"></span>
+            <button type="button" class="attempt-link heading-commit mono" :title="commit.message" :aria-label="t('deployments.openCommit',{commit:deployment.commit})" @click="drawer = 'commit'"><DeploymentIcon name="commit" />{{ shortCommitHash(deployment.commit) }}<svg class="attempt-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7" /></svg></button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <AppTabs class="attempt-tabs" :model-value="tab" :tabs="tabs" :label="t('deployments.detailViews')" density="compact" @update:model-value="selectTab">
+      <template #tab="{tab: item}">{{ item.label }} <span v-if="item.value === 'attempts'" class="count">{{ deployment.attempt_count }}</span></template>
+    </AppTabs>
+
+    <section v-if="tab === 'attempts'" id="attempt-v2-attempts-panel" role="tabpanel" aria-labelledby="attempt-v2-attempts-tab" class="attempt-layout">
+      <AppPanel class="attempt-main detail-section" content-class="attempt-content">
+        <template #header>
+          <div class="attempt-panel-heading">
+            <h2>{{ t("deploymentMock.timelineHeading") }} <span class="count">{{ timeline.length }}</span><span v-if="errorCount" class="journal-errors">{{ t("deploymentMock.errorCount", {count:errorCount}) }}</span></h2>
+          </div>
+          <div v-if="attempts.length > 1" class="attempt-carousel" role="group" :aria-label="t('deploymentMock.attemptCarousel')" @keydown.left.prevent="moveAttempt(-1)" @keydown.right.prevent="moveAttempt(1)">
+            <AppButton class="carousel-arrow carousel-newer" variant="secondary" compact :disabled="selectedIndex === 0" :aria-label="t('deploymentMock.newerAttempt')" :title="t('deploymentMock.newerAttempt')" @click="moveAttempt(-1)">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 4-6 6 6 6" /></svg>
+            </AppButton>
+            <div ref="attemptTrack" class="attempt-carousel-track">
+              <button v-for="attempt in attempts" :key="attempt.id" class="attempt-choice" :class="{active: attempt.id === selected.id}" :aria-pressed="attempt.id === selected.id" type="button" @click="emit('update:selectedNumber', attempt.number)">
+                <span class="attempt-choice-top"><strong>{{ t("deploymentMock.attemptNumber", {number: attempt.number}) }}</strong><AppStatusBadge :variant="variant(attempt.status)" dot>{{ deploymentStatus(attempt.status) }}</AppStatusBadge></span>
+                <span class="meta">{{ clock(attempt.started_at) }} – {{ clock(attempt.finished_at) }} · {{ duration(attempt.duration_ms) }}</span>
+              </button>
+            </div>
+            <AppButton class="carousel-arrow carousel-older" variant="secondary" compact :disabled="selectedIndex === attempts.length - 1" :aria-label="t('deploymentMock.olderAttempt')" :title="t('deploymentMock.olderAttempt')" @click="moveAttempt(1)">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 4 6 6-6 6" /></svg>
+            </AppButton>
+            <span class="sr-only" aria-live="polite">{{ t("deploymentMock.attemptNumber", {number:selected.number}) }} · {{ deploymentStatus(selected.status) }}</span>
+          </div>
+          <div class="timeline-range meta"><span>UTC+3</span><AppInfoPopover id="a4-timeline-info" :label="t('deploymentMock.timelineEvidence')">{{ t("deploymentMock.noInventedStageTimes") }} {{ t("deploymentMock.correlationCaveat") }} {{ journal?.targetServices.join(", ") }}</AppInfoPopover></div>
+        </template>
+        <ol class="execution-timeline" :aria-label="t('deploymentMock.timelineTitle', {number:selected.number})">
+          <li v-for="row in timeline" :key="row.key" :data-kind="row.kind" :class="['timeline-record', 'timeline-record--' + row.level]">
+            <time class="timeline-clock mono" :datetime="row.at">{{ clock(row.at) }}</time>
+            <span class="timeline-marker" aria-hidden="true"></span>
+            <div class="timeline-event">
+              <span class="timeline-source" :title="row.event?.node_id || undefined"><span>{{ row.event?.node_id ? shortNodeName(row.source) : row.source }}</span></span>
+              <div class="timeline-event-detail">
+                <span class="timeline-action">{{ row.action }}</span>
+                <AppStatusBadge v-if="row.outcome" :variant="row.level === 'error' ? 'neutral' : row.level">{{ deploymentStatus(row.outcome) }}</AppStatusBadge>
+                <span v-if="row.event" class="sr-only">{{ t("cluster.nodeEvents.severities." + row.event.severity) }}</span>
+                <small v-if="row.event?.severity_reason" class="event-reason">{{ row.event.severity_reason }}</small>
+              </div>
+            </div>
+            <div class="timeline-resource">
+              <template v-if="row.job"><span class="meta mono">#{{ row.job.ordinal }}</span><strong>{{ row.job.job_name }}</strong><span class="meta">{{ row.job.service_name }}</span><span v-if="row.kind === 'job-end'" class="meta">{{ duration(Date.parse(row.job.finished_at)-Date.parse(row.job.started_at)) }}</span></template>
+              <template v-else-if="row.event"><span>{{ row.event.service_name }}</span><span v-if="row.event.task_id" class="meta mono">{{ row.event.task_id }}</span></template>
+              <span v-else-if="row.kind === 'attempt-end'" class="meta">{{ duration(selected.duration_ms) }}</span>
+            </div>
+            <div class="timeline-actions">
+              <template v-if="row.kind === 'job-end' && row.job">
+                <span v-if="row.job.logs_truncated" class="log-truncated">{{ t("deploymentMock.logTruncated") }}</span>
+                <AppButton v-if="row.job.logs_available" variant="secondary" compact :aria-expanded="Boolean(openLogs[logKey(row.job)])" :aria-label="t(openLogs[logKey(row.job)] ? 'deployments.hideJobLogs':'deployments.viewJobLogs', {job:row.job.job_name})" @click="toggleLogs(row.job)">{{ t(openLogs[logKey(row.job)] ? 'deployments.hideLogs' : 'deployments.viewLogs') }}</AppButton>
+                <span v-else class="meta job-unavailable">{{ t("deployments.logsUnavailable") }}</span>
+              </template>
+              <button v-else-if="row.event" type="button" class="attempt-event-open" :aria-label="t('deploymentMock.openEvent')" :title="t('deploymentMock.details')" @click="openEvent(row.event)"><span aria-hidden="true">›</span></button>
+            </div>
+            <div v-if="row.kind === 'job-end' && row.job && openLogs[logKey(row.job)]" class="attempt-log timeline-expanded">
+              <div class="attempt-log-bar"><span class="mono">{{ selected.id }} / {{ row.job.job_name }}</span><AppCopyButton :value="logFor(row.job)" :label="t('common.copy')" /></div>
+              <pre v-if="logFor(row.job)"><code>{{ logFor(row.job) }}</code></pre><p v-else class="meta">{{ t("deployments.logOutputEmpty") }}</p>
+            </div>
+            <div v-if="row.kind === 'attempt-end' && selected.status !== 'succeeded'" class="attempt-diagnostic timeline-expanded">
+              <div class="attempt-panel-heading"><strong><DeploymentIcon name="failed" /> {{ t("deployments.diagnostics") }}</strong><div class="attempt-actions"><AppButton variant="secondary" compact @click="drawer = 'assistant'">{{ t("assistant.explainDeploymentError") }}</AppButton><AppButton variant="secondary" compact @click="copy(diagnostic, 'diagnostic')">{{ copied === 'diagnostic' ? t("common.copied") : t("common.copy") }}</AppButton></div></div>
+              <p v-if="selected.reason" class="mono">{{ t("deployments.diagnostic", {code:selected.reason}) }}</p>
+              <pre>{{ diagnostic }}</pre>
+            </div>
+          </li>
+        </ol>
+        <p v-if="!events.length" class="attempt-observation meta">{{ t("deploymentMock.noAttemptEvents") }}</p>
+      </AppPanel>
+
+      <aside class="attempt-context">
+        <section class="detail-section attempt-context-section" aria-labelledby="a4-deployment-title">
+          <h3 id="a4-deployment-title">{{ t("deploymentMock.deploymentMetadata") }}</h3>
+          <AppTable summary fixed class="attempt-metadata" :aria-label="t('deploymentMock.deploymentMetadata')">
+            <tr><th scope="row">{{ t("deploymentMock.recordId") }}</th><td><span class="metadata-value mono">{{ deployment.id }} <AppCopyButton :value="deployment.id" :label="t('common.copy')" /></span></td></tr>
+            <tr><th scope="row">{{ t("common.started") }}</th><td><time :datetime="deployment.started_at">{{ date(deployment.started_at) }}</time></td></tr>
+            <tr><th scope="row">{{ t("common.finished") }}</th><td><time :datetime="deployment.finished_at">{{ date(deployment.finished_at) }}</time></td></tr>
+            <tr><th scope="row">{{ t("common.duration") }}</th><td>{{ duration(deployment.duration_ms) }}</td></tr>
+            <tr><th scope="row">{{ t("deployments.stage") }}</th><td>{{ deploymentPhase(deployment.phase) }}</td></tr>
+          </AppTable>
+        </section>
+        <section class="detail-section attempt-context-section" aria-labelledby="a4-stages-title">
+          <h3 id="a4-stages-title">{{ t("deploymentMock.timelineStages") }} <AppInfoPopover id="a4-stages-info" :label="t('deployments.stage')">{{ t("deploymentMock.noInventedStageTimes") }}</AppInfoPopover></h3>
+          <div class="attempt-context-id mono"><span>{{ selected.id }}</span><AppCopyButton :value="selected.id" :label="t('common.copy')" /></div>
+          <dl class="attempt-stages" :aria-label="t('deployments.stage')">
+            <div v-for="stage in stageSteps" :key="stage.label" class="attempt-stage"><dt>{{ stage.label }}</dt><dd><AppStatusBadge :variant="variant(stage.status)" dot>{{ stageLabel(stage.status) }}</AppStatusBadge></dd></div>
+          </dl>
+        </section>
+      </aside>
+    </section>
+
+    <AppPanel v-else-if="tab === 'changes'" id="attempt-v2-changes-panel" role="tabpanel" aria-labelledby="attempt-v2-changes-tab" class="detail-section" content-class="attempt-detail-content">
+      <div class="attempt-panel-heading"><h2>{{ t("deployments.desiredChanges") }} <AppInfoPopover id="a2-changes-info" :label="t('deployments.aboutChanges')">{{ t("deployments.basisSuccessful") }} {{ t("deployments.convergenceHint") }}</AppInfoPopover></h2><span class="meta">{{ changeCounts }}</span></div>
+      <p class="meta">{{ t("deployments.basisSuccessful") }} {{ t("deployments.convergenceHint") }}</p>
+      <div class="resource-counts" :aria-label="t('deployments.recordedResourceCounts')"><span><DeploymentIcon name="service" />{{ t("common.services") }} <strong>{{ deployment.resources.services }}</strong></span><span><DeploymentIcon name="network" />{{ t("common.networks") }} <strong>{{ deployment.resources.networks }}</strong></span><span><DeploymentIcon name="secret" />{{ t("common.secrets") }} <strong>{{ deployment.resources.secrets }}</strong></span><span><DeploymentIcon name="config" />{{ t("common.configs") }} <strong>{{ deployment.resources.configs }}</strong></span></div>
+      <details v-for="group in groups" :key="group.name" class="attempt-resource" open>
+        <summary><span><DeploymentIcon name="service" /> <span class="meta">{{ t("common.service") }}</span> <strong>{{ group.name }}</strong></span><AppStatusBadge variant="info">{{ t("deployments.modified") }}</AppStatusBadge></summary>
+        <div v-for="[section, changes] in changeSections(group.changes)" :key="section" class="attempt-change-section"><h3>{{ t("deployments." + section) }}</h3><div v-for="change in changes" :key="change.field" class="attempt-change"><strong>{{ changeLabel(change.field) }}</strong><div class="change-values"><div v-if="change.operation !== 'added'" class="change-before"><span>−</span><code>{{ displayValue(change.before, change.redacted) }}</code></div><div v-if="change.operation !== 'removed'" class="change-after"><span>+</span><code>{{ displayValue(change.after, change.redacted) }}</code></div></div></div></div>
+      </details>
+    </AppPanel>
+    <AppPanel v-else id="attempt-v2-configuration-panel" role="tabpanel" aria-labelledby="attempt-v2-configuration-tab" class="detail-section" content-class="attempt-detail-content">
+      <div class="attempt-panel-heading"><h2>{{ t("deployments.snapshot") }} <AppInfoPopover id="a2-yaml-info" :label="t('deployments.aboutSnapshot')">{{ t("deployments.maskedHint") }}</AppInfoPopover></h2><AppButton variant="secondary" compact @click="copy(configuration, 'yaml')">{{ copied === 'yaml' ? t("common.copied") : t("deployments.copyYaml") }}</AppButton></div>
+      <p class="meta">{{ t("deployments.maskedHint") }}</p>
+      <div class="attempt-yaml manifest-code"><div class="yaml-lines" aria-hidden="true"><span v-for="n in configuration.trimEnd().split('\n').length" :key="n">{{ n }}</span></div><pre class="shj-lang-yaml" :aria-label="t('deployments.desiredYaml')"><code><span v-for="(token,index) in yamlTokens" :key="index" :class="token.token ? 'shj-syn-' + token.token : undefined">{{ token.text }}</span></code></pre></div>
+    </AppPanel>
+
+    <AppDrawer :open="drawer !== null" labelledby="a2-drawer-title" @close="drawer = null">
+      <template #title><h2 id="a2-drawer-title">{{ drawer === 'commit' ? t("deploymentMock.sourceCommit") : drawer === 'event' ? t("deploymentMock.eventDetails") : t("assistant.explainDeploymentError") }}</h2></template>
+      <div class="attempt-drawer">
+        <template v-if="drawer === 'commit'"><div class="attempt-panel-heading"><strong class="mono">{{ deployment.commit }}</strong><AppCopyButton :value="deployment.commit" :label="t('common.copy')" /></div><p><strong>{{ commit.author }}</strong> · {{ date(commit.at) }} · UTC+3</p><p>{{ commit.message }}</p><p class="meta">{{ t("deploymentMock.sourceVsExecution") }}</p></template>
+        <template v-else-if="drawer === 'event' && selectedEvent"><AppStatusBadge :variant="journalSeverityVariant(selectedEvent.severity)">{{ journalEventName(selectedEvent) }}</AppStatusBadge><h3>{{ journalEventSummary(selectedEvent) }}</h3><dl class="event-details"><div><dt>{{ t("cluster.nodeEvents.occurredAt") }}</dt><dd>{{ selectedEvent.occurred_at }}</dd></div><div><dt>{{ t("cluster.nodeEvents.receivedAt") }}</dt><dd>{{ selectedEvent.received_at }}</dd></div><div><dt>{{ t("common.service") }}</dt><dd>{{ selectedEvent.service_name }}</dd></div><div><dt>{{ t("cluster.nodeEvents.taskId") }}</dt><dd>{{ selectedEvent.task_id || "—" }}</dd></div><div><dt>{{ t("cluster.nodeEvents.node") }}</dt><dd>{{ selectedEvent.node_id }}</dd></div><div><dt>{{ t("cluster.nodeEvents.eventId") }}</dt><dd class="mono">{{ selectedEvent.id }}</dd></div></dl><p class="meta">{{ t("deploymentMock.correlationCaveat") }}</p></template>
+        <template v-else-if="drawer === 'assistant'"><p class="meta">{{ t("deploymentMock.assistantPreview") }}</p><pre class="attempt-prompt">{{ prompt }}</pre><AppButton variant="secondary" compact @click="copy(prompt, 'prompt')">{{ copied === 'prompt' ? t("common.copied") : t("common.copy") }}</AppButton></template>
+      </div>
+    </AppDrawer>
+  </div>
+</template>
+
+<style scoped>
+/* Flat two-column dossier, with all timestamped records on one continuous
+   timeline. Stage status and deployment metadata remain non-timed context. */
+.attempt-page { display:grid; gap:12px; min-width:0; container:deployment-attempt / inline-size; }
+.attempt-header { min-width:0; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.attempt-heading { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px; }
+.attempt-heading-icon { box-sizing:content-box; width:24px; height:24px; padding:10px; border-radius:8px; color:var(--muted); background:var(--surface-muted); }
+.attempt-heading-content { min-width:0; }
+.attempt-eyebrow { color:var(--muted); font-size:.84rem; }
+.attempt-title-row { display:flex; align-items:center; gap:6px 10px; flex-wrap:wrap; }
+.attempt-title-row h1 { font-size:clamp(1.3rem,3vw,1.85rem); line-height:1.2; margin:0; overflow-wrap:anywhere; }
+.attempt-stack-link { color:var(--text); text-decoration:none; }
+.attempt-stack-link:hover { text-decoration:underline; }
+.heading-divider { height:17px; border-inline-start:1px solid var(--border-subtle); }
+.heading-commit { display:inline-flex; align-items:center; gap:5px; }
+.heading-commit :deep(.deployment-icon) { color:var(--muted); }
+.attempt-page :deep(.app-copy-button) { width:24px; height:24px; flex-shrink:0; }
+.mono { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.8rem; overflow-wrap:anywhere; }
+.attempt-link { color:var(--interactive-primary); border:0; padding:0; background:transparent; font:inherit; cursor:pointer; font-weight:600; }
+.attempt-link:hover { text-decoration:underline; transform:none; }
+.attempt-arrow { width:12px; height:12px; vertical-align:middle; }
+.count { display:inline-block; border-radius:99px; padding:1px 6px; font-size:.75rem; background:var(--surface-muted); color:var(--muted); font-weight:600; }
+.attempt-layout { display:grid; grid-template-columns:260px minmax(0,1fr); grid-template-areas:"context timeline"; gap:18px 24px; align-items:start; min-width:0; }
+.attempt-layout > * { min-width:0; }
+.attempt-main { grid-area:timeline; border-inline-start:1px solid var(--border-subtle); padding-inline-start:24px; border-radius:0; align-self:stretch; overflow:visible; }
+.attempt-context { grid-area:context; display:grid; gap:18px; align-content:start; min-width:0; }
+.attempt-context-section { min-width:0; }
+.attempt-context-section h3 { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.attempt-context-id { display:flex; align-items:center; gap:4px; color:var(--muted); margin-top:-4px; }
+.metadata-value { display:flex; align-items:center; gap:2px; overflow-wrap:anywhere; }
+.attempt-metadata :deep(.app-table--summary tbody th) { width:40%; font-size:.78rem; }
+.attempt-metadata :deep(.app-table--summary tbody td) { font-size:.78rem; }
+.attempt-metadata :deep(.app-table--summary tbody th), .attempt-metadata :deep(.app-table--summary tbody td) { padding:6px 0; }
+.attempt-metadata :deep(.app-table--summary tbody th) { padding-inline-end:8px; }
+.attempt-page :deep(.app-panel-header) { padding:0; border:0; }
+.attempt-page :deep(.app-panel-header h2) { margin:0; font-size:1rem; }
+.attempt-page :deep(.attempt-content), .attempt-page :deep(.attempt-detail-content) { padding:0; min-width:0; }
+/* Newest attempt is the first slide. The track is independently scrollable
+   and accessible by direct click, arrow buttons or arrow keys. */
+.attempt-carousel { display:grid; grid-template-columns:26px minmax(0,1fr) 26px; align-items:stretch; gap:0; margin:7px 0 5px; border-block:1px solid var(--border-subtle); }
+.attempt-carousel-track { position:relative; display:flex; min-width:0; gap:0; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:thin; }
+.attempt-choice { display:grid; align-content:center; gap:3px; flex:1 0 min(235px,85%); min-width:0; scroll-snap-align:start; padding:6px 10px; background:transparent; border:0; border-inline-end:1px solid var(--border-subtle); border-radius:0; text-align:left; color:var(--text); font:inherit; cursor:pointer; }
+.attempt-choice:last-child { border-inline-end:0; }
+.attempt-carousel .carousel-arrow { align-self:stretch; width:26px; height:auto; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--muted); }
+.attempt-carousel .carousel-newer { border-inline-end:1px solid var(--border-subtle); }
+.attempt-carousel .carousel-older { border-inline-start:1px solid var(--border-subtle); }
+.attempt-carousel .carousel-arrow:hover:not(:disabled) { background:var(--surface-hover); color:var(--text); transform:none; filter:none; }
+.attempt-carousel .carousel-arrow:focus-visible { outline:2px solid var(--accent-focus); outline-offset:-2px; }
+.carousel-arrow svg { width:16px; height:16px; }
+.carousel-arrow:disabled { opacity:.3; cursor:default; }
+.attempt-choice:focus-visible { outline:2px solid var(--accent-focus); outline-offset:-2px; }
+.attempt-choice:hover { background:var(--surface-hover); transform:none; }
+.attempt-choice.active { background:var(--surface-muted); box-shadow:inset 0 -2px var(--interactive-primary); }
+.attempt-choice-top { display:flex; gap:6px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.attempt-choice strong { font-size:.84rem; }
+.attempt-choice .meta { font-size:.75rem; }
+.attempt-panel-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.attempt-panel-heading h2 { font-size:1rem; margin:0; display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+.attempt-stages { display:grid; margin:0; border-top:1px solid var(--border-subtle); }
+.attempt-stage { display:flex; align-items:center; justify-content:space-between; gap:5px 7px; padding:7px 0; border-bottom:1px solid var(--border-subtle); font-size:.84rem; }
+.attempt-stage dt { color:var(--muted); }
+.attempt-stage dd { margin:0; }
+.attempt-observation { font-size:.76rem; margin:6px 0 0; line-height:1.4; }
+.attempt-diagnostic { border-inline-start:2px solid var(--border-default); background:var(--surface-muted); padding:7px 10px; }
+.attempt-diagnostic strong { display:flex; align-items:center; gap:6px; color:var(--text); }
+.attempt-diagnostic p { margin:4px 0 2px; color:var(--muted); }
+.attempt-diagnostic pre,.attempt-prompt { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8rem; margin:3px 0 0; }
+.attempt-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.attempt-page :deep(.app-button--compact) { padding:4px 8px; font-size:.8rem; }
+.journal-errors { color:var(--error); font-size:.76rem; font-weight:500; }
+.timeline-range { display:flex; align-items:center; gap:5px; margin:2px 0 6px; font-size:.75rem; }
+.execution-timeline { list-style:none; padding:0; margin:0; border-top:1px solid var(--border-subtle); }
+.timeline-record { --marker:var(--info); position:relative; display:grid; grid-template-columns:66px 12px minmax(220px,315px) minmax(0,1fr) 132px; column-gap:8px; align-items:start; min-height:35px; padding:5px 4px 5px 0; border-bottom:1px solid var(--border-subtle); font-size:.84rem; }
+.timeline-record::before { content:""; position:absolute; width:1px; background:var(--border-default); top:0; bottom:0; left:79.5px; }
+.timeline-record:first-child::before { top:17px; }
+.timeline-record:last-child::before { bottom:auto; height:17px; }
+.timeline-record--success { --marker:var(--success); }
+.timeline-record--error { --marker:var(--error); }
+.timeline-record--warning { --marker:var(--warning); }
+.timeline-record--neutral { --marker:var(--muted); }
+.timeline-marker { z-index:1; width:8px; height:8px; border-radius:50%; background:var(--marker); justify-self:center; align-self:start; margin-top:8px; }
+.timeline-clock { align-self:start; padding-top:4px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.timeline-event { display:grid; grid-template-columns:74px minmax(0,1fr); align-items:baseline; gap:6px; min-width:0; }
+.timeline-event-detail,.timeline-resource,.timeline-actions { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-width:0; overflow-wrap:anywhere; }
+.timeline-event,.timeline-resource { padding-top:4px; }
+.timeline-source { display:flex; align-items:baseline; justify-content:space-between; gap:4px; color:var(--muted); font-size:.76rem; white-space:nowrap; min-width:0; }
+.timeline-source > span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.timeline-action { font-weight:500; }
+.timeline-source::after { content:"·"; flex:none; }
+.timeline-resource .meta { font-size:.76rem; }
+.timeline-actions { justify-content:flex-end; }
+.timeline-record :deep(.app-status-badge) { padding-inline:6px; font-size:.76rem; }
+.event-reason { color:var(--muted); font-size:.76rem; overflow-wrap:anywhere; }
+.log-truncated { font-size:.73rem; color:var(--warning); }
+.job-unavailable { font-size:.75rem; }
+.timeline-expanded { grid-column:3/-1; margin:4px 0 2px; min-width:0; }
+.attempt-log { border-inline-start:2px solid var(--border-default); background:var(--surface-code); padding:0 9px 7px; }
+.attempt-log-bar { display:flex; align-items:center; justify-content:space-between; color:var(--muted); }
+.attempt-log pre { font-size:.79rem; white-space:pre-wrap; overflow-wrap:anywhere; margin:3px 0; line-height:1.45; }
+.attempt-event-open { border:0; border-radius:0; background:transparent; color:var(--text); box-shadow:none; padding:1px 5px; font-size:1rem; }
+.attempt-event-open:hover { color:var(--accent-strong); background:var(--surface-muted); transform:none; }
+.resource-counts { display:flex; flex-wrap:wrap; gap:14px; padding:8px 0; border-bottom:1px solid var(--border-subtle); }
+.resource-counts span { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:.84rem; }
+.resource-counts strong { color:var(--text); }
+.attempt-resource { margin-top:5px; border-bottom:1px solid var(--border-subtle); padding-bottom:6px; }
+.attempt-resource summary { cursor:pointer; display:list-item; padding:7px 0; }
+.attempt-resource summary > span:first-child { display:inline-flex; align-items:center; gap:7px; }
+.attempt-resource summary > :deep(.app-status-badge) { float:right; }
+.attempt-change-section { margin-left:20px; border-top:1px solid var(--border-subtle); padding:6px 0; }
+.attempt-change-section h3 { color:var(--muted); font-size:.76rem; margin:0 0 3px; }
+.attempt-change { display:grid; grid-template-columns:145px minmax(0,1fr); gap:8px; padding:3px 0; font-size:.84rem; }
+.change-values { display:grid; gap:2px; min-width:0; }
+.change-before,.change-after { display:flex; gap:7px; padding:4px 7px; border-radius:3px; font-size:.8rem; overflow-wrap:anywhere; }
+.change-before { background:var(--error-muted); color:var(--error); }
+.change-after { background:var(--success-muted); color:var(--success); }
+.attempt-yaml { display:flex; border:1px solid var(--border-default); border-radius:6px; background:var(--surface-code); max-height:60vh; overflow:auto; font:.85rem/1.5 ui-monospace,monospace; }
+.yaml-lines { display:grid; align-content:start; padding:8px 9px; color:var(--muted); background:var(--surface-muted); user-select:none; text-align:right; }
+.attempt-yaml > .yaml-lines { display:grid; min-width:0; }
+.attempt-yaml pre { margin:0; padding:8px; font:inherit; white-space:pre; }
+.attempt-drawer { padding:16px; min-width:0; }
+.attempt-drawer .mono { overflow-wrap:anywhere; }
+.event-details { margin:12px 0; }
+.event-details > div { display:grid; grid-template-columns:125px minmax(0,1fr); border-bottom:1px solid var(--line); padding:8px 0; gap:10px; font-size:.84rem; }
+.event-details dt { color:var(--muted); }
+.event-details dd { margin:0; overflow-wrap:anywhere; }
+.attempt-prompt { background:var(--surface-code); padding:10px; margin:10px 0; }
+@container deployment-attempt (max-width:1050px) {
+  .attempt-layout { gap:18px 16px; grid-template-columns:230px minmax(0,1fr); }
+  .attempt-main { padding-inline-start:16px; }
+  .timeline-record { grid-template-columns:66px 12px minmax(0,1fr) minmax(0,1fr) 112px; }
+}
+@container deployment-attempt (max-width:810px) {
+  .attempt-layout { grid-template-columns:minmax(0,1fr); grid-template-areas:"timeline" "context"; grid-template-rows:auto auto; gap:18px; }
+  .attempt-main { border-inline-start:0; padding-inline-start:0; }
+  .attempt-context { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+  .attempt-change { grid-template-columns:1fr; gap:5px; }
+  .attempt-change-section { margin-left:0; }
+}
+@container deployment-attempt (max-width:600px) {
+  .attempt-heading { grid-template-columns:minmax(0,1fr); gap:0; }
+  .attempt-heading-icon { display:none; }
+  .attempt-title-row { gap:4px 8px; }
+  .attempt-choice-top { justify-content:flex-start; }
+  .attempt-header { display:block; position:relative; }
+  .attempt-choice { flex-basis:85%; padding-inline:7px; }
+  .attempt-context { grid-template-columns:minmax(0,1fr); }
+  .timeline-record { grid-template-columns:64px 12px minmax(0,1fr) auto; column-gap:6px; row-gap:5px; padding-block:7px; }
+  .timeline-record::before { left:75.5px; }
+  .timeline-clock { grid-column:1; grid-row:1; }
+  .timeline-marker { grid-column:2; grid-row:1; }
+  .timeline-event { grid-column:3/-1; grid-row:1; }
+  .timeline-resource { grid-column:3; grid-row:2; }
+  .timeline-actions { grid-column:4; grid-row:2; }
+  .timeline-expanded { grid-row:3; grid-column:3/-1; }
+  .timeline-source { font-size:.73rem; }
+  .timeline-actions { max-width:110px; }
+}
+</style>

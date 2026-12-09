@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import DeploymentPageAttemptMockView from "./DeploymentPageAttemptMockView.vue";
 import { useRoute, useRouter } from "vue-router";
 
 import type { ClusterJournalEvent, DeploymentAttempt } from "../api/types";
@@ -14,6 +15,7 @@ import { t } from "../i18n";
 import {
   commit,
   deployment,
+  singleAttemptDeployment,
   initJobLogs,
   journalEvents,
 } from "../mocks/deploymentPage";
@@ -40,6 +42,9 @@ const activeVariant = computed<Variant>(() => {
   const value = route.query.variant;
   return value === "investigation" || value === "table" ? value : "attempt";
 });
+// Only the refined mock page supports this extra scenario. The other design
+// variants continue using their original retry fixture.
+const attemptPageDeployment = computed(() => route.query.attempts === "1" ? singleAttemptDeployment : deployment);
 const tabs = computed(() => [
   {
     value: "attempt",
@@ -60,7 +65,7 @@ const tabs = computed(() => [
     panelId: "design-table-panel",
   },
 ]);
-const selectedNumber = ref(2);
+const selectedNumber = ref(deployment.attempts.find(attempt => attempt.id === deployment.latest_attempt_id)?.number ?? Math.max(...deployment.attempts.map(attempt => attempt.number)));
 const selectedAttempt = computed<DeploymentAttempt>(
   () =>
     deployment.attempts.find(
@@ -177,12 +182,12 @@ watch(activeVariant, () => {
 </script>
 
 <template>
-  <section class="deployment-design">
-    <div class="design-note">
+  <section class="deployment-design" :class="{ 'deployment-design--compact': activeVariant === 'attempt' }">
+    <div v-if="activeVariant !== 'attempt'" class="design-note">
       <strong>{{ t("deploymentMock.mockLabel") }}</strong> ·
       {{ t("deploymentMock.mockDescription") }}
     </div>
-    <nav class="design-breadcrumb" :aria-label="t('deploymentMock.breadcrumb')">
+    <nav v-if="activeVariant !== 'attempt'" class="design-breadcrumb" :aria-label="t('deploymentMock.breadcrumb')">
       <RouterLink :to="{ name: 'deployments' }">{{
         t("deployments.title")
       }}</RouterLink
@@ -193,7 +198,7 @@ watch(activeVariant, () => {
       ><span>/</span>
       <span>{{ t("deploymentMock.detail") }}</span>
     </nav>
-    <header class="design-heading">
+    <header v-if="activeVariant !== 'attempt'" class="design-heading">
       <div>
         <div class="design-title">
           <h1>
@@ -225,7 +230,7 @@ watch(activeVariant, () => {
       </div>
     </header>
 
-    <AppPanel class="design-source" content-class="design-source-content">
+    <AppPanel v-if="activeVariant !== 'attempt'" class="design-source" content-class="design-source-content">
       <DeploymentIcon name="commit" />
       <span class="design-source-label">{{
         t("deploymentMock.sourceCommit")
@@ -243,151 +248,18 @@ watch(activeVariant, () => {
       </button>
     </AppPanel>
 
-    <AppTabs
-      :model-value="activeVariant"
-      :tabs="tabs"
-      :label="t('deploymentMock.variants')"
-      density="compact"
-      @update:model-value="selectVariant"
-    />
+    <div v-if="activeVariant !== 'attempt'" class="design-variant-bar">
+      <AppTabs
+        :model-value="activeVariant"
+        :tabs="tabs"
+        :label="t('deploymentMock.variants')"
+        density="compact"
+        @update:model-value="selectVariant"
+      />
+    </div>
 
-    <section
-      v-if="activeVariant === 'attempt'"
-      id="design-attempt-panel"
-      class="design-attempt-layout"
-      role="tabpanel"
-      aria-labelledby="design-attempt-tab"
-    >
-      <AppPanel
-        class="design-attempt-nav"
-        content-class="design-attempt-nav-content"
-      >
-        <template #header
-          ><h2>{{ t("deployments.attempts") }}</h2></template
-        >
-        <button
-          v-for="attempt in [...deployment.attempts].reverse()"
-          :key="attempt.id"
-          type="button"
-          class="design-attempt-choice"
-          :class="{ active: selectedNumber === attempt.number }"
-          :aria-pressed="selectedNumber === attempt.number"
-          @click="selectAttempt(attempt.number)"
-        >
-          <span class="design-choice-top"
-            ><strong>{{
-              t("deploymentMock.attemptNumber", { number: attempt.number })
-            }}</strong
-            ><AppStatusBadge :variant="stageVariant(attempt.status)">{{
-              stageLabel(attempt.status)
-            }}</AppStatusBadge></span
-          >
-          <small
-            >{{ clock(attempt.started_at) }}–{{
-              clock(attempt.finished_at ?? attempt.started_at)
-            }}
-            · {{ attempt.duration_ms! / 1000 }}
-            {{ t("deploymentMock.seconds") }}</small
-          >
-        </button>
-      </AppPanel>
-      <AppPanel class="design-main" content-class="design-content">
-        <template #header
-          ><div class="design-panel-heading">
-            <h2>
-              {{
-                t("deploymentMock.attemptNumber", { number: selectedNumber })
-              }}
-            </h2>
-            <span class="meta"
-              >{{ clock(selectedAttempt.started_at) }}–{{
-                clock(selectedAttempt.finished_at ?? selectedAttempt.started_at)
-              }}</span
-            >
-          </div></template
-        >
-        <div class="design-stages">
-          <div v-for="stage in stages" :key="stage.label" class="design-stage">
-            <span>{{ stage.label }}</span
-            ><AppStatusBadge :variant="stageVariant(stage.status)" dot>{{
-              stageLabel(stage.status)
-            }}</AppStatusBadge>
-          </div>
-        </div>
-        <p v-if="selectedAttempt.diagnostic" class="design-diagnostic">
-          {{ selectedAttempt.diagnostic }}
-        </p>
-        <h3>{{ t("deploymentMock.initJobsAndLogs") }}</h3>
-        <div class="design-job">
-          <div>
-            <strong>{{ selectedAttempt.init_jobs[0].job_name }}</strong> ·
-            {{ selectedAttempt.init_jobs[0].service_name
-            }}<small
-              >{{ clock(selectedAttempt.init_jobs[0].started_at) }}–{{
-                clock(selectedAttempt.init_jobs[0].finished_at)
-              }}
-              <span v-if="selectedAttempt.init_jobs[0].logs_truncated"
-                >· {{ t("deploymentMock.logTruncated") }}</span
-              ></small
-            >
-          </div>
-          <AppButton
-            variant="secondary"
-            compact
-            :aria-expanded="showLogs"
-            @click="showLogs = !showLogs"
-            >{{
-              showLogs ? t("deployments.hideLogs") : t("deployments.viewLogs")
-            }}</AppButton
-          >
-        </div>
-        <pre
-          v-if="showLogs"
-          class="design-log"
-        ><code>{{ initJobLogs[selectedAttempt.id] }}</code></pre>
-        <div class="design-section-heading">
-          <h3>{{ t("deploymentMock.journalEvents") }}</h3>
-          <span class="meta">{{ t("deploymentMock.scopedCorrelation") }}</span>
-        </div>
-        <AppTable
-          v-if="attemptEvents.length"
-          :aria-label="t('deploymentMock.journalEvents')"
-          class="design-event-table"
-          min-width="540px"
-        >
-          <template #head
-            ><tr>
-              <th>{{ t("common.started") }}</th>
-              <th>{{ t("common.status") }}</th>
-              <th>{{ t("cluster.nodeEvents.resource") }}</th>
-              <th>{{ t("cluster.nodeEvents.node") }}</th>
-              <th></th></tr
-          ></template>
-          <tr v-for="event in attemptEvents" :key="event.id">
-            <td class="design-mono">{{ clock(event.occurred_at) }}</td>
-            <td>
-              <AppStatusBadge
-                :variant="journalSeverityVariant(event.severity)"
-                >{{ journalEventName(event) }}</AppStatusBadge
-              >
-            </td>
-            <td>{{ event.task_id || event.service_name }}</td>
-            <td>{{ event.node_id }}</td>
-            <td>
-              <button
-                class="design-link"
-                type="button"
-                :aria-label="t('deploymentMock.openEvent')"
-                @click="openEvent(event)"
-              >
-                ↗
-              </button>
-            </td>
-          </tr>
-        </AppTable>
-        <p v-else class="meta">{{ t("deploymentMock.noAttemptEvents") }}</p>
-        <p class="design-caveat">{{ t("deploymentMock.correlationCaveat") }}</p>
-      </AppPanel>
+    <section v-if="activeVariant === 'attempt'" id="design-attempt-panel">
+      <DeploymentPageAttemptMockView :key="attemptPageDeployment.id" :deployment="attemptPageDeployment" :selected-number="selectedNumber" @update:selected-number="selectAttempt" />
     </section>
 
     <section
@@ -788,6 +660,7 @@ watch(activeVariant, () => {
   gap: 14px;
   min-width: 0;
 }
+.deployment-design--compact { gap: 12px; }
 .design-note {
   font-size: 0.8rem;
   color: var(--muted);
@@ -1197,11 +1070,11 @@ watch(activeVariant, () => {
 </style>
 
 <style scoped>
-.deployment-design :deep(.app-panel-header) {
+.deployment-design:not(.deployment-design--compact) :deep(.app-panel-header) {
   padding: 10px 14px;
   border-bottom: 1px solid var(--border-subtle);
 }
-.deployment-design :deep(.app-panel-header h2) {
+.deployment-design:not(.deployment-design--compact) :deep(.app-panel-header h2) {
   margin: 0;
   font-size: 0.9rem;
 }
