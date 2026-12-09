@@ -195,6 +195,13 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 			wantBody:    `<base href="/infrastructure/swarm/">`,
 		},
 		{
+			name:        "nested deployment notification deep link",
+			basePath:    "/infrastructure/swarm",
+			requestPath: "/infrastructure/swarm/deployments/deployment-1",
+			wantCode:    http.StatusOK,
+			wantBody:    `<base href="/infrastructure/swarm/">`,
+		},
+		{
 			name:        "nested static asset",
 			basePath:    "/infrastructure/swarm",
 			requestPath: "/infrastructure/swarm/assets/app.js",

@@ -48,9 +48,12 @@ func (b Builder) Deployment(deploymentID string) []Action {
 	if b.origin == nil || deploymentID == "" {
 		return nil
 	}
-	query := url.Values{"deployment_id": []string{deploymentID}}
+	target := b.buildURL("/deployments", nil)
+	// The identifier is a single path segment, even when it contains URL delimiters.
+	target.RawPath = target.EscapedPath() + "/" + url.PathEscape(deploymentID)
+	target.Path += "/" + deploymentID
 	return []Action{{
-		Text: b.localizer.Text("action.deployment"), URL: b.buildURL("/deployments", query),
+		Text: b.localizer.Text("action.deployment"), URL: target.String(),
 	}}
 }
 
@@ -60,10 +63,10 @@ func (b Builder) Alert(alertID string) []Action {
 		return nil
 	}
 	query := url.Values{"tab": []string{"alerts"}, "alert_id": []string{alertID}}
-	return []Action{{Text: b.localizer.Text("action.alert"), URL: b.buildURL("/events", query)}}
+	return []Action{{Text: b.localizer.Text("action.alert"), URL: b.buildURL("/events", query).String()}}
 }
 
-func (b Builder) buildURL(route string, query url.Values) string {
+func (b Builder) buildURL(route string, query url.Values) *url.URL {
 	target := *b.origin
 	if b.basePath == "/" {
 		target.Path = route
@@ -71,5 +74,5 @@ func (b Builder) buildURL(route string, query url.Values) string {
 		target.Path = strings.TrimSuffix(b.basePath, "/") + route
 	}
 	target.RawQuery = query.Encode()
-	return target.String()
+	return &target
 }

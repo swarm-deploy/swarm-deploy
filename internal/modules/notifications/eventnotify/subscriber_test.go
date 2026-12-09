@@ -165,15 +165,15 @@ func TestSubscriberAddsDeploymentAction(t *testing.T) {
 	actionBuilder, err := actions.NewBuilder("https://swarm.example", "/swarm", "ru")
 	require.NoError(t, err)
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
-		DeploymentID: "deployment-1", Services: []compose.Service{{Name: "api", Image: "api:1"}},
+		DeploymentID: "deployment-1", AttemptID: "attempt-1", Services: []compose.Service{{Name: "api", Image: "api:1"}},
 	}}
 	notifier.EXPECT().Notify(gomock.Any(), notifiers.Message{
 		Payload: DeploymentPayload{
-			ID: "source", DeploymentID: "deployment-1", Type: "DeploySuccess", Status: StatusSuccess,
+			ID: "source", DeploymentID: "deployment-1", AttemptID: "attempt-1", Type: "DeploySuccess", Status: StatusSuccess,
 			Services: []DeploymentService{{Name: "api", Image: "api:1"}}, OccurredAt: time.Time{}.UTC(),
 		},
 		Actions: []actions.Action{{
-			Text: "Деплоймент", URL: "https://swarm.example/swarm/deployments?deployment_id=deployment-1",
+			Text: "Деплоймент", URL: "https://swarm.example/swarm/deployments/deployment-1",
 		}},
 	}).Return(notifiers.Receipt{}, nil)
 
