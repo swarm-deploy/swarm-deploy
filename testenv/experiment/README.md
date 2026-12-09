@@ -58,13 +58,17 @@ python3 testenv/experiment/budget.py serve --bind 172.17.0.1 \
 
 The durable SQLite ledger reserves a conservative amount before every attempt,
 including failures. Missing usage keeps that reservation. No lease means no paid
-call. Limits: $20 total, no new calls after $18, stage caps 1/4/9/4/2 dollars,
+call. Limits: $20 total, no new calls after $18, stage caps 1/3/8/6/2 dollars,
 24 calls and 300 seconds per scenario, at most 2048 output tokens (app: 1600),
 160 KB request bound, no streaming, embeddings or multiple completions.
 Documented billable token bounds must fit the reservation, including reasoning
 if billed. The gateway makes one attempt, prevents redirects and maps retryable
 upstream failures to non-retryable 400 while preserving original status in the
 ledger. Never delete or replace `results/budget.sqlite` to reset the budget.
+
+For a new campaign, set `EXPERIMENT_RESULTS` to a separate local results directory
+for both the gateway and every runner process. Keep that path fixed across all
+restarts and scenarios in the campaign; retain previous campaign ledgers.
 
 Before scenarios, check plain completion, tool call/result, and usage. This also consumes the same smoke budget:
 

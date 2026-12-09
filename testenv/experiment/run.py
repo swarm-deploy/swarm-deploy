@@ -1,7 +1,6 @@
 """Run scenarios against public API; save inputs, history, usage attempts and traces."""
 import argparse
 import datetime
-import hashlib
 import json
 import subprocess
 import time
@@ -49,30 +48,31 @@ def run(scenario, variant, stage):
     with budget.connect() as db:
         budget.ensure_budget(db, stage)  # Stop before touching fixtures when exhausted.
     fixture = scenario.get("fixture")
-    fixture_evidence = None
-    if fixture:
-        try:
-            fixture_evidence = lab.fixture(fixture)
-        except TimeoutError:
-            output = dict(run_id=run_id, variant=variant, scenario=scenario, started=time.time(),
-                          turns=[], calls=[], before=[], duration_seconds=0,
-                          environment_blocked=True, runner_error='fixture evidence not ready')
-            (budget.RESULTS / (run_id + '.json')).write_text(json.dumps(output, ensure_ascii=False, indent=2))
-            return output
-    if scenario.get("reset_replicas") or scenario["id"] in ("12-confirm", "14-clarify", "15-read-only"):
-        lab.fixture("reset-replicas")
-    budget.start(run_id, stage, variant, seconds=300, max_calls=24)
     started = time.time()
     chat_id = ""
-    output = dict(run_id=run_id, variant=variant, scenario=scenario, started=started, turns=[])
-    output['fixture_evidence'] = fixture_evidence
-    output["harness_commit"] = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    manifest = Path(__file__).parent / "bin" / (variant + ".json")
-    output["binary"] = json.loads(manifest.read_text()) if manifest.exists() else {}
-    output["commit"] = output["binary"].get("source_commit", lab.SOURCE_REFS.get(variant, output["harness_commit"]))
-    output["before"] = snapshot()
-    output["artifacts"] = []
+    output = dict(run_id=run_id, variant=variant, scenario=scenario, started=started,
+                  turns=[], before=[], artifacts=[], fixture_evidence=None)
+    fixture_attempted = False
+    lease_attempted = False
     try:
+        if fixture:
+            # Activation can fail after modifying the environment.
+            fixture_attempted = True
+            try:
+                output["fixture_evidence"] = lab.fixture(fixture)
+            except TimeoutError:
+                output["environment_blocked"] = True
+                raise
+        if scenario.get("reset_replicas") or scenario["id"] in ("12-confirm", "14-clarify", "15-read-only"):
+            lab.fixture("reset-replicas")
+        lease_attempted = True
+        budget.start(run_id, stage, variant, seconds=300, max_calls=24)
+        output["harness_commit"] = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=lab.ROOT, text=True).strip()
+        manifest = Path(__file__).parent / "bin" / (variant + ".json")
+        output["binary"] = json.loads(manifest.read_text()) if manifest.exists() else {}
+        output["commit"] = output["binary"].get("source_commit") or output["harness_commit"]
+        output["before"] = snapshot()
         for message in scenario["messages"]:
             data = {"message": message, "wait_timeout_ms": 30000, "read_only": scenario.get("read_only", False)}
             if chat_id:
@@ -93,20 +93,35 @@ def run(scenario, variant, stage):
     except Exception as error:
         output["runner_error"] = type(error).__name__
     finally:
-        budget.stop()
+        # Each cleanup/diagnostic step is independent. Preserve the primary
+        # error and never let failed diagnostics prevent lease/fixture cleanup.
+        def finish(name, action):
+            try:
+                return action()
+            except Exception as error:
+                output.setdefault("cleanup_errors", {})[name] = type(error).__name__
+                return None
+
+        if lease_attempted:
+            finish("budget_stop", budget.stop)
+        if fixture_attempted:
+            finish("fixture_restore", lambda: lab.fixture(fixture, restore=True))
         output["duration_seconds"] = time.time() - started
         if scenario.get("verify_replicas") or scenario["id"] in ("12-confirm", "14-clarify"):
             time.sleep(5)
-        output["tasks_after"] = tasks(scenario.get("task_service", "testenv-whoami_whoami"))
-        if fixture:
-            lab.fixture(fixture, restore=True)
-        with budget.connect() as db:
-            output["calls"] = [dict(row) for row in db.execute("SELECT * FROM calls WHERE scenario=? ORDER BY started", (run_id,))]
-        try:
+        output["tasks_after"] = finish("tasks_after", lambda: tasks(scenario.get("task_service", "testenv-whoami_whoami")))
+
+        def read_calls():
+            with budget.connect() as db:
+                return [dict(row) for row in db.execute("SELECT * FROM calls WHERE scenario=? ORDER BY started", (run_id,))]
+
+        output["calls"] = finish("calls", read_calls)
+
+        def read_traces():
             time.sleep(6)  # OTLP batch delivery, not model latency.
-            output["jaeger"] = traces(started, time.time())
-        except Exception:
-            output["jaeger_error"] = "trace fetch unavailable"
+            return traces(started, time.time())
+
+        output["jaeger"] = finish("jaeger", read_traces)
         (budget.RESULTS / (run_id + ".json")).write_text(json.dumps(output, ensure_ascii=False, indent=2))
     return output
 

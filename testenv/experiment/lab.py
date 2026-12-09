@@ -14,6 +14,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 LAB = ROOT / "testenv/experiment"
+RESULTS = Path(os.environ.get("EXPERIMENT_RESULTS", LAB / "results"))
 NAME = "tool-load-20261209-dind"
 INNER = ["docker", "--host", "tcp://127.0.0.1:12376"]
 OUTER = ["docker", "--host", "unix:///var/run/docker.sock"]
@@ -58,7 +59,8 @@ def switch(variant):
     command(INNER + ["stop", "--time", "5", "tool-load-20261209-swarm-deploy-1"], stdout=subprocess.DEVNULL)
     command(OUTER + ["cp", str(LAB / "bin" / ("swarm-deploy-" + variant)), NAME + ":/workspace/testenv/experiment/bin/swarm-deploy"])
     command(INNER + ["start", "tool-load-20261209-swarm-deploy-1"], stdout=subprocess.DEVNULL)
-    (LAB / "results/active-variant").write_text(variant)
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    (RESULTS / "active-variant").write_text(variant)
     time.sleep(2)
 
 
@@ -90,6 +92,7 @@ def build(variant, with_ui=False):
 
 def fixture(name, restore=False):
     guard()
+    RESULTS.mkdir(parents=True, exist_ok=True)
     container = {"git-stopped": "git", "journal-stopped": "node-journal"}.get(name)
     if container:
         command(INNER + ["start" if restore else "stop", "tool-load-20261209-" + container + "-1"], stdout=subprocess.DEVNULL)
@@ -100,11 +103,12 @@ def fixture(name, restore=False):
                 command(INNER + ["start", "tool-load-20261209-git-1"], stdout=subprocess.DEVNULL)
                 raise
         time.sleep(12 if name == "git-stopped" else 2)
-    elif name == "allowlist":
+    elif name in ("allowlist", "spec-allowlist"):
         text = (LAB / "swarm-deploy.yaml").read_text()
         if not restore:
-            text = text.replace("assistant:\n", "assistant:\n  tools: [service_list]\n")
-        path = LAB / "results/active-config.yaml"
+            allowed = "service_list, service_spec_get" if name == "spec-allowlist" else "service_list"
+            text = text.replace("assistant:\n", "assistant:\n  tools: [" + allowed + "]\n")
+        path = RESULTS / "active-config.yaml"
         path.write_text(text)
         command(OUTER + ["cp", str(path), NAME + ":/workspace/testenv/experiment/swarm-deploy.yaml"])
         command(INNER + ["restart", "--time", "5", "tool-load-20261209-swarm-deploy-1"], stdout=subprocess.DEVNULL)
@@ -126,7 +130,7 @@ def wait_git_failure_alert():
         matches = [a for a in data['alerts'] if a['kind'] == 'git_repository_unavailable' and a.get('errorCode')]
         if matches:
             evidence = {'wait_seconds': time.time() - started, 'alerts': matches}
-            path = LAB / 'results' / ('fixture-git-ready-' + str(time.time_ns()) + '.json')
+            path = RESULTS / ('fixture-git-ready-' + str(time.time_ns()) + '.json')
             path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2)+'\n')
             return {'evidence_file': path.name, 'wait_seconds': evidence['wait_seconds']}
         time.sleep(2)
@@ -153,7 +157,7 @@ if __name__ == "__main__":
                      "-v", "tool-load-20261209-docker:/var/lib/docker", "docker:29-dind"], stdout=subprocess.DEVNULL)
         guard()
         command(OUTER + ["start", NAME], stdout=subprocess.DEVNULL)
-        (LAB / "results").mkdir(exist_ok=True)
+        RESULTS.mkdir(parents=True, exist_ok=True)
         if not (LAB / "bin/swarm-deploy").exists():
             shutil.copyfile(LAB / "bin/swarm-deploy-C", LAB / "bin/swarm-deploy")
             (LAB / "bin/swarm-deploy").chmod(0o755)

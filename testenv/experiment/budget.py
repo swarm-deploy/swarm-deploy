@@ -16,14 +16,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-RESULTS = ROOT / "results"
+RESULTS = Path(os.environ.get("EXPERIMENT_RESULTS", ROOT / "results"))
 DB = RESULTS / "budget.sqlite"
 CONFIG_PATH = Path(os.environ.get("EXPERIMENT_MODEL_CONFIG", ROOT / ".model.local.json"))
 SETTINGS = json.loads(CONFIG_PATH.read_text()) if CONFIG_PATH.exists() else {}
 INPUT_PRICE = SETTINGS.get("input_usd_per_million", 0.15) / 1_000_000
 OUTPUT_PRICE = SETTINGS.get("output_usd_per_million", 0.60) / 1_000_000
 RESERVE = SETTINGS.get("attempt_reserve_usd", 0.05)
-STAGES = {"smoke": 1, "A": 4, "iterate": 9, "final": 4, "reserve": 2}
+STAGES = {"smoke": 1, "A": 3, "iterate": 8, "final": 6, "reserve": 2}
 MODEL_ALIAS = "experiment-model"
 
 
