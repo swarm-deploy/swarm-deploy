@@ -52,18 +52,6 @@ function showNodeStatus(node: NodeInfo): boolean {
   return normalize(node.status) !== "ready";
 }
 
-function roleClass(node: NodeInfo): string {
-  const managerStatus = normalize(node.manager_status);
-  if (managerStatus === "leader") {
-    return "node-role-leader";
-  }
-  if (isManager(node)) {
-    return "node-role-manager";
-  }
-
-  return "node-role-worker";
-}
-
 function roleLabel(node: NodeInfo): string {
   const managerStatus = normalize(node.manager_status);
   if (managerStatus === "leader") {
@@ -99,6 +87,10 @@ function nodeResources(node: NodeInfo): string {
 
 function nodeEngine(node: NodeInfo): string {
   return `Docker ${node.engine_version || t("common.notApplicable")}`;
+}
+
+function nodePlatform(node: NodeInfo): string {
+  return [node.platform_os, node.platform_architecture].filter(Boolean).join("/") || t("common.notApplicable");
 }
 
 async function loadNodes() {
@@ -201,7 +193,7 @@ onMounted(() => {
             <span v-if="showNodeStatus(node)" class="node-state-text">
               {{ enumLabel('nodeStates', normalize(node.status) || 'unknown') }}
             </span>
-            <span class="node-role" :class="roleClass(node)">
+            <span class="node-role">
               {{ roleLabel(node) }}
             </span>
             <span v-if="showAvailability(node)" class="node-availability" :class="availabilityClass(node.availability)">
@@ -232,8 +224,13 @@ onMounted(() => {
           </div>
 
           <div class="node-meta-row">
+            <span class="node-meta-key">{{ t('cluster.platform') }}</span>
+            <span class="node-meta-value" :title="nodePlatform(node)">{{ nodePlatform(node) }}</span>
+          </div>
+
+          <div class="node-meta-row">
             <span class="node-meta-key">{{ t('common.labels') }}</span>
-            <NodeLabels :node="node" @updated="loadNodes" />
+            <NodeLabels :node="node" compact @updated="loadNodes" />
           </div>
         </div>
       </AppCard>

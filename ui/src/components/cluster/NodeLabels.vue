@@ -17,7 +17,7 @@ interface LabelDialogState {
   saving: boolean;
 }
 
-const props = defineProps<{ node: NodeInfo }>();
+const props = defineProps<{ node: NodeInfo; compact?: boolean }>();
 const emit = defineEmits<{ updated: [] }>();
 const labelDialog = ref<LabelDialogState | null>(null);
 const labels = computed<LabelEntry[]>(() => Object.entries(props.node.labels ?? {})
@@ -68,7 +68,7 @@ async function removeLabel(): Promise<void> {
 </script>
 
 <template>
-  <div class="node-meta-value node-label-list">
+  <div class="node-meta-value node-label-list" :class="{ 'node-label-list--compact': compact }">
     <button
       v-for="label in labels"
       :key="label.key"
@@ -76,9 +76,12 @@ async function removeLabel(): Promise<void> {
       class="node-label-chip"
       :title="t('cluster.editNamedLabel', { label: label.text })"
       @click="labelDialog = { mode: 'edit', originalKey: label.key, key: label.key, value: label.value, error: '', saving: false }"
-    >{{ label.text }}</button>
+    ><template v-if="compact">{{ label.key }}<span class="node-label-value">={{ label.value }}</span></template><template v-else>{{ label.text }}</template></button>
     <span v-if="labels.length === 0" class="meta node-label-empty">{{ t('cluster.none') }}</span>
-    <button type="button" class="node-label-add" @click="labelDialog = { mode: 'add', originalKey: '', key: '', value: 'true', error: '', saving: false }">{{ t('cluster.addLabel') }}</button>
+    <button type="button" class="node-label-add" :aria-label="t('common.addLabel')" :title="t('common.addLabel')" @click="labelDialog = { mode: 'add', originalKey: '', key: '', value: 'true', error: '', saving: false }">
+      <svg v-if="compact" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      <template v-else>{{ t('cluster.addLabel') }}</template>
+    </button>
   </div>
 
   <AppModal

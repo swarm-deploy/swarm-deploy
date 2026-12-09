@@ -228,6 +228,7 @@
     "nodeSummary": "{nodes} / готовых: {ready} / {managers} / {workers}",
     "nodes": "Узлы",
     "openNode": "Открыть узел {node}",
+    "platform": "Платформа",
     "none": "нет",
     "removeLabelFailed": "Не удалось удалить метку узла",
     "staleWorker": "Возможно, запись о рабочем узле устарела.",

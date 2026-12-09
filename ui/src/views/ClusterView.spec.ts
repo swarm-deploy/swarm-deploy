@@ -92,13 +92,51 @@ describe("ClusterView stale worker hint", () => {
     expect(card.get(".node-card-link").attributes("aria-label")).toBe("Open node worker-1");
     expect(card.get(".node-name").find("a").exists()).toBe(false);
     expect(card.get(".node-label-add").element.closest("a")).toBeNull();
+    expect(card.get(".node-label-add").attributes("aria-label")).toBe("Add label");
+    expect(card.get(".node-label-add").attributes("title")).toBe("Add label");
+    expect(card.get(".node-label-add").text()).toBe("");
+    expect(card.get(".node-label-add svg").attributes("aria-hidden")).toBe("true");
     wrapper.unmount();
 
     i18n.global.locale.value = "ru";
     const russian = await render([node({ id: "node-1", hostname: "worker-1" })]);
     expect(russian.get(".node-card-link").attributes("aria-label")).toBe("Открыть узел worker-1");
+    expect(russian.get(".node-label-add").attributes("aria-label")).toBe("Добавить метку");
+    expect(russian.get(".node-label-add").attributes("title")).toBe("Добавить метку");
     russian.unmount();
     i18n.global.locale.value = "en";
+  });
+
+  it.each([
+    { os: "linux", architecture: "x86_64", expected: "linux/x86_64" },
+    { os: "linux", architecture: "aarch64", expected: "linux/aarch64" },
+    { os: "linux", architecture: "", expected: "linux" },
+    { os: "", architecture: "arm64", expected: "arm64" },
+    { os: "", architecture: "", expected: "n/a" },
+    { os: undefined, architecture: undefined, expected: "n/a" },
+  ])("renders available platform information ($expected)", async ({ os, architecture, expected }) => {
+    const wrapper = await render([node({ platform_os: os, platform_architecture: architecture })]);
+    const platform = wrapper.findAll(".node-meta-row").find((row) => row.get(".node-meta-key").text() === "Platform");
+    expect(platform?.get(".node-meta-value").text()).toBe(expected);
+    wrapper.unmount();
+  });
+
+  it("localizes platform and renders compact label controls without losing label values", async () => {
+    i18n.global.locale.value = "ru";
+    const wrapper = await render([node({
+      status: "ready", manager_status: "leader", labels: { frontend: "true" },
+    })]);
+    try {
+      expect(wrapper.get(".node-role").text()).toBe("Лидер");
+      const platform = wrapper.findAll(".node-meta-row").find((row) => row.get(".node-meta-key").text() === "Платформа");
+      expect(platform?.get(".node-meta-value").text()).toBe("linux/x86_64");
+      const label = wrapper.get(".node-label-list--compact .node-label-chip");
+      expect(label.text()).toBe("frontend=true");
+      expect(label.get(".node-label-value").text()).toBe("=true");
+    } finally {
+      wrapper.unmount();
+      i18n.global.locale.value = "en";
+    }
   });
 
   it("ignores empty hostnames and matches hostnames case-insensitively", async () => {

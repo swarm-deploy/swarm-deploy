@@ -1177,9 +1177,10 @@ a.overview-summary-row:focus-visible {
 .node-card {
   position: relative;
   border-color: var(--line);
-  padding: 12px 14px;
+  padding: 0;
   display: grid;
-  gap: 10px;
+  align-content: start;
+  gap: 8px;
   animation: reveal 260ms ease both;
   transition: border-color 120ms ease;
 }
@@ -1201,9 +1202,11 @@ a.overview-summary-row:focus-visible {
 
 .node-main-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
 }
 
 .node-title-group {
@@ -1236,7 +1239,10 @@ a.overview-summary-row:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 1.02rem;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: normal;
   line-height: 1.25;
 }
 
@@ -1258,7 +1264,6 @@ a.overview-summary-row:focus-visible {
   font-weight: 700;
 }
 
-.node-role,
 .node-availability {
   border-radius: 999px;
   border: 1px solid var(--border-strong);
@@ -1267,19 +1272,10 @@ a.overview-summary-row:focus-visible {
   font-weight: 700;
 }
 
-.node-role-worker {
+.node-role {
   color: var(--muted);
-}
-
-.node-role-manager {
-  color: var(--accent-strong);
-  border-color: var(--accent-border);
-}
-
-.node-role-leader {
-  color: var(--text-on-status);
-  border-color: rgba(74, 222, 128, 0.5);
-  background: var(--status-success-bg);
+  font-size: 0.84rem;
+  font-weight: 400;
 }
 
 .node-availability-drain {
@@ -1293,7 +1289,7 @@ a.overview-summary-row:focus-visible {
 }
 
 .node-stale-hint {
-  margin: 0;
+  margin: 0 14px;
   padding: 9px 11px;
   border: 1px solid var(--warning-border);
   border-radius: 8px;
@@ -1313,7 +1309,7 @@ a.overview-summary-row:focus-visible {
 
 .node-meta-row {
   display: grid;
-  grid-template-columns: minmax(78px, max-content) minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
   font-size: 0.88rem;
@@ -1321,7 +1317,8 @@ a.overview-summary-row:focus-visible {
 
 .node-meta-list {
   display: grid;
-  gap: 6px;
+  gap: 4px;
+  padding: 0 14px 12px;
 }
 
 .node-meta-key {
@@ -1375,6 +1372,49 @@ a.overview-summary-row:focus-visible {
 .node-label-chip:hover,
 .node-label-add:hover {
   transform: none;
+}
+
+.node-label-list--compact .node-label-chip {
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 8px;
+  background: var(--surface-muted);
+  font-family: inherit;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.node-label-list--compact .node-label-value {
+  color: var(--muted);
+}
+
+.node-label-list--compact .node-label-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--interactive-primary);
+}
+
+:root[data-theme="dark"] .node-label-list--compact .node-label-add {
+  color: var(--text);
+}
+
+.node-label-list--compact .node-label-chip:hover,
+.node-label-list--compact .node-label-add:hover {
+  background: var(--surface-hover-strong);
+  filter: none;
+}
+
+.node-label-list--compact button:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 2px;
 }
 
 .node-label-empty {
