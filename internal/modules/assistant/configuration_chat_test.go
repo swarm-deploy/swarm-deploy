@@ -181,7 +181,10 @@ func TestConfigurationThroughChat(t *testing.T) {
 				assert.NotContains(t, configResult, "99117823")
 				assert.NotContains(t, fmt.Sprint(followup.Messages[1:]), "canary")
 				if tt.diagnostic {
-					assert.Equal(t, `{"alerts":[]}`, messageForToolCall(followup, "call-alert"))
+					alertResult := messageForToolCall(followup, "call-alert")
+					assert.Contains(t, alertResult, `"alerts":[]`)
+					assert.Contains(t, alertResult, `"discovery_scope":`)
+					assert.NotContains(t, alertResult, `"discovery_alerts":`, "empty store must not invent candidates")
 					assert.True(t, requestContains(generation, "has not checked the stack override"))
 				}
 				wantArguments := tt.arguments

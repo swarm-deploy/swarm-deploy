@@ -30,6 +30,14 @@ func (g *graph) executeToolCall(
 		return "", false, errors.New("mutating tools require deterministic confirmation")
 	}
 	if _, ok := effectiveToolSet[toolCall.Name]; !ok {
+		if experimentToolLoading && experimentLoadingRecovery {
+			return "", false, fmt.Errorf("%w: %q; call tool_load with this exact name first; "+
+				"only catalog tools permitted by the global allowlist can be loaded", errToolSchemaNotLoaded, toolCall.Name)
+		}
+		if experimentToolLoading && experimentOptimizedLoading {
+			return "", false, fmt.Errorf("schema for %q is not loaded; call tool_load with this exact name first; "+
+				"only catalog tools permitted by the global allowlist can be loaded", toolCall.Name)
+		}
 		return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
 	}
 
@@ -59,6 +67,12 @@ func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) [
 	}
 	if _, ok := effectiveToolSet[assistantCapabilityRequestTool]; ok {
 		filtered = append(filtered, capabilityRequestDefinition())
+	}
+	if _, ok := effectiveToolSet[toolLoadName]; ok {
+		filtered = append(filtered, toolLoadDefinition())
+	}
+	if _, ok := effectiveToolSet[operationPrepareName]; ok {
+		filtered = append(filtered, g.operationPrepareDefinition())
 	}
 	return filtered
 }

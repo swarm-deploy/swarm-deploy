@@ -183,8 +183,46 @@ func (g *ProviderGenerator) Generate(
 	if err = validateGenerated(generated); err != nil {
 		return Generated{}, conversation.TokenUsageFromLLM(response.Usage), err
 	}
+	generated.References.AlertIDs = linkedAlertReferences(evidence, generated.References)
 	generated.Markdown = g.renderer.Render(generated)
 	return generated, conversation.TokenUsageFromLLM(response.Usage), nil
+}
+
+// Preserve source links already established by structured incident evidence for
+// deployments cited by the postmortem. Discovery candidates are not all related:
+// only an exact deployment_id match establishes the correlation.
+func linkedAlertReferences(evidence Evidence, references model.References) []string {
+	ids := slices.Clone(references.AlertIDs)
+	for _, message := range evidence.Messages {
+		for _, call := range message.ToolCalls {
+			for _, raw := range observedAlertEntities(call) {
+				entity, _ := raw.(map[string]any)
+				id, _ := entity["id"].(string)
+				deploymentID, _ := entity["deployment_id"].(string)
+				if id != "" && deploymentID != "" && slices.Contains(references.DeploymentIDs, deploymentID) {
+					ids = append(ids, id)
+				}
+			}
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+func observedAlertEntities(call conversation.ToolCall) []any {
+	if call.Error != "" || (call.Name != "alert_list" && call.Name != "alert_get") {
+		return nil
+	}
+	var payload map[string]any
+	if json.Unmarshal([]byte(call.Result), &payload) != nil {
+		return nil
+	}
+	entities := []any{payload, payload["alert"]}
+	for _, key := range []string{"alerts", "discovery_alerts"} {
+		items, _ := payload[key].([]any)
+		entities = append(entities, items...)
+	}
+	return entities
 }
 
 func validateGenerated(generated Generated) error {

@@ -99,7 +99,9 @@ func (g *ServiceHealthGet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:                  config.AssistantToolNameServiceHealthGet,
 		IncidentInvestigation: true,
-		Description: "Entry point for diagnosing one stack service. Returns the current health snapshot: overall " +
+		Description: "Current health for a known exact stack/service. For a failed deployment with only a short " +
+			"service name, first discover deployment_list(service=name) across stacks; successful catalog " +
+			"matches do not identify a failed target. Returns the current health snapshot: overall " +
 			"status, health flags with severity and phase, open alerts with findings, the latest deployment " +
 			"containing the service (plus the last succeeded one when the latest failed), and failures of " +
 			"current-revision tasks. Flags with phase=transient are expected during a rollout or startup: do not " +

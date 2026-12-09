@@ -34,6 +34,19 @@ type alertListRequest struct {
 	Limit *int `json:"limit"`
 }
 
+type alertListResponse struct {
+	// Alerts contains only incidents matching the original filters.
+	Alerts []alertSummaryResponse `json:"alerts"`
+	// Truncated indicates that additional matching incidents were omitted.
+	Truncated bool `json:"truncated,omitzero"`
+	// Coverage explains how to narrow a truncated incident search.
+	Coverage string `json:"coverage,omitempty"`
+	// DiscoveryAlerts contains bounded candidates outside an unmatched resource filter.
+	DiscoveryAlerts []alertSummaryResponse `json:"discovery_alerts,omitempty"`
+	// DiscoveryScope explains why candidates are not matches for the original filter.
+	DiscoveryScope string `json:"discovery_scope,omitempty"`
+}
+
 // AlertGet returns one operational incident from Alert Management.
 type AlertGet struct {
 	alerts AlertReader
@@ -133,11 +146,13 @@ func (l *AlertList) Definition() routing.ToolDefinition {
 				"kind": map[string]any{"type": "string",
 					"enum": []string{string(alertdomain.AlertKindSyncFailed), string(alertdomain.AlertKindNodeDisconnected),
 						string(alertdomain.AlertKindGitRepositoryUnavailable)},
-					"description": "Optional alert kind."},
+					"description": "Filter sync_failed for deployment or init job failures; " +
+						"git_repository_unavailable for Git access, node_disconnected for nodes."},
 				"resource_type": map[string]any{"type": "string", "description": "Optional resource type."},
 				"resource_id": map[string]any{
-					"type":        "string",
-					"description": "Optional exact resource identifier (stack/service for services); omit when unsure.",
+					"type": "string",
+					"description": "Exact incident resource_id from evidence; stack name for sync_failed. " +
+						"Omit when unsure; never construct a Docker service name.",
 				},
 				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": maxAlertLimit,
 					"description": "Maximum alerts to return. Defaults to 20."},
@@ -157,18 +172,42 @@ func (l *AlertList) Execute(ctx context.Context, request routing.Request) (routi
 	if err != nil {
 		return routing.Response{}, err
 	}
-	alerts, err := l.alerts.List(ctx, filter)
+	boundedFilter := filter
+	boundedFilter.Limit++
+	alerts, err := l.alerts.List(ctx, boundedFilter)
 	if err != nil {
 		return routing.Response{}, fmt.Errorf("list alerts: %w", err)
+	}
+	truncated := len(alerts) > filter.Limit
+	if truncated {
+		alerts = alerts[:filter.Limit]
 	}
 	items := make([]alertSummaryResponse, 0, len(alerts))
 	for _, alert := range alerts {
 		items = append(items, toAlertSummaryResponse(alert))
 	}
-	return routing.Response{Payload: struct {
-		// Alerts contains matching operational incidents.
-		Alerts []alertSummaryResponse `json:"alerts"`
-	}{Alerts: items}}, nil
+	result := alertListResponse{Alerts: items, Truncated: truncated}
+	if truncated {
+		result.Coverage = "Only the newest matching incidents are shown. Missing from this page does not mean absent. " +
+			"Narrow kind (sync_failed for deployment/init failures), status, or an observed resource_id before " +
+			"concluding no incident exists or generating a postmortem."
+	}
+	if len(items) == 0 && filter.ResourceID != "" {
+		// A service name is often mistaken for an incident resource ID. Preserve
+		// the exact empty result and separately expose bounded canonical identities.
+		filter.ResourceID, filter.ResourceType = "", ""
+		candidates, discoveryErr := l.alerts.List(ctx, filter)
+		if discoveryErr != nil {
+			return routing.Response{}, fmt.Errorf("discover alerts after unmatched resource: %w", discoveryErr)
+		}
+		for _, candidate := range candidates {
+			result.DiscoveryAlerts = append(result.DiscoveryAlerts, toAlertSummaryResponse(candidate))
+		}
+		result.DiscoveryScope = "Original resource filter matched no incidents. discovery_alerts is a bounded " +
+			"cross-resource sample with the same status/kind/limit; these are candidates, not matches. " +
+			"Use their actual resource_id and deployment_id; do not construct Docker names as alert IDs."
+	}
+	return routing.Response{Payload: result}, nil
 }
 
 // NewAlertGet creates the alert_get tool.

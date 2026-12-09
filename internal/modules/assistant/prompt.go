@@ -34,8 +34,12 @@ var diagnosticsPrompt string
 var lookupsPrompt string
 
 func buildSystemPrompt(customPrompt, routePrompt, replyLanguage string, rounds int) string {
+	base := basePrompt
+	if experimentToolLoading && experimentOptimizedLoading {
+		base = toolLoadingPrompt(base)
+	}
 	prompt := strings.ReplaceAll(
-		strings.TrimSpace(basePrompt), maxToolRoundsPlaceholder, strconv.Itoa(rounds),
+		strings.TrimSpace(base), maxToolRoundsPlaceholder, strconv.Itoa(rounds),
 	)
 	prompt = strings.ReplaceAll(prompt, replyLanguagePlaceholder, replyLanguage)
 	if routePrompt = strings.TrimSpace(routePrompt); routePrompt != "" {

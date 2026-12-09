@@ -133,6 +133,11 @@ func normalizeRouteDecision(decision RouteDecision) (Result, error) {
 	}, nil
 }
 
+// ValidateOperationIntent enforces the same intent contract for routing and tool-based preparation.
+func ValidateOperationIntent(operation *OperationIntent) error {
+	return validateOperationIntent(operation)
+}
+
 func validateOperationIntent(operation *OperationIntent) error {
 	if operation == nil {
 		return nil

@@ -1,0 +1,8 @@
+bin/
+results/
+__pycache__/
+.secret*
+gate-token
+
+.model.local.json
+*.local.json

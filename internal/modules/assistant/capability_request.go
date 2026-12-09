@@ -239,6 +239,18 @@ func prepareToolBatch(
 	toolCalls []llm.ToolCall,
 ) bool {
 	signature := toolBatchSignature(toolCalls)
+	if experimentToolLoading && experimentLoadingRecovery {
+		// A call rejected before loading has not executed. Permit it once its
+		// schema is loaded, while still rejecting repeated executable batches.
+		signature += "\x00unloaded=" + unloadedToolBatchKey(executionState, toolCalls)
+		if experimentLoadingGuidance {
+			for _, call := range toolCalls {
+				if unverifiedReadScope(executionState, call) != nil {
+					signature += "\x00unverified=" + call.Name
+				}
+			}
+		}
+	}
 	if executionState.seenToolBatches == nil {
 		executionState.seenToolBatches = make(map[string]struct{})
 	}
@@ -279,6 +291,15 @@ func (g *graph) executeGraphToolCall(
 	toolCall llm.ToolCall,
 	batchSize int,
 ) (string, bool, error) {
+	if experimentToolLoading {
+		switch toolCall.Name {
+		case toolLoadName:
+			result, err := g.executeToolLoad(executionState, toolCall.Arguments)
+			return result, false, err
+		case operationPrepareName:
+			return g.prepareLoadedOperation(ctx, executionState, toolCall, batchSize)
+		}
+	}
 	if toolCall.Name == assistantCapabilityRequestTool {
 		if _, allowed := executionState.effectiveToolSet[assistantCapabilityRequestTool]; !allowed {
 			return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
@@ -289,11 +310,24 @@ func (g *graph) executeGraphToolCall(
 	if toolCall.Name == string(config.AssistantToolNamePostmortemGenerate) && batchSize > 1 {
 		return "", false, errPostmortemMixedBatch
 	}
+	if experimentLoadingGuidance {
+		if targets := ambiguousReadTargets(executionState, toolCall); len(targets) > 0 {
+			executionState.operationTurn.selection = serviceTargetSelection(targets)
+			executionState.answer = g.config.Localizer.Text("operation.ambiguous_target")
+			executionState.terminalTool = serviceScopeClarification
+			return "", false, errors.New("ambiguous short service name: user selection required before scoped reads")
+		}
+		if err := unverifiedReadScope(executionState, toolCall); err != nil {
+			executionState.scopeDiscoveryRequired = true
+			return "", false, err
+		}
+	}
 	return g.executeToolCall(ctx, toolCall, executionState.effectiveToolSet, executionState.toolExecutionContext())
 }
 
 func isRetryableToolError(err error) bool {
-	return errors.Is(err, errPostmortemMixedBatch) || errors.Is(err, postmortem.ErrIncidentInvestigationRequired)
+	return errors.Is(err, errPostmortemMixedBatch) || errors.Is(err, postmortem.ErrIncidentInvestigationRequired) ||
+		errors.Is(err, errToolSchemaNotLoaded)
 }
 
 func recentHistoryTurns(history []conversation.Turn) []conversation.Turn {
@@ -312,6 +346,12 @@ func historyMessageForModel(turn conversation.Turn, checker *guard.InjectionChec
 	if evidence == "" {
 		return message
 	}
+	if experimentToolLoading && experimentLoadingGuidance && turn.Selection == nil && len(turn.Artifacts) == 0 {
+		message.Content = "Previous operational answer is represented by tool evidence below. " +
+			"Excerpts may be incomplete. Read the source again for missing fields; do not infer them " +
+			"from another resource or revision." + evidence
+		return message
+	}
 	message.Content = strings.TrimSpace(message.Content) + evidence
 	return message
 }
@@ -320,7 +360,8 @@ func formatPriorToolEvidence(calls []conversation.ToolCall, checker *guard.Injec
 	builder := strings.Builder{}
 	used := 0
 	for _, call := range calls {
-		if call.Error != "" || call.Name == assistantCapabilityRequestTool {
+		if call.Error != "" || call.Name == assistantCapabilityRequestTool ||
+			(experimentToolLoading && call.Name == toolLoadName) {
 			continue
 		}
 		result := strings.TrimSpace(call.Result)
@@ -352,7 +393,7 @@ func formatPriorToolEvidence(calls []conversation.ToolCall, checker *guard.Injec
 
 func formatPriorToolLine(name, arguments, result string) string {
 	compactArgs := compactWhitespace(arguments)
-	compactResult := truncateRunes(compactWhitespace(result), maxHistoryToolResultChars)
+	compactResult := compactPriorToolResult(name, result)
 	if compactArgs == "" || compactArgs == "{}" {
 		return fmt.Sprintf("- %s: %s", strings.TrimSpace(name), compactResult)
 	}
@@ -362,6 +403,75 @@ func formatPriorToolLine(name, arguments, result string) string {
 		truncateRunes(compactArgs, maxHistoryToolArgsChars),
 		compactResult,
 	)
+}
+
+// Keep pagination and immutable identities ahead of verbose status projections.
+// A raw prefix can drop the cursor and falsely imply that one page is all history.
+func compactPriorToolResult(name, result string) string {
+	fallback := truncateRunes(compactWhitespace(result), maxHistoryToolResultChars)
+	if experimentToolLoading && name == deploymentGetToolName {
+		if compact := compactDeploymentDetail(result); compact != "" {
+			return compact
+		}
+	}
+	if !experimentToolLoading || name != deploymentListToolName {
+		return fallback
+	}
+	var page struct {
+		NextCursor  string `json:"next_cursor"`
+		Deployments []struct {
+			ID     string `json:"id"`
+			Stack  string `json:"stack"`
+			Commit string `json:"commit"`
+		} `json:"deployments"`
+		Omitted int `json:"omitted_from_history,omitempty"`
+	}
+	if json.Unmarshal([]byte(result), &page) != nil {
+		return fallback
+	}
+	for {
+		encoded, err := json.Marshal(page)
+		if err != nil {
+			break
+		}
+		if utf8.RuneCount(encoded) <= maxHistoryToolResultChars {
+			return string(encoded)
+		}
+		if len(page.Deployments) == 0 {
+			break
+		}
+		page.Deployments = page.Deployments[:len(page.Deployments)-1]
+		page.Omitted++
+	}
+	return fallback
+}
+
+func compactDeploymentDetail(result string) string {
+	var payload struct {
+		Deployment map[string]any `json:"deployment"`
+	}
+	if json.Unmarshal([]byte(result), &payload) != nil || len(payload.Deployment) == 0 {
+		return ""
+	}
+	fields := map[string]any{"details_omitted": true}
+	for _, key := range []string{"id", "stack", "commit", "status", "configuration_yaml"} {
+		if value, ok := payload.Deployment[key]; ok {
+			fields[key] = value
+		}
+	}
+	encoded, err := json.Marshal(map[string]any{"deployment": fields})
+	if err != nil {
+		return ""
+	}
+	if utf8.RuneCount(encoded) > maxHistoryToolResultChars {
+		delete(fields, "configuration_yaml")
+		fields["configuration_omitted"] = "Read deployment_get(include_configuration=true); never reconstruct YAML."
+		encoded, err = json.Marshal(map[string]any{"deployment": fields})
+		if err != nil || utf8.RuneCount(encoded) > maxHistoryToolResultChars {
+			return ""
+		}
+	}
+	return string(encoded)
 }
 
 func compactWhitespace(value string) string {

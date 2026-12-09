@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"testing"
 	"time"
 
@@ -13,6 +14,37 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
+
+func TestAlertListReportsTruncationAndFindsOlderIncidentByKind(t *testing.T) {
+	store := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
+	now := time.Date(2026, time.October, 11, 12, 0, 0, 0, time.UTC)
+	for i := range defaultAlertLimit + 1 {
+		kind := alertdomain.AlertKindGitRepositoryUnavailable
+		if i == 0 {
+			kind = alertdomain.AlertKindSyncFailed
+		}
+		require.NoError(t, store.Create(t.Context(), alertdomain.Alert{
+			ID: fmt.Sprint(i), Fingerprint: fmt.Sprint(i), Kind: kind,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "api", Status: alertdomain.AlertStatusOpen,
+			Title: "Failure", Occurrences: 1, OpenedAt: now, UpdatedAt: now.Add(time.Duration(i) * time.Second),
+		}))
+	}
+	tool := NewAlertList(store)
+	response, err := tool.Execute(t.Context(), routing.Request{Payload: alertListRequest{}})
+	require.NoError(t, err)
+	payload := response.Payload.(alertListResponse)
+	assert.Len(t, payload.Alerts, defaultAlertLimit)
+	assert.True(t, payload.Truncated)
+	assert.NotEmpty(t, payload.Coverage)
+	response, err = tool.Execute(t.Context(), routing.Request{
+		Payload: alertListRequest{Kind: string(alertdomain.AlertKindSyncFailed)},
+	})
+	require.NoError(t, err)
+	payload = response.Payload.(alertListResponse)
+	assert.False(t, payload.Truncated)
+	require.Len(t, payload.Alerts, 1)
+	assert.Equal(t, "0", payload.Alerts[0].ID)
+}
 
 func TestAlertListFiltersDefaultsAndRepresentations(t *testing.T) {
 	store := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
@@ -60,14 +92,19 @@ func TestAlertListFiltersDefaultsAndRepresentations(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			response, err := tool.Execute(t.Context(), routing.Request{Payload: testCase.request})
 			require.NoError(t, err)
-			payload := response.Payload.(struct {
-				Alerts []alertSummaryResponse `json:"alerts"`
-			})
+			payload := response.Payload.(alertListResponse)
 			ids := make([]string, 0, len(payload.Alerts))
 			for _, alert := range payload.Alerts {
 				ids = append(ids, alert.ID)
 			}
 			assert.Equal(t, testCase.wantIDs, ids)
+			if testCase.name == "empty" {
+				assert.Empty(t, payload.Alerts)
+				assert.Len(t, payload.DiscoveryAlerts, 2)
+				assert.NotEmpty(t, payload.DiscoveryScope)
+			} else {
+				assert.Empty(t, payload.DiscoveryAlerts)
+			}
 		})
 	}
 

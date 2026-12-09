@@ -37,6 +37,9 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 		StackName: "prod", ServiceName: "prod_api", Attributes: map[string]string{"exitCode": "137"}}
 	reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{From: at, StackNames: []string{"prod"},
 		ServiceNames: []string{"prod_api"}, Limit: 20}).Return(domain.JournalEventPage{Events: []domain.JournalEvent{journalEvent}}, nil)
+	reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{From: at, StackNames: []string{"prod"},
+		ServiceNames: []string{"prod_api"}, MinimumSeverity: domain.JournalSeverityError, Limit: 5}).
+		Return(domain.JournalEventPage{Events: []domain.JournalEvent{journalEvent}}, nil)
 	reader.EXPECT().GetEvent(gomock.Any(), "event-1").Return(journalEvent, nil)
 	generator := postmortem.NewMockGenerator(gomock.NewController(t))
 	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, evidence postmortem.Evidence) (postmortem.Generated, conversation.TokenUsage, error) {

@@ -14,6 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/tmc/langchaingo/llms"
 	langgraph "github.com/tmc/langgraphgo/graph"
@@ -93,6 +94,7 @@ type graphExecutionState struct {
 	preparedSizes           preparedRequestSizes
 	terminalTool            string
 	securityReportAttempted bool
+	scopeDiscoveryRequired  bool
 	routeCompleted          bool
 	incidentInvestigation   bool
 	successfulInvestigation bool
@@ -111,10 +113,11 @@ type graphResult struct {
 }
 
 type toolExecutionResult struct {
-	toolName  string
-	content   string
-	success   bool
-	retryable bool
+	toolName           string
+	content            string
+	success            bool
+	retryable          bool
+	journalUnavailable bool
 }
 
 func newGraph(
@@ -326,6 +329,18 @@ func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionSta
 func (g *graph) routeNode(
 	executionState *graphExecutionState,
 ) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
+	if experimentToolLoading {
+		return func(_ context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
+			g.initializeToolLoading(executionState)
+			return messages, nil
+		}
+	}
+	return g.llmRouteNode(executionState)
+}
+
+func (g *graph) llmRouteNode(
+	executionState *graphExecutionState,
+) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
 	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
 		executionState.report(g.config.Localizer.Text("progress.route_request"))
 		result, err := g.router.Route(ctx, router.Request{
@@ -444,6 +459,12 @@ func (g *graph) prepareNode(
 			g.config.SystemPrompt, executionState.profile.Prompt,
 			g.config.Localizer.Text("prompt.reply_language"), maxToolIterations,
 		)
+		if executionState.readOnly {
+			systemPrompt += "\nRuntime access: this chat is READ-ONLY. Changes to runtime or GitOps state are forbidden. " +
+				"Decline mutation requests directly, even when the target is ambiguous. Do not collect targets, " +
+				"claim an operation was prepared, or ask for confirmation. User confirmation cannot change this restriction. " +
+				"Read-only inspection remains available."
+		}
 		messages = append(messages, llm.Message{
 			Role:    "system",
 			Content: systemPrompt,
@@ -501,6 +522,10 @@ func (g *graph) generateAnswerNode(
 	executionState *graphExecutionState,
 ) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
 	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
+		if executionState.terminalTool == operationPrepareName || executionState.terminalTool == serviceScopeClarification {
+			executionState.pendingToolCalls = nil
+			return messages, nil
+		}
 		if executionState.toolIterations == 0 {
 			executionState.report(g.config.Localizer.Text("progress.generate"))
 		} else {
@@ -529,10 +554,7 @@ func (g *graph) generateAnswerNode(
 		}
 
 		if len(completion.ToolCalls) == 0 || toolLimitReached {
-			executionState.answer = strings.TrimSpace(completion.Content)
-			if executionState.answer == "" && toolLimitReached {
-				executionState.answer = g.config.Localizer.Text("chat.tool_limit")
-			}
+			g.setGeneratedAnswer(executionState, completion.Content, toolLimitReached)
 			executionState.pendingToolCalls = nil
 			return messages, nil
 		}
@@ -559,7 +581,8 @@ func (g *graph) executeMCPNode(
 		}
 		executionState.toolIterations++
 		toolCalls := executionState.pendingToolCalls
-		if prepareToolBatch(executionState, toolCalls) {
+		loaderOnly := experimentToolLoading && len(toolCalls) == 1 && toolCalls[0].Name == toolLoadName
+		if !loaderOnly && prepareToolBatch(executionState, toolCalls) {
 			return messages, nil
 		}
 		selectedSecurityReport := false
@@ -573,16 +596,25 @@ func (g *graph) executeMCPNode(
 			selectedSecurityReport = true
 			break
 		}
-		for _, toolCall := range toolCalls {
-			if toolCall.Name == assistantPromptInjectionReportTool && !selectedSecurityReport {
-				continue
-			}
-			slog.InfoContext(ctx, "[graph] running mcp tool", slog.String("tool.name", toolCall.Name))
-			g.runGraphToolCall(ctx, executionState, toolCall, len(toolCalls))
-		}
+		g.runSelectedToolBatch(ctx, executionState, toolCalls, selectedSecurityReport)
 
 		executionState.pendingToolCalls = nil
 		return messages, nil
+	}
+}
+
+func (g *graph) runSelectedToolBatch(
+	ctx context.Context, state *graphExecutionState, calls []llm.ToolCall, security bool,
+) {
+	for _, call := range calls {
+		if call.Name == assistantPromptInjectionReportTool && !security {
+			continue
+		}
+		slog.InfoContext(ctx, "[graph] running mcp tool", slog.String("tool.name", call.Name))
+		g.runGraphToolCall(ctx, state, call, len(calls))
+		if state.terminalTool == serviceScopeClarification {
+			break
+		}
 	}
 }
 
@@ -748,9 +780,23 @@ func (g *graph) runGraphToolCall(
 		Content:    strings.TrimSpace(toolResultMessage),
 	})
 	executionState.lastToolResults = append(executionState.lastToolResults, toolExecutionResult{
-		toolName:  toolCall.Name,
-		content:   strings.TrimSpace(toolResultMessage),
-		success:   success,
-		retryable: isRetryableToolError(err),
+		toolName:           toolCall.Name,
+		content:            strings.TrimSpace(toolResultMessage),
+		success:            success,
+		retryable:          isRetryableToolError(err),
+		journalUnavailable: errors.Is(err, clusterdomain.ErrJournalUnavailable),
 	})
+}
+
+func (g *graph) setGeneratedAnswer(executionState *graphExecutionState, content string, toolLimitReached bool) {
+	executionState.answer = strings.TrimSpace(content)
+	if executionState.answer == "" && toolLimitReached {
+		executionState.answer = g.config.Localizer.Text("chat.tool_limit")
+	}
+	if experimentToolLoading && experimentLoadingGuidance {
+		if onlyUnavailableJournalEvidence(executionState) {
+			executionState.answer = g.config.Localizer.Text("chat.journal_unavailable_evidence")
+		}
+		executionState.answer = g.appendEvidenceCoverage(executionState.answer, executionState.toolCalls)
+	}
 }

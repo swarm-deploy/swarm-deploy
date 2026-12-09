@@ -1,0 +1,18 @@
+services:
+  swarm-deploy:
+    image: alpine:3.21
+    build: !reset null
+    entrypoint: [/usr/local/bin/swarm-deploy]
+    command: [-config, /etc/swarm-deploy/swarm-deploy.yaml]
+    working_dir: /etc/swarm-deploy
+    volumes:
+      - ./experiment/bin/swarm-deploy:/usr/local/bin/swarm-deploy:ro
+    ports: !override
+      - "8080:8080"
+      - "8082:8082"
+  jaeger:
+    ports: !override
+      - "16686:16686"
+  node-journal:
+    ports:
+      - "9090:9090"

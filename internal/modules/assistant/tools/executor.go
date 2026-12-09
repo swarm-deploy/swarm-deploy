@@ -351,7 +351,7 @@ func decodeToolRequestPayload(payload any, requestShape any) (any, error) {
 			return reflect.Zero(requestType).Interface(), nil
 		}
 
-		if err := json.Unmarshal([]byte(raw), decoded.Interface()); err != nil {
+		if err := json.Unmarshal([]byte(raw), decoded.Interface(), json.RejectUnknownMembers(true)); err != nil {
 			return nil, fmt.Errorf("decode payload: %w", err)
 		}
 	case []byte:
@@ -359,7 +359,7 @@ func decodeToolRequestPayload(payload any, requestShape any) (any, error) {
 			return reflect.Zero(requestType).Interface(), nil
 		}
 
-		if err := json.Unmarshal(raw, decoded.Interface()); err != nil {
+		if err := json.Unmarshal(raw, decoded.Interface(), json.RejectUnknownMembers(true)); err != nil {
 			return nil, fmt.Errorf("decode payload: %w", err)
 		}
 	default:
@@ -368,7 +368,7 @@ func decodeToolRequestPayload(payload any, requestShape any) (any, error) {
 			return nil, fmt.Errorf("encode payload: %w", err)
 		}
 
-		if err = json.Unmarshal(encoded, decoded.Interface()); err != nil {
+		if err = json.Unmarshal(encoded, decoded.Interface(), json.RejectUnknownMembers(true)); err != nil {
 			return nil, fmt.Errorf("decode payload: %w", err)
 		}
 	}

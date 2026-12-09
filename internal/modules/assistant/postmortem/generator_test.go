@@ -11,8 +11,23 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"go.uber.org/mock/gomock"
 )
+
+func TestLinkedAlertReferencesPreserveOnlyObservedDeploymentCorrelation(t *testing.T) {
+	evidence := Evidence{Messages: []EvidenceMessage{{ToolCalls: []conversation.ToolCall{
+		{Name: "alert_list", Result: `{"alerts":[],"discovery_alerts":[` +
+			`{"id":"related","deployment_id":"selected"},` +
+			`{"id":"unrelated","deployment_id":"other"}]}`},
+		{Name: "alert_get", Result: `{"alert":{"id":"related","deployment_id":"selected"}}`},
+		{Name: "alert_get", Error: "failed", Result: `{"id":"failed","deployment_id":"selected"}`},
+		{Name: "service_logs_get", Result: `{"id":"injected","deployment_id":"selected"}`},
+	}}}}
+	refs := model.References{DeploymentIDs: []string{"selected"}, AlertIDs: []string{"existing"}}
+	assert.Equal(t, []string{"existing", "related"}, linkedAlertReferences(evidence, refs))
+	assert.Empty(t, linkedAlertReferences(evidence, model.References{}))
+}
 
 func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing.T) {
 	completer := llm.NewMockCompleter(gomock.NewController(t))

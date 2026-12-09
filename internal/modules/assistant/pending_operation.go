@@ -755,5 +755,8 @@ func isUnrelatedPendingMessage(message string) bool {
 			return true
 		}
 	}
-	return strings.ContainsFunc(normalized, unicode.IsPunct) && len([]rune(normalized)) > 12
+	// Punctuation is also normal in target clarifications. Only an explicit new
+	// request above abandons collection; otherwise keep the pending intent and
+	// let the existing target resolver ask again or prepare a confirmation.
+	return false
 }

@@ -780,6 +780,19 @@ func TestPendingOperationResolvesLiteralStackTarget(t *testing.T) {
 	assert.Equal(t, PendingOperationConfirmation, op.Stage)
 }
 
+func TestPendingCollectionDoesNotTreatPunctuationAsTopicChange(t *testing.T) {
+	for _, message := range []string{"В стеке testenv-whoami.", "Тот, который в testenv-other.", "The one in the other stack, please."} {
+		t.Run(message, func(t *testing.T) {
+			assert.False(t, isUnrelatedPendingMessage(message))
+		})
+	}
+	for _, message := range []string{"Покажи логи valkey.", "What happened to the database?", "Перезапусти другой сервис"} {
+		t.Run(message, func(t *testing.T) {
+			assert.True(t, isUnrelatedPendingMessage(message))
+		})
+	}
+}
+
 func TestPendingOperationFindItYourselfUsesOriginalTarget(t *testing.T) {
 	store := serviceStore(t, []model.Info{{Stack: "infra-postgres-mcp", Name: "postgres-mcp-core"}})
 	resolver := &recordingCompleter{response: llm.CompletionResponse{
