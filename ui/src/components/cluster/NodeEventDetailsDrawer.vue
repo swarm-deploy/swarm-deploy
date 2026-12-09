@@ -12,7 +12,9 @@ import AppTable from "../common/AppTable.vue";
 const props = defineProps<{
   open: boolean;
   event: ClusterJournalEvent | null;
-  nodes: NodeInfo[];
+  // A timeline may know only the original journal ID and the reporting hostname.
+  eventId?: string;
+  nodes: Pick<NodeInfo, "id" | "hostname">[];
   titleId: string;
 }>();
 const emit = defineEmits<{ close: [] }>();
@@ -29,15 +31,16 @@ function nodeName(event: ClusterJournalEvent): string {
   return nodeNames.value.get(event.node_id) || event.node_id || t("cluster.nodeEvents.unknownNode");
 }
 
-watch([() => props.open, () => props.event], async ([open, event]) => {
+watch([() => props.open, () => props.event, () => props.eventId], async ([open, event, eventId]) => {
   const current = ++request;
   selectedEvent.value = open ? event : null;
   loading.value = false;
   error.value = "";
-  if (!open || !event) return;
+  const id = eventId || event?.id;
+  if (!open || !id) return;
   loading.value = true;
   try {
-    const details = await fetchClusterJournalEvent(event.id);
+    const details = await fetchClusterJournalEvent(id);
     if (current === request) selectedEvent.value = details;
   } catch (reason) {
     if (current === request) error.value = t("cluster.nodeEvents.detailsLoadError", {

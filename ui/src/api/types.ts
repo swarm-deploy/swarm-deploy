@@ -878,6 +878,8 @@ export interface DeploymentTimelineEvent {
   task_id?: string;
   node_id?: string;
   node_name?: string;
+  journal_event_id?: string;
+  journal_reason?: string;
   runtime_action?: string;
   object_type?: string;
   object_id?: string;

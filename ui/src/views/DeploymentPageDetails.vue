@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import yaml from "@speed-highlight/core/languages/yaml.js";
 import { tokenizeWith } from "@speed-highlight/core/tokenize";
 import type { DeploymentTimelineEvent, DeploymentTimelineResponse, Deployment, DeploymentChange, DeploymentInitJobExecution } from "../api/types";
+import NodeEventDetailsDrawer from "../components/cluster/NodeEventDetailsDrawer.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
 import AppDrawer from "../components/common/AppDrawer.vue";
@@ -13,13 +14,13 @@ import AppTable from "../components/common/AppTable.vue";
 import AppTabs from "../components/common/AppTabs.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { formatNumber, t } from "../i18n";
-import { journalSeverityVariant } from "../utils/clusterJournal";
+import { journalSeverityVariant, journalTimelineEventTitle, journalReasonLabel } from "../utils/clusterJournal";
 import { copyText } from "../utils/clipboard";
 import { deploymentPhase, deploymentStatus } from "../utils/deployments";
 import { formatDate, shortCommitHash } from "../utils/format";
 
 type DetailsTab = "attempts" | "changes" | "configuration";
-type Drawer = "commit" | "event" | "assistant" | null;
+type Drawer = "commit" | "assistant" | null;
 type TimelineRecord = {
   key: string;
   at: string;
@@ -78,6 +79,8 @@ function revealSelectedAttempt() {
 }
 const drawer = ref<Drawer>(null);
 const selectedEvent = ref<DeploymentTimelineEvent | null>(null);
+const eventNodes = computed(() => selectedEvent.value?.node_id && selectedEvent.value.node_name
+  ? [{ id: selectedEvent.value.node_id, hostname: selectedEvent.value.node_name }] : []);
 const jobs = computed(() => selected.value.init_jobs);
 const openLogs = ref<Record<string, boolean>>({});
 const logs = ref<Record<string, { text?: string; loading?: boolean; error?: string }>>({});
@@ -104,20 +107,17 @@ function logFor(job: DeploymentInitJobExecution) { return logs.value[logKey(job)
 watch(() => props.selectedNumber, revealSelectedAttempt);
 watch(tab, value => { if (value === "attempts") revealSelectedAttempt(); });
 const stageSteps = computed(() => [
-  { label: t("deploymentMock.initStage"), status: jobs.value.some(j => j.status === "failed") ? "failed" : jobs.value.some(j => j.status === "interrupted") ? "interrupted" : jobs.value.length ? "succeeded" : selected.value.status === "running" ? "unknown" : "skipped" },
+  ...(jobs.value.length ? [{ label: t("deploymentMock.initStage"), status: jobs.value.some(j => j.status === "failed") ? "failed" : jobs.value.some(j => j.status === "interrupted") ? "interrupted" : "succeeded" }] : []),
   { label: t("deploymentPhases.apply"), status: selected.value.apply_status },
   { label: t("deploymentPhases.verification"), status: selected.value.verification_status },
   { label: t("deploymentPhases.cleanup"), status: selected.value.cleanup_status },
 ]);
 const events = computed(() => (props.evidence?.events ?? []).filter(event =>
   event.attempt_id === selected.value.id && event.runtime_action !== undefined));
-function journalEventName(event: DeploymentTimelineEvent) {
-  // A task update can encode a rejected/failed transition in its normalized kind.
-  if (event.object_type === "task" && event.runtime_action === "update") return event.kind.replaceAll("_", " ");
-  return [event.object_type, event.runtime_action].filter(Boolean).join(" ") || event.title;
-}
-function journalEventSummary(event: DeploymentTimelineEvent) {
-  return event.diagnostic_code || event.diagnostic_summary || event.title;
+function journalDiagnostic(event: DeploymentTimelineEvent): string {
+  const reason = event.journal_reason || event.diagnostic_code;
+  // Keep unclassified diagnostic details, but avoid repeating a localized title.
+  return reason && !journalReasonLabel(reason) ? reason : event.diagnostic_detail || "";
 }
 // Persisted attempt/job timestamps remain visible even if the bounded
 // aggregation response omits lifecycle records. Runtime evidence is scoped
@@ -141,7 +141,7 @@ const timeline = computed<TimelineRecord[]>(() => {
   for (const event of events.value) {
     rows.push({
       key: event.id, at: event.occurred_at, kind: "journal",
-      source: event.node_name || event.node_id || t("cluster.nodeEvents.unknownNode"), action: journalEventName(event),
+      source: event.node_name || event.node_id || t("cluster.nodeEvents.unknownNode"), action: journalTimelineEventTitle(event),
       level: journalSeverityVariant(event.severity), event,
     });
   }
@@ -172,7 +172,7 @@ function duration(ms?: number) {
 function date(raw?: string) {
   return raw ? formatDate(raw, { timeZone: zone.value, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) : "—";
 }
-function openEvent(event: DeploymentTimelineEvent) { selectedEvent.value = event; drawer.value = "event"; }
+function openEvent(event: DeploymentTimelineEvent) { selectedEvent.value = event; }
 const diagnostic = computed(() => selected.value.diagnostic || selected.value.reason || t("deployments.noDiagnostics"));
 const prompt = computed(() => t("assistant.explainDeploymentPrompt", {
   deployment: deployment.value.id, stack: deployment.value.stack,
@@ -243,7 +243,6 @@ function changeSections(changes: DeploymentChange[]) {
           <div class="attempt-title-row">
             <h1><RouterLink v-if="deployment.stack" class="attempt-stack-link" :to="{name:'stack-details', params:{stack:deployment.stack}}">{{ deployment.stack }}</RouterLink><span v-else>{{ t("deployments.deployment") }}</span></h1>
             <AppStatusBadge :variant="variant(deployment.status)" filled>{{ deploymentStatus(deployment.status) }}</AppStatusBadge>
-            <span v-if="deployment.commit" class="heading-divider" aria-hidden="true"></span>
             <button v-if="deployment.commit" type="button" class="attempt-link heading-commit mono" :title="mockCommit?.message || deployment.commit" :aria-label="t('deployments.openCommit',{commit:deployment.commit})" @click="openCommit ? openCommit() : drawer = 'commit'"><DeploymentIcon name="commit" />{{ shortCommitHash(deployment.commit) }}<svg class="attempt-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7" /></svg></button>
           </div>
         </div>
@@ -289,7 +288,7 @@ function changeSections(changes: DeploymentChange[]) {
                 <span class="timeline-action">{{ row.action }}</span>
                 <AppStatusBadge v-if="row.outcome" :variant="row.level === 'error' ? 'neutral' : row.level">{{ deploymentStatus(row.outcome) }}</AppStatusBadge>
                 <span v-if="row.event" class="sr-only">{{ t("cluster.nodeEvents.severities." + row.event.severity) }}</span>
-                <small v-if="row.event?.diagnostic_code || row.event?.diagnostic_summary" class="event-reason">{{ row.event.diagnostic_code || row.event.diagnostic_summary }}</small>
+                <small v-if="row.event && journalDiagnostic(row.event)" class="event-reason">{{ journalDiagnostic(row.event) }}</small>
               </div>
             </div>
             <div class="timeline-resource">
@@ -303,7 +302,7 @@ function changeSections(changes: DeploymentChange[]) {
                 <AppButton v-if="row.job.logs_available" variant="secondary" compact :aria-expanded="Boolean(openLogs[logKey(row.job)])" :aria-label="t(openLogs[logKey(row.job)] ? 'deployments.hideJobLogs':'deployments.viewJobLogs', {job:row.job.job_name})" @click="toggleLogs(row.job)">{{ t(openLogs[logKey(row.job)] ? 'deployments.hideLogs' : 'deployments.viewLogs') }}</AppButton>
                 <span v-else class="meta job-unavailable">{{ t("deployments.logsUnavailable") }}</span>
               </template>
-              <button v-else-if="row.event" type="button" class="attempt-event-open" :aria-label="t('deploymentMock.openEvent')" :title="t('deploymentMock.details')" @click="openEvent(row.event)"><span aria-hidden="true">›</span></button>
+              <button v-else-if="row.event?.journal_event_id" type="button" class="attempt-event-open" :aria-label="t('deploymentMock.openEvent')" :title="t('deploymentMock.details')" @click="openEvent(row.event)"><span aria-hidden="true">›</span></button>
             </div>
             <div v-if="row.kind === 'job-end' && row.job && openLogs[logKey(row.job)]" class="attempt-log timeline-expanded">
               <div class="attempt-log-bar"><span class="mono">{{ selected.id }} / {{ row.job.job_name }}</span><AppCopyButton v-if="logs[logKey(row.job)]?.text !== undefined" :value="logFor(row.job)" :label="t('common.copy')" /></div>
@@ -382,13 +381,20 @@ function changeSections(changes: DeploymentChange[]) {
     </AppPanel>
 
     <AppDrawer :open="drawer !== null" labelledby="a2-drawer-title" @close="drawer = null">
-      <template #title><h2 id="a2-drawer-title">{{ drawer === 'commit' ? t("deploymentMock.sourceCommit") : drawer === 'event' ? t("deploymentMock.eventDetails") : t("assistant.explainDeploymentError") }}</h2></template>
+      <template #title><h2 id="a2-drawer-title">{{ drawer === 'commit' ? t("deploymentMock.sourceCommit") : t("assistant.explainDeploymentError") }}</h2></template>
       <div class="attempt-drawer">
         <template v-if="drawer === 'commit' && mockCommit"><div class="attempt-panel-heading"><strong class="mono">{{ deployment.commit }}</strong><AppCopyButton :value="deployment.commit" :label="t('common.copy')" /></div><p><strong>{{ mockCommit.author }}</strong> · {{ date(mockCommit.at) }} · UTC+3</p><p>{{ mockCommit.message }}</p><p class="meta">{{ t("deploymentMock.sourceVsExecution") }}</p></template>
-        <template v-else-if="drawer === 'event' && selectedEvent"><AppStatusBadge :variant="journalSeverityVariant(selectedEvent.severity)">{{ journalEventName(selectedEvent) }}</AppStatusBadge><h3>{{ journalEventSummary(selectedEvent) }}</h3><dl class="event-details"><div><dt>{{ t("cluster.nodeEvents.occurredAt") }}</dt><dd>{{ selectedEvent.occurred_at }}</dd></div><div><dt>{{ t("common.service") }}</dt><dd>{{ selectedEvent.service_name }}</dd></div><div><dt>{{ t("cluster.nodeEvents.taskId") }}</dt><dd>{{ selectedEvent.task_id || "—" }}</dd></div><div><dt>{{ t("cluster.nodeEvents.node") }}</dt><dd>{{ selectedEvent.node_name || selectedEvent.node_id }}<span v-if="selectedEvent.node_name && selectedEvent.node_name !== selectedEvent.node_id"> ({{ selectedEvent.node_id }})</span></dd></div><div v-if="selectedEvent.container_id"><dt>{{ t("cluster.nodeEvents.containerId") }}</dt><dd>{{ selectedEvent.container_id }}</dd></div><div v-if="selectedEvent.exit_code !== undefined"><dt>{{ t("cluster.nodeEvents.exitCode") }}</dt><dd>{{ selectedEvent.exit_code }}</dd></div><div><dt>{{ t("cluster.nodeEvents.eventId") }}</dt><dd class="mono">{{ selectedEvent.id }}</dd></div></dl><p v-if="selectedEvent.diagnostic_detail">{{ selectedEvent.diagnostic_detail }}</p><p class="meta">{{ t("deploymentMock.correlationCaveat") }}</p></template>
         <template v-else-if="drawer === 'assistant'"><p class="meta">{{ t("deploymentMock.assistantPreview") }}</p><pre class="attempt-prompt">{{ prompt }}</pre><AppButton variant="secondary" compact @click="copy(prompt, 'prompt')">{{ copied === 'prompt' ? t("common.copied") : t("common.copy") }}</AppButton></template>
       </div>
     </AppDrawer>
+    <NodeEventDetailsDrawer
+      :open="selectedEvent !== null"
+      :event="null"
+      :event-id="selectedEvent?.journal_event_id"
+      :nodes="eventNodes"
+      title-id="deployment-node-event-details-title"
+      @close="selectedEvent = null"
+    />
   </div>
 </template>
 
@@ -405,7 +411,6 @@ function changeSections(changes: DeploymentChange[]) {
 .attempt-title-row h1 { font-size:clamp(1.3rem,3vw,1.85rem); line-height:1.2; margin:0; overflow-wrap:anywhere; }
 .attempt-stack-link { color:var(--text); text-decoration:none; }
 .attempt-stack-link:hover { text-decoration:underline; }
-.heading-divider { height:17px; border-inline-start:1px solid var(--border-subtle); }
 .heading-commit { display:inline-flex; align-items:center; gap:5px; }
 .heading-commit :deep(.deployment-icon) { color:var(--muted); }
 .attempt-page :deep(.app-copy-button) { width:24px; height:24px; flex-shrink:0; }
@@ -516,10 +521,6 @@ function changeSections(changes: DeploymentChange[]) {
 .attempt-yaml pre { margin:0; padding:8px; font:inherit; white-space:pre; }
 .attempt-drawer { padding:16px; min-width:0; }
 .attempt-drawer .mono { overflow-wrap:anywhere; }
-.event-details { margin:12px 0; }
-.event-details > div { display:grid; grid-template-columns:125px minmax(0,1fr); border-bottom:1px solid var(--line); padding:8px 0; gap:10px; font-size:.84rem; }
-.event-details dt { color:var(--muted); }
-.event-details dd { margin:0; overflow-wrap:anywhere; }
 .attempt-prompt { background:var(--surface-code); padding:10px; margin:10px 0; }
 @container deployment-attempt (max-width:1050px) {
   .attempt-layout { gap:18px 16px; grid-template-columns:230px minmax(0,1fr); }

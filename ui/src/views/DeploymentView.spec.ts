@@ -1,10 +1,12 @@
 import { createPinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { fetchDeployment, fetchDeploymentInitJobLogs, fetchDeploymentTimeline } from "../api/overview";
 import type { DeploymentTimelineResponse } from "../api/types";
-import { deployment } from "../mocks/deploymentPage";
+import { fetchClusterJournalEvent } from "../api/cluster";
+import { i18n } from "../i18n";
+import { deployment, journalEvents } from "../mocks/deploymentPage";
 import { useOverviewStore } from "../stores/overview";
 import DeploymentView from "./DeploymentView.vue";
 
@@ -16,14 +18,16 @@ vi.mock("../api/overview", async importOriginal => ({
   fetchGitCommit: vi.fn().mockResolvedValue({ commit: "commit" }),
 }));
 
+vi.mock("../api/cluster", () => ({ fetchClusterJournalEvent: vi.fn() }));
+
 const timeline: DeploymentTimelineResponse = {
   events: [{
-    id: "event-1", occurred_at: "2026-12-09T07:09:00Z", kind: "task_rejected",
+    id: "event-1", journal_event_id: journalEvents[2].id, occurred_at: "2026-12-09T07:09:00Z", kind: "task_rejected",
     severity: "error", title: "Task rejected", attempt_id: "attempt-2",
     node_id: "node-id", node_name: "worker-long-name", service_name: "checklist_api",
     task_id: "task-id", runtime_action: "reject", object_type: "task",
   }, {
-    id: "other-attempt", occurred_at: "2026-12-09T07:04:20Z", kind: "task_started",
+    id: "other-attempt", journal_event_id: journalEvents[1].id, occurred_at: "2026-12-09T07:04:20Z", kind: "task_started",
     severity: "info", title: "Task started", attempt_id: "attempt-1",
     node_id: "old-node", service_name: "checklist_api", runtime_action: "start", object_type: "task",
   }],
@@ -44,11 +48,13 @@ async function render() {
 }
 
 describe("deployment page", () => {
+  afterEach(() => { i18n.global.locale.value = "en"; });
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(fetchDeployment).mockResolvedValue({ ...deployment, id: "deployment-id" });
     vi.mocked(fetchDeploymentTimeline).mockResolvedValue(timeline);
     vi.mocked(fetchDeploymentInitJobLogs).mockResolvedValue("original <script> log");
+    vi.mocked(fetchClusterJournalEvent).mockResolvedValue({ ...journalEvents[2], node_id: "node-id", attributes: { state_new: "rejected" } });
   });
 
   it("loads actual deployment and correlated journal evidence; scopes logs and changes attempts", async () => {
@@ -73,6 +79,35 @@ describe("deployment page", () => {
     const openCommit = vi.spyOn(overview, "openCommitDetailsModal").mockResolvedValue();
     await wrapper.get(".heading-commit").trigger("click");
     expect(openCommit).toHaveBeenCalledWith(deployment.commit);
+    wrapper.unmount();
+  });
+
+  it.each([
+    { locale: "en" as const, title: "Task rejected", stage: "Init Job" },
+    { locale: "ru" as const, title: "Задача отклонена", stage: "Init Job" },
+  ])("uses the original Node Journal drawer and localized title ($locale)", async ({ locale, title, stage }) => {
+    i18n.global.locale.value = locale;
+    const { wrapper } = await render();
+    expect(wrapper.get('[data-kind="journal"] .timeline-action').text()).toBe(title);
+    expect(wrapper.find(".heading-divider").exists()).toBe(false);
+    expect(wrapper.get(".attempt-stages").text()).toContain(stage);
+    await wrapper.get(".attempt-event-open").trigger("click");
+    await flushPromises();
+    expect(fetchClusterJournalEvent).toHaveBeenCalledExactlyOnceWith(journalEvents[2].id);
+    expect(wrapper.get(".node-event-details-body").text()).toContain("worker-long-name");
+    expect(wrapper.get(".node-event-details-body").text()).toContain("rejected");
+    expect(wrapper.get(".node-event-details-body").text()).not.toContain(i18n.global.t("deploymentMock.correlationCaveat"));
+    wrapper.unmount();
+  });
+
+  it("omits the init job stage for attempts without executions", async () => {
+    vi.mocked(fetchDeployment).mockResolvedValue({
+      ...deployment, attempts: deployment.attempts.map(attempt => ({ ...attempt, init_jobs: [] })),
+    });
+    const { wrapper } = await render();
+    expect(wrapper.findAll(".attempt-stage")).toHaveLength(3);
+    expect(wrapper.get(".attempt-stages").text()).not.toContain("Init Job");
+    expect(wrapper.find('[data-kind="job-end"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

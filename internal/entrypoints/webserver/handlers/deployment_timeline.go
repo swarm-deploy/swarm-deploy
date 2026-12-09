@@ -66,6 +66,12 @@ func mapTimelineEvent(
 			result.NodeName = generated.NewOptString(name)
 		}
 	}
+	if event.JournalEventID != "" {
+		result.JournalEventID = generated.NewOptString(event.JournalEventID)
+	}
+	if event.JournalReason != "" {
+		result.JournalReason = generated.NewOptString(event.JournalReason)
+	}
 	if event.Runtime != nil {
 		result.RuntimeAction = generated.NewOptString(event.Runtime.Action)
 		result.ObjectType = generated.NewOptString(event.Runtime.ObjectType)

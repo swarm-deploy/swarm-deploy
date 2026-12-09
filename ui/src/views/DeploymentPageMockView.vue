@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import type { ClusterJournalEvent, DeploymentAttempt } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
+import NodeEventDetailsDrawer from "../components/cluster/NodeEventDetailsDrawer.vue";
 import AppDrawer from "../components/common/AppDrawer.vue";
 import AppPanel from "../components/common/AppPanel.vue";
 import AppStatusBadge from "../components/common/AppStatusBadge.vue";
@@ -29,7 +30,8 @@ import {
 import { shortCommitHash } from "../utils/format";
 
 type Variant = "attempt" | "investigation" | "table";
-type Drawer = "commit" | "diff" | "configuration" | "event" | null;
+type Drawer = "commit" | "diff" | "configuration" | null;
+const eventDrawerOpen = ref(false);
 type RecordRow = {
   at: string;
   label: string;
@@ -179,7 +181,7 @@ function selectAttempt(number: number): void {
 }
 function openEvent(event: ClusterJournalEvent): void {
   selectedEvent.value = event;
-  drawer.value = "event";
+  eventDrawerOpen.value = true;
 }
 watch(activeVariant, () => {
   errorOnly.value = false;
@@ -592,9 +594,7 @@ watch(activeVariant, () => {
               ? t("deploymentMock.sourceCommit")
               : drawer === "diff"
                 ? t("deployments.changes")
-                : drawer === "event"
-                  ? t("deploymentMock.eventDetails")
-                  : t("deployments.configuration")
+                : t("deployments.configuration")
           }}
         </h2></template
       >
@@ -621,33 +621,6 @@ watch(activeVariant, () => {
             </tr></AppTable
           ></template
         >
-        <template v-else-if="drawer === 'event' && selectedEvent"
-          ><AppTable :aria-label="t('deploymentMock.eventDetails')"
-            ><tr>
-              <th scope="row">{{ t("cluster.nodeEvents.occurredAt") }}</th>
-              <td>{{ selectedEvent.occurred_at }}</td>
-            </tr>
-            <tr>
-              <th scope="row">{{ t("cluster.nodeEvents.receivedAt") }}</th>
-              <td>{{ selectedEvent.received_at }}</td>
-            </tr>
-            <tr>
-              <th scope="row">{{ t("cluster.nodeEvents.action") }}</th>
-              <td>{{ journalEventName(selectedEvent) }}</td>
-            </tr>
-            <tr>
-              <th scope="row">{{ t("cluster.nodeEvents.node") }}</th>
-              <td>{{ selectedEvent.node_id }}</td>
-            </tr>
-            <tr>
-              <th scope="row">{{ t("cluster.nodeEvents.eventId") }}</th>
-              <td class="design-mono">{{ selectedEvent.id }}</td>
-            </tr></AppTable
-          >
-          <p class="design-caveat">
-            {{ t("deploymentMock.correlationCaveat") }}
-          </p></template
-        >
         <template v-else
           ><p class="meta">{{ t("deployments.maskedHint") }}</p>
           <pre
@@ -656,6 +629,7 @@ watch(activeVariant, () => {
         </template>
       </div>
     </AppDrawer>
+    <NodeEventDetailsDrawer :open="eventDrawerOpen" :event="selectedEvent" :nodes="[]" title-id="mock-node-event-details-title" @close="eventDrawerOpen = false" />
   </section>
 </template>
 

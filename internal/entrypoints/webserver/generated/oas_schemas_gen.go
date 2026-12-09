@@ -4871,7 +4871,11 @@ type DeploymentTimelineEvent struct {
 	TaskID        OptString                       `json:"task_id"`
 	NodeID        OptString                       `json:"node_id"`
 	// Last observed hostname, when known.
-	NodeName          OptString `json:"node_name"`
+	NodeName OptString `json:"node_name"`
+	// ID of the original retained Node Journal event.
+	JournalEventID OptString `json:"journal_event_id"`
+	// Classifier reason from Node Journal.
+	JournalReason     OptString `json:"journal_reason"`
 	RuntimeAction     OptString `json:"runtime_action"`
 	ObjectType        OptString `json:"object_type"`
 	ObjectID          OptString `json:"object_id"`
@@ -4940,6 +4944,16 @@ func (s *DeploymentTimelineEvent) GetNodeID() OptString {
 // GetNodeName returns the value of NodeName.
 func (s *DeploymentTimelineEvent) GetNodeName() OptString {
 	return s.NodeName
+}
+
+// GetJournalEventID returns the value of JournalEventID.
+func (s *DeploymentTimelineEvent) GetJournalEventID() OptString {
+	return s.JournalEventID
+}
+
+// GetJournalReason returns the value of JournalReason.
+func (s *DeploymentTimelineEvent) GetJournalReason() OptString {
+	return s.JournalReason
 }
 
 // GetRuntimeAction returns the value of RuntimeAction.
@@ -5060,6 +5074,16 @@ func (s *DeploymentTimelineEvent) SetNodeID(val OptString) {
 // SetNodeName sets the value of NodeName.
 func (s *DeploymentTimelineEvent) SetNodeName(val OptString) {
 	s.NodeName = val
+}
+
+// SetJournalEventID sets the value of JournalEventID.
+func (s *DeploymentTimelineEvent) SetJournalEventID(val OptString) {
+	s.JournalEventID = val
+}
+
+// SetJournalReason sets the value of JournalReason.
+func (s *DeploymentTimelineEvent) SetJournalReason(val OptString) {
+	s.JournalReason = val
 }
 
 // SetRuntimeAction sets the value of RuntimeAction.

@@ -11051,6 +11051,18 @@ func (s *DeploymentTimelineEvent) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.JournalEventID.Set {
+			e.FieldStart("journal_event_id")
+			s.JournalEventID.Encode(e)
+		}
+	}
+	{
+		if s.JournalReason.Set {
+			e.FieldStart("journal_reason")
+			s.JournalReason.Encode(e)
+		}
+	}
+	{
 		if s.RuntimeAction.Set {
 			e.FieldStart("runtime_action")
 			s.RuntimeAction.Encode(e)
@@ -11130,7 +11142,7 @@ func (s *DeploymentTimelineEvent) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfDeploymentTimelineEvent = [24]string{
+var jsonFieldsNameOfDeploymentTimelineEvent = [26]string{
 	0:  "id",
 	1:  "occurred_at",
 	2:  "kind",
@@ -11142,19 +11154,21 @@ var jsonFieldsNameOfDeploymentTimelineEvent = [24]string{
 	8:  "task_id",
 	9:  "node_id",
 	10: "node_name",
-	11: "runtime_action",
-	12: "object_type",
-	13: "object_id",
-	14: "container_id",
-	15: "exit_code",
-	16: "init_job_ordinal",
-	17: "init_job_name",
-	18: "diagnostic_code",
-	19: "diagnostic_summary",
-	20: "diagnostic_detail",
-	21: "commit_hash",
-	22: "commit_message",
-	23: "author",
+	11: "journal_event_id",
+	12: "journal_reason",
+	13: "runtime_action",
+	14: "object_type",
+	15: "object_id",
+	16: "container_id",
+	17: "exit_code",
+	18: "init_job_ordinal",
+	19: "init_job_name",
+	20: "diagnostic_code",
+	21: "diagnostic_summary",
+	22: "diagnostic_detail",
+	23: "commit_hash",
+	24: "commit_message",
+	25: "author",
 }
 
 // Decode decodes DeploymentTimelineEvent from json.
@@ -11162,7 +11176,7 @@ func (s *DeploymentTimelineEvent) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode DeploymentTimelineEvent to nil")
 	}
-	var requiredBitSet [3]uint8
+	var requiredBitSet [4]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -11283,6 +11297,26 @@ func (s *DeploymentTimelineEvent) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"node_name\"")
+			}
+		case "journal_event_id":
+			if err := func() error {
+				s.JournalEventID.Reset()
+				if err := s.JournalEventID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"journal_event_id\"")
+			}
+		case "journal_reason":
+			if err := func() error {
+				s.JournalReason.Reset()
+				if err := s.JournalReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"journal_reason\"")
 			}
 		case "runtime_action":
 			if err := func() error {
@@ -11423,8 +11457,9 @@ func (s *DeploymentTimelineEvent) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [3]uint8{
+	for i, mask := range [4]uint8{
 		0b00011111,
+		0b00000000,
 		0b00000000,
 		0b00000000,
 	} {

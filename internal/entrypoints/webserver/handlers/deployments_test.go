@@ -111,7 +111,7 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 		assert.Equal(t, []string{"app"}, query.StackNames)
 		assert.Contains(t, query.ServiceNames, "app_api")
 		return clusterdomain.JournalEventPage{Events: []clusterdomain.JournalEvent{
-			{ID: "matched", NodeID: "node-id", OccurredAt: now, StackName: "app", ServiceName: "app_api", ObjectType: "task", Action: "reject", TaskID: "task-id", Severity: "error"},
+			{ID: "matched", NodeID: "node-id", OccurredAt: now, StackName: "app", ServiceName: "app_api", ObjectType: "task", Action: "reject", TaskID: "task-id", Severity: "error", SeverityReason: "task_rejected"},
 			{ID: "unrelated", OccurredAt: now, StackName: "app", ServiceName: "app_other", ObjectType: "task", Action: "reject", Severity: "error"},
 		}}, nil
 	})
@@ -129,6 +129,8 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 			assert.Equal(t, attempt.ID, event.AttemptID.Value)
 			assert.Equal(t, "worker-long-name", event.NodeName.Value)
 			assert.Equal(t, "task-id", event.TaskID.Value)
+			assert.Equal(t, "matched", event.JournalEventID.Value)
+			assert.Equal(t, "task_rejected", event.JournalReason.Value)
 		}
 	}
 	assert.Equal(t, 1, runtimeCount)

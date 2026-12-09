@@ -49,6 +49,9 @@ func normalize(source clusterdomain.JournalEvent, attempt deploymentmodel.Attemp
 	}
 	// Source IDs can differ for duplicate retained records. Hash only normalized evidence.
 	event.ID = "journal:" + evidenceHash(event)
+	// Reference and display metadata must not change normalized identity.
+	event.JournalEventID = safeText(source.ID)
+	event.JournalReason = safeText(source.SeverityReason)
 	return event, true
 }
 

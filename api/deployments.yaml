@@ -192,6 +192,12 @@ components:
         node_name:
           type: string
           description: Last observed hostname, when known.
+        journal_event_id:
+          type: string
+          description: ID of the original retained Node Journal event.
+        journal_reason:
+          type: string
+          description: Classifier reason from Node Journal.
         runtime_action:
           type: string
         object_type:

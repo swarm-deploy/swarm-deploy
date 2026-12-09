@@ -3,7 +3,7 @@ import { createMockServer } from "@scalar/mock-server";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { fileURLToPath } from "node:url";
-import { deployment as designDeployment, singleAttemptDeployment, refinedDeployment, mockDeploymentTimeline, initJobLogs, commit as designCommit } from "../src/mocks/deploymentPage.ts";
+import { deployment as designDeployment, singleAttemptDeployment, refinedDeployment, mockDeploymentTimeline, initJobLogs, journalEvents as designJournalEvents, commit as designCommit } from "../src/mocks/deploymentPage.ts";
 
 const hostname = "127.0.0.1";
 const port = Number.parseInt(process.env.MOCK_API_PORT || "4010", 10);
@@ -786,6 +786,8 @@ app.get("/api/v1/cluster/events", (context) => {
 });
 
 app.get("/api/v1/cluster/events/:id", (context) => {
+  const designEvent = designJournalEvents.find(item => item.id === context.req.param("id"));
+  if (designEvent) return context.json(designEvent);
   if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
   const event = clusterJournalEventFixtures.find((item) => item.id === context.req.param("id"));
   return event ? context.json(event) : context.json({ error_message: "Node Journal event not found" }, 404);

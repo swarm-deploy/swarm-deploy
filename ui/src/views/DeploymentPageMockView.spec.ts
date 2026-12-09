@@ -2,12 +2,16 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
+import { fetchClusterJournalEvent } from "../api/cluster";
+import { journalEvents } from "../mocks/deploymentPage";
 import { i18n } from "../i18n";
 import DeploymentPageMockView from "./DeploymentPageMockView.vue";
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn(async () => undefined) }));
 vi.mock("../utils/clipboard", () => clipboard);
+vi.mock("../api/cluster", () => ({ fetchClusterJournalEvent: vi.fn() }));
 
 async function render(query = "") {
+  vi.mocked(fetchClusterJournalEvent).mockImplementation(async id => journalEvents.find(event => event.id === id)!);
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -129,11 +133,13 @@ it("preserves grouped changes, source comparison, and copyable recorded YAML", a
   expect(rejected.get(".timeline-source").text()).toBe("worker-…");
   expect(rejected.get(".timeline-source").attributes("title")).toBe("worker-long-name");
   expect(wrapper.get('[data-kind="journal"] .timeline-source').text()).toBe("node-1");
-  expect(rejected.get(".timeline-action").text()).toBe("task reject");
+  expect(rejected.get(".timeline-action").text()).toBe("Task rejected");
   expect(rejected.get(".timeline-resource").text()).not.toContain("worker-long-name");
   expect(rejected.text()).toContain("node draining");
   await rejected.get(".attempt-event-open").trigger("click");
-  expect(wrapper.get(".attempt-drawer").text()).toContain("worker-long-name");
+  await flushPromises();
+  expect(wrapper.get(".node-event-details-body").text()).toContain("worker-long-name");
+  expect(fetchClusterJournalEvent).toHaveBeenLastCalledWith(journalEvents[2].id);
   expect(wrapper.find(".attempt-filter input").exists()).toBe(false);
   wrapper.unmount();
 });

@@ -357,6 +357,15 @@
         "event_spool_overflow": "Локальная очередь событий переполнена",
         "unclassified_event": "Событие не классифицировано"
       },
+      "timelineKinds": {
+        "task_created": "Задача создана",
+        "task_started": "Задача запущена",
+        "task_failed": "Ошибка задачи",
+        "task_rejected": "Задача отклонена",
+        "container_started": "Контейнер запущен",
+        "container_exited": "Контейнер завершён",
+        "runtime_error": "Ошибка выполнения"
+      },
       "attributeLabels": {
         "image_old": "Предыдущий образ",
         "image_new": "Новый образ",

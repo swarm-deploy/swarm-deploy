@@ -357,6 +357,15 @@
         "event_spool_overflow": "The local event spool overflowed",
         "unclassified_event": "Unclassified event"
       },
+      "timelineKinds": {
+        "task_created": "Task created",
+        "task_started": "Task started",
+        "task_failed": "Task failed",
+        "task_rejected": "Task rejected",
+        "container_started": "Container started",
+        "container_exited": "Container exited",
+        "runtime_error": "Runtime error"
+      },
       "attributeLabels": {
         "image_old": "Previous image",
         "image_new": "New image",

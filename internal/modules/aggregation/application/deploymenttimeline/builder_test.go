@@ -266,6 +266,12 @@ func TestJournalPaginationDeduplicationAndDeterminism(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, firstResult, secondResult)
 	assert.Len(t, firstResult.Events, 5)
+	for _, event := range firstResult.Events {
+		if event.Kind == TaskCreated {
+			assert.Equal(t, "a", event.JournalEventID)
+			assert.NotEqual(t, event.ID, event.JournalEventID)
+		}
+	}
 }
 
 func TestJournalReadBudgetAndCursorAnomaly(t *testing.T) {

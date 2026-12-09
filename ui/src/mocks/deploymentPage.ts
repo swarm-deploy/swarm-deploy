@@ -236,7 +236,10 @@ export function refinedDeployment(base: Deployment): Deployment {
 export function mockDeploymentTimeline(base: Deployment): DeploymentTimelineResponse {
   return {
     events: journalEvents.map(event => ({
-      id: event.id, occurred_at: event.occurred_at, kind: event.action, severity: event.severity,
+      id: "timeline:" + event.id, journal_event_id: event.id,
+      journal_reason: event.severity_reason,
+      occurred_at: event.occurred_at, severity: event.severity,
+      kind: ({ "service update": "service_updated", "task create": "task_created", "task reject": "task_rejected", "container start": "container_started" } as Record<string, string>)[event.object_type + " " + event.action] ?? "runtime_error",
       title: [event.object_type, event.action].join(" "), runtime_action: event.action, object_type: event.object_type,
       attempt_id: base.latest_attempt_id, node_id: event.node_id,
       service_name: event.service_name, task_id: event.task_id, diagnostic_summary: event.severity_reason,
