@@ -228,6 +228,7 @@
     "nodeSummary": "{nodes} / {ready} ready / {managers} / {workers}",
     "nodes": "Nodes",
     "openNode": "Open node {node}",
+    "platform": "Platform",
     "none": "none",
     "removeLabelFailed": "Failed to remove node label",
     "staleWorker": "Possible stale worker entry.",
