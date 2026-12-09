@@ -229,13 +229,14 @@ func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 		return err
 	}
 	userText := strings.ToLower(state.userMessage)
-	calls := slices.Clone(state.toolCalls)
+	var calls []conversation.ToolCall
 	for _, turn := range state.history {
 		calls = append(calls, turn.ToolCalls...)
 		if turn.Role == "user" {
 			userText += "\n" + strings.ToLower(turn.Content)
 		}
 	}
+	calls = append(calls, state.toolCalls...)
 	if call.Name == dockerEventListToolName {
 		if err := validateJournalServiceNames(state, args, userText); err != nil {
 			return err

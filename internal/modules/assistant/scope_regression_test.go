@@ -146,6 +146,11 @@ func TestRuntimeCatalogEvidenceRequiresCompleteSuccessfulPages(t *testing.T) {
 				effectiveToolSet: map[string]struct{}{"service_spec_get": {}, deploymentListToolName: {}}}
 			assert.Equal(t, tc.verified, unverifiedReadScope(state, llm.ToolCall{Name: "service_spec_get", Arguments: `{"stack_name":"prod","service_name":"worker"}`}) == nil)
 			assert.Error(t, unverifiedReadScope(state, llm.ToolCall{Name: deploymentListToolName, Arguments: `{"stack":"prod","service":"worker"}`}), "runtime identity is not failed deployment discovery")
+			if len(tc.calls) > 1 {
+				state.history = []conversation.Turn{{Role: "assistant", ToolCalls: tc.calls[:1]}}
+				state.toolCalls = tc.calls[1:]
+				assert.Equal(t, tc.verified, unverifiedReadScope(state, llm.ToolCall{Name: "service_spec_get", Arguments: `{"stack_name":"prod","service_name":"worker"}`}) == nil, "catalog pages may span conversation turns")
+			}
 		})
 	}
 }
