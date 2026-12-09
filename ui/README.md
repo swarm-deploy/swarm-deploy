@@ -36,3 +36,10 @@ verification; running task counts remain unchanged to represent asynchronous Swa
 Stack Details previews: `/stacks/payments` has an active stack alert, `/stacks/sandbox` has a
 long alert title for responsive checks, and `/stacks/storefront` has no active alerts.
 Alert fixtures respect the `stack`, `status`, and `limit` filters.
+
+Deployment page design preview: in `npm run dev:mock`, open
+`/mock/deployment-page`. Switch between three page layouts using the tabs, select
+attempt #1 or #2, inspect each Init Job log, and open the commit, recorded
+changes, Compose snapshot, and Node Journal event details. The typed data in
+`src/mocks/deploymentPage.ts` is illustrative; this route is excluded from
+production builds and does not change the deployment API.
