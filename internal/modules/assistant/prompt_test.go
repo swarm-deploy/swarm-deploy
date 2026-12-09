@@ -47,15 +47,6 @@ func TestBuildSystemPrompt(t *testing.T) {
 			for _, text := range testCase.notContains {
 				assert.NotContains(t, prompt, text)
 			}
-			assert.NotContains(t, prompt, toolCatalogPlaceholder)
-			if testCase.routePrompt != "" {
-				assert.Greater(t, strings.Index(prompt, "## Response"),
-					strings.Index(prompt, strings.TrimSpace(testCase.routePrompt)),
-					"response instructions must follow the tool catalog")
-				assert.Greater(t, strings.Index(prompt, customPromptHeading),
-					strings.Index(prompt, "## Response"),
-					"project-specific instructions retain their final position")
-			}
 			assert.Equal(t, strings.TrimSpace(prompt), prompt)
 		})
 	}

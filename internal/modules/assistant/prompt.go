@@ -2,18 +2,21 @@ package assistant
 
 import (
 	_ "embed"
+	"fmt"
 	"strconv"
 	"strings"
 )
 
 const maxToolRoundsPlaceholder = "{{max_tool_rounds}}"
 const replyLanguagePlaceholder = "{{reply_language}}"
-const toolCatalogPlaceholder = "{{tool_catalog}}"
 
 const customPromptHeading = "\n\nProject-specific instructions:\n"
 
 //go:embed prompts/base.md
 var basePrompt string
+
+//go:embed prompts/response.md
+var responsePrompt string
 
 func buildSystemPrompt(customPrompt, catalogPrompt, replyLanguage string, rounds int) string {
 	base := basePrompt
@@ -21,7 +24,9 @@ func buildSystemPrompt(customPrompt, catalogPrompt, replyLanguage string, rounds
 		strings.TrimSpace(base), maxToolRoundsPlaceholder, strconv.Itoa(rounds),
 	)
 	prompt = strings.ReplaceAll(prompt, replyLanguagePlaceholder, replyLanguage)
-	prompt = strings.ReplaceAll(prompt, toolCatalogPlaceholder, strings.TrimSpace(catalogPrompt))
+	if catalogPrompt = strings.TrimSpace(catalogPrompt); catalogPrompt != "" {
+		prompt = fmt.Sprintf("%s\n\n%s", prompt, catalogPrompt)
+	}
 
 	return prompt + customPromptSuffix(customPrompt)
 }
