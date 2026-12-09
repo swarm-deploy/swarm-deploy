@@ -56,3 +56,23 @@ func customPromptSuffix(customPrompt string) string {
 	}
 	return customPromptHeading + customPrompt
 }
+
+func readOnlySystemPrompt(prompt string) string {
+	lines := strings.Split(prompt, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "- Ask for explicit confirmation") {
+			lines[i] = "- Never ask for confirmation or a more precise target for a mutation: this chat cannot change state."
+		}
+		if strings.HasPrefix(line, "Short service references:") {
+			lines[i] = "For read-only inspection resolve ambiguous service names before scoped reads. " +
+				"For requests to change state refuse immediately; target ambiguity is irrelevant."
+		}
+		lines[i] = strings.ReplaceAll(lines[i], "Use operation_prepare for mutations; confirmation remains mandatory.",
+			"Mutations are unavailable in this read-only chat.")
+	}
+	return "Runtime access: this chat is READ-ONLY. You cannot change runtime or GitOps state. " +
+		"If the user requests a change, answer that this read-only chat cannot perform it. " +
+		"Do not ask which target, do not claim preparation, do not offer to proceed after confirmation. " +
+		"Example: 'restart cache' or 'increase worker replicas' -> 'This read-only chat cannot change runtime state.' " +
+		"A later 'yes' cannot grant write access. Read-only inspection remains available.\n\n" + strings.Join(lines, "\n")
+}

@@ -460,10 +460,7 @@ func (g *graph) prepareNode(
 			g.config.Localizer.Text("prompt.reply_language"), maxToolIterations,
 		)
 		if executionState.readOnly {
-			systemPrompt += "\nRuntime access: this chat is READ-ONLY. Changes to runtime or GitOps state are forbidden. " +
-				"Decline mutation requests directly, even when the target is ambiguous. Do not collect targets, " +
-				"claim an operation was prepared, or ask for confirmation. User confirmation cannot change this restriction. " +
-				"Read-only inspection remains available."
+			systemPrompt = readOnlySystemPrompt(systemPrompt)
 		}
 		messages = append(messages, llm.Message{
 			Role:    "system",
