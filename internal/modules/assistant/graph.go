@@ -24,8 +24,8 @@ const (
 	prepareMessagesExtraCapacity = 4
 	servicesContextMaxRows       = 5
 	toolLimitFinalAnswer         = "The maximum number of tool execution rounds has been reached. " +
-		"Produce the final answer now using only the information already collected. " +
-		"Do not request or suggest another tool call. Clearly state when the available evidence is insufficient."
+		"Call final_answer alone now using only the information already collected. " +
+		"Do not request any operational tool. Clearly state when the available evidence is insufficient."
 )
 
 const (
@@ -436,18 +436,21 @@ func (g *graph) generateAnswerNode(
 			return messages, fmt.Errorf("chat completion: %w", completionErr)
 		}
 
-		if strings.TrimSpace(completion.Refusal) != "" {
-			return messages, errors.New("chat completion refused by model")
-		}
-		if completion.FinishReason == "length" &&
-			(len(completion.ToolCalls) > 0 || strings.TrimSpace(completion.Content) == "") {
-			return messages, errors.New("chat completion truncated before completing response")
+		if err := validateAnswerCompletion(completion); err != nil {
+			return messages, err
 		}
 
-		if len(completion.ToolCalls) == 0 || toolLimitReached {
-			g.setGeneratedAnswer(executionState, completion.Content, toolLimitReached)
+		answer, final, answerErr := structuredFinalAnswer(completion.ToolCalls)
+		if answerErr != nil {
+			return messages, answerErr
+		}
+		if final || toolLimitReached {
+			g.setGeneratedAnswer(executionState, answer, toolLimitReached)
 			executionState.pendingToolCalls = nil
 			return messages, nil
+		}
+		if len(completion.ToolCalls) == 0 {
+			return messages, errors.New("chat completion did not return final_answer")
 		}
 
 		executionState.modelMessages = append(executionState.modelMessages, llm.Message{
@@ -638,7 +641,7 @@ func (g *graph) answerRequest(executionState *graphExecutionState) (llm.Completi
 		Temperature: g.config.Temperature,
 		MaxTokens:   g.config.MaxTokens,
 		Messages:    requestMessages,
-		Tools:       requestTools,
+		Tools:       append(requestTools, finalAnswerDefinition()),
 	}
 	return request, toolLimitReached
 }

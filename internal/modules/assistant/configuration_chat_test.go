@@ -161,7 +161,7 @@ func TestConfigurationThroughChat(t *testing.T) {
 			require.Len(t, captures, expectedCalls)
 			initial, generation := <-captures, <-captures
 			assert.True(t, requestContains(initial, tt.userMessage))
-			assert.Equal(t, []string{assistantPromptInjectionReportTool, toolLoadName}, capturedToolNames(initial))
+			assert.Equal(t, []string{assistantPromptInjectionReportTool, finalAnswerName, toolLoadName}, capturedToolNames(initial))
 			assert.True(t, requestContains(initial, configChatPrompt))
 			assert.True(t, requestContains(generation, "\n\nProject-specific instructions:\n"+configChatPrompt))
 			assert.False(t, requestContains(generation, "initJobDefaultTimeout"))
