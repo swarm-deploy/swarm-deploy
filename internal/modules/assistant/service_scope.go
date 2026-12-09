@@ -250,14 +250,29 @@ func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 					"Call alert_list without resource_id to discover actual incidents, then follow their deployment_id. " +
 					"Do not construct resource IDs from catalog stack/service names")
 			}
-			return fmt.Errorf("target %q was inferred from retrieved context, not established by the user or discovery. "+
-				"Use an available cross-stack discovery tool or ask the user for the exact stack/service. "+
-				"Current runtime reads can use a complete unfiltered service catalog; "+
-				"failed deployment diagnosis requires deployment or incident evidence across stacks",
-				service.Stack+"/"+service.Name)
+			return fmt.Errorf("target %q was inferred from retrieved context, not established by the user or discovery. %s",
+				service.Stack+"/"+service.Name, readScopeDiscoveryGuidance(state, call.Name, service.Name))
 		}
 	}
 	return nil
+}
+
+func readScopeDiscoveryGuidance(state *graphExecutionState, tool, service string) string {
+	if _, available := state.loadableToolSet[serviceListToolName]; available && isRuntimeServiceRead(tool) {
+		return "Load service_list and call it with {}. Follow next_offset until has_more=false, " +
+			"then retry this runtime read with the observed stack/service. " +
+			"Ask for a target only if discovery finds duplicates or cannot establish it. " +
+			"The catalog does not establish complete failed deployment history."
+	}
+	if _, available := state.loadableToolSet[deploymentListToolName]; available {
+		return fmt.Sprintf("Load deployment_list and call it with service=%q and no stack/status filter. "+
+			"Discover deployments across stacks before choosing a target", service)
+	}
+	if _, available := state.loadableToolSet[alertListToolName]; available {
+		return "Load alert_list without resource_id to discover actual incidents across stacks; " +
+			"follow observed deployment_id values. Ask for the exact target if incident evidence is insufficient."
+	}
+	return "Available tools cannot establish this inferred target. Ask the user for the exact stack/service."
 }
 
 func isRuntimeServiceRead(name string) bool {

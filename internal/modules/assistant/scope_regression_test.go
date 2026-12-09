@@ -149,3 +149,58 @@ func TestRuntimeCatalogEvidenceRequiresCompleteSuccessfulPages(t *testing.T) {
 		})
 	}
 }
+
+func TestAssistantScopeDiscoveryGuidanceUsesAllowedCatalog(t *testing.T) {
+	tools := NewMockToolExecutor(gomock.NewController(t))
+	tools.EXPECT().Definitions().Return(assistantTestToolDefinitions()).AnyTimes()
+	tools.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "service_list", ToolCallID: "load-service_list", Payload: `{}`}).Return(`{"services":[{"stack":"prod","name":"worker"}],"has_more":false}`, nil)
+	tools.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "service_spec_get", ToolCallID: "load-service_spec_get", Payload: `{"stack_name":"prod","service_name":"worker"}`}).Return(`{"image":"worker:v1"}`, nil)
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		captured := decodeCapturedChatRequest(t, req)
+		requests++
+		switch requests {
+		case 1:
+			writeChatResponse(t, w, `{"names":["service_spec_get"]}`, nil)
+		case 2, 4:
+			assert.Contains(t, capturedToolNames(captured), serviceListToolName)
+			writeChatResponse(t, w, "", testToolCalls("service_spec_get", `{"stack_name":"prod","service_name":"worker"}`))
+		case 3:
+			assert.True(t, requestContains(captured, "Load service_list and call it with {}"))
+			assert.False(t, requestContains(captured, "Load deployment_list"))
+			writeChatResponse(t, w, "", testToolCalls(serviceListToolName, `{}`))
+		default:
+			writeChatResponse(t, w, "worker:v1", nil)
+		}
+	}))
+	defer server.Close()
+	svc := newAssistantTestService(t, server.URL, serviceStore(t, []model.Info{{Stack: "prod", Name: "worker"}}), tools, []string{"service_list", "service_spec_get"})
+	response := svc.Chat(t.Context(), ChatRequest{Message: "Покажи spec worker"})
+	require.Equal(t, StatusCompleted, response.Status, response.ErrorMessage)
+	assert.Equal(t, "worker:v1", response.Answer)
+	assert.Nil(t, response.Selection)
+	assert.Equal(t, 5, requests)
+}
+
+func TestReadScopeGuidanceDoesNotRequireUnavailableDiscovery(t *testing.T) {
+	for _, tc := range []struct {
+		tool, available, want string
+	}{
+		{"service_spec_get", serviceListToolName, "Load service_list"},
+		{deploymentGetToolName, serviceListToolName, "Ask the user"},
+		{deploymentGetToolName, deploymentListToolName, "Load deployment_list"},
+		{deploymentGetToolName, alertListToolName, "Load alert_list"},
+		{"service_spec_get", "service_spec_get", "Ask the user"},
+	} {
+		t.Run(tc.tool+"/"+tc.available, func(t *testing.T) {
+			state := &graphExecutionState{loadableToolSet: map[string]struct{}{tc.available: {}}}
+			guidance := readScopeDiscoveryGuidance(state, tc.tool, "worker")
+			assert.Contains(t, guidance, tc.want)
+			for _, tool := range []string{serviceListToolName, deploymentListToolName, alertListToolName} {
+				if tool != tc.available {
+					assert.NotContains(t, guidance, tool)
+				}
+			}
+		})
+	}
+}

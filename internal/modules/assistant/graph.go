@@ -69,6 +69,7 @@ type graphExecutionState struct {
 	userMessage             string
 	readOnly                bool
 	toolCatalog             string
+	loadableToolSet         map[string]struct{}
 	effectiveToolSet        map[string]struct{}
 	retrievalPlan           *rag.RetrievalPlan
 	relevantServices        []model.Info

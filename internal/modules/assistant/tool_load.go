@@ -107,6 +107,7 @@ func (g *graph) loadableDefinitions(readOnly bool) []routing.ToolDefinition {
 
 func (g *graph) initializeToolLoading(state *graphExecutionState) {
 	state.effectiveToolSet = map[string]struct{}{toolLoadName: {}, assistantPromptInjectionReportTool: {}}
+	state.loadableToolSet = make(map[string]struct{})
 	// Reuse the same lexical retriever; semantic retrieval remains governed by the
 	// same configuration as the control. No model-based classification is added.
 	var catalog strings.Builder
@@ -125,6 +126,7 @@ func (g *graph) initializeToolLoading(state *graphExecutionState) {
 	catalog.WriteString("Use deploy_timeline_get for deployment chronology, deployment_list to find its ID. " +
 		"Load tools yourself before telling the user to run commands.\n")
 	for _, definition := range g.loadableDefinitions(state.readOnly) {
+		state.loadableToolSet[string(definition.Name)] = struct{}{}
 		description := []rune(strings.Join(strings.Fields(definition.Description), " "))
 		if len(description) > catalogDescriptionLimit {
 			description = description[:catalogDescriptionLimit]
@@ -226,6 +228,8 @@ func (g *graph) executeToolLoad(state *graphExecutionState, arguments string) (s
 
 func toolLoadingDependencies(name string) []string {
 	switch name {
+	case "service_spec_get", "service_webroute_ping":
+		return []string{serviceListToolName}
 	case "service_health_get", "service_task_list", "service_logs_get",
 		"get_service_resource_profile", dockerEventListToolName:
 		return []string{deploymentListToolName, "deployment_get"}
