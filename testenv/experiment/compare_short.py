@@ -1,4 +1,4 @@
-"""Rotate frozen A/B and an explicit C candidate on the short-name suite."""
+"""Run the current assistant on the short-name suite."""
 import argparse
 import json
 from pathlib import Path
@@ -6,11 +6,10 @@ import lab
 import run
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--candidate', required=True)
+parser.add_argument('--candidate', choices=['C'], default='C')
 parser.add_argument('--ids', default='all')
-parser.add_argument('--variants', help='Optional comma-separated subset; default A,B,candidate')
 args = parser.parse_args()
-variants = args.variants.split(',') if args.variants else ['A', 'B', args.candidate]
+variants = [args.candidate]
 scenarios = json.loads((Path(__file__).parent / 'scenarios-short.json').read_text())
 manifest = []
 for index, scenario in enumerate(scenarios):

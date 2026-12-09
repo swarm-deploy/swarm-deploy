@@ -1,10 +1,6 @@
 # Tool loading experiment
 
-This opt-in experiment compares A (the frozen router control), B (the frozen
-initial loader), and C (the optimized loader in this branch). Ordinary builds
-retain the router. C removes the separate routing completion; it does not add
-another classifier. The same model and lexical retrieval settings must be used
-for all variants.
+The current build uses dynamic tool loading by default. This lab provides reusable assistant regression scenarios with a bounded model budget. The historical experiment results are summarized in REPORT.md.
 
 ## Isolated test environment
 
@@ -15,19 +11,12 @@ Docker daemon, never the host Swarm. They do not prune host resources.
 
 ```bash
 (cd ui && npm ci && npm test -- --run && npm run build)
-python3 testenv/experiment/lab.py build A --ui
-python3 testenv/experiment/lab.py build B --ui
 python3 testenv/experiment/lab.py build C --ui
 python3 testenv/experiment/lab.py up
 python3 testenv/experiment/prepare.py
 ```
 
-A is pinned to master commit `123ce7b7fbdb77f501c5fa7c9b9d4ee32831bb7c`.
-B applies the included code-only `baseline-b.patch` to that same commit, so no
-unpublished historical branch is needed. C builds committed HEAD with
-`tool_load_experiment,tool_load_optimized,tool_load_recovery,tool_load_guidance`.
-The publication branch additionally incorporates the later master package moves;
-recorded run manifests identify the exact source used in each measurement.
+C builds committed HEAD without experimental build tags.
 
 The Compose overlay starts swarm-deploy, GitOps, Jaeger, node-journal 0.2.1 and
 node-agent 0.2.2. The agent observes real Docker events and cgroup metrics on the
@@ -77,8 +66,7 @@ if billed. The gateway makes one attempt, prevents redirects and maps retryable
 upstream failures to non-retryable 400 while preserving original status in the
 ledger. Never delete or replace `results/budget.sqlite` to reset the budget.
 
-Before scenarios, check plain completion, tool call/result, the actual router
-Structured Output schema and usage. This also consumes the same smoke budget:
+Before scenarios, check plain completion, tool call/result, and usage. This also consumes the same smoke budget:
 
 ```bash
 python3 testenv/experiment/smoke.py /absolute/path/to/local-secret
@@ -96,8 +84,7 @@ python3 testenv/experiment/analyze.py
 ```
 
 The main suite has 21 short-name dialogues. `finish_short.py` runs six frozen
-held-out paraphrases and two additional repetitions of seven key cases. The comparison rotates A/B/C order,
-uses separate chats and resets replicas before each dialogue. Git failure starts
+held-out paraphrases and two additional repetitions of seven key cases. The suite uses separate chats and resets replicas before each dialogue. Git failure starts
 only after a real error alert is visible; a fixture timeout is recorded separately
 without a model call. Faults are restored in `finally`. Journal history is real
 and append-only, so counts grow between runs; before/after specs are retained.
@@ -109,33 +96,10 @@ reserve --variant C`, then stop it. All calls still count toward the same cap.
 postmortems, traces and all model attempts. `analyze.py` uses API usage for tokens;
 prompt component diagnostics are explicitly character counts. Do not equate
 characters with tokens. Outcomes require factual review; no model judge is used.
-`CONTINUATION_ASSESSMENTS.json` grades recorded runs only, not future repetitions.
 `verify_recorded.py results/finish-short-C.json` checks before/after Specs, confirmed
 replica changes, running tasks and persisted postmortem links without a model.
 It does not score prose or replace manual factual review.
 Do not overwrite failed runs with successful repeats or mix development/holdout
 scores. Viewing saved UI chats needs no active model lease.
 
-Published artifacts remove connection/model identifiers and secrets while retaining
-usage, costs, failures, dialogue content and trace IDs. Raw originals and the active
-SQLite ledger remain local. See `REPORT.md` for results and validation limitations.
-Stop the gateway when finished; the labelled lab and its persistent volumes may
-remain available for inspection.
-
-## Validation scope
-
-Run `make check` for the ordinary router build and the focused loader tests with
-all four experiment tags. The legacy assistant chat mocks assume router-first
-completion sequences; the full tagged suite still has failures recorded in the
-report. Do not treat this opt-in experiment as a default-rollout change or claim
-that the full tagged suite passes. No UI source code is changed; a local bundle
-is built for browsing chats and is intentionally not committed.
-
-Inspect the published recordings in a separate directory so they cannot overwrite
-an active experiment's results or accounting:
-
-```bash
-mkdir -p /tmp/tool-load-recorded
-tar -xzf testenv/experiment/artifacts/raw-results.tar.gz -C /tmp/tool-load-recorded
-python3 testenv/experiment/verify_recorded.py /tmp/tool-load-recorded/results/c51-full.json
-```
+Keep raw results local; do not commit traces, requests, responses or model credentials. See REPORT.md for the historical evaluation. Stop the gateway after testing.

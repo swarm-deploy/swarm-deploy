@@ -11,7 +11,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"go.uber.org/mock/gomock"
@@ -40,7 +39,7 @@ func TestToolLoadingReadOnlyCatalogDoesNotOfferOperationPreparation(t *testing.T
 	g := &graph{tools: executor}
 	state := &graphExecutionState{readOnly: true}
 	g.initializeToolLoading(state)
-	assert.NotContains(t, state.profile.Prompt, "operation_prepare: Prepare")
+	assert.NotContains(t, state.toolCatalog, "operation_prepare: Prepare")
 	_, err := g.executeToolLoad(state, `{"names":["operation_prepare"]}`)
 	require.ErrorContains(t, err, "unavailable or disallowed")
 	_, err = g.executeToolLoad(state, `{"names":["service_list"]}`)
@@ -119,7 +118,7 @@ func TestToolLoadingOperationUsesPendingConfirmation(t *testing.T) {
 				return
 			}
 			require.True(t, exists)
-			assert.Equal(t, router.OperationServiceReplicasSet, op.Type)
+			assert.Equal(t, OperationServiceReplicasSet, op.Type)
 			assert.Equal(t, PendingOperationConfirmation, op.Stage)
 			require.NotNil(t, op.Replicas)
 			assert.EqualValues(t, 2, *op.Replicas)
@@ -132,4 +131,18 @@ func TestToolLoadingOperationUsesPendingConfirmation(t *testing.T) {
 			assert.False(t, exists)
 		})
 	}
+}
+
+func TestReadOnlyRefusalIsNotAnOperation(t *testing.T) {
+	g := &graph{config: Config{Localizer: testAssistantTexts(t, "en")}}
+	state := &graphExecutionState{operationTurn: &operationTurn{}, readOnly: true}
+	_, _, err := g.reportBlockedOperation(state, `{"type":"service_restart_trigger"}`, 1)
+	require.NoError(t, err)
+	require.NotNil(t, state.operationTurn.blocked)
+	assert.Nil(t, state.operationTurn.next)
+	assert.Equal(t, operationBlockedName, state.terminalTool)
+	state = &graphExecutionState{operationTurn: &operationTurn{}}
+	_, _, err = g.reportBlockedOperation(state, `{"type":"service_restart_trigger"}`, 1)
+	require.Error(t, err)
+	assert.Nil(t, state.operationTurn.blocked)
 }

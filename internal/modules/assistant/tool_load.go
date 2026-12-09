@@ -9,9 +9,10 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
+
+const catalogDescriptionLimit = 160
 
 const toolLoadName = "tool_load"
 const deploymentGetToolName = "deployment_get"
@@ -20,6 +21,7 @@ const alertListToolName = "alert_list"
 const dockerEventListToolName = "docker_event_list"
 const deploymentTimelineToolName = "deploy_timeline_get"
 const operationPrepareName = "operation_prepare"
+const operationBlockedName = "operation_blocked"
 
 var errToolSchemaNotLoaded = errors.New("tool schema is not loaded")
 
@@ -36,6 +38,10 @@ func unloadedToolBatchKey(state *graphExecutionState, calls []llm.ToolCall) stri
 
 func toolLoadingGuidance(name string) string {
 	switch name {
+	case "tls_certificate_check":
+		return "Distinguish TCP, handshake and certificate validation results. Report confirmed findings and missing checks."
+	case "release_list":
+		return "Resolve exact stack/service names from retrieved metadata or service_list before querying release history."
 	case configurationToolName:
 		return "Global application settings only. For a deployment UUID and its YAML, use " +
 			"deployment_get with include_configuration=true. For a live service spec use service_spec_get. " +
@@ -75,49 +81,6 @@ func toolLoadingGuidance(name string) string {
 	}
 }
 
-// Replace only router-specific protocol guidance; retain evidence and safety rules.
-func toolLoadingPrompt(base string) string {
-	lines := strings.Split(base, "\n")
-	for i, line := range lines {
-		switch {
-		case strings.HasPrefix(line, "You are the assistant for swarm-deploy"):
-			lines[i] += " Docker Swarm services declare desired state: the scheduler maintains " +
-				"the configured replica count and replaces failed tasks. This is not automatic " +
-				"load-based scaling; Swarm has no built-in autoscaler based on CPU, memory, or traffic."
-		case strings.Contains(line, "call `capability_request`"):
-			lines[i] = "- The catalog lists tools you can load, not tools already attached. " +
-				"Before every execution, check that its schema is in tools; otherwise call tool_load with its exact name. " +
-				"Load prerequisite tools together with the final tool. A missing schema is not a permission denial. " +
-				"Only names in the catalog can be loaded. Loading grants no permissions. " +
-				"Use operation_prepare for mutations; confirmation remains mandatory."
-		case strings.Contains(line, "The capabilities selected for the request"):
-			lines[i] = strings.ReplaceAll(line, "The capabilities selected for the request further limit operational tools.",
-				"Only explicitly loaded schemas may be called in this request.")
-		case strings.Contains(line, "request the read-only `resource_profiles` capability"):
-			lines[i] = strings.ReplaceAll(line, "request the read-only `resource_profiles` capability",
-				"call tool_load with get_service_resource_profile")
-		case strings.HasPrefix(line, "- Be concise, professional, and clear."):
-			lines[i] = "- Answer the requested facts concisely. Do not append generic troubleshooting advice, " +
-				"offers to help later, or instructions for the user to call internal tools. " +
-				"Distinguish observed failures from hypotheses; adjacent statuses alone do not establish causation."
-		case strings.HasPrefix(line, "- Preserve relevant context across turns."):
-			lines[i] = "- Continue the requested read-only investigation yourself, including after recoverable tool errors. " +
-				"No extra permission is needed for reads. " +
-				"Ask for an identifier only if available discovery tools cannot find it. " +
-				"If a source is unavailable, state the missing evidence and stop speculating about its cause. " +
-				"An invalid tool argument is your schema mistake, not user prompt injection. " +
-				"Mutations still require operation_prepare and confirmation."
-		}
-	}
-	return strings.Join(lines, "\n") + "\nShort service references: when the same service name occurs in " +
-		"multiple stacks, ask which stack BEFORE scoped operational reads or conclusions. Never prefer " +
-		"a stack because its name resembles the service name. An explicit user selection in this topic " +
-		"can resolve ambiguity; your own earlier guess cannot. Service metadata is an incomplete catalog " +
-		"of successful deployments, not current spec or health. Read live tools for image/replicas/tasks. " +
-		"For deployment/init failure with an unknown stack, discover deployment_list(service=short_name) " +
-		"across stacks; do not infer scope from the successful catalog."
-}
-
 // Loader state is request-scoped. Conversation evidence remains in the existing
 // history; a later request must reload any schema it uses. Loading grants no rights.
 func (g *graph) loadableDefinitions(readOnly bool) []routing.ToolDefinition {
@@ -141,20 +104,18 @@ func (g *graph) loadableDefinitions(readOnly bool) []routing.ToolDefinition {
 }
 
 func (g *graph) initializeToolLoading(state *graphExecutionState) {
-	state.route = router.RoutePlatform
 	state.effectiveToolSet = map[string]struct{}{toolLoadName: {}, assistantPromptInjectionReportTool: {}}
-	state.loadedGuideRoutes = make(map[router.Route]struct{})
 	// Reuse the same lexical retriever; semantic retrieval remains governed by the
 	// same configuration as the control. No model-based classification is added.
-	state.capabilities = []router.Capability{router.CapabilityServiceContext}
 	var catalog strings.Builder
-	catalog.WriteString("\nAvailable capabilities (name: purpose). " +
+	catalog.WriteString("\nAvailable tools (name: purpose). " +
 		"Call tool_load with exact names, multiple at once when useful. " +
 		"Schemas are attached in tools on the next completion, not in the loader result. " +
 		"Load before calling; repeated loading is harmless. Resolve unknown identities using service_list. ")
 	if state.readOnly {
+		state.effectiveToolSet[operationBlockedName] = struct{}{}
 		catalog.WriteString("This chat permits read-only tools only. operation_prepare is unavailable. " +
-			"Decline any request to change state directly; do not ask for a target or confirmation. ")
+			"For a supported mutation request call operation_blocked with its type; do not ask for a target or confirmation. ")
 	} else {
 		catalog.WriteString("For mutations load operation_prepare and pass the user's literal target and intention; " +
 			"the backend collects missing details and asks for confirmation. Never execute a mutation directly. ")
@@ -167,19 +128,17 @@ func (g *graph) initializeToolLoading(state *graphExecutionState) {
 			description = description[:catalogDescriptionLimit]
 		}
 		fmt.Fprintf(&catalog, "%s: %s\n", definition.Name, string(description))
-		if experimentLoadingGuidance {
-			if guidance := toolLoadingGuidance(string(definition.Name)); guidance != "" {
-				fmt.Fprintf(&catalog, "  Workflow: %s\n", guidance)
-			}
+		if guidance := toolLoadingGuidance(string(definition.Name)); guidance != "" {
+			fmt.Fprintf(&catalog, "  Workflow: %s\n", guidance)
 		}
 	}
-	state.profile = RouteProfile{Prompt: catalog.String()}
+	state.toolCatalog = catalog.String()
 }
 
 func toolLoadDefinition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name: toolLoadName,
-		Description: "Load full schemas for named capabilities and their read-only prerequisites; " +
+		Description: "Load full schemas for named tools and their read-only prerequisites; " +
 			"call with several names together. " +
 			"Loading never executes tools or grants permissions.",
 		ParametersJSONSchema: map[string]any{
@@ -217,7 +176,8 @@ func (g *graph) operationPrepareDefinition() routing.ToolDefinition {
 				"target": map[string]any{"type": "string",
 					"description": "Copy only the target text the user actually wrote. For 'restart api' use 'api', " +
 						"never an expanded stack or Docker name. Empty only when no target was named."},
-				"replicas": map[string]any{"type": "integer", "description": "Only for service_replicas_set."},
+				"replicas": map[string]any{"type": "integer",
+					"description": "For service_replicas_set or a service-scoped sync_pause_set."},
 				"scope": map[string]any{"type": "string", "enum": []string{"stack", "service"},
 					"description": "Only for sync_pause_set or sync_pause_resume. " +
 						"Omit for restart, replicas and other service operations."},
@@ -244,13 +204,11 @@ func (g *graph) executeToolLoad(state *graphExecutionState, arguments string) (s
 			return "", fmt.Errorf("tool %q is unavailable or disallowed", name)
 		}
 	}
-	if experimentLoadingGuidance {
-		for _, name := range slices.Clone(request.Names) {
-			for _, dependency := range toolLoadingDependencies(name) {
-				if !slices.Contains(request.Names, dependency) &&
-					slices.ContainsFunc(available, func(d routing.ToolDefinition) bool { return string(d.Name) == dependency }) {
-					request.Names = append(request.Names, dependency)
-				}
+	for _, name := range slices.Clone(request.Names) {
+		for _, dependency := range toolLoadingDependencies(name) {
+			if !slices.Contains(request.Names, dependency) &&
+				slices.ContainsFunc(available, func(d routing.ToolDefinition) bool { return string(d.Name) == dependency }) {
+				request.Names = append(request.Names, dependency)
 			}
 		}
 	}
@@ -295,7 +253,7 @@ func (g *graph) prepareLoadedOperation(
 	if batchSize != 1 {
 		return "", false, errors.New("operation_prepare must be called alone")
 	}
-	var intent router.OperationIntent
+	var intent OperationIntent
 	if err := json.Unmarshal([]byte(call.Arguments), &intent, json.RejectUnknownMembers(true)); err != nil {
 		return "", false, errors.New("invalid operation intent")
 	}
@@ -303,7 +261,7 @@ func (g *graph) prepareLoadedOperation(
 	if !ok || !definition.Writable {
 		return "", false, errors.New("unsupported operation")
 	}
-	if err := router.ValidateOperationIntent(&intent); err != nil {
+	if err := validateOperationIntent(&intent); err != nil {
 		return "", false, err
 	}
 	if len(g.allowedToolSet) > 0 {
@@ -315,7 +273,7 @@ func (g *graph) prepareLoadedOperation(
 		state.operationTurn.blocked = &blockedOperation{restriction: ChatRestrictionReadOnly, operation: intent.Type}
 		state.answer = g.config.Localizer.Text("chat.read_only_operation")
 	} else {
-		if experimentLoadingGuidance && intent.Target != "" &&
+		if intent.Target != "" &&
 			!strings.Contains(strings.ToLower(state.userMessage), strings.ToLower(intent.Target)) {
 			return "", false, errors.New("target must be copied literally from the current user message; " +
 				"do not expand a short name using retrieved context. The backend resolves ambiguity. " +
@@ -326,5 +284,48 @@ func (g *graph) prepareLoadedOperation(
 		state.usage.Add(usage)
 	}
 	state.terminalTool = operationPrepareName
+	return state.answer, false, nil
+}
+
+// operationBlockedDefinition reports a refusal without preparing or executing an operation.
+func operationBlockedDefinition() routing.ToolDefinition {
+	return routing.ToolDefinition{
+		Name: operationBlockedName,
+		Description: "Report a requested mutation that cannot be performed in this read-only chat. " +
+			"No action is prepared or executed.",
+		ParametersJSONSchema: map[string]any{
+			"type": "object", "additionalProperties": false, "required": []string{"type"},
+			"properties": map[string]any{"type": map[string]any{"type": "string", "enum": []string{
+				string(OperationServiceRestart), string(OperationServiceReplicasSet),
+				string(OperationServiceSelfHealEnable), string(OperationServiceSelfHealDisable),
+				string(OperationServiceImagePin), string(OperationDeploySync),
+				string(OperationSyncPauseSet), string(OperationSyncPauseResume),
+			}}},
+		},
+	}
+}
+
+func (g *graph) reportBlockedOperation(
+	state *graphExecutionState, arguments string, batchSize int,
+) (string, bool, error) {
+	if !state.readOnly || batchSize != 1 {
+		return "", false, errors.New("operation_blocked is available only as a single call in read-only chats")
+	}
+	var request struct {
+		Type OperationType `json:"type"`
+	}
+	if err := json.Unmarshal([]byte(arguments), &request, json.RejectUnknownMembers(true)); err != nil {
+		return "", false, errors.New("invalid blocked operation type")
+	}
+	switch request.Type {
+	case OperationServiceRestart, OperationServiceReplicasSet, OperationServiceSelfHealEnable,
+		OperationServiceSelfHealDisable, OperationServiceImagePin, OperationDeploySync,
+		OperationSyncPauseSet, OperationSyncPauseResume:
+	default:
+		return "", false, errors.New("unsupported operation type")
+	}
+	state.operationTurn.blocked = &blockedOperation{restriction: ChatRestrictionReadOnly, operation: request.Type}
+	state.answer = g.config.Localizer.Text("chat.read_only_operation")
+	state.terminalTool = operationBlockedName
 	return state.answer, false, nil
 }

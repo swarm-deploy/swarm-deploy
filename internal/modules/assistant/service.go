@@ -21,7 +21,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
@@ -118,10 +117,8 @@ func NewService(
 			guard.NewInjectionChecker(),
 			retriever,
 			completer,
-			router.New(completer, config.ModelName, config.SystemTimezone),
 			tools,
 			allowedTools,
-			metrics,
 			store,
 		),
 		ragIndexSubscriber: ragSubscriber,

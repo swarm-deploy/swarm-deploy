@@ -1,5 +1,3 @@
-//go:build tool_load_experiment && tool_load_recovery
-
 package assistant
 
 import (
@@ -38,9 +36,6 @@ func TestToolLoadingRecoveryAllowsRejectedCallAfterLoadOnly(t *testing.T) {
 }
 
 func TestScopeRecoveryAllowsRejectedCallAfterDiscoveryOnly(t *testing.T) {
-	if !experimentLoadingGuidance {
-		t.Skip("scope validation requires guidance")
-	}
 	state := &graphExecutionState{userMessage: "api tasks", effectiveToolSet: map[string]struct{}{"service_task_list": {}},
 		relevantServices: []model.Info{{Stack: "prod", Name: "api"}}}
 	calls := []llm.ToolCall{{Name: "service_task_list", Arguments: `{"stack_name":"prod","service_name":"api"}`}}

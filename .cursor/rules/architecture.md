@@ -289,7 +289,7 @@ Path: `internal/modules/assistant`.
 
 ### Responsibilities
 
-- Own chat/request lifecycle, conversation history, model clients, routing/capabilities, RAG retrieval/indexing, prompt-injection checks, and built-in tool orchestration.
+- Own chat/request lifecycle, conversation history, model clients, dynamic tool loading, RAG retrieval/indexing, prompt-injection checks, and built-in tool orchestration.
 - Own user clarification and confirmation for supported mutations. For self-heal, present catalog choices and the plan returned by the application use case.
 
 ### Non-responsibilities
@@ -308,7 +308,7 @@ Path: `internal/modules/assistant`.
 
 ### Architectural Invariants
 
-- Preserve capability/tool allowlists and `graph_tool.go`'s rejection of model-initiated mutations. Mutations go through `pending_operation.go` confirmation and target revalidation.
+- Preserve tool allowlists and `graph_tool.go`'s rejection of model-initiated mutations. Mutations go through `pending_operation.go` confirmation and target revalidation.
 - Tools use existing module interfaces/managers and authoritative results; do not bypass them with SDK calls, SQL, or model-invented outcomes.
 - Deployment tools read through the Store exposed by the Deployments module.
 

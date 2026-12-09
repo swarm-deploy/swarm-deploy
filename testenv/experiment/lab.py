@@ -15,8 +15,6 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 LAB = ROOT / "testenv/experiment"
 NAME = "tool-load-20261209-dind"
-SOURCE_REFS = {"A": "123ce7b7fbdb77f501c5fa7c9b9d4ee32831bb7c",
-               "B": "123ce7b7fbdb77f501c5fa7c9b9d4ee32831bb7c", "C": "HEAD"}
 INNER = ["docker", "--host", "tcp://127.0.0.1:12376"]
 OUTER = ["docker", "--host", "unix:///var/run/docker.sock"]
 COMPOSE = OUTER + ["exec", NAME, "docker", "compose", "--project-name", "tool-load-20261209"]
@@ -66,21 +64,16 @@ def switch(variant):
 
 def build(variant, with_ui=False):
     (LAB / "bin").mkdir(exist_ok=True)
-    ref = SOURCE_REFS[variant]
+    if variant != "C":
+        raise ValueError("only the current assistant build is supported")
+    ref = "HEAD"
     commit = subprocess.check_output(["git", "rev-parse", ref], cwd=ROOT, text=True).strip()
-    tags = [] if variant == "A" else ["-tags", "tool_load_experiment"]
-    if variant.startswith("C"):
-        tags[1] += ",tool_load_optimized"
-    if variant == "C":
-        tags[1] += ",tool_load_recovery,tool_load_guidance"
     binary = LAB / "bin" / ("swarm-deploy-" + variant)
     env = dict(os.environ, GOCACHE="/tmp/swarm-layout-gocache", CGO_ENABLED="0")
     with tempfile.TemporaryDirectory(prefix="tool-load-source-") as temp:
         archive = subprocess.check_output(["git", "archive", commit], cwd=ROOT)
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(temp, filter="data")
-        if variant == "B":
-            command(["git", "apply", "--unidiff-zero", str(LAB / "baseline-b.patch")], cwd=temp)
         dist = Path(temp) / "ui/dist"
         if with_ui:
             if not (ROOT / "ui/dist/assets").is_dir():
@@ -89,10 +82,10 @@ def build(variant, with_ui=False):
         else:
             dist.mkdir(exist_ok=True)
             (dist / "index.html").write_text("Assistant API experiment; UI bundle not built.")
-        command(["go", "build", "-buildvcs=false", *tags, "-o", str(binary), "./cmd/swarm-deploy"], cwd=temp, env=env)
+        command(["go", "build", "-buildvcs=false", "-o", str(binary), "./cmd/swarm-deploy"], cwd=temp, env=env)
     (LAB / "bin" / (variant + ".json")).write_text(json.dumps({
-        "source_commit": commit, "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "tags": tags,
-        "ui": with_ui, "baseline_patch_sha256": hashlib.sha256((LAB / "baseline-b.patch").read_bytes()).hexdigest() if variant == "B" else None}))
+        "source_commit": commit, "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "tags": [],
+        "ui": with_ui}))
 
 
 def fixture(name, restore=False):
@@ -143,7 +136,7 @@ def wait_git_failure_alert():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["up", "switch", "seed", "fixture", "build"])
-    parser.add_argument("value", nargs="?", default="A")
+    parser.add_argument("value", nargs="?", default="C")
     parser.add_argument("--restore", action="store_true")
     parser.add_argument("--ui", action="store_true", help="embed the locally built UI")
     args = parser.parse_args()
@@ -162,7 +155,7 @@ if __name__ == "__main__":
         command(OUTER + ["start", NAME], stdout=subprocess.DEVNULL)
         (LAB / "results").mkdir(exist_ok=True)
         if not (LAB / "bin/swarm-deploy").exists():
-            shutil.copyfile(LAB / "bin/swarm-deploy-A", LAB / "bin/swarm-deploy")
+            shutil.copyfile(LAB / "bin/swarm-deploy-C", LAB / "bin/swarm-deploy")
             (LAB / "bin/swarm-deploy").chmod(0o755)
         for _ in range(30):
             if subprocess.run(INNER + ["info"], capture_output=True).returncode == 0:

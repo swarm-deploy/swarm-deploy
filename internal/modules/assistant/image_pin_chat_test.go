@@ -1,7 +1,6 @@
 package assistant
 
 import (
-	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -38,14 +37,10 @@ import (
 func TestPinRunningImageThroughChat(t *testing.T) {
 	const digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		assert.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": map[string]any{
-				"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_image_pin","target":"prod/api"},"scoped_request":""}`,
-			}}},
-		}))
+		writeOperationResponse(t, w, req, `{"type":"service_image_pin","target":"prod/api"}`)
 	}))
 	defer server.Close()
 
@@ -125,7 +120,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	confirmed := service.Chat(t.Context(), ChatRequest{ConversationID: first.ConversationID, Message: "да"})
 	require.Equal(t, StatusCompleted, confirmed.Status, confirmed.Answer)
 	assert.Nil(t, confirmed.Selection)
-	assert.EqualValues(t, 1, requests.Load(), "confirmation must not call the model")
+	assert.EqualValues(t, 2, requests.Load(), "confirmation must not call the model")
 	require.Len(t, confirmed.Artifacts, 1)
 	branchArtifact := confirmed.Artifacts[0]
 	assert.Equal(t, conversation.ArtifactTypeGitBranch, branchArtifact.Type)

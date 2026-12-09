@@ -194,7 +194,7 @@ func TestDockerEventExecutorTracesOnlyResultSize(t *testing.T) {
 	executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, reader, nil)
 	recorder := tracetest.NewSpanRecorder()
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()), sdktrace.WithSpanProcessor(recorder))
 	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
 	executor.tracer = provider.Tracer("test")
 	for _, tc := range []struct{ name, args string }{{"docker_event_list", `{}`}, {"docker_event_get", `{"id":"event"}`}} {

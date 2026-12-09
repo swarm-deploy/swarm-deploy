@@ -254,7 +254,7 @@ func parseDeploymentListFilter(request deploymentListRequest) (deploymentmodel.L
 		filter.Stacks = []string{stack}
 	}
 	if service := strings.TrimSpace(request.Service); service != "" {
-		filter.Services = []string{service}
+		filter.DesiredServices = []string{service}
 	}
 	return filter, nil
 }

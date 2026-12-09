@@ -83,10 +83,10 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 		requests = append(requests, req)
 		switch len(requests) {
 		case 1:
-			return llm.CompletionResponse{Content: `{"route":"diagnostics","capabilities":["incident_history"],"operation":null,"scoped_request":""}`}, nil
+			return toolCall("load-pm", toolLoadName, `{"names":["postmortem_generate"]}`), nil
 		case 2:
 			assert.False(t, containsTool(req, "docker_event_list"))
-			return toolCall("cap", assistantCapabilityRequestTool, `{"capabilities":["docker_events"]}`), nil
+			return toolCall("cap", toolLoadName, `{"names":["docker_event_list","docker_event_get"]}`), nil
 		case 3:
 			assert.True(t, containsTool(req, "docker_event_list"))
 			assert.True(t, containsTool(req, "docker_event_get"))

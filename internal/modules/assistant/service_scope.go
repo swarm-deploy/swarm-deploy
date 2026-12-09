@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
@@ -40,11 +41,11 @@ func ambiguousReadTargets(state *graphExecutionState, call llm.ToolCall) []strin
 			continue
 		}
 		if args["service"] == name && args["stack"] == nil &&
-			!slices.ContainsFunc(stacks, func(stack string) bool { return strings.Contains(userText, strings.ToLower(stack)) }) {
+			!slices.ContainsFunc(stacks, func(stack string) bool { return mentionsScope(userText, stack, name) }) {
 			return qualifiedScopeTargets(stacks, name)
 		}
 		if slices.ContainsFunc(stacks, func(stack string) bool {
-			return !strings.Contains(userText, strings.ToLower(stack)) &&
+			return !mentionsScope(userText, stack, name) &&
 				(scopedReadArguments(args, stack, name) || scopedDeploymentArgument(state, args, stack, userText))
 		}) {
 			return qualifiedScopeTargets(stacks, name)
@@ -116,7 +117,7 @@ func readScopeGroups(state *graphExecutionState) map[string][]string {
 			stacks = append(stacks, deployment.Stack)
 		}
 		if len(stacks) > 0 {
-			groups[args.Service] = stacks
+			groups[args.Service] = append(groups[args.Service], stacks...)
 		}
 	}
 	return groups
@@ -220,7 +221,7 @@ func unverifiedReadScope(state *graphExecutionState, call llm.ToolCall) error {
 	}
 	for _, service := range state.relevantServices {
 		if scopedReadArguments(args, service.Stack, service.Name) &&
-			!strings.Contains(userText, strings.ToLower(service.Stack)) && !hasCrossStackEvidence(calls, service.Stack) {
+			!mentionsScope(userText, service.Stack, service.Name) && !hasCrossStackEvidence(calls, service.Stack) {
 			if call.Name == alertListToolName {
 				return fmt.Errorf("resource_id is an Alert Management identity, not a Docker service name. " +
 					"Call alert_list without resource_id to discover actual incidents, then follow their deployment_id. " +
@@ -298,6 +299,19 @@ func scopeResultContainsStack(raw, stack string) bool {
 	}
 	for _, item := range result.Alerts {
 		if item.ResourceID == stack || strings.HasPrefix(item.ResourceID, stack+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// mentionsScope recognizes an exact stack or full Swarm service identifier.
+func mentionsScope(text, stack, service string) bool {
+	for _, token := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' && r != '.'
+	}) {
+		token = strings.Trim(token, ".")
+		if token == strings.ToLower(stack) || token == strings.ToLower(stack+"_"+service) {
 			return true
 		}
 	}

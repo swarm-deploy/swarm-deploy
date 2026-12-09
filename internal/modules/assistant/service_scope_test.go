@@ -121,3 +121,24 @@ func TestReadScopeRejectsInventedJournalServiceName(t *testing.T) {
 	assert.NoError(t, unverifiedReadScope(state, llm.ToolCall{Name: dockerEventListToolName,
 		Arguments: `{"service_names":["removed_old-api"]}`}), "an explicit historical identifier remains usable")
 }
+
+func TestReadScopePreservesCandidatesAcrossPages(t *testing.T) {
+	state := &graphExecutionState{
+		relevantServices: []model.Info{{Stack: "prod", Name: "api"}},
+		toolCalls: []conversation.ToolCall{
+			{Name: deploymentListToolName, Arguments: `{"service":"api"}`, Result: `{"deployments":[{"stack":"stage"}],"next_cursor":"page-2"}`},
+			{Name: deploymentListToolName, Arguments: `{"service":"api","cursor":"page-2"}`, Result: `{"deployments":[{"stack":"dev"}]}`},
+		},
+	}
+	assert.ElementsMatch(t, []string{"prod", "stage", "dev"}, readScopeGroups(state)["api"])
+}
+
+func TestReadScopeDoesNotConfuseStackPrefixes(t *testing.T) {
+	state := &graphExecutionState{
+		userMessage:      "api in prod-blue",
+		effectiveToolSet: map[string]struct{}{"service_health_get": {}},
+		relevantServices: []model.Info{{Stack: "prod", Name: "api"}, {Stack: "prod-blue", Name: "api"}},
+	}
+	assert.NotEmpty(t, ambiguousReadTargets(state, llm.ToolCall{Name: "service_health_get", Arguments: `{"stack_name":"prod","service_name":"api"}`}))
+	assert.Empty(t, ambiguousReadTargets(state, llm.ToolCall{Name: "service_health_get", Arguments: `{"stack_name":"prod-blue","service_name":"api"}`}))
+}

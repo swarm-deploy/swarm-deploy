@@ -30,27 +30,27 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 		{
 			name:           "Russian expiry lookup",
 			message:        fmt.Sprintf("Когда истекает TLS-сертификат %s?", address),
-			decision:       `{"route":"lookups","capabilities":["tls"],"operation":null,"scoped_request":""}`,
+			decision:       `{"names":["tls_certificate_check"]}`,
 			wantToolResult: "unknown_authority", wantTLS: true,
 		},
 		{
 			name:           "English validation diagnosis",
 			message:        fmt.Sprintf("Why does TLS certificate validation fail on %s?", address),
-			decision:       `{"route":"diagnostics","capabilities":["tls"],"operation":null,"scoped_request":""}`,
+			decision:       `{"names":["tls_certificate_check"]}`,
 			allowedTools:   []string{tlsCheckTool},
 			wantToolResult: "unknown_authority", wantTLS: true,
 		},
 		{
 			name:     "TLS concept",
 			message:  "What does the TLS handshake do?",
-			decision: `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`,
+			decision: `{"names":["date"]}`,
 		},
 		{
 			name:           "allowlist excludes TLS",
 			message:        fmt.Sprintf("Check the TLS certificate on %s", address),
-			decision:       `{"route":"lookups","capabilities":["tls"],"operation":null,"scoped_request":""}`,
+			decision:       `{"names":["tls_certificate_check"]}`,
 			allowedTools:   []string{"date"},
-			wantToolResult: "tool is not allowed by the selected assistant capabilities",
+			wantToolResult: "tool schema is not loaded",
 		},
 	}
 	for _, tt := range tests {
@@ -88,15 +88,12 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 				expectedRequests++
 			}
 			require.Len(t, requests, expectedRequests)
-			router, generation := <-requests, <-requests
-			assert.True(t, requestContains(router, tt.message))
-			assert.True(t, requestContains(router, "tls: live TLS certificate"))
-			assert.True(t, requestContains(router, "Когда истекает TLS-сертификат"))
-			assert.True(t, requestContains(router, "Why does TLS certificate validation fail"))
+			initial, generation := <-requests, <-requests
+			assert.True(t, requestContains(initial, tt.message))
 			if tt.wantTLS {
 				assert.Contains(t, capturedToolNames(generation), tlsCheckTool)
 				assert.NotContains(t, capturedToolNames(generation), "dns_name_resolve")
-				assert.True(t, requestContains(generation, "Distinguish TCP, handshake, and certificate validation results"))
+				assert.True(t, requestContains(generation, "tls_certificate_check"))
 			} else {
 				assert.NotContains(t, capturedToolNames(generation), tlsCheckTool)
 			}

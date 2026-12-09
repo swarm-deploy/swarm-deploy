@@ -1,5 +1,3 @@
-//go:build tool_load_experiment
-
 package assistant
 
 import (
@@ -53,9 +51,6 @@ func TestToolLoadingHistoryPreservesExactConfigurationBeforeVerboseDiagnostics(t
 }
 
 func TestToolLoadingRejectsExpandedMutationTarget(t *testing.T) {
-	if !experimentLoadingGuidance {
-		t.Skip("requires guidance variant")
-	}
 	executor := NewMockToolExecutor(gomock.NewController(t))
 	executor.EXPECT().Definitions().Return([]routing.ToolDefinition{{Name: config.AssistantToolNameServiceReplicasSet, Writable: true}}).AnyTimes()
 	g := &graph{tools: executor}
@@ -66,9 +61,6 @@ func TestToolLoadingRejectsExpandedMutationTarget(t *testing.T) {
 }
 
 func TestToolLoadingPrerequisitesRespectAllowlist(t *testing.T) {
-	if !experimentLoadingGuidance {
-		t.Skip("requires guidance variant")
-	}
 	for _, allowed := range []bool{false, true} {
 		t.Run(strconv.FormatBool(allowed), func(t *testing.T) {
 			executor := NewMockToolExecutor(gomock.NewController(t))
@@ -95,9 +87,6 @@ func TestToolLoadingPrerequisitesRespectAllowlist(t *testing.T) {
 }
 
 func TestToolLoadingHistoryDoesNotPromoteGeneratedClaimsToEvidence(t *testing.T) {
-	if !experimentLoadingGuidance {
-		t.Skip("requires guidance variant")
-	}
 	turn := conversation.Turn{Role: "assistant", Content: "Invented configuration: revision-1", ToolCalls: []conversation.ToolCall{
 		{Name: "deployment_list", Result: `{"deployments":[{"id":"actual-prior-id","stack":"demo","commit":"actual-commit"}]}`},
 	}}

@@ -51,17 +51,3 @@ func TestBuildSystemPrompt(t *testing.T) {
 		})
 	}
 }
-
-func TestRoutePromptsDoNotContainPlaceholders(t *testing.T) {
-	for route, profile := range routeProfiles {
-		t.Run(string(route), func(t *testing.T) {
-			assert.NotContains(t, profile.Prompt, "{{")
-		})
-	}
-}
-
-func TestDeploymentsPromptUsesServiceContextForReleaseLookup(t *testing.T) {
-	assert.Contains(t, deploymentsPrompt, "retrieved service metadata first")
-	assert.Contains(t, deploymentsPrompt, "call `service_list`")
-	assert.Contains(t, deploymentsPrompt, "resolve the service identity and retry")
-}

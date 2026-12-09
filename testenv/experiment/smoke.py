@@ -1,23 +1,13 @@
 """Bounded provider compatibility checks; never prints or persists the API key."""
 import json
-import os
-import subprocess
 import sys
 import uuid
-from pathlib import Path
 import budget
 
 key_path = sys.argv[1]
 model = budget.MODEL_ALIAS
 results = []
-schema_path = budget.RESULTS / "preflight/router-schema.json"
-if not schema_path.exists():
-    schema_path.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["go", "test", "-tags", "tool_load_experiment", "./internal/modules/assistant/router",
-                    "-run", "TestExportExperimentRouterSchema", "-count=1"], check=True,
-                   cwd=Path(__file__).resolve().parents[2],
-                   env=dict(os.environ, GOCACHE="/tmp/swarm-layout-gocache", EXPERIMENT_ROUTER_SCHEMA=str(schema_path.resolve())))
-
+(budget.RESULTS / "preflight").mkdir(parents=True, exist_ok=True)
 
 def call(name, messages, **extra):
     budget.start("smoke-" + name + "-" + uuid.uuid4().hex[:8], "smoke", "smoke", seconds=90, max_calls=1)
@@ -41,9 +31,6 @@ calls = message.get("tool_calls", [])
 if calls:
     messages += [message, {"role": "tool", "tool_call_id": calls[0]["id"], "content": '{"value":"probe-7319"}'}]
     call("tool-result", messages, tools=[tool])
-schema = json.loads(schema_path.read_text())
-call("router-schema", [{"role": "user", "content": "Classify: list services. Select route services, capabilities service_context and service_runtime, operation null, scoped_request empty."}],
-     response_format={"type": "json_schema", "json_schema": {"name": "route_decision", "schema": schema, "strict": True}})
 # Optional thinking controls are supplied consistently via the local request_options.
 # Accepted parameters do not by themselves prove that hidden reasoning is disabled.
 (budget.RESULTS / ("preflight/smoke-" + uuid.uuid4().hex[:8] + ".json")).write_text(json.dumps(results, ensure_ascii=False, indent=2))

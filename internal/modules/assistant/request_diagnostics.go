@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/trace"
@@ -54,7 +53,6 @@ func calculateModelRequestDiagnostics(
 
 func recordModelRequestDiagnostics(
 	ctx context.Context,
-	route router.Route,
 	diagnostics modelRequestDiagnostics,
 ) {
 	attributes := []attribute.KeyValue{
@@ -65,9 +63,6 @@ func recordModelRequestDiagnostics(
 		tracing.AssistantRequestToolsChars.Int(diagnostics.toolsChars),
 		tracing.AssistantRequestMessageCount.Int(diagnostics.messageCount),
 		tracing.AssistantRequestToolCount.Int(diagnostics.toolCount),
-	}
-	if route != "" {
-		attributes = append(attributes, tracing.AssistantRoute.String(string(route)))
 	}
 	oteltrace.SpanFromContext(ctx).SetAttributes(attributes...)
 }

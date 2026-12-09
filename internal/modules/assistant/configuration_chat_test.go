@@ -83,7 +83,7 @@ func TestConfigurationThroughChat(t *testing.T) {
 			answer: "Не удалось прочитать настройки уведомлений.", wantResult: "expected a JSON object"},
 		{name: "forbidden call", userMessage: "Как у меня настроены уведомления?", arguments: configChatInvalid,
 			forbidden: true, allowedTools: []string{"date"},
-			answer: "Инструмент чтения конфигурации недоступен.", wantResult: "tool is not allowed"},
+			answer: "Инструмент чтения конфигурации недоступен.", wantResult: "tool schema is not loaded"},
 		{name: "provider error", userMessage: "Сколько времени отведено init job?", arguments: `{"section":"deployments"}`,
 			providerError: true, wantResult: `"initJobDefaultTimeout":"17m"`},
 	}
@@ -91,12 +91,12 @@ func TestConfigurationThroughChat(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			spec := configurationChatSpec()
 			spec.Assistant.Tools = tt.allowedTools
-			route := `{"route":"platform","capabilities":["configuration"],"operation":null,"scoped_request":""}`
+			route := `{"names":["swarm_deploy_config_get"]}`
 			if tt.diagnostic {
-				route = `{"route":"diagnostics","capabilities":["configuration","alert_management","pause_sync"],"operation":null,"scoped_request":""}`
+				route = `{"names":["swarm_deploy_config_get","alert_list","alert_get","sync_pause_get"]}`
 			}
 			if tt.concept {
-				route = `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`
+				route = `{"names":["date"]}`
 			}
 			spanOffset := len(recorder.Ended())
 			loggerOffset := logs.Len()
@@ -159,10 +159,10 @@ func TestConfigurationThroughChat(t *testing.T) {
 				expectedCalls = 2
 			}
 			require.Len(t, captures, expectedCalls)
-			router, generation := <-captures, <-captures
-			assert.True(t, requestContains(router, tt.userMessage))
-			assert.True(t, requestContains(router, "configuration: global swarm-deploy settings"))
-			assert.False(t, requestContains(router, configChatPrompt))
+			initial, generation := <-captures, <-captures
+			assert.True(t, requestContains(initial, tt.userMessage))
+			assert.Equal(t, []string{assistantPromptInjectionReportTool, toolLoadName}, capturedToolNames(initial))
+			assert.True(t, requestContains(initial, configChatPrompt))
 			assert.True(t, requestContains(generation, "\n\nProject-specific instructions:\n"+configChatPrompt))
 			assert.False(t, requestContains(generation, "initJobDefaultTimeout"))
 			assert.Equal(t, !tt.concept && !tt.forbidden,

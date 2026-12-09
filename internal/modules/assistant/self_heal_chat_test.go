@@ -1,7 +1,6 @@
 package assistant
 
 import (
-	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -72,12 +71,14 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				requests.Add(1)
 				w.Header().Set("Content-Type", "application/json")
-				assert.NoError(t, json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_self_heal_disable","target":"jobs/backup"},"scoped_request":""}`}}},
-				}))
+				if len(tc.allow) != 0 && requests.Load() == 3 {
+					writeChatResponse(t, w, "forbidden by `assistant.tools`", nil)
+					return
+				}
+				writeOperationResponse(t, w, req, `{"type":"service_self_heal_disable","target":"jobs/backup"}`)
 			}))
 			defer server.Close()
 			service, repo, commit := newSelfHealChat(t, server.URL, tc.language, tc.allow)
@@ -99,7 +100,11 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 			assertNoProposal()
 			if tc.confirmed == "" {
 				assert.Nil(t, first.Selection)
-				assert.EqualValues(t, 1, requests.Load())
+				expected := 2
+				if len(tc.allow) != 0 {
+					expected = 3
+				}
+				assert.EqualValues(t, expected, requests.Load())
 				return
 			}
 			require.NotNil(t, first.Selection)
@@ -122,7 +127,7 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 			}
 			assert.Nil(t, response.Selection)
 			assert.Contains(t, response.Answer, tc.confirmed)
-			assert.EqualValues(t, 1, requests.Load(), "only the initial routing calls the model")
+			assert.EqualValues(t, 2, requests.Load(), "only the initial routing calls the model")
 			if tc.want == "" {
 				assertNoProposal()
 				return

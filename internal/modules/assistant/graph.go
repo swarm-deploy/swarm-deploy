@@ -12,7 +12,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
@@ -30,7 +29,6 @@ const (
 )
 
 const (
-	graphNodeRoute            = "route"
 	graphNodeRetrievePlan     = "retrieve_plan"
 	graphNodeRetrieveLexical  = "retrieve_lexical"
 	graphNodeRetrieveSemantic = "retrieve_semantic"
@@ -55,20 +53,13 @@ var fastConversationMessageIDs = map[string]string{
 	"спасибо":     "greeting.thanks",
 }
 
-type routerFallbackObserver interface {
-	// RecordRouterFallback tracks why the graph selected its fallback route profile.
-	RecordRouterFallback(reason string)
-}
-
 type graph struct {
 	config         Config
 	guard          *guard.InjectionChecker
 	retriever      *rag.Retriever
 	chat           llm.Completer
-	router         router.Router
 	tools          ToolExecutor
 	allowedToolSet map[string]struct{}
-	observer       routerFallbackObserver
 	operations     *operationFlow
 }
 
@@ -77,10 +68,7 @@ type graphExecutionState struct {
 	history                 []conversation.Turn
 	userMessage             string
 	readOnly                bool
-	route                   router.Route
-	profile                 RouteProfile
-	capabilities            []router.Capability
-	loadedGuideRoutes       map[router.Route]struct{}
+	toolCatalog             string
 	effectiveToolSet        map[string]struct{}
 	retrievalPlan           *rag.RetrievalPlan
 	relevantServices        []model.Info
@@ -95,7 +83,6 @@ type graphExecutionState struct {
 	terminalTool            string
 	securityReportAttempted bool
 	scopeDiscoveryRequired  bool
-	routeCompleted          bool
 	incidentInvestigation   bool
 	successfulInvestigation bool
 	toolCalls               []conversation.ToolCall
@@ -125,10 +112,8 @@ func newGraph(
 	guard *guard.InjectionChecker,
 	retriever *rag.Retriever,
 	chat llm.Completer,
-	requestRouter router.Router,
 	tools ToolExecutor,
 	allowedToolSet map[string]struct{},
-	observer routerFallbackObserver,
 	store ServiceStore,
 ) *graph {
 	return &graph{
@@ -136,10 +121,8 @@ func newGraph(
 		guard:          guard,
 		retriever:      retriever,
 		chat:           chat,
-		router:         requestRouter,
 		tools:          tools,
 		allowedToolSet: allowedToolSet,
-		observer:       observer,
 		operations:     newOperationFlow(config, chat, store, tools, guard, allowedToolSet),
 	}
 }
@@ -170,6 +153,7 @@ func (g *graph) run(
 		reportActivity: reportActivity,
 	}
 
+	g.initializeToolLoading(executionState)
 	runnable, err := g.compile(executionState)
 	if err != nil {
 		return executionState.result(), err
@@ -222,13 +206,12 @@ func (g *graph) compile(executionState *graphExecutionState) (*langgraph.Runnabl
 	messageGraph := langgraph.NewMessageGraph()
 	g.addGraphNodes(messageGraph, executionState)
 	g.addGraphEdges(messageGraph, executionState)
-	messageGraph.SetEntryPoint(graphNodeRoute)
+	messageGraph.SetEntryPoint(graphNodeRetrievePlan)
 
 	return messageGraph.Compile()
 }
 
 func (g *graph) addGraphNodes(messageGraph *langgraph.MessageGraph, executionState *graphExecutionState) {
-	messageGraph.AddNode(graphNodeRoute, g.routeNode(executionState))
 	messageGraph.AddNode(graphNodeRetrievePlan, g.retrievePlanNode(executionState))
 	messageGraph.AddNode(graphNodeRetrieveLexical, g.retrieveLexicalNode(executionState))
 	messageGraph.AddNode(graphNodeRetrieveSemantic, g.retrieveSemanticNode(executionState))
@@ -240,24 +223,6 @@ func (g *graph) addGraphNodes(messageGraph *langgraph.MessageGraph, executionSta
 }
 
 func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionState *graphExecutionState) {
-	messageGraph.AddConditionalEdges(
-		graphNodeRoute,
-		func(_ context.Context, _ []llms.MessageContent) string {
-			if executionState.routeCompleted {
-				return langgraph.END
-			}
-			if capabilitiesNeedServiceContext(executionState.capabilities) {
-				return graphNodeRetrievePlan
-			}
-
-			return graphNodePrepare
-		},
-		map[string]string{
-			langgraph.END:         langgraph.END,
-			graphNodePrepare:      graphNodePrepare,
-			graphNodeRetrievePlan: graphNodeRetrievePlan,
-		},
-	)
 	messageGraph.AddConditionalEdges(
 		graphNodeRetrievePlan,
 		func(_ context.Context, _ []llms.MessageContent) string {
@@ -326,84 +291,6 @@ func (g *graph) addGraphEdges(messageGraph *langgraph.MessageGraph, executionSta
 	)
 }
 
-func (g *graph) routeNode(
-	executionState *graphExecutionState,
-) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
-	if experimentToolLoading {
-		return func(_ context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
-			g.initializeToolLoading(executionState)
-			return messages, nil
-		}
-	}
-	return g.llmRouteNode(executionState)
-}
-
-func (g *graph) llmRouteNode(
-	executionState *graphExecutionState,
-) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
-	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
-		executionState.report(g.config.Localizer.Text("progress.route_request"))
-		result, err := g.router.Route(ctx, router.Request{
-			Message:       executionState.userMessage,
-			RecentHistory: executionState.history,
-		})
-		executionState.usage.Add(result.Usage)
-		if err != nil {
-			reason := router.FallbackReason(err)
-			slog.ErrorContext(ctx, "[assistant] router failed",
-				slog.String("reason", reason),
-				slog.Any("err", err),
-			)
-			if g.observer != nil {
-				g.observer.RecordRouterFallback(reason)
-			}
-			return messages, fmt.Errorf("route assistant request: %w", err)
-		}
-
-		route := result.Route
-		executionState.route = route
-		executionState.report(g.config.Localizer.Format("progress.route", map[string]any{"Route": route}))
-		if id := router.LocalMessageID(route); id != "" {
-			executionState.answer = g.config.Localizer.Text(id)
-			executionState.routeCompleted = true
-			return messages, nil
-		}
-		if result.ScopedRequest != "" {
-			if g.guard.Check(result.ScopedRequest) {
-				executionState.rejectedPrompt = "prompt injection detected in scoped request"
-				return messages, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
-			}
-			executionState.userMessage = result.ScopedRequest
-		}
-
-		profile, ok := routeProfile(route)
-		if !ok {
-			return messages, fmt.Errorf("profile for route %q is not configured", route)
-		}
-		executionState.profile = profile
-		executionState.capabilities = append([]router.Capability(nil), result.Capabilities...)
-		executionState.loadedGuideRoutes = make(map[router.Route]struct{})
-		executionState.loadedGuideRoutes[route] = struct{}{}
-		executionState.effectiveToolSet = g.responseToolSet(route, result.Capabilities)
-		if result.Operation != nil {
-			if executionState.readOnly {
-				executionState.operationTurn.blocked = &blockedOperation{
-					restriction: ChatRestrictionReadOnly,
-					operation:   result.Operation.Type,
-				}
-				executionState.answer = g.config.Localizer.Text("chat.read_only_operation")
-				executionState.routeCompleted = true
-				return messages, nil
-			}
-			answer, usage := executionState.operationTurn.startPendingOperation(ctx, *result.Operation)
-			executionState.answer = answer
-			executionState.usage.Add(usage)
-			executionState.routeCompleted = true
-		}
-		return messages, nil
-	}
-}
-
 func (g *graph) retrievePlanNode(
 	executionState *graphExecutionState,
 ) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
@@ -456,7 +343,7 @@ func (g *graph) prepareNode(
 	return func(_ context.Context, state []llms.MessageContent) ([]llms.MessageContent, error) {
 		messages := make([]llm.Message, 0, len(executionState.history)+prepareMessagesExtraCapacity)
 		systemPrompt := buildSystemPrompt(
-			g.config.SystemPrompt, executionState.profile.Prompt,
+			g.config.SystemPrompt, executionState.toolCatalog,
 			g.config.Localizer.Text("prompt.reply_language"), maxToolIterations,
 		)
 		if executionState.readOnly {
@@ -471,18 +358,16 @@ func (g *graph) prepareNode(
 		messages = append(messages, historyMessages...)
 
 		contextChars := 0
-		if capabilitiesNeedServiceContext(executionState.capabilities) {
-			if contextMessage := buildServicesContextMessage(executionState.relevantServices); contextMessage != "" {
-				if g.guard.Check(contextMessage) {
-					executionState.rejectedPrompt = "prompt injection detected in retrieved service metadata"
-					return state, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
-				}
-				contextChars = textChars(contextMessage)
-				messages = append(messages, llm.Message{
-					Role:    "user",
-					Content: contextMessage,
-				})
+		if contextMessage := buildServicesContextMessage(executionState.relevantServices); contextMessage != "" {
+			if g.guard.Check(contextMessage) {
+				executionState.rejectedPrompt = "prompt injection detected in retrieved service metadata"
+				return state, &guard.PromptInjectionError{Prompt: executionState.rejectedPrompt}
 			}
+			contextChars = textChars(contextMessage)
+			messages = append(messages, llm.Message{
+				Role:    "user",
+				Content: contextMessage,
+			})
 		}
 
 		userMessage := executionState.userMessage
@@ -519,7 +404,8 @@ func (g *graph) generateAnswerNode(
 	executionState *graphExecutionState,
 ) func(context.Context, []llms.MessageContent) ([]llms.MessageContent, error) {
 	return func(ctx context.Context, messages []llms.MessageContent) ([]llms.MessageContent, error) {
-		if executionState.terminalTool == operationPrepareName || executionState.terminalTool == serviceScopeClarification {
+		if executionState.terminalTool == operationPrepareName || executionState.terminalTool == serviceScopeClarification ||
+			executionState.terminalTool == operationBlockedName {
 			executionState.pendingToolCalls = nil
 			return messages, nil
 		}
@@ -532,7 +418,6 @@ func (g *graph) generateAnswerNode(
 		request, toolLimitReached := g.answerRequest(executionState)
 		recordModelRequestDiagnostics(
 			ctx,
-			executionState.route,
 			calculateModelRequestDiagnostics(request, executionState.preparedSizes),
 		)
 
@@ -578,7 +463,7 @@ func (g *graph) executeMCPNode(
 		}
 		executionState.toolIterations++
 		toolCalls := executionState.pendingToolCalls
-		loaderOnly := experimentToolLoading && len(toolCalls) == 1 && toolCalls[0].Name == toolLoadName
+		loaderOnly := len(toolCalls) == 1 && toolCalls[0].Name == toolLoadName
 		if !loaderOnly && prepareToolBatch(executionState, toolCalls) {
 			return messages, nil
 		}
@@ -790,10 +675,8 @@ func (g *graph) setGeneratedAnswer(executionState *graphExecutionState, content 
 	if executionState.answer == "" && toolLimitReached {
 		executionState.answer = g.config.Localizer.Text("chat.tool_limit")
 	}
-	if experimentToolLoading && experimentLoadingGuidance {
-		if onlyUnavailableJournalEvidence(executionState) {
-			executionState.answer = g.config.Localizer.Text("chat.journal_unavailable_evidence")
-		}
-		executionState.answer = g.appendEvidenceCoverage(executionState.answer, executionState.toolCalls)
+	if onlyUnavailableJournalEvidence(executionState) {
+		executionState.answer = g.config.Localizer.Text("chat.journal_unavailable_evidence")
 	}
+	executionState.answer = g.appendEvidenceCoverage(executionState.answer, executionState.toolCalls)
 }

@@ -96,8 +96,8 @@ var (
 	AssistantRequestToolsChars        = attribute.Key("swarm-deploy.assistant.request.tools_chars")
 	AssistantRequestMessageCount      = attribute.Key("swarm-deploy.assistant.request.message_count")
 	AssistantRequestToolCount         = attribute.Key("swarm-deploy.assistant.request.tool_count")
-	AssistantRoute                    = attribute.Key("swarm-deploy.assistant.route")
-	AssistantTerminalTool             = attribute.Key("swarm-deploy.assistant.terminal_tool")
+
+	AssistantTerminalTool = attribute.Key("swarm-deploy.assistant.terminal_tool")
 
 	WebhookAuthAuthenticatorName          = attribute.Key("swarm-deploy.webhook.auth.authenticator.name").String
 	WebhookAuthRequestAllowed             = attribute.Key("swarm-deploy.webhook.auth.request.allowed").Bool

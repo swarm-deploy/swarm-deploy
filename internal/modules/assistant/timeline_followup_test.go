@@ -39,30 +39,32 @@ func TestTimelineFollowupUsesKnownDeploymentWithoutSyncConfirmation(t *testing.T
 				switch len(requests) {
 				case 1:
 					assert.True(t, requestContains(request, "Расскажи как прошел деплой ntfy"))
-					assert.True(t, requestContains(request, "Хочешь, покажу"))
-					assert.True(t, requestContains(request, "Read-only inspection, including timeline follow-ups, requires operation=null"))
-					writeChatResponse(t, w, `{"route":"deployments","capabilities":["deployment_history"],"operation":null,"scoped_request":"покажи таймлайн деплоя ntfy"}`, nil)
+					assert.True(t, requestContains(request, "ntfy-deploy-42"))
+					assert.NotContains(t, capturedToolNames(request), operationPrepareName)
+					writeChatResponse(t, w, `{"names":["deploy_timeline_get"]}`, nil)
 				case 2:
 					assert.Contains(t, capturedToolNames(request), "deploy_timeline_get")
 					assert.NotContains(t, capturedToolNames(request), "deploy_sync_trigger")
 					assert.True(t, requestContains(request, "ntfy-deploy-42"), "previous tool evidence must retain deployment identity")
-					assert.True(t, requestContains(request, "do not ask to start GitOps synchronization"))
+					assert.NotContains(t, capturedToolNames(request), operationPrepareName)
 					writeChatResponse(t, w, "", []map[string]any{{"id": "timeline", "type": "function",
 						"function": map[string]any{"name": "deploy_timeline_get", "arguments": `{"deployment_id":"ntfy-deploy-42"}`}}})
 				case 3:
 					assert.True(t, requestContains(request, timeline))
 					writeChatResponse(t, w, "Commit created, then the deployment attempt succeeded. Journal evidence is unavailable.", nil)
 				case 4:
-					writeChatResponse(t, w, `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger","target":"","replicas":null,"scope":"","expires_at":null},"scoped_request":""}`, nil)
+					writeChatResponse(t, w, `{"names":["operation_prepare"]}`, nil)
+				case 5:
+					writeChatResponse(t, w, "", testToolCalls(operationPrepareName, `{"type":"deploy_sync_trigger","target":""}`))
 				default:
 					t.Errorf("unexpected completion request %d", len(requests))
 				}
 			}))
 			defer server.Close()
-			service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), tools, nil, history)
+			service := newAssistantTestServiceWithHistory(t, server.URL, serviceStore(t, nil), tools, nil, history)
 			response := service.Chat(t.Context(), ChatRequest{ConversationID: "timeline-chat", Message: message})
 			require.Equal(t, StatusCompleted, response.Status)
-			assert.Equal(t, "Commit created, then the deployment attempt succeeded. Journal evidence is unavailable.", response.Answer)
+			assert.Contains(t, response.Answer, "Commit created, then the deployment attempt succeeded. Journal evidence is unavailable.")
 			assert.Nil(t, response.Selection)
 			assert.Empty(t, response.Operation)
 			_, pending := service.graph.operations.pending.get(response.ConversationID)
@@ -75,7 +77,7 @@ func TestTimelineFollowupUsesKnownDeploymentWithoutSyncConfirmation(t *testing.T
 			assert.NotNil(t, syncResponse.Selection)
 			_, pending = service.graph.operations.pending.get(syncResponse.ConversationID)
 			assert.True(t, pending)
-			assert.Len(t, requests, 4)
+			assert.Len(t, requests, 5)
 		})
 	}
 }
