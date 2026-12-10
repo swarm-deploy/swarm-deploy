@@ -1315,6 +1315,8 @@
   "stack": {
     "managed": "Managed",
     "external": "External",
+    "loadingServices": "Loading services...",
+    "servicesError": "Failed to load services: {error}",
     "changedResources": "{count} resource changed | {count} resources changed",
     "commitLabel": "Commit:",
     "compareAction": "Compare",

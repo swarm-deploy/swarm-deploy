@@ -4,9 +4,10 @@ import { formatNumber, plural, t } from "../i18n";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
-import { fetchAlerts, fetchDeployments, fetchStackResources, fetchStacks } from "../api/overview";
+import { fetchAlerts, fetchDeployments, fetchStackResources, fetchStack } from "../api/overview";
+import { ApiError } from "../api/client";
 import { fetchServices } from "../api/services";
-import type { Alert, DeploymentSummary, NetworkInfo, ServiceInfo, StackResourceInfo, StackView } from "../api/types";
+import type { Alert, DeploymentSummary, NetworkInfo, ServiceInfo, StackResourceInfo, StackDetailsResponse } from "../api/types";
 import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppPanel from "../components/common/AppPanel.vue";
@@ -24,7 +25,7 @@ import { stackSyncStatus } from "../utils/stackStatus";
 const route = useRoute();
 const store = useOverviewStore();
 const stackName = computed(() => typeof route.params.stack === "string" ? route.params.stack : "");
-const stack = ref<StackView | null>(null);
+const stack = ref<StackDetailsResponse | null>(null);
 const services = ref<ServiceInfo[]>([]);
 const deployments = ref<DeploymentSummary[]>([]);
 const alerts = ref<Alert[]>([]);
@@ -33,12 +34,15 @@ const secrets = ref<StackResourceInfo[]>([]);
 const configs = ref<StackResourceInfo[]>([]);
 const loading = ref(false);
 const error = ref("");
+const servicesError = ref("");
+const servicesLoading = ref(false);
+const gitops = computed(() => stack.value?.gitops);
 const deploymentsError = ref("");
 const alertsError = ref("");
 const resourcesError = ref("");
 const syncPauseOpen = ref(false);
-const syncStatus = computed(() => stackSyncStatus(stack.value?.status));
-const syncActionLabel = computed(() => stack.value?.stack_pause_active ? t("syncPause.resumeStack") : t("common.pauseSync"));
+const syncStatus = computed(() => stackSyncStatus(gitops.value?.status));
+const syncActionLabel = computed(() => gitops.value?.stack_pause_active ? t("syncPause.resumeStack") : t("common.pauseSync"));
 let request = 0;
 
 function errorMessage(reason: unknown): string {
@@ -79,20 +83,16 @@ async function load() {
   deploymentsError.value = "";
   alertsError.value = "";
   resourcesError.value = "";
-  if (!name.trim()) { loading.value = false; return; }
+  servicesError.value = "";
+  servicesLoading.value = false;
+  syncPauseOpen.value = false;
+  if (!name) { loading.value = false; return; }
   loading.value = true;
-  const [stackResult, serviceResult, deploymentResult, alertResult, resourceResult] = await Promise.allSettled([
-    fetchStacks(), fetchServices(), fetchDeployments({ stack: name, limit: 4 }),
+  const [, , deploymentResult, alertResult, resourceResult] = await Promise.allSettled([
+    loadIdentity(name, current), loadServices(name, current), fetchDeployments({ stack: name, limit: 4 }),
     fetchAlerts({ status: "open", stack: name }), fetchStackResources(name),
   ]);
   if (current !== request) return;
-  if (stackResult.status === "fulfilled") {
-    stack.value = stackResult.value.stacks?.find((item) => item.name === name) ?? null;
-  } else error.value = errorMessage(stackResult.reason);
-  if (serviceResult.status === "fulfilled") {
-    services.value = (serviceResult.value.services ?? []).filter((item) => item.stack === name)
-      .sort((left, right) => left.name.localeCompare(right.name));
-  } else error.value = [error.value, errorMessage(serviceResult.reason)].filter(Boolean).join("; ");
   if (deploymentResult.status === "fulfilled") {
     deployments.value = (deploymentResult.value.deployments ?? []).filter((item) => item.stack === name)
       .sort((left, right) => Date.parse(right.started_at) - Date.parse(left.started_at)).slice(0, 4);
@@ -107,7 +107,35 @@ async function load() {
     secrets.value = resourceResult.value.secrets ?? [];
     configs.value = resourceResult.value.configs ?? [];
   } else resourcesError.value = errorMessage(resourceResult.reason);
-  loading.value = false;
+}
+
+async function loadIdentity(name: string, pageRequest: number): Promise<void> {
+  try {
+    const response = await fetchStack(name);
+    if (pageRequest === request) stack.value = response;
+  } catch (reason) {
+    if (pageRequest !== request) return;
+    if (!(reason instanceof ApiError && reason.status === 404)) error.value = errorMessage(reason);
+  } finally {
+    if (pageRequest === request) loading.value = false;
+  }
+}
+
+let servicesRequest = 0;
+async function loadServices(name = stackName.value, pageRequest = request): Promise<void> {
+  const current = ++servicesRequest;
+  servicesLoading.value = true;
+  servicesError.value = "";
+  try {
+    const response = await fetchServices({ stack: name });
+    if (pageRequest !== request || current !== servicesRequest) return;
+    services.value = response.services ?? [];
+  } catch (reason) {
+    if (pageRequest !== request || current !== servicesRequest) return;
+    servicesError.value = errorMessage(reason);
+  } finally {
+    if (pageRequest === request && current === servicesRequest) servicesLoading.value = false;
+  }
 }
 
 function openPause(closeMenu: () => void): void {
@@ -129,30 +157,30 @@ onUnmounted(() => { request++; });
       <div class="stack-hero-icon"><DeploymentIcon name="stack" /></div>
       <div class="stack-hero-copy">
         <div class="stack-hero-title">
-          <h2>{{ stackName }}</h2>
-          <span v-if="stack && !error" class="stack-state" :class="`stack-state--${syncStatus.kind}`">
+          <h2>{{ stack?.name ?? stackName }}</h2>
+          <span v-if="gitops && !error" class="stack-state" :class="`stack-state--${syncStatus.kind}`">
             <span class="stack-state-dot" />{{ syncStatus.label }}
           </span>
         </div>
-        <dl v-if="stack && !error" class="stack-hero-metadata">
-          <div><dt>{{ t('stack.updatedLabel') }}</dt><dd>{{ formatDate(stack.last_deploy_at) }}</dd></div>
+        <dl v-if="gitops && !error" class="stack-hero-metadata">
+          <div><dt>{{ t('stack.updatedLabel') }}</dt><dd>{{ formatDate(gitops.last_deploy_at) }}</dd></div>
           <div><dt>{{ t('stack.commitLabel') }}</dt><dd>
-            <button v-if="stack.last_commit" type="button" class="stack-commit-button"
-              :aria-label="t('common.openCommit', { commit: shortCommitHash(stack.last_commit) })"
-              @click="store.openCommitDetailsModal(stack.last_commit)">
-              {{ shortCommitHash(stack.last_commit) }}
+            <button v-if="gitops.last_commit" type="button" class="stack-commit-button"
+              :aria-label="t('common.openCommit', { commit: shortCommitHash(gitops.last_commit) })"
+              @click="store.openCommitDetailsModal(gitops.last_commit)">
+              {{ shortCommitHash(gitops.last_commit) }}
             </button>
             <span v-else>{{ t('common.notApplicable') }}</span>
           </dd></div>
         </dl>
       </div>
-      <div v-if="stack && !error" class="stack-hero-actions">
+      <div v-if="stack && gitops && !error" class="stack-hero-actions">
         <button
           type="button"
           class="stack-action-button stack-compare-button"
           :aria-label="t('stack.compareState')"
           :title="t('stack.compareState')"
-          @click="store.openStackManifestModal(stack.name, stack.compose_file)"
+          @click="store.openStackManifestModal(stack.name, gitops.compose_file)"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M14 2H6a2 2 0 0 0-2 2v16h7" />
@@ -176,21 +204,21 @@ onUnmounted(() => { request++; });
     </AppTableEmpty>
     <AppTableEmpty v-else-if="!stack" :message="t('stack.notFound')" />
     <template v-else>
-      <p v-if="stack.last_error" class="stack-error" role="alert">{{ stack.last_error }}</p>
+      <p v-if="gitops?.last_error" class="stack-error" role="alert">{{ gitops.last_error }}</p>
 
       <dl class="stack-summary" :aria-label="t('stack.summary')">
-        <div class="stack-summary-health" data-summary="health">
+        <div v-if="gitops" class="stack-summary-health" data-summary="health">
           <DeploymentIcon name="check" class="metric-icon--success" />
           <div>
             <dt>{{ t('stack.serviceHealth') }}</dt>
-            <dd><strong>{{ t('common.ratio', { current: formatNumber(stack.status?.synced ?? 0), total: formatNumber(services.length) }) }}</strong><span>{{ t('stack.syncedCaption') }}</span></dd>
+            <dd><strong>{{ t('common.ratio', { current: formatNumber(gitops.status?.synced ?? 0), total: servicesLoading || servicesError ? t('common.notApplicable') : formatNumber(services.length) }) }}</strong><span>{{ t('stack.syncedCaption') }}</span></dd>
           </div>
         </div>
-        <div class="stack-summary-drift" :class="{ 'stack-summary-drift--warning': (stack.status?.out_of_synced ?? 0) > 0 }" data-summary="out-of-sync">
+        <div v-if="gitops" class="stack-summary-drift" :class="{ 'stack-summary-drift--warning': (gitops.status?.out_of_synced ?? 0) > 0 }" data-summary="out-of-sync">
           <DeploymentIcon name="warning" />
           <div>
             <dt>{{ t('stack.outOfSync') }}</dt>
-            <dd>{{ formatNumber(stack.status?.out_of_synced ?? 0) }}</dd>
+            <dd>{{ formatNumber(gitops.status?.out_of_synced ?? 0) }}</dd>
           </div>
         </div>
         <div class="stack-summary-resources">
@@ -216,7 +244,12 @@ onUnmounted(() => { request++; });
         <div class="stack-primary">
           <AppPanel tag="section" class="detail-section stack-services-panel" aria-labelledby="stack-services-title">
             <template #header><h3 id="stack-services-title">{{ t('common.services') }}</h3></template>
-            <ServicesTable :services="services" min-width="460px" variant="stack-detail" />
+            <AppTableEmpty v-if="servicesLoading" role="status" :message="t('stack.loadingServices')" />
+            <AppTableEmpty v-else-if="servicesError" role="alert">
+              {{ t('stack.servicesError', { error: servicesError }) }}
+              <AppButton variant="secondary" compact @click="loadServices()">{{ t('common.retry') }}</AppButton>
+            </AppTableEmpty>
+            <ServicesTable v-else :services="services" min-width="460px" variant="stack-detail" />
           </AppPanel>
           <DeploymentActivityChart :stack="stack.name" />
         </div>
@@ -241,7 +274,7 @@ onUnmounted(() => { request++; });
       </div>
 
     </template>
-    <SyncPauseModal :open="syncPauseOpen" :stack="stackName" @close="syncPauseOpen = false" @changed="pauseChanged" />
+    <SyncPauseModal v-if="gitops" :open="syncPauseOpen" :stack="stackName" @close="syncPauseOpen = false" @changed="pauseChanged" />
   </section>
 </template>
 

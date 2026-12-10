@@ -226,3 +226,51 @@ func TestCatalogWritesRespectOwnership(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []domain.Info{added, deployment}, all)
 }
+
+func TestServiceStoreExactStackReads(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	store := NewSQLStore(db)
+	for _, stack := range []string{"app", "app-extra", "", "app' OR 1=1 --"} {
+		require.NoError(t, store.ReplaceStack(t.Context(), stack, []domain.Info{{Name: "z", Stack: stack}, {Name: "a", Stack: stack}}))
+	}
+	for _, stack := range []string{"app", "app-extra", "app' OR 1=1 --", "missing", "ap", "APP"} {
+		t.Run(stack, func(t *testing.T) {
+			items, err := store.ReadByStack(t.Context(), stack)
+			require.NoError(t, err)
+			exists, err := store.StackExists(t.Context(), stack)
+			require.NoError(t, err)
+			if stack == "missing" || stack == "ap" || stack == "APP" {
+				assert.Equal(t, []domain.Info{}, items)
+				assert.False(t, exists)
+			} else {
+				assert.Equal(t, []domain.Info{{Name: "a", Stack: stack}, {Name: "z", Stack: stack}}, items)
+				assert.True(t, exists)
+			}
+		})
+	}
+	exists, err := store.StackExists(t.Context(), "")
+	require.NoError(t, err)
+	assert.False(t, exists)
+	// Existence must not decode payloads, even for a damaged catalog row.
+	_, err = db.Exec(t.Context(), `UPDATE services SET payload = '"invalid"' WHERE stack = 'app'`)
+	require.NoError(t, err)
+	exists, err = store.StackExists(t.Context(), "app")
+	require.NoError(t, err)
+	assert.True(t, exists)
+	_, err = store.ReadByStack(t.Context(), "app")
+	require.Error(t, err)
+}
+
+func TestServiceStoreStackReadErrors(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	store := NewSQLStore(db)
+	require.NoError(t, db.Close())
+	_, err = store.ReadByStack(t.Context(), "app")
+	require.Error(t, err)
+	exists, err := store.StackExists(t.Context(), "app")
+	require.Error(t, err)
+	assert.False(t, exists)
+}

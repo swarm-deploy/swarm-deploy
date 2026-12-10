@@ -26,16 +26,25 @@ type serviceRow struct {
 // NewSQLStore creates a service repository.
 func NewSQLStore(db storage.Database) *SQLStore { return &SQLStore{db: db} }
 
-// List returns the service catalog in stack/name order.
+// ReadAll returns the service catalog in stack/name order.
 func (s *SQLStore) ReadAll(ctx context.Context) ([]domain.Info, error) {
-	query, _, err := s.db.Dialect().From("services").Prepared(true).
-		Select("stack", "name", "payload").
-		Order(goqu.I("stack").Asc(), goqu.I("name").Asc()).ToSQL()
+	return s.readServices(ctx, s.db.Dialect().From("services").
+		Order(goqu.I("stack").Asc(), goqu.I("name").Asc()))
+}
+
+// ReadByStack returns only exact stack matches in service-name order.
+func (s *SQLStore) ReadByStack(ctx context.Context, stack string) ([]domain.Info, error) {
+	return s.readServices(ctx, s.db.Dialect().From("services").
+		Where(goqu.Ex{"stack": stack}).Order(goqu.I("name").Asc()))
+}
+
+func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset) ([]domain.Info, error) {
+	query, args, err := dataset.Prepared(true).Select("stack", "name", "payload").ToSQL()
 	if err != nil {
 		return nil, err
 	}
 	var rows []serviceRow
-	if err = s.db.Select(ctx, &rows, query); err != nil {
+	if err = s.db.Select(ctx, &rows, query, args...); err != nil {
 		return nil, err
 	}
 	result := make([]domain.Info, 0, len(rows))
@@ -47,6 +56,26 @@ func (s *SQLStore) ReadAll(ctx context.Context) ([]domain.Info, error) {
 		result = append(result, row.toInfo(raw.Stack, raw.Name))
 	}
 	return result, nil
+}
+
+// StackExists checks identity without loading or decoding service payloads.
+func (s *SQLStore) StackExists(ctx context.Context, stack string) (bool, error) {
+	if stack == "" {
+		return false, nil
+	}
+	query, args, err := s.db.Dialect().From("services").Prepared(true).
+		Select(goqu.V(1)).Where(goqu.Ex{"stack": stack}).Limit(1).ToSQL()
+	if err != nil {
+		return false, err
+	}
+	var found int
+	if err = s.db.Get(ctx, &found, query, args...); errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // Get returns one catalog entry without hiding SQL errors.

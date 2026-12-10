@@ -33,24 +33,35 @@ func (h *handler) listStacks(ctx context.Context, snapshot model.Runtime) ([]gen
 	stacks := h.stackProvider.Stacks()
 	mapped := make([]generated.StackView, 0, len(stacks))
 	for _, stackCfg := range stacks {
-		stackSnapshot, exists := snapshot.Stacks[stackCfg.Name]
-		item := toGeneratedStack(stackCfg, stackSnapshot, exists)
-		paused := 0
-		stackPauseActive := false
-		if h.syncPauses != nil {
-			pauseState, err := h.syncPauses.GetStack(ctx, stackCfg.Name)
-			if err != nil {
-				return nil, err
-			}
-			paused = len(pauseState.EffectivelyPausedServices)
-			stackPauseActive = pauseState.StackPause != nil
+		item, err := h.stackView(ctx, stackCfg, snapshot)
+		if err != nil {
+			return nil, err
 		}
-		item.EffectivelyPausedServices = generated.NewOptInt(paused)
-		item.StackPauseActive = generated.NewOptBool(stackPauseActive)
 		mapped = append(mapped, item)
 	}
 
 	return mapped, nil
+}
+
+// stackView applies the same runtime and pause projection to list and detail reads.
+func (h *handler) stackView(
+	ctx context.Context, stackCfg config.StackSpec, snapshot model.Runtime,
+) (generated.StackView, error) {
+	stackSnapshot, exists := snapshot.Stacks[stackCfg.Name]
+	item := toGeneratedStack(stackCfg, stackSnapshot, exists)
+	paused := 0
+	stackPauseActive := false
+	if h.syncPauses != nil {
+		pauseState, err := h.syncPauses.GetStack(ctx, stackCfg.Name)
+		if err != nil {
+			return generated.StackView{}, err
+		}
+		paused = len(pauseState.EffectivelyPausedServices)
+		stackPauseActive = pauseState.StackPause != nil
+	}
+	item.EffectivelyPausedServices = generated.NewOptInt(paused)
+	item.StackPauseActive = generated.NewOptBool(stackPauseActive)
+	return item, nil
 }
 
 func toGeneratedStack(stackCfg config.StackSpec, stack model.Stack, exists bool) generated.StackView {
