@@ -11,6 +11,13 @@ import (
 
 // storeInfo is the JSON part of a services row. Stack and name live only in columns.
 type storeInfo struct {
+	// DockerID is the stable Docker service identifier.
+	DockerID string `json:"docker_id"`
+	// FullName is the full Docker service name, including any stack prefix.
+	FullName string `json:"full_name"`
+	// Managed reports whether the GitOps managed label is true.
+	Managed bool `json:"managed"`
+
 	// KnownApp is a recognized application identifier.
 	KnownApp knownapp.Name `json:"known_app"`
 	// Description is a human-readable service description.
@@ -35,6 +42,7 @@ type storeInfo struct {
 
 func (i storeInfo) toInfo(stack, name string) model.Info {
 	return model.Info{
+		DockerID: i.DockerID, FullName: i.FullName, Managed: i.Managed,
 		Metadata: metadata.Metadata{
 			KnownApp:           i.KnownApp,
 			Description:        i.Description,
@@ -54,6 +62,7 @@ func (i storeInfo) toInfo(stack, name string) model.Info {
 
 func storeInfoFromServiceInfo(info model.Info) storeInfo {
 	return storeInfo{
+		DockerID: info.DockerID, FullName: info.FullName, Managed: info.Managed,
 		KnownApp:           info.KnownApp,
 		Description:        info.Description,
 		Type:               info.Type,

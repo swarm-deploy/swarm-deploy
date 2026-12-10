@@ -1313,6 +1313,8 @@
     "secretManager": "Secret Manager"
   },
   "stack": {
+    "managed": "Managed",
+    "external": "External",
     "changedResources": "{count} resource changed | {count} resources changed",
     "commitLabel": "Commit:",
     "compareAction": "Compare",

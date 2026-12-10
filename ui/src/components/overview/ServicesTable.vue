@@ -96,6 +96,7 @@ function syncErrorText(syncError: string | undefined): string {
       <td class="services-cell-name" :title="service.name || undefined">
         <span class="stack-service-name-wrap">
           <strong class="stack-service-name">{{ service.name || t('stack.serviceSyncUnknown') }}</strong>
+          <AppStatusBadge :variant="service.managed ? 'success' : 'neutral'">{{ t(service.managed ? 'stack.managed' : 'stack.external') }}</AppStatusBadge>
         </span>
       </td>
       <td v-if="variant === 'stack-detail'" class="services-cell-image" :title="service.image">{{ service.image_version || "—" }}</td>

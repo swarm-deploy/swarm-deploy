@@ -384,6 +384,7 @@ func toGeneratedServiceInfos(services []servicemodel.Info, runtime model.Runtime
 
 func toGeneratedServiceInfo(serviceInfo servicemodel.Info, runtime model.Runtime) generated.ServiceInfo {
 	return generated.ServiceInfo{
+		DockerID: serviceInfo.DockerID, FullName: serviceInfo.FullName, Managed: serviceInfo.Managed,
 		Name:          serviceInfo.Name,
 		Stack:         serviceInfo.Stack,
 		SyncStatus:    toGeneratedServiceSyncStatus(serviceInfo, runtime),

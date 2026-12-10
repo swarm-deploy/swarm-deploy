@@ -9954,6 +9954,12 @@ func (s *ServiceDeploymentsResponse) SetDeployments(val []ServiceDeploymentRespo
 
 // Ref: #/components/schemas/ServiceInfo
 type ServiceInfo struct {
+	// Stable Docker service ID; empty for a legacy entry without live inspection.
+	DockerID string `json:"docker_id"`
+	// Full Docker service name, including any stack prefix.
+	FullName string `json:"full_name"`
+	// True when org.swarm-deploy.service.managed=true.
+	Managed     bool              `json:"managed"`
 	Name        string            `json:"name"`
 	Stack       string            `json:"stack"`
 	SyncStatus  ServiceSyncStatus `json:"sync_status"`
@@ -9967,6 +9973,21 @@ type ServiceInfo struct {
 	ImageVersion  string     `json:"image_version"`
 	RepositoryURL OptString  `json:"repository_url"`
 	WebRoutes     []WebRoute `json:"web_routes"`
+}
+
+// GetDockerID returns the value of DockerID.
+func (s *ServiceInfo) GetDockerID() string {
+	return s.DockerID
+}
+
+// GetFullName returns the value of FullName.
+func (s *ServiceInfo) GetFullName() string {
+	return s.FullName
+}
+
+// GetManaged returns the value of Managed.
+func (s *ServiceInfo) GetManaged() bool {
+	return s.Managed
 }
 
 // GetName returns the value of Name.
@@ -10022,6 +10043,21 @@ func (s *ServiceInfo) GetRepositoryURL() OptString {
 // GetWebRoutes returns the value of WebRoutes.
 func (s *ServiceInfo) GetWebRoutes() []WebRoute {
 	return s.WebRoutes
+}
+
+// SetDockerID sets the value of DockerID.
+func (s *ServiceInfo) SetDockerID(val string) {
+	s.DockerID = val
+}
+
+// SetFullName sets the value of FullName.
+func (s *ServiceInfo) SetFullName(val string) {
+	s.FullName = val
+}
+
+// SetManaged sets the value of Managed.
+func (s *ServiceInfo) SetManaged(val bool) {
+	s.Managed = val
 }
 
 // SetName sets the value of Name.

@@ -26,6 +26,8 @@ type Module struct {
 	NetworkCollector *network.Collector
 	// ServiceStore persists and queries service metadata snapshots.
 	ServiceStore modelstore.Store
+	// ServiceBootstrapper imports the initial Docker service snapshot once at startup.
+	ServiceBootstrapper *service.Bootstrapper
 	// Secrets exposes persisted secret metadata and its collector.
 	Secrets *secrets.Domain
 	// SecretManagers discovers and controls Secret Manager services.
@@ -55,6 +57,8 @@ func InitModule(
 	networkStore := network.NewSQLStore(cnt.GetStorage())
 	srv.NetworkStore = networkStore
 	srv.ServiceStore = modelstore.NewSQLStore(cnt.GetStorage())
+	srv.ServiceBootstrapper = service.NewBootstrapper(srv.ServiceStore, cnt.GetSwarm(),
+		metadata.NewExtractor(), cnt.GetStorage(), cnt.GetEventModule().Dispatcher)
 
 	srv.NetworkCollector = network.NewCollector(
 		cnt.GetSwarm().Networks,

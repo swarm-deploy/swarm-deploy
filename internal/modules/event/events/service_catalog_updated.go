@@ -2,7 +2,8 @@ package events
 
 // ServiceCatalogUpdated is an internal fact emitted after metadata is committed.
 type ServiceCatalogUpdated struct {
-	// StackName identifies the refreshed catalog.
+	// StackName identifies a refreshed stack; empty means refresh the full catalog.
+	// Full refresh includes standalone services and removes stale catalog embeddings.
 	StackName string
 }
 

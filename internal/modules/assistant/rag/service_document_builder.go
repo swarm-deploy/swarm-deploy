@@ -28,6 +28,8 @@ func (*ServiceDocumentBuilder) Build(serviceInfo model.Info) string {
 		serviceInfo.Image,
 		serviceInfo.Description,
 	)
+	document += fmt.Sprintf(" docker_id=%s full_name=%s managed=%t",
+		serviceInfo.DockerID, serviceInfo.FullName, serviceInfo.Managed)
 	webRoutesPart := webRoutesToDocumentPart(serviceInfo.WebRoutes)
 	if webRoutesPart != "" {
 		document += " " + webRoutesPart

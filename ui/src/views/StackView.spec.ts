@@ -124,6 +124,22 @@ beforeEach(() => {
 });
 
 describe("Stack Details", () => {
+  it("shows managed and external services together and preserves details navigation", async () => {
+    vi.mocked(fetchServices).mockResolvedValue({ services: [
+      { ...service("api", "Synced"), managed: true },
+      { ...service("external", "unknown"), managed: false },
+    ] });
+    const { wrapper, router } = await render();
+    await flushPromises();
+    const names = wrapper.findAll(".services-cell-name");
+    expect(names.map((cell) => cell.get("strong").text())).toEqual(["api", "external"]);
+    expect(names.map((cell) => cell.get(".app-status-badge").text())).toEqual(["Managed", "External"]);
+    await wrapper.findAll(".app-table-row--clickable")[1].trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/services/app/external");
+    wrapper.unmount();
+  });
+
   it("renders stack details with real API data and keeps primary actions", async () => {
     const { wrapper, store } = await render();
     await flushPromises();

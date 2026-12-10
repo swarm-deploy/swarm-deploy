@@ -14,6 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -132,6 +133,7 @@ func (s *Subscriber) Handle(ctx context.Context, event events.Envelope) error {
 		}
 
 		serviceInfo := model.Info{
+			DockerID: status.ID, FullName: status.FullName, Managed: labelsdict.ServiceManaged(spec.Labels),
 			Metadata:    s.extractor.Extract(deployedService.Image, labels),
 			Name:        deployedService.Name,
 			Stack:       deploySuccess.StackName,

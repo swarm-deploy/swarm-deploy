@@ -192,3 +192,13 @@ func TestToGeneratedServiceInfo(t *testing.T) {
 		})
 	}
 }
+
+func TestServiceCatalogIdentityMapping(t *testing.T) {
+	for _, managed := range []bool{false, true} {
+		info := servicemodel.Info{Name: "api", Stack: "app", DockerID: "docker-id", FullName: "app_api", Managed: managed}
+		result := toGeneratedServiceInfo(info, model.Runtime{})
+		assert.Equal(t, info.DockerID, result.DockerID)
+		assert.Equal(t, info.FullName, result.FullName)
+		assert.Equal(t, managed, result.Managed)
+	}
+}

@@ -9,7 +9,7 @@ import (
 
 const (
 	// ServiceDocumentVersion identifies the indexed service document format.
-	ServiceDocumentVersion = 1
+	ServiceDocumentVersion = 2
 )
 
 // Embedding is one persisted service embedding cache entry.

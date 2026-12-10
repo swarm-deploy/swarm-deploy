@@ -1,11 +1,14 @@
 package modelstore
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
@@ -133,4 +136,53 @@ func (s *SQLStore) ReplaceStack(ctx context.Context, stack string, services []mo
 		}
 		return nil
 	})
+}
+
+// ReplaceSnapshot atomically replaces the complete catalog only when its content changes.
+func (s *SQLStore) ReplaceSnapshot(ctx context.Context, services []model.Info) (bool, error) {
+	changed := false
+	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		current, err := s.ReadAll(ctx)
+		if err != nil {
+			return err
+		}
+		before, err := snapshotJSON(current)
+		if err != nil {
+			return err
+		}
+		after, err := snapshotJSON(services)
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(before, after) {
+			return nil
+		}
+		query, args, err := s.db.Dialect().Delete("services").Prepared(true).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = s.db.Exec(ctx, query, args...); err != nil {
+			return err
+		}
+		grouped := make(map[string][]model.Info)
+		for _, info := range services {
+			grouped[info.Stack] = append(grouped[info.Stack], info)
+		}
+		for stack, infos := range grouped {
+			if err = s.ReplaceStack(ctx, stack, infos); err != nil {
+				return err
+			}
+		}
+		changed = true
+		return nil
+	})
+	return changed && err == nil, err
+}
+
+func snapshotJSON(services []model.Info) ([]byte, error) {
+	ordered := append([]model.Info{}, services...)
+	slices.SortFunc(ordered, func(a, b model.Info) int {
+		return cmp.Or(cmp.Compare(a.Stack, b.Stack), cmp.Compare(a.Name, b.Name))
+	})
+	return json.Marshal(ordered, json.Deterministic(true))
 }

@@ -33,7 +33,9 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 	images := swarm.NewMockImageManager(ctrl)
 	publisher := dispatcher.NewMockDispatcher(ctrl)
 	serviceRef := swarm.NewServiceReference("app", "api")
-	firstStatus := swarm.ServiceStatus{Spec: swarm.ServiceSpec{Image: "actual:1"}}
+	firstStatus := swarm.ServiceStatus{ID: "docker-id", FullName: "app_api", Spec: swarm.ServiceSpec{
+		Image: "actual:1", Labels: map[string]string{"org.swarm-deploy.service.managed": "true"},
+	}}
 	secondStatus := swarm.ServiceStatus{Spec: swarm.ServiceSpec{Image: "actual:2"}}
 	gomock.InOrder(
 		inspector.EXPECT().GetStatus(gomock.Any(), serviceRef).Return(firstStatus, nil),
@@ -72,6 +74,9 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, exists)
 	assert.Equal(t, "actual:1", stored.Spec.Image, "duplicate delivery must not replace the catalog")
+	assert.Equal(t, "docker-id", stored.DockerID)
+	assert.Equal(t, "app_api", stored.FullName)
+	assert.True(t, stored.Managed)
 	var receipt string
 	require.NoError(t, db.Get(t.Context(), &receipt,
 		"SELECT source_event_id FROM service_catalog_receipts"))

@@ -69,7 +69,7 @@ const services = ref<SwarmService[]>([]);
 const initialLoading = ref(true);
 const refreshing = ref(false);
 const refreshError = ref("");
-const selectedStacks = ref<string[]>(linkedStack.value ? [linkedStack.value] : []);
+const selectedStacks = ref<string[]>(linkedService.value || linkedStack.value ? [linkedStack.value] : []);
 const selectedServices = ref<string[]>(linkedService.value ? [linkedService.value] : []);
 const stateFilter = ref<RuntimeState | "all">("all");
 const stateOptions: { value: RuntimeState | "all"; label: string }[] = [
@@ -563,6 +563,11 @@ watch(automaticRefresh, (active) => {
     tone: active ? "success" : "muted",
   });
 }, { immediate: true });
+
+watch([linkedService, linkedStack], ([name, stack]) => {
+  selectedStacks.value = name || stack ? [stack] : [];
+  selectedServices.value = name ? [name] : [];
+});
 
 watch([linkedService, linkedStack, services], ([name, stack], previous) => {
   if (!name) return;

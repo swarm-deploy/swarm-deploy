@@ -4,7 +4,7 @@ paths:
       operationId: listServices
       responses:
         '200':
-          description: Latest service metadata collected after successful deploys
+          description: Service catalog discovered at startup and updated after successful deploys
           content:
             application/json:
               schema:
@@ -244,8 +244,17 @@ components:
             $ref: '#/components/schemas/ServiceInfo'
     ServiceInfo:
       type: object
-      required: [name, stack, sync_status, type, type_title, image, image_version]
+      required: [docker_id, full_name, managed, name, stack, sync_status, type, type_title, image, image_version]
       properties:
+        docker_id:
+          type: string
+          description: Stable Docker service ID; empty for a legacy entry without live inspection.
+        full_name:
+          type: string
+          description: Full Docker service name, including any stack prefix.
+        managed:
+          type: boolean
+          description: True when org.swarm-deploy.service.managed=true.
         name:
           type: string
         stack:

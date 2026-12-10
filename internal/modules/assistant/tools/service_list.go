@@ -31,6 +31,13 @@ type serviceListRequest struct {
 }
 
 type serviceListItem struct {
+	// DockerID is the stable Docker service identifier.
+	DockerID string `json:"docker_id"`
+	// FullName is the full Docker service name.
+	FullName string `json:"full_name"`
+	// Managed reports whether swarm-deploy GitOps manages this service.
+	Managed bool `json:"managed"`
+
 	// Stack is the Docker stack containing the service.
 	Stack string `json:"stack"`
 	// Name is the service name inside the stack.
@@ -52,7 +59,8 @@ func NewServiceList(services ServicesReader) *ServiceList {
 func (l *ServiceList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name: config.AssistantToolNameServiceList,
-		Description: "Returns compact persisted service catalog entries with resolved public web routes. " +
+		Description: "Returns managed, external and standalone service catalog entries with Docker IDs, " +
+			"full names, managed state and resolved public web routes. " +
 			"Call before asking the user for a service identifier or URL when the target is absent from retrieved metadata.",
 		ParametersJSONSchema: map[string]any{
 			"type": "object",
@@ -103,6 +111,7 @@ func (l *ServiceList) Execute(ctx context.Context, request routing.Request) (rou
 			continue
 		}
 		items = append(items, serviceListItem{
+			DockerID: service.DockerID, FullName: service.FullName, Managed: service.Managed,
 			Stack:       service.Stack,
 			Name:        service.Name,
 			Type:        string(service.Type),

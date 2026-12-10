@@ -127,3 +127,55 @@ func TestServiceStoreReplaceStackOnceRollsBackReceiptAndCatalog(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, accepted, "failed replacement must not retain its receipt")
 }
+
+func TestReplaceSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	store := NewSQLStore(db)
+	old := []model.Info{{Stack: "old", Name: "stale"}}
+	require.NoError(t, store.ReplaceStack(t.Context(), "old", old))
+	for _, invalid := range [][]model.Info{
+		{{Stack: "app", Name: "api"}, {Name: ""}},
+		{{Stack: "app", Name: "api"}, {Stack: "app", Name: "api"}},
+	} {
+		changed, replaceErr := store.ReplaceSnapshot(t.Context(), invalid)
+		require.Error(t, replaceErr)
+		assert.False(t, changed)
+		all, readErr := store.ReadAll(t.Context())
+		require.NoError(t, readErr)
+		assert.Equal(t, old, all)
+	}
+	next := []model.Info{{Stack: "app", Name: "api", DockerID: "1", FullName: "app_api", Managed: true},
+		{Name: "standalone", DockerID: "2", FullName: "standalone"}}
+	changed, err := store.ReplaceSnapshot(t.Context(), next)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	next[0], next[1] = next[1], next[0]
+	changed, err = store.ReplaceSnapshot(t.Context(), next)
+	require.NoError(t, err)
+	assert.False(t, changed)
+	all, err := store.ReadAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, next, all)
+	changed, err = store.ReplaceSnapshot(t.Context(), nil)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	changed, err = store.ReplaceSnapshot(t.Context(), []model.Info{})
+	require.NoError(t, err)
+	assert.False(t, changed)
+}
+
+func TestServiceStoreDecodesLegacyPayload(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	_, err = db.Exec(t.Context(), `INSERT INTO services (stack,name,payload) VALUES ('app','api','{"image":"nginx:1"}')`)
+	require.NoError(t, err)
+	info, found, err := NewSQLStore(db).Find(t.Context(), "app", "api")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "nginx:1", info.Image)
+	assert.Empty(t, info.DockerID)
+	assert.False(t, info.Managed)
+}

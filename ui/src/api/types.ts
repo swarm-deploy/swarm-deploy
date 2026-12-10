@@ -90,6 +90,9 @@ export interface WebRoute {
 }
 
 export interface ServiceInfo {
+  docker_id?: string;
+  full_name?: string;
+  managed?: boolean;
   name: string;
   stack: string;
   sync_status: ServiceSyncStatus;

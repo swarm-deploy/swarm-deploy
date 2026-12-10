@@ -8,6 +8,9 @@ import (
 
 // Store persists and queries service metadata snapshots.
 type Store interface {
+	// ReplaceSnapshot atomically replaces the whole catalog, reporting semantic changes.
+	ReplaceSnapshot(ctx context.Context, services []model.Info) (bool, error)
+
 	// List returns a copy of all saved services.
 	ReadAll(ctx context.Context) ([]model.Info, error)
 	// Get returns saved service metadata by stack and service names.

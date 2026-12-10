@@ -260,3 +260,29 @@ func readEmbeddings(t *testing.T, repository *EmbeddingRepository) []rag.Embeddi
 	require.NoError(t, err)
 	return entries
 }
+
+func TestEmbeddingRepositoryFullSnapshotAndMetadataAreAtomic(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repository := NewEmbeddingRepository(db)
+	metadata := rag.EmbeddingMetadata{EmbeddingModel: "model", EndpointHash: "endpoint", DocumentVersion: 2, Dimensions: 2}
+	old := []rag.Embedding{{Stack: "old", Service: "old", Vector: []float64{1, 0}, Dimensions: 2}}
+	require.NoError(t, repository.ReplaceSnapshot(t.Context(), old, metadata))
+	invalid := []rag.Embedding{{Service: "duplicate", Vector: []float64{1, 0}}, {Service: "duplicate", Vector: []float64{0, 1}}}
+	require.Error(t, repository.ReplaceSnapshot(t.Context(), invalid, rag.EmbeddingMetadata{Dimensions: 3}))
+	entries, err := repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "old", entries[0].Service)
+	actualMetadata, err := repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, metadata, actualMetadata)
+	next := []rag.Embedding{{Service: "standalone", Vector: []float64{0, 1}, Dimensions: 2}}
+	require.NoError(t, repository.ReplaceSnapshot(t.Context(), next, metadata))
+	entries, err = repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Empty(t, entries[0].Stack)
+	assert.Equal(t, "standalone", entries[0].Service)
+}

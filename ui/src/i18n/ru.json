@@ -1313,6 +1313,8 @@
     "secretManager": "Хранилище секретов"
   },
   "stack": {
+    "managed": "Под GitOps",
+    "external": "Внешний",
     "changedResources": "Изменён {count} ресурс | Изменено {count} ресурса | Изменено {count} ресурсов",
     "commitLabel": "Коммит:",
     "compareAction": "Сравнить",

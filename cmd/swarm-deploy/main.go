@@ -287,6 +287,9 @@ func main() {
 		)
 	}
 
+	// All catalog consumers must be registered before bootstrap publishes Outbox deliveries.
+	cnt.Resources.ServiceBootstrapper.Run(ctx)
+
 	webApplication, err := webserver.NewApplication(
 		cfg.Spec.Web,
 		cfg.Spec.System.Language,

@@ -408,6 +408,7 @@ func (m *serviceManager) GetStatus(ctx context.Context, serviceRef ServiceRefere
 	}
 
 	status := ServiceStatus{
+		ID: service.ID, FullName: service.Spec.Name,
 		Stack:   serviceRef.StackName(),
 		Service: serviceRef.ServiceName(),
 		Spec:    ProjectServiceSpec(service.Spec),
