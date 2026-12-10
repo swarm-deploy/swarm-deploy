@@ -10,6 +10,7 @@ import (
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/resources"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -33,8 +34,8 @@ func (r *InitJobRunner) buildInitServiceSpec(
 	replicas := uint64(1)
 	return dockerswarm.ServiceSpec{
 		Annotations: dockerswarm.Annotations{Name: serviceName, Labels: map[string]string{
-			"org.swarm-deploy.init-job.name": serviceName, "org.swarm-deploy.init-job.stack": spec.StackName,
-			"org.swarm-deploy.init-job.service": spec.ServiceName,
+			labelsdict.InitJobName: serviceName, labelsdict.InitJobStack: spec.StackName,
+			labelsdict.InitJobService: spec.ServiceName,
 		}},
 		TaskTemplate: dockerswarm.TaskSpec{ContainerSpec: containerSpec, Networks: networkAttachments,
 			RestartPolicy: &dockerswarm.RestartPolicy{Condition: dockerswarm.RestartPolicyConditionNone}},

@@ -3,7 +3,6 @@ package subscriber
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,9 +13,9 @@ import (
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -28,12 +27,14 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := repository.NewSQLStore(db)
+	store := servicestore.NewSQLStore(db)
 	inspector := swarm.NewMockServiceManager(ctrl)
 	images := swarm.NewMockImageManager(ctrl)
 	publisher := dispatcher.NewMockDispatcher(ctrl)
 	serviceRef := swarm.NewServiceReference("app", "api")
-	firstStatus := swarm.ServiceStatus{Spec: swarm.ServiceSpec{Image: "actual:1"}}
+	firstStatus := swarm.ServiceStatus{ID: "docker-id", FullName: "app_api", Spec: swarm.ServiceSpec{
+		Image: "actual:1", Labels: map[string]string{"org.swarm-deploy.service.managed": "true"},
+	}}
 	secondStatus := swarm.ServiceStatus{Spec: swarm.ServiceSpec{Image: "actual:2"}}
 	gomock.InOrder(
 		inspector.EXPECT().GetStatus(gomock.Any(), serviceRef).Return(firstStatus, nil),
@@ -53,11 +54,11 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 		Name: "api", Image: "desired:1",
 	}}}}
 	deploymentID := saveSuccessfulDeployment(t, db, "app", desired)
-	subscriber := NewSubscriber(store, deploymentstore.NewStore(db), &swarm.Swarm{
+	subscriber := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{
 		Services: inspector,
 		Images:   images,
 		Configs:  swarm.NewMockConfigManager(ctrl),
-	}, enrichment.NewExtractor(), db, publisher)
+	}, enrichment.NewExtractor()))
 	event := events.Envelope{ID: "deploy-success", Event: &events.DeploySuccess{
 		DeployEvent: events.DeployEvent{
 			DeploymentID: deploymentID,
@@ -72,137 +73,13 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, exists)
 	assert.Equal(t, "actual:1", stored.Spec.Image, "duplicate delivery must not replace the catalog")
+	assert.Equal(t, "docker-id", stored.DockerID)
+	assert.Equal(t, "app_api", stored.FullName)
+	assert.True(t, stored.Managed)
 	var receipt string
 	require.NoError(t, db.Get(t.Context(), &receipt,
 		"SELECT source_event_id FROM service_catalog_receipts"))
 	assert.Equal(t, event.ID, receipt)
-}
-
-func TestSubscriberProjectionAndChildEventAreAtomic(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := repository.NewSQLStore(db)
-	publisher := dispatcher.NewMockDispatcher(ctrl)
-	gomock.InOrder(
-		publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.ServiceCatalogUpdated{})).
-			Return(assert.AnError),
-		publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.ServiceCatalogUpdated{})).
-			Return(nil),
-	)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "old", Stack: "app"}}))
-	deploymentID := saveSuccessfulDeployment(t, db, "app", compose.File{})
-	subscriber := &Subscriber{
-		db: db, deployments: deploymentstore.NewStore(db), store: store, events: publisher,
-	}
-
-	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
-		DeploymentID: deploymentID, StackName: "app",
-	}}
-	services := []domain.Info{{Name: "new", Stack: "app", Image: "new:1"}}
-	require.ErrorIs(t, subscriber.persistProjection(t.Context(), "deploy-success", event, services), assert.AnError)
-	_, oldExists, err := store.Find(t.Context(), "app", "old")
-	require.NoError(t, err)
-	assert.True(t, oldExists, "catalog replacement must roll back with child publication")
-	var receipts int
-	require.NoError(t, db.Get(t.Context(), &receipts, "SELECT count(*) FROM service_catalog_receipts"))
-	assert.Zero(t, receipts, "receipt must roll back with catalog replacement")
-
-	require.NoError(t, subscriber.persistProjection(t.Context(), "deploy-success", event, services))
-	stored, exists, err := store.Find(t.Context(), "app", "new")
-	require.NoError(t, err)
-	require.True(t, exists)
-	assert.Equal(t, "new:1", stored.Image)
-	require.NoError(t, db.Get(t.Context(), &receipts, "SELECT count(*) FROM service_catalog_receipts"))
-	assert.Equal(t, 1, receipts)
-}
-
-func TestSubscriberStaleDeploymentDoesNotPersistReceiptOrCatalog(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := repository.NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "current", Stack: "app"}}))
-	now := time.Date(2026, 4, 5, 6, 7, 8, 9, time.UTC)
-	_, err = db.Exec(t.Context(), `INSERT INTO deployments
-		(id,stack,"commit",status,error_code,phase,started_at,finished_at,
-		 desired_payload,details_payload,changes_payload)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-		"current-deployment", "app", "commit", "succeeded", "", "completed", now, now,
-		`{}`, `{}`, `[]`)
-	require.NoError(t, err)
-	_, err = db.Exec(t.Context(),
-		"INSERT INTO desired_snapshots(stack,deployment_id) VALUES (?,?)", "app", "current-deployment")
-	require.NoError(t, err)
-	subscriber := &Subscriber{
-		db: db, deployments: deploymentstore.NewStore(db), store: store,
-		events: dispatcher.NewMockDispatcher(ctrl),
-	}
-	stale := &events.DeploySuccess{DeployEvent: events.DeployEvent{
-		DeploymentID: "stale-deployment", StackName: "app",
-	}}
-
-	require.NoError(t, subscriber.persistProjection(t.Context(), "stale-event", stale,
-		[]domain.Info{{Name: "stale", Stack: "app"}}))
-	_, currentExists, err := store.Find(t.Context(), "app", "current")
-	require.NoError(t, err)
-	assert.True(t, currentExists)
-	var receipts int
-	require.NoError(t, db.Get(t.Context(), &receipts, "SELECT count(*) FROM service_catalog_receipts"))
-	assert.Zero(t, receipts)
-}
-
-func TestSubscriberMissingBaselineSkipsProjection(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := repository.NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "current", Stack: "app"}}))
-	subscriber := &Subscriber{
-		db: db, deployments: deploymentstore.NewStore(db), store: store,
-		events: dispatcher.NewMockDispatcher(ctrl),
-	}
-	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
-		DeploymentID: "missing", StackName: "app",
-	}}
-
-	require.NoError(t, subscriber.persistProjection(t.Context(), "missing-event", event,
-		[]domain.Info{{Name: "stale", Stack: "app"}}))
-	_, currentExists, err := store.Find(t.Context(), "app", "current")
-	require.NoError(t, err)
-	assert.True(t, currentExists)
-	var receipts int
-	require.NoError(t, db.Get(t.Context(), &receipts, "SELECT count(*) FROM service_catalog_receipts"))
-	assert.Zero(t, receipts)
-}
-
-func TestSubscriberBaselineReadErrorIsReturned(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := repository.NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "current", Stack: "app"}}))
-	deploymentDB := storage.NewMockDatabase(ctrl)
-	deploymentDB.EXPECT().Dialect().Return(db.Dialect())
-	deploymentDB.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), "app").Return(assert.AnError)
-	subscriber := &Subscriber{
-		db: db, deployments: deploymentstore.NewStore(deploymentDB), store: store,
-		events: dispatcher.NewMockDispatcher(ctrl),
-	}
-	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
-		DeploymentID: "deployment", StackName: "app",
-	}}
-
-	err = subscriber.persistProjection(t.Context(), "deploy-success", event,
-		[]domain.Info{{Name: "new", Stack: "app"}})
-	require.ErrorIs(t, err, assert.AnError)
-	_, currentExists, readErr := store.Find(t.Context(), "app", "current")
-	require.NoError(t, readErr)
-	assert.True(t, currentExists)
 }
 
 func TestSubscriberHandle(t *testing.T) {
@@ -350,18 +227,18 @@ func TestSubscriberHandle(t *testing.T) {
 			db, err := storage.OpenSQLite(context.Background(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			store := repository.NewSQLStore(db)
+			store := servicestore.NewSQLStore(db)
 			require.NoError(t, err)
 
 			desired := compose.File{Compose: compose.Compose{Services: []compose.Service{{
 				Name: "api", Image: "ghcr.io/swarm-deploy/payments-api:v1.2.3",
 			}}}}
 			deploymentID := saveSuccessfulDeployment(t, db, "payments", desired)
-			sub := NewSubscriber(store, deploymentstore.NewStore(db), &swarm.Swarm{
+			sub := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, eventbus.NewOutboxDispatcher(outbox.New(db)), &swarm.Swarm{
 				Services: inspector,
 				Images:   images,
 				Configs:  configs,
-			}, enrichment.NewExtractor(), db, eventbus.NewOutboxDispatcher(outbox.New(db)))
+			}, enrichment.NewExtractor()))
 			serviceRef := swarm.NewServiceReference("payments", "api")
 			testCase.setupMocks(inspector, images, serviceRef)
 
@@ -448,7 +325,7 @@ func TestSubscriberHandleLoadsWebRouteConfigs(t *testing.T) {
 			db, err := storage.OpenSQLite(context.Background(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			store := repository.NewSQLStore(db)
+			store := servicestore.NewSQLStore(db)
 			require.NoError(t, err)
 
 			desiredConfigRef := compose.ObjectRef{
@@ -502,11 +379,11 @@ func TestSubscriberHandleLoadsWebRouteConfigs(t *testing.T) {
 				}},
 			}}
 			deploymentID := saveSuccessfulDeployment(t, db, "prod", desired)
-			sub := NewSubscriber(store, deploymentstore.NewStore(db), &swarm.Swarm{
+			sub := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, eventbus.NewOutboxDispatcher(outbox.New(db)), &swarm.Swarm{
 				Services: inspector,
 				Images:   images,
 				Configs:  configs,
-			}, enrichment.NewExtractor(), db, eventbus.NewOutboxDispatcher(outbox.New(db)))
+			}, enrichment.NewExtractor()))
 
 			err = sub.Handle(context.Background(), events.Envelope{ID: "deploy", Event: &events.DeploySuccess{
 				DeployEvent: events.DeployEvent{

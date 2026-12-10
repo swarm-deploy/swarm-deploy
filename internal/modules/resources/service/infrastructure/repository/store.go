@@ -10,6 +10,9 @@ import (
 
 // Store persists and queries service metadata snapshots.
 type Store interface {
+	// ReplaceUnmanagedSnapshot replaces only externally owned services, reporting actual changes.
+	ReplaceUnmanagedSnapshot(ctx context.Context, services []domain.Info) (bool, error)
+
 	// ReadAll returns a copy of all saved services.
 	ReadAll(ctx context.Context) ([]domain.Info, error)
 	// ReadByStack returns services for an exact persisted stack in service-name order.
@@ -18,10 +21,10 @@ type Store interface {
 	StackExists(ctx context.Context, stackName string) (bool, error)
 	// Get returns saved service metadata by stack and service names.
 	Find(ctx context.Context, stackName string, serviceName string) (domain.Info, bool, error)
-	// ReplaceStackOnce replaces stack services unless the source event was already applied.
+	// ReplaceStackOnce applies the managed stack once per source event, reporting actual changes.
 	ReplaceStackOnce(
 		ctx context.Context, sourceEventID string, stackName string, services []domain.Info,
 	) (bool, error)
-	// ReplaceStack replaces stack services with a new snapshot and saves it to disk.
+	// ReplaceStack replaces only the GitOps-owned part of a stack, adopting matching external entries.
 	ReplaceStack(ctx context.Context, stackName string, services []domain.Info) error
 }

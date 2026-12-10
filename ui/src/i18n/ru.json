@@ -1325,6 +1325,7 @@
     "secretManager": "Хранилище секретов"
   },
   "stack": {
+    "external": "Внешний",
     "loadingServices": "Загрузка сервисов...",
     "servicesError": "Не удалось загрузить сервисы: {error}",
     "changedResources": "Изменён {count} ресурс | Изменено {count} ресурса | Изменено {count} ресурсов",

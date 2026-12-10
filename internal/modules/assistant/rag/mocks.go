@@ -125,6 +125,20 @@ func (mr *MockEmbeddingRepositoryMockRecorder) Replace(ctx, embeddings any) *gom
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Replace", reflect.TypeOf((*MockEmbeddingRepository)(nil).Replace), ctx, embeddings)
 }
 
+// ReplaceSnapshot mocks base method.
+func (m *MockEmbeddingRepository) ReplaceSnapshot(ctx context.Context, embeddings []Embedding, metadata EmbeddingMetadata) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReplaceSnapshot", ctx, embeddings, metadata)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ReplaceSnapshot indicates an expected call of ReplaceSnapshot.
+func (mr *MockEmbeddingRepositoryMockRecorder) ReplaceSnapshot(ctx, embeddings, metadata any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceSnapshot", reflect.TypeOf((*MockEmbeddingRepository)(nil).ReplaceSnapshot), ctx, embeddings, metadata)
+}
+
 // ReplaceStack mocks base method.
 func (m *MockEmbeddingRepository) ReplaceStack(ctx context.Context, stack string, embeddings []Embedding, metadata EmbeddingMetadata) error {
 	m.ctrl.T.Helper()

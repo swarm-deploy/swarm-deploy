@@ -45,7 +45,15 @@ Changing the provider endpoint invalidates the cache even if `embeddingName` sta
 cache entries without an endpoint fingerprint are also invalid. Invalid entries may remain in SQLite,
 but are not loaded into the semantic index. Invalidation never triggers an embedding request itself.
 
-`ServiceCatalogUpdated` incrementally updates only the stack named by the event. The Assistant rebuilds
+`ServiceCatalogUpdated` with an empty stack refreshes the full catalog, including external
+and standalone services, together with GitOps-owned entries in the final catalog.
+Startup bootstrap runs alongside HTTP and the Event worker after all consumers register;
+its application queues this event atomically only when the external catalog changes.
+The Assistant atomically replaces the full embedding snapshot and metadata, removes stale rows, and reuses unchanged documents. Documents include
+Docker service ID, full Docker name and managed state, and never environment values. This
+queued refresh can generate embeddings; index restoration itself never calls the provider.
+
+With a non-empty stack, `ServiceCatalogUpdated` incrementally updates only the stack named by the event. The Assistant rebuilds
 the exact RAG documents for that stack and normally sends one embedding batch containing only new, changed or
 invalid documents. Unchanged embeddings retain their vectors and update timestamps. The complete stack
 snapshot is atomically replaced in SQLite without changing entries from other stacks; removed services
@@ -56,7 +64,7 @@ persisted cache. Semantic retrieval is enabled only when every current service h
 compatible dimensions. An incomplete or logically invalid global cache clears the semantic index and
 uses lexical fallback without automatically generating embeddings for missing or invalid entries in
 other stacks. A later event for the affected stack can make the global snapshot complete again. Provider
-or persistence failures preserve the previous in-memory snapshot, and startup continues to make zero
+or persistence failures preserve the previous in-memory snapshot, and index restoration continues to make zero
 embedding-provider calls.
 
 The cache also persists the expected vector dimensions for the active model, endpoint fingerprint and
