@@ -1239,6 +1239,18 @@
     "versionId": "Version ID"
   },
   "resourceProfiles": {
+    "perReplica": "Per replica",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "reservation": "Reservation",
+    "limit": "Limit",
+    "maximum": "Maximum",
+    "p95": "P95",
+    "p95Metric": "{metric} P95",
+    "limitComparison": "Percentage of the configured limit",
+    "belowPrecision": "<{amount}",
+    "memoryAmount": "{amount} MiB",
+    "oom": "OOM ({count})",
     "title": "Resource Profile",
     "window": "Window",
     "average": "Average",
