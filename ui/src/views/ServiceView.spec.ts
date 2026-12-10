@@ -177,8 +177,8 @@ describe("ServiceView", () => {
     expect(link.text()).toBe("Dashboard");
     expect(link.attributes("target")).toBe("_blank");
     expect(table.get("time").attributes("datetime")).toBe(date);
-    expect(wrapper.get('table[aria-label="Service resources"]').findAll("th").map((th) => th.text())).toEqual([
-      "Requested / limited RAM", "Requested / limited CPU",
+    expect(wrapper.get('table[aria-label="Service resources"]').findAll("tbody th").map((th) => th.text())).toEqual([
+      "Reservation", "Limit",
     ]);
   });
 

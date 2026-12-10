@@ -1239,6 +1239,18 @@
     "versionId": "ID версии"
   },
   "resourceProfiles": {
+    "perReplica": "На реплику",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "reservation": "Reservation",
+    "limit": "Limit",
+    "maximum": "Максимум",
+    "p95": "P95",
+    "p95Metric": "{metric} P95",
+    "limitComparison": "Процент от настроенного лимита",
+    "belowPrecision": "<{amount}",
+    "memoryAmount": "{amount} MiB",
+    "oom": "OOM ({count})",
     "title": "Профиль ресурсов",
     "window": "Период",
     "average": "Среднее",

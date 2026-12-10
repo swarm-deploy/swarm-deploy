@@ -1,10 +1,11 @@
 import { createPinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import { fetchClusterInfo } from "../../api/cluster";
 import { fetchServiceResourceProfile, type ResourceProfile } from "../../api/resourceProfiles";
+import { i18n } from "../../i18n";
 import { useAssistantStore } from "../../stores/assistant";
 import ServiceResourceProfile from "./ServiceResourceProfile.vue";
 
@@ -24,41 +25,67 @@ const data: ResourceProfile = {
   nodes_headroom: [], observed_containers: 2, active_tasks_max: 2,
 };
 
-async function render() {
+const spec = { requested_cpu_nano: 250_000_000, limit_cpu_nano: 1_000_000_000, requested_ram_bytes: 128 * 1024 * 1024, limit_ram_bytes: 512 * 1024 * 1024 };
+
+async function render(withSpec = true) {
   const pinia = createPinia();
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: { template: "<div />" } }] });
   await router.push("/");
-  const wrapper = mount(ServiceResourceProfile, { props: { service: "prod_api" }, global: { plugins: [pinia, router] } });
+  const wrapper = mount(ServiceResourceProfile, { props: { service: "prod_api", spec: withSpec ? spec : undefined }, global: { plugins: [pinia, router] } });
   await flushPromises();
   return { wrapper, router, assistant: useAssistantStore(pinia) };
 }
 
+function row(wrapper: Awaited<ReturnType<typeof render>>["wrapper"], name: string) {
+  return wrapper.findAll("tbody tr").find((tr) => tr.get("th").text() === name)!;
+}
+
+async function selectWindow(wrapper: Awaited<ReturnType<typeof render>>["wrapper"], window: string) {
+  const option = wrapper.findAll(".app-select-option").find((button) => button.text() === window)!;
+  await option.trigger("click");
+  await flushPromises();
+}
+
 describe("ServiceResourceProfile", () => {
+  afterEach(() => { i18n.global.locale.value = "en"; });
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(fetchClusterInfo).mockResolvedValue({ journal_enabled: true });
     vi.mocked(fetchServiceResourceProfile).mockResolvedValue(data);
   });
 
-  it("renders p95 and peak bars with all diagnostic badges; switches windows", async () => {
+  it("renders a single symmetric resource table with P95 bars, maximums and diagnostics; switches windows", async () => {
     const { wrapper } = await render();
     expect(fetchServiceResourceProfile).toHaveBeenCalledWith("prod_api", "24h");
-    expect(wrapper.text()).toContain("Resource Profile");
-    expect(wrapper.get<HTMLProgressElement>('progress[aria-label="CPU p95"]').element.value).toBe(0.6);
-    expect(wrapper.get<HTMLProgressElement>('progress[aria-label="RAM p95"]').element.value).toBe(410);
-    expect(wrapper.get<HTMLProgressElement>('progress[aria-label="RAM max"]').element.value).toBe(512);
+    expect(wrapper.get("h3").text()).toBe("Resources");
+    expect(wrapper.findAll("table")).toHaveLength(1);
+    expect(wrapper.get("thead").text()).toBe("CPURAM");
+    expect(row(wrapper, "Reservation").findAll("td").map((td) => td.text())).toEqual(["0.25 CPU", "128 MiB"]);
+    expect(row(wrapper, "Limit").findAll("td").map((td) => td.text())).toEqual(["1 CPU", "512 MiB"]);
+    expect(row(wrapper, "Average").findAll("td").map((td) => td.text())).toEqual(["0.2 CPU", "200 MiB"]);
+    expect(row(wrapper, "Maximum").findAll("td").map((td) => td.text())).toEqual(["1 CPU", "530 MiB"]);
+    expect(row(wrapper, "Maximum").get(".resource-limit-exceeded").text()).toBe("530 MiB");
+    expect(wrapper.get(".app-select > summary").text()).toContain("24h");
+    expect(wrapper.get(".app-select > summary").attributes("aria-label")).toBe("Window");
+    expect(wrapper.get<HTMLProgressElement>('progress[aria-label="CPU P95"]').element.value).toBe(0.6);
+    expect(wrapper.get<HTMLProgressElement>('progress[aria-label="RAM P95"]').element.value).toBe(410);
+    expect(wrapper.findAll("progress")).toHaveLength(2);
+    expect(row(wrapper, "P95").text()).toContain("60%");
+    expect(row(wrapper, "P95").find(".resource-near-limit").exists()).toBe(true);
     expect(wrapper.text()).toContain("530 MiB");
     for (const label of ["Throttled", "OOM (2)", "Memory Leak", "Replica Skew"]) expect(wrapper.text()).toContain(label);
-    await wrapper.get("select").setValue("7d");
-    await flushPromises();
+    await selectWindow(wrapper, "7d");
     expect(fetchServiceResourceProfile).toHaveBeenLastCalledWith("prod_api", "7d");
     wrapper.unmount();
   });
 
-  it("hides the block without a configured journal or without observations", async () => {
+  it("keeps settings visible without a journal or observations", async () => {
     vi.mocked(fetchClusterInfo).mockResolvedValueOnce({ journal_enabled: false });
     const disabled = await render();
-    expect(disabled.wrapper.find(".resource-profile").exists()).toBe(false);
+    expect(disabled.wrapper.find(".resource-profile").exists()).toBe(true);
+    expect(disabled.wrapper.find(".app-select").exists()).toBe(false);
+    expect(row(disabled.wrapper, "Limit").text()).toContain("512 MiB");
+    expect(disabled.wrapper.findAll("tbody tr")).toHaveLength(2);
     expect(fetchServiceResourceProfile).not.toHaveBeenCalled();
     disabled.wrapper.unmount();
     vi.mocked(fetchServiceResourceProfile).mockResolvedValueOnce({
@@ -67,20 +94,23 @@ describe("ServiceResourceProfile", () => {
       signals: { oom_kills_total: 0, mem_trend: "INSUFFICIENT_DATA", mem_skew_ratio: 0, cpu_skew_ratio: 0, leaking_containers: [] },
     });
     const empty = await render();
-    expect(empty.wrapper.find(".resource-profile").exists()).toBe(false);
+    expect(empty.wrapper.text()).toContain("No observations");
+    expect(row(empty.wrapper, "Reservation").text()).toContain("128 MiB");
+    expect(empty.wrapper.findAll("progress")).toHaveLength(0);
+    expect(empty.wrapper.find(".app-select").exists()).toBe(true);
     empty.wrapper.unmount();
   });
 
   it("prefills a new assistant chat only when enabled", async () => {
     const { wrapper, router, assistant } = await render();
-    await wrapper.get("button").trigger("click");
+    await wrapper.get(".resource-analyze").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.query.assistant).toBe("new");
     expect(assistant.prefilledPrompt).toContain("prod_api over 24h");
     expect(assistant.prefilledPrompt).toContain("placement headroom");
     assistant.enabled = false;
     await flushPromises();
-    expect(wrapper.find("button").exists()).toBe(false);
+    expect(wrapper.find(".resource-analyze").exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -95,13 +125,29 @@ describe("ServiceResourceProfile", () => {
   it("keeps the selector usable when another window has no data or fails", async () => {
     const { wrapper } = await render();
     vi.mocked(fetchServiceResourceProfile).mockRejectedValueOnce(new Error("unavailable"));
-    await wrapper.get("select").setValue("1h");
-    await flushPromises();
+    await selectWindow(wrapper, "1h");
     expect(wrapper.text()).toContain("Resource observations are unavailable.");
     expect(wrapper.findAll("progress")).toHaveLength(0);
-    await wrapper.get("select").setValue("24h");
-    await flushPromises();
-    expect(wrapper.findAll("progress")).toHaveLength(3);
+    await selectWindow(wrapper, "24h");
+    expect(wrapper.findAll("progress")).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it("distinguishes tiny nonzero CPU usage from zero and localizes the resource table", async () => {
+    i18n.global.locale.value = "ru";
+    vi.mocked(fetchServiceResourceProfile).mockResolvedValueOnce({ ...data, usage: { ...data.usage, cpu_avg: 0.00001, cpu_p95: 0 } });
+    const { wrapper } = await render();
+    expect(wrapper.get("h3").text()).toBe("Ресурсы");
+    expect(wrapper.text()).toContain("На реплику");
+    expect(row(wrapper, "Среднее").text()).toContain("<0,001 CPU");
+    expect(row(wrapper, "P95").text()).toContain("0 CPU");
+    expect(wrapper.get(".app-select > summary").attributes("aria-label")).toBe("Период");
+    wrapper.unmount();
+  });
+
+  it("supports a resource profile even without a catalog spec", async () => {
+    const { wrapper } = await render(false);
+    expect(row(wrapper, "Limit").text()).toContain("512 MiB");
     wrapper.unmount();
   });
 });
