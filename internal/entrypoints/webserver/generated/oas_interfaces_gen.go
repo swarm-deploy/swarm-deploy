@@ -29,6 +29,14 @@ type GetServiceResourceProfileRes interface {
 	getServiceResourceProfileRes()
 }
 
+type GetStackRes interface {
+	getStackRes()
+}
+
+type GetStackResourcesRes interface {
+	getStackResourcesRes()
+}
+
 type GetStackSyncPausesRes interface {
 	getStackSyncPausesRes()
 }

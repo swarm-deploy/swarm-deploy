@@ -22,6 +22,8 @@ paths:
     $ref: './deployments.yaml#/paths/~1api~1v1~1deployments~1{id}~1attempts~1{attemptID}~1init-jobs~1{ordinal}~1logs'
   /api/v1/stacks:
     $ref: './gitops.yaml#/paths/~1api~1v1~1stacks'
+  /api/v1/stacks/{stack}:
+    $ref: './gitops.yaml#/paths/~1api~1v1~1stacks~1{stack}'
   /api/v1/stacks/{stack}/resources:
     $ref: './gitops.yaml#/paths/~1api~1v1~1stacks~1{stack}~1resources'
   /api/v1/stacks/{stack}/sync-pauses:

@@ -153,6 +153,15 @@ type Invoker interface {
 	//
 	// GET /api/v1/stacks/{stack}/services/{service}/sync-pause
 	GetServiceSyncPause(ctx context.Context, params GetServiceSyncPauseParams) (*ServiceSyncPauseResponse, error)
+	// GetStack invokes getStack operation.
+	//
+	// Exact page identity for a configured GitOps stack or a stack referenced by
+	// persisted catalog services. GitOps fields are null for catalog-only stacks.
+	// Contains no services. Empty names are invalid (400). Read failures return
+	// 500 with error_message, never a false 404.
+	//
+	// GET /api/v1/stacks/{stack}
+	GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error)
 	// GetStackDeploymentActivity invokes getStackDeploymentActivity operation.
 	//
 	// Aggregated deployment operations for a configured stack, grouped by UTC start time.
@@ -165,12 +174,13 @@ type Invoker interface {
 	GetStackManifestos(ctx context.Context, params GetStackManifestosParams) (*StackManifestosResponse, error)
 	// GetStackResources invokes getStackResources operation.
 	//
-	// Current Docker resources owned by a configured stack, selected by the exact
+	// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 	// com.docker.stack.namespace label. Unlabelled external resources are excluded.
-	// Returns metadata only, never secret values or config payloads.
+	// Returns metadata only, never secret values or config payloads. Invalid names
+	// return 400; catalog/resource read failures return 500 with error_message.
 	//
 	// GET /api/v1/stacks/{stack}/resources
-	GetStackResources(ctx context.Context, params GetStackResourcesParams) (*StackResourcesResponse, error)
+	GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error)
 	// GetStackSyncPauses invokes getStackSyncPauses operation.
 	//
 	// GET /api/v1/stacks/{stack}/sync-pauses
@@ -241,8 +251,12 @@ type Invoker interface {
 	ListServiceDeployments(ctx context.Context, params ListServiceDeploymentsParams) (*ServiceDeploymentsResponse, error)
 	// ListServices invokes listServices operation.
 	//
+	// Returns the existing service projection, optionally scoped to an exact persisted
+	// stack name. No matches return an empty services array. Empty stack filters
+	// return 400; catalog/runtime read failures return 500 with error_message.
+	//
 	// GET /api/v1/services
-	ListServices(ctx context.Context) (*ServicesResponse, error)
+	ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error)
 	// ListStacks invokes listStacks operation.
 	//
 	// GET /api/v1/stacks
@@ -3238,6 +3252,101 @@ func (c *Client) sendGetServiceSyncPause(ctx context.Context, params GetServiceS
 	return result, nil
 }
 
+// GetStack invokes getStack operation.
+//
+// Exact page identity for a configured GitOps stack or a stack referenced by
+// persisted catalog services. GitOps fields are null for catalog-only stacks.
+// Contains no services. Empty names are invalid (400). Read failures return
+// 500 with error_message, never a false 404.
+//
+// GET /api/v1/stacks/{stack}
+func (c *Client) GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error) {
+	res, err := c.sendGetStack(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetStack(ctx context.Context, params GetStackParams) (res GetStackRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getStack"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/stacks/{stack}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetStackOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/v1/stacks/"
+	{
+		// Encode "stack" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "stack",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.Stack))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetStackResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetStackDeploymentActivity invokes getStackDeploymentActivity operation.
 //
 // Aggregated deployment operations for a configured stack, grouped by UTC start time.
@@ -3445,17 +3554,18 @@ func (c *Client) sendGetStackManifestos(ctx context.Context, params GetStackMani
 
 // GetStackResources invokes getStackResources operation.
 //
-// Current Docker resources owned by a configured stack, selected by the exact
+// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 // com.docker.stack.namespace label. Unlabelled external resources are excluded.
-// Returns metadata only, never secret values or config payloads.
+// Returns metadata only, never secret values or config payloads. Invalid names
+// return 400; catalog/resource read failures return 500 with error_message.
 //
 // GET /api/v1/stacks/{stack}/resources
-func (c *Client) GetStackResources(ctx context.Context, params GetStackResourcesParams) (*StackResourcesResponse, error) {
+func (c *Client) GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error) {
 	res, err := c.sendGetStackResources(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendGetStackResources(ctx context.Context, params GetStackResourcesParams) (res *StackResourcesResponse, err error) {
+func (c *Client) sendGetStackResources(ctx context.Context, params GetStackResourcesParams) (res GetStackResourcesRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("getStackResources"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -5701,13 +5811,17 @@ func (c *Client) sendListServiceDeployments(ctx context.Context, params ListServ
 
 // ListServices invokes listServices operation.
 //
+// Returns the existing service projection, optionally scoped to an exact persisted
+// stack name. No matches return an empty services array. Empty stack filters
+// return 400; catalog/runtime read failures return 500 with error_message.
+//
 // GET /api/v1/services
-func (c *Client) ListServices(ctx context.Context) (*ServicesResponse, error) {
-	res, err := c.sendListServices(ctx)
+func (c *Client) ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error) {
+	res, err := c.sendListServices(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendListServices(ctx context.Context) (res *ServicesResponse, err error) {
+func (c *Client) sendListServices(ctx context.Context, params ListServicesParams) (res *ServicesResponse, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("listServices"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -5747,6 +5861,27 @@ func (c *Client) sendListServices(ctx context.Context) (res *ServicesResponse, e
 	var pathParts [1]string
 	pathParts[0] = "/api/v1/services"
 	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "stack" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "stack",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Stack.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
 
 	stage = "EncodeRequest"
 	r, err := ht.NewRequest(ctx, "GET", u)

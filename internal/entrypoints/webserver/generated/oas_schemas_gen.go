@@ -5563,6 +5563,16 @@ func (s *GetServiceResourceProfileWindow) UnmarshalText(data []byte) error {
 	}
 }
 
+// GetStackNotFound is response for GetStack operation.
+type GetStackNotFound struct{}
+
+func (*GetStackNotFound) getStackRes() {}
+
+// GetStackResourcesNotFound is response for GetStackResources operation.
+type GetStackResourcesNotFound struct{}
+
+func (*GetStackResourcesNotFound) getStackResourcesRes() {}
+
 // GetStackSyncPausesNotFound is response for GetStackSyncPauses operation.
 type GetStackSyncPausesNotFound struct{}
 
@@ -5719,6 +5729,99 @@ func (s *GitCommitDetailsResponse) SetDate(val time.Time) {
 // SetChangedFiles sets the value of ChangedFiles.
 func (s *GitCommitDetailsResponse) SetChangedFiles(val []string) {
 	s.ChangedFiles = val
+}
+
+// Ref: #/components/schemas/GitOpsStackProjection
+type GitOpsStackProjection struct {
+	ComposeFile               string      `json:"compose_file"`
+	Status                    StackStatus `json:"status"`
+	LastError                 OptString   `json:"last_error"`
+	LastCommit                OptString   `json:"last_commit"`
+	LastDeployAt              OptDateTime `json:"last_deploy_at"`
+	SourceDigest              OptString   `json:"source_digest"`
+	EffectivelyPausedServices OptInt      `json:"effectively_paused_services"`
+	// Whether synchronization is paused for the entire stack.
+	StackPauseActive OptBool `json:"stack_pause_active"`
+}
+
+// GetComposeFile returns the value of ComposeFile.
+func (s *GitOpsStackProjection) GetComposeFile() string {
+	return s.ComposeFile
+}
+
+// GetStatus returns the value of Status.
+func (s *GitOpsStackProjection) GetStatus() StackStatus {
+	return s.Status
+}
+
+// GetLastError returns the value of LastError.
+func (s *GitOpsStackProjection) GetLastError() OptString {
+	return s.LastError
+}
+
+// GetLastCommit returns the value of LastCommit.
+func (s *GitOpsStackProjection) GetLastCommit() OptString {
+	return s.LastCommit
+}
+
+// GetLastDeployAt returns the value of LastDeployAt.
+func (s *GitOpsStackProjection) GetLastDeployAt() OptDateTime {
+	return s.LastDeployAt
+}
+
+// GetSourceDigest returns the value of SourceDigest.
+func (s *GitOpsStackProjection) GetSourceDigest() OptString {
+	return s.SourceDigest
+}
+
+// GetEffectivelyPausedServices returns the value of EffectivelyPausedServices.
+func (s *GitOpsStackProjection) GetEffectivelyPausedServices() OptInt {
+	return s.EffectivelyPausedServices
+}
+
+// GetStackPauseActive returns the value of StackPauseActive.
+func (s *GitOpsStackProjection) GetStackPauseActive() OptBool {
+	return s.StackPauseActive
+}
+
+// SetComposeFile sets the value of ComposeFile.
+func (s *GitOpsStackProjection) SetComposeFile(val string) {
+	s.ComposeFile = val
+}
+
+// SetStatus sets the value of Status.
+func (s *GitOpsStackProjection) SetStatus(val StackStatus) {
+	s.Status = val
+}
+
+// SetLastError sets the value of LastError.
+func (s *GitOpsStackProjection) SetLastError(val OptString) {
+	s.LastError = val
+}
+
+// SetLastCommit sets the value of LastCommit.
+func (s *GitOpsStackProjection) SetLastCommit(val OptString) {
+	s.LastCommit = val
+}
+
+// SetLastDeployAt sets the value of LastDeployAt.
+func (s *GitOpsStackProjection) SetLastDeployAt(val OptDateTime) {
+	s.LastDeployAt = val
+}
+
+// SetSourceDigest sets the value of SourceDigest.
+func (s *GitOpsStackProjection) SetSourceDigest(val OptString) {
+	s.SourceDigest = val
+}
+
+// SetEffectivelyPausedServices sets the value of EffectivelyPausedServices.
+func (s *GitOpsStackProjection) SetEffectivelyPausedServices(val OptInt) {
+	s.EffectivelyPausedServices = val
+}
+
+// SetStackPauseActive sets the value of StackPauseActive.
+func (s *GitOpsStackProjection) SetStackPauseActive(val OptBool) {
+	s.StackPauseActive = val
 }
 
 // Ref: #/components/schemas/GraphNode
@@ -6578,6 +6681,51 @@ func (o NilDateTime) Get() (v time.Time, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilDateTime) Or(d time.Time) time.Time {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilGitOpsStackProjection returns new NilGitOpsStackProjection with value set to v.
+func NewNilGitOpsStackProjection(v GitOpsStackProjection) NilGitOpsStackProjection {
+	return NilGitOpsStackProjection{
+		Value: v,
+	}
+}
+
+// NilGitOpsStackProjection is nullable GitOpsStackProjection.
+type NilGitOpsStackProjection struct {
+	Value GitOpsStackProjection
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilGitOpsStackProjection) SetTo(v GitOpsStackProjection) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilGitOpsStackProjection) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilGitOpsStackProjection) SetToNull() {
+	o.Null = true
+	var v GitOpsStackProjection
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilGitOpsStackProjection) Get() (v GitOpsStackProjection, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilGitOpsStackProjection) Or(d GitOpsStackProjection) GitOpsStackProjection {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -10779,6 +10927,34 @@ func (s *ServicesResponse) SetServices(val []ServiceInfo) {
 	s.Services = val
 }
 
+// Ref: #/components/schemas/StackDetailsResponse
+type StackDetailsResponse struct {
+	Name   string                   `json:"name"`
+	Gitops NilGitOpsStackProjection `json:"gitops"`
+}
+
+// GetName returns the value of Name.
+func (s *StackDetailsResponse) GetName() string {
+	return s.Name
+}
+
+// GetGitops returns the value of Gitops.
+func (s *StackDetailsResponse) GetGitops() NilGitOpsStackProjection {
+	return s.Gitops
+}
+
+// SetName sets the value of Name.
+func (s *StackDetailsResponse) SetName(val string) {
+	s.Name = val
+}
+
+// SetGitops sets the value of Gitops.
+func (s *StackDetailsResponse) SetGitops(val NilGitOpsStackProjection) {
+	s.Gitops = val
+}
+
+func (*StackDetailsResponse) getStackRes() {}
+
 // Ref: #/components/schemas/StackManifestosResponse
 type StackManifestosResponse struct {
 	Desired string `json:"desired"`
@@ -10868,6 +11044,8 @@ func (s *StackResourcesResponse) SetSecrets(val []StackResourceInfo) {
 func (s *StackResourcesResponse) SetConfigs(val []StackResourceInfo) {
 	s.Configs = val
 }
+
+func (*StackResourcesResponse) getStackResourcesRes() {}
 
 // Ref: #/components/schemas/StackStatus
 type StackStatus struct {

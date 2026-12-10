@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"sort"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
@@ -15,9 +14,9 @@ import (
 func (h *handler) GetStackResources(
 	ctx context.Context,
 	params generated.GetStackResourcesParams,
-) (*generated.StackResourcesResponse, error) {
-	if _, found := h.resolveStackComposeFile(params.Stack); !found {
-		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("stack %s not found", params.Stack))
+) (generated.GetStackResourcesRes, error) {
+	if _, err := h.resolveStackIdentity(ctx, params.Stack); err != nil {
+		return nil, err
 	}
 
 	networks, err := h.networks.ReadAll(ctx, resourcenetwork.Filter{Stacks: []string{params.Stack}})
