@@ -29,6 +29,13 @@ export interface StackView {
   stack_pause_active?: boolean;
 }
 
+export type GitOpsStackProjection = Omit<StackView, "name">;
+
+export interface StackDetailsResponse {
+  name: string;
+  gitops: GitOpsStackProjection | null;
+}
+
 export type SyncPauseScope = "stack" | "service";
 export type EffectiveSyncPauseSource = "stack" | "service" | "both";
 

@@ -2,6 +2,18 @@ paths:
   /api/v1/services:
     get:
       operationId: listServices
+      description: |
+        Returns the existing service projection, optionally scoped to an exact persisted
+        stack name. No matches return an empty services array. Empty stack filters
+        return 400; catalog/runtime read failures return 500 with error_message.
+      parameters:
+        - in: query
+          name: stack
+          required: false
+          description: Exact persisted stack name. Omit to read the complete catalog.
+          schema:
+            type: string
+            minLength: 1
       responses:
         '200':
           description: Latest service metadata collected after successful deploys

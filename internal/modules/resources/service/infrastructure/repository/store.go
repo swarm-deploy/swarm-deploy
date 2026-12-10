@@ -1,3 +1,5 @@
+//go:generate go run -mod=mod go.uber.org/mock/mockgen -source=$GOFILE -destination=mocks.go -package=repository
+
 package repository
 
 import (
@@ -8,8 +10,12 @@ import (
 
 // Store persists and queries service metadata snapshots.
 type Store interface {
-	// List returns a copy of all saved services.
+	// ReadAll returns a copy of all saved services.
 	ReadAll(ctx context.Context) ([]domain.Info, error)
+	// ReadByStack returns services for an exact persisted stack in service-name order.
+	ReadByStack(ctx context.Context, stackName string) ([]domain.Info, error)
+	// StackExists reports whether a non-empty exact stack has any persisted service.
+	StackExists(ctx context.Context, stackName string) (bool, error)
 	// Get returns saved service metadata by stack and service names.
 	Find(ctx context.Context, stackName string, serviceName string) (domain.Info, bool, error)
 	// ReplaceStackOnce replaces stack services unless the source event was already applied.

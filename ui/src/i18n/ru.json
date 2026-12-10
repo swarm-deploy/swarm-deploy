@@ -1313,6 +1313,8 @@
     "secretManager": "Хранилище секретов"
   },
   "stack": {
+    "loadingServices": "Загрузка сервисов...",
+    "servicesError": "Не удалось загрузить сервисы: {error}",
     "changedResources": "Изменён {count} ресурс | Изменено {count} ресурса | Изменено {count} ресурсов",
     "commitLabel": "Коммит:",
     "compareAction": "Сравнить",

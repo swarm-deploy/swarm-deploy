@@ -234,6 +234,18 @@ func (UnimplementedHandler) GetServiceSyncPause(ctx context.Context, params GetS
 	return r, ht.ErrNotImplemented
 }
 
+// GetStack implements getStack operation.
+//
+// Exact page identity for a configured GitOps stack or a stack referenced by
+// persisted catalog services. GitOps fields are null for catalog-only stacks.
+// Contains no services. Empty names are invalid (400). Read failures return
+// 500 with error_message, never a false 404.
+//
+// GET /api/v1/stacks/{stack}
+func (UnimplementedHandler) GetStack(ctx context.Context, params GetStackParams) (r GetStackRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetStackDeploymentActivity implements getStackDeploymentActivity operation.
 //
 // Aggregated deployment operations for a configured stack, grouped by UTC start time.
@@ -252,12 +264,13 @@ func (UnimplementedHandler) GetStackManifestos(ctx context.Context, params GetSt
 
 // GetStackResources implements getStackResources operation.
 //
-// Current Docker resources owned by a configured stack, selected by the exact
+// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 // com.docker.stack.namespace label. Unlabelled external resources are excluded.
-// Returns metadata only, never secret values or config payloads.
+// Returns metadata only, never secret values or config payloads. Invalid names
+// return 400; catalog/resource read failures return 500 with error_message.
 //
 // GET /api/v1/stacks/{stack}/resources
-func (UnimplementedHandler) GetStackResources(ctx context.Context, params GetStackResourcesParams) (r *StackResourcesResponse, _ error) {
+func (UnimplementedHandler) GetStackResources(ctx context.Context, params GetStackResourcesParams) (r GetStackResourcesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -382,8 +395,12 @@ func (UnimplementedHandler) ListServiceDeployments(ctx context.Context, params L
 
 // ListServices implements listServices operation.
 //
+// Returns the existing service projection, optionally scoped to an exact persisted
+// stack name. No matches return an empty services array. Empty stack filters
+// return 400; catalog/runtime read failures return 500 with error_message.
+//
 // GET /api/v1/services
-func (UnimplementedHandler) ListServices(ctx context.Context) (r *ServicesResponse, _ error) {
+func (UnimplementedHandler) ListServices(ctx context.Context, params ListServicesParams) (r *ServicesResponse, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

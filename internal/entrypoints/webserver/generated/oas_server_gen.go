@@ -131,6 +131,15 @@ type Handler interface {
 	//
 	// GET /api/v1/stacks/{stack}/services/{service}/sync-pause
 	GetServiceSyncPause(ctx context.Context, params GetServiceSyncPauseParams) (*ServiceSyncPauseResponse, error)
+	// GetStack implements getStack operation.
+	//
+	// Exact page identity for a configured GitOps stack or a stack referenced by
+	// persisted catalog services. GitOps fields are null for catalog-only stacks.
+	// Contains no services. Empty names are invalid (400). Read failures return
+	// 500 with error_message, never a false 404.
+	//
+	// GET /api/v1/stacks/{stack}
+	GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error)
 	// GetStackDeploymentActivity implements getStackDeploymentActivity operation.
 	//
 	// Aggregated deployment operations for a configured stack, grouped by UTC start time.
@@ -143,12 +152,13 @@ type Handler interface {
 	GetStackManifestos(ctx context.Context, params GetStackManifestosParams) (*StackManifestosResponse, error)
 	// GetStackResources implements getStackResources operation.
 	//
-	// Current Docker resources owned by a configured stack, selected by the exact
+	// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 	// com.docker.stack.namespace label. Unlabelled external resources are excluded.
-	// Returns metadata only, never secret values or config payloads.
+	// Returns metadata only, never secret values or config payloads. Invalid names
+	// return 400; catalog/resource read failures return 500 with error_message.
 	//
 	// GET /api/v1/stacks/{stack}/resources
-	GetStackResources(ctx context.Context, params GetStackResourcesParams) (*StackResourcesResponse, error)
+	GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error)
 	// GetStackSyncPauses implements getStackSyncPauses operation.
 	//
 	// GET /api/v1/stacks/{stack}/sync-pauses
@@ -215,8 +225,12 @@ type Handler interface {
 	ListServiceDeployments(ctx context.Context, params ListServiceDeploymentsParams) (*ServiceDeploymentsResponse, error)
 	// ListServices implements listServices operation.
 	//
+	// Returns the existing service projection, optionally scoped to an exact persisted
+	// stack name. No matches return an empty services array. Empty stack filters
+	// return 400; catalog/runtime read failures return 500 with error_message.
+	//
 	// GET /api/v1/services
-	ListServices(ctx context.Context) (*ServicesResponse, error)
+	ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error)
 	// ListStacks implements listStacks operation.
 	//
 	// GET /api/v1/stacks

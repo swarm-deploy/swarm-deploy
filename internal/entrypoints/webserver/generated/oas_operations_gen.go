@@ -37,6 +37,7 @@ const (
 	GetServiceOperation                  OperationName = "GetService"
 	GetServiceResourceProfileOperation   OperationName = "GetServiceResourceProfile"
 	GetServiceSyncPauseOperation         OperationName = "GetServiceSyncPause"
+	GetStackOperation                    OperationName = "GetStack"
 	GetStackDeploymentActivityOperation  OperationName = "GetStackDeploymentActivity"
 	GetStackManifestosOperation          OperationName = "GetStackManifestos"
 	GetStackResourcesOperation           OperationName = "GetStackResources"
