@@ -185,6 +185,55 @@ func TestHandlerSearch_PriorityAndDedupe(t *testing.T) {
 	assert.Equal(t, "api-app-secret", resp.Results[1].Label)
 }
 
+func TestHandlerSearch_StacksFromConfigurationAndCatalog(t *testing.T) {
+	t.Parallel()
+
+	services := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	_, err := services.ReplaceUnmanagedSnapshot(t.Context(), []servicedomain.Info{
+		{Stack: "prod-external", Name: "api"},
+		{Stack: "prod-external", Name: "worker"},
+		{Name: "standalone"},
+	})
+	require.NoError(t, err)
+	require.NoError(t, services.ReplaceStack(t.Context(), "prod-shared", []servicedomain.Info{{Name: "api"}}))
+	h := &handler{
+		stackProvider: newConfigWithStacks(t, []config.StackSpec{
+			{Name: "prod-shared", ComposeFile: "shared.yaml"},
+			{Name: "prod-config", ComposeFile: "config.yaml"},
+		}),
+		services: services,
+	}
+
+	for _, tt := range []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{name: "configured stack without services", query: "prod-config", want: []string{"prod-config"}},
+		{name: "external stack appears once", query: "prod-external", want: []string{"prod-external"}},
+		{name: "configured and catalog stack deduplicated", query: "prod-shared", want: []string{"prod-shared"}},
+		{name: "configured order retained before catalog additions", query: "prod", want: []string{"prod-shared", "prod-config", "prod-external"}},
+		{name: "case insensitive trimmed query", query: "  PROD-EXTERNAL  ", want: []string{"prod-external"}},
+		{name: "standalone has no stack result", query: "standalone"},
+		{name: "nonmatching stacks excluded", query: "absent"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			response, searchErr := h.Search(t.Context(), generated.SearchParams{Query: tt.query})
+			require.NoError(t, searchErr)
+			var names []string
+			for _, result := range response.Results {
+				if result.Kind != generated.SearchResultKindStack {
+					continue
+				}
+				assert.Equal(t, generated.SearchResultMatchStackName, result.Match)
+				assert.Equal(t, generated.NewOptString(result.Label), result.Stack)
+				names = append(names, result.Label)
+			}
+			assert.Equal(t, tt.want, names)
+		})
+	}
+}
+
 func newSecretsStore(t *testing.T, secrets []secretmodel.Secret) *secretstore.SQLStore {
 	t.Helper()
 	for i := range secrets {

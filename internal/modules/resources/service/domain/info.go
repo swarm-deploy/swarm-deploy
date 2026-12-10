@@ -7,6 +7,13 @@ import (
 
 // Info is a persisted service metadata record.
 type Info struct {
+	// DockerID is the stable Docker service identifier.
+	DockerID string `json:"docker_id"`
+	// FullName is the full Docker service name, including any stack prefix.
+	FullName string `json:"full_name"`
+	// Managed reports whether GitOps owns the catalog entry.
+	Managed bool `json:"managed"`
+
 	// Metadata is resolved service metadata.
 	Metadata `json:",inline"`
 

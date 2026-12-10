@@ -130,22 +130,10 @@ func (r *EmbeddingRepository) ReplaceStack(
 	}
 
 	return r.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		if metadata.Dimensions > 0 {
-			values := goqu.Record{
-				"id":              1,
-				"embedding_model": metadata.EmbeddingModel, "endpoint_hash": metadata.EndpointHash,
-				"document_version": metadata.DocumentVersion, "dimensions": metadata.Dimensions,
-			}
-			query, args, err := r.db.Dialect().Insert("assistant_rag_metadata").Prepared(true).
-				Rows(values).
-				OnConflict(goqu.DoUpdate("id", values)).ToSQL()
-			if err != nil {
-				return err
-			}
-			if _, err = r.db.Exec(ctx, query, args...); err != nil {
-				return err
-			}
+		if err := r.saveMetadata(ctx, metadata); err != nil {
+			return err
 		}
+
 		deleteQuery, deleteArgs, err := r.db.Dialect().Delete("assistant_rag_embeddings").Prepared(true).
 			Where(goqu.Ex{"stack": stack}).ToSQL()
 		if err != nil {
@@ -184,4 +172,36 @@ func (r *EmbeddingRepository) insert(ctx context.Context, embedding rag.Embeddin
 	}
 	_, err = r.db.Exec(ctx, query, args...)
 	return err
+}
+
+// ReplaceSnapshot atomically replaces the full embedding cache and active metadata.
+func (r *EmbeddingRepository) ReplaceSnapshot(ctx context.Context, embeddings []rag.Embedding,
+	metadata rag.EmbeddingMetadata,
+) error {
+	return r.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		if err := r.Replace(ctx, embeddings); err != nil {
+			return err
+		}
+		return r.saveMetadata(ctx, metadata)
+	})
+}
+
+func (r *EmbeddingRepository) saveMetadata(ctx context.Context, metadata rag.EmbeddingMetadata) error {
+	if metadata.Dimensions > 0 {
+		values := goqu.Record{
+			"id":              1,
+			"embedding_model": metadata.EmbeddingModel, "endpoint_hash": metadata.EndpointHash,
+			"document_version": metadata.DocumentVersion, "dimensions": metadata.Dimensions,
+		}
+		query, args, err := r.db.Dialect().Insert("assistant_rag_metadata").Prepared(true).
+			Rows(values).
+			OnConflict(goqu.DoUpdate("id", values)).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = r.db.Exec(ctx, query, args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }

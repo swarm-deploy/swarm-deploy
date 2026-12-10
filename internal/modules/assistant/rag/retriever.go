@@ -18,7 +18,7 @@ import (
 const (
 	maxRetrievedServices      = 5
 	minLexicalTermRunes       = 2
-	serviceStaticSearchFields = 5
+	serviceStaticSearchFields = 7
 	webRouteSearchFields      = 6
 
 	// RetrievalPlanBranchNone means no services are available for retrieval.
@@ -256,6 +256,8 @@ func serviceSearchableText(serviceInfo servicedomain.Info) string {
 	for _, value := range []string{
 		serviceInfo.Stack,
 		serviceInfo.Name,
+		serviceInfo.DockerID,
+		serviceInfo.FullName,
 		string(serviceInfo.Type),
 		serviceInfo.Image,
 		serviceInfo.Description,

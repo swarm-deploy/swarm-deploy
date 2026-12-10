@@ -310,21 +310,47 @@ func TestIndexSubscriberInvalidatesOnlyTargetStackEntries(t *testing.T) {
 	}
 }
 
-func TestIndexSubscriberRejectsEmptyStackBeforeSideEffects(t *testing.T) {
+func TestIndexSubscriberFullCatalogRefreshReusesAndRemoves(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	subscriber := NewIndexSubscriber(
-		NewMockServiceStore(ctrl),
-		llm.NewMockEmbedder(ctrl),
-		"model",
-		testEmbeddingEndpoint,
-		NewIndex(),
-		NewMockEmbeddingRepository(ctrl),
-		NewMockObserver(ctrl),
-	)
-
-	err := subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope(" "))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "stack name is required")
+	managed := servicedomain.Info{Stack: "app", Name: "api", DockerID: "managed", Managed: true}
+	external := servicedomain.Info{Stack: "app", Name: "external", DockerID: "external"}
+	standalone := servicedomain.Info{Name: "standalone", DockerID: "standalone", FullName: "standalone",
+		Environment: map[string]string{"TOKEN": "private-value"}}
+	stale := servicedomain.Info{Stack: "gone", Name: "stale"}
+	updatedAt := time.Now().Add(-time.Hour).UTC()
+	repository := newMemoryEmbeddingRepository(t)
+	reused := validEmbedding(managed, "model", []float64{1, 0}, updatedAt)
+	require.NoError(t, repository.Replace(t.Context(), []Embedding{reused,
+		validEmbedding(stale, "model", []float64{0, 1}, updatedAt)}))
+	embedder := llm.NewMockEmbedder(ctrl)
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(2)).DoAndReturn(
+		func(_ context.Context, _ string, inputs []string) ([][]float64, llm.Usage, error) {
+			assert.Contains(t, inputs[0], "service=external")
+			assert.Contains(t, inputs[1], "docker_id=standalone")
+			assert.Contains(t, inputs[1], "managed=false")
+			for _, input := range inputs {
+				assert.NotContains(t, input, "private-value")
+				assert.NotContains(t, input, "TOKEN")
+			}
+			return [][]float64{{0, 1}, {0.5, 0.5}}, llm.Usage{}, nil
+		})
+	observer := NewMockObserver(ctrl)
+	expectDocumentMetrics(observer, 2, 1)
+	observer.EXPECT().RecordIndexRebuild("success", 3, gomock.Any(), gomock.Any())
+	expectDocumentMetrics(observer, 0, 3)
+	observer.EXPECT().RecordIndexRebuild("success", 3, gomock.Any(), gomock.Any())
+	index := NewIndex()
+	subscriber := NewIndexSubscriber(serviceStore(t, []servicedomain.Info{managed, external, standalone}),
+		embedder, "model", testEmbeddingEndpoint, index, repository, observer)
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("")))
+	require.NoError(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("")))
+	entries := readEmbeddings(t, repository)
+	require.Len(t, entries, 3)
+	assert.Equal(t, reused, embeddingFor(t, entries, "app", "api"))
+	assert.Len(t, index.get().services, 3)
+	for _, entry := range entries {
+		assert.NotEqual(t, "gone", entry.Stack)
+	}
 }
 
 func TestIndexSubscriberProviderFailureKeepsCacheAndIndex(t *testing.T) {

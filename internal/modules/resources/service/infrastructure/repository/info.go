@@ -8,8 +8,13 @@ import (
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
-// storeInfo is the JSON part of a services row. Stack and name live only in columns.
+// storeInfo is the JSON part of a services row. Stack, name and ownership live only in columns.
 type storeInfo struct {
+	// DockerID is the stable Docker service identifier.
+	DockerID string `json:"docker_id"`
+	// FullName is the full Docker service name, including any stack prefix.
+	FullName string `json:"full_name"`
+
 	// KnownApp is a recognized application identifier.
 	KnownApp knownapp.Name `json:"known_app"`
 	// Description is a human-readable service description.
@@ -32,8 +37,9 @@ type storeInfo struct {
 	WebRoutes []webroute.WebRoute `json:"web_routes,omitempty"`
 }
 
-func (i storeInfo) toInfo(stack, name string) domain.Info {
+func (i storeInfo) toInfo(stack, name string, managed bool) domain.Info {
 	return domain.Info{
+		DockerID: i.DockerID, FullName: i.FullName, Managed: managed,
 		Metadata: domain.Metadata{
 			KnownApp:           i.KnownApp,
 			Description:        i.Description,
@@ -53,6 +59,7 @@ func (i storeInfo) toInfo(stack, name string) domain.Info {
 
 func storeInfoFromServiceInfo(info domain.Info) storeInfo {
 	return storeInfo{
+		DockerID: info.DockerID, FullName: info.FullName,
 		KnownApp:           info.KnownApp,
 		Description:        info.Description,
 		Type:               info.Type,

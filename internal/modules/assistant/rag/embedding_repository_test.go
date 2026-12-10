@@ -76,6 +76,15 @@ func newMemoryEmbeddingRepositoryWithState(
 			return nil
 		},
 	).AnyTimes()
+	repository.EXPECT().ReplaceSnapshot(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, embeddings []Embedding, metadata EmbeddingMetadata) error {
+			state.mu.Lock()
+			defer state.mu.Unlock()
+			state.embeddings = sortedEmbeddings(embeddings)
+			state.metadata = metadata
+			return nil
+		},
+	).AnyTimes()
 	return repository
 }
 

@@ -116,6 +116,21 @@ func (mr *MockStoreMockRecorder) ReplaceStackOnce(ctx, sourceEventID, stackName,
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceStackOnce", reflect.TypeOf((*MockStore)(nil).ReplaceStackOnce), ctx, sourceEventID, stackName, services)
 }
 
+// ReplaceUnmanagedSnapshot mocks base method.
+func (m *MockStore) ReplaceUnmanagedSnapshot(ctx context.Context, services []domain.Info) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReplaceUnmanagedSnapshot", ctx, services)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReplaceUnmanagedSnapshot indicates an expected call of ReplaceUnmanagedSnapshot.
+func (mr *MockStoreMockRecorder) ReplaceUnmanagedSnapshot(ctx, services any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceUnmanagedSnapshot", reflect.TypeOf((*MockStore)(nil).ReplaceUnmanagedSnapshot), ctx, services)
+}
+
 // StackExists mocks base method.
 func (m *MockStore) StackExists(ctx context.Context, stackName string) (bool, error) {
 	m.ctrl.T.Helper()

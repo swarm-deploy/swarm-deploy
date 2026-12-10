@@ -51,7 +51,8 @@ diagnostics expose event/subscription IDs, attempt, error type and a stable fail
 - Nested events are new outbox publications committed with the handler's database work; their subscribers process them in subsequent worker transactions. No synchronous recursive dispatch or in-transaction FIFO is needed.
 - An external-I/O subscriber must not run while an open SQLite write transaction is held; it runs with a non-transactional context and its delivery is acknowledged afterwards.
 - DB-only handlers' side effects and delivery acknowledgements commit together for crash-safe idempotence. External handlers run separately from their ACK and therefore require their own idempotency mechanism when they commit database side effects.
-- Service Catalog is external because it inspects Docker. After inspection it atomically inserts `service_catalog_receipts`, replaces the catalog and publishes `ServiceCatalogUpdated`; a repeated source event skips both persistence and child publication.
+- The Service Catalog `DeploySuccess` subscriber is external because its `resources/service/application.Catalog.ApplyDeployment` use case inspects Docker. The subscriber only forwards the source ID and deployment fact; Catalog loads the sanitized desired snapshot and collects/enriches metadata outside a write transaction, then checks the current baseline and atomically inserts the existing `service_catalog_receipts`, applies the GitOps-owned part of the stack and publishes `ServiceCatalogUpdated` only if the catalog changed. A repeated source event skips persistence and child publication; a new source with unchanged catalog content retains its receipt without a child event.
+- The one-shot asynchronous bootstrap calls the same application's `ReplaceUnmanagedSnapshot` within one lifecycle-derived 30-second budget. Catalog discovers Docker services, excludes Init Jobs and uses the same enrichment path outside a write transaction. It atomically applies only externally owned catalog rows and publishes a full refresh only if changed. Repository SQL preserves GitOps ownership at write time; HTTP, the Event worker and deployment consumers do not wait for bootstrap.
 - Publish failure and SQL commit errors propagate back to T1's caller. Subscriber errors are handled asynchronously and **cannot** alter T1's outcome.
 - Safe, versioned codecs exclude arbitrary `compose.File`, secrets, Go `error`, and raw Docker objects from SQLite. Global temporal deduplication does not suppress authentic events.
 
@@ -180,7 +181,7 @@ T2: Worker claims notification delivery
 
 T2: Worker claims service catalog delivery
     Inspect Docker outside a write transaction
-    Commit source receipt + catalog + ServiceCatalogUpdated child atomically
+    Commit source receipt + managed catalog + (if changed) ServiceCatalogUpdated child atomically
     ACK the parent delivery separately
     A retry after commit but before ACK is suppressed by the source receipt
 

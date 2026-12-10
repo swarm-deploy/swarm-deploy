@@ -49,6 +49,11 @@ type ListServicesFilter struct {
 
 // ServiceStatus contains compact status snapshot of a stack service.
 type ServiceStatus struct {
+	// ID is the stable Docker service identifier.
+	ID string
+	// FullName is the full Docker service name.
+	FullName string
+
 	// Stack is a stack name.
 	Stack string
 	// Service is a service name without stack prefix.

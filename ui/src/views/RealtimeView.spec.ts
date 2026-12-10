@@ -80,6 +80,19 @@ describe("RealtimeView", () => {
     wrapper.unmount();
   });
 
+  it("filters a standalone link separately from a stack service with the same name", async () => {
+    route.query = { service: "proxy" };
+    apiMocks.fetchSwarmServices.mockResolvedValue({ services: [
+      ...services,
+      { ...services[0], id: "stack-proxy", name: "proxy", full_name: "infra_proxy" },
+    ] });
+    const wrapper = await mountView();
+    expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
+    expect(wrapper.get(".realtime-service-row").text()).toContain("Standalone");
+    expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledExactlyOnceWith("four");
+    wrapper.unmount();
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
     route.query = {};
