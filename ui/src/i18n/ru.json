@@ -1313,7 +1313,6 @@
     "secretManager": "Хранилище секретов"
   },
   "stack": {
-    "managed": "Под GitOps",
     "external": "Внешний",
     "loadingServices": "Загрузка сервисов...",
     "servicesError": "Не удалось загрузить сервисы: {error}",

@@ -138,7 +138,8 @@ describe("Stack Details", () => {
     await flushPromises();
     const names = wrapper.findAll(".services-cell-name");
     expect(names.map((cell) => cell.get("strong").text())).toEqual(["api", "external"]);
-    expect(names.map((cell) => cell.get(".app-status-badge").text())).toEqual(["Managed", "External"]);
+    expect(names[0].find(".app-status-badge").exists()).toBe(false);
+    expect(names[1].get(".app-status-badge").text()).toBe("External");
     await wrapper.findAll(".app-table-row--clickable")[1].trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/services/app/external");

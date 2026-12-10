@@ -13,14 +13,17 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
+const gitopsOwner = "gitops"
+
 // SQLStore persists service metadata by an unambiguous stack/name key.
 type SQLStore struct{ db storage.Database }
 
 // serviceRow is the raw columns of a services row for sqlx scanning.
 type serviceRow struct {
-	Stack   string `db:"stack"`
-	Name    string `db:"name"`
-	Payload []byte `db:"payload"`
+	Stack     string         `db:"stack"`
+	Name      string         `db:"name"`
+	Payload   []byte         `db:"payload"`
+	ManagedBy sql.NullString `db:"managed_by"`
 }
 
 // NewSQLStore creates a service repository.
@@ -39,7 +42,7 @@ func (s *SQLStore) ReadByStack(ctx context.Context, stack string) ([]domain.Info
 }
 
 func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset) ([]domain.Info, error) {
-	query, args, err := dataset.Prepared(true).Select("stack", "name", "payload").ToSQL()
+	query, args, err := dataset.Prepared(true).Select("stack", "name", "payload", "managed_by").ToSQL()
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +56,7 @@ func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset
 		if err = json.Unmarshal(raw.Payload, &row); err != nil {
 			return nil, err
 		}
-		result = append(result, row.toInfo(raw.Stack, raw.Name))
+		result = append(result, row.toInfo(raw.Stack, raw.Name, raw.ManagedBy.String == gitopsOwner))
 	}
 	return result, nil
 }
@@ -81,12 +84,12 @@ func (s *SQLStore) StackExists(ctx context.Context, stack string) (bool, error) 
 // Get returns one catalog entry without hiding SQL errors.
 func (s *SQLStore) Find(ctx context.Context, stack, name string) (domain.Info, bool, error) {
 	query, args, err := s.db.Dialect().From("services").Prepared(true).
-		Select("payload").Where(goqu.Ex{"stack": stack, "name": name}).ToSQL()
+		Select("payload", "managed_by").Where(goqu.Ex{"stack": stack, "name": name}).ToSQL()
 	if err != nil {
 		return domain.Info{}, false, err
 	}
-	var payload []byte
-	err = s.db.Get(ctx, &payload, query, args...)
+	var raw serviceRow
+	err = s.db.Get(ctx, &raw, query, args...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Info{}, false, nil
 	}
@@ -94,10 +97,10 @@ func (s *SQLStore) Find(ctx context.Context, stack, name string) (domain.Info, b
 		return domain.Info{}, false, err
 	}
 	var row storeInfo
-	if err = json.Unmarshal(payload, &row); err != nil {
+	if err = json.Unmarshal(raw.Payload, &row); err != nil {
 		return domain.Info{}, false, err
 	}
-	return row.toInfo(stack, name), true, nil
+	return row.toInfo(stack, name, raw.ManagedBy.String == gitopsOwner), true, nil
 }
 
 // ReplaceStackOnce applies the managed stack once per source event, reporting catalog changes.
@@ -154,7 +157,7 @@ func (s *SQLStore) replaceManagedStack(ctx context.Context, stack string, servic
 		changed = changed || updated
 	}
 	deletion := s.db.Dialect().Delete("services").Prepared(true).
-		Where(goqu.Ex{"stack": stack, "managed_by": "gitops"})
+		Where(goqu.Ex{"stack": stack, "managed_by": gitopsOwner})
 	if len(names) > 0 {
 		deletion = deletion.Where(goqu.I("name").NotIn(names))
 	}
@@ -211,7 +214,7 @@ func (s *SQLStore) upsert(ctx context.Context, info domain.Info, managed bool) (
 	}
 	var owner any
 	if managed {
-		owner = "gitops"
+		owner = gitopsOwner
 	}
 	inserted, err := s.executeChange(ctx, s.db.Dialect().Insert("services").Prepared(true).
 		Rows(goqu.Record{"stack": info.Stack, "name": info.Name, "payload": string(payload), "managed_by": owner}).

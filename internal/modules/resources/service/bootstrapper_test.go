@@ -26,7 +26,7 @@ func TestBootstrapImportsOrdinaryServicesOnce(t *testing.T) {
 		name, stack, service string
 		managed              bool
 	}{
-		{"managed stack", "app", "api", true},
+		{"external stack with managed label", "app", "api", true},
 		{"external stack", "app", "api", false},
 		{"standalone", "", "standalone", false},
 	} {
@@ -74,7 +74,7 @@ func TestBootstrapImportsOrdinaryServicesOnce(t *testing.T) {
 			require.Len(t, all, 1)
 			assert.Equal(t, "docker-id", all[0].DockerID)
 			assert.Equal(t, full, all[0].FullName)
-			assert.Equal(t, tc.managed, all[0].Managed)
+			assert.False(t, all[0].Managed, "discovery does not assign GitOps ownership")
 			assert.Equal(t, tc.stack, all[0].Stack)
 			assert.Equal(t, "nginx:1", all[0].Spec.Image)
 			bootstrap.Run(t.Context()) // same snapshot must not publish again

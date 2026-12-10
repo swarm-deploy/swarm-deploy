@@ -235,6 +235,7 @@ func TestCatalogOperationsPublishOnlyActualChanges(t *testing.T) {
 	assert.Equal(t, 2, receipts)
 	all, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
+	snapshot[0].Managed = true
 	assert.Equal(t, snapshot, all, "deployment preserves the external neighbor in the same stack")
 }
 

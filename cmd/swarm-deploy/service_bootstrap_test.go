@@ -220,7 +220,7 @@ func TestBlockedBootstrapAllowsHTTPAndDeploymentAndPreservesGitOpsResult(t *test
 			require.Len(t, all, 1, "full discovery removes the absent external neighbor; deployment already removed stale managed data")
 			assert.Equal(t, "new:1", all[0].Image)
 			assert.Equal(t, "new-id", all[0].DockerID)
-			assert.False(t, all[0].Managed, "catalog ownership must not redefine the Docker managed flag")
+			assert.True(t, all[0].Managed, "deployment assigns GitOps ownership")
 			var owner string
 			require.NoError(t, db.Get(t.Context(), &owner, "SELECT managed_by FROM services WHERE stack='app' AND name='api'"))
 			assert.Equal(t, "gitops", owner)

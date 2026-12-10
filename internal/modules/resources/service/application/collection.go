@@ -7,7 +7,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
@@ -20,8 +19,7 @@ func (c *Catalog) enrich(ctx context.Context, status swarm.ServiceStatus,
 ) domain.Info {
 	info := domain.Info{
 		DockerID: status.ID, FullName: status.FullName,
-		Managed: labelsdict.ServiceManaged(status.Spec.Labels),
-		Name:    service.Name, Stack: status.Stack, Image: service.Image, Spec: status.Spec,
+		Name: service.Name, Stack: status.Stack, Image: service.Image, Spec: status.Spec,
 	}
 	labels := enrichment.Labels{Service: status.Spec.Labels, Container: status.ContainerLabels}
 	if len(status.ContainerEnv) > 0 {

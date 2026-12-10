@@ -1313,7 +1313,6 @@
     "secretManager": "Secret Manager"
   },
   "stack": {
-    "managed": "Managed",
     "external": "External",
     "loadingServices": "Loading services...",
     "servicesError": "Failed to load services: {error}",

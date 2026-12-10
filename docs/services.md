@@ -15,8 +15,7 @@ listed service's basic identity and spec, but cancellation stops the whole pass.
 The `services` table in `<dataDir>/swarm-deploy.sqlite` has a nullable `managed_by`
 column: `'gitops'` means GitOps owns the catalog row; `NULL` means external ownership.
 Migration `0020_service_catalog_ownership.sql` assigns `'gitops'` to **every existing
-row**, independently of Docker labels. Docker identity and the API `managed` flag remain
-in the existing JSON payload. Catalog ownership does not change the meaning of that flag.
+row**, independently of Docker labels. Docker identity remains in the JSON payload; the API `managed` flag is derived solely from `managed_by`.
 
 Bootstrap inserts external entries and updates/removes only external entries. It skips
 conflicts with GitOps-owned rows, including services adopted while discovery was running.
@@ -46,8 +45,7 @@ There is no service watcher or periodic catalog reconciliation: services created
 after the startup pass are discovered on the next restart. Standalone GitOps adoption,
 stack selection and removal of the original Docker service remain outside this change.
 
-The stack service table displays **Managed** for services labelled
-`org.swarm-deploy.service.managed=true` and **External** otherwise. Standalone services
+The stack service table displays **External** for services without GitOps catalog ownership; GitOps-owned services have no ownership badge. Standalone services
 are discoverable through catalog search and Realtime; search opens Realtime filtered
 to the standalone service rather than a stack details route. Assistant `service_list`
 and RAG expose the same safe Docker identity and managed state; RAG documents exclude
@@ -63,7 +61,7 @@ Response item fields:
 - `stack` - stack name; empty for standalone services
 - `docker_id` - Docker service ID (empty for legacy catalog entries without live inspection)
 - `full_name` - full Docker service name, including any stack prefix
-- `managed` - whether the GitOps managed label is true
+- `managed` - whether `managed_by` is `'gitops'`
 - `description` - resolved service description
 - `type` - one of: `application`, `monitoring`, `delivery`, `reverseProxy`, `database`
 - `image` - service image reference

@@ -26,14 +26,15 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 
 	full := domain.Info{
 		Metadata:    domain.Metadata{Description: "d", RepositoryURL: "https://x"},
+		Managed:     true,
 		Name:        "web",
 		Stack:       "app",
 		Image:       "nginx:1",
 		Environment: map[string]string{"A": "b"},
 		Spec:        swarm.ServiceSpec{Image: "nginx:1", Mode: "replicated", Replicas: 2},
 	}
-	other := domain.Info{Name: "api", Stack: "app"}
-	foreign := domain.Info{Name: "db", Stack: "zzz"}
+	other := domain.Info{Managed: true, Name: "api", Stack: "app"}
+	foreign := domain.Info{Managed: true, Name: "db", Stack: "zzz"}
 	require.NoError(t, store.ReplaceStack(t.Context(), "zzz", []domain.Info{foreign}))
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{full, other}))
 
@@ -46,19 +47,22 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	assert.Equal(t, full, got)
 
 	var row struct {
-		Stack    string `db:"stack"`
-		Name     string `db:"name"`
-		HasStack int    `db:"has_stack"`
-		HasName  int    `db:"has_name"`
+		Stack      string `db:"stack"`
+		Name       string `db:"name"`
+		HasStack   int    `db:"has_stack"`
+		HasName    int    `db:"has_name"`
+		HasManaged int    `db:"has_managed"`
 	}
 	require.NoError(t, db.Get(t.Context(), &row, `SELECT stack,name,
 		json_type(payload,'$.stack') IS NOT NULL AS has_stack,
-		json_type(payload,'$.name') IS NOT NULL AS has_name
+		json_type(payload,'$.name') IS NOT NULL AS has_name,
+		json_type(payload,'$.managed') IS NOT NULL AS has_managed
 		FROM services WHERE stack='app' AND name='web'`))
 	assert.Equal(t, "app", row.Stack)
 	assert.Equal(t, "web", row.Name)
 	assert.Zero(t, row.HasStack)
 	assert.Zero(t, row.HasName)
+	assert.Zero(t, row.HasManaged)
 
 	// replacing one stack leaves others intact and empty replacement removes the stack.
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", nil))
@@ -72,7 +76,7 @@ func TestServiceStoreReplaceStackRollsBack(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	keep := domain.Info{Name: "web", Stack: "app", Image: "i"}
+	keep := domain.Info{Managed: true, Name: "web", Stack: "app", Image: "i"}
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{keep}))
 
 	require.Error(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "x"}, {Name: ""}}))
@@ -111,7 +115,7 @@ func TestServiceStoreReplaceStackOnceRollsBackReceiptAndCatalog(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	keep := domain.Info{Name: "old", Stack: "app"}
+	keep := domain.Info{Managed: true, Name: "old", Stack: "app"}
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{keep}))
 
 	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{Name: ""}})
@@ -147,7 +151,7 @@ func TestReplaceUnmanagedSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 		require.NoError(t, readErr)
 		assert.Equal(t, old, all)
 	}
-	next := []domain.Info{{Stack: "app", Name: "api", DockerID: "1", FullName: "app_api", Managed: true},
+	next := []domain.Info{{Stack: "app", Name: "api", DockerID: "1", FullName: "app_api"},
 		{Name: "standalone", DockerID: "2", FullName: "standalone"}}
 	changed, err := store.ReplaceUnmanagedSnapshot(t.Context(), next)
 	require.NoError(t, err)
@@ -186,9 +190,9 @@ func TestCatalogWritesRespectOwnership(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	managed := domain.Info{Stack: "app", Name: "managed", Image: "gitops:1"}
+	managed := domain.Info{Managed: true, Stack: "app", Name: "managed", Image: "gitops:1"}
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{managed}))
-	external := domain.Info{Stack: "app", Name: "external", Image: "external:1", Managed: true}
+	external := domain.Info{Stack: "app", Name: "external", Image: "external:1"}
 	gone := domain.Info{Stack: "app", Name: "gone"}
 	changed, err := store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{external, gone})
 	require.NoError(t, err)
@@ -196,7 +200,7 @@ func TestCatalogWritesRespectOwnership(t *testing.T) {
 	external.Image = "external:2"
 	// Even a conflicting observation with a Docker managed label cannot replace a GitOps row.
 	conflict := managed
-	conflict.Image, conflict.Managed = "stale:1", true
+	conflict.Image, conflict.Managed = "stale:1", false
 	added := domain.Info{Name: "standalone", DockerID: "docker-id", FullName: "standalone"}
 	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{conflict, external, added})
 	require.NoError(t, err)
@@ -214,6 +218,7 @@ func TestCatalogWritesRespectOwnership(t *testing.T) {
 	// Deployment adopts one external row, removes stale managed rows and leaves its external neighbor.
 	deployment := external
 	deployment.Image = "gitops:2"
+	deployment.Managed = true
 	changed, err = store.ReplaceStackOnce(t.Context(), "deployment", "app", []domain.Info{deployment})
 	require.NoError(t, err)
 	assert.True(t, changed)
@@ -245,7 +250,7 @@ func TestServiceStoreExactStackReads(t *testing.T) {
 				assert.Equal(t, []domain.Info{}, items)
 				assert.False(t, exists)
 			} else {
-				assert.Equal(t, []domain.Info{{Name: "a", Stack: stack}, {Name: "z", Stack: stack}}, items)
+				assert.Equal(t, []domain.Info{{Managed: true, Name: "a", Stack: stack}, {Managed: true, Name: "z", Stack: stack}}, items)
 				assert.True(t, exists)
 			}
 		})
@@ -273,4 +278,39 @@ func TestServiceStoreStackReadErrors(t *testing.T) {
 	exists, err := store.StackExists(t.Context(), "app")
 	require.Error(t, err)
 	assert.False(t, exists)
+}
+
+func TestServiceStoreManagedComesFromOwnership(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	store := NewSQLStore(db)
+	for _, tc := range []struct {
+		name    string
+		owner   any
+		payload string
+		managed bool
+	}{
+		{"legacy", "gitops", `{"image":"api:1"}`, true},
+		{"gitops", "gitops", `{"managed":false,"spec":{"labels":{"org.swarm-deploy.service.managed":"false"}}}`, true},
+		{"external", nil, `{"managed":true,"spec":{"labels":{"org.swarm-deploy.service.managed":"true"}}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := db.Exec(t.Context(), "INSERT INTO services(stack,name,payload,managed_by) VALUES(?,?,?,?)", tc.name, "api", tc.payload, tc.owner)
+			require.NoError(t, err)
+			info, found, err := store.Find(t.Context(), tc.name, "api")
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, tc.managed, info.Managed)
+			items, err := store.ReadByStack(t.Context(), tc.name)
+			require.NoError(t, err)
+			assert.Equal(t, []domain.Info{info}, items)
+		})
+	}
+	items, err := store.ReadAll(t.Context())
+	require.NoError(t, err)
+	require.Len(t, items, 3)
+	assert.False(t, items[0].Managed)
+	assert.True(t, items[1].Managed)
+	assert.True(t, items[2].Managed)
 }

@@ -84,7 +84,7 @@ func TestCatalogCollectsDiscoveryAndDeploymentMetadata(t *testing.T) {
 			require.True(t, found)
 			assert.Equal(t, "docker-id", info.DockerID)
 			assert.Equal(t, "app_gateway", info.FullName)
-			assert.True(t, info.Managed)
+			assert.Equal(t, source == "deployment", info.Managed)
 			assert.Equal(t, expectedImage, info.Image)
 			assert.Equal(t, container.Image, info.Spec.Image)
 			assert.Equal(t, "Gateway", info.Description)

@@ -266,7 +266,7 @@ components:
           description: Full Docker service name, including any stack prefix.
         managed:
           type: boolean
-          description: True when org.swarm-deploy.service.managed=true.
+          description: True when GitOps owns the catalog entry.
         name:
           type: string
         stack:

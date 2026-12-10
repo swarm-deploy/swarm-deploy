@@ -10106,7 +10106,7 @@ type ServiceInfo struct {
 	DockerID string `json:"docker_id"`
 	// Full Docker service name, including any stack prefix.
 	FullName string `json:"full_name"`
-	// True when org.swarm-deploy.service.managed=true.
+	// True when GitOps owns the catalog entry.
 	Managed     bool              `json:"managed"`
 	Name        string            `json:"name"`
 	Stack       string            `json:"stack"`
