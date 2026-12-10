@@ -14,7 +14,7 @@ import (
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
-	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	secretstore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/modelstore"

@@ -255,11 +255,11 @@ Path: `internal/modules/recommendations`.
 ### Dependencies and Interactions
 
 - `module.go` subscribes to `DeploySuccess`/`DeployFailed`; the subscriber explicitly loads sanitized desired state through the Store exposed by Deployments.
-- `analyzer.StackAnalyzer` works on Compose-backed models; the scheduled-service analyzer consults configuration. `Recommender` writes through `modelstore.Store`; API/assistant read it.
+- `domain` owns recommendation models; `infrastructure/repository` contains the Store contract and SQL implementation. `application/analyzer.StackAnalyzer` works on Compose-backed models; the scheduled-service analyzer consults configuration. `application/recommender.Recommender` writes through the Store; API/assistant read it. The deploy event projection lives in `application/subscriber`.
 
 ### Architectural Invariants
 
-- Analysis produces advice without mutating desired or live state. Preserve `sqlite_subscriber.go` ordering guards so delayed events cannot overwrite newer results.
+- Analysis produces advice without mutating desired or live state. Preserve `application/subscriber/sqlite_subscriber.go` ordering guards so delayed events cannot overwrite newer results.
 - Recommendation analysis depends on the Deployments-owned Store, not on GitOps.
 
 ## Aggregation

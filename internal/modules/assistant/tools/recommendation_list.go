@@ -7,8 +7,8 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 )
 
 const maxRecommendationsLimit = 200
@@ -28,7 +28,7 @@ func NewRecommendationList(recommendations RecommendationsReader) *Recommendatio
 	return &RecommendationList{recommendations: recommendations}
 }
 
-// Definition returns tool metadata visible to the model.
+// Definition returns tool metadata visible to the domain.
 func (l *RecommendationList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameRecommendationList,
@@ -71,7 +71,7 @@ func (l *RecommendationList) Execute(ctx context.Context, request routing.Reques
 
 	payload := struct {
 		// Recommendations contains stored deployment recommendations.
-		Recommendations []model.Recommendation `json:"recommendations"`
+		Recommendations []domain.Recommendation `json:"recommendations"`
 	}{
 		Recommendations: recommendations,
 	}
@@ -79,8 +79,8 @@ func (l *RecommendationList) Execute(ctx context.Context, request routing.Reques
 	return routing.Response{Payload: payload}, nil
 }
 
-func parseRecommendationListFilter(request recommendationListRequest) (modelstore.ListFilter, error) {
-	filter := modelstore.ListFilter{
+func parseRecommendationListFilter(request recommendationListRequest) (repository.ListFilter, error) {
+	filter := repository.ListFilter{
 		Stack: strings.TrimSpace(request.Stack),
 	}
 
@@ -90,10 +90,10 @@ func parseRecommendationListFilter(request recommendationListRequest) (modelstor
 
 	limit := *request.Limit
 	if limit <= 0 {
-		return modelstore.ListFilter{}, fmt.Errorf("limit must be > 0")
+		return repository.ListFilter{}, fmt.Errorf("limit must be > 0")
 	}
 	if limit > maxRecommendationsLimit {
-		return modelstore.ListFilter{}, fmt.Errorf("limit must be <= %d", maxRecommendationsLimit)
+		return repository.ListFilter{}, fmt.Errorf("limit must be <= %d", maxRecommendationsLimit)
 	}
 
 	filter.Limit = limit

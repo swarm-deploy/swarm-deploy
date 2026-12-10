@@ -12,8 +12,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ/diff"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
@@ -115,7 +115,7 @@ type ServicesReader interface {
 // RecommendationsReader reads stored recommendations.
 type RecommendationsReader interface {
 	// List returns recommendations matching filter.
-	List(ctx context.Context, filter modelstore.ListFilter) ([]model.Recommendation, error)
+	List(ctx context.Context, filter repository.ListFilter) ([]domain.Recommendation, error)
 }
 
 // DNSResolver resolves DNS names to IP addresses.
