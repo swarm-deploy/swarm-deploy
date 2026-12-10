@@ -27,8 +27,12 @@ Ownership conditions are enforced by SQL inside the write transaction.
 
 `internal/modules/resources/service/application` coordinates both operations:
 `ReplaceUnmanagedSnapshot` applies discovery; `ApplyDeployment` applies deployment data
-with existing source receipt and current-baseline guards. Bootstrap and the subscriber
-prepare data outside the write transaction and call this application. The repository
+with existing source receipt and current-baseline guards. Catalog also owns discovery,
+Docker inspection and a shared enrichment path for environment, image labels, configs,
+metadata and web routes. It loads the sanitized desired snapshot for deployments, keeping
+the desired image and config payload precedence distinct from live observations.
+Bootstrap only supplies the lifecycle deadline; the subscriber only forwards deployment
+facts. Catalog collects data outside the write transaction. The repository
 owns SQL and actual change detection; the application atomically commits catalog changes
 and `ServiceCatalogUpdated` through the existing Outbox. Neither operation emits a
 catalog event for unchanged data; a new deployment receipt may still be saved.

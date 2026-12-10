@@ -72,7 +72,7 @@ func TestServiceBootstrapDeliversFullCatalogThroughOutbox(t *testing.T) {
 	job.Labels = map[string]string{labelsdict.InitJobName: "job"}
 	manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{}).Return([]swarm.StackService{ordinary, standalone, job}, nil)
 	images.EXPECT().Get(gomock.Any(), "nginx:1").Return(swarm.Image{}, swarm.ErrImageNotFound).Times(2)
-	service.NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, bus), &swarm.Swarm{Services: manager, Images: images}, metadata.NewExtractor()).Run(t.Context())
+	service.NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{Services: manager, Images: images}, metadata.NewExtractor())).Run(t.Context())
 	entries, err := cache.ReadAll(t.Context())
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
@@ -103,12 +103,12 @@ func TestBlockedBootstrapAllowsHTTPAndDeploymentAndPreservesGitOpsResult(t *test
 			store := modelstore.NewSQLStore(db)
 			bus := dispatcher.NewOutboxDispatcher(outbox.New(db))
 			deployments := deploymentstore.NewStore(db)
-			catalog := application.NewCatalog(store, deployments, db, bus)
 			manager := swarm.NewMockServiceManager(ctrl)
 			images := swarm.NewMockImageManager(ctrl)
 			managers := &swarm.Swarm{Services: manager, Images: images}
+			catalog := application.NewCatalog(store, deployments, db, bus, managers, metadata.NewExtractor())
 			require.NoError(t, bus.Subscribe(events.TypeNameDeploySuccess, "service-metadata",
-				dispatcher.External(service.NewSubscriber(catalog, deployments, managers, metadata.NewExtractor()))))
+				dispatcher.External(service.NewSubscriber(catalog))))
 			// Seed an external service to adopt, a neighbor to retain, and a stale managed service to remove.
 			neighbor := model.Info{Stack: "app", Name: "neighbor", Image: "external:1"}
 			_, err = store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{{Stack: "app", Name: "api", Image: "old:1"}, neighbor})
@@ -152,7 +152,7 @@ func TestBlockedBootstrapAllowsHTTPAndDeploymentAndPreservesGitOpsResult(t *test
 			}, nil)
 			images.EXPECT().Get(gomock.Any(), "new:1").Return(swarm.Image{}, swarm.ErrImageNotFound)
 			bootstrapDone := make(chan struct{})
-			bootstrap := serviceBootstrapEntrypoint(service.NewBootstrapper(catalog, managers, metadata.NewExtractor()))
+			bootstrap := serviceBootstrapEntrypoint(service.NewBootstrapper(catalog))
 			bootstrapRun := bootstrap.Run
 			bootstrap.Run = func(ctx context.Context) error { defer close(bootstrapDone); return bootstrapRun(ctx) }
 			// Use the same HTTP entrypoint and runner lifecycle as the application.

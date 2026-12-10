@@ -67,8 +67,7 @@ func TestBootstrapImportsOrdinaryServicesOnce(t *testing.T) {
 			images.EXPECT().Get(gomock.Any(), "nginx:1").Return(swarm.Image{}, assert.AnError).Times(2)
 			configs.EXPECT().Get(gomock.Any(), "broken-config").Return(swarm.Config{}, assert.AnError).Times(2)
 			publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).Return(nil).Times(1)
-			bootstrap := NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher), &swarm.Swarm{Services: manager, Images: images, Configs: configs},
-				metadata.NewExtractor())
+			bootstrap := NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager, Images: images, Configs: configs}, metadata.NewExtractor()))
 			bootstrap.Run(t.Context())
 			all, err := store.ReadAll(t.Context())
 			require.NoError(t, err)
@@ -107,7 +106,7 @@ func TestBootstrapFailuresPreserveCatalog(t *testing.T) {
 				manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{}).Return(nil, nil)
 				publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).Return(assert.AnError)
 			}
-			NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher), &swarm.Swarm{Services: manager}, metadata.NewExtractor()).Run(t.Context())
+			NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager}, metadata.NewExtractor())).Run(t.Context())
 			all, err := store.ReadAll(t.Context())
 			require.NoError(t, err)
 			assert.Equal(t, old, all)
@@ -133,7 +132,7 @@ func TestBootstrapSnapshotAndOutboxDeliveryAreAtomic(t *testing.T) {
 			assert.Empty(t, all, "publisher must observe the replacement in the same transaction")
 			return nil
 		})
-	NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher), &swarm.Swarm{Services: manager}, metadata.NewExtractor()).Run(t.Context())
+	NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager}, metadata.NewExtractor())).Run(t.Context())
 	all, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, all)
@@ -160,7 +159,7 @@ func TestBootstrapEnrichmentUsesListedMetadata(t *testing.T) {
 		Labels: map[string]string{"org.opencontainers.image.source": "https://github.com/acme/api"},
 	}, nil)
 	publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).Return(nil)
-	NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher), &swarm.Swarm{Services: manager, Images: images}, metadata.NewExtractor()).Run(t.Context())
+	NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager, Images: images}, metadata.NewExtractor())).Run(t.Context())
 	info, found, err := store.Find(t.Context(), "app", "api")
 	require.NoError(t, err)
 	require.True(t, found)
@@ -218,8 +217,7 @@ func TestBootstrapSharesOneDeadlineAcrossDiscoveryEnrichmentAndApplication(t *te
 			assert.Len(t, all, 2)
 			return nil
 		})
-	NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher),
-		&swarm.Swarm{Services: manager, Images: images, Configs: configs}, metadata.NewExtractor()).Run(t.Context())
+	NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager, Images: images, Configs: configs}, metadata.NewExtractor())).Run(t.Context())
 }
 
 func TestBootstrapCancellationDiscardsIncompleteSnapshot(t *testing.T) {
@@ -289,8 +287,7 @@ func TestBootstrapCancellationDiscardsIncompleteSnapshot(t *testing.T) {
 					publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).DoAndReturn(
 						func(callCtx context.Context, _ events.Event) error { stop(callCtx); return callCtx.Err() })
 				}
-				NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher),
-					&swarm.Swarm{Services: manager, Images: images, Configs: configs}, metadata.NewExtractor()).Run(ctx)
+				NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager, Images: images, Configs: configs}, metadata.NewExtractor())).Run(ctx)
 				all, err := store.ReadAll(t.Context())
 				require.NoError(t, err)
 				assert.Equal(t, old, all)

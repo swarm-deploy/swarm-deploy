@@ -60,8 +60,8 @@ func InitModule(
 	srv.NetworkStore = networkStore
 	srv.ServiceStore = modelstore.NewSQLStore(cnt.GetStorage())
 	srv.catalog = application.NewCatalog(srv.ServiceStore, cnt.GetDeploymentsModule().Store,
-		cnt.GetStorage(), cnt.GetEventModule().Dispatcher)
-	srv.ServiceBootstrapper = service.NewBootstrapper(srv.catalog, cnt.GetSwarm(), metadata.NewExtractor())
+		cnt.GetStorage(), cnt.GetEventModule().Dispatcher, cnt.GetSwarm(), metadata.NewExtractor())
+	srv.ServiceBootstrapper = service.NewBootstrapper(srv.catalog)
 
 	srv.NetworkCollector = network.NewCollector(
 		cnt.GetSwarm().Networks,
@@ -88,7 +88,5 @@ func InitModule(
 
 func (s *Module) registerEventSubscribers(cnt Container) error {
 	return cnt.GetEventModule().Dispatcher.Subscribe(events.TypeNameDeploySuccess, "service-metadata",
-		dispatcher.External(service.NewSubscriber(
-			s.catalog, cnt.GetDeploymentsModule().Store, cnt.GetSwarm(), metadata.NewExtractor(),
-		)))
+		dispatcher.External(service.NewSubscriber(s.catalog)))
 }

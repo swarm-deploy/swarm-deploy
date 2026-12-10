@@ -14,6 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -36,13 +37,13 @@ func TestCatalogProjectionAndChildEventAreAtomic(t *testing.T) {
 	)
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "old", Stack: "app"}}))
 	deploymentID := saveSuccessfulDeployment(t, db, "app", compose.File{})
-	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, publisher)
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{}, metadata.NewExtractor())
 
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: deploymentID, StackName: "app",
 	}}
 	services := []model.Info{{Name: "new", Stack: "app", Image: "new:1"}}
-	require.ErrorIs(t, catalog.ApplyDeployment(t.Context(), "deploy-success", event, services), assert.AnError)
+	require.ErrorIs(t, catalog.applyDeployment(t.Context(), "deploy-success", event, services), assert.AnError)
 	_, oldExists, err := store.Find(t.Context(), "app", "old")
 	require.NoError(t, err)
 	assert.True(t, oldExists, "catalog replacement must roll back with child publication")
@@ -50,7 +51,7 @@ func TestCatalogProjectionAndChildEventAreAtomic(t *testing.T) {
 	require.NoError(t, db.Get(t.Context(), &receipts, "SELECT count(*) FROM service_catalog_receipts"))
 	assert.Zero(t, receipts, "receipt must roll back with catalog replacement")
 
-	require.NoError(t, catalog.ApplyDeployment(t.Context(), "deploy-success", event, services))
+	require.NoError(t, catalog.applyDeployment(t.Context(), "deploy-success", event, services))
 	stored, exists, err := store.Find(t.Context(), "app", "new")
 	require.NoError(t, err)
 	require.True(t, exists)
@@ -77,12 +78,12 @@ func TestCatalogStaleDeploymentDoesNotPersistReceiptOrCatalog(t *testing.T) {
 	_, err = db.Exec(t.Context(),
 		"INSERT INTO desired_snapshots(stack,deployment_id) VALUES (?,?)", "app", "current-deployment")
 	require.NoError(t, err)
-	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl))
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, metadata.NewExtractor())
 	stale := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: "stale-deployment", StackName: "app",
 	}}
 
-	require.NoError(t, catalog.ApplyDeployment(t.Context(), "stale-event", stale,
+	require.NoError(t, catalog.applyDeployment(t.Context(), "stale-event", stale,
 		[]model.Info{{Name: "stale", Stack: "app"}}))
 	_, currentExists, err := store.Find(t.Context(), "app", "current")
 	require.NoError(t, err)
@@ -99,12 +100,12 @@ func TestCatalogMissingBaselineSkipsProjection(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := modelstore.NewSQLStore(db)
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "current", Stack: "app"}}))
-	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl))
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, metadata.NewExtractor())
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: "missing", StackName: "app",
 	}}
 
-	require.NoError(t, catalog.ApplyDeployment(t.Context(), "missing-event", event,
+	require.NoError(t, catalog.applyDeployment(t.Context(), "missing-event", event,
 		[]model.Info{{Name: "stale", Stack: "app"}}))
 	_, currentExists, err := store.Find(t.Context(), "app", "current")
 	require.NoError(t, err)
@@ -124,12 +125,12 @@ func TestCatalogBaselineReadErrorIsReturned(t *testing.T) {
 	deploymentDB := storage.NewMockDatabase(ctrl)
 	deploymentDB.EXPECT().Dialect().Return(db.Dialect())
 	deploymentDB.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), "app").Return(assert.AnError)
-	catalog := NewCatalog(store, deploymentstore.NewStore(deploymentDB), db, dispatcher.NewMockDispatcher(ctrl))
+	catalog := NewCatalog(store, deploymentstore.NewStore(deploymentDB), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, metadata.NewExtractor())
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: "deployment", StackName: "app",
 	}}
 
-	err = catalog.ApplyDeployment(t.Context(), "deploy-success", event,
+	err = catalog.applyDeployment(t.Context(), "deploy-success", event,
 		[]model.Info{{Name: "new", Stack: "app"}})
 	require.ErrorIs(t, err, assert.AnError)
 	_, currentExists, readErr := store.Find(t.Context(), "app", "current")
@@ -169,7 +170,7 @@ func TestCatalogOperationsRollbackDataAndOutboxOnFailure(t *testing.T) {
 				consumer, err := history.NewSQLStore(db, 100)
 				require.NoError(t, err)
 				require.NoError(t, bus.Subscribe(events.TypeNameServiceCatalogUpdated, "history", consumer))
-				catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus)
+				catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{}, metadata.NewExtractor())
 				deploymentID := saveSuccessfulDeployment(t, db, "app", compose.File{})
 				if stage == "save" {
 					_, err = db.Exec(t.Context(), `CREATE TRIGGER fail_save BEFORE INSERT ON services
@@ -181,9 +182,9 @@ func TestCatalogOperationsRollbackDataAndOutboxOnFailure(t *testing.T) {
 				require.NoError(t, err)
 				next := []model.Info{{Stack: "app", Name: "first"}, {Stack: "app", Name: "broken"}}
 				if operation == "bootstrap" {
-					err = catalog.ReplaceUnmanagedSnapshot(t.Context(), next)
+					err = catalog.replaceUnmanagedSnapshot(t.Context(), next)
 				} else {
-					err = catalog.ApplyDeployment(t.Context(), "source", &events.DeploySuccess{
+					err = catalog.applyDeployment(t.Context(), "source", &events.DeploySuccess{
 						DeployEvent: events.DeployEvent{StackName: "app", DeploymentID: deploymentID},
 					}, next)
 				}
@@ -212,21 +213,21 @@ func TestCatalogOperationsPublishOnlyActualChanges(t *testing.T) {
 	consumer, err := history.NewSQLStore(db, 100)
 	require.NoError(t, err)
 	require.NoError(t, bus.Subscribe(events.TypeNameServiceCatalogUpdated, "history", consumer))
-	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus)
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{}, metadata.NewExtractor())
 	snapshot := []model.Info{{Stack: "app", Name: "api", Image: "api:1"}, {Stack: "app", Name: "neighbor"}}
-	require.NoError(t, catalog.ReplaceUnmanagedSnapshot(t.Context(), snapshot))
-	require.NoError(t, catalog.ReplaceUnmanagedSnapshot(t.Context(), snapshot))
+	require.NoError(t, catalog.replaceUnmanagedSnapshot(t.Context(), snapshot))
+	require.NoError(t, catalog.replaceUnmanagedSnapshot(t.Context(), snapshot))
 	desired := compose.File{Compose: compose.Compose{Services: []compose.Service{{Name: "api", Image: "api:1"}}}}
 	firstID := saveSuccessfulDeployment(t, db, "app", desired)
 	deployment := &events.DeploySuccess{DeployEvent: events.DeployEvent{StackName: "app", DeploymentID: firstID}}
-	require.NoError(t, catalog.ApplyDeployment(t.Context(), "first", deployment, snapshot[:1]))
+	require.NoError(t, catalog.applyDeployment(t.Context(), "first", deployment, snapshot[:1]))
 	// A genuinely new DeploySuccess with identical catalog content must retain its receipt without an event.
 	desired.Compose.Services[0].Image = "api:2"
 	deployment.DeploymentID = saveSuccessfulDeployment(t, db, "app", desired)
-	require.NoError(t, catalog.ApplyDeployment(t.Context(), "second", deployment, snapshot[:1]))
+	require.NoError(t, catalog.applyDeployment(t.Context(), "second", deployment, snapshot[:1]))
 	// Same source with different data remains suppressed by its existing receipt.
-	require.NoError(t, catalog.ApplyDeployment(t.Context(), "second", deployment, []model.Info{{Name: "wrong"}}))
-	require.NoError(t, catalog.ReplaceUnmanagedSnapshot(t.Context(), snapshot))
+	require.NoError(t, catalog.applyDeployment(t.Context(), "second", deployment, []model.Info{{Name: "wrong"}}))
+	require.NoError(t, catalog.replaceUnmanagedSnapshot(t.Context(), snapshot))
 	var eventsCount, receipts int
 	require.NoError(t, db.Get(t.Context(), &eventsCount, "SELECT count(*) FROM outbox_events WHERE event_type='ServiceCatalogUpdated'"))
 	assert.Equal(t, 2, eventsCount, "one discovery and one adoption; unchanged operations publish nothing")
@@ -252,13 +253,13 @@ func TestCatalogUnchangedLegacyPayloadDoesNotPublish(t *testing.T) {
 			_, err = db.Exec(t.Context(), "INSERT INTO services(stack,name,payload,managed_by) VALUES(?,?,?,?)",
 				"app", "api", `{"spec":{"labels":{"b":"2","a":"1"}},"image":"api:1"}`, owner)
 			require.NoError(t, err)
-			catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl))
+			catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, metadata.NewExtractor())
 			snapshot := []model.Info{{Stack: "app", Name: "api", Image: "api:1", Spec: swarm.ServiceSpec{Labels: map[string]string{"a": "1", "b": "2"}}}}
 			if operation == "bootstrap" {
-				require.NoError(t, catalog.ReplaceUnmanagedSnapshot(t.Context(), snapshot))
+				require.NoError(t, catalog.replaceUnmanagedSnapshot(t.Context(), snapshot))
 			} else {
 				id := saveSuccessfulDeployment(t, db, "app", compose.File{})
-				require.NoError(t, catalog.ApplyDeployment(t.Context(), "source", &events.DeploySuccess{
+				require.NoError(t, catalog.applyDeployment(t.Context(), "source", &events.DeploySuccess{
 					DeployEvent: events.DeployEvent{StackName: "app", DeploymentID: id},
 				}, snapshot))
 				var receipts int

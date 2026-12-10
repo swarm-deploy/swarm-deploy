@@ -54,11 +54,11 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 		Name: "api", Image: "desired:1",
 	}}}}
 	deploymentID := saveSuccessfulDeployment(t, db, "app", desired)
-	subscriber := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher), deploymentstore.NewStore(db), &swarm.Swarm{
+	subscriber := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{
 		Services: inspector,
 		Images:   images,
 		Configs:  swarm.NewMockConfigManager(ctrl),
-	}, metadata.NewExtractor())
+	}, metadata.NewExtractor()))
 	event := events.Envelope{ID: "deploy-success", Event: &events.DeploySuccess{
 		DeployEvent: events.DeployEvent{
 			DeploymentID: deploymentID,
@@ -234,11 +234,11 @@ func TestSubscriberHandle(t *testing.T) {
 				Name: "api", Image: "ghcr.io/swarm-deploy/payments-api:v1.2.3",
 			}}}}
 			deploymentID := saveSuccessfulDeployment(t, db, "payments", desired)
-			sub := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, eventbus.NewOutboxDispatcher(outbox.New(db))), deploymentstore.NewStore(db), &swarm.Swarm{
+			sub := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, eventbus.NewOutboxDispatcher(outbox.New(db)), &swarm.Swarm{
 				Services: inspector,
 				Images:   images,
 				Configs:  configs,
-			}, metadata.NewExtractor())
+			}, metadata.NewExtractor()))
 			serviceRef := swarm.NewServiceReference("payments", "api")
 			testCase.setupMocks(inspector, images, serviceRef)
 
@@ -379,11 +379,11 @@ func TestSubscriberHandleLoadsWebRouteConfigs(t *testing.T) {
 				}},
 			}}
 			deploymentID := saveSuccessfulDeployment(t, db, "prod", desired)
-			sub := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, eventbus.NewOutboxDispatcher(outbox.New(db))), deploymentstore.NewStore(db), &swarm.Swarm{
+			sub := NewSubscriber(application.NewCatalog(store, deploymentstore.NewStore(db), db, eventbus.NewOutboxDispatcher(outbox.New(db)), &swarm.Swarm{
 				Services: inspector,
 				Images:   images,
 				Configs:  configs,
-			}, metadata.NewExtractor())
+			}, metadata.NewExtractor()))
 
 			err = sub.Handle(context.Background(), events.Envelope{ID: "deploy", Event: &events.DeploySuccess{
 				DeployEvent: events.DeployEvent{
