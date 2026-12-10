@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
@@ -19,7 +19,7 @@ func NewServiceDocumentBuilder() *ServiceDocumentBuilder {
 }
 
 // Build transforms service metadata into a searchable text document.
-func (*ServiceDocumentBuilder) Build(serviceInfo model.Info) string {
+func (*ServiceDocumentBuilder) Build(serviceInfo servicedomain.Info) string {
 	document := fmt.Sprintf(
 		"stack=%s service=%s type=%s image=%s description=%s",
 		serviceInfo.Stack,

@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -316,7 +316,7 @@ func TestAssistantAlertDeploymentToolChain(t *testing.T) {
 	}))
 	defer server.Close()
 
-	assistantService := newRoutingTestService(t, server.URL, serviceStore(t, []model.Info{
+	assistantService := newRoutingTestService(t, server.URL, serviceStore(t, []servicedomain.Info{
 		{Name: "monitor", Stack: "infra-monitoring"},
 	}), toolExecutor, nil)
 	response := assistantService.Chat(context.Background(), ChatRequest{Message: "Почему упал деплой infra-monitoring?"})

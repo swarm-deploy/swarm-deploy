@@ -11,13 +11,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
 func TestPingWebRoutesExecute(t *testing.T) {
 	address := "routes.example.com"
-	tool := NewPingWebRoutes(serviceStore(t, []model.Info{
+	tool := NewPingWebRoutes(serviceStore(t, []servicedomain.Info{
 		{
 			Stack: "core",
 			Name:  "api",
@@ -112,7 +112,7 @@ func TestPingWebRoutesExecuteRequiresService(t *testing.T) {
 }
 
 func TestPingWebRoutesExecuteFailsOnAmbiguousService(t *testing.T) {
-	tool := NewPingWebRoutes(serviceStore(t, []model.Info{
+	tool := NewPingWebRoutes(serviceStore(t, []servicedomain.Info{
 		{Stack: "core", Name: "api"},
 		{Stack: "edge", Name: "api"},
 	}))
@@ -127,7 +127,7 @@ func TestPingWebRoutesExecuteFailsOnAmbiguousService(t *testing.T) {
 }
 
 func TestPingWebRoutesExecuteWithStack(t *testing.T) {
-	tool := NewPingWebRoutes(serviceStore(t, []model.Info{
+	tool := NewPingWebRoutes(serviceStore(t, []servicedomain.Info{
 		{
 			Stack: "core",
 			Name:  "api",

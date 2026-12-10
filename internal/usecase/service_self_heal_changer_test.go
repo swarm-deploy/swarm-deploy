@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -50,17 +50,17 @@ func TestServiceSelfHealChangerPrepareAndPublish(t *testing.T) {
 	require.NoError(t, err)
 	proposals, err := selfheal.New(cfg, cfg.Spec.GitOps.Sync.Policy.SelfHeal, cfg.Spec.GitOps.Git, cfg.Spec.DataDir)
 	require.NoError(t, err)
-	catalog := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+	catalog := servicestore.NewSQLStore(testutil.OpenSQLite(t))
 	changer := NewServiceSelfHealChanger(catalog, proposals)
 
 	ctx := t.Context()
-	require.NoError(t, catalog.ReplaceStack(ctx, "core", []model.Info{{Stack: "core", Name: "api"}}))
+	require.NoError(t, catalog.ReplaceStack(ctx, "core", []servicedomain.Info{{Stack: "core", Name: "api"}}))
 	plan, err := changer.Prepare(ctx, "core", "api", true)
 	require.NoError(t, err)
 	require.Equal(t, ServiceSelfHealPlan{
 		Stack: "core", Service: "api", Policy: selfheal.State{Source: "global"},
 	}, plan)
-	require.NoError(t, catalog.ReplaceStack(ctx, "core", []model.Info{{Stack: "core", Name: "api-backup"}}))
+	require.NoError(t, catalog.ReplaceStack(ctx, "core", []servicedomain.Info{{Stack: "core", Name: "api-backup"}}))
 	_, err = changer.Publish(ctx, plan, true, "test")
 	require.ErrorIs(t, err, ErrServiceNotFound)
 	branches, err := repo.Branches()
@@ -71,7 +71,7 @@ func TestServiceSelfHealChangerPrepareAndPublish(t *testing.T) {
 		return nil
 	}))
 	assert.Equal(t, []string{base.Name().Short()}, names)
-	require.NoError(t, catalog.ReplaceStack(ctx, "core", []model.Info{{Stack: "core", Name: "api"}}))
+	require.NoError(t, catalog.ReplaceStack(ctx, "core", []servicedomain.Info{{Stack: "core", Name: "api"}}))
 	published, err := changer.Publish(ctx, plan, true, "test")
 	require.NoError(t, err)
 	head, err := repo.Head()

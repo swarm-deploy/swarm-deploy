@@ -1,6 +1,7 @@
-package metadata
+package enrichment
 
 import (
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/knownapp"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 )
@@ -17,7 +18,7 @@ func NewKnownAppResolver() *KnownAppResolver {
 	}
 }
 
-func (r *KnownAppResolver) Resolve(labels Labels, meta *Metadata) {
+func (r *KnownAppResolver) Resolve(labels Labels, meta *domain.Metadata) {
 	name, ok := r.resolve(labels)
 	if !ok {
 		return

@@ -8,7 +8,7 @@ import (
 
 	"github.com/moby/swarmkit/v2/manager/constraint"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -58,7 +58,7 @@ type EnrichedResourceProfile struct {
 // ResourceProfiles coordinates read-only journal, catalog and live Swarm observations.
 type ResourceProfiles struct {
 	reader   domain.ResourceProfileReader
-	catalog  modelstore.Store
+	catalog  servicestore.Store
 	services swarm.ServiceManager
 	nodes    swarm.NodeManager
 }
@@ -66,7 +66,8 @@ type ResourceProfiles struct {
 // NewResourceProfiles constructs the resource profile use case. The reader is mandatory;
 // callers must leave the use case disabled when the journal endpoint is absent.
 func NewResourceProfiles(
-	reader domain.ResourceProfileReader, catalog modelstore.Store, services swarm.ServiceManager, nodes swarm.NodeManager,
+	reader domain.ResourceProfileReader, catalog servicestore.Store,
+	services swarm.ServiceManager, nodes swarm.NodeManager,
 ) *ResourceProfiles {
 	return &ResourceProfiles{reader: reader, catalog: catalog, services: services, nodes: nodes}
 }

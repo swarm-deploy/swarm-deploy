@@ -12,9 +12,8 @@ import (
 	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	secretstore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretservice"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
@@ -24,12 +23,12 @@ func TestHandlerGetService(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	store := modelstore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, store.ReplaceStack(ctx, "payments", []model.Info{
+	store := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, store.ReplaceStack(ctx, "payments", []servicedomain.Info{
 		{
 			Name:  "api",
 			Image: "ghcr.io/swarm-deploy/payments-api:v1.2.3",
-			Metadata: metadata.Metadata{Links: []metadata.Link{
+			Metadata: servicedomain.Metadata{Links: []servicedomain.Link{
 				{Type: "Grafana", URL: "https://grafana.example.com/d/payments"}},
 			},
 			Spec: swarm.ServiceSpec{
@@ -125,7 +124,7 @@ func TestHandlerGetService(t *testing.T) {
 func TestHandlerGetService_NotFound(t *testing.T) {
 	t.Parallel()
 
-	store := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+	store := servicestore.NewSQLStore(testutil.OpenSQLite(t))
 
 	h := &handler{
 		services: store,
@@ -145,13 +144,13 @@ func TestHandlerGetService_NotFound(t *testing.T) {
 func TestHandlerGetServiceReturnsRawSecretReferencesWhenResolutionFails(t *testing.T) {
 	t.Parallel()
 
-	services := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+	services := servicestore.NewSQLStore(testutil.OpenSQLite(t))
 	reference := swarm.ServiceSecret{
 		SecretID:   "secret-id",
 		SecretName: "database-password",
 		Target:     "/run/secrets/database-password",
 	}
-	require.NoError(t, services.ReplaceStack(t.Context(), "payments", []model.Info{{
+	require.NoError(t, services.ReplaceStack(t.Context(), "payments", []servicedomain.Info{{
 		Name: "api",
 		Spec: swarm.ServiceSpec{Secrets: []swarm.ServiceSecret{reference}},
 	}}))

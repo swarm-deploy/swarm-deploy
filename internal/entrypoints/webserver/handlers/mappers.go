@@ -17,8 +17,7 @@ import (
 	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretservice"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -116,7 +115,7 @@ func toGeneratedServiceStatusFromInfo(
 	}
 }
 
-func toGeneratedServiceLinks(links []metadata.Link) []generated.ServiceLink {
+func toGeneratedServiceLinks(links []servicemodel.Link) []generated.ServiceLink {
 	mapped := make([]generated.ServiceLink, 0, len(links))
 	for _, link := range links {
 		mapped = append(mapped, generated.ServiceLink{

@@ -1,4 +1,4 @@
-package metadata
+package enrichment
 
 import (
 	"testing"

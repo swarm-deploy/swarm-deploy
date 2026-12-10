@@ -1,21 +1,21 @@
-package modelstore
+package repository
 
 import (
 	"context"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 // Store persists and queries service metadata snapshots.
 type Store interface {
 	// List returns a copy of all saved services.
-	ReadAll(ctx context.Context) ([]model.Info, error)
+	ReadAll(ctx context.Context) ([]domain.Info, error)
 	// Get returns saved service metadata by stack and service names.
-	Find(ctx context.Context, stackName string, serviceName string) (model.Info, bool, error)
+	Find(ctx context.Context, stackName string, serviceName string) (domain.Info, bool, error)
 	// ReplaceStackOnce replaces stack services unless the source event was already applied.
 	ReplaceStackOnce(
-		ctx context.Context, sourceEventID string, stackName string, services []model.Info,
+		ctx context.Context, sourceEventID string, stackName string, services []domain.Info,
 	) (bool, error)
 	// ReplaceStack replaces stack services with a new snapshot and saves it to disk.
-	ReplaceStack(ctx context.Context, stackName string, services []model.Info) error
+	ReplaceStack(ctx context.Context, stackName string, services []domain.Info) error
 }

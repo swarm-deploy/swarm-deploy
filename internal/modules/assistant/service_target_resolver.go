@@ -9,7 +9,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 const targetResolverMaxTokens = 96
@@ -57,7 +57,7 @@ type serviceResolution struct {
 }
 
 func (r *serviceTargetResolver) resolveDeterministic(
-	services []model.Info,
+	services []servicedomain.Info,
 	target string,
 ) serviceResolution {
 	target = strings.TrimSpace(target)
@@ -65,7 +65,7 @@ func (r *serviceTargetResolver) resolveDeterministic(
 		return serviceResolution{message: r.texts.Text("operation.ask_target")}
 	}
 
-	matches := model.MatchServiceTarget(services, target)
+	matches := servicedomain.MatchServiceTarget(services, target)
 	switch len(matches) {
 	case 0:
 		return serviceResolution{
@@ -74,11 +74,11 @@ func (r *serviceTargetResolver) resolveDeterministic(
 	case 1:
 		return resolvedService(matches[0])
 	default:
-		return r.ambiguousResolution(model.QualifiedNames(matches))
+		return r.ambiguousResolution(servicedomain.QualifiedNames(matches))
 	}
 }
 
-func resolvedService(item model.Info) serviceResolution {
+func resolvedService(item servicedomain.Info) serviceResolution {
 	return serviceResolution{stack: item.Stack, service: item.Name, ok: true}
 }
 
@@ -112,7 +112,7 @@ type targetResolverDecision struct {
 
 func (r *serviceTargetResolver) resolveFromServices(
 	ctx context.Context,
-	services []model.Info,
+	services []servicedomain.Info,
 	target string,
 ) (serviceResolution, conversation.TokenUsage) {
 	deterministic := r.resolveDeterministic(services, target)
@@ -120,7 +120,7 @@ func (r *serviceTargetResolver) resolveFromServices(
 		return deterministic, conversation.TokenUsage{}
 	}
 
-	candidates := model.QualifiedNames(services)
+	candidates := servicedomain.QualifiedNames(services)
 	completion, err := r.chat.Complete(ctx, llm.CompletionRequest{
 		Model:       r.modelName,
 		Temperature: 0,
@@ -146,7 +146,7 @@ func (r *serviceTargetResolver) resolveFromServices(
 }
 
 func (r *serviceTargetResolver) validateDecision(
-	services []model.Info,
+	services []servicedomain.Info,
 	content string,
 ) serviceResolution {
 	var decision targetResolverDecision
@@ -163,7 +163,7 @@ func (r *serviceTargetResolver) validateDecision(
 	case "ambiguous":
 		matches := targetResolverMatches(services, decision.Candidates)
 		if len(matches) > 1 {
-			return r.ambiguousResolution(model.QualifiedNames(matches))
+			return r.ambiguousResolution(servicedomain.QualifiedNames(matches))
 		}
 	case "not_found":
 		return serviceResolution{}
@@ -171,8 +171,8 @@ func (r *serviceTargetResolver) validateDecision(
 	return serviceResolution{}
 }
 
-func targetResolverMatches(services []model.Info, candidates []string) []model.Info {
-	matches := make([]model.Info, 0, len(candidates))
+func targetResolverMatches(services []servicedomain.Info, candidates []string) []servicedomain.Info {
+	matches := make([]servicedomain.Info, 0, len(candidates))
 	seen := make(map[string]struct{}, len(candidates))
 	for _, candidate := range candidates {
 		for _, item := range services {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,9 +21,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
-	"time"
 )
 
 func TestCapabilityRequestExpandsReadOnlyToolsAndReturnsGuidance(t *testing.T) {
@@ -80,7 +80,7 @@ func TestCapabilityRequestExpandsReadOnlyToolsAndReturnsGuidance(t *testing.T) {
 	}))
 	defer server.Close()
 
-	store := serviceStore(t, []model.Info{{Name: "api", Stack: "core"}})
+	store := serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "core"}})
 	svc := newRoutingTestService(t, server.URL, store, tools, nil)
 
 	response := svc.Chat(t.Context(), ChatRequest{Message: "Проверь логи api и сертификат"})
