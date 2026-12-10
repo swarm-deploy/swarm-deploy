@@ -9,7 +9,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
@@ -234,7 +234,7 @@ type Config struct {
 // ServiceStore reads current service metadata used by RAG retrieval.
 type ServiceStore interface {
 	// List returns collected service metadata records.
-	ReadAll(ctx context.Context) ([]model.Info, error)
+	ReadAll(ctx context.Context) ([]servicedomain.Info, error)
 }
 
 // ToolExecutor executes assistant tools.

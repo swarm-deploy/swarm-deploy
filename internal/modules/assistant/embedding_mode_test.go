@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -22,7 +22,7 @@ func TestServiceEmptyEmbeddingModelPreservesCacheAcrossRestart(t *testing.T) {
 			embedder := llm.NewMockEmbedder(ctrl)
 			embedder.EXPECT().Embed(gomock.Any(), "embedding-model", gomock.Len(1)).
 				Return([][]float64{{1, 0}}, llm.Usage{}, nil)
-			store := serviceStore(t, []model.Info{{Stack: "app", Name: "api"}})
+			store := serviceStore(t, []servicedomain.Info{{Stack: "app", Name: "api"}})
 			repository := newRAGRepository(t)
 			newService := func(embeddingName string) *Service {
 				t.Helper()

@@ -1,4 +1,4 @@
-package service
+package subscriber
 
 import (
 	"context"
@@ -14,8 +14,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -27,7 +27,7 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := modelstore.NewSQLStore(db)
+	store := servicestore.NewSQLStore(db)
 	inspector := swarm.NewMockServiceManager(ctrl)
 	images := swarm.NewMockImageManager(ctrl)
 	publisher := dispatcher.NewMockDispatcher(ctrl)
@@ -58,7 +58,7 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 		Services: inspector,
 		Images:   images,
 		Configs:  swarm.NewMockConfigManager(ctrl),
-	}, metadata.NewExtractor()))
+	}, enrichment.NewExtractor()))
 	event := events.Envelope{ID: "deploy-success", Event: &events.DeploySuccess{
 		DeployEvent: events.DeployEvent{
 			DeploymentID: deploymentID,
@@ -227,7 +227,7 @@ func TestSubscriberHandle(t *testing.T) {
 			db, err := storage.OpenSQLite(context.Background(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			store := modelstore.NewSQLStore(db)
+			store := servicestore.NewSQLStore(db)
 			require.NoError(t, err)
 
 			desired := compose.File{Compose: compose.Compose{Services: []compose.Service{{
@@ -238,7 +238,7 @@ func TestSubscriberHandle(t *testing.T) {
 				Services: inspector,
 				Images:   images,
 				Configs:  configs,
-			}, metadata.NewExtractor()))
+			}, enrichment.NewExtractor()))
 			serviceRef := swarm.NewServiceReference("payments", "api")
 			testCase.setupMocks(inspector, images, serviceRef)
 
@@ -325,7 +325,7 @@ func TestSubscriberHandleLoadsWebRouteConfigs(t *testing.T) {
 			db, err := storage.OpenSQLite(context.Background(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			store := modelstore.NewSQLStore(db)
+			store := servicestore.NewSQLStore(db)
 			require.NoError(t, err)
 
 			desiredConfigRef := compose.ObjectRef{
@@ -383,7 +383,7 @@ func TestSubscriberHandleLoadsWebRouteConfigs(t *testing.T) {
 				Services: inspector,
 				Images:   images,
 				Configs:  configs,
-			}, metadata.NewExtractor()))
+			}, enrichment.NewExtractor()))
 
 			err = sub.Handle(context.Background(), events.Envelope{ID: "deploy", Event: &events.DeploySuccess{
 				DeployEvent: events.DeployEvent{

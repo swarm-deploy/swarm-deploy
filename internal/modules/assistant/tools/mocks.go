@@ -22,7 +22,7 @@ import (
 	git "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	model "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
 	modelstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
-	model0 "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	model0 "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	registry "github.com/swarm-deploy/swarm-deploy/internal/registry"
 	swarm "github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	gomock "go.uber.org/mock/gomock"

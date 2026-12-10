@@ -14,9 +14,9 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"go.uber.org/mock/gomock"
@@ -27,7 +27,7 @@ func TestCatalogProjectionAndChildEventAreAtomic(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := modelstore.NewSQLStore(db)
+	store := servicestore.NewSQLStore(db)
 	publisher := dispatcher.NewMockDispatcher(ctrl)
 	gomock.InOrder(
 		publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.ServiceCatalogUpdated{})).
@@ -35,14 +35,14 @@ func TestCatalogProjectionAndChildEventAreAtomic(t *testing.T) {
 		publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.ServiceCatalogUpdated{})).
 			Return(nil),
 	)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "old", Stack: "app"}}))
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "old", Stack: "app"}}))
 	deploymentID := saveSuccessfulDeployment(t, db, "app", compose.File{})
-	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{}, metadata.NewExtractor())
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{}, enrichment.NewExtractor())
 
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: deploymentID, StackName: "app",
 	}}
-	services := []model.Info{{Name: "new", Stack: "app", Image: "new:1"}}
+	services := []domain.Info{{Name: "new", Stack: "app", Image: "new:1"}}
 	require.ErrorIs(t, catalog.applyDeployment(t.Context(), "deploy-success", event, services), assert.AnError)
 	_, oldExists, err := store.Find(t.Context(), "app", "old")
 	require.NoError(t, err)
@@ -65,8 +65,8 @@ func TestCatalogStaleDeploymentDoesNotPersistReceiptOrCatalog(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := modelstore.NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "current", Stack: "app"}}))
+	store := servicestore.NewSQLStore(db)
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "current", Stack: "app"}}))
 	now := time.Date(2026, 4, 5, 6, 7, 8, 9, time.UTC)
 	_, err = db.Exec(t.Context(), `INSERT INTO deployments
 		(id,stack,"commit",status,error_code,phase,started_at,finished_at,
@@ -78,13 +78,13 @@ func TestCatalogStaleDeploymentDoesNotPersistReceiptOrCatalog(t *testing.T) {
 	_, err = db.Exec(t.Context(),
 		"INSERT INTO desired_snapshots(stack,deployment_id) VALUES (?,?)", "app", "current-deployment")
 	require.NoError(t, err)
-	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, metadata.NewExtractor())
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, enrichment.NewExtractor())
 	stale := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: "stale-deployment", StackName: "app",
 	}}
 
 	require.NoError(t, catalog.applyDeployment(t.Context(), "stale-event", stale,
-		[]model.Info{{Name: "stale", Stack: "app"}}))
+		[]domain.Info{{Name: "stale", Stack: "app"}}))
 	_, currentExists, err := store.Find(t.Context(), "app", "current")
 	require.NoError(t, err)
 	assert.True(t, currentExists)
@@ -98,15 +98,15 @@ func TestCatalogMissingBaselineSkipsProjection(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := modelstore.NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "current", Stack: "app"}}))
-	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, metadata.NewExtractor())
+	store := servicestore.NewSQLStore(db)
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "current", Stack: "app"}}))
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, enrichment.NewExtractor())
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: "missing", StackName: "app",
 	}}
 
 	require.NoError(t, catalog.applyDeployment(t.Context(), "missing-event", event,
-		[]model.Info{{Name: "stale", Stack: "app"}}))
+		[]domain.Info{{Name: "stale", Stack: "app"}}))
 	_, currentExists, err := store.Find(t.Context(), "app", "current")
 	require.NoError(t, err)
 	assert.True(t, currentExists)
@@ -120,18 +120,18 @@ func TestCatalogBaselineReadErrorIsReturned(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := modelstore.NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "current", Stack: "app"}}))
+	store := servicestore.NewSQLStore(db)
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "current", Stack: "app"}}))
 	deploymentDB := storage.NewMockDatabase(ctrl)
 	deploymentDB.EXPECT().Dialect().Return(db.Dialect())
 	deploymentDB.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), "app").Return(assert.AnError)
-	catalog := NewCatalog(store, deploymentstore.NewStore(deploymentDB), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, metadata.NewExtractor())
+	catalog := NewCatalog(store, deploymentstore.NewStore(deploymentDB), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, enrichment.NewExtractor())
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: "deployment", StackName: "app",
 	}}
 
 	err = catalog.applyDeployment(t.Context(), "deploy-success", event,
-		[]model.Info{{Name: "new", Stack: "app"}})
+		[]domain.Info{{Name: "new", Stack: "app"}})
 	require.ErrorIs(t, err, assert.AnError)
 	_, currentExists, readErr := store.Find(t.Context(), "app", "current")
 	require.NoError(t, readErr)
@@ -162,15 +162,15 @@ func TestCatalogOperationsRollbackDataAndOutboxOnFailure(t *testing.T) {
 				db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 				require.NoError(t, err)
 				t.Cleanup(func() { require.NoError(t, db.Close()) })
-				store := modelstore.NewSQLStore(db)
-				old := []model.Info{{Stack: "app", Name: "old"}}
+				store := servicestore.NewSQLStore(db)
+				old := []domain.Info{{Stack: "app", Name: "old"}}
 				_, err = store.ReplaceUnmanagedSnapshot(t.Context(), old)
 				require.NoError(t, err)
 				bus := dispatcher.NewOutboxDispatcher(outbox.New(db))
 				consumer, err := history.NewSQLStore(db, 100)
 				require.NoError(t, err)
 				require.NoError(t, bus.Subscribe(events.TypeNameServiceCatalogUpdated, "history", consumer))
-				catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{}, metadata.NewExtractor())
+				catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{}, enrichment.NewExtractor())
 				deploymentID := saveSuccessfulDeployment(t, db, "app", compose.File{})
 				if stage == "save" {
 					_, err = db.Exec(t.Context(), `CREATE TRIGGER fail_save BEFORE INSERT ON services
@@ -180,7 +180,7 @@ func TestCatalogOperationsRollbackDataAndOutboxOnFailure(t *testing.T) {
       BEGIN SELECT RAISE(ABORT, 'publish failed'); END`)
 				}
 				require.NoError(t, err)
-				next := []model.Info{{Stack: "app", Name: "first"}, {Stack: "app", Name: "broken"}}
+				next := []domain.Info{{Stack: "app", Name: "first"}, {Stack: "app", Name: "broken"}}
 				if operation == "bootstrap" {
 					err = catalog.replaceUnmanagedSnapshot(t.Context(), next)
 				} else {
@@ -208,13 +208,13 @@ func TestCatalogOperationsPublishOnlyActualChanges(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := modelstore.NewSQLStore(db)
+	store := servicestore.NewSQLStore(db)
 	bus := dispatcher.NewOutboxDispatcher(outbox.New(db))
 	consumer, err := history.NewSQLStore(db, 100)
 	require.NoError(t, err)
 	require.NoError(t, bus.Subscribe(events.TypeNameServiceCatalogUpdated, "history", consumer))
-	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{}, metadata.NewExtractor())
-	snapshot := []model.Info{{Stack: "app", Name: "api", Image: "api:1"}, {Stack: "app", Name: "neighbor"}}
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{}, enrichment.NewExtractor())
+	snapshot := []domain.Info{{Stack: "app", Name: "api", Image: "api:1"}, {Stack: "app", Name: "neighbor"}}
 	require.NoError(t, catalog.replaceUnmanagedSnapshot(t.Context(), snapshot))
 	require.NoError(t, catalog.replaceUnmanagedSnapshot(t.Context(), snapshot))
 	desired := compose.File{Compose: compose.Compose{Services: []compose.Service{{Name: "api", Image: "api:1"}}}}
@@ -226,7 +226,7 @@ func TestCatalogOperationsPublishOnlyActualChanges(t *testing.T) {
 	deployment.DeploymentID = saveSuccessfulDeployment(t, db, "app", desired)
 	require.NoError(t, catalog.applyDeployment(t.Context(), "second", deployment, snapshot[:1]))
 	// Same source with different data remains suppressed by its existing receipt.
-	require.NoError(t, catalog.applyDeployment(t.Context(), "second", deployment, []model.Info{{Name: "wrong"}}))
+	require.NoError(t, catalog.applyDeployment(t.Context(), "second", deployment, []domain.Info{{Name: "wrong"}}))
 	require.NoError(t, catalog.replaceUnmanagedSnapshot(t.Context(), snapshot))
 	var eventsCount, receipts int
 	require.NoError(t, db.Get(t.Context(), &eventsCount, "SELECT count(*) FROM outbox_events WHERE event_type='ServiceCatalogUpdated'"))
@@ -245,7 +245,7 @@ func TestCatalogUnchangedLegacyPayloadDoesNotPublish(t *testing.T) {
 			db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			store := modelstore.NewSQLStore(db)
+			store := servicestore.NewSQLStore(db)
 			var owner any
 			if operation == "deployment" {
 				owner = "gitops"
@@ -253,8 +253,8 @@ func TestCatalogUnchangedLegacyPayloadDoesNotPublish(t *testing.T) {
 			_, err = db.Exec(t.Context(), "INSERT INTO services(stack,name,payload,managed_by) VALUES(?,?,?,?)",
 				"app", "api", `{"spec":{"labels":{"b":"2","a":"1"}},"image":"api:1"}`, owner)
 			require.NoError(t, err)
-			catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, metadata.NewExtractor())
-			snapshot := []model.Info{{Stack: "app", Name: "api", Image: "api:1", Spec: swarm.ServiceSpec{Labels: map[string]string{"a": "1", "b": "2"}}}}
+			catalog := NewCatalog(store, deploymentstore.NewStore(db), db, dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{}, enrichment.NewExtractor())
+			snapshot := []domain.Info{{Stack: "app", Name: "api", Image: "api:1", Spec: swarm.ServiceSpec{Labels: map[string]string{"a": "1", "b": "2"}}}}
 			if operation == "bootstrap" {
 				require.NoError(t, catalog.replaceUnmanagedSnapshot(t.Context(), snapshot))
 			} else {

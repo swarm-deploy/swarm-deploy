@@ -1,8 +1,9 @@
-package metadata
+package enrichment
 
 import (
 	"strings"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 )
 
@@ -35,7 +36,7 @@ func NewRepositoryResolver() *RepositoryResolver {
 	}
 }
 
-func (r *RepositoryResolver) Resolve(labels Labels, meta *Metadata) {
+func (r *RepositoryResolver) Resolve(labels Labels, meta *domain.Metadata) {
 	meta.RepositoryURL, meta.RepositoryProvider = r.resolve(labels)
 }
 

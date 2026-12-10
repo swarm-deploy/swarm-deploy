@@ -1,8 +1,7 @@
-package modelstore
+package repository
 
 import (
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/knownapp"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -29,7 +28,7 @@ type storeInfo struct {
 	// RepositoryProvider identifies the source repository provider when known.
 	RepositoryProvider string `json:"repository_provider,omitempty"`
 	// Links is a list of additional service-related links resolved from service labels.
-	Links []metadata.Link `json:"links"`
+	Links []domain.Link `json:"links"`
 	// Image is a service container image reference.
 	Image string `json:"image"`
 	// Environment is a resolved container environment snapshot.
@@ -40,10 +39,10 @@ type storeInfo struct {
 	WebRoutes []webroute.WebRoute `json:"web_routes,omitempty"`
 }
 
-func (i storeInfo) toInfo(stack, name string) model.Info {
-	return model.Info{
+func (i storeInfo) toInfo(stack, name string) domain.Info {
+	return domain.Info{
 		DockerID: i.DockerID, FullName: i.FullName, Managed: i.Managed,
-		Metadata: metadata.Metadata{
+		Metadata: domain.Metadata{
 			KnownApp:           i.KnownApp,
 			Description:        i.Description,
 			Type:               i.Type,
@@ -60,7 +59,7 @@ func (i storeInfo) toInfo(stack, name string) model.Info {
 	}
 }
 
-func storeInfoFromServiceInfo(info model.Info) storeInfo {
+func storeInfoFromServiceInfo(info domain.Info) storeInfo {
 	return storeInfo{
 		DockerID: info.DockerID, FullName: info.FullName, Managed: info.Managed,
 		KnownApp:           info.KnownApp,

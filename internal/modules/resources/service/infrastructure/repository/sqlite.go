@@ -1,4 +1,4 @@
-package modelstore
+package repository
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 	"fmt"
 
 	"github.com/doug-martin/goqu/v9"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -27,7 +27,7 @@ type serviceRow struct {
 func NewSQLStore(db storage.Database) *SQLStore { return &SQLStore{db: db} }
 
 // List returns the service catalog in stack/name order.
-func (s *SQLStore) ReadAll(ctx context.Context) ([]model.Info, error) {
+func (s *SQLStore) ReadAll(ctx context.Context) ([]domain.Info, error) {
 	query, _, err := s.db.Dialect().From("services").Prepared(true).
 		Select("stack", "name", "payload").
 		Order(goqu.I("stack").Asc(), goqu.I("name").Asc()).ToSQL()
@@ -38,7 +38,7 @@ func (s *SQLStore) ReadAll(ctx context.Context) ([]model.Info, error) {
 	if err = s.db.Select(ctx, &rows, query); err != nil {
 		return nil, err
 	}
-	result := make([]model.Info, 0, len(rows))
+	result := make([]domain.Info, 0, len(rows))
 	for _, raw := range rows {
 		var row storeInfo
 		if err = json.Unmarshal(raw.Payload, &row); err != nil {
@@ -50,23 +50,23 @@ func (s *SQLStore) ReadAll(ctx context.Context) ([]model.Info, error) {
 }
 
 // Get returns one catalog entry without hiding SQL errors.
-func (s *SQLStore) Find(ctx context.Context, stack, name string) (model.Info, bool, error) {
+func (s *SQLStore) Find(ctx context.Context, stack, name string) (domain.Info, bool, error) {
 	query, args, err := s.db.Dialect().From("services").Prepared(true).
 		Select("payload").Where(goqu.Ex{"stack": stack, "name": name}).ToSQL()
 	if err != nil {
-		return model.Info{}, false, err
+		return domain.Info{}, false, err
 	}
 	var payload []byte
 	err = s.db.Get(ctx, &payload, query, args...)
 	if errors.Is(err, sql.ErrNoRows) {
-		return model.Info{}, false, nil
+		return domain.Info{}, false, nil
 	}
 	if err != nil {
-		return model.Info{}, false, err
+		return domain.Info{}, false, err
 	}
 	var row storeInfo
 	if err = json.Unmarshal(payload, &row); err != nil {
-		return model.Info{}, false, err
+		return domain.Info{}, false, err
 	}
 	return row.toInfo(stack, name), true, nil
 }
@@ -74,7 +74,7 @@ func (s *SQLStore) Find(ctx context.Context, stack, name string) (model.Info, bo
 // ReplaceStackOnce applies the managed stack once per source event, reporting catalog changes.
 // A new receipt is retained even when the catalog is unchanged.
 func (s *SQLStore) ReplaceStackOnce(
-	ctx context.Context, sourceEventID string, stack string, services []model.Info,
+	ctx context.Context, sourceEventID string, stack string, services []domain.Info,
 ) (bool, error) {
 	var changed bool
 	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
@@ -102,14 +102,14 @@ func (s *SQLStore) ReplaceStackOnce(
 }
 
 // ReplaceStack atomically replaces only the GitOps-owned part of a stack.
-func (s *SQLStore) ReplaceStack(ctx context.Context, stack string, services []model.Info) error {
+func (s *SQLStore) ReplaceStack(ctx context.Context, stack string, services []domain.Info) error {
 	return s.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		_, err := s.replaceManagedStack(ctx, stack, services)
 		return err
 	})
 }
 
-func (s *SQLStore) replaceManagedStack(ctx context.Context, stack string, services []model.Info) (bool, error) {
+func (s *SQLStore) replaceManagedStack(ctx context.Context, stack string, services []domain.Info) (bool, error) {
 	if err := validateServices(services, true); err != nil {
 		return false, err
 	}
@@ -135,7 +135,7 @@ func (s *SQLStore) replaceManagedStack(ctx context.Context, stack string, servic
 
 // ReplaceUnmanagedSnapshot applies a complete discovery result without touching GitOps-owned rows.
 // Ownership conditions are enforced by the writes themselves, inside the transaction.
-func (s *SQLStore) ReplaceUnmanagedSnapshot(ctx context.Context, services []model.Info) (bool, error) {
+func (s *SQLStore) ReplaceUnmanagedSnapshot(ctx context.Context, services []domain.Info) (bool, error) {
 	changed := false
 	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		if err := validateServices(services, false); err != nil {
@@ -157,7 +157,7 @@ func (s *SQLStore) ReplaceUnmanagedSnapshot(ctx context.Context, services []mode
 	return changed && err == nil, err
 }
 
-func validateServices(services []model.Info, singleStack bool) error {
+func validateServices(services []domain.Info, singleStack bool) error {
 	seen := make(map[[2]string]bool, len(services))
 	for _, info := range services {
 		if info.Name == "" {
@@ -175,7 +175,7 @@ func validateServices(services []model.Info, singleStack bool) error {
 	return nil
 }
 
-func (s *SQLStore) upsert(ctx context.Context, info model.Info, managed bool) (bool, error) {
+func (s *SQLStore) upsert(ctx context.Context, info domain.Info, managed bool) (bool, error) {
 	payload, err := json.Marshal(storeInfoFromServiceInfo(info), json.FormatNilSliceAsNull(true), json.Deterministic(true))
 	if err != nil {
 		return false, err
@@ -214,7 +214,7 @@ func (s *SQLStore) upsert(ctx context.Context, info model.Info, managed bool) (b
 
 // payloadMatches ignores legacy JSON formatting/key order and skips protected GitOps rows.
 // The subsequent write still enforces ownership in SQL; this read is only for change detection.
-func (s *SQLStore) payloadMatches(ctx context.Context, info model.Info, payload []byte, managed bool) (bool, error) {
+func (s *SQLStore) payloadMatches(ctx context.Context, info domain.Info, payload []byte, managed bool) (bool, error) {
 	query := s.db.Dialect().From("services").Prepared(true).Select("payload").
 		Where(goqu.Ex{"stack": info.Stack, "name": info.Name})
 	if !managed {

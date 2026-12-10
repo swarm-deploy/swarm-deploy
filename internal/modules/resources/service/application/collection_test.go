@@ -11,8 +11,8 @@ import (
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -26,7 +26,7 @@ func TestCatalogCollectsDiscoveryAndDeploymentMetadata(t *testing.T) {
 			db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			store := modelstore.NewSQLStore(db)
+			store := servicestore.NewSQLStore(db)
 			deployments := deploymentstore.NewStore(db)
 			services := swarm.NewMockServiceManager(ctrl)
 			images := swarm.NewMockImageManager(ctrl)
@@ -40,7 +40,7 @@ func TestCatalogCollectsDiscoveryAndDeploymentMetadata(t *testing.T) {
 					return db.WithinTransaction(ctx, apply)
 				})
 			catalog := NewCatalog(store, deployments, transactionDB, bus,
-				&swarm.Swarm{Services: services, Images: images, Configs: configs}, metadata.NewExtractor())
+				&swarm.Swarm{Services: services, Images: images, Configs: configs}, enrichment.NewExtractor())
 			labels := map[string]string{labelsdict.ServiceDescription: "Gateway", labelsdict.ServiceManagedLabelKey: "true"}
 			container := &dockerswarm.ContainerSpec{Image: "pomerium/pomerium:live", Env: []string{"PRIVATE=value"},
 				Labels: map[string]string{labelsdict.ServiceType: "reverseProxy"},
@@ -102,9 +102,9 @@ func TestCatalogPreservesConfigPayloadPrecedence(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			configs := swarm.NewMockConfigManager(ctrl)
 			images := swarm.NewMockImageManager(ctrl)
-			catalog := NewCatalog(modelstore.NewSQLStore(storage.NewMockDatabase(ctrl)),
+			catalog := NewCatalog(servicestore.NewSQLStore(storage.NewMockDatabase(ctrl)),
 				deploymentstore.NewStore(storage.NewMockDatabase(ctrl)), storage.NewMockDatabase(ctrl),
-				dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{Configs: configs, Images: images}, metadata.NewExtractor())
+				dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{Configs: configs, Images: images}, enrichment.NewExtractor())
 			payload := func(domain string) []byte {
 				return []byte("routes:\n  - from: https://" + domain + ".example.com\n    to: http://api:8080\n")
 			}

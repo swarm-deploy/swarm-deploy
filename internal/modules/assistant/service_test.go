@@ -23,12 +23,12 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
 
-func serviceStore(t *testing.T, services []model.Info) *MockServiceStore {
+func serviceStore(t *testing.T, services []servicedomain.Info) *MockServiceStore {
 	t.Helper()
 	store := NewMockServiceStore(gomock.NewController(t, gomock.WithOverridableExpectations()))
 	store.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()
@@ -39,11 +39,11 @@ func newTestModelProvider(baseURL, organizationID, systemPrompt string) *llmprov
 	return llmprovider.NewOpenAI(baseURL, "test-token", organizationID, customPromptSuffix(systemPrompt))
 }
 
-func observedServiceStore(t *testing.T, services []model.Info) (*MockServiceStore, *atomic.Int64) {
+func observedServiceStore(t *testing.T, services []servicedomain.Info) (*MockServiceStore, *atomic.Int64) {
 	t.Helper()
 	store := serviceStore(t, services)
 	calls := &atomic.Int64{}
-	store.EXPECT().ReadAll(gomock.Any()).DoAndReturn(func(context.Context) ([]model.Info, error) {
+	store.EXPECT().ReadAll(gomock.Any()).DoAndReturn(func(context.Context) ([]servicedomain.Info, error) {
 		calls.Add(1)
 		return services, nil
 	}).AnyTimes()
@@ -80,7 +80,7 @@ func TestNewServiceRAGCacheEndpointIdentity(t *testing.T) {
 			defer server.Close()
 
 			repository := newRAGRepository(t)
-			store := serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
+			store := serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
 			newService := func(endpoint string) *Service {
 				t.Helper()
 				service, err := NewService(t.Context(), Config{
@@ -252,7 +252,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 			ConversationInMemoryTTL: time.Hour,
 			ConversationHistory:     history,
 		},
-		serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
+		serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
 		newRAGRepository(t),
 		newTestModelProvider(server.URL, organizationID, "debug helper"),
 		newTestModelProvider(server.URL, organizationID, "debug helper"),
@@ -444,7 +444,7 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 			ConversationInMemoryTTL: time.Hour,
 			ConversationHistory:     newSQLHistory(t),
 		},
-		serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
+		serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
 		newRAGRepository(t),
 		newTestModelProvider(server.URL, "", "debug helper"),
 		newTestModelProvider(server.URL, "", "debug helper"),
@@ -598,7 +598,7 @@ func TestServiceChatCreatesReadOnlyAfterBusy(t *testing.T) {
 }
 
 func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
-	store := serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
+	store := serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
 	store.EXPECT().ReadAll(gomock.Any()).Times(0)
 	ctrl := gomock.NewController(t)
 	completer := llm.NewMockCompleter(ctrl)

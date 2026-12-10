@@ -9,7 +9,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 const (
@@ -160,7 +160,7 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 }
 
 func (s *IndexSubscriber) prepareStackSnapshot(
-	services []model.Info,
+	services []servicedomain.Info,
 	entries []Embedding,
 	stack string,
 	dimensions int,
@@ -219,7 +219,7 @@ func (s *IndexSubscriber) prepareStackSnapshot(
 func (s *IndexSubscriber) generateEmbeddings(
 	ctx context.Context,
 	stack string,
-	services []model.Info,
+	services []servicedomain.Info,
 	plan *stackEmbeddingPlan,
 ) (int, error) {
 	if len(plan.inputs) == 0 {
@@ -258,7 +258,7 @@ func (s *IndexSubscriber) generateEmbeddings(
 }
 
 func (s *IndexSubscriber) generateBatch(
-	ctx context.Context, stack string, services []model.Info, entries []Embedding,
+	ctx context.Context, stack string, services []servicedomain.Info, entries []Embedding,
 	inputs []string, positions []int,
 ) (int, error) {
 	embeddings, _, err := s.embedder.Embed(ctx, s.modelName, inputs)
@@ -285,7 +285,7 @@ func (s *IndexSubscriber) generateBatch(
 }
 
 func (s *IndexSubscriber) replaceGlobalIndex(
-	services []model.Info,
+	services []servicedomain.Info,
 	entries []Embedding,
 	dimensions int,
 ) (string, int, time.Time, string) {
@@ -307,8 +307,8 @@ func (s *IndexSubscriber) replaceGlobalIndex(
 	return indexUpdateModeSemantic, len(services), validated.updatedAt, string(cacheValidationSuccess)
 }
 
-func servicesForStack(services []model.Info, stack string) []model.Info {
-	result := make([]model.Info, 0)
+func servicesForStack(services []servicedomain.Info, stack string) []servicedomain.Info {
+	result := make([]servicedomain.Info, 0)
 	for _, serviceInfo := range services {
 		if stack == "" || serviceInfo.Stack == stack {
 			result = append(result, serviceInfo)

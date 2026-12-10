@@ -5,9 +5,8 @@ import (
 	"log/slog"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -18,13 +17,13 @@ import (
 // discovery supplies the listed name/image and no desired configs.
 func (c *Catalog) enrich(ctx context.Context, status swarm.ServiceStatus,
 	service compose.Service, desiredConfigs compose.Configs,
-) model.Info {
-	info := model.Info{
+) domain.Info {
+	info := domain.Info{
 		DockerID: status.ID, FullName: status.FullName,
 		Managed: labelsdict.ServiceManaged(status.Spec.Labels),
 		Name:    service.Name, Stack: status.Stack, Image: service.Image, Spec: status.Spec,
 	}
-	labels := metadata.Labels{Service: status.Spec.Labels, Container: status.ContainerLabels}
+	labels := enrichment.Labels{Service: status.Spec.Labels, Container: status.ContainerLabels}
 	if len(status.ContainerEnv) > 0 {
 		environment, err := compose.NewEnvironment(status.ContainerEnv)
 		if err != nil {

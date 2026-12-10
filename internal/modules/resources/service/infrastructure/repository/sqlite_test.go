@@ -1,12 +1,12 @@
-package modelstore
+package repository
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -24,22 +24,22 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, found)
 
-	full := model.Info{
-		Metadata:    metadata.Metadata{Description: "d", RepositoryURL: "https://x"},
+	full := domain.Info{
+		Metadata:    domain.Metadata{Description: "d", RepositoryURL: "https://x"},
 		Name:        "web",
 		Stack:       "app",
 		Image:       "nginx:1",
 		Environment: map[string]string{"A": "b"},
 		Spec:        swarm.ServiceSpec{Image: "nginx:1", Mode: "replicated", Replicas: 2},
 	}
-	other := model.Info{Name: "api", Stack: "app"}
-	foreign := model.Info{Name: "db", Stack: "zzz"}
-	require.NoError(t, store.ReplaceStack(t.Context(), "zzz", []model.Info{foreign}))
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{full, other}))
+	other := domain.Info{Name: "api", Stack: "app"}
+	foreign := domain.Info{Name: "db", Stack: "zzz"}
+	require.NoError(t, store.ReplaceStack(t.Context(), "zzz", []domain.Info{foreign}))
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{full, other}))
 
 	all, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []model.Info{other, full, foreign}, all, "sorted by stack/name")
+	assert.Equal(t, []domain.Info{other, full, foreign}, all, "sorted by stack/name")
 	got, found, err := store.Find(t.Context(), "app", "web")
 	require.NoError(t, err)
 	require.True(t, found)
@@ -64,7 +64,7 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", nil))
 	all, err = store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []model.Info{foreign}, all)
+	assert.Equal(t, []domain.Info{foreign}, all)
 }
 
 func TestServiceStoreReplaceStackRollsBack(t *testing.T) {
@@ -72,14 +72,14 @@ func TestServiceStoreReplaceStackRollsBack(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	keep := model.Info{Name: "web", Stack: "app", Image: "i"}
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{keep}))
+	keep := domain.Info{Name: "web", Stack: "app", Image: "i"}
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{keep}))
 
-	require.Error(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "x"}, {Name: ""}}))
-	require.Error(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "x"}, {Name: "x"}}))
+	require.Error(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "x"}, {Name: ""}}))
+	require.Error(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "x"}, {Name: "x"}}))
 	all, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []model.Info{keep}, all)
+	assert.Equal(t, []domain.Info{keep}, all)
 }
 
 func TestServiceStoreReplaceStackOnce(t *testing.T) {
@@ -87,15 +87,15 @@ func TestServiceStoreReplaceStackOnce(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "old", Stack: "app"}}))
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "old", Stack: "app"}}))
 
-	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []model.Info{{
+	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{
 		Name: "api", Stack: "app", Image: "api:1",
 	}})
 	require.NoError(t, err)
 	assert.True(t, accepted)
 
-	accepted, err = store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []model.Info{{
+	accepted, err = store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{
 		Name: "api", Stack: "app", Image: "api:2",
 	}})
 	require.NoError(t, err)
@@ -111,17 +111,17 @@ func TestServiceStoreReplaceStackOnceRollsBackReceiptAndCatalog(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	keep := model.Info{Name: "old", Stack: "app"}
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{keep}))
+	keep := domain.Info{Name: "old", Stack: "app"}
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{keep}))
 
-	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []model.Info{{Name: ""}})
+	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{Name: ""}})
 	require.Error(t, err)
 	assert.False(t, accepted)
 	all, readErr := store.ReadAll(t.Context())
 	require.NoError(t, readErr)
-	assert.Equal(t, []model.Info{keep}, all)
+	assert.Equal(t, []domain.Info{keep}, all)
 
-	accepted, err = store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []model.Info{{
+	accepted, err = store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{
 		Name: "api", Stack: "app",
 	}})
 	require.NoError(t, err)
@@ -133,10 +133,10 @@ func TestReplaceUnmanagedSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	old := []model.Info{{Stack: "old", Name: "stale"}}
+	old := []domain.Info{{Stack: "old", Name: "stale"}}
 	_, err = store.ReplaceUnmanagedSnapshot(t.Context(), old)
 	require.NoError(t, err)
-	for _, invalid := range [][]model.Info{
+	for _, invalid := range [][]domain.Info{
 		{{Stack: "app", Name: "api"}, {Name: ""}},
 		{{Stack: "app", Name: "api"}, {Stack: "app", Name: "api"}},
 	} {
@@ -147,7 +147,7 @@ func TestReplaceUnmanagedSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 		require.NoError(t, readErr)
 		assert.Equal(t, old, all)
 	}
-	next := []model.Info{{Stack: "app", Name: "api", DockerID: "1", FullName: "app_api", Managed: true},
+	next := []domain.Info{{Stack: "app", Name: "api", DockerID: "1", FullName: "app_api", Managed: true},
 		{Name: "standalone", DockerID: "2", FullName: "standalone"}}
 	changed, err := store.ReplaceUnmanagedSnapshot(t.Context(), next)
 	require.NoError(t, err)
@@ -162,7 +162,7 @@ func TestReplaceUnmanagedSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), nil)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{})
+	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{})
 	require.NoError(t, err)
 	assert.False(t, changed)
 }
@@ -186,24 +186,24 @@ func TestCatalogWritesRespectOwnership(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	managed := model.Info{Stack: "app", Name: "managed", Image: "gitops:1"}
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{managed}))
-	external := model.Info{Stack: "app", Name: "external", Image: "external:1", Managed: true}
-	gone := model.Info{Stack: "app", Name: "gone"}
-	changed, err := store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{external, gone})
+	managed := domain.Info{Stack: "app", Name: "managed", Image: "gitops:1"}
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{managed}))
+	external := domain.Info{Stack: "app", Name: "external", Image: "external:1", Managed: true}
+	gone := domain.Info{Stack: "app", Name: "gone"}
+	changed, err := store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{external, gone})
 	require.NoError(t, err)
 	assert.True(t, changed)
 	external.Image = "external:2"
 	// Even a conflicting observation with a Docker managed label cannot replace a GitOps row.
 	conflict := managed
 	conflict.Image, conflict.Managed = "stale:1", true
-	added := model.Info{Name: "standalone", DockerID: "docker-id", FullName: "standalone"}
-	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{conflict, external, added})
+	added := domain.Info{Name: "standalone", DockerID: "docker-id", FullName: "standalone"}
+	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{conflict, external, added})
 	require.NoError(t, err)
 	assert.True(t, changed)
 	all, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []model.Info{added, external, managed}, all)
+	assert.Equal(t, []domain.Info{added, external, managed}, all)
 	var owner string
 	require.NoError(t, db.Get(t.Context(), &owner, "SELECT managed_by FROM services WHERE name='managed'"))
 	assert.Equal(t, "gitops", owner)
@@ -214,15 +214,15 @@ func TestCatalogWritesRespectOwnership(t *testing.T) {
 	// Deployment adopts one external row, removes stale managed rows and leaves its external neighbor.
 	deployment := external
 	deployment.Image = "gitops:2"
-	changed, err = store.ReplaceStackOnce(t.Context(), "deployment", "app", []model.Info{deployment})
+	changed, err = store.ReplaceStackOnce(t.Context(), "deployment", "app", []domain.Info{deployment})
 	require.NoError(t, err)
 	assert.True(t, changed)
 	require.NoError(t, db.Get(t.Context(), &owner, "SELECT managed_by FROM services WHERE name='external'"))
 	assert.Equal(t, "gitops", owner)
-	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{external, added})
+	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{external, added})
 	require.NoError(t, err)
 	assert.False(t, changed, "bootstrap must skip the newly adopted row")
 	all, err = store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []model.Info{added, deployment}, all)
+	assert.Equal(t, []domain.Info{added, deployment}, all)
 }

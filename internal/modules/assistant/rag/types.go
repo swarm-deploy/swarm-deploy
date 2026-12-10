@@ -6,13 +6,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 // ServiceStore provides access to current service metadata.
 type ServiceStore interface {
 	// List returns service metadata rows.
-	ReadAll(context.Context) ([]model.Info, error)
+	ReadAll(context.Context) ([]servicedomain.Info, error)
 }
 
 // EmbeddingRepository persists complete RAG embedding snapshots.

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
 )

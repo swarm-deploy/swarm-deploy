@@ -11,10 +11,9 @@ import (
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -22,18 +21,18 @@ import (
 
 // Catalog collects, enriches and applies service metadata with atomic change notifications.
 type Catalog struct {
-	store       modelstore.Store
+	store       servicestore.Store
 	deployments *deploymentstore.Store
 	db          storage.Database
 	publisher   dispatcher.Dispatcher
 	swarm       *swarm.Swarm
-	extractor   *metadata.Extractor
+	extractor   *enrichment.Extractor
 	routes      *enrichment.WebRouteResolver
 }
 
 // NewCatalog creates the Resources service catalog application.
-func NewCatalog(store modelstore.Store, deployments *deploymentstore.Store, db storage.Database,
-	publisher dispatcher.Dispatcher, managers *swarm.Swarm, extractor *metadata.Extractor,
+func NewCatalog(store servicestore.Store, deployments *deploymentstore.Store, db storage.Database,
+	publisher dispatcher.Dispatcher, managers *swarm.Swarm, extractor *enrichment.Extractor,
 ) *Catalog {
 	return &Catalog{
 		store: store, deployments: deployments, db: db, publisher: publisher,
@@ -51,7 +50,7 @@ func (c *Catalog) ReplaceUnmanagedSnapshot(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	snapshot := make([]model.Info, 0, len(listed))
+	snapshot := make([]domain.Info, 0, len(listed))
 	for _, service := range listed {
 		if err = ctx.Err(); err != nil {
 			return err
@@ -92,7 +91,7 @@ func (c *Catalog) ApplyDeployment(ctx context.Context, sourceID string, deployme
 	if err != nil {
 		return err
 	}
-	services := make([]model.Info, 0, len(desired.Compose.Services))
+	services := make([]domain.Info, 0, len(desired.Compose.Services))
 	for _, service := range desired.Compose.Services {
 		if err = ctx.Err(); err != nil {
 			return err
@@ -113,7 +112,7 @@ func (c *Catalog) ApplyDeployment(ctx context.Context, sourceID string, deployme
 }
 
 // replaceUnmanagedSnapshot commits the complete discovery result.
-func (c *Catalog) replaceUnmanagedSnapshot(ctx context.Context, services []model.Info) error {
+func (c *Catalog) replaceUnmanagedSnapshot(ctx context.Context, services []domain.Info) error {
 	return c.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -132,9 +131,9 @@ func (c *Catalog) replaceUnmanagedSnapshot(ctx context.Context, services []model
 	})
 }
 
-// applyDeployment preserves baseline and source receipt guards while applying collected metadata.
+// applyDeployment preserves baseline and source receipt guards while applying collected enrichment.
 func (c *Catalog) applyDeployment(ctx context.Context, sourceID string,
-	deployment *events.DeploySuccess, services []model.Info,
+	deployment *events.DeploySuccess, services []domain.Info,
 ) error {
 	return c.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		currentID, err := c.deployments.BaselineDeploymentID(ctx, deployment.StackName)

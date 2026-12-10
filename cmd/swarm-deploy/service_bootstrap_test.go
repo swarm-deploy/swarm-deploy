@@ -25,9 +25,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/subscriber"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -39,8 +40,8 @@ func TestServiceBootstrapDeliversFullCatalogThroughOutbox(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	store := modelstore.NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "managed", []model.Info{{
+	store := servicestore.NewSQLStore(db)
+	require.NoError(t, store.ReplaceStack(t.Context(), "managed", []domain.Info{{
 		Stack: "managed", Name: "protected", Image: "gitops:1", Environment: map[string]string{"TOKEN": "managed-secret"},
 	}}))
 	cache := assistantrepository.NewEmbeddingRepository(db)
@@ -72,7 +73,7 @@ func TestServiceBootstrapDeliversFullCatalogThroughOutbox(t *testing.T) {
 	job.Labels = map[string]string{labelsdict.InitJobName: "job"}
 	manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{}).Return([]swarm.StackService{ordinary, standalone, job}, nil)
 	images.EXPECT().Get(gomock.Any(), "nginx:1").Return(swarm.Image{}, swarm.ErrImageNotFound).Times(2)
-	service.NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{Services: manager, Images: images}, metadata.NewExtractor())).Run(t.Context())
+	service.NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, bus, &swarm.Swarm{Services: manager, Images: images}, enrichment.NewExtractor())).Run(t.Context())
 	entries, err := cache.ReadAll(t.Context())
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
@@ -100,20 +101,20 @@ func TestBlockedBootstrapAllowsHTTPAndDeploymentAndPreservesGitOpsResult(t *test
 			db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			store := modelstore.NewSQLStore(db)
+			store := servicestore.NewSQLStore(db)
 			bus := dispatcher.NewOutboxDispatcher(outbox.New(db))
 			deployments := deploymentstore.NewStore(db)
 			manager := swarm.NewMockServiceManager(ctrl)
 			images := swarm.NewMockImageManager(ctrl)
 			managers := &swarm.Swarm{Services: manager, Images: images}
-			catalog := application.NewCatalog(store, deployments, db, bus, managers, metadata.NewExtractor())
+			catalog := application.NewCatalog(store, deployments, db, bus, managers, enrichment.NewExtractor())
 			require.NoError(t, bus.Subscribe(events.TypeNameDeploySuccess, "service-metadata",
-				dispatcher.External(service.NewSubscriber(catalog))))
+				dispatcher.External(subscriber.NewSubscriber(catalog))))
 			// Seed an external service to adopt, a neighbor to retain, and a stale managed service to remove.
-			neighbor := model.Info{Stack: "app", Name: "neighbor", Image: "external:1"}
-			_, err = store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{{Stack: "app", Name: "api", Image: "old:1"}, neighbor})
+			neighbor := domain.Info{Stack: "app", Name: "neighbor", Image: "external:1"}
+			_, err = store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{{Stack: "app", Name: "api", Image: "old:1"}, neighbor})
 			require.NoError(t, err)
-			require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Stack: "app", Name: "stale"}}))
+			require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Stack: "app", Name: "stale"}}))
 			lifecycle := deploymentcontroller.NewService(db, bus)
 			desired := compose.File{Compose: compose.Compose{Services: []compose.Service{{Name: "api", Image: "new:1"}}}}
 			attempt, err := lifecycle.StartIfChanged(t.Context(), "app", "commit", desired, true,

@@ -1,4 +1,6 @@
-package metadata
+package enrichment
+
+import "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 
 // Labels groups metadata labels from different inspection scopes.
 type Labels struct {
@@ -12,5 +14,5 @@ type Labels struct {
 
 type LabelResolver interface {
 	// Resolve enriches service metadata from labels.
-	Resolve(labels Labels, meta *Metadata)
+	Resolve(labels Labels, meta *domain.Metadata)
 }

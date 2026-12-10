@@ -9,8 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicetype "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	webroute "github.com/swarm-deploy/webroute/api"
 	"go.uber.org/mock/gomock"
@@ -21,7 +20,7 @@ func TestServiceListReturnsCompactSortedPage(t *testing.T) {
 
 	services := []servicemodel.Info{
 		{
-			Metadata: metadata.Metadata{Description: "Dashboards", Type: servicetype.Monitoring},
+			Metadata: servicemodel.Metadata{Description: "Dashboards", Type: servicetype.Monitoring},
 			Stack:    "monitoring",
 			Name:     "grafana",
 			WebRoutes: []webroute.WebRoute{
@@ -29,12 +28,12 @@ func TestServiceListReturnsCompactSortedPage(t *testing.T) {
 			},
 		},
 		{
-			Metadata: metadata.Metadata{Description: "Public API", Type: servicetype.Application},
+			Metadata: servicemodel.Metadata{Description: "Public API", Type: servicetype.Application},
 			Stack:    "core",
 			Name:     "api",
 		},
 		{
-			Metadata: metadata.Metadata{Description: "Metrics", Type: servicetype.Monitoring},
+			Metadata: servicemodel.Metadata{Description: "Metrics", Type: servicetype.Monitoring},
 			Stack:    "monitoring",
 			Name:     "prometheus",
 		},

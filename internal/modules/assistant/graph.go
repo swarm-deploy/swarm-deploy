@@ -14,7 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/tmc/langchaingo/llms"
 	langgraph "github.com/tmc/langgraphgo/graph"
 )
@@ -82,7 +82,7 @@ type graphExecutionState struct {
 	loadedGuideRoutes       map[router.Route]struct{}
 	effectiveToolSet        map[string]struct{}
 	retrievalPlan           *rag.RetrievalPlan
-	relevantServices        []model.Info
+	relevantServices        []servicedomain.Info
 	modelMessages           []llm.Message
 	pendingToolCalls        []llm.ToolCall
 	lastToolResults         []toolExecutionResult
@@ -658,7 +658,7 @@ func (g *graph) guardMCPResultsNode(
 	}
 }
 
-func buildServicesContextMessage(services []model.Info) string {
+func buildServicesContextMessage(services []servicedomain.Info) string {
 	if len(services) == 0 {
 		return ""
 	}

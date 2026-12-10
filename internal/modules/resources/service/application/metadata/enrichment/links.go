@@ -1,6 +1,9 @@
-package metadata
+package enrichment
 
-import "github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
+import (
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
+)
 
 type LinksResolver struct {
 	sources map[string]string
@@ -15,13 +18,13 @@ func NewLinksResolver() *LinksResolver {
 	}
 }
 
-func (r *LinksResolver) Resolve(labels Labels, meta *Metadata) {
+func (r *LinksResolver) Resolve(labels Labels, meta *domain.Metadata) {
 	meta.Links = append(meta.Links, r.resolveLinks(labels.Service)...)
 	meta.Links = append(meta.Links, r.resolveLinks(labels.Container)...)
 }
 
-func (r *LinksResolver) resolveLinks(labels map[string]string) []Link {
-	links := make([]Link, 0)
+func (r *LinksResolver) resolveLinks(labels map[string]string) []domain.Link {
+	links := make([]domain.Link, 0)
 
 	for key, title := range r.sources {
 		val := labels[key]
@@ -29,7 +32,7 @@ func (r *LinksResolver) resolveLinks(labels map[string]string) []Link {
 			continue
 		}
 
-		links = append(links, Link{
+		links = append(links, domain.Link{
 			Type: title,
 			URL:  val,
 		})
