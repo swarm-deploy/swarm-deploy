@@ -1,7 +1,6 @@
-package model
+package domain
 
 import (
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
@@ -9,7 +8,7 @@ import (
 // Info is a persisted service metadata record.
 type Info struct {
 	// Metadata is resolved service metadata.
-	metadata.Metadata `json:",inline"`
+	Metadata `json:",inline"`
 
 	// Name is a service name inside stack.
 	Name string `json:"name"`

@@ -14,7 +14,7 @@ import (
 	reflect "reflect"
 	time "time"
 
-	model "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	model "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	gomock "go.uber.org/mock/gomock"
 )
 

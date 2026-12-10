@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
@@ -73,8 +73,8 @@ func TestResourceProfilesEnrichesCatalogAndPlacement(t *testing.T) {
 	reader := journalmock.NewMockResourceProfileReader(ctrl)
 	services := swarm.NewMockServiceManager(ctrl)
 	nodes := swarm.NewMockNodeManager(ctrl)
-	catalog := modelstore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []model.Info{{Stack: "prod", Name: "api", Spec: swarm.ServiceSpec{
+	catalog := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []servicedomain.Info{{Stack: "prod", Name: "api", Spec: swarm.ServiceSpec{
 		LimitCPUNano: 1500000000, RequestedCPUNano: 500000000, LimitRAMBytes: 512 << 20, RequestedRAMBytes: 128 << 20, Replicas: 3, Mode: "replicated",
 	}}}))
 	services.EXPECT().Inspect(gomock.Any(), "prod_api").Return(dockerswarm.Service{Spec: dockerswarm.ServiceSpec{

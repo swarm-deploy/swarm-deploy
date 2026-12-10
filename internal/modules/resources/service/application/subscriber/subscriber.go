@@ -1,4 +1,4 @@
-package service
+package subscriber
 
 import (
 	"context"
@@ -10,10 +10,9 @@ import (
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -24,20 +23,20 @@ type Subscriber struct {
 	db               storage.Database
 	deployments      *deploymentstore.Store
 	events           dispatcher.Dispatcher
-	store            modelstore.Store
+	store            repository.Store
 	inspector        swarm.ServiceManager
 	images           swarm.ImageManager
 	configs          swarm.ConfigManager
-	extractor        *metadata.Extractor
+	extractor        *enrichment.Extractor
 	webRouteResolver *enrichment.WebRouteResolver
 }
 
 // NewSubscriber creates a service metadata event subscriber.
 func NewSubscriber(
-	store modelstore.Store,
+	store repository.Store,
 	deployments *deploymentstore.Store,
 	swarmService *swarm.Swarm,
-	extractor *metadata.Extractor,
+	extractor *enrichment.Extractor,
 	db storage.Database,
 	publisher dispatcher.Dispatcher,
 ) *Subscriber {
@@ -69,7 +68,7 @@ func (s *Subscriber) Handle(ctx context.Context, event events.Envelope) error {
 		return err
 	}
 
-	services := make([]model.Info, 0, len(desired.Compose.Services))
+	services := make([]domain.Info, 0, len(desired.Compose.Services))
 	for _, deployedService := range desired.Compose.Services {
 		serviceRef := swarm.NewServiceReference(deploySuccess.StackName, deployedService.Name)
 
@@ -79,7 +78,7 @@ func (s *Subscriber) Handle(ctx context.Context, event events.Envelope) error {
 		)
 
 		spec := swarm.ServiceSpec{Image: deployedService.Image}
-		labels := metadata.Labels{}
+		labels := enrichment.Labels{}
 		containerEnv := []string(nil)
 		containerConfigs := []webroute.ServiceConfig(nil)
 		status, statusErr := s.inspector.GetStatus(ctx, serviceRef)
@@ -131,7 +130,7 @@ func (s *Subscriber) Handle(ctx context.Context, event events.Envelope) error {
 			}
 		}
 
-		serviceInfo := model.Info{
+		serviceInfo := domain.Info{
 			Metadata:    s.extractor.Extract(deployedService.Image, labels),
 			Name:        deployedService.Name,
 			Stack:       deploySuccess.StackName,
@@ -148,7 +147,7 @@ func (s *Subscriber) Handle(ctx context.Context, event events.Envelope) error {
 }
 
 func (s *Subscriber) persistProjection(
-	ctx context.Context, sourceID string, deploySuccess *events.DeploySuccess, services []model.Info,
+	ctx context.Context, sourceID string, deploySuccess *events.DeploySuccess, services []domain.Info,
 ) error {
 	if sourceID == "" {
 		return fmt.Errorf("service catalog projection requires source event ID")

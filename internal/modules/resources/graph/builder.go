@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/knownapp"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -30,8 +30,8 @@ func NewBuilder() *Builder {
 
 // Build constructs a graph with direct service dependencies resolved from
 // environment variables and web route upstreams.
-func (b *Builder) Build(services []model.Info) Graph {
-	serviceByName := make(map[string][]model.Info, len(services))
+func (b *Builder) Build(services []servicedomain.Info) Graph {
+	serviceByName := make(map[string][]servicedomain.Info, len(services))
 	webRoutesByIndex := make(map[int][]webroute.WebRoute, len(services))
 
 	for idx, svc := range services {
@@ -70,8 +70,8 @@ func (b *Builder) Build(services []model.Info) Graph {
 }
 
 func (b *Builder) resolveDependencies(
-	source model.Info,
-	serviceByName map[string][]model.Info,
+	source servicedomain.Info,
+	serviceByName map[string][]servicedomain.Info,
 ) []string {
 	if len(source.Environment) == 0 {
 		return nil
@@ -105,9 +105,9 @@ func (b *Builder) resolveDependencies(
 }
 
 func (b *Builder) resolveWebRouteDependencies(
-	source model.Info,
+	source servicedomain.Info,
 	webRoutes []webroute.WebRoute,
-	serviceByName map[string][]model.Info,
+	serviceByName map[string][]servicedomain.Info,
 ) []string {
 	if len(webRoutes) == 0 {
 		return nil
@@ -144,8 +144,8 @@ func (b *Builder) resolveWebRouteDependencies(
 }
 
 func (b *Builder) resolveNginxProxyDependencies(
-	source model.Info,
-	services []model.Info,
+	source servicedomain.Info,
+	services []servicedomain.Info,
 	webRoutesByIndex map[int][]webroute.WebRoute,
 ) []string {
 	dependencyNames := make(map[string]struct{})
@@ -173,7 +173,7 @@ func (b *Builder) hasWebRouteProvider(routes []webroute.WebRoute, provider webro
 	return false
 }
 
-func (b *Builder) isNginxProxy(svc model.Info) bool {
+func (b *Builder) isNginxProxy(svc servicedomain.Info) bool {
 	return svc.KnownApp == knownapp.NginxProxy
 }
 
@@ -314,10 +314,10 @@ func (b *Builder) trimAddressDecorators(value string) string {
 }
 
 func (b *Builder) resolveDependency(
-	source model.Info,
+	source servicedomain.Info,
 	host string,
-	serviceByName map[string][]model.Info,
-) (model.Info, bool) {
+	serviceByName map[string][]servicedomain.Info,
+) (servicedomain.Info, bool) {
 	for _, candidate := range b.dependencyHostAliases(host) {
 		if dependency, ok := b.findServiceInStack(serviceByName[candidate], source.Stack); ok {
 			return dependency, true
@@ -331,17 +331,17 @@ func (b *Builder) resolveDependency(
 		}
 	}
 
-	return model.Info{}, false
+	return servicedomain.Info{}, false
 }
 
-func (b *Builder) findServiceInStack(services []model.Info, stackName string) (model.Info, bool) {
+func (b *Builder) findServiceInStack(services []servicedomain.Info, stackName string) (servicedomain.Info, bool) {
 	for _, svc := range services {
 		if svc.Stack == stackName {
 			return svc, true
 		}
 	}
 
-	return model.Info{}, false
+	return servicedomain.Info{}, false
 }
 
 func (b *Builder) dependencyHostAliases(host string) []string {
@@ -380,7 +380,7 @@ func (b *Builder) dependencyHostAliases(host string) []string {
 	return aliases
 }
 
-func (b *Builder) serviceNodeName(svc model.Info) string {
+func (b *Builder) serviceNodeName(svc servicedomain.Info) string {
 	if svc.Stack == "" {
 		return svc.Name
 	}

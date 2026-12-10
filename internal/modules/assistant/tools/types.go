@@ -15,7 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
-	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )

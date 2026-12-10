@@ -10,7 +10,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 const webRoutePingTimeout = 5 * time.Second
@@ -42,7 +42,7 @@ func NewPingWebRoutes(services ServicesReader) *PingWebRoutes {
 	}
 }
 
-// Definition returns tool metadata visible to the model.
+// Definition returns tool metadata visible to the servicedomain.
 func (p *PingWebRoutes) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name: config.AssistantToolNameServiceWebRoutePing,
@@ -123,8 +123,10 @@ func parsePingWebRoutesParams(request pingWebRoutesRequest) (string, string, err
 	return serviceName, stackName, nil
 }
 
-func findTargetService(serviceRows []model.Info, serviceName string, stackName string) (model.Info, error) {
-	matches := make([]model.Info, 0)
+func findTargetService(
+	serviceRows []servicedomain.Info, serviceName string, stackName string,
+) (servicedomain.Info, error) {
+	matches := make([]servicedomain.Info, 0)
 	for _, row := range serviceRows {
 		if row.Name != serviceName {
 			continue
@@ -137,10 +139,10 @@ func findTargetService(serviceRows []model.Info, serviceName string, stackName s
 
 	if len(matches) == 0 {
 		if stackName != "" {
-			return model.Info{}, fmt.Errorf("service %q in stack %q not found", serviceName, stackName)
+			return servicedomain.Info{}, fmt.Errorf("service %q in stack %q not found", serviceName, stackName)
 		}
 
-		return model.Info{}, fmt.Errorf("service %q not found", serviceName)
+		return servicedomain.Info{}, fmt.Errorf("service %q not found", serviceName)
 	}
 	if len(matches) > 1 {
 		stackNames := make([]string, 0, len(matches))
@@ -148,7 +150,7 @@ func findTargetService(serviceRows []model.Info, serviceName string, stackName s
 			stackNames = append(stackNames, row.Stack)
 		}
 
-		return model.Info{}, fmt.Errorf(
+		return servicedomain.Info{}, fmt.Errorf(
 			"service %q found in multiple stacks (%s); provide stack parameter",
 			serviceName,
 			strings.Join(stackNames, ", "),

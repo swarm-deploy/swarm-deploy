@@ -9,15 +9,15 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
 func TestIndexSubscriberDimensionTransitionSurvivesRestart(t *testing.T) {
-	api := model.Info{Stack: "app", Name: "api"}
-	added := model.Info{Stack: "app", Name: "new"}
-	worker := model.Info{Stack: "jobs", Name: "worker"}
-	services := []model.Info{api, added, worker}
+	api := servicedomain.Info{Stack: "app", Name: "api"}
+	added := servicedomain.Info{Stack: "app", Name: "new"}
+	worker := servicedomain.Info{Stack: "jobs", Name: "worker"}
+	services := []servicedomain.Info{api, added, worker}
 	state := &embeddingRepositoryState{}
 	repository := newMemoryEmbeddingRepositoryWithState(t, state)
 	seed := []Embedding{
@@ -74,9 +74,9 @@ func TestIndexSubscriberDimensionTransitionSurvivesRestart(t *testing.T) {
 }
 
 func TestIndexSubscriberRecoversAmbiguousLegacyDimensions(t *testing.T) {
-	api := model.Info{Stack: "app", Name: "api"}
-	worker := model.Info{Stack: "jobs", Name: "worker"}
-	services := []model.Info{api, worker}
+	api := servicedomain.Info{Stack: "app", Name: "api"}
+	worker := servicedomain.Info{Stack: "jobs", Name: "worker"}
+	services := []servicedomain.Info{api, worker}
 	repository := newMemoryEmbeddingRepository(t)
 	seed := []Embedding{
 		validEmbedding(api, "model", []float64{1, 0}, time.Now().UTC()),
@@ -110,15 +110,15 @@ func TestDimensionTransitionFailurePreservesSnapshot(t *testing.T) {
 		{name: "dimensions change again", vectors: [][]float64{{1, 0, 0, 0}}, expectedGenerated: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			api := model.Info{Stack: "app", Name: "api"}
-			added := model.Info{Stack: "app", Name: "new"}
+			api := servicedomain.Info{Stack: "app", Name: "api"}
+			added := servicedomain.Info{Stack: "app", Name: "new"}
 			seed := validEmbedding(api, "model", []float64{1, 0}, time.Now().UTC())
 			metadata := EmbeddingMetadata{EmbeddingModel: "model", EndpointHash: seed.EndpointHash,
 				DocumentVersion: ServiceDocumentVersion, Dimensions: 2}
 			repository := newMemoryEmbeddingRepository(t)
 			require.NoError(t, repository.ReplaceStack(t.Context(), "app", []Embedding{seed}, metadata))
 			index := NewIndex()
-			require.NoError(t, index.Replace([]model.Info{api}, [][]float64{seed.Vector}))
+			require.NoError(t, index.Replace([]servicedomain.Info{api}, [][]float64{seed.Vector}))
 			previous := index.get()
 			ctrl := gomock.NewController(t)
 			embedder := llm.NewMockEmbedder(ctrl)
@@ -135,7 +135,7 @@ func TestDimensionTransitionFailurePreservesSnapshot(t *testing.T) {
 				tc.expectedGenerated,
 			)
 			observer.EXPECT().RecordIndexRebuild("error", 0, gomock.Any(), time.Time{})
-			subscriber := NewIndexSubscriber(serviceStore(t, []model.Info{api, added}), embedder, "model",
+			subscriber := NewIndexSubscriber(serviceStore(t, []servicedomain.Info{api, added}), embedder, "model",
 				testEmbeddingEndpoint, index, repository, observer)
 			require.Error(t, subscriber.Handle(t.Context(), serviceCatalogUpdatedEnvelope("app")))
 			assert.Equal(t, previous, index.get())
@@ -148,7 +148,7 @@ func TestDimensionTransitionFailurePreservesSnapshot(t *testing.T) {
 }
 
 func TestEmbeddingMetadataIdentity(t *testing.T) {
-	service := model.Info{Stack: "app", Name: "api"}
+	service := servicedomain.Info{Stack: "app", Name: "api"}
 	entry := validEmbedding(service, "model", []float64{1, 0}, time.Now().UTC())
 	metadata := EmbeddingMetadata{EmbeddingModel: "model", EndpointHash: entry.EndpointHash,
 		DocumentVersion: ServiceDocumentVersion, Dimensions: 3}
@@ -166,13 +166,13 @@ func TestEmbeddingMetadataIdentity(t *testing.T) {
 			candidate := metadata
 			tc.mutate(&candidate)
 			validator := newEmbeddingValidator("model", entry.EndpointHash, NewServiceDocumentBuilder())
-			assert.Equal(t, tc.expected, validator.expectedDimensions(candidate, []model.Info{service}, []Embedding{entry}))
+			assert.Equal(t, tc.expected, validator.expectedDimensions(candidate, []servicedomain.Info{service}, []Embedding{entry}))
 		})
 	}
 }
 
 func TestIndexRestorerUsesPersistedDimensionsEvenForUniformOldEntries(t *testing.T) {
-	service := model.Info{Stack: "app", Name: "api"}
+	service := servicedomain.Info{Stack: "app", Name: "api"}
 	entry := validEmbedding(service, "model", []float64{1, 0}, time.Now().UTC())
 	ctrl := gomock.NewController(t)
 	repository := NewMockEmbeddingRepository(ctrl)
@@ -181,7 +181,7 @@ func TestIndexRestorerUsesPersistedDimensionsEvenForUniformOldEntries(t *testing
 		EmbeddingModel: "model", EndpointHash: entry.EndpointHash, DocumentVersion: ServiceDocumentVersion, Dimensions: 3,
 	}, nil)
 	index := NewIndex()
-	require.NoError(t, NewIndexRestorer(serviceStore(t, []model.Info{service}), repository, "model", testEmbeddingEndpoint,
+	require.NoError(t, NewIndexRestorer(serviceStore(t, []servicedomain.Info{service}), repository, "model", testEmbeddingEndpoint,
 		index, metrics.NopAssistant{}).Restore(t.Context()))
 	assert.Empty(t, index.get().services)
 }
@@ -191,7 +191,7 @@ func TestIndexSubscriberMetadataReadFailureDoesNotCallProvider(t *testing.T) {
 	repository := NewMockEmbeddingRepository(ctrl)
 	repository.EXPECT().ReadAll(gomock.Any()).Return(nil, nil)
 	repository.EXPECT().ReadMetadata(gomock.Any()).Return(EmbeddingMetadata{}, assert.AnError)
-	subscriber := NewIndexSubscriber(serviceStore(t, []model.Info{{Stack: "app", Name: "api"}}),
+	subscriber := NewIndexSubscriber(serviceStore(t, []servicedomain.Info{{Stack: "app", Name: "api"}}),
 		llm.NewMockEmbedder(ctrl), "model", testEmbeddingEndpoint, NewIndex(), repository, metrics.NopAssistant{})
 	require.ErrorIs(t, subscriber.Handle(context.Background(), serviceCatalogUpdatedEnvelope("app")), assert.AnError)
 }

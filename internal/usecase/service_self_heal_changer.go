@@ -6,17 +6,17 @@ import (
 	"fmt"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 )
 
 // ServiceSelfHealChanger coordinates catalog selection and GitOps self-heal proposals.
 type ServiceSelfHealChanger struct {
-	catalog   modelstore.Store
+	catalog   servicestore.Store
 	proposals *selfheal.Service
 }
 
 // NewServiceSelfHealChanger creates the use case from the catalog and GitOps writer.
-func NewServiceSelfHealChanger(catalog modelstore.Store, proposals *selfheal.Service) *ServiceSelfHealChanger {
+func NewServiceSelfHealChanger(catalog servicestore.Store, proposals *selfheal.Service) *ServiceSelfHealChanger {
 	return &ServiceSelfHealChanger{catalog: catalog, proposals: proposals}
 }
 

@@ -1,12 +1,12 @@
-package modelstore
+package repository
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -24,22 +24,22 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, found)
 
-	full := model.Info{
-		Metadata:    metadata.Metadata{Description: "d", RepositoryURL: "https://x"},
+	full := domain.Info{
+		Metadata:    domain.Metadata{Description: "d", RepositoryURL: "https://x"},
 		Name:        "web",
 		Stack:       "app",
 		Image:       "nginx:1",
 		Environment: map[string]string{"A": "b"},
 		Spec:        swarm.ServiceSpec{Image: "nginx:1", Mode: "replicated", Replicas: 2},
 	}
-	other := model.Info{Name: "api", Stack: "app"}
-	foreign := model.Info{Name: "db", Stack: "zzz"}
-	require.NoError(t, store.ReplaceStack(t.Context(), "zzz", []model.Info{foreign}))
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{full, other}))
+	other := domain.Info{Name: "api", Stack: "app"}
+	foreign := domain.Info{Name: "db", Stack: "zzz"}
+	require.NoError(t, store.ReplaceStack(t.Context(), "zzz", []domain.Info{foreign}))
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{full, other}))
 
 	all, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []model.Info{other, full, foreign}, all, "sorted by stack/name")
+	assert.Equal(t, []domain.Info{other, full, foreign}, all, "sorted by stack/name")
 	got, found, err := store.Find(t.Context(), "app", "web")
 	require.NoError(t, err)
 	require.True(t, found)
@@ -64,7 +64,7 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", nil))
 	all, err = store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []model.Info{foreign}, all)
+	assert.Equal(t, []domain.Info{foreign}, all)
 }
 
 func TestServiceStoreReplaceStackRollsBack(t *testing.T) {
@@ -72,14 +72,14 @@ func TestServiceStoreReplaceStackRollsBack(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	keep := model.Info{Name: "web", Stack: "app", Image: "i"}
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{keep}))
+	keep := domain.Info{Name: "web", Stack: "app", Image: "i"}
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{keep}))
 
-	require.Error(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "x"}, {Name: ""}}))
-	require.Error(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "x"}, {Name: "x"}}))
+	require.Error(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "x"}, {Name: ""}}))
+	require.Error(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "x"}, {Name: "x"}}))
 	all, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []model.Info{keep}, all)
+	assert.Equal(t, []domain.Info{keep}, all)
 }
 
 func TestServiceStoreReplaceStackOnce(t *testing.T) {
@@ -87,15 +87,15 @@ func TestServiceStoreReplaceStackOnce(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{{Name: "old", Stack: "app"}}))
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "old", Stack: "app"}}))
 
-	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []model.Info{{
+	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{
 		Name: "api", Stack: "app", Image: "api:1",
 	}})
 	require.NoError(t, err)
 	assert.True(t, accepted)
 
-	accepted, err = store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []model.Info{{
+	accepted, err = store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{
 		Name: "api", Stack: "app", Image: "api:2",
 	}})
 	require.NoError(t, err)
@@ -111,17 +111,17 @@ func TestServiceStoreReplaceStackOnceRollsBackReceiptAndCatalog(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
-	keep := model.Info{Name: "old", Stack: "app"}
-	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{keep}))
+	keep := domain.Info{Name: "old", Stack: "app"}
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{keep}))
 
-	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []model.Info{{Name: ""}})
+	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{Name: ""}})
 	require.Error(t, err)
 	assert.False(t, accepted)
 	all, readErr := store.ReadAll(t.Context())
 	require.NoError(t, readErr)
-	assert.Equal(t, []model.Info{keep}, all)
+	assert.Equal(t, []domain.Info{keep}, all)
 
-	accepted, err = store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []model.Info{{
+	accepted, err = store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{
 		Name: "api", Stack: "app",
 	}})
 	require.NoError(t, err)

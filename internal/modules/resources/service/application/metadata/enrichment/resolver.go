@@ -1,8 +1,9 @@
-package metadata
+package enrichment
 
 import (
 	"strings"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 )
 
@@ -28,7 +29,7 @@ func NewDescriptionResolver() *DescriptionResolver {
 }
 
 // Resolve resolves service description from labels by priority.
-func (r *DescriptionResolver) Resolve(labels Labels, meta *Metadata) {
+func (r *DescriptionResolver) Resolve(labels Labels, meta *domain.Metadata) {
 	meta.Description = r.resolveDescription(labels)
 }
 

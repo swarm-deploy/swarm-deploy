@@ -230,7 +230,7 @@ Path: `internal/modules/resources`.
 ### Dependencies and Interactions
 
 - Network/secret collectors use Swarm managers and the shared Docker event stream.
-- `module.go` subscribes service metadata to `DeploySuccess`; `service/subscriber.go` explicitly loads sanitized desired state through the Store exposed by Deployments. It inspects Docker outside a transaction, then persists the catalog and publishes `ServiceCatalogUpdated` atomically with its receipt.
+- `module.go` subscribes service metadata to `DeploySuccess`; `service/application/subscriber/subscriber.go` explicitly loads sanitized desired state through the Store exposed by Deployments. It inspects Docker outside a transaction, then persists the catalog and publishes `ServiceCatalogUpdated` atomically with its receipt.
 - API/assistant use resource repositories and `graph.Builder`; Assistant RAG consumes catalog updates. Secret Manager calls use the discovered cloud-secrets gRPC adapter.
 
 ### Architectural Invariants

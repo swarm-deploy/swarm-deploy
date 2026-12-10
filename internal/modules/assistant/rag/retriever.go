@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
@@ -58,7 +58,7 @@ func NewRetriever(
 // RetrievalPlan stores data prepared for retrieval branch execution.
 type RetrievalPlan struct {
 	query       string
-	services    []model.Info
+	services    []servicedomain.Info
 	indexed     snapshot
 	queryVector []float64
 	branch      string
@@ -127,14 +127,14 @@ func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, llm
 }
 
 // RetrieveSemantic runs semantic ranking for a semantic plan.
-func (r *Retriever) RetrieveSemantic(plan *RetrievalPlan) ([]model.Info, error) {
+func (r *Retriever) RetrieveSemantic(plan *RetrievalPlan) ([]servicedomain.Info, error) {
 	if plan == nil {
 		return nil, errNilRetrievalPlan
 	}
 
 	queryVector := plan.queryVector
 	type scoredService struct {
-		service    model.Info
+		service    servicedomain.Info
 		score      float64
 		exactMatch bool
 	}
@@ -162,7 +162,7 @@ func (r *Retriever) RetrieveSemantic(plan *RetrievalPlan) ([]model.Info, error) 
 		return scored[i].service.Name < scored[j].service.Name
 	})
 	limit := min(len(scored), maxRetrievedServices)
-	selected := make([]model.Info, 0, limit)
+	selected := make([]servicedomain.Info, 0, limit)
 	for _, item := range scored[:limit] {
 		selected = append(selected, item.service)
 	}
@@ -171,7 +171,7 @@ func (r *Retriever) RetrieveSemantic(plan *RetrievalPlan) ([]model.Info, error) 
 }
 
 // RetrieveLexical runs lexical ranking for a lexical plan, returning only matching services.
-func (r *Retriever) RetrieveLexical(plan *RetrievalPlan) ([]model.Info, error) {
+func (r *Retriever) RetrieveLexical(plan *RetrievalPlan) ([]servicedomain.Info, error) {
 	if plan == nil {
 		return nil, errNilRetrievalPlan
 	}
@@ -179,12 +179,12 @@ func (r *Retriever) RetrieveLexical(plan *RetrievalPlan) ([]model.Info, error) {
 	normalizedQuery := strings.ToLower(strings.TrimSpace(plan.query))
 	if normalizedQuery == "" {
 		limit := min(len(plan.services), maxRetrievedServices)
-		return append([]model.Info(nil), plan.services[:limit]...), nil
+		return append([]servicedomain.Info(nil), plan.services[:limit]...), nil
 	}
 
 	terms := lexicalQueryTerms(normalizedQuery)
 	type scoredService struct {
-		service    model.Info
+		service    servicedomain.Info
 		score      int
 		exactMatch bool
 	}
@@ -223,7 +223,7 @@ func (r *Retriever) RetrieveLexical(plan *RetrievalPlan) ([]model.Info, error) {
 	})
 
 	limit := min(len(scored), maxRetrievedServices)
-	selected := make([]model.Info, 0, limit)
+	selected := make([]servicedomain.Info, 0, limit)
 	for _, item := range scored[:limit] {
 		selected = append(selected, item.service)
 	}
@@ -251,7 +251,7 @@ func lexicalQueryTerms(normalizedQuery string) []string {
 	return terms
 }
 
-func serviceSearchableText(serviceInfo model.Info) string {
+func serviceSearchableText(serviceInfo servicedomain.Info) string {
 	parts := make([]string, 0, serviceStaticSearchFields+len(serviceInfo.WebRoutes)*webRouteSearchFields)
 	for _, value := range []string{
 		serviceInfo.Stack,
@@ -281,7 +281,7 @@ func serviceSearchableText(serviceInfo model.Info) string {
 	return strings.Join(parts, " ")
 }
 
-func queryMentionsService(query string, serviceInfo model.Info) bool {
+func queryMentionsService(query string, serviceInfo servicedomain.Info) bool {
 	normalizedQuery := strings.ToLower(strings.TrimSpace(query))
 	if normalizedQuery == "" {
 		return false
@@ -338,7 +338,7 @@ func cosineSimilarity(left, right []float64) float64 {
 	return dot / (math.Sqrt(leftNorm) * math.Sqrt(rightNorm))
 }
 
-func sameServices(left, right []model.Info) bool {
+func sameServices(left, right []servicedomain.Info) bool {
 	if len(left) != len(right) {
 		return false
 	}

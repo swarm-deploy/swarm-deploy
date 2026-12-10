@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
@@ -209,7 +209,7 @@ func TestEmbeddingRepositoryRestoresRAGIndexAfterDatabaseReopen(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), directory)
 	require.NoError(t, err)
 	repository := NewEmbeddingRepository(db)
-	services := []model.Info{{Stack: "app", Name: "api"}, {Stack: "app", Name: "worker"}}
+	services := []servicedomain.Info{{Stack: "app", Name: "api"}, {Stack: "app", Name: "worker"}}
 	endpoint := "https://embedding.example/v1"
 	digest := sha256.Sum256([]byte(endpoint))
 	endpointHash := hex.EncodeToString(digest[:])
