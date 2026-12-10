@@ -8,24 +8,20 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
-	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
 // Subscriber persists service metadata on DeploySuccess events.
 type Subscriber struct {
-	db               storage.Database
 	deployments      *deploymentstore.Store
-	events           dispatcher.Dispatcher
-	store            modelstore.Store
+	catalog          *application.Catalog
 	inspector        swarm.ServiceManager
 	images           swarm.ImageManager
 	configs          swarm.ConfigManager
@@ -35,15 +31,13 @@ type Subscriber struct {
 
 // NewSubscriber creates a service metadata event subscriber.
 func NewSubscriber(
-	store modelstore.Store,
+	catalog *application.Catalog,
 	deployments *deploymentstore.Store,
 	swarmService *swarm.Swarm,
 	extractor *metadata.Extractor,
-	db storage.Database,
-	publisher dispatcher.Dispatcher,
 ) *Subscriber {
-	return &Subscriber{db: db, deployments: deployments, events: publisher,
-		store:            store,
+	return &Subscriber{deployments: deployments,
+		catalog:          catalog,
 		inspector:        swarmService.Services,
 		images:           swarmService.Images,
 		configs:          swarmService.Configs,
@@ -146,35 +140,7 @@ func (s *Subscriber) Handle(ctx context.Context, event events.Envelope) error {
 		services = append(services, serviceInfo)
 	}
 
-	return s.persistProjection(ctx, event.ID, deploySuccess, services)
-}
-
-func (s *Subscriber) persistProjection(
-	ctx context.Context, sourceID string, deploySuccess *events.DeploySuccess, services []model.Info,
-) error {
-	if sourceID == "" {
-		return fmt.Errorf("service catalog projection requires source event ID")
-	}
-	return s.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		currentID, err := s.deployments.BaselineDeploymentID(ctx, deploySuccess.StackName)
-		if errors.Is(err, deploymentstore.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if currentID != deploySuccess.DeploymentID {
-			return nil
-		}
-		accepted, err := s.store.ReplaceStackOnce(ctx, sourceID, deploySuccess.StackName, services)
-		if err != nil {
-			return err
-		}
-		if !accepted {
-			return nil
-		}
-		return s.events.Publish(ctx, &events.ServiceCatalogUpdated{StackName: deploySuccess.StackName})
-	})
+	return s.catalog.ApplyDeployment(ctx, event.ID, deploySuccess, services)
 }
 
 func (s *Subscriber) loadWebRouteConfigs(

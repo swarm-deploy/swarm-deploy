@@ -46,9 +46,10 @@ cache entries without an endpoint fingerprint are also invalid. Invalid entries 
 but are not loaded into the semantic index. Invalidation never triggers an embedding request itself.
 
 `ServiceCatalogUpdated` with an empty stack refreshes the full catalog, including external
-and standalone services. Startup bootstrap queues this event after all consumers register;
-processing begins when the Event worker starts. It atomically replaces the full embedding
-snapshot and metadata, removes stale rows, and reuses unchanged documents. Documents include
+and standalone services, together with GitOps-owned entries in the final catalog.
+Startup bootstrap runs alongside HTTP and the Event worker after all consumers register;
+its application queues this event atomically only when the external catalog changes.
+The Assistant atomically replaces the full embedding snapshot and metadata, removes stale rows, and reuses unchanged documents. Documents include
 Docker service ID, full Docker name and managed state, and never environment values. This
 queued refresh can generate embeddings; index restoration itself never calls the provider.
 

@@ -8,17 +8,17 @@ import (
 
 // Store persists and queries service metadata snapshots.
 type Store interface {
-	// ReplaceSnapshot atomically replaces the whole catalog, reporting semantic changes.
-	ReplaceSnapshot(ctx context.Context, services []model.Info) (bool, error)
+	// ReplaceUnmanagedSnapshot replaces only externally owned services, reporting actual changes.
+	ReplaceUnmanagedSnapshot(ctx context.Context, services []model.Info) (bool, error)
 
 	// List returns a copy of all saved services.
 	ReadAll(ctx context.Context) ([]model.Info, error)
 	// Get returns saved service metadata by stack and service names.
 	Find(ctx context.Context, stackName string, serviceName string) (model.Info, bool, error)
-	// ReplaceStackOnce replaces stack services unless the source event was already applied.
+	// ReplaceStackOnce applies the managed stack once per source event, reporting actual changes.
 	ReplaceStackOnce(
 		ctx context.Context, sourceEventID string, stackName string, services []model.Info,
 	) (bool, error)
-	// ReplaceStack replaces stack services with a new snapshot and saves it to disk.
+	// ReplaceStack replaces only the GitOps-owned part of a stack, adopting matching external entries.
 	ReplaceStack(ctx context.Context, stackName string, services []model.Info) error
 }

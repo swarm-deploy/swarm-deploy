@@ -13,6 +13,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -33,7 +34,8 @@ type Module struct {
 	// SecretManagers discovers and controls Secret Manager services.
 	SecretManagers *secretmanager.Domain
 
-	cfg *config.Config
+	catalog *application.Catalog
+	cfg     *config.Config
 }
 
 type Container interface {
@@ -57,8 +59,9 @@ func InitModule(
 	networkStore := network.NewSQLStore(cnt.GetStorage())
 	srv.NetworkStore = networkStore
 	srv.ServiceStore = modelstore.NewSQLStore(cnt.GetStorage())
-	srv.ServiceBootstrapper = service.NewBootstrapper(srv.ServiceStore, cnt.GetSwarm(),
-		metadata.NewExtractor(), cnt.GetStorage(), cnt.GetEventModule().Dispatcher)
+	srv.catalog = application.NewCatalog(srv.ServiceStore, cnt.GetDeploymentsModule().Store,
+		cnt.GetStorage(), cnt.GetEventModule().Dispatcher)
+	srv.ServiceBootstrapper = service.NewBootstrapper(srv.catalog, cnt.GetSwarm(), metadata.NewExtractor())
 
 	srv.NetworkCollector = network.NewCollector(
 		cnt.GetSwarm().Networks,
@@ -86,7 +89,6 @@ func InitModule(
 func (s *Module) registerEventSubscribers(cnt Container) error {
 	return cnt.GetEventModule().Dispatcher.Subscribe(events.TypeNameDeploySuccess, "service-metadata",
 		dispatcher.External(service.NewSubscriber(
-			s.ServiceStore, cnt.GetDeploymentsModule().Store, cnt.GetSwarm(), metadata.NewExtractor(),
-			cnt.GetStorage(), cnt.GetEventModule().Dispatcher,
+			s.catalog, cnt.GetDeploymentsModule().Store, cnt.GetSwarm(), metadata.NewExtractor(),
 		)))
 }

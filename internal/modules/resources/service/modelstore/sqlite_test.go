@@ -128,18 +128,19 @@ func TestServiceStoreReplaceStackOnceRollsBackReceiptAndCatalog(t *testing.T) {
 	assert.True(t, accepted, "failed replacement must not retain its receipt")
 }
 
-func TestReplaceSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
+func TestReplaceUnmanagedSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
 	old := []model.Info{{Stack: "old", Name: "stale"}}
-	require.NoError(t, store.ReplaceStack(t.Context(), "old", old))
+	_, err = store.ReplaceUnmanagedSnapshot(t.Context(), old)
+	require.NoError(t, err)
 	for _, invalid := range [][]model.Info{
 		{{Stack: "app", Name: "api"}, {Name: ""}},
 		{{Stack: "app", Name: "api"}, {Stack: "app", Name: "api"}},
 	} {
-		changed, replaceErr := store.ReplaceSnapshot(t.Context(), invalid)
+		changed, replaceErr := store.ReplaceUnmanagedSnapshot(t.Context(), invalid)
 		require.Error(t, replaceErr)
 		assert.False(t, changed)
 		all, readErr := store.ReadAll(t.Context())
@@ -148,20 +149,20 @@ func TestReplaceSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 	}
 	next := []model.Info{{Stack: "app", Name: "api", DockerID: "1", FullName: "app_api", Managed: true},
 		{Name: "standalone", DockerID: "2", FullName: "standalone"}}
-	changed, err := store.ReplaceSnapshot(t.Context(), next)
+	changed, err := store.ReplaceUnmanagedSnapshot(t.Context(), next)
 	require.NoError(t, err)
 	assert.True(t, changed)
 	next[0], next[1] = next[1], next[0]
-	changed, err = store.ReplaceSnapshot(t.Context(), next)
+	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), next)
 	require.NoError(t, err)
 	assert.False(t, changed)
 	all, err := store.ReadAll(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, next, all)
-	changed, err = store.ReplaceSnapshot(t.Context(), nil)
+	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), nil)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	changed, err = store.ReplaceSnapshot(t.Context(), []model.Info{})
+	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{})
 	require.NoError(t, err)
 	assert.False(t, changed)
 }
@@ -178,4 +179,50 @@ func TestServiceStoreDecodesLegacyPayload(t *testing.T) {
 	assert.Equal(t, "nginx:1", info.Image)
 	assert.Empty(t, info.DockerID)
 	assert.False(t, info.Managed)
+}
+
+func TestCatalogWritesRespectOwnership(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	store := NewSQLStore(db)
+	managed := model.Info{Stack: "app", Name: "managed", Image: "gitops:1"}
+	require.NoError(t, store.ReplaceStack(t.Context(), "app", []model.Info{managed}))
+	external := model.Info{Stack: "app", Name: "external", Image: "external:1", Managed: true}
+	gone := model.Info{Stack: "app", Name: "gone"}
+	changed, err := store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{external, gone})
+	require.NoError(t, err)
+	assert.True(t, changed)
+	external.Image = "external:2"
+	// Even a conflicting observation with a Docker managed label cannot replace a GitOps row.
+	conflict := managed
+	conflict.Image, conflict.Managed = "stale:1", true
+	added := model.Info{Name: "standalone", DockerID: "docker-id", FullName: "standalone"}
+	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{conflict, external, added})
+	require.NoError(t, err)
+	assert.True(t, changed)
+	all, err := store.ReadAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []model.Info{added, external, managed}, all)
+	var owner string
+	require.NoError(t, db.Get(t.Context(), &owner, "SELECT managed_by FROM services WHERE name='managed'"))
+	assert.Equal(t, "gitops", owner)
+	var externalCount int
+	require.NoError(t, db.Get(t.Context(), &externalCount, "SELECT count(*) FROM services WHERE managed_by IS NULL"))
+	assert.Equal(t, 2, externalCount, "Docker managed labels do not determine catalog ownership")
+
+	// Deployment adopts one external row, removes stale managed rows and leaves its external neighbor.
+	deployment := external
+	deployment.Image = "gitops:2"
+	changed, err = store.ReplaceStackOnce(t.Context(), "deployment", "app", []model.Info{deployment})
+	require.NoError(t, err)
+	assert.True(t, changed)
+	require.NoError(t, db.Get(t.Context(), &owner, "SELECT managed_by FROM services WHERE name='external'"))
+	assert.Equal(t, "gitops", owner)
+	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []model.Info{external, added})
+	require.NoError(t, err)
+	assert.False(t, changed, "bootstrap must skip the newly adopted row")
+	all, err = store.ReadAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []model.Info{added, deployment}, all)
 }

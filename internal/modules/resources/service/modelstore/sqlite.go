@@ -2,13 +2,11 @@ package modelstore
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
@@ -73,16 +71,16 @@ func (s *SQLStore) Find(ctx context.Context, stack, name string) (model.Info, bo
 	return row.toInfo(stack, name), true, nil
 }
 
-// ReplaceStackOnce replaces one stack's catalog for a source event at most once.
+// ReplaceStackOnce applies the managed stack once per source event, reporting catalog changes.
+// A new receipt is retained even when the catalog is unchanged.
 func (s *SQLStore) ReplaceStackOnce(
 	ctx context.Context, sourceEventID string, stack string, services []model.Info,
 ) (bool, error) {
-	var accepted bool
+	var changed bool
 	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		query, args, err := s.db.Dialect().Insert("service_catalog_receipts").Prepared(true).
 			Rows(goqu.Record{"source_event_id": sourceEventID}).
-			OnConflict(goqu.DoNothing()).
-			ToSQL()
+			OnConflict(goqu.DoNothing()).ToSQL()
 		if err != nil {
 			return err
 		}
@@ -97,92 +95,159 @@ func (s *SQLStore) ReplaceStackOnce(
 		if inserted == 0 {
 			return nil
 		}
-		if err = s.ReplaceStack(ctx, stack, services); err != nil {
-			return fmt.Errorf("persist services for stack %s: %w", stack, err)
-		}
-		accepted = true
-		return nil
-	})
-	return accepted, err
-}
-
-// ReplaceStack atomically replaces one stack's service metadata.
-func (s *SQLStore) ReplaceStack(ctx context.Context, stack string, services []model.Info) error {
-	return s.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		deleteQuery, deleteArgs, err := s.db.Dialect().Delete("services").Prepared(true).
-			Where(goqu.Ex{"stack": stack}).ToSQL()
-		if err != nil {
-			return err
-		}
-		if _, err = s.db.Exec(ctx, deleteQuery, deleteArgs...); err != nil {
-			return err
-		}
-		for _, info := range services {
-			if info.Name == "" {
-				return fmt.Errorf("service name is required")
-			}
-			payload, marshalErr := json.Marshal(storeInfoFromServiceInfo(info), json.FormatNilSliceAsNull(true))
-			if marshalErr != nil {
-				return marshalErr
-			}
-			insertQuery, insertArgs, insertErr := s.db.Dialect().Insert("services").Prepared(true).
-				Rows(goqu.Record{"stack": stack, "name": info.Name, "payload": string(payload)}).ToSQL()
-			if insertErr != nil {
-				return insertErr
-			}
-			if _, err = s.db.Exec(ctx, insertQuery, insertArgs...); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-// ReplaceSnapshot atomically replaces the complete catalog only when its content changes.
-func (s *SQLStore) ReplaceSnapshot(ctx context.Context, services []model.Info) (bool, error) {
-	changed := false
-	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		current, err := s.ReadAll(ctx)
-		if err != nil {
-			return err
-		}
-		before, err := snapshotJSON(current)
-		if err != nil {
-			return err
-		}
-		after, err := snapshotJSON(services)
-		if err != nil {
-			return err
-		}
-		if bytes.Equal(before, after) {
-			return nil
-		}
-		query, args, err := s.db.Dialect().Delete("services").Prepared(true).ToSQL()
-		if err != nil {
-			return err
-		}
-		if _, err = s.db.Exec(ctx, query, args...); err != nil {
-			return err
-		}
-		grouped := make(map[string][]model.Info)
-		for _, info := range services {
-			grouped[info.Stack] = append(grouped[info.Stack], info)
-		}
-		for stack, infos := range grouped {
-			if err = s.ReplaceStack(ctx, stack, infos); err != nil {
-				return err
-			}
-		}
-		changed = true
-		return nil
+		changed, err = s.replaceManagedStack(ctx, stack, services)
+		return err
 	})
 	return changed && err == nil, err
 }
 
-func snapshotJSON(services []model.Info) ([]byte, error) {
-	ordered := append([]model.Info{}, services...)
-	slices.SortFunc(ordered, func(a, b model.Info) int {
-		return cmp.Or(cmp.Compare(a.Stack, b.Stack), cmp.Compare(a.Name, b.Name))
+// ReplaceStack atomically replaces only the GitOps-owned part of a stack.
+func (s *SQLStore) ReplaceStack(ctx context.Context, stack string, services []model.Info) error {
+	return s.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		_, err := s.replaceManagedStack(ctx, stack, services)
+		return err
 	})
-	return json.Marshal(ordered, json.Deterministic(true))
+}
+
+func (s *SQLStore) replaceManagedStack(ctx context.Context, stack string, services []model.Info) (bool, error) {
+	if err := validateServices(services, true); err != nil {
+		return false, err
+	}
+	names := make([]string, 0, len(services))
+	changed := false
+	for _, info := range services {
+		info.Stack = stack
+		names = append(names, info.Name)
+		updated, err := s.upsert(ctx, info, true)
+		if err != nil {
+			return false, err
+		}
+		changed = changed || updated
+	}
+	deletion := s.db.Dialect().Delete("services").Prepared(true).
+		Where(goqu.Ex{"stack": stack, "managed_by": "gitops"})
+	if len(names) > 0 {
+		deletion = deletion.Where(goqu.I("name").NotIn(names))
+	}
+	deleted, err := s.executeChange(ctx, deletion)
+	return changed || deleted, err
+}
+
+// ReplaceUnmanagedSnapshot applies a complete discovery result without touching GitOps-owned rows.
+// Ownership conditions are enforced by the writes themselves, inside the transaction.
+func (s *SQLStore) ReplaceUnmanagedSnapshot(ctx context.Context, services []model.Info) (bool, error) {
+	changed := false
+	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		if err := validateServices(services, false); err != nil {
+			return err
+		}
+		deletion := s.db.Dialect().Delete("services").Prepared(true).Where(goqu.Ex{"managed_by": nil})
+		for _, info := range services {
+			updated, err := s.upsert(ctx, info, false)
+			if err != nil {
+				return err
+			}
+			changed = changed || updated
+			deletion = deletion.Where(goqu.Or(goqu.I("stack").Neq(info.Stack), goqu.I("name").Neq(info.Name)))
+		}
+		deleted, err := s.executeChange(ctx, deletion)
+		changed = changed || deleted
+		return err
+	})
+	return changed && err == nil, err
+}
+
+func validateServices(services []model.Info, singleStack bool) error {
+	seen := make(map[[2]string]bool, len(services))
+	for _, info := range services {
+		if info.Name == "" {
+			return fmt.Errorf("service name is required")
+		}
+		key := [2]string{info.Stack, info.Name}
+		if singleStack {
+			key[0] = ""
+		}
+		if seen[key] {
+			return fmt.Errorf("duplicate service name: %s", info.Name)
+		}
+		seen[key] = true
+	}
+	return nil
+}
+
+func (s *SQLStore) upsert(ctx context.Context, info model.Info, managed bool) (bool, error) {
+	payload, err := json.Marshal(storeInfoFromServiceInfo(info), json.FormatNilSliceAsNull(true), json.Deterministic(true))
+	if err != nil {
+		return false, err
+	}
+	var owner any
+	if managed {
+		owner = "gitops"
+	}
+	inserted, err := s.executeChange(ctx, s.db.Dialect().Insert("services").Prepared(true).
+		Rows(goqu.Record{"stack": info.Stack, "name": info.Name, "payload": string(payload), "managed_by": owner}).
+		OnConflict(goqu.DoNothing()))
+	if err != nil || inserted {
+		return inserted, err
+	}
+	equal, err := s.payloadMatches(ctx, info, payload, managed)
+	if err != nil {
+		return false, err
+	}
+	if equal {
+		if !managed {
+			return false, nil
+		}
+		return s.executeChange(ctx, s.db.Dialect().Update("services").Prepared(true).
+			Set(goqu.Record{"managed_by": owner}).Where(goqu.Ex{"stack": info.Stack, "name": info.Name, "managed_by": nil}))
+	}
+	update := s.db.Dialect().Update("services").Prepared(true).
+		Set(goqu.Record{"payload": string(payload), "managed_by": owner}).
+		Where(goqu.Ex{"stack": info.Stack, "name": info.Name})
+	if managed {
+		update = update.Where(goqu.Or(goqu.I("payload").Neq(string(payload)), goqu.I("managed_by").IsNull()))
+	} else {
+		update = update.Where(goqu.I("managed_by").IsNull(), goqu.I("payload").Neq(string(payload)))
+	}
+	return s.executeChange(ctx, update)
+}
+
+// payloadMatches ignores legacy JSON formatting/key order and skips protected GitOps rows.
+// The subsequent write still enforces ownership in SQL; this read is only for change detection.
+func (s *SQLStore) payloadMatches(ctx context.Context, info model.Info, payload []byte, managed bool) (bool, error) {
+	query := s.db.Dialect().From("services").Prepared(true).Select("payload").
+		Where(goqu.Ex{"stack": info.Stack, "name": info.Name})
+	if !managed {
+		query = query.Where(goqu.Ex{"managed_by": nil})
+	}
+	sqlQuery, args, err := query.ToSQL()
+	if err != nil {
+		return false, err
+	}
+	var raw []byte
+	if err = s.db.Get(ctx, &raw, sqlQuery, args...); errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var existing storeInfo
+	if err = json.Unmarshal(raw, &existing); err != nil {
+		return false, err
+	}
+	normalized, err := json.Marshal(existing, json.FormatNilSliceAsNull(true), json.Deterministic(true))
+	return bytes.Equal(normalized, payload), err
+}
+
+func (s *SQLStore) executeChange(ctx context.Context, query interface{ ToSQL() (string, []any, error) }) (bool, error) {
+	sqlQuery, args, err := query.ToSQL()
+	if err != nil {
+		return false, err
+	}
+	result, err := s.db.Exec(ctx, sqlQuery, args...)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
 }

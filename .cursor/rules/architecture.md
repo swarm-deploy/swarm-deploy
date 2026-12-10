@@ -230,14 +230,18 @@ Path: `internal/modules/resources`.
 ### Dependencies and Interactions
 
 - Network/secret collectors use Swarm managers and the shared Docker event stream.
-- `module.go` subscribes service metadata to `DeploySuccess`; `service/subscriber.go` explicitly loads sanitized desired state through the Store exposed by Deployments. It inspects Docker outside a transaction, then persists the catalog and publishes `ServiceCatalogUpdated` atomically with its receipt.
+- `module.go` wires `service/application.Catalog` and subscribes service metadata to `DeploySuccess`. `service/subscriber.go` loads sanitized desired state through the public Deployments Store, inspects Docker outside a transaction, then calls `Catalog.ApplyDeployment`.
+- `service/bootstrapper.go` discovers Docker services, excludes Init Jobs and enriches a complete result outside a write transaction. The composition root runs it once as a concurrent lifecycle entrypoint after consumers register; HTTP, the Event worker and `DeploySuccess` do not wait. One lifecycle-derived 30-second deadline covers discovery, enrichment and persistence; cancellation discards incomplete results without retries.
+- `service/application` owns both catalog use cases: `ReplaceUnmanagedSnapshot` and `ApplyDeployment`. It coordinates repository writes and `ServiceCatalogUpdated` publication through the existing Outbox in one shared storage transaction. Deployment application also preserves the current-baseline guard and source receipt; unchanged catalog data can commit a new receipt without a child event.
 - API/assistant use resource repositories and `graph.Builder`; Assistant RAG consumes catalog updates. Secret Manager calls use the discovered cloud-secrets gRPC adapter.
 
 ### Architectural Invariants
 
 - Catalog projections are eventually consistent, not authoritative deployment completion or continuous live health. Preserve source receipts/current-baseline checks during replay.
 - Use Swarm managers for Docker operations. Keep external secret creation and synchronization separate; `Create` does not imply `Sync`.
-- Catalog receipt and replacement SQL belongs to the Resources repository; subscribers coordinate repository operations and event publication.
+- `service/modelstore` owns catalog/receipt SQL, database-enforced ownership conditions and actual change detection; it never publishes events. `service/application` contains no SQL; bootstrap and subscribers do not duplicate its transaction/publication orchestration.
+- `services.managed_by='gitops'` denotes GitOps ownership; `NULL` denotes external ownership. Migration backfills every legacy row to GitOps independently of labels. Bootstrap inserts external rows and only updates/deletes external rows, preserving GitOps conflicts at write time. Deployments adopt matching external rows and prune only stale GitOps rows within their stack. This ownership is separate from the Docker managed label and the API/UI flag.
+- Both application operations publish only for actual catalog changes. Empty `ServiceCatalogUpdated.StackName` requests a full refresh reading the final combined catalog; non-empty scope refreshes the stack. Assistant remains an event consumer.
 
 ## Recommendations
 

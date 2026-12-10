@@ -539,7 +539,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 19, appliedVersions)
+	assert.Equal(t, 20, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
@@ -994,4 +994,28 @@ func TestRAGMetadataMigrationPreservesLegacyCache(t *testing.T) {
 	require.NoError(t, db.Get(t.Context(), &embedding,
 		"SELECT embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
 	assert.Equal(t, "[1,0]", embedding)
+}
+
+func TestServiceCatalogOwnershipMigrationBackfillsEveryLegacyRow(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 19)
+	require.NoError(t, err)
+	for _, payload := range []string{
+		`{}`, `{"managed":false,"spec":{"labels":{}}}`,
+		`{"managed":false,"spec":{"labels":{"org.swarm-deploy.service.managed":"false"}}}`,
+		`{"managed":true,"spec":{"labels":{"org.swarm-deploy.service.managed":"true"}}}`,
+	} {
+		_, err = db.Exec(t.Context(), "INSERT INTO services(stack,name,payload) VALUES(?,?,?)", "app", payload, payload)
+		require.NoError(t, err)
+	}
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+	var owners []string
+	require.NoError(t, db.Select(t.Context(), &owners, "SELECT managed_by FROM services"))
+	assert.Equal(t, []string{"gitops", "gitops", "gitops", "gitops"}, owners)
+	_, err = db.Exec(t.Context(), "INSERT INTO services(stack,name,payload) VALUES('','new','{}')")
+	require.NoError(t, err)
+	var unowned int
+	require.NoError(t, db.Get(t.Context(), &unowned, "SELECT count(*) FROM services WHERE managed_by IS NULL"))
+	assert.Equal(t, 1, unowned)
 }

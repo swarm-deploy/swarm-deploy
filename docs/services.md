@@ -2,23 +2,45 @@
 
 At startup, swarm-deploy lists existing Docker Swarm services once, including managed
 and external services in stacks and standalone services. It filters deployment Init Jobs
-by their namespaced label before reading environment, configs or image metadata. The
-complete snapshot atomically replaces the existing `services` catalog in
-`<dataDir>/swarm-deploy.sqlite`. Identity and management fields remain in the existing
-JSON payload; no new table or migration is needed. A Docker list failure retains the
-previous catalog and allows startup to continue. Optional enrichment failures retain
-the listed service's basic identity and spec.
+by their namespaced label before reading environment, configs or image metadata.
+Bootstrap runs asynchronously after all event consumers register, alongside HTTP and
+the Event worker. HTTP and `DeploySuccess` processing do not wait for discovery.
 
-The bootstrap runs after all catalog consumers register and before the Event worker or
-normal traffic starts. A changed snapshot queues a full-catalog `ServiceCatalogUpdated`
-refresh for Assistant RAG in the same transaction. An unchanged snapshot emits no event.
+One shared **30-second deadline** covers listing, enrichment and saving the complete
+result. It inherits application lifecycle cancellation. A list failure, deadline or
+cancellation discards the incomplete result, retains existing catalog data and logs a
+diagnostic. There are no automatic retries. Optional enrichment failures can retain the
+listed service's basic identity and spec, but cancellation stops the whole pass.
+
+The `services` table in `<dataDir>/swarm-deploy.sqlite` has a nullable `managed_by`
+column: `'gitops'` means GitOps owns the catalog row; `NULL` means external ownership.
+Migration `0020_service_catalog_ownership.sql` assigns `'gitops'` to **every existing
+row**, independently of Docker labels. Docker identity and the API `managed` flag remain
+in the existing JSON payload. Catalog ownership does not change the meaning of that flag.
+
+Bootstrap inserts external entries and updates/removes only external entries. It skips
+conflicts with GitOps-owned rows, including services adopted while discovery was running.
+It removes absent external entries only after a complete successful discovery. The
+`DeploySuccess` subscriber can adopt external entries, updates the managed part of its
+stack, and removes only stale GitOps-owned entries, preserving external neighbors.
+Ownership conditions are enforced by SQL inside the write transaction.
+
+`internal/modules/resources/service/application` coordinates both operations:
+`ReplaceUnmanagedSnapshot` applies discovery; `ApplyDeployment` applies deployment data
+with existing source receipt and current-baseline guards. Bootstrap and the subscriber
+prepare data outside the write transaction and call this application. The repository
+owns SQL and actual change detection; the application atomically commits catalog changes
+and `ServiceCatalogUpdated` through the existing Outbox. Neither operation emits a
+catalog event for unchanged data; a new deployment receipt may still be saved.
+
+An empty event `StackName` requests a full refresh of the final catalog, including both
+GitOps-owned and external entries. A non-empty stack requests a stack-scoped refresh.
+Assistant RAG consumes these events asynchronously, so the index may briefly lag updates.
+Resources does not invoke Assistant directly.
+
 There is no service watcher or periodic catalog reconciliation: services created manually
-after startup are discovered on the next restart. Standalone GitOps adoption and removal
-are deferred to PR 2.
-
-After a successful deployment, the existing `DeploySuccess` subscriber continues to
-replace that stack's catalog and publish its stack-scoped update. Event consumers run
-asynchronously, so the catalog and Assistant index may briefly lag these updates.
+after the startup pass are discovered on the next restart. Standalone GitOps adoption,
+stack selection and removal of the original Docker service remain outside this change.
 
 The stack service table displays **Managed** for services labelled
 `org.swarm-deploy.service.managed=true` and **External** otherwise. Standalone services
