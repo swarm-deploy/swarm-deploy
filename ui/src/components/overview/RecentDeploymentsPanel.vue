@@ -2,6 +2,7 @@
 import { deploymentStatus, deploymentPhase } from "../../utils/deployments";
 import { t } from "../../i18n";
 import type { RouteLocationRaw } from "vue-router";
+import AppPanel from "../common/AppPanel.vue";
 
 import { useOverviewStore } from "../../stores/overview";
 import { formatDate, shortCommitHash } from "../../utils/format";
@@ -64,15 +65,10 @@ function openDeploymentFromKeyboard(event: KeyboardEvent, id: string) {
 </script>
 
 <template>
-  <section class="stack-panel" :aria-labelledby="id">
-    <header class="overview-summary-panel-header">
-      <RouterLink class="overview-summary-panel-header-link" :to="link">
-        <span class="overview-summary-panel-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3" /></svg>
-        </span>
-        <h3 :id="id" class="overview-panel-title">{{ title }}</h3>
-      </RouterLink>
-    </header>
+  <AppPanel tag="section" class="detail-section" :aria-labelledby="id">
+    <template #header>
+      <h3 :id="id"><RouterLink class="stack-deployments-link" :to="link">{{ title }}</RouterLink></h3>
+    </template>
     <p v-if="loading" class="stack-panel-state" role="status">{{ t('deployments.loading') }}</p>
     <p v-else-if="error" class="stack-panel-state" role="alert">{{ t('deployments.loadError', { error }) }}</p>
     <p v-else-if="!deployments.length" class="stack-panel-state">{{ t('deployments.noDeployments') }}</p>
@@ -113,24 +109,23 @@ function openDeploymentFromKeyboard(event: KeyboardEvent, id: string) {
         </div>
       </li>
     </ol>
-  </section>
+  </AppPanel>
 </template>
 
 <style scoped>
-.stack-panel { min-width: 0; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-card-soft); overflow: hidden; }
-.stack-panel-state { margin: 0; padding: 20px 16px; color: var(--muted); font-size: .86rem; font-variant-numeric: tabular-nums; }
-.stack-deployment-list { list-style: none; margin: 0; padding: 0 16px 8px; }
-.stack-deployment { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 16px 0; cursor: pointer; }
-.stack-deployment + .stack-deployment { border-top: 1px solid var(--border-subtle); }
-.stack-deployment::before { content: ""; position: absolute; left: 16px; top: 50px; bottom: -16px; width: 1px; background: var(--border-subtle); }
-.stack-deployment:last-child::before { display: none; }
+.stack-deployments-link { color: inherit; text-decoration: none; }
+.stack-deployments-link:hover { color: var(--accent-strong); }
+.stack-deployments-link:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
+.stack-panel-state { margin: 0; padding: 10px 0; border-block: 1px solid var(--border-subtle); color: var(--muted); font-size: .84rem; font-variant-numeric: tabular-nums; }
+.stack-deployment-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border-subtle); }
+.stack-deployment { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); cursor: pointer; }
 .stack-deployment:hover .stack-deployment-copy strong { color: var(--accent-strong); }
 .stack-deployment:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: -2px; }
-.stack-deployment-icon { position: relative; z-index: 1; width: 29px; height: 29px; display: grid; place-items: center; border: 1px solid var(--border-default); border-radius: 50%; color: var(--muted); background: var(--surface-muted); }
-.stack-deployment-icon :deep(svg) { width: 15px; height: 15px; }
-.stack-deployment--success .stack-deployment-icon { color: var(--success); border-color: var(--success-border); background: var(--success-muted); }
-.stack-deployment--failed .stack-deployment-icon { color: var(--error); border-color: var(--error-border); background: var(--error-muted); }
-.stack-deployment--running .stack-deployment-icon { color: var(--info); border-color: var(--accent-border); background: var(--info-muted); }
+.stack-deployment-icon { width: 22px; height: 22px; display: grid; place-items: center; color: var(--muted); }
+.stack-deployment-icon :deep(svg) { width: 16px; height: 16px; }
+.stack-deployment--success .stack-deployment-icon { color: var(--success); }
+.stack-deployment--failed .stack-deployment-icon { color: var(--error); }
+.stack-deployment--running .stack-deployment-icon { color: var(--info); }
 .stack-deployment-copy { min-width: 0; display: grid; gap: 4px; }
 .stack-deployment-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .stack-deployment-heading strong { font-size: .86rem; transition: color 120ms ease; }
@@ -146,7 +141,6 @@ function openDeploymentFromKeyboard(event: KeyboardEvent, id: string) {
 .stack-commit-button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
 .stack-commit-button:active { transform: translateY(1px); }
 .stack-commit-button:disabled { color: var(--muted); background: var(--surface-muted); opacity: .65; cursor: not-allowed; }
-:global(:root[data-theme="light"]) .stack-panel { border-color: var(--border-default); }
 @media (max-width: 720px) {
   .stack-deployment-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .stack-deployment-meta { align-items: flex-start; flex-direction: column; gap: 4px; }

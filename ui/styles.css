@@ -844,20 +844,15 @@ button:hover,
   outline-offset: -2px;
 }
 
-:root[data-theme="light"] .overview-summary-panel,
-:root[data-theme="light"] .stack-details-page .stack-content-grid > .stack-panel,
-:root[data-theme="light"] .stack-details-page .stack-alert-panel,
-:root[data-theme="light"] .stack-details-page .deployment-activity {
+:root[data-theme="light"] .overview-summary-panel {
   border-color: var(--border-default);
 }
 
-:root[data-theme="light"] .overview-summary-panel-header-link,
-:root[data-theme="light"] .stack-details-page .stack-panel .service-panel-heading {
+:root[data-theme="light"] .overview-summary-panel-header-link {
   position: relative;
 }
 
-:root[data-theme="light"] .overview-summary-panel-header-link::after,
-:root[data-theme="light"] .stack-details-page .stack-panel .service-panel-heading::after {
+:root[data-theme="light"] .overview-summary-panel-header-link::after {
   content: "";
   position: absolute;
   right: 0;

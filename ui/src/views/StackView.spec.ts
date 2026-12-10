@@ -124,7 +124,7 @@ beforeEach(() => {
 });
 
 describe("Stack Details", () => {
-  it("renders the mockup layout with real API data and keeps primary actions", async () => {
+  it("renders stack details with real API data and keeps primary actions", async () => {
     const { wrapper, store } = await render();
     await flushPromises();
 
@@ -145,10 +145,10 @@ describe("Stack Details", () => {
     expect(wrapper.get(".services-cell-image").text()).toBe("2");
     expect(wrapper.get(".services-cell-image").attributes("title")).toBe("registry.example/api:2");
     expect(wrapper.findAll(".services-cell-sync-status .status").map((item) => item.text())).toEqual(["Synced", "unknown", "OutOfSync"]);
-    expect(wrapper.get(".stack-services-panel .service-panel-heading").text()).toBe("Services");
+    expect(wrapper.get(".stack-services-panel h3").text()).toBe("Services");
     expect(wrapper.get(".deployment-activity-stub").attributes("data-stack")).toBe("app");
-    expect(wrapper.get(".stack-content-grid").element.compareDocumentPosition(wrapper.get(".deployment-activity-stub").element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(wrapper.get(".stack-deployments-panel .overview-summary-panel-header-link").attributes("href")).toBe("/deployments?stack_name=app");
+    expect(wrapper.get(".stack-services-panel").element.compareDocumentPosition(wrapper.get(".deployment-activity-stub").element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wrapper.get(".stack-deployments-panel h3 a").attributes("href")).toBe("/deployments?stack_name=app");
     expect(wrapper.text()).not.toContain("foreign");
 
     await wrapper.get('[aria-label="Open alert: Alert own"]').trigger("click");
