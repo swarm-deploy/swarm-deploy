@@ -38,7 +38,7 @@ func (h *handler) Search(
 		results = append(results, searchSecretsByName(secrets, query)...)
 	}
 
-	results = append(results, h.searchStacksByName(query)...)
+	results = append(results, h.searchStacksByName(query, services)...)
 
 	return &generated.SearchResponse{Results: results}, nil
 }
@@ -102,19 +102,29 @@ func searchSecretsByName(secrets []secretmodel.Secret, query string) []generated
 	return results
 }
 
-func (h *handler) searchStacksByName(query string) []generated.SearchResult {
+func (h *handler) searchStacksByName(query string, services []servicemodel.Info) []generated.SearchResult {
 	stacks := h.stackProvider.Stacks()
-	results := make([]generated.SearchResult, 0, len(stacks))
+	names := make([]string, 0, len(stacks)+len(services))
 	for _, stack := range stacks {
-		if !strings.Contains(strings.ToLower(stack.Name), query) {
+		names = append(names, stack.Name)
+	}
+	for _, service := range services {
+		names = append(names, service.Stack)
+	}
+
+	results := make([]generated.SearchResult, 0, len(stacks))
+	seen := make(map[string]bool)
+	for _, name := range names {
+		if name == "" || seen[name] || !strings.Contains(strings.ToLower(name), query) {
 			continue
 		}
+		seen[name] = true
 
 		results = append(results, generated.SearchResult{
 			Kind:  generated.SearchResultKindStack,
 			Match: generated.SearchResultMatchStackName,
-			Label: stack.Name,
-			Stack: generated.NewOptString(stack.Name),
+			Label: name,
+			Stack: generated.NewOptString(name),
 		})
 	}
 
