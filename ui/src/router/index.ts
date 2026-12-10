@@ -21,8 +21,14 @@ import ServiceConfigView from "../views/ServiceConfigView.vue";
 export const router = createRouter({
   history: createWebHistory(getWebBasePath()),
   routes: [
+    ...(import.meta.env.MODE === "mock" ? [{
+      path: "/mock/deployment-page",
+      name: "deployment-page-mock",
+      component: () => import("../views/DeploymentPageMockView.vue"),
+    }] : []),
     { path: "/stacks/:stack", name: "stack-details", component: StackView },
     { path: "/deployments", name: "deployments", component: DeploymentsView },
+    { path: "/deployments/:id", name: "deployment-details", component: () => import("../views/DeploymentView.vue") },
     {
       path: "/",
       redirect: "/overview",

@@ -87,6 +87,10 @@ type Handler interface {
 	//
 	// GET /api/v1/deployments/filters
 	GetDeploymentFilters(ctx context.Context) (*DeploymentFilterOptions, error)
+	// GetDeploymentTimeline implements getDeploymentTimeline operation.
+	//
+	// GET /api/v1/deployments/{id}/timeline
+	GetDeploymentTimeline(ctx context.Context, params GetDeploymentTimelineParams) (*DeploymentTimelineResponse, error)
 	// GetEvent implements getEvent operation.
 	//
 	// GET /api/v1/events/{id}

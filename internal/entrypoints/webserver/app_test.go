@@ -18,10 +18,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentrepo "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
@@ -42,6 +44,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 	gitRepository := gitx.NewMockRepository(ctrl)
 	db := testutil.OpenSQLite(t)
 	secretsStore := secretstore.NewSQLStore(db)
+	deploymentsStore := deploymentrepo.NewStore(db)
 	serviceManager := swarm.NewMockServiceManager(ctrl)
 
 	localizer, err := texts.New(string(language))
@@ -51,7 +54,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		language,
 		nil,
 		&gitops.Module{GitRepository: gitRepository},
-		&deployments.Module{},
+		&deployments.Module{Store: deploymentsStore},
 		&swarm.Swarm{Services: serviceManager},
 		&event.Module{},
 		&resources.Module{Secrets: &resourcesecrets.Domain{Store: secretsStore}},
@@ -62,6 +65,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		localizer,
 		logparser.NewService(serviceManager),
 		nil,
+		aggregation.NewModule(deploymentsStore, gitRepository, nil),
 	)
 	require.NoError(t, err, "new application")
 	return app
@@ -120,6 +124,11 @@ func TestUIRoutes(t *testing.T) {
 			wantCode: 200,
 		},
 		{
+			name:     "deployment details route uses spa fallback",
+			path:     "/deployments/deploy-1",
+			wantCode: 200,
+		},
+		{
 			name:     "secrets route uses spa fallback",
 			path:     "/secrets",
 			wantCode: 200,
@@ -154,6 +163,13 @@ func TestUIRoutes(t *testing.T) {
 	}
 }
 
+func TestDeploymentTimelineRouteNotFound(t *testing.T) {
+	app := newTestApplication(t, config.WebSpec{Address: ":0", BasePath: "/swarm"}, config.LanguageEnglish)
+	rec := httptest.NewRecorder()
+	app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/swarm/api/v1/deployments/missing/timeline", nil))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+}
+
 func TestBuildRouterSupportsBasePath(t *testing.T) {
 	testCases := []struct {
 		name               string
@@ -175,6 +191,13 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 			name:        "nested deep link",
 			basePath:    "/infrastructure/swarm",
 			requestPath: "/infrastructure/swarm/services/app/api",
+			wantCode:    http.StatusOK,
+			wantBody:    `<base href="/infrastructure/swarm/">`,
+		},
+		{
+			name:        "nested deployment notification deep link",
+			basePath:    "/infrastructure/swarm",
+			requestPath: "/infrastructure/swarm/deployments/deployment-1",
 			wantCode:    http.StatusOK,
 			wantBody:    `<base href="/infrastructure/swarm/">`,
 		},

@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
-import DeploymentDetailsModal from "../components/overview/DeploymentDetailsModal.vue";
+import DeploymentView from "./DeploymentView.vue";
 import SecretDetailsView from "./SecretDetailsView.vue";
 import ServiceConfigView from "./ServiceConfigView.vue";
 import ServiceView from "./ServiceView.vue";
@@ -14,6 +14,7 @@ vi.hoisted(() => {
 
 const api = vi.hoisted(() => ({
   fetchDeployment: vi.fn(),
+  fetchDeploymentTimeline: vi.fn(),
   fetchNetworks: vi.fn(),
   fetchSecretByName: vi.fn(),
   fetchServiceDeployments: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("../api/cluster", () => ({ fetchNetworks: api.fetchNetworks, fetchCluste
 vi.mock("../api/overview", async (importOriginal) => ({
   ...await importOriginal<typeof import("../api/overview")>(),
   fetchDeployment: api.fetchDeployment,
+  fetchDeploymentTimeline: api.fetchDeploymentTimeline,
   fetchServiceDeployments: api.fetchServiceDeployments,
   fetchServiceStatus: api.fetchServiceStatus,
 }));
@@ -81,13 +83,13 @@ async function mountPage(path = "/services/infra/api") {
       { path: "/networks/:network", name: "network-details", component: blank },
       { path: "/stacks/:stack", name: "stack-details", component: blank },
       { path: "/realtime", name: "realtime", component: blank },
+      { path: "/deployments/:id", name: "deployment-details", component: DeploymentView },
       { path: "/deployments", name: "deployments", component: blank },
     ],
   });
   await router.push(path);
   const wrapper = mount({
-    components: { DeploymentDetailsModal },
-    template: "<RouterView /><DeploymentDetailsModal />",
+    template: "<RouterView />",
   }, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
   cleanup.push(() => wrapper.unmount());
   await flushPromises();
@@ -123,8 +125,9 @@ beforeEach(() => {
       { id: "older", image_version: "v2.3.0", status: "superseded", created_at: date },
     ],
   });
+  api.fetchDeploymentTimeline.mockResolvedValue({ events: [], completeness: { journal_available: false } });
   api.fetchDeployment.mockResolvedValue({
-    id: "latest", stack: "infra", status: "succeeded", started_at: date,
+    id: "latest", stack: "infra", status: "succeeded", started_at: date, commit: "abcdef012345", attempts: [], changes: [], attempt_count: 0,
     resources: { services: 1, configs: 1, secrets: 1, networks: 1, volumes: 0 },
     summary: { added: 0, changed: 1, removed: 0, redacted: 0 },
   });
@@ -298,9 +301,8 @@ describe("ServiceView", () => {
     await history.get("tbody tr").trigger("click");
     await flushPromises();
     expect(api.fetchDeployment).toHaveBeenCalledExactlyOnceWith("latest");
-    expect(wrapper.findAll('.modal[aria-hidden="false"] [role="dialog"]').some((dialog) => dialog.isVisible() && dialog.text().includes("Succeeded"))).toBe(true);
-    await history.get('button[aria-label="Open deployment v2.3.0 details"]').trigger("click");
-    expect(api.fetchDeployment).toHaveBeenLastCalledWith("older");
+    expect(wrapper.get(".attempt-header").text()).toContain("Succeeded");
+    expect(wrapper.find('.modal[aria-hidden="false"]').exists()).toBe(false);
   });
 
   it("keeps the metadata visible when the live service cannot be loaded", async () => {

@@ -22,7 +22,7 @@ func TestBuilder(t *testing.T) {
 			name: "English root", origin: "https://swarm.example", basePath: "/", language: "en",
 			deploymentID: "deployment/1", alertID: "alert/1",
 			wantDeployment: []Action{{
-				Text: "Open deployment", URL: "https://swarm.example/deployments?deployment_id=deployment%2F1",
+				Text: "Open deployment", URL: "https://swarm.example/deployments/deployment%2F1",
 			}},
 			wantAlert: []Action{{
 				Text: "Open alert", URL: "https://swarm.example/events?alert_id=alert%2F1&tab=alerts",
@@ -32,10 +32,17 @@ func TestBuilder(t *testing.T) {
 			name: "Russian base path", origin: "https://swarm.example:8443", basePath: "/infrastructure/swarm", language: "ru",
 			deploymentID: "deployment-1", alertID: "alert-1",
 			wantDeployment: []Action{{
-				Text: "Деплоймент", URL: "https://swarm.example:8443/infrastructure/swarm/deployments?deployment_id=deployment-1",
+				Text: "Деплоймент", URL: "https://swarm.example:8443/infrastructure/swarm/deployments/deployment-1",
 			}},
 			wantAlert: []Action{{
 				Text: "Алерт", URL: "https://swarm.example:8443/infrastructure/swarm/events?alert_id=alert-1&tab=alerts",
+			}},
+		},
+		{
+			name: "escaped deployment segment with base path", origin: "https://swarm.example",
+			basePath: "/swarm/", language: "en", deploymentID: "deployment /?#%",
+			wantDeployment: []Action{{
+				Text: "Open deployment", URL: "https://swarm.example/swarm/deployments/deployment%20%2F%3F%23%25",
 			}},
 		},
 	}

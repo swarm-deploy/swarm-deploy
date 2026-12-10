@@ -272,7 +272,7 @@ func TestTelegramSendsActions(t *testing.T) {
 	require.NoError(t, err)
 	payload := map[string]string{"StackName": "web"}
 	_, err = notifier.Notify(t.Context(), Message{Payload: payload, Actions: []notificationactions.Action{
-		{Text: "Open deployment", URL: "https://example.com/deployments?deployment_id=dep-1"},
+		{Text: "Open deployment", URL: "https://example.com/deployments/dep-1"},
 		{Text: "Open alert", URL: "https://example.com/events?alert_id=alert-1"},
 	}})
 	require.NoError(t, err)
@@ -280,7 +280,7 @@ func TestTelegramSendsActions(t *testing.T) {
 	body := <-requests
 	assert.JSONEq(t, `"web deployed"`, string(body["text"]))
 	assert.JSONEq(t, `{"inline_keyboard":[
-		[{"text":"Open deployment","url":"https://example.com/deployments?deployment_id=dep-1"}],
+		[{"text":"Open deployment","url":"https://example.com/deployments/dep-1"}],
 		[{"text":"Open alert","url":"https://example.com/events?alert_id=alert-1"}]
 	]}`, string(body["reply_markup"]))
 }

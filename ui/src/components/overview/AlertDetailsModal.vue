@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from "vue-router";
 import { computed } from "vue";
 import { enumLabel, formatNumber, plural, t } from "../../i18n";
 
@@ -14,6 +15,7 @@ import { formatDate, shortCommitHash } from "../../utils/format";
 
 const props = defineProps<{ linked?: boolean }>();
 const overviewStore = useOverviewStore();
+const router = useRouter();
 
 const timestampOptions: Intl.DateTimeFormatOptions = {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
@@ -56,7 +58,7 @@ function openDeployment() {
   const deploymentID = alert.value?.deploymentId;
   if (!deploymentID) return;
   closeAlertDetailsModal();
-  void overviewStore.openDeploymentDetailsModal(deploymentID);
+  void router.push({ name: 'deployment-details', params: { id: deploymentID } });
 }
 
 function openCommit() {

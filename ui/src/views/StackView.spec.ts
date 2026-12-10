@@ -75,13 +75,14 @@ async function render(path = "/stacks/app") {
     routes: [
       { path: "/stacks/:stack?", name: "stack-details", component: StackView },
       { path: "/services/:stack/:service", name: "service-details", component: { template: "<div />" } },
+      { path: "/deployments/:id", name: "deployment-details", component: { template: "<div />" } },
       { path: "/deployments", name: "deployments", component: { template: "<div />" } },
     ],
   });
   await router.push(path);
   const pinia = createPinia();
   const store = useOverviewStore(pinia);
-  for (const action of ["openDeploymentDetailsModal", "openAlertDetailsModal", "openCommitDetailsModal", "openStackManifestModal"] as const) {
+  for (const action of ["openAlertDetailsModal", "openCommitDetailsModal", "openStackManifestModal"] as const) {
     vi.spyOn(store, action).mockImplementation(vi.fn());
   }
   const wrapper = mount(StackView, {
@@ -248,7 +249,8 @@ describe("Stack Details", () => {
         started_at: `2026-10-0${day}T10:00:00Z`,
       })),
     });
-    const { wrapper, store } = await render();
+    const { wrapper, store, router } = await render();
+    const push = vi.spyOn(router, "push").mockResolvedValue(undefined);
     await flushPromises();
     expect(fetchDeployments).toHaveBeenCalledWith({ stack: "app", limit: 4 });
     const rows = wrapper.findAll(".stack-deployment");
@@ -264,11 +266,11 @@ describe("Stack Details", () => {
     expect(rows[0].get(".stack-deployment-meta").text()).not.toContain("→");
     await rows[0].get("button").trigger("click");
     expect(store.openCommitDetailsModal).toHaveBeenCalledWith("commit5");
-    expect(store.openDeploymentDetailsModal).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
     await rows[0].trigger("click");
     await rows[1].trigger("keydown", { key: "Enter" });
     await rows[2].trigger("keydown", { key: " " });
-    expect(vi.mocked(store.openDeploymentDetailsModal).mock.calls).toEqual([["d5"], ["d4"], ["d3"]]);
+    expect(push.mock.calls).toEqual(["d5", "d4", "d3"].map(id => [{ name: "deployment-details", params: { id } }]));
     wrapper.unmount();
   });
 

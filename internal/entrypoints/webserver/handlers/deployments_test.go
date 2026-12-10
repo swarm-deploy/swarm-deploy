@@ -13,12 +13,18 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
+	clusterrepo "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
+	"go.uber.org/mock/gomock"
 )
 
 func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
@@ -95,6 +101,47 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 		assert.NotContains(t, string(encoded), secret)
 	}
 	assert.NotContains(t, string(encoded), "credential=secret", "raw logs must not be included in deployment details")
+
+	// The HTTP projection reuses the persisted scope and does not expose raw job logs.
+	ctrl := gomock.NewController(t)
+	git := gitx.NewMockRepository(ctrl)
+	git.EXPECT().Show(gomock.Any(), "sha").Return(gitx.Commit{Author: "author", Message: "deploy api", Time: now.Add(-time.Hour)}, nil)
+	journal := journalmock.NewMockJournalReader(ctrl)
+	journal.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, query clusterdomain.JournalQuery) (clusterdomain.JournalEventPage, error) {
+		assert.Equal(t, []string{"app"}, query.StackNames)
+		assert.Contains(t, query.ServiceNames, "app_api")
+		return clusterdomain.JournalEventPage{Events: []clusterdomain.JournalEvent{
+			{ID: "matched", NodeID: "node-id", OccurredAt: now, StackName: "app", ServiceName: "app_api", ObjectType: "task", Action: "reject", TaskID: "task-id", Severity: "error", SeverityReason: "task_rejected"},
+			{ID: "unrelated", OccurredAt: now, StackName: "app", ServiceName: "app_other", ObjectType: "task", Action: "reject", Severity: "error"},
+		}}, nil
+	})
+	h.timeline = aggregation.NewModule(store, git, journal).DeploymentTimeline
+	h.nodes = clusterrepo.NewNodeRepository(db)
+	require.NoError(t, h.nodes.ReplaceSnapshot(ctx, []clusterdomain.Node{{ID: "node-id", Hostname: "worker-long-name"}}))
+	projected, err := h.GetDeploymentTimeline(ctx, generated.GetDeploymentTimelineParams{ID: attempt.DeploymentID})
+	require.NoError(t, err)
+	assert.True(t, projected.Completeness.CommitResolved)
+	assert.True(t, projected.Completeness.JournalAvailable)
+	var runtimeCount int
+	for _, event := range projected.Events {
+		if event.RuntimeAction.IsSet() {
+			runtimeCount++
+			assert.Equal(t, attempt.ID, event.AttemptID.Value)
+			assert.Equal(t, "worker-long-name", event.NodeName.Value)
+			assert.Equal(t, "task-id", event.TaskID.Value)
+			assert.Equal(t, "matched", event.JournalEventID.Value)
+			assert.Equal(t, "task_rejected", event.JournalReason.Value)
+		}
+	}
+	assert.Equal(t, 1, runtimeCount)
+	timelineJSON, err := json.Marshal(projected)
+	require.NoError(t, err)
+	assert.NotContains(t, string(timelineJSON), "credential=secret")
+	assert.NotContains(t, string(timelineJSON), "unrelated")
+	_, err = h.GetDeploymentTimeline(ctx, generated.GetDeploymentTimelineParams{ID: "missing"})
+	var timelineErr *statusError
+	require.ErrorAs(t, err, &timelineErr)
+	assert.Equal(t, http.StatusNotFound, timelineErr.code)
 
 	recorder := httptest.NewRecorder()
 	require.NoError(t, h.GetDeploymentInitJobLogs(ctx, generated.GetDeploymentInitJobLogsParams{

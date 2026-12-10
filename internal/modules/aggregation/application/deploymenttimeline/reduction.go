@@ -22,7 +22,20 @@ func orderAndDeduplicate(events []TimelineEvent) []TimelineEvent {
 		if order := cmp.Compare(eventRank(a.Kind), eventRank(b.Kind)); order != 0 {
 			return order
 		}
-		return cmp.Compare(a.ID, b.ID)
+		if order := cmp.Compare(a.ID, b.ID); order != 0 {
+			return order
+		}
+		// Duplicated evidence picks a stable retained source reference.
+		if a.JournalEventID == "" && b.JournalEventID != "" {
+			return 1
+		}
+		if b.JournalEventID == "" && a.JournalEventID != "" {
+			return -1
+		}
+		if order := cmp.Compare(a.JournalEventID, b.JournalEventID); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.JournalReason, b.JournalReason)
 	})
 	seen := make(map[string]bool, len(events))
 	return slices.DeleteFunc(events, func(event TimelineEvent) bool {

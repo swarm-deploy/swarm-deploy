@@ -29,7 +29,7 @@ func TestCustomWebhookSendsActions(t *testing.T) {
 	payload := map[string]string{"deployment_id": "deployment-1"}
 	message := Message{
 		Payload: payload,
-		Actions: []actions.Action{{Text: "Open deployment", URL: "https://swarm.example/deployments?deployment_id=deployment-1"}},
+		Actions: []actions.Action{{Text: "Open deployment", URL: "https://swarm.example/deployments/deployment-1"}},
 	}
 	_, err := notifier.Notify(t.Context(), message)
 	require.NoError(t, err)

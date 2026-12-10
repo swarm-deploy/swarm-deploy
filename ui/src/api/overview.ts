@@ -8,6 +8,7 @@ import type {
   DeploymentActivityResponse,
   DeploymentFilterOptions,
   Deployment,
+  DeploymentTimelineResponse,
   AlertStatus,
   EventHistoryResponse,
   EventHistoryItem,
@@ -202,6 +203,10 @@ export function fetchStackManifestos(stackName: string): Promise<StackManifestos
 }
 export function fetchDeployment(id: string): Promise<Deployment> {
   return apiRequest<Deployment>(`/api/v1/deployments/${encodeURIComponent(id)}`);
+}
+
+export function fetchDeploymentTimeline(id: string): Promise<DeploymentTimelineResponse> {
+  return apiRequest<DeploymentTimelineResponse>(`/api/v1/deployments/${encodeURIComponent(id)}/timeline`);
 }
 
 export function fetchDeploymentInitJobLogs(deploymentID: string, attemptID: string, ordinal: number): Promise<string> {

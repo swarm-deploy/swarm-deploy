@@ -100,6 +100,10 @@ type TimelineEvent struct {
 	Service *ServiceRef `json:"service,omitempty"`
 	// Runtime retains the source action and object identity without arbitrary attributes.
 	Runtime *RuntimeRef `json:"runtime,omitempty"`
+	// JournalEventID references a retained source record, not the normalized event hash.
+	JournalEventID string `json:"journal_event_id,omitempty"`
+	// JournalReason is the bounded classifier reason reported by Node Journal.
+	JournalReason string `json:"journal_reason,omitempty"`
 	// Task identifies a Swarm task when available.
 	Task *TaskRef `json:"task,omitempty"`
 	// Node identifies the reporting Swarm node.

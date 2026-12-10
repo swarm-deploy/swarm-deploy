@@ -3,6 +3,7 @@ import { createMockServer } from "@scalar/mock-server";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { fileURLToPath } from "node:url";
+import { deployment as designDeployment, singleAttemptDeployment, refinedDeployment, mockDeploymentTimeline, initJobLogs, journalEvents as designJournalEvents, commit as designCommit } from "../src/mocks/deploymentPage.ts";
 
 const hostname = "127.0.0.1";
 const port = Number.parseInt(process.env.MOCK_API_PORT || "4010", 10);
@@ -621,6 +622,30 @@ app.get("/api/v1/deployments", (context) => {
   return context.json({ deployments });
 });
 
+// Exercise the real route and API client using exactly the reviewed A fixture.
+const designDeployments = [designDeployment, singleAttemptDeployment].map(refinedDeployment);
+app.get("/api/v1/deployments/:id", (context, next) => {
+  const detail = designDeployments.find(item => item.id === context.req.param("id"));
+  return detail ? context.json(detail) : next();
+});
+app.get("/api/v1/deployments/:id/timeline", (context, next) => {
+  const detail = designDeployments.find(item => item.id === context.req.param("id"));
+  return detail ? context.json(mockDeploymentTimeline(detail)) : next();
+});
+app.get("/api/v1/deployments/:id/attempts/:attemptID/init-jobs/:ordinal/logs", (context, next) => {
+  const detail = designDeployments.find(item => item.id === context.req.param("id"));
+  if (!detail) return next();
+  const attempt = detail.attempts.find(item => item.id === context.req.param("attemptID"));
+  const job = attempt?.init_jobs.find(item => item.ordinal === Number(context.req.param("ordinal")));
+  if (!job?.logs_available) return context.json({ error_message: "Logs unavailable" }, 404);
+  return context.body(initJobLogs[attempt.id] ?? "", 200, { "Content-Type": "application/octet-stream", "Cache-Control": "private, no-store" });
+});
+app.get("/api/v1/git/commits/:hash", (context, next) => {
+  const hash = context.req.param("hash");
+  if (hash !== designDeployment.commit) return next();
+  return context.json({ full_hash: hash, author: designCommit.author, date: designCommit.at, message: designCommit.message, changed_files: ["checklist/compose.yaml"] });
+});
+
 app.get("/api/v1/stacks/:stack/services/:service/deployments", (context) => {
   const stack = context.req.param("stack");
   const service = context.req.param("service");
@@ -761,6 +786,8 @@ app.get("/api/v1/cluster/events", (context) => {
 });
 
 app.get("/api/v1/cluster/events/:id", (context) => {
+  const designEvent = designJournalEvents.find(item => item.id === context.req.param("id"));
+  if (designEvent) return context.json(designEvent);
   if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
   const event = clusterJournalEventFixtures.find((item) => item.id === context.req.param("id"));
   return event ? context.json(event) : context.json({ error_message: "Node Journal event not found" }, 404);

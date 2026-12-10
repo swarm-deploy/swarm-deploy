@@ -4788,6 +4788,450 @@ func (s *DeploymentSummary) SetAttemptCount(val int) {
 	s.AttemptCount = val
 }
 
+// Ref: #/components/schemas/DeploymentTimelineCompleteness
+type DeploymentTimelineCompleteness struct {
+	CommitResolved        bool `json:"commit_resolved"`
+	JournalAvailable      bool `json:"journal_available"`
+	JournalTruncated      bool `json:"journal_truncated"`
+	CorrelationIncomplete bool `json:"correlation_incomplete"`
+	OmittedEvents         int  `json:"omitted_events"`
+	Truncated             bool `json:"truncated"`
+}
+
+// GetCommitResolved returns the value of CommitResolved.
+func (s *DeploymentTimelineCompleteness) GetCommitResolved() bool {
+	return s.CommitResolved
+}
+
+// GetJournalAvailable returns the value of JournalAvailable.
+func (s *DeploymentTimelineCompleteness) GetJournalAvailable() bool {
+	return s.JournalAvailable
+}
+
+// GetJournalTruncated returns the value of JournalTruncated.
+func (s *DeploymentTimelineCompleteness) GetJournalTruncated() bool {
+	return s.JournalTruncated
+}
+
+// GetCorrelationIncomplete returns the value of CorrelationIncomplete.
+func (s *DeploymentTimelineCompleteness) GetCorrelationIncomplete() bool {
+	return s.CorrelationIncomplete
+}
+
+// GetOmittedEvents returns the value of OmittedEvents.
+func (s *DeploymentTimelineCompleteness) GetOmittedEvents() int {
+	return s.OmittedEvents
+}
+
+// GetTruncated returns the value of Truncated.
+func (s *DeploymentTimelineCompleteness) GetTruncated() bool {
+	return s.Truncated
+}
+
+// SetCommitResolved sets the value of CommitResolved.
+func (s *DeploymentTimelineCompleteness) SetCommitResolved(val bool) {
+	s.CommitResolved = val
+}
+
+// SetJournalAvailable sets the value of JournalAvailable.
+func (s *DeploymentTimelineCompleteness) SetJournalAvailable(val bool) {
+	s.JournalAvailable = val
+}
+
+// SetJournalTruncated sets the value of JournalTruncated.
+func (s *DeploymentTimelineCompleteness) SetJournalTruncated(val bool) {
+	s.JournalTruncated = val
+}
+
+// SetCorrelationIncomplete sets the value of CorrelationIncomplete.
+func (s *DeploymentTimelineCompleteness) SetCorrelationIncomplete(val bool) {
+	s.CorrelationIncomplete = val
+}
+
+// SetOmittedEvents sets the value of OmittedEvents.
+func (s *DeploymentTimelineCompleteness) SetOmittedEvents(val int) {
+	s.OmittedEvents = val
+}
+
+// SetTruncated sets the value of Truncated.
+func (s *DeploymentTimelineCompleteness) SetTruncated(val bool) {
+	s.Truncated = val
+}
+
+// Ref: #/components/schemas/DeploymentTimelineEvent
+type DeploymentTimelineEvent struct {
+	ID            string                          `json:"id"`
+	OccurredAt    time.Time                       `json:"occurred_at"`
+	Kind          string                          `json:"kind"`
+	Severity      DeploymentTimelineEventSeverity `json:"severity"`
+	Title         string                          `json:"title"`
+	AttemptID     OptString                       `json:"attempt_id"`
+	AttemptNumber OptInt                          `json:"attempt_number"`
+	ServiceName   OptString                       `json:"service_name"`
+	TaskID        OptString                       `json:"task_id"`
+	NodeID        OptString                       `json:"node_id"`
+	// Last observed hostname, when known.
+	NodeName OptString `json:"node_name"`
+	// ID of the original retained Node Journal event.
+	JournalEventID OptString `json:"journal_event_id"`
+	// Classifier reason from Node Journal.
+	JournalReason     OptString `json:"journal_reason"`
+	RuntimeAction     OptString `json:"runtime_action"`
+	ObjectType        OptString `json:"object_type"`
+	ObjectID          OptString `json:"object_id"`
+	ContainerID       OptString `json:"container_id"`
+	ExitCode          OptInt32  `json:"exit_code"`
+	InitJobOrdinal    OptInt    `json:"init_job_ordinal"`
+	InitJobName       OptString `json:"init_job_name"`
+	DiagnosticCode    OptString `json:"diagnostic_code"`
+	DiagnosticSummary OptString `json:"diagnostic_summary"`
+	DiagnosticDetail  OptString `json:"diagnostic_detail"`
+	CommitHash        OptString `json:"commit_hash"`
+	CommitMessage     OptString `json:"commit_message"`
+	Author            OptString `json:"author"`
+}
+
+// GetID returns the value of ID.
+func (s *DeploymentTimelineEvent) GetID() string {
+	return s.ID
+}
+
+// GetOccurredAt returns the value of OccurredAt.
+func (s *DeploymentTimelineEvent) GetOccurredAt() time.Time {
+	return s.OccurredAt
+}
+
+// GetKind returns the value of Kind.
+func (s *DeploymentTimelineEvent) GetKind() string {
+	return s.Kind
+}
+
+// GetSeverity returns the value of Severity.
+func (s *DeploymentTimelineEvent) GetSeverity() DeploymentTimelineEventSeverity {
+	return s.Severity
+}
+
+// GetTitle returns the value of Title.
+func (s *DeploymentTimelineEvent) GetTitle() string {
+	return s.Title
+}
+
+// GetAttemptID returns the value of AttemptID.
+func (s *DeploymentTimelineEvent) GetAttemptID() OptString {
+	return s.AttemptID
+}
+
+// GetAttemptNumber returns the value of AttemptNumber.
+func (s *DeploymentTimelineEvent) GetAttemptNumber() OptInt {
+	return s.AttemptNumber
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *DeploymentTimelineEvent) GetServiceName() OptString {
+	return s.ServiceName
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *DeploymentTimelineEvent) GetTaskID() OptString {
+	return s.TaskID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *DeploymentTimelineEvent) GetNodeID() OptString {
+	return s.NodeID
+}
+
+// GetNodeName returns the value of NodeName.
+func (s *DeploymentTimelineEvent) GetNodeName() OptString {
+	return s.NodeName
+}
+
+// GetJournalEventID returns the value of JournalEventID.
+func (s *DeploymentTimelineEvent) GetJournalEventID() OptString {
+	return s.JournalEventID
+}
+
+// GetJournalReason returns the value of JournalReason.
+func (s *DeploymentTimelineEvent) GetJournalReason() OptString {
+	return s.JournalReason
+}
+
+// GetRuntimeAction returns the value of RuntimeAction.
+func (s *DeploymentTimelineEvent) GetRuntimeAction() OptString {
+	return s.RuntimeAction
+}
+
+// GetObjectType returns the value of ObjectType.
+func (s *DeploymentTimelineEvent) GetObjectType() OptString {
+	return s.ObjectType
+}
+
+// GetObjectID returns the value of ObjectID.
+func (s *DeploymentTimelineEvent) GetObjectID() OptString {
+	return s.ObjectID
+}
+
+// GetContainerID returns the value of ContainerID.
+func (s *DeploymentTimelineEvent) GetContainerID() OptString {
+	return s.ContainerID
+}
+
+// GetExitCode returns the value of ExitCode.
+func (s *DeploymentTimelineEvent) GetExitCode() OptInt32 {
+	return s.ExitCode
+}
+
+// GetInitJobOrdinal returns the value of InitJobOrdinal.
+func (s *DeploymentTimelineEvent) GetInitJobOrdinal() OptInt {
+	return s.InitJobOrdinal
+}
+
+// GetInitJobName returns the value of InitJobName.
+func (s *DeploymentTimelineEvent) GetInitJobName() OptString {
+	return s.InitJobName
+}
+
+// GetDiagnosticCode returns the value of DiagnosticCode.
+func (s *DeploymentTimelineEvent) GetDiagnosticCode() OptString {
+	return s.DiagnosticCode
+}
+
+// GetDiagnosticSummary returns the value of DiagnosticSummary.
+func (s *DeploymentTimelineEvent) GetDiagnosticSummary() OptString {
+	return s.DiagnosticSummary
+}
+
+// GetDiagnosticDetail returns the value of DiagnosticDetail.
+func (s *DeploymentTimelineEvent) GetDiagnosticDetail() OptString {
+	return s.DiagnosticDetail
+}
+
+// GetCommitHash returns the value of CommitHash.
+func (s *DeploymentTimelineEvent) GetCommitHash() OptString {
+	return s.CommitHash
+}
+
+// GetCommitMessage returns the value of CommitMessage.
+func (s *DeploymentTimelineEvent) GetCommitMessage() OptString {
+	return s.CommitMessage
+}
+
+// GetAuthor returns the value of Author.
+func (s *DeploymentTimelineEvent) GetAuthor() OptString {
+	return s.Author
+}
+
+// SetID sets the value of ID.
+func (s *DeploymentTimelineEvent) SetID(val string) {
+	s.ID = val
+}
+
+// SetOccurredAt sets the value of OccurredAt.
+func (s *DeploymentTimelineEvent) SetOccurredAt(val time.Time) {
+	s.OccurredAt = val
+}
+
+// SetKind sets the value of Kind.
+func (s *DeploymentTimelineEvent) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetSeverity sets the value of Severity.
+func (s *DeploymentTimelineEvent) SetSeverity(val DeploymentTimelineEventSeverity) {
+	s.Severity = val
+}
+
+// SetTitle sets the value of Title.
+func (s *DeploymentTimelineEvent) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetAttemptID sets the value of AttemptID.
+func (s *DeploymentTimelineEvent) SetAttemptID(val OptString) {
+	s.AttemptID = val
+}
+
+// SetAttemptNumber sets the value of AttemptNumber.
+func (s *DeploymentTimelineEvent) SetAttemptNumber(val OptInt) {
+	s.AttemptNumber = val
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *DeploymentTimelineEvent) SetServiceName(val OptString) {
+	s.ServiceName = val
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *DeploymentTimelineEvent) SetTaskID(val OptString) {
+	s.TaskID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *DeploymentTimelineEvent) SetNodeID(val OptString) {
+	s.NodeID = val
+}
+
+// SetNodeName sets the value of NodeName.
+func (s *DeploymentTimelineEvent) SetNodeName(val OptString) {
+	s.NodeName = val
+}
+
+// SetJournalEventID sets the value of JournalEventID.
+func (s *DeploymentTimelineEvent) SetJournalEventID(val OptString) {
+	s.JournalEventID = val
+}
+
+// SetJournalReason sets the value of JournalReason.
+func (s *DeploymentTimelineEvent) SetJournalReason(val OptString) {
+	s.JournalReason = val
+}
+
+// SetRuntimeAction sets the value of RuntimeAction.
+func (s *DeploymentTimelineEvent) SetRuntimeAction(val OptString) {
+	s.RuntimeAction = val
+}
+
+// SetObjectType sets the value of ObjectType.
+func (s *DeploymentTimelineEvent) SetObjectType(val OptString) {
+	s.ObjectType = val
+}
+
+// SetObjectID sets the value of ObjectID.
+func (s *DeploymentTimelineEvent) SetObjectID(val OptString) {
+	s.ObjectID = val
+}
+
+// SetContainerID sets the value of ContainerID.
+func (s *DeploymentTimelineEvent) SetContainerID(val OptString) {
+	s.ContainerID = val
+}
+
+// SetExitCode sets the value of ExitCode.
+func (s *DeploymentTimelineEvent) SetExitCode(val OptInt32) {
+	s.ExitCode = val
+}
+
+// SetInitJobOrdinal sets the value of InitJobOrdinal.
+func (s *DeploymentTimelineEvent) SetInitJobOrdinal(val OptInt) {
+	s.InitJobOrdinal = val
+}
+
+// SetInitJobName sets the value of InitJobName.
+func (s *DeploymentTimelineEvent) SetInitJobName(val OptString) {
+	s.InitJobName = val
+}
+
+// SetDiagnosticCode sets the value of DiagnosticCode.
+func (s *DeploymentTimelineEvent) SetDiagnosticCode(val OptString) {
+	s.DiagnosticCode = val
+}
+
+// SetDiagnosticSummary sets the value of DiagnosticSummary.
+func (s *DeploymentTimelineEvent) SetDiagnosticSummary(val OptString) {
+	s.DiagnosticSummary = val
+}
+
+// SetDiagnosticDetail sets the value of DiagnosticDetail.
+func (s *DeploymentTimelineEvent) SetDiagnosticDetail(val OptString) {
+	s.DiagnosticDetail = val
+}
+
+// SetCommitHash sets the value of CommitHash.
+func (s *DeploymentTimelineEvent) SetCommitHash(val OptString) {
+	s.CommitHash = val
+}
+
+// SetCommitMessage sets the value of CommitMessage.
+func (s *DeploymentTimelineEvent) SetCommitMessage(val OptString) {
+	s.CommitMessage = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *DeploymentTimelineEvent) SetAuthor(val OptString) {
+	s.Author = val
+}
+
+type DeploymentTimelineEventSeverity string
+
+const (
+	DeploymentTimelineEventSeverityInfo     DeploymentTimelineEventSeverity = "info"
+	DeploymentTimelineEventSeverityWarning  DeploymentTimelineEventSeverity = "warning"
+	DeploymentTimelineEventSeverityError    DeploymentTimelineEventSeverity = "error"
+	DeploymentTimelineEventSeverityCritical DeploymentTimelineEventSeverity = "critical"
+)
+
+// AllValues returns all DeploymentTimelineEventSeverity values.
+func (DeploymentTimelineEventSeverity) AllValues() []DeploymentTimelineEventSeverity {
+	return []DeploymentTimelineEventSeverity{
+		DeploymentTimelineEventSeverityInfo,
+		DeploymentTimelineEventSeverityWarning,
+		DeploymentTimelineEventSeverityError,
+		DeploymentTimelineEventSeverityCritical,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentTimelineEventSeverity) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentTimelineEventSeverityInfo:
+		return []byte(s), nil
+	case DeploymentTimelineEventSeverityWarning:
+		return []byte(s), nil
+	case DeploymentTimelineEventSeverityError:
+		return []byte(s), nil
+	case DeploymentTimelineEventSeverityCritical:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentTimelineEventSeverity) UnmarshalText(data []byte) error {
+	switch DeploymentTimelineEventSeverity(data) {
+	case DeploymentTimelineEventSeverityInfo:
+		*s = DeploymentTimelineEventSeverityInfo
+		return nil
+	case DeploymentTimelineEventSeverityWarning:
+		*s = DeploymentTimelineEventSeverityWarning
+		return nil
+	case DeploymentTimelineEventSeverityError:
+		*s = DeploymentTimelineEventSeverityError
+		return nil
+	case DeploymentTimelineEventSeverityCritical:
+		*s = DeploymentTimelineEventSeverityCritical
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/DeploymentTimelineResponse
+type DeploymentTimelineResponse struct {
+	Events       []DeploymentTimelineEvent      `json:"events"`
+	Completeness DeploymentTimelineCompleteness `json:"completeness"`
+}
+
+// GetEvents returns the value of Events.
+func (s *DeploymentTimelineResponse) GetEvents() []DeploymentTimelineEvent {
+	return s.Events
+}
+
+// GetCompleteness returns the value of Completeness.
+func (s *DeploymentTimelineResponse) GetCompleteness() DeploymentTimelineCompleteness {
+	return s.Completeness
+}
+
+// SetEvents sets the value of Events.
+func (s *DeploymentTimelineResponse) SetEvents(val []DeploymentTimelineEvent) {
+	s.Events = val
+}
+
+// SetCompleteness sets the value of Completeness.
+func (s *DeploymentTimelineResponse) SetCompleteness(val DeploymentTimelineCompleteness) {
+	s.Completeness = val
+}
+
 // Ref: #/components/schemas/DeploymentsResponse
 type DeploymentsResponse struct {
 	Deployments []DeploymentSummary `json:"deployments"`

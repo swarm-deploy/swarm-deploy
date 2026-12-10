@@ -19,6 +19,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/middlewares"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
@@ -200,6 +201,7 @@ func NewApplication(
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,
 	profiles *usecase.ResourceProfiles,
+	aggregationModule *aggregation.Module,
 ) (*Application, error) {
 	h := handlers.New(
 		webConfig.UI,
@@ -224,6 +226,7 @@ func NewApplication(
 		taskLogs,
 		eventModule.Dispatcher,
 		profiles,
+		aggregationModule.DeploymentTimeline,
 	)
 
 	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(handlers.HandleHTTPError))

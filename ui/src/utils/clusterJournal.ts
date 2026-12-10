@@ -1,4 +1,4 @@
-import type { ClusterJournalEvent, ClusterJournalSeverity } from "../api/types";
+import type { ClusterJournalEvent, ClusterJournalSeverity, DeploymentTimelineEvent } from "../api/types";
 import { locale, t } from "../i18n";
 
 const knownReasons = new Set([
@@ -8,7 +8,7 @@ const knownReasons = new Set([
   "service_created", "service_removed", "service_updated", "service_update_started",
   "service_update_completed", "service_update_paused", "service_rollback_started",
   "service_rollback_completed", "service_rollback_paused",
-  "daemon_reloaded", "event_history_gap", "event_spool_overflow", "unclassified_event",
+  "image_pulled", "daemon_reloaded", "event_history_gap", "event_spool_overflow", "unclassified_event",
 ]);
 
 const knownAttributeLabels = new Set([
@@ -31,11 +31,28 @@ export function journalEventResource(event: ClusterJournalEvent): string {
   return [event.stack_name, service].filter(Boolean).join(" / ") || "—";
 }
 
+export function journalReasonLabel(reason?: string): string | undefined {
+  return reason && knownReasons.has(reason) ? t(`cluster.nodeEvents.reasons.${reason}`) : undefined;
+}
+
 export function journalEventSummary(event: ClusterJournalEvent): string {
-  if (knownReasons.has(event.severity_reason)) {
-    return t(`cluster.nodeEvents.reasons.${event.severity_reason}`);
-  }
-  return event.severity_reason || journalEventName(event);
+  return journalReasonLabel(event.severity_reason) || event.severity_reason || journalEventName(event);
+}
+
+const timelineKinds = new Set([
+  "task_created", "task_started", "task_failed", "task_rejected",
+  "container_started", "container_exited", "runtime_error",
+]);
+
+export function journalTimelineEventTitle(event: DeploymentTimelineEvent): string {
+  const reason = event.journal_reason || event.diagnostic_code;
+  // Generic classifications must not obscure an understood runtime transition.
+  const label = reason !== "unclassified_event" && reason !== "container_lifecycle"
+    ? journalReasonLabel(reason) : undefined;
+  if (label) return label;
+  if (event.kind === "service_updated") return t("cluster.nodeEvents.reasons.service_updated");
+  if (timelineKinds.has(event.kind)) return t(`cluster.nodeEvents.timelineKinds.${event.kind}`);
+  return t("cluster.nodeEvents.reasons.unclassified_event");
 }
 
 export function journalEventAttributeLabel(key: string): string {

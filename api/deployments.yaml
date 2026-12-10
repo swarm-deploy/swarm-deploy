@@ -64,6 +64,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Deployment'
+  /api/v1/deployments/{id}/timeline:
+    get:
+      operationId: getDeploymentTimeline
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Correlated deployment evidence, in source timestamp order. Missing journal evidence is reported explicitly.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentTimelineResponse'
   /api/v1/deployments/{id}/attempts/{attemptID}/init-jobs/{ordinal}/logs:
     get:
       operationId: getDeploymentInitJobLogs
@@ -121,6 +137,94 @@ paths:
                 $ref: '#/components/schemas/DeploymentActivityResponse'
 components:
   schemas:
+    DeploymentTimelineResponse:
+      type: object
+      required: [events, completeness]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeploymentTimelineEvent'
+        completeness:
+          $ref: '#/components/schemas/DeploymentTimelineCompleteness'
+    DeploymentTimelineCompleteness:
+      type: object
+      required: [commit_resolved, journal_available, journal_truncated, correlation_incomplete, omitted_events, truncated]
+      properties:
+        commit_resolved:
+          type: boolean
+        journal_available:
+          type: boolean
+        journal_truncated:
+          type: boolean
+        correlation_incomplete:
+          type: boolean
+        omitted_events:
+          type: integer
+        truncated:
+          type: boolean
+    DeploymentTimelineEvent:
+      type: object
+      required: [id, occurred_at, kind, severity, title]
+      properties:
+        id:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+        severity:
+          type: string
+          enum: [info, warning, error, critical]
+        title:
+          type: string
+        attempt_id:
+          type: string
+        attempt_number:
+          type: integer
+        service_name:
+          type: string
+        task_id:
+          type: string
+        node_id:
+          type: string
+        node_name:
+          type: string
+          description: Last observed hostname, when known.
+        journal_event_id:
+          type: string
+          description: ID of the original retained Node Journal event.
+        journal_reason:
+          type: string
+          description: Classifier reason from Node Journal.
+        runtime_action:
+          type: string
+        object_type:
+          type: string
+        object_id:
+          type: string
+        container_id:
+          type: string
+        exit_code:
+          type: integer
+          format: int32
+        init_job_ordinal:
+          type: integer
+        init_job_name:
+          type: string
+        diagnostic_code:
+          type: string
+        diagnostic_summary:
+          type: string
+        diagnostic_detail:
+          type: string
+        commit_hash:
+          type: string
+        commit_message:
+          type: string
+        author:
+          type: string
     DeploymentActivityInterval:
       type: string
       enum: [daily, weekly]

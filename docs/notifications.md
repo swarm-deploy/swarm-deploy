@@ -15,7 +15,10 @@ with a startup warning. Remove this retired route from the configuration.
 When `web.origin` is configured, swarm-deploy adds localized actions to notifications
 that have a web destination. `DeploySuccess` opens its deployment, and every alert
 opening or resolution opens the alert. The URL combines `web.origin`, `web.basePath`,
-and the application route. Without `web.origin`, notifications do not include actions.
+and the application route. Deployment actions link directly to
+`/deployments/<deployment-id>`. Previously sent links using
+`/deployments?deployment_id=<deployment-id>` continue to redirect to that page.
+Without `web.origin`, notifications do not include actions.
 
 Action labels follow `system.language`. Telegram renders actions as one inline button
 per row. Custom webhooks receive the same transport-neutral `actions` JSON array next
@@ -50,8 +53,9 @@ Alert templates use the shared Go template renderer. The typed fields at the roo
 `DeploymentID`, `ResolvedAt` (`*time.Time`), `Resolution` and `ResolutionReason`.
 For example, `{{ .ResourceID }}` is valid; `.alert.Title` and `.event.StackName` are not.
 `DeploymentID` is populated for synchronization failures created after a deployment
-Attempt starts. A notification can link directly to its UI modal with
-`/deployments?deployment_id={{ .DeploymentID }}`. Preparation failures may leave it empty.
+Attempt starts. A custom alert template can link directly to its deployment page with
+`{{ if .DeploymentID }}/deployments/{{ .DeploymentID }}{{ end }}` (including the configured public
+origin and base path when constructing an absolute URL). Preparation failures may leave it empty.
 Custom opened and resolved templates are validated when configuration loads, with the
 exact path such as `notifications.alerts["SyncFailed"].telegram[0].resolved.message`
 in an error.

@@ -1,6 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createMemoryHistory, createRouter } from "vue-router";
+import { createMemoryHistory, createRouter, routerKey } from "vue-router";
 import { ApiError } from "../api/client";
 import type { StackView, SyncInfo } from "../api/types";
 import OverviewView from "./OverviewView.vue";
@@ -10,7 +10,7 @@ const store = vi.hoisted(() => ({
   syncInfo: null as SyncInfo | null, services: [] as Array<{ stack: string }>, stacks: [] as StackView[], loading: false, loadingError: "",
   loadOverview: vi.fn().mockResolvedValue(undefined),
   syncPending: false, triggerManualSync: vi.fn().mockResolvedValue(undefined),
-  openCommitDetailsModal: vi.fn(), openDeploymentDetailsModal: vi.fn(), openStackManifestModal: vi.fn(), openAlertDetailsModal: vi.fn(),
+  openCommitDetailsModal: vi.fn(), openStackManifestModal: vi.fn(), openAlertDetailsModal: vi.fn(),
 }));
 vi.mock("../stores/overview", () => ({ useOverviewStore: () => store }));
 vi.mock("../api/overview", () => ({
@@ -34,7 +34,8 @@ describe("Latest deployments", () => {
       summary: i === 2 ? { added: 0, changed: 0, removed: 0, redacted: 0 } : { added: 1, changed: 2, removed: 3, redacted: 0 },
       resources: { services: 0, configs: 0, secrets: 0, networks: 0, volumes: 0 },
     })) });
-    const wrapper = mount(OverviewView, { global: { stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
+    const push = vi.fn();
+    const wrapper = mount(OverviewView, { global: { provide: { [routerKey as symbol]: { push } }, stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
     await flushPromises();
 
     expect(fetchDeployments).toHaveBeenCalledWith({ limit: 4 });
@@ -58,12 +59,12 @@ describe("Latest deployments", () => {
     expect(wrapper.find(".overview-summary-secondary").exists()).toBe(false);
 
     await wrapper.findAll(".overview-deployment-details")[0].trigger("click");
-    expect(store.openDeploymentDetailsModal).toHaveBeenCalledWith("0");
+    expect(push).toHaveBeenCalledWith({ name: "deployment-details", params: { id: "0" } });
     expect(store.openCommitDetailsModal).not.toHaveBeenCalled();
 
     await wrapper.findAll(".overview-summary-sha-badge")[0].trigger("click");
     expect(store.openCommitDetailsModal).toHaveBeenCalledWith("abc123");
-    expect(store.openDeploymentDetailsModal).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
 });
@@ -167,7 +168,8 @@ describe("GitOps status bar", () => {
       message: "Webhook received",
       details: { queued: "true" },
     });
-    const wrapper = mount(OverviewView, { global: { stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
+    const push = vi.fn();
+    const wrapper = mount(OverviewView, { global: { provide: { [routerKey as symbol]: { push } }, stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
     await flushPromises();
 
     expect(wrapper.text()).toContain("Last poll:");
@@ -198,7 +200,8 @@ describe("GitOps status bar", () => {
 
   it("shows empty present objects and hides absent sections with their separators", async () => {
     store.syncInfo = { last_webhook: {} };
-    const wrapper = mount(OverviewView, { global: { stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
+    const push = vi.fn();
+    const wrapper = mount(OverviewView, { global: { provide: { [routerKey as symbol]: { push } }, stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
     await flushPromises();
 
     expect(wrapper.text()).not.toContain("Last poll:");
@@ -218,7 +221,8 @@ describe("GitOps status bar", () => {
       },
     };
     vi.mocked(fetchEvent).mockRejectedValue(new ApiError("event not found", 404));
-    const wrapper = mount(OverviewView, { global: { stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
+    const push = vi.fn();
+    const wrapper = mount(OverviewView, { global: { provide: { [routerKey as symbol]: { push } }, stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
     await flushPromises();
 
     expect(wrapper.get(".overview-sync-indicator--warning").attributes("title")).toBe("Received but not queued");
