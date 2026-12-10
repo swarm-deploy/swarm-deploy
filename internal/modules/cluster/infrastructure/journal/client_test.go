@@ -139,3 +139,42 @@ func TestClientSearchEventsUpperBoundAndOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestClientMapsNodeEvents(t *testing.T) {
+	for _, tc := range []struct {
+		action     string
+		severity   nodejournalv1.Severity
+		expected   domain.JournalSeverity
+		attributes map[string]string
+	}{
+		{"disconnected", nodejournalv1.Severity_SEVERITY_ERROR, domain.JournalSeverityError, map[string]string{"previous_status": "ready", "status": "down"}},
+		{"connected", nodejournalv1.Severity_SEVERITY_INFO, domain.JournalSeverityInfo, map[string]string{"previous_status": "down", "status": "ready"}},
+		{"removed", nodejournalv1.Severity_SEVERITY_INFO, domain.JournalSeverityInfo, map[string]string{}},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			now := time.Now()
+			sourceID := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			server := &journalServer{search: func(_ context.Context, request *nodejournalv1.SearchEventsRequest) (*nodejournalv1.SearchEventsResponse, error) {
+				assert.Equal(t, []string{"worker"}, request.GetNodeIds())
+				assert.Equal(t, []string{"node"}, request.GetObjectTypes())
+				return &nodejournalv1.SearchEventsResponse{Events: []*nodejournalv1.Event{{
+					Id: "event", ProducerId: "manager-producer", NodeId: "worker", ReceivedAt: timestamppb.New(now),
+					Event: &nodejournalv1.IncomingEvent{OccurredAt: timestamppb.New(now), Scope: "swarm", ObjectType: "node",
+						Action: tc.action, ActorId: "worker", Attributes: tc.attributes, SourceEventId: &sourceID},
+					Severity: tc.severity, SeverityReason: "node_" + tc.action,
+				}}}, nil
+			}}
+			page, err := newTestClient(t, server).SearchEvents(t.Context(), domain.JournalQuery{
+				From: now.Add(-time.Hour), NodeIDs: []string{"worker"}, ObjectTypes: []string{"node"}, Limit: 10,
+			})
+			require.NoError(t, err)
+			require.Len(t, page.Events, 1)
+			event := page.Events[0]
+			assert.Equal(t, "worker", event.NodeID)
+			assert.Equal(t, "manager-producer", event.ProducerID)
+			assert.Equal(t, tc.expected, event.Severity)
+			assert.Equal(t, "node_"+tc.action, event.SeverityReason)
+			assert.Equal(t, tc.attributes, event.Attributes)
+		})
+	}
+}

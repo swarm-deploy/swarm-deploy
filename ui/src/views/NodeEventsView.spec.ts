@@ -122,6 +122,36 @@ describe("NodeEventsView", () => {
   });
 
   it.each([
+    ["en", ["Docker image pulled", "Docker image deleted", "Docker image tag removed", "Docker image tagged",
+      "Docker images pruned", "Container health check started", "Signal sent to container", "Unclassified event"]],
+    ["ru", ["Docker-образ загружен", "Образ удалён", "Тег образа удалён", "Образу присвоен тег",
+      "Выполнена очистка образов", "Проверка здоровья контейнера запущена", "Контейнеру отправлен сигнал",
+      "Событие не классифицировано"]],
+  ] as const)("renders classified journal events in %s and preserves historical unclassified events", async (locale, descriptions) => {
+    i18n.global.locale.value = locale;
+    const cases = [
+      ["image", "pull", "image_pulled"],
+      ["image", "delete", "image_deleted"],
+      ["image", "untag", "image_untagged"],
+      ["image", "tag", "image_tagged"],
+      ["image", "prune", "image_pruned"],
+      ["container", "health_status", "container_health_running"],
+      ["container", "kill", "container_signal_sent"],
+      ["image", "delete", "unclassified_event"],
+    ];
+    vi.mocked(fetchClusterJournalEvents).mockResolvedValue({
+      events: cases.map(([object_type, action, severity_reason], index) => ({
+        ...event, id: `event-${index}`, object_type, action, severity_reason, severity: "info",
+        classifier: index === cases.length - 1 ? "docker-events/v2" : "docker-events/v3",
+      })),
+    });
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+    expect(wrapper.findAll(".node-event-summary").map((cell) => cell.text())).toEqual([...descriptions]);
+    wrapper.unmount();
+  });
+
+  it.each([
     ["en", "Search stacks", "Search services", "No matching services"],
     ["ru", "Поиск стеков", "Поиск сервисов", "Подходящих сервисов нет"],
   ] as const)("searches stack and service filter options in %s", async (locale, stackSearchLabel, serviceSearchLabel, emptyMessage) => {
@@ -171,20 +201,20 @@ describe("NodeEventsView", () => {
     wrapper.unmount();
   });
 
-  it("offers the service object filter and sends it to the journal API", async () => {
+  it.each(["service", "node"])("offers the %s object filter and sends it to the journal API", async (objectType) => {
     const wrapper = mount(NodeEventsView, { props: { nodes } });
     await flushPromises();
 
     const objectTypeSelect = wrapper.findAll(".app-select")[3];
     const serviceOption = objectTypeSelect.findAll("button.app-select-option")
-      .find((option) => option.text() === "service");
+      .find((option) => option.text() === objectType);
     expect(serviceOption).toBeDefined();
 
     await serviceOption!.trigger("click");
     await flushPromises();
 
-    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ objectTypes: ["service"] }));
-    expect(replace).toHaveBeenLastCalledWith({ query: { tab: "events", journal_type: "service" } });
+    expect(fetchClusterJournalEvents).toHaveBeenLastCalledWith(expect.objectContaining({ objectTypes: [objectType] }));
+    expect(replace).toHaveBeenLastCalledWith({ query: { tab: "events", journal_type: objectType } });
     wrapper.unmount();
   });
 
@@ -207,6 +237,33 @@ describe("NodeEventsView", () => {
     expect(drawer.text()).toContain(stateLabel);
     expect(drawer.text()).toContain("registry.example/api:1");
     expect(drawer.text()).toContain("paused");
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["en", ["Swarm node disconnected", "Swarm node connected", "Swarm node removed"], "Previous status", "New status"],
+    ["ru", ["Swarm-нода отключилась", "Swarm-нода подключилась", "Swarm-нода удалена"], "Предыдущий статус", "Новый статус"],
+  ] as const)("presents node connectivity and removal in %s", async (locale, summaries, previousLabel, statusLabel) => {
+    i18n.global.locale.value = locale;
+    const events = ["disconnected", "connected", "removed"].map((action, index): ClusterJournalEvent => ({
+      ...event, id: `node-event-${index}`, scope: "swarm", object_type: "node", action,
+      actor_id: "node-1", actor_name: "worker-1", stack_name: "", service_name: "",
+      task_id: "", task_name: "", container_id: "", image: "", exit_code: undefined,
+      severity: index === 0 ? "error" : "info", severity_reason: `node_${action}`,
+      attributes: index === 2 ? {} : { previous_status: index === 0 ? "ready" : "down", status: index === 0 ? "down" : "ready" },
+    }));
+    vi.mocked(fetchClusterJournalEvents).mockResolvedValue({ events });
+    vi.mocked(fetchClusterJournalEvent).mockResolvedValue(events[0]);
+    const wrapper = mount(NodeEventsView, { props: { nodes } });
+    await flushPromises();
+    expect(wrapper.findAll(".node-event-summary").map((cell) => cell.text())).toEqual([...summaries]);
+    await wrapper.findAll(".node-events-row")[0].trigger("click");
+    await flushPromises();
+    const drawer = wrapper.get(".app-drawer-panel");
+    expect(drawer.text()).toContain(previousLabel);
+    expect(drawer.text()).toContain(statusLabel);
+    expect(drawer.text()).toContain("ready");
+    expect(drawer.text()).toContain("down");
     wrapper.unmount();
   });
 

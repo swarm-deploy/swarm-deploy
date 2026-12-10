@@ -2,16 +2,19 @@ import type { ClusterJournalEvent, ClusterJournalSeverity } from "../api/types";
 import { locale, t } from "../i18n";
 
 const knownReasons = new Set([
-  "container_lifecycle", "container_healthy", "container_unhealthy", "container_restarted",
+  "container_lifecycle", "container_health_running", "container_healthy", "container_unhealthy", "container_restarted",
   "container_exited", "container_exit_non_zero", "container_exit_code_unknown", "container_oom",
-  "container_terminated", "container_force_killed", "network_event", "volume_event",
+  "container_terminated", "container_force_killed", "container_signal_sent", "network_event", "volume_event",
   "service_created", "service_removed", "service_updated", "service_update_started",
   "service_update_completed", "service_update_paused", "service_rollback_started",
   "service_rollback_completed", "service_rollback_paused",
+  "node_disconnected", "node_connected", "node_removed",
+  "image_pulled", "image_deleted", "image_untagged", "image_tagged", "image_pruned",
   "daemon_reloaded", "event_history_gap", "event_spool_overflow", "unclassified_event",
 ]);
 
 const knownAttributeLabels = new Set([
+  "previous_status", "status",
   "image_old", "image_new", "replicas_old", "replicas_new", "update_state_old", "update_state_new",
 ]);
 
