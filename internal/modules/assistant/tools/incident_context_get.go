@@ -29,7 +29,8 @@ type incidentContextGetRequest struct {
 	IncludeTimeline *bool `json:"include_timeline"`
 }
 
-// IncidentContextGet reads a correlated incident snapshot (alerts, deployments, init diagnostics, timeline) in one call.
+// IncidentContextGet reads a correlated incident snapshot
+// (alerts, deployments, init diagnostics, timeline) in one call.
 type IncidentContextGet struct {
 	builder IncidentDossierBuilder
 }

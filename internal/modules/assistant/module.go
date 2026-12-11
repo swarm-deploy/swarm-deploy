@@ -76,8 +76,6 @@ func InitModule(
 		return nil, fmt.Errorf("resolve assistant temperature: %w", err)
 	}
 
-	swarmManagers := cnt.GetSwarm()
-
 	hostingProviders, err := githosting.NewProviderManager(cfg.Spec.Hostings)
 	if err != nil {
 		return nil, fmt.Errorf("build hosting providers: %w", err)
@@ -100,34 +98,10 @@ func InitModule(
 		cfg.Spec.Assistant.Model, db, history, modelProvider, localizer, cnt.GetAggregationModule().IncidentDossier,
 	)
 
-	var releaseReaders []tools.ReleaseReader
-	if cfg.Spec.ReleaseManagement.Enabled {
-		releaseReaders = append(releaseReaders, releases)
-	}
-	toolExecutor := tools.NewExecutor(
-		resourcesModule,
-		cnt.GetClusterModule().NodeStore,
-		gitopsModule,
-		selfHeal,
-		imagePinner,
-		cnt.GetDeploymentsModule().Store,
-		cnt.GetAlertManagementModule(),
-		eventModule,
-		swarmManagers,
-		cnt.GetTaskLogs(),
-		cnt.GetRecommendationsModule().Store,
-		registry.NewImageVersionResolver(swarmManagers.Images),
-		hostingProviders,
-		cnt.GetConfigStore().Stacks(),
-		cnt.GetMetrics().MCP,
-		cfg.Spec,
-		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles),
-		releaseReaders...,
+	toolExecutor := initToolExecutor(
+		cfg, cnt, selfHeal, imagePinner, hostingProviders,
+		artifactRepository, postmortemService, releases, profiles,
 	)
-	toolExecutor.RegisterDeploymentTimelineTool(cnt.GetAggregationModule().DeploymentTimeline)
-	toolExecutor.RegisterIncidentContextTool(cnt.GetAggregationModule().IncidentDossier)
-	toolExecutor.RegisterArtifactTools(artifactRepository)
-	toolExecutor.RegisterPostmortemTools(postmortemService)
 	service, err := NewService(ctx, Config{
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
@@ -167,6 +141,49 @@ func InitModule(
 	}
 
 	return &Module{Service: service}, nil
+}
+
+func initToolExecutor(
+	cfg *config.Config,
+	cnt Container,
+	selfHeal *usecase.ServiceSelfHealChanger,
+	imagePinner *usecase.ServiceImagePinner,
+	hostingProviders *githosting.ProviderManager,
+	artifactRepository *assistantrepository.ArtifactRepository,
+	postmortemService *postmortem.Service,
+	releases tools.ReleaseReader,
+	profiles *usecase.ResourceProfiles,
+) *tools.Executor {
+	swarmManagers := cnt.GetSwarm()
+	var releaseReaders []tools.ReleaseReader
+	if cfg.Spec.ReleaseManagement.Enabled {
+		releaseReaders = append(releaseReaders, releases)
+	}
+	toolExecutor := tools.NewExecutor(
+		cnt.GetResourcesModule(),
+		cnt.GetClusterModule().NodeStore,
+		cnt.GetGitOpsModule(),
+		selfHeal,
+		imagePinner,
+		cnt.GetDeploymentsModule().Store,
+		cnt.GetAlertManagementModule(),
+		cnt.GetEventModule(),
+		swarmManagers,
+		cnt.GetTaskLogs(),
+		cnt.GetRecommendationsModule().Store,
+		registry.NewImageVersionResolver(swarmManagers.Images),
+		hostingProviders,
+		cnt.GetConfigStore().Stacks(),
+		cnt.GetMetrics().MCP,
+		cfg.Spec,
+		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles),
+		releaseReaders...,
+	)
+	toolExecutor.RegisterDeploymentTimelineTool(cnt.GetAggregationModule().DeploymentTimeline)
+	toolExecutor.RegisterIncidentContextTool(cnt.GetAggregationModule().IncidentDossier)
+	toolExecutor.RegisterArtifactTools(artifactRepository)
+	toolExecutor.RegisterPostmortemTools(postmortemService)
+	return toolExecutor
 }
 
 func initPostmortems(

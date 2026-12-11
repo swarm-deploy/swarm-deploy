@@ -92,6 +92,17 @@ type deploymentSummaryResponse struct {
 	AttemptCount int `json:"attempt_count"`
 }
 
+type deploymentListResponse struct {
+	// Order states the sorting order of Deployments (always newest_first).
+	Order string `json:"order"`
+	// LatestDeploymentID identifies the newest deployment on the first page when available.
+	LatestDeploymentID string `json:"latest_deployment_id,omitempty"`
+	// Deployments contains matching desired-state summaries, newest first.
+	Deployments []deploymentSummaryResponse `json:"deployments"`
+	// NextCursor continues pagination when another page exists.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
 type deploymentDetailResponse struct {
 	deploymentSummaryResponse
 	// ErrorDiagnostic is the existing bounded and secret-masked diagnostic.
@@ -164,12 +175,15 @@ func (l *DeploymentList) Execute(ctx context.Context, request routing.Request) (
 	for _, item := range page.Deployments {
 		items = append(items, toDeploymentSummaryResponse(item))
 	}
-	return routing.Response{Payload: struct {
-		// Deployments contains matching desired-state summaries.
-		Deployments []deploymentSummaryResponse `json:"deployments"`
-		// NextCursor continues pagination when another page exists.
-		NextCursor string `json:"next_cursor,omitempty"`
-	}{Deployments: items, NextCursor: page.NextCursor}}, nil
+	response := deploymentListResponse{
+		Order:       "newest_first",
+		Deployments: items,
+		NextCursor:  page.NextCursor,
+	}
+	if filter.Cursor == "" && len(items) > 0 {
+		response.LatestDeploymentID = items[0].ID
+	}
+	return routing.Response{Payload: response}, nil
 }
 
 // NewDeploymentGet creates the deployment_get tool.

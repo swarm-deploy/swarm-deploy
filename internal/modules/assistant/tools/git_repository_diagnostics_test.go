@@ -108,7 +108,8 @@ func TestDiagnosticsAvailabilityAndAlertMatching(t *testing.T) {
 				}
 				alert := alertdomain.Alert{ID: identity, Fingerprint: alertdomain.GitRepositoryUnavailableFingerprint(identity),
 					Kind: alertdomain.AlertKindGitRepositoryUnavailable, ResourceType: alertdomain.ResourceTypeRepository, ResourceID: identity,
-					Status: status, Title: "Git unavailable", OpenedAt: now, UpdatedAt: now, Occurrences: 1}
+					Status: status, Title: "Git unavailable", Message: "connection refused", ErrorCode: "git_remote_unavailable",
+					OpenedAt: now, UpdatedAt: now, Occurrences: 3}
 				if status == alertdomain.AlertStatusResolved {
 					alert.ResolvedAt = &now
 				}
@@ -122,8 +123,15 @@ func TestDiagnosticsAvailabilityAndAlertMatching(t *testing.T) {
 			if tc.wantAlert {
 				require.NotNil(t, result.AlertID)
 				assert.Equal(t, diagnosticIdentity, *result.AlertID)
+				require.NotNil(t, result.Alert)
+				assert.Equal(t, diagnosticIdentity, result.Alert.ID)
+				assert.Equal(t, "Git unavailable", result.Alert.Title)
+				assert.Equal(t, "connection refused", result.Alert.Message)
+				assert.Equal(t, "git_remote_unavailable", result.Alert.ErrorCode)
+				assert.EqualValues(t, 3, result.Alert.Occurrences)
 			} else {
 				assert.Nil(t, result.AlertID)
+				assert.Nil(t, result.Alert)
 			}
 			assert.Empty(t, result.Errors)
 		})

@@ -47,8 +47,9 @@ func (g *graph) executeToolCall(
 }
 
 func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) []routing.ToolDefinition {
+	const extraMetaToolCapacity = 2
 	definitions := g.tools.Definitions()
-	filtered := make([]routing.ToolDefinition, 0, len(definitions)+2)
+	filtered := make([]routing.ToolDefinition, 0, len(definitions)+extraMetaToolCapacity)
 	for _, definition := range definitions {
 		if definition.Writable {
 			continue

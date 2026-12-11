@@ -21,6 +21,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -218,4 +219,79 @@ func TestDockerEventQualifiedServiceIdentity(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"prod_api", "other_api", "standalone"}, query.ServiceNames)
 	require.Equal(t, "prod/api", names[0], "do not mutate request or broaden its scope")
+}
+
+func TestDockerEventListShortServiceNameResolutionAndAmbiguity(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	catalog := []servicedomain.Info{
+		{Stack: "testenv-other", Name: "whoami", FullName: "testenv-other_whoami"},
+		{Stack: "testenv-whoami", Name: "whoami", FullName: "testenv-whoami_whoami"},
+		{Stack: "testenv-valkey", Name: "valkey", FullName: "testenv-valkey_valkey"},
+	}
+
+	t.Run("rejects ambiguous short name without calling journal", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		_, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{ServiceNames: []string{"whoami"}},
+		})
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "ambiguous short service name")
+		assert.ErrorContains(t, err, "testenv-other/whoami")
+		assert.ErrorContains(t, err, "testenv-whoami/whoami")
+	})
+
+	t.Run("normalizes unique short name to full swarm name", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		expectedQuery := domain.JournalQuery{
+			From:         now.Add(-time.Hour),
+			ServiceNames: []string{"testenv-valkey_valkey"},
+			Limit:        defaultDockerEventLimit,
+		}
+		reader.EXPECT().SearchEvents(gomock.Any(), expectedQuery).Return(domain.JournalEventPage{}, nil)
+		errorQuery := expectedQuery
+		errorQuery.MinimumSeverity = domain.JournalSeverityError
+		errorQuery.Limit = 5
+		reader.EXPECT().SearchEvents(gomock.Any(), errorQuery).Return(domain.JournalEventPage{}, nil)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		_, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{Window: "1h", ServiceNames: []string{"valkey"}},
+		})
+		require.NoError(t, err)
+	})
+
+	t.Run("qualifies bare short name with single explicit stack", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		expectedQuery := domain.JournalQuery{
+			From:         now.Add(-time.Hour),
+			StackNames:   []string{"testenv-whoami"},
+			ServiceNames: []string{"testenv-whoami_whoami"},
+			Limit:        defaultDockerEventLimit,
+		}
+		reader.EXPECT().SearchEvents(gomock.Any(), expectedQuery).Return(domain.JournalEventPage{}, nil)
+		errorQuery := expectedQuery
+		errorQuery.MinimumSeverity = domain.JournalSeverityError
+		errorQuery.Limit = 5
+		reader.EXPECT().SearchEvents(gomock.Any(), errorQuery).Return(domain.JournalEventPage{}, nil)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		_, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{
+				Window:       "1h",
+				StackNames:   []string{"testenv-whoami"},
+				ServiceNames: []string{"whoami"},
+			},
+		})
+		require.NoError(t, err)
+	})
 }

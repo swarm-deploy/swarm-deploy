@@ -180,3 +180,41 @@ func TestEvidenceFromChatPrioritizesDetailCallsOverLargeListDumps(t *testing.T) 
 		assert.NotEqual(t, "tool_load", call.Name)
 	}
 }
+
+func TestEvidenceFromChatScopesIdentifiersToFocusedInvestigationTools(t *testing.T) {
+	evidence := evidenceFromChat(conversation.Chat{Turns: []conversation.Turn{{
+		Role: "assistant",
+		ToolCalls: []conversation.ToolCall{
+			{
+				Name: "alert_list",
+				Result: `{"alerts":[` +
+					`{"id":"alert-broken","resource_id":"testenv-broken/api","deployment_id":"dep-broken"},` +
+					`{"id":"alert-init","resource_id":"testenv-init/api","deployment_id":"dep-init"}` +
+					`]}`,
+			},
+			{
+				Name:      "incident_context_get",
+				Arguments: `{"alert_id":"alert-init"}`,
+				Result: `{"alert_ids":["alert-init"],"deployment_ids":["dep-init"],` +
+					`"resources":[{"stack":"testenv-init","service":"api"}]}`,
+			},
+		},
+	}}})
+
+	assert.Equal(t, []string{"alert-init"}, evidence.KnownIdentifiers.AlertIDs)
+	assert.Equal(t, []string{"dep-init"}, evidence.KnownIdentifiers.DeploymentIDs)
+	assert.Equal(t, []string{"testenv-init"}, evidence.KnownIdentifiers.Stacks)
+}
+
+func TestEvidenceFromChatFallsBackToDiscoveryListWhenNoFocusedToolExists(t *testing.T) {
+	evidence := evidenceFromChat(conversation.Chat{Turns: []conversation.Turn{{
+		Role: "assistant",
+		ToolCalls: []conversation.ToolCall{{
+			Name:   "alert_list",
+			Result: `{"alerts":[{"id":"alert-only","deployment_id":"dep-only"}]}`,
+		}},
+	}}})
+
+	assert.Equal(t, []string{"alert-only"}, evidence.KnownIdentifiers.AlertIDs)
+	assert.Equal(t, []string{"dep-only"}, evidence.KnownIdentifiers.DeploymentIDs)
+}

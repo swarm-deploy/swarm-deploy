@@ -17,6 +17,7 @@ const (
 	targetResolveDeploymentLimit = 20
 	targetResolveAlertLimit      = 20
 	targetResolveMaxCandidates   = 10
+	targetResolveMinTextRunes    = 2
 )
 
 // SemanticServiceFinder provides optional semantic fallback when exact/lexical lookup finds no matches.
@@ -131,84 +132,10 @@ func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (r
 	}
 
 	candidatesByKey := make(map[string]*targetCandidate)
-	addCatalog := func(svc servicedomain.Info, source string) {
-		key := candidateKey(svc.Stack, svc.Name)
-		if existing, ok := candidatesByKey[key]; ok {
-			existing.InCatalog = true
-			existing.Managed = svc.Managed
-			if svc.FullName != "" {
-				existing.FullName = svc.FullName
-			}
-			return
-		}
-		candidatesByKey[key] = &targetCandidate{
-			Stack:       svc.Stack,
-			Service:     svc.Name,
-			FullName:    fullServiceName(svc.Stack, svc.Name, svc.FullName),
-			InCatalog:   true,
-			Managed:     svc.Managed,
-			MatchSource: source,
-		}
-	}
+	matchCatalogTargets(catalogServices, query, candidatesByKey)
+	t.matchDeploymentTargets(ctx, query, candidatesByKey)
+	t.matchSemanticTargets(ctx, query, candidatesByKey)
 
-	// 1. Exact catalog matches via domain MatchServiceTarget (handles stack/service, stack_service, short name).
-	for _, svc := range servicedomain.MatchServiceTarget(catalogServices, query) {
-		addCatalog(svc, "catalog")
-	}
-
-	// 2. Also match by exact stack name or webroute domain if nothing matched above.
-	if len(candidatesByKey) == 0 {
-		qLower := strings.ToLower(query)
-		for _, svc := range catalogServices {
-			if strings.EqualFold(svc.Stack, query) || matchesServiceRouteOrText(svc, qLower) {
-				addCatalog(svc, "catalog")
-			}
-		}
-	}
-
-	// 3. Deployment history lookup (finds failed/init services that never entered the catalog).
-	depFilter := deploymentFilterForQuery(query)
-	if t.deployments != nil && (len(depFilter.Stacks) > 0 || len(depFilter.DesiredServices) > 0) {
-		if page, depErr := t.deployments.List(ctx, depFilter); depErr == nil {
-			for _, dep := range page.Deployments {
-				svcName := resolvedServiceFromQuery(query, dep.Stack)
-				if svcName == "" {
-					continue
-				}
-				key := candidateKey(dep.Stack, svcName)
-				existing, ok := candidatesByKey[key]
-				if !ok {
-					existing = &targetCandidate{
-						Stack:       dep.Stack,
-						Service:     svcName,
-						FullName:    fullServiceName(dep.Stack, svcName, ""),
-						InCatalog:   false,
-						Managed:     true,
-						MatchSource: "deployment",
-					}
-					candidatesByKey[key] = existing
-				}
-				if existing.LatestDeploymentID == "" {
-					existing.LatestDeploymentID = dep.ID
-					existing.LatestDeploymentStatus = dep.Status
-				}
-			}
-		}
-	}
-
-	// 4. Semantic fallback ONLY when deterministic catalog + deployment lookup found nothing.
-	if len(candidatesByKey) == 0 && t.semantic != nil {
-		if semanticMatches, semErr := t.semantic.FindServices(ctx, query); semErr == nil {
-			for _, svc := range semanticMatches {
-				if len(candidatesByKey) >= targetResolveMaxCandidates {
-					break
-				}
-				addCatalog(svc, "semantic")
-			}
-		}
-	}
-
-	// 5. Enrich candidates with open alerts.
 	var relatedAlerts []alertSummaryResponse
 	if t.alerts != nil {
 		relatedAlerts = t.correlateOpenAlerts(ctx, query, candidatesByKey)
@@ -224,6 +151,95 @@ func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (r
 		RelatedAlerts: relatedAlerts,
 		Guidance:      guidance,
 	}}, nil
+}
+
+func addCatalogCandidate(candidates map[string]*targetCandidate, svc servicedomain.Info, source string) {
+	key := candidateKey(svc.Stack, svc.Name)
+	if existing, ok := candidates[key]; ok {
+		existing.InCatalog = true
+		existing.Managed = svc.Managed
+		if svc.FullName != "" {
+			existing.FullName = svc.FullName
+		}
+		return
+	}
+	candidates[key] = &targetCandidate{
+		Stack:       svc.Stack,
+		Service:     svc.Name,
+		FullName:    fullServiceName(svc.Stack, svc.Name, svc.FullName),
+		InCatalog:   true,
+		Managed:     svc.Managed,
+		MatchSource: source,
+	}
+}
+
+func matchCatalogTargets(catalogServices []servicedomain.Info, query string, candidates map[string]*targetCandidate) {
+	for _, svc := range servicedomain.MatchServiceTarget(catalogServices, query) {
+		addCatalogCandidate(candidates, svc, "catalog")
+	}
+	if len(candidates) > 0 {
+		return
+	}
+	qLower := strings.ToLower(query)
+	for _, svc := range catalogServices {
+		if strings.EqualFold(svc.Stack, query) || matchesServiceRouteOrText(svc, qLower) {
+			addCatalogCandidate(candidates, svc, "catalog")
+		}
+	}
+}
+
+func (t *TargetResolve) matchDeploymentTargets(
+	ctx context.Context, query string, candidates map[string]*targetCandidate,
+) {
+	depFilter := deploymentFilterForQuery(query)
+	if t.deployments == nil || (len(depFilter.Stacks) == 0 && len(depFilter.DesiredServices) == 0) {
+		return
+	}
+	page, err := t.deployments.List(ctx, depFilter)
+	if err != nil {
+		return
+	}
+	for _, dep := range page.Deployments {
+		svcName := resolvedServiceFromQuery(query, dep.Stack)
+		if svcName == "" {
+			continue
+		}
+		key := candidateKey(dep.Stack, svcName)
+		existing, ok := candidates[key]
+		if !ok {
+			existing = &targetCandidate{
+				Stack:       dep.Stack,
+				Service:     svcName,
+				FullName:    fullServiceName(dep.Stack, svcName, ""),
+				InCatalog:   false,
+				Managed:     true,
+				MatchSource: "deployment",
+			}
+			candidates[key] = existing
+		}
+		if existing.LatestDeploymentID == "" {
+			existing.LatestDeploymentID = dep.ID
+			existing.LatestDeploymentStatus = dep.Status
+		}
+	}
+}
+
+func (t *TargetResolve) matchSemanticTargets(
+	ctx context.Context, query string, candidates map[string]*targetCandidate,
+) {
+	if len(candidates) > 0 || t.semantic == nil {
+		return
+	}
+	semanticMatches, err := t.semantic.FindServices(ctx, query)
+	if err != nil {
+		return
+	}
+	for _, svc := range semanticMatches {
+		if len(candidates) >= targetResolveMaxCandidates {
+			break
+		}
+		addCatalogCandidate(candidates, svc, "semantic")
+	}
 }
 
 func (t *TargetResolve) correlateOpenAlerts(
@@ -306,7 +322,7 @@ func resolvedServiceFromQuery(query, stack string) string {
 }
 
 func matchesServiceRouteOrText(svc servicedomain.Info, qLower string) bool {
-	if len([]rune(qLower)) < 2 {
+	if len([]rune(qLower)) < targetResolveMinTextRunes {
 		return false
 	}
 	for _, route := range svc.WebRoutes {
@@ -370,6 +386,7 @@ func classifyTargetResolution(candidates []targetCandidate) (string, string) {
 			c.Stack, c.Service, c.FullName)
 	default:
 		return "ambiguous", "Multiple distinct targets match this query. Ask the user which stack/service they mean " +
-			"before running scoped reads or mutations, unless the user explicitly asked about all matches or a specific incident."
+			"before running scoped reads or mutations, unless the user explicitly asked about all matches " +
+			"or a specific incident."
 	}
 }

@@ -72,11 +72,10 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 		Stack: "api", Limit: &limit,
 	}})
 	require.NoError(t, err)
-	firstPayload := first.Payload.(struct {
-		Deployments []deploymentSummaryResponse `json:"deployments"`
-		NextCursor  string                      `json:"next_cursor,omitempty"`
-	})
+	firstPayload := first.Payload.(deploymentListResponse)
 	require.Len(t, firstPayload.Deployments, 2)
+	assert.Equal(t, "newest_first", firstPayload.Order)
+	assert.Equal(t, firstPayload.Deployments[0].ID, firstPayload.LatestDeploymentID)
 	require.NotEmpty(t, firstPayload.NextCursor)
 	for _, item := range firstPayload.Deployments {
 		assert.Equal(t, "api", item.Stack)
@@ -86,11 +85,10 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 		Stack: "api", Limit: &limit, Cursor: firstPayload.NextCursor,
 	}})
 	require.NoError(t, err)
-	secondPayload := second.Payload.(struct {
-		Deployments []deploymentSummaryResponse `json:"deployments"`
-		NextCursor  string                      `json:"next_cursor,omitempty"`
-	})
+	secondPayload := second.Payload.(deploymentListResponse)
 	require.Len(t, secondPayload.Deployments, 1)
+	assert.Equal(t, "newest_first", secondPayload.Order)
+	assert.Empty(t, secondPayload.LatestDeploymentID)
 	assert.Empty(t, secondPayload.NextCursor)
 
 	statuses := []deploymentmodel.Status{deploymentmodel.Running, deploymentmodel.Succeeded, deploymentmodel.Interrupted, deploymentmodel.Superseded}
@@ -98,10 +96,7 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			response, listErr := list.Execute(t.Context(), routing.Request{Payload: deploymentListRequest{Status: string(status)}})
 			require.NoError(t, listErr)
-			payload := response.Payload.(struct {
-				Deployments []deploymentSummaryResponse `json:"deployments"`
-				NextCursor  string                      `json:"next_cursor,omitempty"`
-			})
+			payload := response.Payload.(deploymentListResponse)
 			require.NotEmpty(t, payload.Deployments)
 			for _, item := range payload.Deployments {
 				assert.Equal(t, status, item.Status)

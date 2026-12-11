@@ -35,6 +35,7 @@ func NewDeploymentTimelineGet(builder DeploymentTimelineBuilder) *DeploymentTime
 func (*DeploymentTimelineGet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:     config.AssistantToolNameDeployTimelineGet,
+		Tier:     routing.ToolTierCore,
 		Category: "deployments",
 		Description: "Get a chronological deployment timeline of Git metadata, persisted attempts/Init Jobs and correlated " +
 			"Docker events. Resolve deployment_id with deployment_list when needed. Check completeness: missing evidence " +

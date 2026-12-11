@@ -16,7 +16,8 @@ func onlyUnavailableJournalEvidence(state *graphExecutionState) bool {
 		return false
 	}
 	for _, call := range state.toolCalls {
-		if call.Error == "" && call.Name != toolLoadName && call.Name != "target_resolve" && call.Name != serviceListToolName {
+		if call.Error == "" && call.Name != toolLoadName &&
+			call.Name != "target_resolve" && call.Name != serviceListToolName {
 			return false
 		}
 	}
@@ -57,7 +58,7 @@ func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolC
 		}
 	}
 	for _, name := range []string{dockerEventListToolName, deploymentTimelineToolName} {
-		if note := notes[name]; note != "" {
+		if note := notes[name]; note != "" && !strings.Contains(answer, note) {
 			answer = strings.TrimSpace(answer) + "\n\n" + note
 		}
 	}

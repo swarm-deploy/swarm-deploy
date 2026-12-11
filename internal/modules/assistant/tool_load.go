@@ -213,8 +213,10 @@ func buildExtendedToolCatalog(extended []routing.ToolDefinition) string {
 	slices.Sort(categories)
 
 	var catalog strings.Builder
-	catalog.WriteString("## Extended tools (load on demand)\n")
-	catalog.WriteString("Call `tool_load` with exact tool names or category names to attach their schemas on the next step. ")
+	catalog.WriteString("## Extended tools (NOT attached yet — load via tool_load first)\n")
+	catalog.WriteString("Do NOT call these tools directly before loading them — direct calls will fail. ")
+	catalog.WriteString("Call `tool_load` with exact tool or category names first ")
+	catalog.WriteString("to attach their schemas on the next step. ")
 	catalog.WriteString("Loading does not consume a tool-execution round.\n")
 	for _, cat := range categories {
 		fmt.Fprintf(&catalog, "\n[%s]\n", cat)
@@ -255,8 +257,9 @@ func (g *graph) operationPrepareDefinition() routing.ToolDefinition {
 	operations := g.allowedWritableOperations()
 	return routing.ToolDefinition{
 		Name: operationPrepareName,
-		Description: "Prepare a supported state-changing operation for deterministic target validation and explicit user confirmation. " +
-			"No mutation is executed until the user confirms. Provide stack and service separately when known, or target when ambiguous/short. " +
+		Description: "Prepare a supported state-changing operation for deterministic target validation " +
+			"and explicit user confirmation. No mutation is executed until the user confirms. " +
+			"Provide stack and service separately when known, or target when ambiguous/short. " +
 			"Supported operations: " + strings.Join(operations, ", "),
 		ParametersJSONSchema: map[string]any{
 			"type": "object", "additionalProperties": false, "required": []string{"type"},
@@ -307,36 +310,9 @@ func (g *graph) executeToolLoad(state *graphExecutionState, arguments string) (s
 		return "", fmt.Errorf("load between 1 and %d names", maxToolsPerLoadCall)
 	}
 
-	resolved := make([]string, 0, len(request.Names))
-	for _, raw := range request.Names {
-		name := strings.TrimSpace(raw)
-		if name == "" {
-			continue
-		}
-		if _, alreadyAttached := state.effectiveToolSet[name]; alreadyAttached {
-			if !slices.Contains(resolved, name) {
-				resolved = append(resolved, name)
-			}
-			continue
-		}
-		if _, loadable := state.loadableToolSet[name]; loadable {
-			if !slices.Contains(resolved, name) {
-				resolved = append(resolved, name)
-			}
-			continue
-		}
-		if catTools, isCategory := state.extendedByCategory[strings.ToLower(name)]; isCategory {
-			for _, ct := range catTools {
-				if !slices.Contains(resolved, ct) {
-					resolved = append(resolved, ct)
-				}
-			}
-			continue
-		}
-		return "", fmt.Errorf("tool or category %q is unavailable or disallowed", name)
-	}
-	if len(resolved) == 0 {
-		return "", errors.New("no valid tool names provided")
+	resolved, err := resolveToolLoadNames(state, request.Names)
+	if err != nil {
+		return "", err
 	}
 
 	state.toolLoadCalls++
@@ -348,6 +324,42 @@ func (g *graph) executeToolLoad(state *graphExecutionState, arguments string) (s
 	}
 	encoded, err := json.Marshal(map[string]any{"loaded": resolved})
 	return string(encoded), err
+}
+
+func resolveToolLoadNames(state *graphExecutionState, names []string) ([]string, error) {
+	resolved := make([]string, 0, len(names))
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		matched, ok := expandToolLoadName(state, name)
+		if !ok {
+			return nil, fmt.Errorf("tool or category %q is unavailable or disallowed", name)
+		}
+		for _, item := range matched {
+			if !slices.Contains(resolved, item) {
+				resolved = append(resolved, item)
+			}
+		}
+	}
+	if len(resolved) == 0 {
+		return nil, errors.New("no valid tool names provided")
+	}
+	return resolved, nil
+}
+
+func expandToolLoadName(state *graphExecutionState, name string) ([]string, bool) {
+	if _, alreadyAttached := state.effectiveToolSet[name]; alreadyAttached {
+		return []string{name}, true
+	}
+	if _, loadable := state.loadableToolSet[name]; loadable {
+		return []string{name}, true
+	}
+	if catTools, isCategory := state.extendedByCategory[strings.ToLower(name)]; isCategory {
+		return catTools, true
+	}
+	return nil, false
 }
 
 func (g *graph) prepareLoadedOperation(

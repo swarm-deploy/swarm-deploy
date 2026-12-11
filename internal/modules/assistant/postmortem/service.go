@@ -141,23 +141,46 @@ func (s *Service) Generate(
 		// No invented message timestamp: this evidence has not yet been persisted.
 		chat.Turns = append(chat.Turns, conversation.Turn{Role: "assistant", ToolCalls: current.ToolCalls})
 	}
-	evidence := evidenceFromChat(chat)
-	if s.dossiers != nil &&
-		(len(evidence.KnownIdentifiers.AlertIDs) > 0 || len(evidence.KnownIdentifiers.DeploymentIDs) > 0) {
-		if dossier, dossierErr := s.dossiers.Build(ctx, incidentdossier.Request{
-			AlertIDs:        evidence.KnownIdentifiers.AlertIDs,
-			DeploymentIDs:   evidence.KnownIdentifiers.DeploymentIDs,
-			IncludeTimeline: true,
-		}); dossierErr == nil && (len(dossier.Alerts) > 0 || len(dossier.Deployments) > 0) {
-			evidence.Dossier = &dossier
-			evidence.KnownIdentifiers.AlertIDs = mergeSortedUnique(evidence.KnownIdentifiers.AlertIDs, dossier.AlertIDs)
-			evidence.KnownIdentifiers.DeploymentIDs = mergeSortedUnique(evidence.KnownIdentifiers.DeploymentIDs, dossier.DeploymentIDs)
-		}
-	}
+	evidence := s.enrichEvidenceWithDossier(ctx, evidenceFromChat(chat))
 	generated, usage, err := s.generator.Generate(ctx, evidence)
 	if err != nil {
 		return GenerationResult{}, err
 	}
+	return s.persistGenerated(ctx, sourceChatID, current, generated, usage)
+}
+
+func (s *Service) enrichEvidenceWithDossier(ctx context.Context, evidence Evidence) Evidence {
+	if s.dossiers == nil {
+		return evidence
+	}
+	if len(evidence.KnownIdentifiers.AlertIDs) == 0 && len(evidence.KnownIdentifiers.DeploymentIDs) == 0 {
+		return evidence
+	}
+	dossier, err := s.dossiers.Build(ctx, incidentdossier.Request{
+		AlertIDs:        evidence.KnownIdentifiers.AlertIDs,
+		DeploymentIDs:   evidence.KnownIdentifiers.DeploymentIDs,
+		IncludeTimeline: true,
+	})
+	if err != nil || (len(dossier.Alerts) == 0 && len(dossier.Deployments) == 0) {
+		return evidence
+	}
+	evidence.Dossier = &dossier
+	evidence.KnownIdentifiers.AlertIDs = mergeSortedUnique(
+		evidence.KnownIdentifiers.AlertIDs, dossier.AlertIDs,
+	)
+	evidence.KnownIdentifiers.DeploymentIDs = mergeSortedUnique(
+		evidence.KnownIdentifiers.DeploymentIDs, dossier.DeploymentIDs,
+	)
+	return evidence
+}
+
+func (s *Service) persistGenerated(
+	ctx context.Context,
+	sourceChatID string,
+	current CurrentInvestigation,
+	generated Generated,
+	usage conversation.TokenUsage,
+) (GenerationResult, error) {
 	now := s.now().UTC()
 	postmortem := model.Postmortem{
 		ID: uuid.NewString(), SourceChatID: sourceChatID, Title: strings.TrimSpace(generated.Title),
@@ -173,7 +196,7 @@ func (s *Service) Generate(
 		answer = "Postmortem created."
 	}
 	result := GenerationResult{Answer: answer, AnswerSequence: -1}
-	err = s.tx.WithinTransaction(ctx, func(ctx context.Context) error {
+	err := s.tx.WithinTransaction(ctx, func(ctx context.Context) error {
 		if current.Investigated {
 			if markErr := s.history.MarkIncidentInvestigation(ctx, sourceChatID); markErr != nil {
 				return markErr

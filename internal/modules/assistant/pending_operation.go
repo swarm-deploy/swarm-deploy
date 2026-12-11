@@ -258,7 +258,6 @@ func (t *operationTurn) startPendingOperation(
 	return t.confirmOperation(op), usage
 }
 
-//nolint:nestif // Scope-specific target revalidation keeps stack and service warnings explicit.
 func (t *operationTurn) startPauseOperation(
 	ctx context.Context,
 	op PendingOperation,
@@ -267,30 +266,43 @@ func (t *operationTurn) startPauseOperation(
 		return t.texts.Text("operation.pause_unavailable"), conversation.TokenUsage{}
 	}
 	target := strings.Trim(strings.TrimSpace(op.Target), "/")
-	if op.Scope == "" {
-		if strings.Contains(target, "/") {
-			op.Scope = string(syncpause.ScopeService)
-		} else {
-			op.Scope = string(syncpause.ScopeStack)
-		}
-	}
+	op.Scope = resolvePauseScope(op.Scope, target)
 	if op.Scope != string(syncpause.ScopeStack) && op.Scope != string(syncpause.ScopeService) {
 		t.next = &op
 		return t.texts.Text("operation.ask_scope"), conversation.TokenUsage{}
 	}
 	if op.Scope == string(syncpause.ScopeStack) {
-		op.Stack = target
-		state, err := t.pauseTargets.GetStack(ctx, op.Stack)
-		if err != nil {
-			t.next = &op
-			return t.texts.Text("operation.stack_not_found"), conversation.TokenUsage{}
-		}
-		if op.Type == OperationSyncPauseResume {
-			op.RemainingServicePauses = len(state.ServicePauses)
-		}
-		return t.confirmOperation(op), conversation.TokenUsage{}
+		return t.startStackPauseOperation(ctx, op, target), conversation.TokenUsage{}
 	}
+	return t.startServicePauseOperation(ctx, op, target)
+}
 
+func resolvePauseScope(scope, target string) string {
+	if scope != "" {
+		return scope
+	}
+	if strings.Contains(target, "/") {
+		return string(syncpause.ScopeService)
+	}
+	return string(syncpause.ScopeStack)
+}
+
+func (t *operationTurn) startStackPauseOperation(ctx context.Context, op PendingOperation, target string) string {
+	op.Stack = target
+	state, err := t.pauseTargets.GetStack(ctx, op.Stack)
+	if err != nil {
+		t.next = &op
+		return t.texts.Text("operation.stack_not_found")
+	}
+	if op.Type == OperationSyncPauseResume {
+		op.RemainingServicePauses = len(state.ServicePauses)
+	}
+	return t.confirmOperation(op)
+}
+
+func (t *operationTurn) startServicePauseOperation(
+	ctx context.Context, op PendingOperation, target string,
+) (string, conversation.TokenUsage) {
 	var usage conversation.TokenUsage
 	stack, service, ok := strings.Cut(target, "/")
 	if !ok || strings.TrimSpace(stack) == "" || strings.TrimSpace(service) == "" {
@@ -368,28 +380,46 @@ func (t *operationTurn) handlePendingCollection(
 		t.pending.delete(t.conversationID)
 		return true, t.texts.Text("operation.cancelled"), conversation.TokenUsage{}, nil
 	}
-	expectsCount := op.Type == OperationServiceReplicasSet && op.Stack != "" && op.Service != "" && op.Replicas == nil
-	if (expectsCount && len(strings.Fields(message)) > 1) ||
-		(isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceTargetReply(message))) {
+	if shouldCancelPendingCollection(op, message) {
 		t.pending.delete(t.conversationID)
 		return false, "", conversation.TokenUsage{}, nil
 	}
-
-	if isSelfHealOperation(op.Type) {
-		target := op.replyTarget(message)
-		answer, usage := t.collectSelfHeal(ctx, op, target)
+	if answer, usage, handled := t.handleSpecializedPendingCollection(ctx, message, op); handled {
 		return true, answer, usage, nil
 	}
+	return t.collectRuntimeServiceOperation(ctx, message, op)
+}
+
+func shouldCancelPendingCollection(op PendingOperation, message string) bool {
+	expectsCount := op.Type == OperationServiceReplicasSet && op.Stack != "" && op.Service != "" && op.Replicas == nil
+	if expectsCount && len(strings.Fields(message)) > 1 {
+		return true
+	}
+	return isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceTargetReply(message))
+}
+
+func (t *operationTurn) handleSpecializedPendingCollection(
+	ctx context.Context, message string, op PendingOperation,
+) (string, conversation.TokenUsage, bool) {
+	if isSelfHealOperation(op.Type) {
+		answer, usage := t.collectSelfHeal(ctx, op, op.replyTarget(message))
+		return answer, usage, true
+	}
 	if op.Type == OperationServiceImagePin {
-		target := op.replyTarget(message)
-		answer, usage := t.collectImagePin(ctx, op, target)
-		return true, answer, usage, nil
+		answer, usage := t.collectImagePin(ctx, op, op.replyTarget(message))
+		return answer, usage, true
 	}
 	if op.Type == OperationSyncPauseSet || op.Type == OperationSyncPauseResume {
 		op.Target = op.replyTarget(message)
 		answer, usage := t.startPauseOperation(ctx, op)
-		return true, answer, usage, nil
+		return answer, usage, true
 	}
+	return "", conversation.TokenUsage{}, false
+}
+
+func (t *operationTurn) collectRuntimeServiceOperation(
+	ctx context.Context, message string, op PendingOperation,
+) (bool, string, conversation.TokenUsage, error) {
 	var usage conversation.TokenUsage
 	if op.Stack == "" || op.Service == "" {
 		resolution, resolutionUsage, err := t.serviceTargets.resolve(ctx, op.replyTarget(message))

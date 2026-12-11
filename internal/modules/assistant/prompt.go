@@ -15,10 +15,16 @@ const (
 )
 
 const (
-	writableAccessPolicy = "- State-changing operations are never executed directly. Call `operation_prepare` alone with the operation type and target; the backend handles target validation and explicit user confirmation.\n" +
+	writableAccessPolicy = "- State-changing operations are never executed directly. " +
+		"Call `operation_prepare` alone with the operation type and target; " +
+		"the backend handles target validation and explicit user confirmation.\n" +
 		"- Never claim an operation succeeded until a confirmed tool result reports success."
-	readOnlyAccessPolicy = "- **READ-ONLY CHAT:** You cannot change runtime or GitOps state. `operation_prepare` is unavailable.\n" +
-		"- If the user explicitly asks to perform a supported mutation (restart, scale, sync, pause, self-heal, pin image), immediately call `operation_blocked` with its operation type. Do not ask for target clarification or confirmation; a later 'yes' cannot grant write access."
+	readOnlyAccessPolicy = "- **READ-ONLY CHAT:** You cannot change runtime or GitOps state. " +
+		"`operation_prepare` is unavailable.\n" +
+		"- If the user explicitly asks to perform a supported mutation " +
+		"(restart, scale, sync, pause, self-heal, pin image), immediately call `operation_blocked` " +
+		"with its operation type. Do not ask for target clarification or confirmation; " +
+		"a later 'yes' cannot grant write access."
 )
 
 //go:embed prompts/base.md

@@ -184,7 +184,8 @@ func (l *AlertList) Execute(ctx context.Context, request routing.Request) (routi
 	}
 	result := alertListResponse{Alerts: items, Truncated: truncated}
 	if truncated {
-		result.Coverage = "Only the newest matching incidents are shown. Narrow kind, status, or resource_id before concluding no incident exists."
+		result.Coverage = "Only the newest matching incidents are shown. " +
+			"Narrow kind, status, or resource_id before concluding no incident exists."
 	}
 	return routing.Response{Payload: result}, nil
 }

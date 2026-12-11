@@ -107,7 +107,9 @@ func NewExecutor(
 		NewOutboxStatusGet(eventModule.Outbox),
 		NewReportPromptInjection(eventModule.Dispatcher),
 	}
-	toolComponents = appendOptionalReadTools(toolComponents, journal, releaseReaders, profiles)
+	toolComponents = appendOptionalReadTools(
+		toolComponents, journal, resourcesModule.ServiceStore, releaseReaders, profiles,
+	)
 	if selfHeal != nil {
 		toolComponents = append(toolComponents,
 			&serviceSelfHeal{
@@ -152,11 +154,15 @@ func NewExecutor(
 }
 
 func appendOptionalReadTools(
-	components []routing.Tool, journal DockerEventReader, readers []ReleaseReader, profiles ResourceProfileQuery,
+	components []routing.Tool,
+	journal DockerEventReader,
+	services ServicesReader,
+	readers []ReleaseReader,
+	profiles ResourceProfileQuery,
 ) []routing.Tool {
 	components = append(components, resourceProfileTools(profiles)...)
 	if journal != nil {
-		components = append(components, NewDockerEventList(journal, time.Now), NewDockerEventGet(journal))
+		components = append(components, NewDockerEventList(journal, time.Now, services), NewDockerEventGet(journal))
 	}
 	if len(readers) == 0 {
 		return components

@@ -225,3 +225,24 @@ func TestReasoningEffortPropagationAndTargetResolverBudget(t *testing.T) {
 		assert.GreaterOrEqual(t, completer.requests[0].MaxTokens, 4096)
 	})
 }
+
+func TestAppendEvidenceCoverageDeduplicatesExistingFooter(t *testing.T) {
+	g := &graph{
+		config: Config{
+			Localizer: testAssistantTexts(t, "en"),
+		},
+	}
+	calls := []conversation.ToolCall{{
+		Name:   dockerEventListToolName,
+		Result: `{"events":[],"next_cursor":""}`,
+	}}
+	footer := g.config.Localizer.Format("chat.journal_coverage", map[string]any{
+		"Count": 0, "More": false,
+	})
+
+	withAppended := g.appendEvidenceCoverage("No Docker events found.", calls)
+	assert.Equal(t, 1, strings.Count(withAppended, footer))
+
+	alreadyPresent := g.appendEvidenceCoverage("No Docker events found.\n\n"+footer, calls)
+	assert.Equal(t, 1, strings.Count(alreadyPresent, footer))
+}

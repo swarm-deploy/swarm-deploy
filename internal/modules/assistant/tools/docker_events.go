@@ -12,6 +12,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 const (
@@ -100,13 +101,18 @@ type dockerEventGetResponse struct {
 
 // DockerEventList searches compact Docker Engine event summaries.
 type DockerEventList struct {
-	journal DockerEventReader
-	now     func() time.Time
+	journal  DockerEventReader
+	now      func() time.Time
+	services ServicesReader // optional
 }
 
 // NewDockerEventList creates the docker_event_list tool.
-func NewDockerEventList(journal DockerEventReader, now func() time.Time) *DockerEventList {
-	return &DockerEventList{journal: journal, now: now}
+func NewDockerEventList(journal DockerEventReader, now func() time.Time, services ...ServicesReader) *DockerEventList {
+	var catalog ServicesReader
+	if len(services) > 0 {
+		catalog = services[0]
+	}
+	return &DockerEventList{journal: journal, now: now, services: catalog}
 }
 
 // Definition returns tool metadata visible to the model.
@@ -162,6 +168,10 @@ func (l *DockerEventList) Execute(ctx context.Context, request routing.Request) 
 		return routing.Response{}, err
 	}
 	query, err := parsed.query(l.now)
+	if err != nil {
+		return routing.Response{}, err
+	}
+	query.ServiceNames, err = l.resolveServiceNames(ctx, query.StackNames, query.ServiceNames)
 	if err != nil {
 		return routing.Response{}, err
 	}
@@ -252,6 +262,86 @@ func journalServiceNames(names []string) []string {
 		}
 	}
 	return result
+}
+
+// resolveServiceNames qualifies bare short service names against an explicit stack filter
+// or the service catalog, rejecting ambiguous short names instead of returning false empty pages.
+func (l *DockerEventList) resolveServiceNames(
+	ctx context.Context,
+	stackNames, serviceNames []string,
+) ([]string, error) {
+	if len(serviceNames) == 0 {
+		return serviceNames, nil
+	}
+	resolved := slices.Clone(serviceNames)
+	var singleStack string
+	if len(stackNames) == 1 {
+		singleStack = strings.TrimSpace(stackNames[0])
+	}
+	var catalog []servicedomain.Info
+	catalogLoaded := false
+
+	for i, raw := range resolved {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		if singleStack != "" && !strings.Contains(name, "_") && !strings.Contains(name, "/") {
+			resolved[i] = singleStack + "_" + name
+			continue
+		}
+		if len(stackNames) > 0 || l.services == nil {
+			continue
+		}
+		if !catalogLoaded {
+			catalogLoaded = true
+			if items, err := l.services.ReadAll(ctx); err == nil {
+				catalog = items
+			}
+		}
+		if catalog == nil {
+			continue
+		}
+		normalized, err := resolveCatalogServiceName(catalog, name)
+		if err != nil {
+			return nil, err
+		}
+		resolved[i] = normalized
+	}
+	return resolved, nil
+}
+
+func resolveCatalogServiceName(items []servicedomain.Info, name string) (string, error) {
+	if matchesExactFullName(items, name) {
+		return name, nil
+	}
+	var exactShort []servicedomain.Info
+	for _, item := range items {
+		if strings.EqualFold(item.Name, name) {
+			exactShort = append(exactShort, item)
+		}
+	}
+	if len(exactShort) > 1 {
+		candidates := servicedomain.QualifiedNames(exactShort)
+		return "", fmt.Errorf(
+			"ambiguous short service name %q matches multiple services (%s); "+
+				"ask the user which stack they mean before querying Docker events",
+			name, strings.Join(candidates, ", "),
+		)
+	}
+	if len(exactShort) == 1 {
+		return fullServiceName(exactShort[0].Stack, exactShort[0].Name, exactShort[0].FullName), nil
+	}
+	return name, nil
+}
+
+func matchesExactFullName(items []servicedomain.Info, name string) bool {
+	for _, item := range items {
+		if strings.EqualFold(fullServiceName(item.Stack, item.Name, item.FullName), name) {
+			return true
+		}
+	}
+	return false
 }
 
 // DockerEventGet reads a single retained Docker Engine event.

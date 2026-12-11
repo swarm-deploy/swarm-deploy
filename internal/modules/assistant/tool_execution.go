@@ -152,7 +152,8 @@ func summarizeObservedEntities(calls []conversation.ToolCall, checker *guard.Inj
 		entities.collectFromJSON(call.Name, call.Arguments)
 		entities.collectFromJSON(call.Name, call.Result)
 	}
-	parts := make([]string, 0, 3)
+	const maxObservedEntityGroups = 3
+	parts := make([]string, 0, maxObservedEntityGroups)
 	if len(entities.targets) > 0 {
 		parts = append(parts, "targets="+strings.Join(entities.targets, ","))
 	}
@@ -182,39 +183,48 @@ func (e *observedEntities) collectFromJSON(toolName, raw string) {
 func (e *observedEntities) walk(toolName string, value any) {
 	switch typed := value.(type) {
 	case map[string]any:
-		stack, _ := typed["stack"].(string)
-		if stack == "" {
-			stack, _ = typed["stack_name"].(string)
-		}
-		service, _ := typed["service"].(string)
-		if service == "" {
-			service, _ = typed["service_name"].(string)
-		}
-		if stack != "" && service != "" {
-			e.targets = appendBoundedUnique(e.targets, strings.TrimSpace(stack)+"/"+strings.TrimSpace(service))
-		}
-		if id, ok := typed["deployment_id"].(string); ok && strings.TrimSpace(id) != "" {
-			e.deploymentIDs = appendBoundedUnique(e.deploymentIDs, strings.TrimSpace(id))
-		}
-		if id, ok := typed["alert_id"].(string); ok && strings.TrimSpace(id) != "" {
-			e.alertIDs = appendBoundedUnique(e.alertIDs, strings.TrimSpace(id))
-		}
-		if id, ok := typed["id"].(string); ok && strings.TrimSpace(id) != "" {
-			switch {
-			case strings.HasPrefix(toolName, "deployment_"):
-				e.deploymentIDs = appendBoundedUnique(e.deploymentIDs, strings.TrimSpace(id))
-			case strings.HasPrefix(toolName, "alert_"):
-				e.alertIDs = appendBoundedUnique(e.alertIDs, strings.TrimSpace(id))
-			}
-		}
-		for _, child := range typed {
-			e.walk(toolName, child)
-		}
+		e.walkObject(toolName, typed)
 	case []any:
 		for _, item := range typed {
 			e.walk(toolName, item)
 		}
 	}
+}
+
+func (e *observedEntities) walkObject(toolName string, object map[string]any) {
+	stack := firstNonEmptyString(object, "stack", "stack_name")
+	service := firstNonEmptyString(object, "service", "service_name")
+	if stack != "" && service != "" {
+		e.targets = appendBoundedUnique(e.targets, stack+"/"+service)
+	}
+	if id := firstNonEmptyString(object, "deployment_id"); id != "" {
+		e.deploymentIDs = appendBoundedUnique(e.deploymentIDs, id)
+	}
+	if id := firstNonEmptyString(object, "alert_id", "alertId"); id != "" {
+		e.alertIDs = appendBoundedUnique(e.alertIDs, id)
+	}
+	if id := firstNonEmptyString(object, "id"); id != "" {
+		switch {
+		case strings.HasPrefix(toolName, "deployment_"):
+			e.deploymentIDs = appendBoundedUnique(e.deploymentIDs, id)
+		case strings.HasPrefix(toolName, "alert_"):
+			e.alertIDs = appendBoundedUnique(e.alertIDs, id)
+		}
+	}
+	for _, child := range object {
+		e.walk(toolName, child)
+	}
+}
+
+func firstNonEmptyString(object map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if raw, ok := object[key].(string); ok {
+			if trimmed := strings.TrimSpace(raw); trimmed != "" {
+				return trimmed
+			}
+		}
+	}
+	return ""
 }
 
 func appendBoundedUnique(list []string, value string) []string {

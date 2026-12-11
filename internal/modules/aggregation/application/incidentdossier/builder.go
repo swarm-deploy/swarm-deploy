@@ -11,13 +11,15 @@ import (
 )
 
 const (
-	maxDossierAlerts      = 8
-	maxDossierDeployments = 5
-	maxDossierAttempts    = 3
-	maxDossierTimelines   = 2
-	maxTimelineEvents     = 24
-	scopeDeploymentLimit  = 3
-	scopeAlertLimit       = 10
+	maxDossierAlerts        = 8
+	maxDossierDeployments   = 5
+	maxDossierAttempts      = 3
+	maxDossierTimelines     = 2
+	maxTimelineEvents       = 24
+	scopeDeploymentLimit    = 3
+	scopeAlertLimit         = 10
+	scopeResourceIDCapacity = 2
+	timelineTailOffset      = 2
 )
 
 // Builder correlates alerts, deployments, and optional timelines into one read-only dossier.
@@ -34,97 +36,23 @@ func NewBuilder(alerts AlertReader, deployments DeploymentReader, timeline Timel
 
 // Build assembles a deterministic, bounded dossier from authoritative module stores.
 func (b *Builder) Build(ctx context.Context, req Request) (Dossier, error) {
-	alertsByID := make(map[string]alertdomain.Alert)
-	deploymentsByID := make(map[string]deploymentmodel.Deployment)
-	var missingAlerts []string
-	var missingDeployments []string
+	alertsByID, missingAlerts := b.loadAnchorAlerts(ctx, req.AlertIDs)
+	deploymentsByID, missingDeployments := b.loadAnchorDeployments(ctx, req.DeploymentIDs)
 
-	// 1. Load explicit alert anchors.
-	for _, id := range cleanUniqueIDs(req.AlertIDs, maxDossierAlerts) {
-		item, err := b.alerts.Get(ctx, id)
-		if err != nil {
-			missingAlerts = append(missingAlerts, id)
-			continue
-		}
-		alertsByID[item.ID] = item
-	}
-
-	// 2. Load explicit deployment anchors.
-	for _, id := range cleanUniqueIDs(req.DeploymentIDs, maxDossierDeployments) {
-		item, err := b.deployments.Get(ctx, id)
-		if err != nil {
-			missingDeployments = append(missingDeployments, id)
-			continue
-		}
-		deploymentsByID[item.ID] = item
-	}
-
-	// 3. Scope-based discovery when caller specified stack/service without exhaustive IDs.
 	stack := strings.TrimSpace(req.Stack)
 	service := strings.TrimSpace(req.Service)
 	if len(alertsByID) == 0 && len(deploymentsByID) == 0 && (stack != "" || service != "") {
 		b.discoverByScope(ctx, stack, service, alertsByID, deploymentsByID)
 	}
 
-	// 4. Correlate alert -> linked deployment.
-	for _, alert := range sortedAlerts(alertsByID) {
-		depID := strings.TrimSpace(alert.DeploymentID)
-		if depID == "" || len(deploymentsByID) >= maxDossierDeployments {
-			continue
-		}
-		if _, exists := deploymentsByID[depID]; exists {
-			continue
-		}
-		dep, err := b.deployments.Get(ctx, depID)
-		if err != nil {
-			if !slices.Contains(missingDeployments, depID) {
-				missingDeployments = append(missingDeployments, depID)
-			}
-			continue
-		}
-		deploymentsByID[dep.ID] = dep
-	}
-
-	// 5. Correlate deployment -> alerts that explicitly reference that deployment_id.
+	missingDeployments = b.correlateLinkedDeployments(ctx, alertsByID, deploymentsByID, missingDeployments)
 	b.correlateAlertsForDeployments(ctx, deploymentsByID, alertsByID)
 
-	// 6. Build deterministic sorted outputs.
 	alerts := sortedAlerts(alertsByID)
 	deployments := sortedDeployments(deploymentsByID)
-
-	alertEntries := make([]AlertEntry, 0, len(alerts))
-	alertIDs := make([]string, 0, len(alerts))
-	for _, a := range alerts {
-		alertEntries = append(alertEntries, toAlertEntry(a))
-		alertIDs = append(alertIDs, a.ID)
-	}
-	slices.Sort(alertIDs)
-
-	deploymentEntries := make([]DeploymentEntry, 0, len(deployments))
-	deploymentIDs := make([]string, 0, len(deployments))
-	for _, d := range deployments {
-		deploymentEntries = append(deploymentEntries, toDeploymentEntry(d))
-		deploymentIDs = append(deploymentIDs, d.ID)
-	}
-	slices.Sort(deploymentIDs)
-
-	// 7. Optional bounded deployment timelines (prefer failed/interrupted, newest first).
-	var timelines []TimelineSummary
-	timelineErrors := 0
-	if req.IncludeTimeline && b.timeline != nil {
-		for _, dep := range selectTimelineDeployments(deployments, maxDossierTimelines) {
-			tl, err := b.timeline.Build(ctx, dep.ID)
-			if err != nil {
-				timelineErrors++
-				continue
-			}
-			timelines = append(timelines, TimelineSummary{
-				DeploymentID: dep.ID,
-				Completeness: tl.Completeness,
-				Events:       reduceTimelineEvents(tl.Events, maxTimelineEvents),
-			})
-		}
-	}
+	alertEntries, alertIDs := buildAlertEntries(alerts)
+	deploymentEntries, deploymentIDs := buildDeploymentEntries(deployments)
+	timelines, timelineErrors := b.buildTimelines(ctx, deployments, req.IncludeTimeline)
 
 	slices.Sort(missingAlerts)
 	slices.Sort(missingDeployments)
@@ -147,13 +75,122 @@ func (b *Builder) Build(ctx context.Context, req Request) (Dossier, error) {
 	}, nil
 }
 
+func (b *Builder) loadAnchorAlerts(ctx context.Context, ids []string) (map[string]alertdomain.Alert, []string) {
+	alertsByID := make(map[string]alertdomain.Alert)
+	var missing []string
+	for _, id := range cleanUniqueIDs(ids, maxDossierAlerts) {
+		item, err := b.alerts.Get(ctx, id)
+		if err != nil {
+			missing = append(missing, id)
+			continue
+		}
+		alertsByID[item.ID] = item
+	}
+	return alertsByID, missing
+}
+
+func (b *Builder) loadAnchorDeployments(
+	ctx context.Context, ids []string,
+) (map[string]deploymentmodel.Deployment, []string) {
+	deploymentsByID := make(map[string]deploymentmodel.Deployment)
+	var missing []string
+	for _, id := range cleanUniqueIDs(ids, maxDossierDeployments) {
+		item, err := b.deployments.Get(ctx, id)
+		if err != nil {
+			missing = append(missing, id)
+			continue
+		}
+		deploymentsByID[item.ID] = item
+	}
+	return deploymentsByID, missing
+}
+
+func (b *Builder) correlateLinkedDeployments(
+	ctx context.Context,
+	alertsByID map[string]alertdomain.Alert,
+	deploymentsByID map[string]deploymentmodel.Deployment,
+	missingDeployments []string,
+) []string {
+	for _, alert := range sortedAlerts(alertsByID) {
+		depID := strings.TrimSpace(alert.DeploymentID)
+		if depID == "" || len(deploymentsByID) >= maxDossierDeployments {
+			continue
+		}
+		if _, exists := deploymentsByID[depID]; exists {
+			continue
+		}
+		dep, err := b.deployments.Get(ctx, depID)
+		if err != nil {
+			if !slices.Contains(missingDeployments, depID) {
+				missingDeployments = append(missingDeployments, depID)
+			}
+			continue
+		}
+		deploymentsByID[dep.ID] = dep
+	}
+	return missingDeployments
+}
+
+func (b *Builder) buildTimelines(
+	ctx context.Context, deployments []deploymentmodel.Deployment, include bool,
+) ([]TimelineSummary, int) {
+	if !include || b.timeline == nil {
+		return nil, 0
+	}
+	var timelines []TimelineSummary
+	timelineErrors := 0
+	for _, dep := range selectTimelineDeployments(deployments, maxDossierTimelines) {
+		tl, err := b.timeline.Build(ctx, dep.ID)
+		if err != nil {
+			timelineErrors++
+			continue
+		}
+		timelines = append(timelines, TimelineSummary{
+			DeploymentID: dep.ID,
+			Completeness: tl.Completeness,
+			Events:       reduceTimelineEvents(tl.Events, maxTimelineEvents),
+		})
+	}
+	return timelines, timelineErrors
+}
+
+func buildAlertEntries(alerts []alertdomain.Alert) ([]AlertEntry, []string) {
+	entries := make([]AlertEntry, 0, len(alerts))
+	ids := make([]string, 0, len(alerts))
+	for _, a := range alerts {
+		entries = append(entries, toAlertEntry(a))
+		ids = append(ids, a.ID)
+	}
+	slices.Sort(ids)
+	return entries, ids
+}
+
+func buildDeploymentEntries(deployments []deploymentmodel.Deployment) ([]DeploymentEntry, []string) {
+	entries := make([]DeploymentEntry, 0, len(deployments))
+	ids := make([]string, 0, len(deployments))
+	for _, d := range deployments {
+		entries = append(entries, toDeploymentEntry(d))
+		ids = append(ids, d.ID)
+	}
+	slices.Sort(ids)
+	return entries, ids
+}
+
 func (b *Builder) discoverByScope(
 	ctx context.Context,
 	stack, service string,
 	alertsByID map[string]alertdomain.Alert,
 	deploymentsByID map[string]deploymentmodel.Deployment,
 ) {
-	// Discover relevant deployments first (includes failed/init deployments absent from catalog).
+	b.discoverDeploymentsByScope(ctx, stack, service, deploymentsByID)
+	b.discoverAlertsByScope(ctx, stack, service, alertsByID)
+}
+
+func (b *Builder) discoverDeploymentsByScope(
+	ctx context.Context,
+	stack, service string,
+	deploymentsByID map[string]deploymentmodel.Deployment,
+) {
 	depFilter := deploymentmodel.ListFilter{Limit: scopeDeploymentLimit}
 	if stack != "" {
 		depFilter.Stacks = []string{stack}
@@ -161,19 +198,26 @@ func (b *Builder) discoverByScope(
 	if service != "" {
 		depFilter.DesiredServices = []string{service}
 	}
-	if page, err := b.deployments.List(ctx, depFilter); err == nil {
-		for _, summary := range page.Deployments {
-			if len(deploymentsByID) >= maxDossierDeployments {
-				break
-			}
-			if dep, getErr := b.deployments.Get(ctx, summary.ID); getErr == nil {
-				deploymentsByID[dep.ID] = dep
-			}
+	page, err := b.deployments.List(ctx, depFilter)
+	if err != nil {
+		return
+	}
+	for _, summary := range page.Deployments {
+		if len(deploymentsByID) >= maxDossierDeployments {
+			break
+		}
+		if dep, getErr := b.deployments.Get(ctx, summary.ID); getErr == nil {
+			deploymentsByID[dep.ID] = dep
 		}
 	}
+}
 
-	// Discover open alerts for exact stack and stack/service identities.
-	resourceIDs := make([]string, 0, 2)
+func (b *Builder) discoverAlertsByScope(
+	ctx context.Context,
+	stack, service string,
+	alertsByID map[string]alertdomain.Alert,
+) {
+	resourceIDs := make([]string, 0, scopeResourceIDCapacity)
 	if stack != "" && service != "" {
 		resourceIDs = append(resourceIDs, stack+"/"+service)
 	}
@@ -242,49 +286,59 @@ func extractResources(
 	requestedStack, requestedService string,
 ) []Resource {
 	seen := make(map[Resource]struct{})
-	add := func(stack, service string) {
-		stack = strings.TrimSpace(stack)
-		service = strings.TrimSpace(service)
-		if stack == "" && service == "" {
-			return
-		}
-		seen[Resource{Stack: stack, Service: service}] = struct{}{}
-	}
+	addAlertResources(seen, alerts)
+	addDeploymentResources(seen, deployments)
+	return deduplicateResources(seen, requestedStack, requestedService)
+}
 
+func addResource(seen map[Resource]struct{}, stack, service string) {
+	stack = strings.TrimSpace(stack)
+	service = strings.TrimSpace(service)
+	if stack == "" && service == "" {
+		return
+	}
+	seen[Resource{Stack: stack, Service: service}] = struct{}{}
+}
+
+func addAlertResources(seen map[Resource]struct{}, alerts []alertdomain.Alert) {
 	for _, alert := range alerts {
 		switch alert.ResourceType {
 		case alertdomain.ResourceTypeService:
 			s, svc, ok := strings.Cut(alert.ResourceID, "/")
 			if ok {
-				add(s, svc)
+				addResource(seen, s, svc)
 			} else {
-				add("", alert.ResourceID)
+				addResource(seen, "", alert.ResourceID)
 			}
 		case alertdomain.ResourceTypeStack:
-			add(alert.ResourceID, "")
+			addResource(seen, alert.ResourceID, "")
+		case alertdomain.ResourceTypeNode, alertdomain.ResourceTypeRepository, alertdomain.ResourceTypeMessenger:
 		}
 	}
+}
 
+func addDeploymentResources(seen map[Resource]struct{}, deployments []deploymentmodel.Deployment) {
 	for _, dep := range deployments {
 		addedService := false
 		for _, attempt := range dep.Attempts {
 			for _, svc := range attempt.TargetServices {
-				add(dep.Stack, svc)
+				addResource(seen, dep.Stack, svc)
 				addedService = true
 			}
 			for _, job := range attempt.InitJobs {
 				if job.ServiceName != "" {
-					add(dep.Stack, job.ServiceName)
+					addResource(seen, dep.Stack, job.ServiceName)
 					addedService = true
 				}
 			}
 		}
 		if !addedService && dep.Stack != "" {
-			add(dep.Stack, "")
+			addResource(seen, dep.Stack, "")
 		}
 	}
+}
 
-	// If we have specific stack/service entries for a stack, drop redundant bare stack-only entries.
+func deduplicateResources(seen map[Resource]struct{}, requestedStack, requestedService string) []Resource {
 	stacksWithService := make(map[string]struct{})
 	for res := range seen {
 		if res.Stack != "" && res.Service != "" {
@@ -292,15 +346,9 @@ func extractResources(
 		}
 	}
 	if requestedStack != "" && requestedService != "" {
-		if _, hasEvidence := stacksWithService[requestedStack]; !hasEvidence {
-			// Preserve requested service when deployment/alert evidence exists for that stack.
-			for res := range seen {
-				if res.Stack == requestedStack {
-					add(requestedStack, requestedService)
-					stacksWithService[requestedStack] = struct{}{}
-					break
-				}
-			}
+		if _, hasEvidence := stacksWithService[requestedStack]; !hasEvidence && hasStackEvidence(seen, requestedStack) {
+			addResource(seen, requestedStack, requestedService)
+			stacksWithService[requestedStack] = struct{}{}
 		}
 	}
 
@@ -320,6 +368,15 @@ func extractResources(
 		return strings.Compare(a.Service, b.Service)
 	})
 	return result
+}
+
+func hasStackEvidence(seen map[Resource]struct{}, stack string) bool {
+	for res := range seen {
+		if res.Stack == stack {
+			return true
+		}
+	}
+	return false
 }
 
 func selectTimelineDeployments(deployments []deploymentmodel.Deployment, limit int) []deploymentmodel.Deployment {
@@ -372,7 +429,7 @@ func reduceTimelineEvents(events []deploymenttimeline.TimelineEvent, limit int) 
 			addIdx(i)
 		}
 	}
-	for i := len(events) - 2; i >= 1 && len(picked) < limit; i-- {
+	for i := len(events) - timelineTailOffset; i >= 1 && len(picked) < limit; i-- {
 		addIdx(i)
 	}
 	for i, ev := range events {
