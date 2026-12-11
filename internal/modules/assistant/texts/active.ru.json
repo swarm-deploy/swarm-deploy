@@ -1,7 +1,7 @@
 {
   "chat.journal_unavailable_evidence": "Node Journal API недоступен, поэтому запрошенные Docker events прочитать не удалось. Данные событий не получены; причина недоступности API и состояние контейнеров не установлены.",
   "chat.journal_coverage": "Последняя страница Journal: {{.Count}} событий; есть следующие страницы: {{.More}}. Это только сохранённые данные, полнота истории не гарантируется.",
-  "chat.timeline_coverage": "Полнота источников таймлайна: Git получен={{.Commit}}, Journal доступен={{.Journal}}, журнал обрезан={{.JournalTruncated}}, корреляция неполна={{.CorrelationIncomplete}}, пропущено событий={{.Omitted}}, результат обрезан={{.Truncated}}.",
+  "chat.timeline_coverage": "Полнота источников таймлайна: Git получен={{.Commit}}, Journal доступен={{.Journal}}, событий контейнеров в окне деплоя={{.ContainerEvents}}, журнал обрезан={{.JournalTruncated}}, корреляция неполна={{.CorrelationIncomplete}}, пропущено событий={{.Omitted}}, результат обрезан={{.Truncated}}.",
   "chat.busy": "Ассистент занят. Повторите запрос позже.",
   "chat.conversation_busy": "Ассистент ещё отвечает в этом чате. Дождитесь ответа.",
   "chat.disabled": "Ассистент отключён в конфигурации.",

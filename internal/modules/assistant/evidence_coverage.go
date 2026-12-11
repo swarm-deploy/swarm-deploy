@@ -7,6 +7,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 )
 
 // A typed source outage with no operational evidence cannot support a diagnosis.
@@ -45,15 +46,20 @@ func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolC
 			}
 		case deploymentTimelineToolName:
 			var result struct {
-				Completeness *deploymenttimeline.Completeness `json:"completeness"`
+				Events       []deploymenttimeline.TimelineEvent `json:"events"`
+				Completeness *deploymenttimeline.Completeness   `json:"completeness"`
 			}
 			if json.Unmarshal([]byte(call.Result), &result) == nil && result.Completeness != nil {
-				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(*result.Completeness)
+				_, containerEvents := tools.CountTimelineRuntimeEvents(result.Events)
+				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(*result.Completeness, containerEvents)
 			}
 		case incidentContextToolName:
 			var dossier incidentdossier.Dossier
 			if json.Unmarshal([]byte(call.Result), &dossier) == nil && len(dossier.Timelines) > 0 {
-				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(dossier.Timelines[0].Completeness)
+				_, containerEvents := tools.CountTimelineRuntimeEvents(dossier.Timelines[0].Events)
+				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(
+					dossier.Timelines[0].Completeness, containerEvents,
+				)
 			}
 		}
 	}
@@ -65,9 +71,9 @@ func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolC
 	return answer
 }
 
-func (g *graph) formatTimelineCoverage(c deploymenttimeline.Completeness) string {
+func (g *graph) formatTimelineCoverage(c deploymenttimeline.Completeness, containerEvents int) string {
 	return g.config.Localizer.Format("chat.timeline_coverage", map[string]any{
-		"Commit": c.CommitResolved, "Journal": c.JournalAvailable,
+		"Commit": c.CommitResolved, "Journal": c.JournalAvailable, "ContainerEvents": containerEvents,
 		"JournalTruncated": c.JournalTruncated, "CorrelationIncomplete": c.CorrelationIncomplete,
 		"Omitted": c.OmittedEvents, "Truncated": c.Truncated,
 	})

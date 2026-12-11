@@ -65,5 +65,37 @@ func (g *DeploymentTimelineGet) Execute(ctx context.Context, request routing.Req
 	if err != nil {
 		return routing.Response{}, err
 	}
-	return routing.Response{Payload: timeline}, nil
+	return routing.Response{Payload: toDeploymentTimelineToolResponse(timeline)}, nil
+}
+
+type deploymentTimelineToolResponse struct {
+	deploymenttimeline.DeploymentTimeline
+	// CorrelatedJournalEvents counts retained Node Journal events correlated to this deployment's attempt window.
+	CorrelatedJournalEvents int `json:"correlated_journal_events"`
+	// CorrelatedContainerEvents counts retained container events correlated to this deployment's attempt window.
+	CorrelatedContainerEvents int `json:"correlated_container_events"`
+}
+
+func toDeploymentTimelineToolResponse(timeline deploymenttimeline.DeploymentTimeline) deploymentTimelineToolResponse {
+	journalCount, containerCount := CountTimelineRuntimeEvents(timeline.Events)
+	return deploymentTimelineToolResponse{
+		DeploymentTimeline:        timeline,
+		CorrelatedJournalEvents:   journalCount,
+		CorrelatedContainerEvents: containerCount,
+	}
+}
+
+// CountTimelineRuntimeEvents counts correlated Node Journal and container events already present in timeline events.
+func CountTimelineRuntimeEvents(events []deploymenttimeline.TimelineEvent) (journalCount, containerCount int) {
+	for _, event := range events {
+		if event.Runtime != nil || strings.HasPrefix(event.ID, "journal:") {
+			journalCount++
+		}
+		if event.Kind == deploymenttimeline.ContainerStarted ||
+			event.Kind == deploymenttimeline.ContainerExited ||
+			(event.Runtime != nil && event.Runtime.ObjectType == "container") {
+			containerCount++
+		}
+	}
+	return journalCount, containerCount
 }

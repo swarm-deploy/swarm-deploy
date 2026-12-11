@@ -1,7 +1,7 @@
 {
   "chat.journal_unavailable_evidence": "The Node Journal API is unavailable, so the requested Docker events could not be read. No event evidence was obtained; the cause of the API outage and the state of the containers are not established.",
   "chat.journal_coverage": "Last Journal page: {{.Count}} events; more pages: {{.More}}. This is retained evidence only; it does not guarantee complete history.",
-  "chat.timeline_coverage": "Timeline source coverage: Git resolved={{.Commit}}, Journal available={{.Journal}}, Journal truncated={{.JournalTruncated}}, correlation incomplete={{.CorrelationIncomplete}}, omitted events={{.Omitted}}, result truncated={{.Truncated}}.",
+  "chat.timeline_coverage": "Timeline source coverage: Git resolved={{.Commit}}, Journal available={{.Journal}}, container events in deployment window={{.ContainerEvents}}, Journal truncated={{.JournalTruncated}}, correlation incomplete={{.CorrelationIncomplete}}, omitted events={{.Omitted}}, result truncated={{.Truncated}}.",
   "chat.busy": "Assistant is busy. Try again later.",
   "chat.conversation_busy": "Assistant is still answering in this chat. Wait for the reply.",
   "chat.disabled": "Assistant is disabled in configuration.",

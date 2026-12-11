@@ -256,6 +256,15 @@ func TestAppendEvidenceCoverageDeduplicatesExistingFooter(t *testing.T) {
 
 	alreadyPresent := g.appendEvidenceCoverage("No Docker events found.\n\n"+footer, calls)
 	assert.Equal(t, 1, strings.Count(alreadyPresent, footer))
+
+	timelineCalls := []conversation.ToolCall{{
+		Name: deploymentTimelineToolName,
+		Result: `{"events":[{"id":"commit:abc","kind":"commit_created"},` +
+			`{"id":"attempt:1:start","kind":"attempt_started"}],` +
+			`"completeness":{"commit_resolved":true,"journal_available":true}}`,
+	}}
+	withTimeline := g.appendEvidenceCoverage("Deployment succeeded.", timelineCalls)
+	assert.Contains(t, withTimeline, "container events in deployment window=0")
 }
 
 func TestReadOnlyAmbiguousTargetReturnsPersistedServiceSelection(t *testing.T) {
