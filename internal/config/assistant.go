@@ -110,6 +110,8 @@ type AssistantOpenAISpec struct {
 	Temperature string `yaml:"temperature"`
 	// MaxTokens is a max generated token count.
 	MaxTokens int `yaml:"maxTokens"`
+	// ReasoningEffort selects the reasoning effort; empty leaves the provider default.
+	ReasoningEffort string `yaml:"reasoningEffort"`
 }
 
 // AssistantConversationSpec contains conversation settings.

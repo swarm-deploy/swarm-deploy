@@ -206,6 +206,8 @@ type Config struct {
 	Temperature float64
 	// MaxTokens limits model output size.
 	MaxTokens int
+	// ReasoningEffort selects reasoning effort for chat completions; empty leaves the provider default.
+	ReasoningEffort string
 	// SystemPrompt appends project-specific guidance to the built-in safety prompt.
 	SystemPrompt string
 	// AllowedTools restricts available tool names. Empty means all tools.

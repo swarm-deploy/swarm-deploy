@@ -61,7 +61,7 @@ func newOperationFlow(
 		texts:           config.Localizer,
 		systemTimezone:  config.SystemTimezone,
 		now:             time.Now,
-		serviceTargets:  newServiceTargetResolver(config.Localizer, config.ModelName, chat, store),
+		serviceTargets:  newServiceTargetResolver(config.Localizer, config.ModelName, config.ReasoningEffort, chat, store),
 		tools:           tools,
 		guard:           injectionGuard,
 		allowedToolSet:  allowedToolSet,

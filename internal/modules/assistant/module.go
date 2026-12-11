@@ -13,6 +13,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
@@ -95,13 +96,7 @@ func InitModule(
 		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
 		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
 	)
-	postmortemService := postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history,
-		postmortem.NewProviderGenerator(
-			modelProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
-			postmortem.NewMarkdownRenderer(localizer.Text),
-		),
-		db, localizer.Text("result.postmortem_created"),
-	)
+	postmortemService := initPostmortems(cfg.Spec.Assistant.Model, db, history, modelProvider, localizer)
 
 	var releaseReaders []tools.ReleaseReader
 	if cfg.Spec.ReleaseManagement.Enabled {
@@ -139,6 +134,7 @@ func InitModule(
 		BaseURL:                 cfg.Spec.Assistant.Model.OpenAI.BaseURL,
 		Temperature:             temperature,
 		MaxTokens:               cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
+		ReasoningEffort:         cfg.Spec.Assistant.Model.OpenAI.ReasoningEffort,
 		SystemPrompt:            cfg.Spec.Assistant.SystemPrompt,
 		AllowedTools:            cfg.Spec.Assistant.Tools,
 		ConversationInMemoryTTL: cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value,
@@ -162,6 +158,19 @@ func InitModule(
 	}
 
 	return &Module{Service: service}, nil
+}
+
+func initPostmortems(
+	model config.AssistantModelSpec, db storage.Database, history conversation.HistoryStorage,
+	provider llm.Completer, localizer *texts.Localizer,
+) *postmortem.Service {
+	return postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history,
+		postmortem.NewProviderGenerator(
+			provider, model.Name, model.OpenAI.MaxTokens, model.OpenAI.ReasoningEffort,
+			postmortem.NewMarkdownRenderer(localizer.Text),
+		),
+		db, localizer.Text("result.postmortem_created"),
+	)
 }
 
 // optionalResourceProfileReader preserves a nil interface when Node Journal is disabled.

@@ -18,6 +18,8 @@ type CompletionRequest struct {
 	Temperature float64
 	// MaxTokens limits the number of generated tokens.
 	MaxTokens int
+	// ReasoningEffort selects reasoning effort; empty leaves the provider default.
+	ReasoningEffort string
 	// Messages contains the chat input in conversation order.
 	Messages []Message
 	// Tools defines the tools available to the model for this request.

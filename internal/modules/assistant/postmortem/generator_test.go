@@ -34,6 +34,7 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, request llm.CompletionRequest) (llm.CompletionResponse, error) {
 			require.Len(t, request.Messages, 2)
+			assert.Equal(t, "low", request.ReasoningEffort)
 			require.NotNil(t, request.StructuredOutput)
 			assert.Equal(t, "assistant_postmortem", request.StructuredOutput.Name)
 			schema, ok := request.StructuredOutput.Schema.(map[string]any)
@@ -56,7 +57,7 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 			}`}, nil
 		},
 	)
-	generator := NewProviderGenerator(completer, "test-model", 2048, newTestMarkdownRenderer(t))
+	generator := NewProviderGenerator(completer, "test-model", 2048, "low", newTestMarkdownRenderer(t))
 	chatCreatedAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	evidence := evidenceFromChat(conversation.Chat{CreatedAt: chatCreatedAt, Turns: []conversation.Turn{
 		{Role: "user", Content: "Investigate api"},

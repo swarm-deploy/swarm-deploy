@@ -23,6 +23,8 @@ assistant:
       apiTokenPath: /run/secrets/gate-token
       temperature: "0"
       maxTokens: 1600
+      # Empty preserves provider behavior for existing experiments.
+      reasoningEffort: ""
 cluster:
   journal:
     endpoint: node-journal:9090

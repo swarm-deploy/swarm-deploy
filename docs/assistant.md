@@ -356,6 +356,7 @@ assistant:
       apiTokenPath: /run/secrets/openai_api_token
       temperature: "0.2"
       maxTokens: "800"
+      reasoningEffort: ""
 ```
 
 Notes:
@@ -364,6 +365,22 @@ Notes:
 - relative `apiTokenPath` is resolved relative to config file directory
 - `temperature` must be in range `[0,2]`
 - `maxTokens` must be greater than `0`
+- `reasoningEffort` accepts `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`.
+  Omitted, empty, or whitespace-only values omit `reasoning_effort` from the provider request,
+  preserving the provider default. `none` is an explicit value, distinct from omission.
+  Surrounding whitespace is trimmed; unknown values are rejected when the assistant is enabled.
+
+The configured effort is sent as the top-level `reasoning_effort` field in every assistant chat
+completion: initial replies, subsequent tool-loop calls, service-target resolution, and postmortem
+generation. Embedding requests do not receive it. Local replies and confirmation paths that do not
+call the model remain local. Changes require restarting Swarm Deploy.
+
+Choose a value supported by your endpoint and model; Swarm Deploy validates the known effort names,
+but does not detect model capabilities or retry without the requested effort. Provider support for
+effort levels, sampling parameters, token limits, and tool calling varies. See the
+[OpenAI Chat Completions contract](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
+For example, set `assistant.model.openai.reasoningEffort: low` to request low effort from a model
+that supports it. No provider-specific thinking toggle is sent.
 
 ### Pause Sync deadlines
 

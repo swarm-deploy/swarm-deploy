@@ -132,18 +132,20 @@ type Generated struct {
 
 // ProviderGenerator generates postmortems through the configured provider abstraction.
 type ProviderGenerator struct {
-	provider  llm.Completer
-	renderer  *MarkdownRenderer
-	modelName string
-	maxTokens int
+	provider        llm.Completer
+	renderer        *MarkdownRenderer
+	modelName       string
+	maxTokens       int
+	reasoningEffort string
 }
 
 // NewProviderGenerator creates a provider-backed postmortem generator.
 func NewProviderGenerator(
-	completer llm.Completer, modelName string, maxTokens int, renderer *MarkdownRenderer,
+	completer llm.Completer, modelName string, maxTokens int, reasoningEffort string, renderer *MarkdownRenderer,
 ) *ProviderGenerator {
 	return &ProviderGenerator{
 		provider: completer, renderer: renderer, modelName: strings.TrimSpace(modelName), maxTokens: maxTokens,
+		reasoningEffort: reasoningEffort,
 	}
 }
 
@@ -157,6 +159,7 @@ func (g *ProviderGenerator) Generate(
 	}
 	response, err := g.provider.Complete(ctx, llm.CompletionRequest{
 		Model: g.modelName, Temperature: 0, MaxTokens: g.maxTokens,
+		ReasoningEffort: g.reasoningEffort,
 		Messages: []llm.Message{
 			{Role: "system", Content: generatorSystemPrompt},
 			{Role: "user", Content: string(payload)},

@@ -22,6 +22,8 @@ assistant:
     openai:
       baseUrl: https://api.openai.com/v1
       apiTokenPath: /run/secrets/openai_api_token
+      # Empty or omitted keeps the provider default. Set only values supported by the model.
+      reasoningEffort: ""
 
 system:
   tracing:

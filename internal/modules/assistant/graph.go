@@ -634,11 +634,12 @@ func (g *graph) answerRequest(executionState *graphExecutionState) (llm.Completi
 		}
 	}
 	request := llm.CompletionRequest{
-		Model:       g.config.ModelName,
-		Temperature: g.config.Temperature,
-		MaxTokens:   g.config.MaxTokens,
-		Messages:    requestMessages,
-		Tools:       requestTools,
+		Model:           g.config.ModelName,
+		Temperature:     g.config.Temperature,
+		MaxTokens:       g.config.MaxTokens,
+		ReasoningEffort: g.config.ReasoningEffort,
+		Messages:        requestMessages,
+		Tools:           requestTools,
 	}
 	return request, toolLimitReached
 }

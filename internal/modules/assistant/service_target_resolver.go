@@ -15,23 +15,26 @@ import (
 const targetResolverMaxTokens = 96
 
 type serviceTargetResolver struct {
-	texts     *texts.Localizer
-	modelName string
-	chat      llm.Completer
-	store     ServiceStore
+	texts           *texts.Localizer
+	modelName       string
+	reasoningEffort string
+	chat            llm.Completer
+	store           ServiceStore
 }
 
 func newServiceTargetResolver(
 	localizer *texts.Localizer,
 	modelName string,
+	reasoningEffort string,
 	chat llm.Completer,
 	store ServiceStore,
 ) *serviceTargetResolver {
 	return &serviceTargetResolver{
-		texts:     localizer,
-		modelName: modelName,
-		chat:      chat,
-		store:     store,
+		texts:           localizer,
+		modelName:       modelName,
+		reasoningEffort: reasoningEffort,
+		chat:            chat,
+		store:           store,
 	}
 }
 
@@ -122,9 +125,10 @@ func (r *serviceTargetResolver) resolveFromServices(
 
 	candidates := servicedomain.QualifiedNames(services)
 	completion, err := r.chat.Complete(ctx, llm.CompletionRequest{
-		Model:       r.modelName,
-		Temperature: 0,
-		MaxTokens:   targetResolverMaxTokens,
+		Model:           r.modelName,
+		Temperature:     0,
+		MaxTokens:       targetResolverMaxTokens,
+		ReasoningEffort: r.reasoningEffort,
 		Messages: []llm.Message{
 			{Role: "system", Content: targetResolverSystemPrompt},
 			{
