@@ -9,8 +9,8 @@ import type {
   DeploymentActivityResponse,
 } from "../../api/types";
 import AppButton from "../common/AppButton.vue";
+import AppPanel from "../common/AppPanel.vue";
 import AppStackedBarChart from "../common/AppStackedBarChart.vue";
-import DeploymentIcon from "../overview/DeploymentIcon.vue";
 
 const props = defineProps<{ stack: string }>();
 
@@ -118,15 +118,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="deployment-activity" aria-labelledby="deployment-activity-title">
-    <header class="overview-summary-panel-header">
-      <div class="deployment-activity-heading">
-        <span class="overview-summary-panel-icon" aria-hidden="true">
-          <DeploymentIcon name="calendar" />
-        </span>
-        <h3 id="deployment-activity-title" class="overview-panel-title">{{ t('deployments.activity') }}</h3>
-      </div>
-    </header>
+  <AppPanel tag="section" class="detail-section deployment-activity" aria-labelledby="deployment-activity-title">
+    <template #header><h3 id="deployment-activity-title">{{ t('deployments.activity') }}</h3></template>
 
     <AppStackedBarChart
       class="deployment-activity-content"
@@ -155,15 +148,12 @@ onBeforeUnmount(() => {
         <p v-else-if="response && total === 0" class="deployment-activity-state">{{ t('deployments.emptyPeriod') }}</p>
       </template>
     </AppStackedBarChart>
-  </section>
+  </AppPanel>
 </template>
 
 <style scoped>
-/* Hallmark · full redesign · genre: modern-minimal · shape: app component · role: secondary activity · built: the project · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4 · weakest: E, dense chart labels are enlarged and redundant totals removed */
-.deployment-activity { min-width: 0; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-card-soft); overflow: hidden; }
-.deployment-activity-heading { display: flex; align-items: center; min-width: 0; gap: 9px; padding: 17px 16px 13px; background: var(--surface-panel-header); }
-.deployment-activity-content { padding: 12px 16px 16px; border-top: 1px solid var(--border-subtle); }
+.deployment-activity { --stacked-chart-height: 150px; --stacked-chart-height-mobile: 140px; }
+.deployment-activity-content { padding: 8px 0 0; border-top: 1px solid var(--border-subtle); }
 .deployment-activity-interval { display: inline-flex; gap: 4px; border-bottom: 1px solid var(--border-default); }
 .deployment-activity-interval button { position: relative; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 4px 4px 0 0; background: transparent; color: var(--muted); box-shadow: none; font-size: .78rem; font-weight: 500; }
 .deployment-activity-interval button::after { content: ""; position: absolute; right: 8px; bottom: -1px; left: 8px; height: 2px; border-radius: 2px 2px 0 0; background: transparent; }
@@ -173,12 +163,8 @@ onBeforeUnmount(() => {
 .deployment-activity-interval button:active { transform: translateY(1px); }
 .deployment-activity-interval button:disabled { color: var(--muted); background: var(--surface-muted); opacity: .65; cursor: not-allowed; }
 .deployment-activity-interval button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
-.deployment-activity-heading .overview-panel-title { white-space: nowrap; }
 .deployment-activity-state { min-height: 118px; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
 .deployment-activity-error { color: var(--error); }
-@media (max-width: 560px) {
-  .deployment-activity-heading { padding: 15px 13px 13px; }
-}
 @media (prefers-reduced-motion: reduce) {
   .deployment-activity button { transition-duration: 0s; }
 }

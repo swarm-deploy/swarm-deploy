@@ -37,6 +37,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/buildinfo"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/fs"
@@ -313,6 +314,7 @@ func main() {
 	syncControllerDone := make(chan struct{})
 
 	entrypoints := []entrypoint.Entrypoint{
+		serviceBootstrapEntrypoint(cnt.Resources.ServiceBootstrapper),
 		{
 			Name: "sync-controller",
 			Run: func(ctx context.Context) error {
@@ -401,6 +403,17 @@ func main() {
 	}
 
 	shutdownTracing(tracerProvider)
+}
+
+// serviceBootstrapEntrypoint runs once after consumers register, in the runner's lifecycle goroutine.
+func serviceBootstrapEntrypoint(bootstrap *service.Bootstrapper) entrypoint.Entrypoint {
+	return entrypoint.Entrypoint{
+		Name: "service-bootstrap",
+		Run: func(ctx context.Context) error {
+			bootstrap.Run(ctx)
+			return nil
+		},
+	}
 }
 
 func closeClusterModule(ctx context.Context, module *cluster.Module, runErr error) error {

@@ -25,8 +25,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
@@ -199,8 +199,8 @@ func newSelfHealChat(
 	proposals, err := selfheal.New(cfg, cfg.Spec.GitOps.Sync.Policy.SelfHeal, cfg.Spec.GitOps.Git, cfg.Spec.DataDir)
 	require.NoError(t, err)
 	db := testutil.OpenSQLite(t)
-	catalog := modelstore.NewSQLStore(db)
-	require.NoError(t, catalog.ReplaceStack(t.Context(), "jobs", []model.Info{{Stack: "jobs", Name: "backup"}}))
+	catalog := servicestore.NewSQLStore(db)
+	require.NoError(t, catalog.ReplaceStack(t.Context(), "jobs", []servicedomain.Info{{Stack: "jobs", Name: "backup"}}))
 	selfHeal := usecase.NewServiceSelfHealChanger(catalog, proposals)
 	executor := tools.NewExecutor(&resources.Module{ServiceStore: catalog}, nil, &gitops.Module{}, selfHeal, nil, nil,
 		&alertmanagement.Module{}, &event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,

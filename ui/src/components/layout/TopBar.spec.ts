@@ -109,6 +109,27 @@ describe("TopBar search", () => {
     wrapper.unmount();
   });
 
+  it("opens a standalone service in Realtime with its service filter", async () => {
+    vi.mocked(fetchSearch).mockResolvedValue({ results: [
+      { kind: "service", match: "service_name", label: "standalone", stack: "", service: "standalone" },
+    ] });
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: "/", component: { template: "<div />" } },
+      { path: "/realtime", name: "realtime", component: { template: "<div />" } },
+    ] });
+    await router.push("/");
+    await router.isReady();
+    const wrapper = mount(TopBar, { props: { assistantEnabled: false }, global: { plugins: [router] } });
+    await wrapper.get<HTMLInputElement>('input[type="search"]').setValue("standalone");
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+    await wrapper.get(".topbar-search-item").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("realtime");
+    expect(router.currentRoute.value.query).toEqual({ service: "standalone" });
+    wrapper.unmount();
+  });
+
   it("opens a secret result on its details page", async () => {
     vi.mocked(fetchSearch).mockResolvedValue({
       results: [

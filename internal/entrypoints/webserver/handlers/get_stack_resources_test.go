@@ -13,8 +13,11 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
 
@@ -85,6 +88,9 @@ func TestGetStackResourcesErrors(t *testing.T) {
 			name := "app"
 			if stage == "unknown stack" {
 				name = "unknown"
+				services := servicestore.NewMockStore(ctrl)
+				services.EXPECT().StackExists(gomock.Any(), name).Return(false, nil)
+				h.services = services
 			} else if stage == "networks" {
 				networks.EXPECT().ReadAll(gomock.Any(), resourcenetwork.Filter{Stacks: []string{name}}).Return(nil, unavailable)
 			} else {
@@ -108,4 +114,30 @@ func TestGetStackResourcesErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetStackResourcesCatalogOnly(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	services := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, services.ReplaceStack(t.Context(), "legacy", []servicedomain.Info{{Name: "api"}}))
+	networks := resourcenetwork.NewMockRepository(ctrl)
+	secrets := swarm.NewMockSecretManager(ctrl)
+	configs := swarm.NewMockConfigManager(ctrl)
+	networks.EXPECT().ReadAll(gomock.Any(), resourcenetwork.Filter{Stacks: []string{"legacy"}}).Return(nil, nil)
+	secrets.EXPECT().List(gomock.Any(), swarm.ListSecretsFilter{StackName: "legacy"}).Return(nil, nil)
+	configs.EXPECT().List(gomock.Any(), swarm.ListConfigsFilter{StackName: "legacy"}).Return(nil, nil)
+	h := &handler{stackProvider: newConfigWithStacks(t, nil), services: services, networks: networks, dockerSecrets: secrets, dockerConfigs: configs}
+	response := stackRequest(t, h, "/api/v1/stacks/legacy/resources")
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	assert.JSONEq(t, `{"networks":[],"secrets":[],"configs":[]}`, response.Body.String())
+	response = stackRequest(t, h, "/api/v1/stacks/leg/resources")
+	assert.Equal(t, http.StatusNotFound, response.Code, response.Body.String())
+}
+
+func TestGetStackResourcesCatalogReadFailure(t *testing.T) {
+	services := servicestore.NewMockStore(gomock.NewController(t))
+	services.EXPECT().StackExists(gomock.Any(), "app").Return(false, assert.AnError)
+	h := &handler{stackProvider: newConfigWithStacks(t, nil), services: services}
+	response := stackRequest(t, h, "/api/v1/stacks/app/resources")
+	assert.Equal(t, http.StatusInternalServerError, response.Code, response.Body.String())
 }

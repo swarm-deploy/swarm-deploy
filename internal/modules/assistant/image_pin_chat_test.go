@@ -26,8 +26,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/imagepin"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
@@ -76,8 +76,8 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	require.NoError(t, err)
 
 	db := testutil.OpenSQLite(t)
-	catalog := modelstore.NewSQLStore(db)
-	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []model.Info{{Stack: "prod", Name: "api"}}))
+	catalog := servicestore.NewSQLStore(db)
+	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []servicedomain.Info{{Stack: "prod", Name: "api"}}))
 	manager := swarm.NewMockServiceManager(gomock.NewController(t))
 	manager.EXPECT().ListTasks(gomock.Any(), "prod_api").Return([]swarm.ServiceTask{
 		{CurrentState: swarm.TaskStateRunning, Spec: swarm.NewTaskSpec(dockerswarm.TaskSpec{

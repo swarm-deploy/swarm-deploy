@@ -1,16 +1,19 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia } from "pinia";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
-import { fetchAlerts, fetchDeployments, fetchStackResources, fetchStacks } from "../api/overview";
+import { fetchAlerts, fetchDeployments, fetchStackResources, fetchStack, fetchStacks } from "../api/overview";
+import { ApiError } from "../api/client";
 import { fetchServices } from "../api/services";
 import type { Alert, DeploymentSummary, ServiceInfo, StackView as Stack } from "../api/types";
 import { useOverviewStore } from "../stores/overview";
+import { i18n } from "../i18n";
 import StackView from "./StackView.vue";
 
 vi.mock("../api/overview", () => ({
   fetchStacks: vi.fn(),
+  fetchStack: vi.fn(),
   fetchDeployments: vi.fn(),
   fetchAlerts: vi.fn(),
   fetchStackResources: vi.fn(),
@@ -103,11 +106,13 @@ async function render(path = "/stacks/app") {
   return { wrapper, router, store };
 }
 
+afterEach(() => { i18n.global.locale.value = "en"; });
+
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(fetchStacks).mockResolvedValue({ stacks: [stack], sync: {} });
+  vi.mocked(fetchStack).mockResolvedValue({ name: stack.name, gitops: stack });
   vi.mocked(fetchServices).mockResolvedValue({
-    services: [service("api", "Synced"), service("worker", "OutOfSync"), service("pending", "unknown"), service("other", "Synced", "infra")],
+    services: [service("api", "Synced"), service("pending", "unknown"), service("worker", "OutOfSync")],
   });
   vi.mocked(fetchDeployments).mockResolvedValue({ deployments: [deployment] });
   vi.mocked(fetchAlerts).mockResolvedValue({
@@ -124,11 +129,31 @@ beforeEach(() => {
 });
 
 describe("Stack Details", () => {
-  it("renders the mockup layout with real API data and keeps primary actions", async () => {
+  it("shows managed and external services together and preserves details navigation", async () => {
+    vi.mocked(fetchServices).mockResolvedValue({ services: [
+      { ...service("api", "Synced"), managed: true },
+      { ...service("external", "unknown"), managed: false },
+    ] });
+    const { wrapper, router } = await render();
+    await flushPromises();
+    const names = wrapper.findAll(".services-cell-name");
+    expect(names.map((cell) => cell.get("strong").text())).toEqual(["api", "external"]);
+    expect(names[0].find(".app-status-badge").exists()).toBe(false);
+    expect(names[1].get(".app-status-badge").text()).toBe("External");
+    await wrapper.findAll(".app-table-row--clickable")[1].trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/services/app/external");
+    wrapper.unmount();
+  });
+
+  it("renders stack details with real API data and keeps primary actions", async () => {
     const { wrapper, store } = await render();
     await flushPromises();
 
     expect(wrapper.get("h2").text()).toBe("app");
+    expect(fetchStack).toHaveBeenCalledWith("app");
+    expect(fetchStacks).not.toHaveBeenCalled();
+    expect(fetchServices).toHaveBeenCalledWith({ stack: "app" });
     expect(wrapper.get(".stack-state").text()).toContain("Out of sync 1");
     expect(wrapper.find(".stack-hero-icon").exists()).toBe(true);
     expect(wrapper.get(".stack-hero").text()).not.toContain("Compose:");
@@ -145,10 +170,10 @@ describe("Stack Details", () => {
     expect(wrapper.get(".services-cell-image").text()).toBe("2");
     expect(wrapper.get(".services-cell-image").attributes("title")).toBe("registry.example/api:2");
     expect(wrapper.findAll(".services-cell-sync-status .status").map((item) => item.text())).toEqual(["Synced", "unknown", "OutOfSync"]);
-    expect(wrapper.get(".stack-services-panel .service-panel-heading").text()).toBe("Services");
+    expect(wrapper.get(".stack-services-panel h3").text()).toBe("Services");
     expect(wrapper.get(".deployment-activity-stub").attributes("data-stack")).toBe("app");
-    expect(wrapper.get(".stack-content-grid").element.compareDocumentPosition(wrapper.get(".deployment-activity-stub").element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(wrapper.get(".stack-deployments-panel .overview-summary-panel-header-link").attributes("href")).toBe("/deployments?stack_name=app");
+    expect(wrapper.get(".stack-services-panel").element.compareDocumentPosition(wrapper.get(".deployment-activity-stub").element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wrapper.get(".stack-deployments-panel h3 a").attributes("href")).toBe("/deployments?stack_name=app");
     expect(wrapper.text()).not.toContain("foreign");
 
     await wrapper.get('[aria-label="Open alert: Alert own"]').trigger("click");
@@ -162,7 +187,7 @@ describe("Stack Details", () => {
     expect(wrapper.get(".sync-pause-stub").attributes("data-stack")).toBe("app");
     await wrapper.get(".sync-pause-stub button").trigger("click");
     await flushPromises();
-    expect(fetchStacks).toHaveBeenCalledTimes(2);
+    expect(fetchStack).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 
@@ -171,7 +196,7 @@ describe("Stack Details", () => {
     [{ synced: 3, out_of_synced: 0 }, "Synced"],
     [{ synced: 3, out_of_synced: 2 }, "Out of sync 2"],
   ])("preserves aggregate synchronization for %j", async (status, label) => {
-    vi.mocked(fetchStacks).mockResolvedValue({ stacks: [{ ...stack, status }], sync: {} });
+    vi.mocked(fetchStack).mockResolvedValue({ name: stack.name, gitops: { ...stack, status } });
     const { wrapper } = await render();
     await flushPromises();
     expect(wrapper.get(".stack-state").text()).toContain(label);
@@ -180,7 +205,7 @@ describe("Stack Details", () => {
   });
 
   it("keeps the existing resume wording for an active stack pause", async () => {
-    vi.mocked(fetchStacks).mockResolvedValue({ stacks: [{ ...stack, stack_pause_active: true }], sync: {} });
+    vi.mocked(fetchStack).mockResolvedValue({ name: stack.name, gitops: { ...stack, stack_pause_active: true } });
     const { wrapper } = await render();
     await flushPromises();
 
@@ -190,7 +215,7 @@ describe("Stack Details", () => {
 
   it("shows loading, then a retriable API error", async () => {
     let reject!: (reason: Error) => void;
-    vi.mocked(fetchStacks).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    vi.mocked(fetchStack).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     const { wrapper } = await render();
     expect(wrapper.get(".stack-hero h2").text()).toBe("app");
     expect(wrapper.text()).toContain("Loading stack...");
@@ -205,6 +230,7 @@ describe("Stack Details", () => {
   });
 
   it.each(["/stacks/absent", "/stacks"])("handles unknown or missing stacks: %s", async (path) => {
+    vi.mocked(fetchStack).mockRejectedValue(new ApiError("missing", 404));
     const { wrapper } = await render(path);
     await flushPromises();
     expect(wrapper.text()).toContain("Stack not found.");
@@ -297,18 +323,84 @@ describe("Stack Details", () => {
   });
 
   it("reloads when route parameters change and ignores an obsolete response", async () => {
-    let resolve!: (value: Awaited<ReturnType<typeof fetchStacks>>) => void;
-    vi.mocked(fetchStacks).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    let resolve!: (value: Awaited<ReturnType<typeof fetchStack>>) => void;
+    vi.mocked(fetchStack).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     const { wrapper, router } = await render();
-    vi.mocked(fetchStacks).mockResolvedValue({ stacks: [{ ...stack, name: "infra" }], sync: {} });
+    vi.mocked(fetchStack).mockResolvedValue({ name: "infra", gitops: stack });
     await router.push("/stacks/infra");
     await flushPromises();
     expect(wrapper.get("h2").text()).toBe("infra");
-    resolve({ stacks: [stack], sync: {} });
+    resolve({ name: stack.name, gitops: stack });
     await flushPromises();
     expect(wrapper.get("h2").text()).toBe("infra");
     expect(fetchDeployments).toHaveBeenLastCalledWith({ stack: "infra", limit: 4 });
     expect(fetchStackResources).toHaveBeenLastCalledWith("infra");
     wrapper.unmount();
   });
+});
+
+it("renders catalog-only services and hides GitOps information and controls", async () => {
+  vi.mocked(fetchStack).mockResolvedValue({ name: "app", gitops: null });
+  const { wrapper } = await render();
+  await flushPromises();
+  expect(wrapper.get("h2").text()).toBe("app");
+  expect(wrapper.findAll(".services-stack-table tbody tr")).toHaveLength(3);
+  for (const selector of [".stack-state", ".stack-hero-metadata", ".stack-hero-actions", '[data-summary="health"]', '[data-summary="out-of-sync"]', ".sync-pause-stub"]) {
+    expect(wrapper.find(selector).exists()).toBe(false);
+  }
+  expect(wrapper.find(".stack-deployments-panel").exists()).toBe(true);
+  expect(wrapper.get('[data-summary="networks"]').text()).toContain("1 network");
+  wrapper.unmount();
+});
+
+it.each(["en", "ru"] as const)("keeps service failures in the services panel and retries only services (%s)", async (locale) => {
+  i18n.global.locale.value = locale;
+  vi.mocked(fetchServices).mockRejectedValueOnce(new Error("catalog offline"));
+  const { wrapper } = await render();
+  await flushPromises();
+  expect(wrapper.get(".stack-services-panel [role='alert']").text()).toContain("catalog offline");
+  expect(wrapper.get(".stack-services-panel button").text()).toBe(locale === "ru" ? "Повторить" : "Retry");
+  expect(wrapper.get('[data-summary="health"] strong').text()).toContain(locale === "ru" ? "н/д" : "n/a");
+  expect(wrapper.get(".stack-hero h2").text()).toBe("app");
+  expect(wrapper.find(".stack-deployments-panel").exists()).toBe(true);
+  expect(wrapper.text()).not.toContain("Stack not found.");
+  await wrapper.get(".stack-services-panel button").trigger("click");
+  await flushPromises();
+  expect(wrapper.findAll(".services-stack-table tbody tr")).toHaveLength(3);
+  expect(fetchStack).toHaveBeenCalledTimes(1);
+  expect(fetchServices).toHaveBeenCalledTimes(2);
+  wrapper.unmount();
+});
+
+it("ignores a stale services retry after navigation", async () => {
+  vi.mocked(fetchServices).mockRejectedValueOnce(new Error("offline"));
+  const { wrapper, router } = await render();
+  await flushPromises();
+  let resolve!: (value: Awaited<ReturnType<typeof fetchServices>>) => void;
+  vi.mocked(fetchServices).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  await wrapper.get(".stack-services-panel button").trigger("click");
+  vi.mocked(fetchStack).mockResolvedValue({ name: "infra", gitops: null });
+  vi.mocked(fetchServices).mockResolvedValue({ services: [service("database", "unknown", "infra")] });
+  await router.push("/stacks/infra");
+  await flushPromises();
+  resolve({ services: [service("obsolete", "Synced")] });
+  await flushPromises();
+  expect(wrapper.get("h2").text()).toBe("infra");
+  expect(wrapper.text()).toContain("database");
+  expect(wrapper.text()).not.toContain("obsolete");
+  wrapper.unmount();
+});
+
+it.each(["en", "ru"] as const)("resolves identity while services are still loading (%s)", async (locale) => {
+  i18n.global.locale.value = locale;
+  let resolve!: (value: Awaited<ReturnType<typeof fetchServices>>) => void;
+  vi.mocked(fetchServices).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  const { wrapper } = await render();
+  await flushPromises();
+  expect(wrapper.get(".stack-hero h2").text()).toBe("app");
+  expect(wrapper.get(".stack-services-panel [role='status']").text()).toBe(locale === "ru" ? "Загрузка сервисов..." : "Loading services...");
+  expect(wrapper.find(".stack-hero-actions").exists()).toBe(true);
+  resolve({ services: [] });
+  await flushPromises();
+  wrapper.unmount();
 });

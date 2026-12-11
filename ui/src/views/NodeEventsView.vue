@@ -41,7 +41,7 @@ const periods: { value: Period; label: string; milliseconds: number }[] = [
   { value: "168h", label: t("cluster.nodeEvents.lastWeek"), milliseconds: 7 * 24 * 60 * 60 * 1000 },
 ];
 const severities: ClusterJournalSeverity[] = ["info", "warning", "error", "critical"];
-const objectTypes = ["container", "service", "network", "volume", "image", "daemon", "collector"];
+const objectTypes = ["container", "service", "node", "network", "volume", "image", "daemon", "collector"];
 const selectedPeriod = ref<Period>(normalizePeriod(route.query.journal_period));
 const selectedSeverity = ref<ClusterJournalSeverity | "">(normalizeSeverity(route.query.journal_severity));
 const selectedNode = ref(normalizeText(route.query.journal_node));

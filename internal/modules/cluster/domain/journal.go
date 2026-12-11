@@ -35,7 +35,7 @@ type JournalEvent struct {
 	ID string
 	// ProducerID identifies the node-agent spool that sent the event.
 	ProducerID string
-	// NodeID identifies the Docker Swarm node at ingestion time.
+	// NodeID identifies the affected node for node events, otherwise the producing node.
 	NodeID string
 	// Sequence is the producer-local durable ordering position.
 	Sequence uint64
@@ -87,7 +87,7 @@ type JournalQuery struct {
 	To *time.Time
 	// Ascending requests chronological order; false preserves existing newest-first reads.
 	Ascending bool
-	// NodeIDs selects exact node IDs.
+	// NodeIDs selects exact affected or producing node IDs, as stored by Node Journal.
 	NodeIDs []string
 	// StackNames selects exact stack names.
 	StackNames []string

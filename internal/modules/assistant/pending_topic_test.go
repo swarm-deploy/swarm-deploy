@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -75,7 +75,7 @@ func TestPendingCollectionAcceptsNaturalTargetClarifications(t *testing.T) {
 			}, nil)
 			tools := NewMockToolExecutor(controller)
 			flow := newOperationFlow(Config{Localizer: testAssistantTexts(t, "en")}, completer,
-				serviceStore(t, []model.Info{{Stack: "testenv-whoami", Name: "whoami"}, {Stack: "testenv-other", Name: "whoami"}}), tools, guard.NewInjectionChecker(), nil)
+				serviceStore(t, []servicedomain.Info{{Stack: "testenv-whoami", Name: "whoami"}, {Stack: "testenv-other", Name: "whoami"}}), tools, guard.NewInjectionChecker(), nil)
 			flow.pending.set("target", PendingOperation{Type: OperationServiceRestart, Stage: PendingOperationCollecting, Target: "whoami"})
 			turn := flow.beginTurn("target")
 			handled, _, _, err := turn.handlePendingOperation(t.Context(), tc.message)

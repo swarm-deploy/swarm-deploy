@@ -13,8 +13,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/subscriber"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -25,13 +27,16 @@ type Module struct {
 	// NetworkCollector refreshes the observed network snapshot from Docker.
 	NetworkCollector *network.Collector
 	// ServiceStore persists and queries service metadata snapshots.
-	ServiceStore modelstore.Store
+	ServiceStore servicestore.Store
+	// ServiceBootstrapper imports the initial Docker service snapshot once at startup.
+	ServiceBootstrapper *service.Bootstrapper
 	// Secrets exposes persisted secret metadata and its collector.
 	Secrets *secrets.Domain
 	// SecretManagers discovers and controls Secret Manager services.
 	SecretManagers *secretmanager.Domain
 
-	cfg *config.Config
+	catalog *application.Catalog
+	cfg     *config.Config
 }
 
 type Container interface {
@@ -54,7 +59,10 @@ func InitModule(
 
 	networkStore := network.NewSQLStore(cnt.GetStorage())
 	srv.NetworkStore = networkStore
-	srv.ServiceStore = modelstore.NewSQLStore(cnt.GetStorage())
+	srv.ServiceStore = servicestore.NewSQLStore(cnt.GetStorage())
+	srv.catalog = application.NewCatalog(srv.ServiceStore, cnt.GetDeploymentsModule().Store,
+		cnt.GetStorage(), cnt.GetEventModule().Dispatcher, cnt.GetSwarm(), enrichment.NewExtractor())
+	srv.ServiceBootstrapper = service.NewBootstrapper(srv.catalog)
 
 	srv.NetworkCollector = network.NewCollector(
 		cnt.GetSwarm().Networks,
@@ -81,8 +89,5 @@ func InitModule(
 
 func (s *Module) registerEventSubscribers(cnt Container) error {
 	return cnt.GetEventModule().Dispatcher.Subscribe(events.TypeNameDeploySuccess, "service-metadata",
-		dispatcher.External(service.NewSubscriber(
-			s.ServiceStore, cnt.GetDeploymentsModule().Store, cnt.GetSwarm(), metadata.NewExtractor(),
-			cnt.GetStorage(), cnt.GetEventModule().Dispatcher,
-		)))
+		dispatcher.External(subscriber.NewSubscriber(s.catalog)))
 }

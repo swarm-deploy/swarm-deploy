@@ -9,7 +9,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 const (
@@ -76,16 +76,13 @@ func (*IndexSubscriber) Name() string {
 	return "assistant-rag-index"
 }
 
-// Handle incrementally updates one stack's embedding cache after ServiceCatalogUpdated events.
+// Handle refreshes one stack, or the full catalog when StackName is empty.
 func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) error {
 	updated, ok := event.Event.(*events.ServiceCatalogUpdated)
 	if !ok || s.modelName == "" {
 		return nil
 	}
 	stack := strings.TrimSpace(updated.StackName)
-	if stack == "" {
-		return fmt.Errorf("update RAG embeddings: service catalog stack name is required")
-	}
 
 	startedAt := time.Now()
 	services, readErr := s.store.ReadAll(ctx)
@@ -125,7 +122,12 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 	}
 	metadataChanged := nextMetadata.Dimensions > 0 && nextMetadata != metadata
 	if generated > 0 || plan.removed > 0 || metadataChanged {
-		if err = s.repository.ReplaceStack(ctx, stack, plan.entries, nextMetadata); err != nil {
+		if stack == "" {
+			err = s.repository.ReplaceSnapshot(ctx, plan.entries, nextMetadata)
+		} else {
+			err = s.repository.ReplaceStack(ctx, stack, plan.entries, nextMetadata)
+		}
+		if err != nil {
 			s.recordRebuild("error", 0, startedAt, time.Time{})
 			slog.ErrorContext(ctx, "[assistant-rag] failed to persist stack embedding cache",
 				slog.String("stack", stack), slog.Any("err", err))
@@ -158,7 +160,7 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 }
 
 func (s *IndexSubscriber) prepareStackSnapshot(
-	services []model.Info,
+	services []servicedomain.Info,
 	entries []Embedding,
 	stack string,
 	dimensions int,
@@ -172,7 +174,7 @@ func (s *IndexSubscriber) prepareStackSnapshot(
 	duplicates := make(map[string]struct{})
 	removed := 0
 	for _, entry := range entries {
-		if entry.Stack != stack {
+		if stack != "" && entry.Stack != stack {
 			continue
 		}
 		key := serviceKey(entry.Stack, entry.Service)
@@ -217,7 +219,7 @@ func (s *IndexSubscriber) prepareStackSnapshot(
 func (s *IndexSubscriber) generateEmbeddings(
 	ctx context.Context,
 	stack string,
-	services []model.Info,
+	services []servicedomain.Info,
 	plan *stackEmbeddingPlan,
 ) (int, error) {
 	if len(plan.inputs) == 0 {
@@ -256,7 +258,7 @@ func (s *IndexSubscriber) generateEmbeddings(
 }
 
 func (s *IndexSubscriber) generateBatch(
-	ctx context.Context, stack string, services []model.Info, entries []Embedding,
+	ctx context.Context, stack string, services []servicedomain.Info, entries []Embedding,
 	inputs []string, positions []int,
 ) (int, error) {
 	embeddings, _, err := s.embedder.Embed(ctx, s.modelName, inputs)
@@ -283,7 +285,7 @@ func (s *IndexSubscriber) generateBatch(
 }
 
 func (s *IndexSubscriber) replaceGlobalIndex(
-	services []model.Info,
+	services []servicedomain.Info,
 	entries []Embedding,
 	dimensions int,
 ) (string, int, time.Time, string) {
@@ -305,10 +307,10 @@ func (s *IndexSubscriber) replaceGlobalIndex(
 	return indexUpdateModeSemantic, len(services), validated.updatedAt, string(cacheValidationSuccess)
 }
 
-func servicesForStack(services []model.Info, stack string) []model.Info {
-	result := make([]model.Info, 0)
+func servicesForStack(services []servicedomain.Info, stack string) []servicedomain.Info {
+	result := make([]servicedomain.Info, 0)
 	for _, serviceInfo := range services {
-		if serviceInfo.Stack == stack {
+		if stack == "" || serviceInfo.Stack == stack {
 			result = append(result, serviceInfo)
 		}
 	}

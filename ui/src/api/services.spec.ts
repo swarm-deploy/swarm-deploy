@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { fetchSwarmServices, restartSwarmService, scaleSwarmService } from "./services";
+import { fetchServices, fetchSwarmServices, restartSwarmService, scaleSwarmService } from "./services";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -40,4 +40,13 @@ it("restarts once by encoded Docker ID and accepts an empty 204 response", async
   vi.stubGlobal("fetch", fetch);
   await expect(restartSwarmService("service/id")).resolves.toBeUndefined();
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/v1/swarm/services/service%2Fid/restart", { method: "POST" });
+});
+
+it("filters the catalog by encoded exact stack and preserves unfiltered reads", async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ services: [] }) });
+  vi.stubGlobal("fetch", fetch);
+  await fetchServices({ stack: "app/name & other" });
+  expect(fetch).toHaveBeenLastCalledWith("/api/v1/services?stack=app%2Fname+%26+other", undefined);
+  await fetchServices();
+  expect(fetch).toHaveBeenLastCalledWith("/api/v1/services", undefined);
 });

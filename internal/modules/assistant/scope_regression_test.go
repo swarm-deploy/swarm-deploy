@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -35,7 +35,7 @@ func TestScopedReadArgumentsMatchServiceAndStack(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := &graphExecutionState{effectiveToolSet: map[string]struct{}{"reader": {}},
-				relevantServices: []model.Info{{Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}}}
+				relevantServices: []servicedomain.Info{{Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}}}
 			assert.Equal(t, tc.matches, len(ambiguousReadTargets(state, llm.ToolCall{Name: "reader", Arguments: tc.args})) > 0)
 		})
 	}
@@ -49,7 +49,7 @@ func TestGraphReadsWorkerDespiteUnrelatedDuplicateAPI(t *testing.T) {
 	g := &graph{tools: tools, config: Config{Localizer: testAssistantTexts(t, "en")}}
 	state := &graphExecutionState{operationTurn: &operationTurn{}, userMessage: "Проверь worker",
 		effectiveToolSet: map[string]struct{}{"service_health_get": {}},
-		relevantServices: []model.Info{{Stack: "prod", Name: "worker"}, {Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}},
+		relevantServices: []servicedomain.Info{{Stack: "prod", Name: "worker"}, {Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}},
 		toolCalls: []conversation.ToolCall{{Name: deploymentListToolName, Arguments: `{"service":"worker"}`,
 			Result: `{"deployments":[{"id":"worker-deploy","stack":"prod"}]}`}}}
 	result, _, err := g.executeGraphToolCall(t.Context(), state, llm.ToolCall{Name: "service_health_get", Arguments: args}, 1)
@@ -114,7 +114,7 @@ func TestAssistantSpecDiscoveryRespectsAllowlist(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			svc := newAssistantTestService(t, server.URL, serviceStore(t, []model.Info{{Stack: "prod", Name: "worker"}}), tools, []string{"service_list", "service_spec_get"})
+			svc := newAssistantTestService(t, server.URL, serviceStore(t, []servicedomain.Info{{Stack: "prod", Name: "worker"}}), tools, []string{"service_list", "service_spec_get"})
 			response := svc.Chat(t.Context(), ChatRequest{Message: "Покажи spec worker"})
 			require.Equal(t, StatusCompleted, response.Status, response.ErrorMessage)
 			assert.Equal(t, tc.selection, response.Selection != nil)
@@ -142,7 +142,7 @@ func TestRuntimeCatalogEvidenceRequiresCompleteSuccessfulPages(t *testing.T) {
 		{"unknown completeness", []conversation.ToolCall{{Name: "service_list", Arguments: `{}`, Result: `{"services":[{"stack":"prod","name":"worker"}]}`}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state := &graphExecutionState{userMessage: "spec worker", relevantServices: []model.Info{{Stack: "prod", Name: "worker"}}, toolCalls: tc.calls,
+			state := &graphExecutionState{userMessage: "spec worker", relevantServices: []servicedomain.Info{{Stack: "prod", Name: "worker"}}, toolCalls: tc.calls,
 				effectiveToolSet: map[string]struct{}{"service_spec_get": {}, deploymentListToolName: {}}}
 			assert.Equal(t, tc.verified, unverifiedReadScope(state, llm.ToolCall{Name: "service_spec_get", Arguments: `{"stack_name":"prod","service_name":"worker"}`}) == nil)
 			assert.Error(t, unverifiedReadScope(state, llm.ToolCall{Name: deploymentListToolName, Arguments: `{"stack":"prod","service":"worker"}`}), "runtime identity is not failed deployment discovery")
@@ -179,7 +179,7 @@ func TestAssistantScopeDiscoveryGuidanceUsesAllowedCatalog(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	svc := newAssistantTestService(t, server.URL, serviceStore(t, []model.Info{{Stack: "prod", Name: "worker"}}), tools, []string{"service_list", "service_spec_get"})
+	svc := newAssistantTestService(t, server.URL, serviceStore(t, []servicedomain.Info{{Stack: "prod", Name: "worker"}}), tools, []string{"service_list", "service_spec_get"})
 	response := svc.Chat(t.Context(), ChatRequest{Message: "Покажи spec worker"})
 	require.Equal(t, StatusCompleted, response.Status, response.ErrorMessage)
 	assert.Equal(t, "worker:v1", response.Answer)

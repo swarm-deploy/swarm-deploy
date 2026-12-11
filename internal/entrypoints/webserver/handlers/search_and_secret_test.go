@@ -13,9 +13,8 @@ import (
 	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	secretstore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretservice"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
@@ -36,8 +35,8 @@ func TestHandlerGetSecretByName(t *testing.T) {
 			},
 		},
 	})
-	servicesStore := modelstore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, servicesStore.ReplaceStack(t.Context(), "payments", []model.Info{{
+	servicesStore := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, servicesStore.ReplaceStack(t.Context(), "payments", []servicedomain.Info{{
 		Name: "api",
 		Spec: swarm.ServiceSpec{Secrets: []swarm.ServiceSecret{{
 			SecretID: "secret-id", SecretName: "db-password", Target: "/run/secrets/db-password",
@@ -71,8 +70,8 @@ func TestHandlerListSecretsIncludesServiceUsage(t *testing.T) {
 	t.Parallel()
 
 	secretsReader := newSecretsStore(t, []secretmodel.Secret{{ID: "secret-id", Name: "db-password"}})
-	servicesStore := modelstore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, servicesStore.ReplaceStack(t.Context(), "payments", []model.Info{{
+	servicesStore := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, servicesStore.ReplaceStack(t.Context(), "payments", []servicedomain.Info{{
 		Name: "api",
 		Spec: swarm.ServiceSpec{Secrets: []swarm.ServiceSecret{{
 			SecretID: "secret-id", SecretName: "db-password", Target: "/run/secrets/db-password",
@@ -98,7 +97,7 @@ func TestHandlerListSecretsReturnsSecretsWhenUsageResolutionFails(t *testing.T) 
 	secrets := newSecretsStore(t, []secretmodel.Secret{{ID: "secret-id", Name: "db-password"}})
 	serviceDB, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
-	services := modelstore.NewSQLStore(serviceDB)
+	services := servicestore.NewSQLStore(serviceDB)
 	require.NoError(t, serviceDB.Close())
 	h := &handler{secretRelations: secretservice.NewResolver(services, secrets)}
 
@@ -115,7 +114,7 @@ func TestHandlerGetSecretReturnsSecretWhenUsageResolutionFails(t *testing.T) {
 	secrets := newSecretsStore(t, []secretmodel.Secret{{ID: "secret-id", Name: "db-password"}})
 	serviceDB, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
-	services := modelstore.NewSQLStore(serviceDB)
+	services := servicestore.NewSQLStore(serviceDB)
 	require.NoError(t, serviceDB.Close())
 	h := &handler{
 		secrets:         secrets,
@@ -148,18 +147,18 @@ func TestHandlerSearch_PriorityAndDedupe(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	servicesStore := modelstore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, servicesStore.ReplaceStack(ctx, "payments", []model.Info{
+	servicesStore := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, servicesStore.ReplaceStack(ctx, "payments", []servicedomain.Info{
 		{
 			Name:     "api-app",
-			Metadata: metadata.Metadata{Type: "application"},
+			Metadata: servicedomain.Metadata{Type: "application"},
 			WebRoutes: []webroute.WebRoute{
 				{From: webroute.Address{Domain: "api-app.example.com", Address: "10.10.0.5", Port: "443"}},
 			},
 		},
 		{
 			Name:     "billing",
-			Metadata: metadata.Metadata{Type: "application"},
+			Metadata: servicedomain.Metadata{Type: "application"},
 			WebRoutes: []webroute.WebRoute{
 				{From: webroute.Address{Domain: "billing.example.com", Address: "10.10.0.7", Port: "443"}},
 			},
@@ -184,6 +183,55 @@ func TestHandlerSearch_PriorityAndDedupe(t *testing.T) {
 	assert.Equal(t, generated.SearchResultMatchSecretName, resp.Results[1].Match)
 	assert.Equal(t, generated.SearchResultKindSecret, resp.Results[1].Kind)
 	assert.Equal(t, "api-app-secret", resp.Results[1].Label)
+}
+
+func TestHandlerSearch_StacksFromConfigurationAndCatalog(t *testing.T) {
+	t.Parallel()
+
+	services := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	_, err := services.ReplaceUnmanagedSnapshot(t.Context(), []servicedomain.Info{
+		{Stack: "prod-external", Name: "api"},
+		{Stack: "prod-external", Name: "worker"},
+		{Name: "standalone"},
+	})
+	require.NoError(t, err)
+	require.NoError(t, services.ReplaceStack(t.Context(), "prod-shared", []servicedomain.Info{{Name: "api"}}))
+	h := &handler{
+		stackProvider: newConfigWithStacks(t, []config.StackSpec{
+			{Name: "prod-shared", ComposeFile: "shared.yaml"},
+			{Name: "prod-config", ComposeFile: "config.yaml"},
+		}),
+		services: services,
+	}
+
+	for _, tt := range []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{name: "configured stack without services", query: "prod-config", want: []string{"prod-config"}},
+		{name: "external stack appears once", query: "prod-external", want: []string{"prod-external"}},
+		{name: "configured and catalog stack deduplicated", query: "prod-shared", want: []string{"prod-shared"}},
+		{name: "configured order retained before catalog additions", query: "prod", want: []string{"prod-shared", "prod-config", "prod-external"}},
+		{name: "case insensitive trimmed query", query: "  PROD-EXTERNAL  ", want: []string{"prod-external"}},
+		{name: "standalone has no stack result", query: "standalone"},
+		{name: "nonmatching stacks excluded", query: "absent"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			response, searchErr := h.Search(t.Context(), generated.SearchParams{Query: tt.query})
+			require.NoError(t, searchErr)
+			var names []string
+			for _, result := range response.Results {
+				if result.Kind != generated.SearchResultKindStack {
+					continue
+				}
+				assert.Equal(t, generated.SearchResultMatchStackName, result.Match)
+				assert.Equal(t, generated.NewOptString(result.Label), result.Stack)
+				names = append(names, result.Label)
+			}
+			assert.Equal(t, tt.want, names)
+		})
+	}
 }
 
 func newSecretsStore(t *testing.T, secrets []secretmodel.Secret) *secretstore.SQLStore {

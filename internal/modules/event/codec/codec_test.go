@@ -557,3 +557,16 @@ func TestGitNetworkDiagnosticsDoNotPersistUnsafeDescriptions(t *testing.T) {
 	))
 	require.Error(t, err)
 }
+
+func TestServiceCatalogRefreshCodecScopes(t *testing.T) {
+	for _, stack := range []string{"", "app"} {
+		t.Run("stack="+stack, func(t *testing.T) {
+			event := &events.ServiceCatalogUpdated{StackName: stack}
+			payload, err := Encode(event)
+			require.NoError(t, err)
+			decoded, err := Decode(events.TypeNameServiceCatalogUpdated, Version, payload)
+			require.NoError(t, err)
+			assert.Equal(t, event, decoded)
+		})
+	}
+}

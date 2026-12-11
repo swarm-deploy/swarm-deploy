@@ -5,15 +5,15 @@ import (
 	"fmt"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 )
 
 func (h *handler) ListRecommendations(
 	ctx context.Context,
 	params generated.ListRecommendationsParams,
 ) (*generated.RecommendationsResponse, error) {
-	recommendations, err := h.recommendations.List(ctx, modelstore.ListFilter{
+	recommendations, err := h.recommendations.List(ctx, repository.ListFilter{
 		Stack: params.Stack.Or(""),
 		Limit: int(params.Limit.Or(0)),
 	})
@@ -26,7 +26,7 @@ func (h *handler) ListRecommendations(
 	}, nil
 }
 
-func toGeneratedRecommendations(recommendations []model.Recommendation) []generated.Recommendation {
+func toGeneratedRecommendations(recommendations []domain.Recommendation) []generated.Recommendation {
 	items := make([]generated.Recommendation, 0, len(recommendations))
 	for _, recommendation := range recommendations {
 		items = append(items, generated.Recommendation{

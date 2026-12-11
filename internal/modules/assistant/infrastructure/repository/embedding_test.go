@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
@@ -209,7 +209,7 @@ func TestEmbeddingRepositoryRestoresRAGIndexAfterDatabaseReopen(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), directory)
 	require.NoError(t, err)
 	repository := NewEmbeddingRepository(db)
-	services := []model.Info{{Stack: "app", Name: "api"}, {Stack: "app", Name: "worker"}}
+	services := []servicedomain.Info{{Stack: "app", Name: "api"}, {Stack: "app", Name: "worker"}}
 	endpoint := "https://embedding.example/v1"
 	digest := sha256.Sum256([]byte(endpoint))
 	endpointHash := hex.EncodeToString(digest[:])
@@ -259,4 +259,30 @@ func readEmbeddings(t *testing.T, repository *EmbeddingRepository) []rag.Embeddi
 	entries, err := repository.ReadAll(t.Context())
 	require.NoError(t, err)
 	return entries
+}
+
+func TestEmbeddingRepositoryFullSnapshotAndMetadataAreAtomic(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repository := NewEmbeddingRepository(db)
+	metadata := rag.EmbeddingMetadata{EmbeddingModel: "model", EndpointHash: "endpoint", DocumentVersion: 2, Dimensions: 2}
+	old := []rag.Embedding{{Stack: "old", Service: "old", Vector: []float64{1, 0}, Dimensions: 2}}
+	require.NoError(t, repository.ReplaceSnapshot(t.Context(), old, metadata))
+	invalid := []rag.Embedding{{Service: "duplicate", Vector: []float64{1, 0}}, {Service: "duplicate", Vector: []float64{0, 1}}}
+	require.Error(t, repository.ReplaceSnapshot(t.Context(), invalid, rag.EmbeddingMetadata{Dimensions: 3}))
+	entries, err := repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "old", entries[0].Service)
+	actualMetadata, err := repository.ReadMetadata(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, metadata, actualMetadata)
+	next := []rag.Embedding{{Service: "standalone", Vector: []float64{0, 1}, Dimensions: 2}}
+	require.NoError(t, repository.ReplaceSnapshot(t.Context(), next, metadata))
+	entries, err = repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Empty(t, entries[0].Stack)
+	assert.Equal(t, "standalone", entries[0].Service)
 }

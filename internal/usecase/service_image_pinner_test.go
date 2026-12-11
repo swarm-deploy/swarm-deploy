@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/imagepin"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
@@ -211,7 +211,7 @@ func imagePinTask(image string, state swarm.TaskState) swarm.ServiceTask {
 
 func setupImagePinRepo(
 	t *testing.T,
-) (*gogit.Repository, *config.Config, modelstore.Store, func(string) plumbing.Hash) {
+) (*gogit.Repository, *config.Config, servicestore.Store, func(string) plumbing.Hash) {
 	t.Helper()
 	dir := t.TempDir()
 	repo, err := gogit.PlainInit(dir, false)
@@ -245,8 +245,8 @@ func setupImagePinRepo(
 	), 0o600))
 	_, err = cfg.Reload(dir)
 	require.NoError(t, err)
-	catalog := modelstore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []model.Info{{Stack: "prod", Name: "api"}}))
+	catalog := servicestore.NewSQLStore(testutil.OpenSQLite(t))
+	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []servicedomain.Info{{Stack: "prod", Name: "api"}}))
 	return repo, cfg, catalog, commit
 }
 

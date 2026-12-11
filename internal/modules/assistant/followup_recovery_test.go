@@ -11,8 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	builtin "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -45,7 +44,7 @@ func TestAssistantDoesNotRevivePreparedQuestionAfterTopicChange(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			svc := newAssistantTestService(t, server.URL, serviceStore(t, []model.Info{{Stack: "prod", Name: "api"}}), tools, nil)
+			svc := newAssistantTestService(t, server.URL, serviceStore(t, []servicedomain.Info{{Stack: "prod", Name: "api"}}), tools, nil)
 			svc.conversationStorage.Append("topic", false, conversation.Turn{Role: "user", Content: "Change replicas for prod/api"}, conversation.Turn{Role: "assistant", Content: oldQuestion, ToolCalls: []conversation.ToolCall{{Name: operationPrepareName, Arguments: `{"type":"service_replicas_set","target":"prod/api"}`, Result: oldQuestion}}})
 			op := PendingOperation{Type: OperationServiceReplicasSet, Stage: stage, Target: "prod/api", Stack: "prod", Service: "api"}
 			if stage == PendingOperationConfirmation {
@@ -138,7 +137,7 @@ func TestAssistantDiscoveryRejectsInferredCatalogFilterBeforeSelection(t *testin
 		}
 	}))
 	defer server.Close()
-	svc := newAssistantTestService(t, server.URL, serviceStore(t, []model.Info{{Stack: "prod", Name: "worker"}, {Stack: "prod", Name: "api", Metadata: metadata.Metadata{Description: "worker dependency"}}, {Stack: "stage", Name: "api", Metadata: metadata.Metadata{Description: "worker dependency"}}}), tools, nil)
+	svc := newAssistantTestService(t, server.URL, serviceStore(t, []servicedomain.Info{{Stack: "prod", Name: "worker"}, {Stack: "prod", Name: "api", Metadata: servicedomain.Metadata{Description: "worker dependency"}}, {Stack: "stage", Name: "api", Metadata: servicedomain.Metadata{Description: "worker dependency"}}}), tools, nil)
 	response := svc.Chat(t.Context(), ChatRequest{Message: "Проверь worker"})
 	require.Equal(t, StatusCompleted, response.Status, response.ErrorMessage)
 	assert.Nil(t, response.Selection)
@@ -161,7 +160,7 @@ func TestCatalogDiscoveryPreservesExplicitStackQueries(t *testing.T) {
 	tools.EXPECT().Definitions().Return(assistantTestToolDefinitions()).AnyTimes()
 	tools.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: serviceListToolName, Payload: `{"stack":"prod"}`}).Return(`{"services":[]}`, nil)
 	g := &graph{tools: tools, config: Config{Localizer: testAssistantTexts(t, "en")}}
-	state := &graphExecutionState{operationTurn: &operationTurn{}, userMessage: "Покажи сервисы стека prod", effectiveToolSet: map[string]struct{}{serviceListToolName: {}}, relevantServices: []model.Info{{Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}}}
+	state := &graphExecutionState{operationTurn: &operationTurn{}, userMessage: "Покажи сервисы стека prod", effectiveToolSet: map[string]struct{}{serviceListToolName: {}}, relevantServices: []servicedomain.Info{{Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}}}
 	_, _, err := g.executeGraphToolCall(t.Context(), state, llm.ToolCall{Name: serviceListToolName, Arguments: `{"stack":"prod"}`}, 1)
 	require.NoError(t, err)
 	assert.Nil(t, state.operationTurn.selection)

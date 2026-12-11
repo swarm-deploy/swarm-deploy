@@ -9,7 +9,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -37,7 +37,7 @@ func TestToolLoadingRecoveryAllowsRejectedCallAfterLoadOnly(t *testing.T) {
 
 func TestScopeRecoveryAllowsRejectedCallAfterDiscoveryOnly(t *testing.T) {
 	state := &graphExecutionState{userMessage: "api tasks", effectiveToolSet: map[string]struct{}{"service_task_list": {}},
-		relevantServices: []model.Info{{Stack: "prod", Name: "api"}}}
+		relevantServices: []servicedomain.Info{{Stack: "prod", Name: "api"}}}
 	calls := []llm.ToolCall{{Name: "service_task_list", Arguments: `{"stack_name":"prod","service_name":"api"}`}}
 	assert.False(t, prepareToolBatch(state, calls))
 	state.toolCalls = []conversation.ToolCall{{Name: deploymentListToolName,

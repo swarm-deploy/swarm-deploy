@@ -20,7 +20,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"go.uber.org/mock/gomock"
@@ -44,7 +44,7 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 		SystemTimezone: time.UTC,
 		Enabled:        true, ModelName: "test-model", BaseURL: server.URL, MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
-	}, serviceStore(t, []model.Info{{Stack: "core", Name: "api"}}), newRAGRepository(t),
+	}, serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}}), newRAGRepository(t),
 		newTestModelProvider(server.URL, "", ""), newTestModelProvider(server.URL, "", ""), tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
@@ -91,7 +91,7 @@ func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testin
 		SystemTimezone: time.UTC,
 		Enabled:        true, ModelName: "test-model", BaseURL: server.URL, MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
-	}, serviceStore(t, []model.Info{{Stack: "prod", Name: "api"}}), newRAGRepository(t),
+	}, serviceStore(t, []servicedomain.Info{{Stack: "prod", Name: "api"}}), newRAGRepository(t),
 		newTestModelProvider(server.URL, "", ""), newTestModelProvider(server.URL, "", ""), tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
@@ -139,7 +139,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		BaseURL: server.URL, MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, serviceStore(t, []model.Info{
+	}, serviceStore(t, []servicedomain.Info{
 		{Stack: "infra-monitoring", Name: "infra-prometheus"},
 		{Stack: "infra-monitoring", Name: "infra-prometheus-pushgateway"},
 	}), newRAGRepository(t), newTestModelProvider(server.URL, "", ""),
@@ -163,7 +163,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 }
 
 func TestServiceTargetResolverDeterministicResolution(t *testing.T) {
-	services := []model.Info{
+	services := []servicedomain.Info{
 		{Stack: "core", Name: "api"},
 		{Stack: "core", Name: "worker"},
 		{Stack: "infra", Name: "postgres"},
@@ -211,7 +211,7 @@ func TestPendingSelfHealRequiresConfirmation(t *testing.T) {
 		},
 	}
 	store := NewMockServiceStore(gomock.NewController(t))
-	store.EXPECT().ReadAll(gomock.Any()).Return([]model.Info{
+	store.EXPECT().ReadAll(gomock.Any()).Return([]servicedomain.Info{
 		{Stack: stack, Name: "infra-prometheus"},
 		{Stack: stack, Name: "infra-prometheus-pushgateway"},
 	}, nil).Times(2)
@@ -329,7 +329,7 @@ func TestPendingOperationDeterministicTurns(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			store := serviceStore(t, []model.Info{{Stack: "core", Name: "api"}})
+			store := serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}})
 			tools := &fakeTools{definitions: assistantTestToolDefinitions(), executeResult: `{"stack":"core","service":"api","replicas":2}`}
 			flow := newPendingTestFlow(t, store, tools)
 			flow.pending.set("conversation", PendingOperation{
@@ -358,7 +358,7 @@ func TestPendingOperationDeterministicTurns(t *testing.T) {
 }
 
 func TestPendingOperationExpiredFallsThrough(t *testing.T) {
-	store := serviceStore(t, []model.Info{{Stack: "core", Name: "api"}})
+	store := serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}})
 	flow := newPendingTestFlow(t, store, &fakeTools{})
 	now := time.Date(2026, time.September, 27, 12, 0, 0, 0, time.UTC)
 	flow.pending.now = func() time.Time { return now }
@@ -379,7 +379,7 @@ func TestPendingOperationMissingLiveServiceDoesNotResolveTargetAgain(t *testing.
 	resolver := &recordingCompleter{response: llm.CompletionResponse{
 		Content: `{"status":"exact","candidate":"core/worker"}`,
 	}}
-	store, catalogReads := observedServiceStore(t, []model.Info{{Stack: "core", Name: "worker"}})
+	store, catalogReads := observedServiceStore(t, []servicedomain.Info{{Stack: "core", Name: "worker"}})
 	tools := &fakeTools{
 		definitions: assistantTestToolDefinitions(),
 		executeErr:  fmt.Errorf("restart service: %w", swarm.ErrServiceNotFound),
@@ -401,7 +401,7 @@ func TestPendingOperationMissingLiveServiceDoesNotResolveTargetAgain(t *testing.
 }
 
 func TestPendingOperationPromptGuardRunsBeforePendingHandling(t *testing.T) {
-	store := serviceStore(t, []model.Info{{Stack: "core", Name: "api"}})
+	store := serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}})
 	flow := newPendingTestFlow(t, store, &fakeTools{})
 	g := &graph{guard: flow.guard, operations: flow}
 	flow.pending.set("conversation", PendingOperation{
@@ -416,7 +416,7 @@ func TestPendingOperationPromptGuardRunsBeforePendingHandling(t *testing.T) {
 
 func TestPendingOperationSetsReplicas(t *testing.T) {
 	replicas := uint64(4)
-	store := serviceStore(t, []model.Info{{Stack: "core", Name: "api"}})
+	store := serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}})
 	tools := &fakeTools{definitions: assistantTestToolDefinitions(), executeResult: `{"stack":"core","service":"api","replicas":4}`}
 	flow := newPendingTestFlow(t, store, tools)
 
@@ -700,7 +700,7 @@ func TestPendingPauseAndScaleFailureRetainsRetryForScaleOnly(t *testing.T) {
 			return "", errors.New("unexpected tool")
 		}
 	}
-	flow := newPendingTestFlow(t, serviceStore(t, []model.Info{{Stack: "app", Name: "api"}}), tools)
+	flow := newPendingTestFlow(t, serviceStore(t, []servicedomain.Info{{Stack: "app", Name: "api"}}), tools)
 	flow.pauseTargets = &fakePauseTargets{}
 	replicas := uint64(3)
 
@@ -733,7 +733,7 @@ func TestPendingPauseAndScaleFailureRetainsRetryForScaleOnly(t *testing.T) {
 }
 
 func TestPendingOperationCollectsMissingServiceWithoutModels(t *testing.T) {
-	store := serviceStore(t, []model.Info{{Stack: "core", Name: "api"}, {Stack: "core", Name: "worker"}})
+	store := serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}, {Stack: "core", Name: "worker"}})
 	flow := newPendingTestFlow(t, store, &fakeTools{})
 	turn := flow.beginTurn("conversation")
 	answer, usage := turn.startPendingOperation(context.Background(), OperationIntent{Type: OperationServiceRestart, Target: "core"})
@@ -749,7 +749,7 @@ func TestPendingOperationCollectsMissingServiceWithoutModels(t *testing.T) {
 }
 
 func TestPendingOperationResolvesLiteralStackTarget(t *testing.T) {
-	store := serviceStore(t, []model.Info{{Stack: "infra-postgres-mcp", Name: "postgres-mcp-core"}})
+	store := serviceStore(t, []servicedomain.Info{{Stack: "infra-postgres-mcp", Name: "postgres-mcp-core"}})
 	flow := newPendingTestFlow(t, store, &fakeTools{})
 
 	turn := flow.beginTurn("conversation")
@@ -780,7 +780,7 @@ func TestPendingCollectionDoesNotTreatPunctuationAsTopicChange(t *testing.T) {
 }
 
 func TestPendingOperationFindItYourselfUsesOriginalTarget(t *testing.T) {
-	store := serviceStore(t, []model.Info{{Stack: "infra-postgres-mcp", Name: "postgres-mcp-core"}})
+	store := serviceStore(t, []servicedomain.Info{{Stack: "infra-postgres-mcp", Name: "postgres-mcp-core"}})
 	resolver := &recordingCompleter{response: llm.CompletionResponse{
 		Content: `{"status":"exact","candidate":"infra-postgres-mcp/postgres-mcp-core"}`,
 		Usage:   llm.Usage{InputTokens: 10, OutputTokens: 3, TotalTokens: 13},
@@ -803,7 +803,7 @@ func TestPendingOperationFindItYourselfUsesOriginalTarget(t *testing.T) {
 }
 
 func TestTargetResolverRejectsCandidateMissingFromStore(t *testing.T) {
-	services := []model.Info{{Stack: "core", Name: "api"}}
+	services := []servicedomain.Info{{Stack: "core", Name: "api"}}
 	resolver := &recordingCompleter{response: llm.CompletionResponse{
 		Content: `{"status":"exact","candidate":"prod/admin"}`,
 	}}

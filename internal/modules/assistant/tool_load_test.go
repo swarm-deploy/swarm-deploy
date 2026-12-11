@@ -12,7 +12,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -104,7 +104,7 @@ func TestToolLoadingOperationUsesPendingConfirmation(t *testing.T) {
 			executor := NewMockToolExecutor(ctrl)
 			executor.EXPECT().Definitions().Return([]routing.ToolDefinition{{Name: config.AssistantToolNameServiceReplicasSet, Writable: true}}).AnyTimes()
 			cfg := Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, ModelName: "unused", ConversationInMemoryTTL: time.Hour}
-			flow := newOperationFlow(cfg, llm.NewMockCompleter(ctrl), serviceStore(t, []model.Info{{Stack: "test", Name: "api"}}), executor, guard.NewInjectionChecker(), nil)
+			flow := newOperationFlow(cfg, llm.NewMockCompleter(ctrl), serviceStore(t, []servicedomain.Info{{Stack: "test", Name: "api"}}), executor, guard.NewInjectionChecker(), nil)
 			turn := flow.beginTurn("load-test")
 			g := &graph{config: cfg, tools: executor, operations: flow}
 			state := &graphExecutionState{userMessage: "Scale test/api to 2", readOnly: readOnly, operationTurn: turn, effectiveToolSet: map[string]struct{}{operationPrepareName: {}}}

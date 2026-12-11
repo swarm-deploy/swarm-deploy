@@ -7,8 +7,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 )
 
@@ -92,7 +91,7 @@ func TestToGeneratedServiceInfo(t *testing.T) {
 			serviceInfo: servicemodel.Info{
 				Name:     "api",
 				Stack:    "payments",
-				Metadata: metadata.Metadata{Type: serviceType.Application},
+				Metadata: servicemodel.Metadata{Type: serviceType.Application},
 			},
 			runtime: model.Runtime{
 				Stacks: map[string]model.Stack{
@@ -115,7 +114,7 @@ func TestToGeneratedServiceInfo(t *testing.T) {
 			serviceInfo: servicemodel.Info{
 				Name:     "api",
 				Stack:    "payments",
-				Metadata: metadata.Metadata{Type: serviceType.CronManager},
+				Metadata: servicemodel.Metadata{Type: serviceType.CronManager},
 			},
 			runtime: model.Runtime{
 				Stacks: map[string]model.Stack{
@@ -139,7 +138,7 @@ func TestToGeneratedServiceInfo(t *testing.T) {
 			serviceInfo: servicemodel.Info{
 				Name:     "api",
 				Stack:    "payments",
-				Metadata: metadata.Metadata{Type: serviceType.SecretManager},
+				Metadata: servicemodel.Metadata{Type: serviceType.SecretManager},
 			},
 			runtime:        model.Runtime{},
 			expectedStatus: "unknown",
@@ -152,7 +151,7 @@ func TestToGeneratedServiceInfo(t *testing.T) {
 			serviceInfo: servicemodel.Info{
 				Name:     "api",
 				Stack:    "payments",
-				Metadata: metadata.Metadata{Type: serviceType.Application},
+				Metadata: servicemodel.Metadata{Type: serviceType.Application},
 			},
 			runtime: model.Runtime{Stacks: map[string]model.Stack{
 				"payments": {Services: map[string]model.Service{
@@ -169,7 +168,7 @@ func TestToGeneratedServiceInfo(t *testing.T) {
 			serviceInfo: servicemodel.Info{
 				Name:     "postgres-mcp",
 				Stack:    "platform",
-				Metadata: metadata.Metadata{Type: serviceType.MCP},
+				Metadata: servicemodel.Metadata{Type: serviceType.MCP},
 			},
 			runtime:        model.Runtime{},
 			expectedStatus: "unknown",
@@ -190,5 +189,15 @@ func TestToGeneratedServiceInfo(t *testing.T) {
 			assert.Equal(t, testCase.expectedType, serviceRow.Type, "unexpected service type")
 			assert.Equal(t, testCase.expectedTitle, serviceRow.TypeTitle, "unexpected service type title")
 		})
+	}
+}
+
+func TestServiceCatalogIdentityMapping(t *testing.T) {
+	for _, managed := range []bool{false, true} {
+		info := servicemodel.Info{Name: "api", Stack: "app", DockerID: "docker-id", FullName: "app_api", Managed: managed}
+		result := toGeneratedServiceInfo(info, model.Runtime{})
+		assert.Equal(t, info.DockerID, result.DockerID)
+		assert.Equal(t, info.FullName, result.FullName)
+		assert.Equal(t, managed, result.Managed)
 	}
 }

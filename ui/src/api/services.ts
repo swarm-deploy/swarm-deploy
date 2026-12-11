@@ -6,8 +6,11 @@ import type {
   SwarmTaskDetails,
 } from "./types";
 
-export function fetchServices(): Promise<ServicesResponse> {
-  return apiRequest<ServicesResponse>("/api/v1/services");
+export function fetchServices(options: { stack?: string } = {}): Promise<ServicesResponse> {
+  const params = new URLSearchParams();
+  if (options.stack !== undefined) params.set("stack", options.stack);
+  const query = params.toString();
+  return apiRequest<ServicesResponse>(`/api/v1/services${query ? `?${query}` : ""}`);
 }
 
 export function fetchSwarmServices(options: { nodeIDs?: string[] } = {}): Promise<SwarmServicesResponse> {

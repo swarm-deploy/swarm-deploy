@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 func TestReadScopeRequiresUserSelectionForDuplicateNames(t *testing.T) {
@@ -26,7 +26,7 @@ func TestReadScopeRequiresUserSelectionForDuplicateNames(t *testing.T) {
 		{name: "selected short deployment history", user: "api in prod", args: `{"service":"api"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state := &graphExecutionState{userMessage: tc.user, history: tc.history, effectiveToolSet: map[string]struct{}{"reader": {}}, relevantServices: []model.Info{{Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}}}
+			state := &graphExecutionState{userMessage: tc.user, history: tc.history, effectiveToolSet: map[string]struct{}{"reader": {}}, relevantServices: []servicedomain.Info{{Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}}}
 			targets := ambiguousReadTargets(state, llm.ToolCall{Name: "reader", Arguments: tc.args})
 			assert.Equal(t, tc.ambiguous, len(targets) > 0)
 		})
@@ -37,7 +37,7 @@ func TestReadScopeFollowsObservedDeploymentID(t *testing.T) {
 	state := &graphExecutionState{
 		userMessage:      "latest api deployment",
 		effectiveToolSet: map[string]struct{}{"deploy_timeline_get": {}},
-		relevantServices: []model.Info{{Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}},
+		relevantServices: []servicedomain.Info{{Stack: "prod", Name: "api"}, {Stack: "stage", Name: "api"}},
 		toolCalls: []conversation.ToolCall{{Name: deploymentListToolName,
 			Result: `{"deployments":[{"id":"actual-id","stack":"prod"}]}`}},
 	}
@@ -53,7 +53,7 @@ func TestReadScopeFollowsObservedDeploymentID(t *testing.T) {
 func TestInferredScopeNeedsCrossStackSourceEvidence(t *testing.T) {
 	state := &graphExecutionState{userMessage: "why did api fail?",
 		effectiveToolSet: map[string]struct{}{"service_health_get": {}},
-		relevantServices: []model.Info{{Stack: "healthy-stack", Name: "api"}}}
+		relevantServices: []servicedomain.Info{{Stack: "healthy-stack", Name: "api"}}}
 	call := llm.ToolCall{Name: "service_health_get", Arguments: `{"stack_name":"healthy-stack","service_name":"api"}`}
 	assert.Error(t, unverifiedReadScope(state, call))
 	state.toolCalls = []conversation.ToolCall{{Name: deploymentListToolName,
@@ -70,7 +70,7 @@ func TestInferredScopeNeedsCrossStackSourceEvidence(t *testing.T) {
 func TestFailedDeploymentsParticipateInReadAmbiguity(t *testing.T) {
 	state := &graphExecutionState{userMessage: "why did api fail?",
 		effectiveToolSet: map[string]struct{}{"deployment_get": {}},
-		relevantServices: []model.Info{{Stack: "healthy", Name: "api"}},
+		relevantServices: []servicedomain.Info{{Stack: "healthy", Name: "api"}},
 		toolCalls: []conversation.ToolCall{{Name: deploymentListToolName, Arguments: `{"service":"api"}`,
 			Result: `{"deployments":[{"id":"healthy-id","stack":"healthy"},{"id":"failed-id","stack":"failed"}]}`}}}
 	call := llm.ToolCall{Name: "deployment_get", Arguments: `{"id":"healthy-id"}`}
@@ -94,7 +94,7 @@ func TestReadScopeCanInvestigateAnObservedAlertDeployment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			state := &graphExecutionState{userMessage: "investigate the api failure alert",
 				effectiveToolSet: map[string]struct{}{deploymentGetToolName: {}, "service_health_get": {}},
-				relevantServices: []model.Info{{Stack: "healthy", Name: "api"}, {Stack: "failed", Name: "api"}},
+				relevantServices: []servicedomain.Info{{Stack: "healthy", Name: "api"}, {Stack: "failed", Name: "api"}},
 				toolCalls: []conversation.ToolCall{{Name: deploymentListToolName, Arguments: `{"service":"api"}`,
 					Result: `{"deployments":[{"id":"healthy-id","stack":"healthy"},{"id":"failed-id","stack":"failed"}]}`},
 					{Name: tc.tool, Result: tc.result, Error: tc.toolError}}}
@@ -109,7 +109,7 @@ func TestReadScopeCanInvestigateAnObservedAlertDeployment(t *testing.T) {
 func TestReadScopeRejectsInventedJournalServiceName(t *testing.T) {
 	state := &graphExecutionState{userMessage: "events for api in prod-blue",
 		effectiveToolSet: map[string]struct{}{dockerEventListToolName: {}},
-		relevantServices: []model.Info{{Stack: "prod-blue", Name: "api"}}}
+		relevantServices: []servicedomain.Info{{Stack: "prod-blue", Name: "api"}}}
 	for _, tc := range []struct {
 		name  string
 		valid bool
@@ -124,7 +124,7 @@ func TestReadScopeRejectsInventedJournalServiceName(t *testing.T) {
 
 func TestReadScopePreservesCandidatesAcrossPages(t *testing.T) {
 	state := &graphExecutionState{
-		relevantServices: []model.Info{{Stack: "prod", Name: "api"}},
+		relevantServices: []servicedomain.Info{{Stack: "prod", Name: "api"}},
 		toolCalls: []conversation.ToolCall{
 			{Name: deploymentListToolName, Arguments: `{"service":"api"}`, Result: `{"deployments":[{"stack":"stage"}],"next_cursor":"page-2"}`},
 			{Name: deploymentListToolName, Arguments: `{"service":"api","cursor":"page-2"}`, Result: `{"deployments":[{"stack":"dev"}]}`},
@@ -137,7 +137,7 @@ func TestReadScopeDoesNotConfuseStackPrefixes(t *testing.T) {
 	state := &graphExecutionState{
 		userMessage:      "api in prod-blue",
 		effectiveToolSet: map[string]struct{}{"service_health_get": {}},
-		relevantServices: []model.Info{{Stack: "prod", Name: "api"}, {Stack: "prod-blue", Name: "api"}},
+		relevantServices: []servicedomain.Info{{Stack: "prod", Name: "api"}, {Stack: "prod-blue", Name: "api"}},
 	}
 	assert.NotEmpty(t, ambiguousReadTargets(state, llm.ToolCall{Name: "service_health_get", Arguments: `{"stack_name":"prod","service_name":"api"}`}))
 	assert.Empty(t, ambiguousReadTargets(state, llm.ToolCall{Name: "service_health_get", Arguments: `{"stack_name":"prod-blue","service_name":"api"}`}))

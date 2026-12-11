@@ -161,12 +161,14 @@ async function selectStack(item: SearchResult) {
 async function selectService(item: SearchResult) {
   const stackName = item.stack?.trim() ?? "";
   const serviceName = item.service?.trim() ?? item.label;
-  if (!stackName || !serviceName) {
+  if (!serviceName) {
     return;
   }
 
   closeSearch();
-  await router.push({ name: "service-details", params: { stack: stackName, service: serviceName } });
+  await router.push(stackName
+    ? { name: "service-details", params: { stack: stackName, service: serviceName } }
+    : { name: "realtime", query: { service: serviceName } });
 }
 
 async function selectSecret(item: SearchResult) {

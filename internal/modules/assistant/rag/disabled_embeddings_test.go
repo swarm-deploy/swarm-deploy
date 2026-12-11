@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -15,7 +15,7 @@ func TestEmptyEmbeddingModelDisablesSemanticLifecycle(t *testing.T) {
 	for _, modelName := range []string{"", " \t "} {
 		t.Run(modelName, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			services := []model.Info{{Stack: "app", Name: "api"}, {Stack: "app", Name: "worker"}}
+			services := []servicedomain.Info{{Stack: "app", Name: "api"}, {Stack: "app", Name: "worker"}}
 			index := NewIndex()
 			require.NoError(t, index.Replace(services, [][]float64{{1, 0}, {0, 1}}))
 			repository := NewMockEmbeddingRepository(ctrl)

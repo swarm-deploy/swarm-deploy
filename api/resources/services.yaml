@@ -2,9 +2,21 @@ paths:
   /api/v1/services:
     get:
       operationId: listServices
+      description: |
+        Returns the existing service projection, optionally scoped to an exact persisted
+        stack name. No matches return an empty services array. Empty stack filters
+        return 400; catalog/runtime read failures return 500 with error_message.
+      parameters:
+        - in: query
+          name: stack
+          required: false
+          description: Exact persisted stack name. Omit to read the complete catalog.
+          schema:
+            type: string
+            minLength: 1
       responses:
         '200':
-          description: Latest service metadata collected after successful deploys
+          description: Service catalog discovered at startup and updated after successful deploys
           content:
             application/json:
               schema:
@@ -244,8 +256,17 @@ components:
             $ref: '#/components/schemas/ServiceInfo'
     ServiceInfo:
       type: object
-      required: [name, stack, sync_status, type, type_title, image, image_version]
+      required: [docker_id, full_name, managed, name, stack, sync_status, type, type_title, image, image_version]
       properties:
+        docker_id:
+          type: string
+          description: Stable Docker service ID; empty for a legacy entry without live inspection.
+        full_name:
+          type: string
+          description: Full Docker service name, including any stack prefix.
+        managed:
+          type: boolean
+          description: True when GitOps owns the catalog entry.
         name:
           type: string
         stack:

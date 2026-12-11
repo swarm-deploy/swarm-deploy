@@ -9,13 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	webroute "github.com/swarm-deploy/webroute/api"
 	"go.uber.org/mock/gomock"
 )
 
-func serviceStore(t *testing.T, services []model.Info) *MockServiceStore {
+func serviceStore(t *testing.T, services []servicedomain.Info) *MockServiceStore {
 	t.Helper()
 	store := NewMockServiceStore(gomock.NewController(t))
 	store.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()
@@ -45,7 +44,7 @@ func (o *observerCapture) RecordRetrieveFallback(reason string) {
 	o.reasons = append(o.reasons, reason)
 }
 
-func runPlan(t *testing.T, retriever *Retriever, query string) []model.Info {
+func runPlan(t *testing.T, retriever *Retriever, query string) []servicedomain.Info {
 	t.Helper()
 
 	plan, _, err := retriever.Plan(context.Background(), query)
@@ -69,23 +68,23 @@ func runPlan(t *testing.T, retriever *Retriever, query string) []model.Info {
 }
 
 func TestRetrieverRanksByEmbeddingSimilarity(t *testing.T) {
-	services := []model.Info{
+	services := []servicedomain.Info{
 		{
 			Name:     "api",
 			Stack:    "app",
-			Metadata: metadata.Metadata{Type: "application"},
+			Metadata: servicedomain.Metadata{Type: "application"},
 			Image:    "example/api:v1",
 		},
 		{
 			Name:     "db",
 			Stack:    "app",
-			Metadata: metadata.Metadata{Type: "database"},
+			Metadata: servicedomain.Metadata{Type: "database"},
 			Image:    "postgres:16",
 		},
 		{
 			Name:     "worker",
 			Stack:    "jobs",
-			Metadata: metadata.Metadata{Type: "application"},
+			Metadata: servicedomain.Metadata{Type: "application"},
 			Image:    "example/worker:v1",
 		},
 	}
@@ -117,16 +116,16 @@ func TestRetrieverRanksByEmbeddingSimilarity(t *testing.T) {
 }
 
 func TestRetrieverFallsBackToLexicalSearchWhenQueryEmbeddingFails(t *testing.T) {
-	services := []model.Info{
+	services := []servicedomain.Info{
 		{
 			Name:     "api",
 			Stack:    "app",
-			Metadata: metadata.Metadata{Description: "Public API for users"},
+			Metadata: servicedomain.Metadata{Description: "Public API for users"},
 		},
 		{
 			Name:     "queue",
 			Stack:    "infra",
-			Metadata: metadata.Metadata{Description: "Background jobs queue"},
+			Metadata: servicedomain.Metadata{Description: "Background jobs queue"},
 		},
 	}
 
@@ -153,9 +152,9 @@ func TestRetrieverFallsBackToLexicalSearchWhenQueryEmbeddingFails(t *testing.T) 
 }
 
 func TestRetrieverFallsBackWhenQueryDimensionsChange(t *testing.T) {
-	services := []model.Info{
+	services := []servicedomain.Info{
 		{Stack: "prod", Name: "alpha"},
-		{Stack: "prod", Name: "zeta", Metadata: metadata.Metadata{Description: "billing"}},
+		{Stack: "prod", Name: "zeta", Metadata: servicedomain.Metadata{Description: "billing"}},
 	}
 	index := NewIndex()
 	require.NoError(t, index.Replace(services, [][]float64{{1, 0}, {0, 1}}))
@@ -179,7 +178,7 @@ func TestRetrieverFallsBackWhenQueryDimensionsChange(t *testing.T) {
 }
 
 func TestRetrieverLexicalMatchesWebRouteFields(t *testing.T) {
-	services := []model.Info{
+	services := []servicedomain.Info{
 		{
 			Name:  "api",
 			Stack: "app",
@@ -219,7 +218,7 @@ func TestRetrieverLexicalMatchesWebRouteFields(t *testing.T) {
 }
 
 func TestRetrieverLimitsSemanticResultsAndPrioritizesNamedService(t *testing.T) {
-	services := []model.Info{
+	services := []servicedomain.Info{
 		{Name: "svc-0", Stack: "app"},
 		{Name: "svc-1", Stack: "app"},
 		{Name: "svc-2", Stack: "app"},
@@ -250,7 +249,7 @@ func TestRetrieverLimitsSemanticResultsAndPrioritizesNamedService(t *testing.T) 
 }
 
 func TestRetrieverLimitsLexicalFallbackResults(t *testing.T) {
-	services := []model.Info{
+	services := []servicedomain.Info{
 		{Name: "svc-0", Stack: "app"},
 		{Name: "svc-1", Stack: "app"},
 		{Name: "svc-2", Stack: "app"},

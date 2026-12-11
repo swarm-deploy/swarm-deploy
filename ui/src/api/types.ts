@@ -29,6 +29,13 @@ export interface StackView {
   stack_pause_active?: boolean;
 }
 
+export type GitOpsStackProjection = Omit<StackView, "name">;
+
+export interface StackDetailsResponse {
+  name: string;
+  gitops: GitOpsStackProjection | null;
+}
+
 export type SyncPauseScope = "stack" | "service";
 export type EffectiveSyncPauseSource = "stack" | "service" | "both";
 
@@ -90,6 +97,9 @@ export interface WebRoute {
 }
 
 export interface ServiceInfo {
+  docker_id?: string;
+  full_name?: string;
+  managed?: boolean;
   name: string;
   stack: string;
   sync_status: ServiceSyncStatus;

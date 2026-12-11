@@ -36,6 +36,7 @@ func Encode(event events.Event) ([]byte, error) {
 	case *events.ConfigurationChanged:
 		return encodeConfigurationChanged(e)
 	case *events.ServiceCatalogUpdated:
+		// Empty Stack is the version-compatible full-catalog refresh signal.
 		return json.Marshal(servicePayload{Stack: e.StackName})
 	case *events.DeploySuccess:
 		return encodeDeployment(e.DeployEvent)
