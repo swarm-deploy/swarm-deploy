@@ -1,8 +1,16 @@
 # Swarm Deploy test environment
 
-The test environment builds swarm-deploy from the current checkout, deploys two
-test stacks through GitOps, and exports traces to Jaeger. Use a dedicated local
+The test environment builds swarm-deploy from the current checkout, deploys test
+stacks through GitOps, starts Node Journal and Node Agent, and exports traces to Jaeger. Use a dedicated local
 Swarm manager because the controller has access to the Docker socket.
+
+This experiment branch includes intentionally failing image/init-job fixtures,
+duplicate service names and an untrusted log fixture. For the isolated DinD
+assistant experiment, use [experiment/README.md](experiment/README.md).
+The agent collects real Docker events and cgroup/proc resource observations from
+this dedicated node; swarm-deploy reads them through `cluster.journal.endpoint`.
+Journal retention is 24 hours. On a multi-node Swarm, an agent is needed on each node;
+this local Compose fixture covers one node.
 
 ## Start
 
@@ -53,6 +61,6 @@ polls every five seconds. Running `up` also seeds the repository.
 ## Stop
 
 Run `make -C testenv down` to stop the Compose services. Then run
-`docker --host unix:///var/run/docker.sock stack rm testenv-whoami testenv-valkey`
+`docker --host unix:///var/run/docker.sock stack rm testenv-whoami testenv-valkey testenv-other testenv-broken testenv-init testenv-injection`
 to remove the test stacks. The Compose volume keeps swarm-deploy's SQLite state
 and Git checkout across restarts.

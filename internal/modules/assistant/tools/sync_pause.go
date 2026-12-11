@@ -92,9 +92,12 @@ type SyncPauseGet struct{ pauses syncPauseService }
 func NewSyncPauseGet(pauses syncPauseService) *SyncPauseGet { return &SyncPauseGet{pauses: pauses} }
 
 func (t *SyncPauseGet) Definition() routing.ToolDefinition {
-	return routing.ToolDefinition{Name: config.AssistantToolNameSyncPauseGet,
+	return routing.ToolDefinition{
+		Name:                 config.AssistantToolNameSyncPauseGet,
+		Category:             "deployments",
 		Description:          "Reads direct and effective Pause Sync state from GitOps.",
-		ParametersJSONSchema: pauseRequestSchema(false), Request: syncPauseRequest{}}
+		ParametersJSONSchema: pauseRequestSchema(false), Request: syncPauseRequest{},
+	}
 }
 
 func (t *SyncPauseGet) Execute(ctx context.Context, request routing.Request) (routing.Response, error) {

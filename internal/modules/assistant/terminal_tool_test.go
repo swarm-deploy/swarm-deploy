@@ -140,7 +140,7 @@ func TestPromptInjectionReportIsTerminalAndSuppressesOperationalTools(t *testing
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Equal(t, "Request was rejected by prompt injection protection.", response.Answer)
-	assert.Equal(t, int64(2), chatCalls.Load(), "router and first generation should be the only model calls")
+	assert.Equal(t, int64(1), chatCalls.Load(), "first generation should be the only model call")
 	assert.Equal(t, []string{assistantPromptInjectionReportTool}, tools.calls)
 }
 
@@ -162,7 +162,7 @@ func TestMutatingToolCallsAreRejectedBeforeExecutor(t *testing.T) {
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "mutation rejected", response.Answer)
 			assert.Empty(t, tools.calls, "model-selected mutation must never reach the executor")
-			assert.Equal(t, int64(3), chatCalls.Load())
+			assert.Equal(t, int64(2), chatCalls.Load())
 		})
 	}
 }
@@ -245,7 +245,7 @@ func TestTerminalToolFallbacksToGeneration(t *testing.T) {
 
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "answer from fallback generation", response.Answer)
-			assert.Equal(t, int64(3), chatCalls.Load(), "fallback must call generation after the tool result")
+			assert.Equal(t, int64(2), chatCalls.Load(), "fallback must call generation after the tool result")
 		})
 	}
 }
@@ -278,7 +278,7 @@ func TestTerminalToolResultInjectionIsGuardedBeforeFinalization(t *testing.T) {
 	response := assistantService.Chat(context.Background(), ChatRequest{Message: "Confirmed restart"})
 
 	assert.Equal(t, StatusRejected, response.Status)
-	assert.Equal(t, int64(2), chatCalls.Load(), "guard must reject before finalization or another generation")
+	assert.Equal(t, int64(1), chatCalls.Load(), "guard must reject before finalization or another generation")
 	polled := assistantService.Chat(t.Context(), ChatRequest{RequestID: response.RequestID})
 	require.Equal(t, StatusRejected, polled.Status)
 	chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
@@ -289,7 +289,7 @@ func TestTerminalToolResultInjectionIsGuardedBeforeFinalization(t *testing.T) {
 	assert.Equal(t, conversation.Turn{
 		CreatedAt: chat.Turns[0].CreatedAt, Role: "user", Content: "Confirmed restart",
 	}, chat.Turns[0])
-	assert.Equal(t, &conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8}, chat.Usage)
+	assert.Equal(t, &conversation.TokenUsage{InputTokens: 3, OutputTokens: 1, TotalTokens: 4}, chat.Usage)
 }
 
 func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) {
@@ -338,8 +338,6 @@ func newTerminalTestServer(
 		w.Header().Set("Content-Type", "application/json")
 		switch call {
 		case 1:
-			writeChatResponse(t, w, `{"route":"services","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-		case 2:
 			writeChatResponse(t, w, "", toolCalls)
 		default:
 			writeChatResponse(t, w, fallbackAnswer, nil)

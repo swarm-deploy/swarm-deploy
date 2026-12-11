@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 )
@@ -63,6 +64,12 @@ type Transactioner interface {
 	WithinTransaction(ctx context.Context, fn func(context.Context) error) error
 }
 
+// DossierBuilder optionally enriches chat evidence with canonical correlated records from authoritative stores.
+type DossierBuilder interface {
+	// Build returns correlated alert, deployment, and timeline evidence.
+	Build(ctx context.Context, req incidentdossier.Request) (incidentdossier.Dossier, error)
+}
+
 // GenerationResult contains the saved postmortem and its atomically persisted message artifact.
 type GenerationResult struct {
 	// Postmortem is the saved current record for the source chat.
@@ -89,6 +96,7 @@ type Service struct {
 	history    conversation.HistoryStorage
 	generator  Generator
 	tx         Transactioner
+	dossiers   DossierBuilder // optional
 	now        func() time.Time
 	answer     string
 }
@@ -100,14 +108,20 @@ func NewService(
 	generator Generator,
 	tx Transactioner,
 	answer string,
+	dossiers ...DossierBuilder,
 ) *Service {
+	var dossier DossierBuilder
+	if len(dossiers) > 0 {
+		dossier = dossiers[0]
+	}
 	return &Service{
 		repository: repository, history: history, generator: generator, tx: tx,
-		now: time.Now, answer: strings.TrimSpace(answer),
+		dossiers: dossier, now: time.Now, answer: strings.TrimSpace(answer),
 	}
 }
 
-// Generate validates the source chat, generates typed content, and atomically saves the record and message artifact.
+// Generate validates the source chat, assembles canonical evidence, generates typed content,
+// and atomically saves the record and message artifact.
 func (s *Service) Generate(
 	ctx context.Context, sourceChatID string, current CurrentInvestigation,
 ) (GenerationResult, error) {
@@ -127,7 +141,20 @@ func (s *Service) Generate(
 		// No invented message timestamp: this evidence has not yet been persisted.
 		chat.Turns = append(chat.Turns, conversation.Turn{Role: "assistant", ToolCalls: current.ToolCalls})
 	}
-	generated, usage, err := s.generator.Generate(ctx, evidenceFromChat(chat))
+	evidence := evidenceFromChat(chat)
+	if s.dossiers != nil &&
+		(len(evidence.KnownIdentifiers.AlertIDs) > 0 || len(evidence.KnownIdentifiers.DeploymentIDs) > 0) {
+		if dossier, dossierErr := s.dossiers.Build(ctx, incidentdossier.Request{
+			AlertIDs:        evidence.KnownIdentifiers.AlertIDs,
+			DeploymentIDs:   evidence.KnownIdentifiers.DeploymentIDs,
+			IncludeTimeline: true,
+		}); dossierErr == nil && (len(dossier.Alerts) > 0 || len(dossier.Deployments) > 0) {
+			evidence.Dossier = &dossier
+			evidence.KnownIdentifiers.AlertIDs = mergeSortedUnique(evidence.KnownIdentifiers.AlertIDs, dossier.AlertIDs)
+			evidence.KnownIdentifiers.DeploymentIDs = mergeSortedUnique(evidence.KnownIdentifiers.DeploymentIDs, dossier.DeploymentIDs)
+		}
+	}
+	generated, usage, err := s.generator.Generate(ctx, evidence)
 	if err != nil {
 		return GenerationResult{}, err
 	}

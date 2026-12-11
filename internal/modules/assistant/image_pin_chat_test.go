@@ -43,7 +43,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		assert.NoError(t, json.MarshalWrite(w, map[string]any{
 			"choices": []map[string]any{{"message": map[string]any{
-				"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_image_pin","target":"prod/api"},"scoped_request":""}`,
+				"tool_calls": []map[string]any{modelToolCall("op-pin", operationPrepareName, `{"type":"service_image_pin","stack":"prod","service":"api"}`)},
 			}}},
 		}))
 	}))

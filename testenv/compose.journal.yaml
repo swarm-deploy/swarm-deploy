@@ -1,0 +1,36 @@
+services:
+  swarm-deploy:
+    depends_on:
+      node-journal:
+        condition: service_started
+  node-journal:
+    image: swarmdeployorg/node-journal:0.2.1
+    volumes:
+      - ./node-journal.yaml:/etc/node-journal/config.yaml:ro
+      - node-journal-data:/data
+    networks:
+      default:
+        aliases: [node-journal]
+  node-agent:
+    image: swarmdeployorg/node-agent:0.2.2
+    depends_on:
+      node-journal:
+        condition: service_started
+    environment:
+      DOCKER_HOST: unix:///var/run/docker.sock
+      NODE_AGENT_CLEANER_INTERVAL: "0"
+      NODE_AGENT_JOURNAL_ENDPOINT: node-journal:9090
+      NODE_AGENT_JOURNAL_SPOOL_PATH: /data/journal-spool.db
+      NODE_AGENT_JOURNAL_HEARTBEAT_INTERVAL: 5s
+      NODE_AGENT_METRICS_ENABLED: "true"
+      NODE_AGENT_METRICS_INTERVAL: 5s
+      NODE_AGENT_METRICS_CGROUP_ROOT: /host/cgroup
+      NODE_AGENT_METRICS_PROC_ROOT: /host/proc
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys/fs/cgroup:/host/cgroup:ro
+      - /proc:/host/proc:ro
+      - node-agent-data:/data
+volumes:
+  node-journal-data:
+  node-agent-data:

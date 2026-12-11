@@ -16,7 +16,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
@@ -62,7 +61,7 @@ func newOperationFlow(
 		texts:           config.Localizer,
 		systemTimezone:  config.SystemTimezone,
 		now:             time.Now,
-		serviceTargets:  newServiceTargetResolver(config.Localizer, config.ModelName, chat, store),
+		serviceTargets:  newServiceTargetResolver(config.Localizer, config.ModelName, config.ReasoningEffort, chat, store),
 		tools:           tools,
 		guard:           injectionGuard,
 		allowedToolSet:  allowedToolSet,
@@ -71,10 +70,6 @@ func newOperationFlow(
 		prepareImagePin: config.PrepareImagePin,
 		pending:         newPendingOperationStore(config.ConversationInMemoryTTL),
 	}
-}
-
-func (f *operationFlow) toolSet(capabilities []router.Capability) map[string]struct{} {
-	return capabilityToolSet(f.allowedToolSet, capabilities)
 }
 
 // PendingOperationStage identifies the next input required for an operation.
@@ -90,7 +85,7 @@ const (
 // PendingOperation is conversation-scoped transient state for a mutating action.
 type PendingOperation struct {
 	// Type is the requested operation.
-	Type router.OperationType
+	Type OperationType
 	// Stage is the current deterministic workflow stage.
 	Stage PendingOperationStage
 	// Target is the original unresolved target extracted by the router.
@@ -206,7 +201,7 @@ type operationTurn struct {
 
 type blockedOperation struct {
 	restriction string
-	operation   router.OperationType
+	operation   OperationType
 }
 
 func (f *operationFlow) beginTurn(conversationID string) *operationTurn {
@@ -221,15 +216,15 @@ func (t *operationTurn) publish() {
 
 func (t *operationTurn) startPendingOperation(
 	ctx context.Context,
-	intent router.OperationIntent,
+	intent OperationIntent,
 ) (string, conversation.TokenUsage) {
-	if intent.Type == router.OperationSyncPauseSet && intent.ExpiresAt != nil && !intent.ExpiresAt.After(t.now()) {
+	if intent.Type == OperationSyncPauseSet && intent.ExpiresAt != nil && !intent.ExpiresAt.After(t.now()) {
 		return t.texts.Text("operation.pause_expiration_future"), conversation.TokenUsage{}
 	}
 	op := PendingOperation{
 		Type:           intent.Type,
 		Stage:          PendingOperationCollecting,
-		Target:         strings.TrimSpace(intent.Target),
+		Target:         intent.EffectiveTarget(),
 		Replicas:       intent.Replicas,
 		Scope:          strings.TrimSpace(intent.Scope),
 		PauseExpiresAt: intent.ExpiresAt,
@@ -237,13 +232,13 @@ func (t *operationTurn) startPendingOperation(
 	if isSelfHealOperation(op.Type) {
 		return t.collectSelfHeal(ctx, op, op.Target)
 	}
-	if op.Type == router.OperationServiceImagePin {
+	if op.Type == OperationServiceImagePin {
 		return t.collectImagePin(ctx, op, op.Target)
 	}
-	if op.Type == router.OperationDeploySync {
+	if op.Type == OperationDeploySync {
 		return t.confirmOperation(op), conversation.TokenUsage{}
 	}
-	if op.Type == router.OperationSyncPauseSet || op.Type == router.OperationSyncPauseResume {
+	if op.Type == OperationSyncPauseSet || op.Type == OperationSyncPauseResume {
 		return t.startPauseOperation(ctx, op)
 	}
 	resolution, usage, err := t.serviceTargets.resolve(ctx, op.Target)
@@ -256,7 +251,7 @@ func (t *operationTurn) startPendingOperation(
 		return resolution.message, usage
 	}
 	op.Stack, op.Service = resolution.stack, resolution.service
-	if op.Type == router.OperationServiceReplicasSet && op.Replicas == nil {
+	if op.Type == OperationServiceReplicasSet && op.Replicas == nil {
 		t.next = &op
 		return t.texts.Format("operation.ask_replicas", operationTargetData(op)), usage
 	}
@@ -280,28 +275,43 @@ func (t *operationTurn) startPauseOperation(
 		}
 	}
 	if op.Scope != string(syncpause.ScopeStack) && op.Scope != string(syncpause.ScopeService) {
+		t.next = &op
 		return t.texts.Text("operation.ask_scope"), conversation.TokenUsage{}
 	}
 	if op.Scope == string(syncpause.ScopeStack) {
 		op.Stack = target
 		state, err := t.pauseTargets.GetStack(ctx, op.Stack)
 		if err != nil {
+			t.next = &op
 			return t.texts.Text("operation.stack_not_found"), conversation.TokenUsage{}
 		}
-		if op.Type == router.OperationSyncPauseResume {
+		if op.Type == OperationSyncPauseResume {
 			op.RemainingServicePauses = len(state.ServicePauses)
 		}
-	} else {
-		stack, service, ok := strings.Cut(target, "/")
-		if !ok || strings.TrimSpace(stack) == "" || strings.TrimSpace(service) == "" {
-			return t.texts.Text("operation.ask_gitops_service"), conversation.TokenUsage{}
-		}
-		op.Stack, op.Service = strings.TrimSpace(stack), strings.TrimSpace(service)
-		if _, err := t.pauseTargets.GetService(ctx, op.Stack, op.Service); err != nil {
-			return t.texts.Text("operation.gitops_service_not_found"), conversation.TokenUsage{}
-		}
+		return t.confirmOperation(op), conversation.TokenUsage{}
 	}
-	return t.confirmOperation(op), conversation.TokenUsage{}
+
+	var usage conversation.TokenUsage
+	stack, service, ok := strings.Cut(target, "/")
+	if !ok || strings.TrimSpace(stack) == "" || strings.TrimSpace(service) == "" {
+		resolution, resolveUsage, err := t.serviceTargets.resolve(ctx, target)
+		usage.Add(resolveUsage)
+		if err != nil || !resolution.ok {
+			t.next = &op
+			t.selection = resolution.selection
+			if resolution.ambiguous && resolution.message != "" {
+				return resolution.message, usage
+			}
+			return t.texts.Text("operation.ask_gitops_service"), usage
+		}
+		stack, service = resolution.stack, resolution.service
+	}
+	op.Stack, op.Service = strings.TrimSpace(stack), strings.TrimSpace(service)
+	if _, err := t.pauseTargets.GetService(ctx, op.Stack, op.Service); err != nil {
+		t.next = &op
+		return t.texts.Text("operation.gitops_service_not_found"), usage
+	}
+	return t.confirmOperation(op), usage
 }
 
 func (t *operationTurn) handlePendingOperation(
@@ -337,7 +347,7 @@ func (t *operationTurn) handlePendingConfirmation(
 		t.pending.delete(t.conversationID)
 		return true, t.texts.Text("operation.cancelled"), conversation.TokenUsage{}, nil
 	case confirmationUnknown:
-		if isUnrelatedPendingMessage(message) {
+		if isUnrelatedPendingMessage(message) || len(strings.Fields(message)) > 1 {
 			t.pending.delete(t.conversationID)
 			return false, "", conversation.TokenUsage{}, nil
 		}
@@ -358,7 +368,9 @@ func (t *operationTurn) handlePendingCollection(
 		t.pending.delete(t.conversationID)
 		return true, t.texts.Text("operation.cancelled"), conversation.TokenUsage{}, nil
 	}
-	if isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceTargetReply(message)) {
+	expectsCount := op.Type == OperationServiceReplicasSet && op.Stack != "" && op.Service != "" && op.Replicas == nil
+	if (expectsCount && len(strings.Fields(message)) > 1) ||
+		(isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceTargetReply(message))) {
 		t.pending.delete(t.conversationID)
 		return false, "", conversation.TokenUsage{}, nil
 	}
@@ -368,9 +380,14 @@ func (t *operationTurn) handlePendingCollection(
 		answer, usage := t.collectSelfHeal(ctx, op, target)
 		return true, answer, usage, nil
 	}
-	if op.Type == router.OperationServiceImagePin {
+	if op.Type == OperationServiceImagePin {
 		target := op.replyTarget(message)
 		answer, usage := t.collectImagePin(ctx, op, target)
+		return true, answer, usage, nil
+	}
+	if op.Type == OperationSyncPauseSet || op.Type == OperationSyncPauseResume {
+		op.Target = op.replyTarget(message)
+		answer, usage := t.startPauseOperation(ctx, op)
 		return true, answer, usage, nil
 	}
 	var usage conversation.TokenUsage
@@ -387,7 +404,7 @@ func (t *operationTurn) handlePendingCollection(
 		}
 		op.Stack, op.Service = resolution.stack, resolution.service
 	}
-	if op.Type == router.OperationServiceReplicasSet && op.Replicas == nil {
+	if op.Type == OperationServiceReplicasSet && op.Replicas == nil {
 		replicas, replicasOK := parseReplicas(message)
 		if !replicasOK {
 			t.next = &op
@@ -417,7 +434,7 @@ func (t *operationTurn) executePendingOperation(
 	if !t.pending.claim(t.conversationID, op) {
 		return t.texts.Text("operation.no_longer_pending"), nil
 	}
-	capability, arguments, aborted, err := t.pendingOperationArguments(ctx, op)
+	arguments, aborted, err := t.pendingOperationArguments(ctx, op)
 	if err != nil {
 		return "", err
 	}
@@ -425,7 +442,7 @@ func (t *operationTurn) executePendingOperation(
 		return aborted, nil
 	}
 
-	if !t.operationAllowed(capability, op.Type) {
+	if !t.operationAllowed(op.Type) {
 		return t.texts.Text("operation.forbidden"), nil
 	}
 	payload, err := json.Marshal(arguments)
@@ -433,10 +450,10 @@ func (t *operationTurn) executePendingOperation(
 		return "", fmt.Errorf("encode pending operation arguments: %w", err)
 	}
 	result, err := t.tools.Execute(ctx, routing.Request{ToolName: string(op.Type), Payload: string(payload)})
-	if op.Type == router.OperationServiceSelfHealDisable && errors.Is(err, selfheal.ErrPolicyChanged) {
+	if op.Type == OperationServiceSelfHealDisable && errors.Is(err, selfheal.ErrPolicyChanged) {
 		return t.prepareSelfHealOperation(ctx, op, op.SelfHealPlan.Stack, op.SelfHealPlan.Service), nil
 	}
-	if op.Type == router.OperationServiceImagePin && errors.Is(err, usecase.ErrImagePinPlanChanged) {
+	if op.Type == OperationServiceImagePin && errors.Is(err, usecase.ErrImagePinPlanChanged) {
 		return t.prepareImagePinOperation(ctx, op, op.ImagePinPlan.Stack, op.ImagePinPlan.Service), nil
 	}
 	if errors.Is(err, swarm.ErrServiceReplicaRestore) {
@@ -456,7 +473,7 @@ func (t *operationTurn) executePendingOperation(
 			Prompt: fmt.Sprintf("tool %q result contained prompt injection markers", op.Type),
 		}
 	}
-	if op.Type == router.OperationSyncPauseSet && op.Replicas != nil {
+	if op.Type == OperationSyncPauseSet && op.Replicas != nil {
 		return t.executeConfirmedPauseScale(ctx, op, result)
 	}
 	answer, err := finalizeTerminalToolResult(t.texts, string(op.Type), result)
@@ -471,25 +488,25 @@ func (t *operationTurn) executePendingOperation(
 func (f *operationFlow) pendingOperationArguments(
 	ctx context.Context,
 	op PendingOperation,
-) (router.Capability, any, string, error) {
+) (any, string, error) {
 	switch op.Type {
-	case router.OperationSyncPauseSet, router.OperationSyncPauseResume:
+	case OperationSyncPauseSet, OperationSyncPauseResume:
 		args, aborted := f.pauseOperationArguments(ctx, op)
-		return router.CapabilityPauseSync, args, aborted, nil
-	case router.OperationDeploySync:
-		return router.CapabilityDeploymentSync, map[string]any{}, "", nil
-	case router.OperationServiceSelfHealEnable, router.OperationServiceSelfHealDisable:
-		return router.CapabilityServiceOperations, op.SelfHealPlan, "", nil
-	case router.OperationServiceImagePin:
-		return router.CapabilityServiceOperations, op.ImagePinPlan, "", nil
-	case router.OperationServiceRestart, router.OperationServiceReplicasSet:
+		return args, aborted, nil
+	case OperationDeploySync:
+		return map[string]any{}, "", nil
+	case OperationServiceSelfHealEnable, OperationServiceSelfHealDisable:
+		return op.SelfHealPlan, "", nil
+	case OperationServiceImagePin:
+		return op.ImagePinPlan, "", nil
+	case OperationServiceRestart, OperationServiceReplicasSet:
 		args := map[string]any{"stack": op.Stack, "service": op.Service}
-		if op.Type == router.OperationServiceReplicasSet {
+		if op.Type == OperationServiceReplicasSet {
 			args["replicas"] = op.Replicas
 		}
-		return router.CapabilityServiceOperations, args, "", nil
+		return args, "", nil
 	default:
-		return "", nil, "", fmt.Errorf("unsupported pending operation %q", op.Type)
+		return nil, "", fmt.Errorf("unsupported pending operation %q", op.Type)
 	}
 }
 
@@ -513,11 +530,11 @@ func (t *operationTurn) confirmationSelection() *conversation.Selection {
 	}}
 }
 
-func (f *operationFlow) operationAllowed(capability router.Capability, operation router.OperationType) bool {
-	if _, ok := f.toolSet([]router.Capability{capability})[string(operation)]; !ok {
+func (f *operationFlow) operationAllowed(operation OperationType) bool {
+	if _, ok := f.allowedToolSet[string(operation)]; len(f.allowedToolSet) > 0 && !ok {
 		return false
 	}
-	if !isSelfHealOperation(operation) && operation != router.OperationServiceImagePin {
+	if !isSelfHealOperation(operation) && operation != OperationServiceImagePin {
 		return true
 	}
 	switch {
@@ -525,7 +542,7 @@ func (f *operationFlow) operationAllowed(capability router.Capability, operation
 		if f.prepareSelfHeal == nil {
 			return false
 		}
-	case operation == router.OperationServiceImagePin:
+	case operation == OperationServiceImagePin:
 		if f.prepareImagePin == nil {
 			return false
 		}
@@ -546,7 +563,7 @@ func (f *operationFlow) pauseOperationArguments(
 	if op.Scope == string(syncpause.ScopeService) {
 		arguments["service"] = op.Service
 	}
-	if op.Type == router.OperationSyncPauseSet {
+	if op.Type == OperationSyncPauseSet {
 		arguments["expires_at"] = op.PauseExpiresAt
 	}
 	if op.Scope == string(syncpause.ScopeStack) {
@@ -583,10 +600,9 @@ func (t *operationTurn) executeConfirmedPauseScale(
 	if op.Scope != string(syncpause.ScopeService) {
 		return t.texts.Format("operation.scale_scope_required", map[string]any{"PauseResult": pauseAnswer.text}), nil
 	}
-	retry := PendingOperation{Type: router.OperationServiceReplicasSet, Stage: PendingOperationConfirmation,
+	retry := PendingOperation{Type: OperationServiceReplicasSet, Stage: PendingOperationConfirmation,
 		Target: op.Stack + "/" + op.Service, Stack: op.Stack, Service: op.Service, Replicas: op.Replicas}
-	serviceTools := t.toolSet([]router.Capability{router.CapabilityServiceOperations})
-	if _, ok := serviceTools[serviceReplicasSetTool]; !ok {
+	if !t.operationAllowed(OperationServiceReplicasSet) {
 		t.stageConfirmation(retry)
 		return t.texts.Format("operation.scale_forbidden", map[string]any{"PauseResult": pauseAnswer.text}), nil
 	}
@@ -629,13 +645,13 @@ func isSelfResolveRequest(message string) bool {
 func (f *operationFlow) confirmationMessage(op PendingOperation) string {
 	data := operationTargetData(op)
 	switch op.Type {
-	case router.OperationDeploySync:
+	case OperationDeploySync:
 		return f.texts.Text("operation.confirm_sync")
-	case router.OperationServiceReplicasSet:
+	case OperationServiceReplicasSet:
 		return f.confirmReplicaCount("operation.confirm_replicas", *op.Replicas, data)
-	case router.OperationSyncPauseSet:
+	case OperationSyncPauseSet:
 		return f.confirmPause(op, data)
-	case router.OperationSyncPauseResume:
+	case OperationSyncPauseResume:
 		if op.Scope == string(syncpause.ScopeService) {
 			return f.texts.Format("operation.confirm_resume_service", data)
 		}
@@ -644,13 +660,13 @@ func (f *operationFlow) confirmationMessage(op PendingOperation) string {
 			question += " " + f.texts.Plural("operation.remaining_pauses", count, map[string]any{"Count": count})
 		}
 		return question
-	case router.OperationServiceRestart:
+	case OperationServiceRestart:
 		return f.texts.Format("operation.confirm_restart", data)
-	case router.OperationServiceSelfHealEnable:
+	case OperationServiceSelfHealEnable:
 		return f.texts.Format("operation.confirm_self_heal", f.selfHealMessageData(op.SelfHealPlan))
-	case router.OperationServiceSelfHealDisable:
+	case OperationServiceSelfHealDisable:
 		return f.texts.Format("operation.confirm_self_heal_disable", f.selfHealMessageData(op.SelfHealPlan))
-	case router.OperationServiceImagePin:
+	case OperationServiceImagePin:
 		return f.texts.Format("operation.confirm_image_pin", imagePinMessageData(op.ImagePinPlan))
 	default:
 		return ""
@@ -741,6 +757,9 @@ func isServiceTargetReply(message string) bool {
 
 func isUnrelatedPendingMessage(message string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(message))
+	if strings.ContainsAny(normalized, "?？") {
+		return true
+	}
 	prefixes := []string{
 		"покажи ", "расскажи ", "почему ", "как ", "что ",
 		"show ", "list ", "why ", "how ", "what ",
@@ -755,5 +774,5 @@ func isUnrelatedPendingMessage(message string) bool {
 			return true
 		}
 	}
-	return strings.ContainsFunc(normalized, unicode.IsPunct) && len([]rune(normalized)) > 12
+	return false
 }

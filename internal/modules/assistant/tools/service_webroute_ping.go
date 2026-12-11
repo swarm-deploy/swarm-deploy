@@ -45,7 +45,8 @@ func NewPingWebRoutes(services ServicesReader) *PingWebRoutes {
 // Definition returns tool metadata visible to the servicedomain.
 func (p *PingWebRoutes) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameServiceWebRoutePing,
+		Name:     config.AssistantToolNameServiceWebRoutePing,
+		Category: "network",
 		Description: "Checks web routes for a specific service from service.store and returns HTTP results " +
 			"for each route.",
 		IncidentInvestigation: true,

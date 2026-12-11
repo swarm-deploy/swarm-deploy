@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -29,7 +30,7 @@ func TestModuleUsesExistingStoreAndGitShowWithJournalDisabled(t *testing.T) {
 	repository := git.NewMockRepository(gomock.NewController(t))
 	repository.EXPECT().Show(gomock.Any(), "abc123").Return(git.Commit{Time: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		Author: "Artem", Message: "Update api image", Files: []git.CommitFileDiff{{Patch: "DO_NOT_EXPOSE_DIFF"}}}, nil).Times(1)
-	module := NewModule(deploymentstore.NewStore(db), repository, nil)
+	module := NewModule(deploymentstore.NewStore(db), alertrepository.NewSQLStore(db), repository, nil)
 	result, err := module.DeploymentTimeline.Build(t.Context(), attempt.DeploymentID)
 	require.NoError(t, err)
 	assert.Equal(t, attempt.DeploymentID, result.Deployment.ID)

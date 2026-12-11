@@ -64,7 +64,7 @@ func TestDeploymentTimelineExecutorRegistrationSerializationAndTracing(t *testin
 	}
 	assert.Equal(t, 1, registered)
 	recorder := tracetest.NewSpanRecorder()
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()), sdktrace.WithSpanProcessor(recorder))
 	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
 	executor.tracer = provider.Tracer("test")
 	encoded, err := executor.Execute(t.Context(), routing.Request{ToolName: "deploy_timeline_get", Payload: `{"deployment_id":" deployment "}`})

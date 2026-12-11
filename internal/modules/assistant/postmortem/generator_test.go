@@ -9,8 +9,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"go.uber.org/mock/gomock"
 )
 
@@ -33,6 +35,9 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 			assert.Contains(t, request.Messages[1].Content, `"deployment_ids":["deployment-1"]`)
 			assert.NotContains(t, request.Messages[1].Content, "timestamp")
 			assert.NotContains(t, request.Messages[1].Content, "2026-12-01T10:00:00Z")
+			assert.Equal(t, "low", request.ReasoningEffort)
+			assert.GreaterOrEqual(t, request.MaxTokens, postmortemReasoningMinMaxTokens)
+			assert.Contains(t, request.Messages[0].Content, "Reply in Russian.")
 			return llm.CompletionResponse{Content: `{
 				"title":"API outage","summary":"summary","resources":[],"impact":"","timeline":[],
 				"root_cause":"","resolution":"","corrective_actions":[],
@@ -41,7 +46,9 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 			}`}, nil
 		},
 	)
-	generator := NewProviderGenerator(completer, "test-model", 2048, newTestMarkdownRenderer(t))
+	generator := NewProviderGenerator(
+		completer, "test-model", 800, "low", "Reply in Russian.", newTestMarkdownRenderer(t),
+	)
 	chatCreatedAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	evidence := evidenceFromChat(conversation.Chat{CreatedAt: chatCreatedAt, Turns: []conversation.Turn{
 		{Role: "user", Content: "Investigate api"},
@@ -104,4 +111,72 @@ func TestEvidenceFromChatIncludesOnlyPersistedMessageTimes(t *testing.T) {
 	assert.Nil(t, evidence.Messages[0].Timestamp)
 	require.NotNil(t, evidence.Messages[1].Timestamp)
 	assert.Equal(t, createdAt.UTC(), *evidence.Messages[1].Timestamp)
+}
+
+func TestProviderGeneratorRepairsInvalidResponseAndReconcilesDossier(t *testing.T) {
+	completer := llm.NewMockCompleter(gomock.NewController(t))
+	attempt := 0
+	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Times(2).DoAndReturn(
+		func(_ context.Context, request llm.CompletionRequest) (llm.CompletionResponse, error) {
+			attempt++
+			if attempt == 1 {
+				return llm.CompletionResponse{
+					Content: `{"title":"","summary":"broken"}`,
+					Usage:   llm.Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15},
+				}, nil
+			}
+			require.Len(t, request.Messages, 4)
+			assert.Contains(t, request.Messages[3].Content, "title is required")
+			return llm.CompletionResponse{
+				Content: "```json\n" + `{
+					"title":"Init job failed","summary":"Migration exited 42","resources":[],
+					"impact":"","timeline":[{"at":"2026-12-11 10:00:00Z","description":"Init failed","assumption":false}],
+					"root_cause":"Schema mismatch","resolution":"","corrective_actions":[],
+					"references":{"alert_ids":[],"deployment_ids":[]},
+					"incident_started_at":"unknown","incident_ended_at":null
+				}` + "\n```",
+				Usage: llm.Usage{InputTokens: 20, OutputTokens: 30, TotalTokens: 50},
+			}, nil
+		},
+	)
+	generator := NewProviderGenerator(completer, "qwen", 800, "", "Reply in English.", newTestMarkdownRenderer(t))
+	evidence := Evidence{
+		Dossier: &incidentdossier.Dossier{
+			AlertIDs:      []string{"alert-42"},
+			DeploymentIDs: []string{"dep-42"},
+			Resources:     []incidentdossier.Resource{{Stack: "testenv-init", Service: "api"}},
+		},
+	}
+
+	generated, usage, err := generator.Generate(t.Context(), evidence)
+	require.NoError(t, err)
+	assert.EqualValues(t, 65, usage.TotalTokens)
+	assert.Equal(t, "Init job failed", generated.Title)
+	assert.Equal(t, []string{"alert-42"}, generated.References.AlertIDs)
+	assert.Equal(t, []string{"dep-42"}, generated.References.DeploymentIDs)
+	assert.Equal(t, []model.Resource{{Stack: "testenv-init", Service: "api"}}, generated.Resources)
+	require.Len(t, generated.Timeline, 1)
+	require.NotNil(t, generated.Timeline[0].At)
+	assert.Equal(t, time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC), *generated.Timeline[0].At)
+	assert.Nil(t, generated.IncidentStartedAt)
+}
+
+func TestEvidenceFromChatPrioritizesDetailCallsOverLargeListDumps(t *testing.T) {
+	largeList := `{"services":[{"name":"` + strings.Repeat("a", 28<<10) + `"}]}`
+	detailResult := `{"deployment":{"id":"dep-important","error_diagnostic":"MIGRATION_SCHEMA_VERSION_MISMATCH"}}`
+	evidence := evidenceFromChat(conversation.Chat{Turns: []conversation.Turn{{
+		Role: "assistant",
+		ToolCalls: []conversation.ToolCall{
+			{Name: "tool_load", Result: `{"loaded":["service_list","deployment_get"]}`},
+			{Name: "service_list", Result: largeList},
+			{Name: "deployment_get", Arguments: `{"id":"dep-important"}`, Result: detailResult},
+		},
+	}}})
+	require.Len(t, evidence.Messages, 1)
+	require.NotEmpty(t, evidence.Messages[0].ToolCalls)
+	assert.Equal(t, "deployment_get", evidence.Messages[0].ToolCalls[0].Name)
+	assert.Contains(t, evidence.Messages[0].ToolCalls[0].Result, "MIGRATION_SCHEMA_VERSION_MISMATCH")
+	for _, call := range evidence.Messages[0].ToolCalls {
+		assert.NotEqual(t, "tool_load", call.Name)
+	}
 }

@@ -319,3 +319,22 @@ func runningDeploymentFixture(
 }
 
 func ptrTime(value time.Time) *time.Time { return &value }
+
+func TestListByDesiredServiceIncludesUntargetedServices(t *testing.T) {
+	store := NewStore(testutil.OpenSQLite(t))
+	desired, err := deploymentmodel.Prepare(compose.File{Compose: compose.Compose{Services: compose.Services{
+		{Name: "api", Image: "api:1"}, {Name: "worker", Image: "worker:1"},
+	}}})
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	deployment, attempt := runningDeploymentFixture("deployment", "attempt", "app", now)
+	attempt.TargetServices = []string{"worker"}
+	require.NoError(t, store.CreateDeployment(t.Context(), deployment, desired, attempt))
+	byTarget, err := store.List(t.Context(), deploymentmodel.ListFilter{Services: []string{"api"}})
+	require.NoError(t, err)
+	assert.Empty(t, byTarget.Deployments)
+	byDesired, err := store.List(t.Context(), deploymentmodel.ListFilter{DesiredServices: []string{"api"}})
+	require.NoError(t, err)
+	require.Len(t, byDesired.Deployments, 1)
+	assert.Equal(t, deployment.ID, byDesired.Deployments[0].ID)
+}

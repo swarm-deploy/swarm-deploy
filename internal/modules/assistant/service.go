@@ -21,9 +21,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -118,10 +119,8 @@ func NewService(
 			guard.NewInjectionChecker(),
 			retriever,
 			completer,
-			router.New(completer, config.ModelName, config.SystemTimezone),
 			tools,
 			allowedTools,
-			metrics,
 			store,
 		),
 		ragIndexSubscriber: ragSubscriber,
@@ -186,6 +185,33 @@ func (s *Service) SearchPostmortems(
 // The module registers it with the Event dispatcher as an external consumer.
 func (s *Service) RAGIndexSubscriber() dispatcher.Subscriber {
 	return s.ragIndexSubscriber
+}
+
+// RAGSemanticFinder exposes semantic/lexical service lookup to target_resolve without pre-turn prompt injection.
+func (s *Service) RAGSemanticFinder() tools.SemanticServiceFinder {
+	return ragSemanticFinder{retriever: s.graph.retriever}
+}
+
+type ragSemanticFinder struct {
+	retriever *rag.Retriever
+}
+
+func (f ragSemanticFinder) FindServices(ctx context.Context, query string) ([]servicedomain.Info, error) {
+	if f.retriever == nil {
+		return nil, nil
+	}
+	plan, _, err := f.retriever.Plan(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	switch plan.Branch() {
+	case rag.RetrievalPlanBranchSemantic:
+		return f.retriever.RetrieveSemantic(plan)
+	case rag.RetrievalPlanBranchLexical:
+		return f.retriever.RetrieveLexical(plan)
+	default:
+		return nil, nil
+	}
 }
 
 // Chat handles new assistant requests and polling requests.

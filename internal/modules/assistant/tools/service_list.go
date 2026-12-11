@@ -58,7 +58,8 @@ func NewServiceList(services ServicesReader) *ServiceList {
 // Definition returns tool metadata visible to the model.
 func (l *ServiceList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameServiceList,
+		Name:     config.AssistantToolNameServiceList,
+		Category: "services",
 		Description: "Returns managed, external and standalone service catalog entries with Docker IDs, " +
 			"full names, managed state and resolved public web routes. " +
 			"Call before asking the user for a service identifier or URL when the target is absent from retrieved metadata.",

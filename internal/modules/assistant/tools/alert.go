@@ -34,6 +34,15 @@ type alertListRequest struct {
 	Limit *int `json:"limit"`
 }
 
+type alertListResponse struct {
+	// Alerts contains only incidents matching the original filters.
+	Alerts []alertSummaryResponse `json:"alerts"`
+	// Truncated indicates that additional matching incidents were omitted.
+	Truncated bool `json:"truncated,omitzero"`
+	// Coverage explains how to narrow a truncated incident search.
+	Coverage string `json:"coverage,omitempty"`
+}
+
 // AlertGet returns one operational incident from Alert Management.
 type AlertGet struct {
 	alerts AlertReader
@@ -119,7 +128,9 @@ func NewAlertList(alerts AlertReader) *AlertList {
 // Definition returns tool metadata visible to the model.
 func (l *AlertList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameAlertList,
+		Name:     config.AssistantToolNameAlertList,
+		Tier:     routing.ToolTierCore,
+		Category: "incidents",
 		Description: "Lists compact operational Alert Management incident summaries, newest update first. " +
 			"The summary includes deployment_id when available, so correlate directly with deployment_get without " +
 			"calling alert_get. Use alert_get only when message, findings, occurrences, timestamps, " +
@@ -157,18 +168,25 @@ func (l *AlertList) Execute(ctx context.Context, request routing.Request) (routi
 	if err != nil {
 		return routing.Response{}, err
 	}
-	alerts, err := l.alerts.List(ctx, filter)
+	boundedFilter := filter
+	boundedFilter.Limit++
+	alerts, err := l.alerts.List(ctx, boundedFilter)
 	if err != nil {
 		return routing.Response{}, fmt.Errorf("list alerts: %w", err)
+	}
+	truncated := len(alerts) > filter.Limit
+	if truncated {
+		alerts = alerts[:filter.Limit]
 	}
 	items := make([]alertSummaryResponse, 0, len(alerts))
 	for _, alert := range alerts {
 		items = append(items, toAlertSummaryResponse(alert))
 	}
-	return routing.Response{Payload: struct {
-		// Alerts contains matching operational incidents.
-		Alerts []alertSummaryResponse `json:"alerts"`
-	}{Alerts: items}}, nil
+	result := alertListResponse{Alerts: items, Truncated: truncated}
+	if truncated {
+		result.Coverage = "Only the newest matching incidents are shown. Narrow kind, status, or resource_id before concluding no incident exists."
+	}
+	return routing.Response{Payload: result}, nil
 }
 
 // NewAlertGet creates the alert_get tool.
@@ -180,6 +198,7 @@ func NewAlertGet(alerts AlertReader) *AlertGet {
 func (g *AlertGet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:                  config.AssistantToolNameAlertGet,
+		Category:              "incidents",
 		IncidentInvestigation: true,
 		Description: "Gets one Alert Management incident with its safe message, findings, failure metadata, occurrences, " +
 			"lifecycle timestamps, resolution, and deployment correlation. Follow alertId from git_repository_diagnostics " +

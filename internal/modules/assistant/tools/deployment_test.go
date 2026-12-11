@@ -55,6 +55,18 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 	require.NotNil(t, interrupted)
 
 	list := NewDeploymentList(store)
+	// Failed services need discovery even when they never entered the success catalog.
+	for _, name := range []string{"api", "missing"} {
+		result, listErr := list.Execute(t.Context(), routing.Request{Payload: deploymentListRequest{Service: name}})
+		require.NoError(t, listErr)
+		encoded, marshalErr := json.Marshal(result.Payload)
+		require.NoError(t, marshalErr)
+		if name == "missing" {
+			assert.NotContains(t, string(encoded), failedIDs[0])
+		} else {
+			assert.Contains(t, string(encoded), failedIDs[0])
+		}
+	}
 	limit := 2
 	first, err := list.Execute(t.Context(), routing.Request{Payload: deploymentListRequest{
 		Stack: "api", Limit: &limit,
@@ -109,6 +121,18 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 	assert.NotContains(t, jsonResult, "configuration")
 	assert.NotContains(t, jsonResult, "compose")
 	assert.NotContains(t, jsonResult, "fingerprints")
+
+	historical, err := NewDeploymentGet(store).Execute(t.Context(), routing.Request{Payload: deploymentGetRequest{
+		ID: failedIDs[0], IncludeConfiguration: true,
+	}})
+	require.NoError(t, err)
+	encoded, err = json.Marshal(historical.Payload)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), "configuration_yaml")
+	assert.Contains(t, string(encoded), "api:a")
+	assert.NotContains(t, string(encoded), "api:d")
+	assert.NotContains(t, string(encoded), "plaintext-secret")
+	assert.Contains(t, string(encoded), "API_TOKEN=****")
 }
 
 func TestDeploymentToolsValidateLimitsStatusAndNotFound(t *testing.T) {

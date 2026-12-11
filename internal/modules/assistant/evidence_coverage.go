@@ -1,0 +1,73 @@
+package assistant
+
+import (
+	"encoding/json/v2"
+	"strings"
+
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+)
+
+// A typed source outage with no operational evidence cannot support a diagnosis.
+// Preserve model synthesis when other successful tools supplied partial evidence.
+func onlyUnavailableJournalEvidence(state *graphExecutionState) bool {
+	if len(state.lastToolResults) != 1 || !state.lastToolResults[0].journalUnavailable {
+		return false
+	}
+	for _, call := range state.toolCalls {
+		if call.Error == "" && call.Name != toolLoadName && call.Name != "target_resolve" && call.Name != serviceListToolName {
+			return false
+		}
+	}
+	return true
+}
+
+// Render source coverage from tool facts so the model cannot accidentally omit it.
+// Never interpolate external metadata, log text, or generated interpretations.
+func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolCall) string {
+	notes := make(map[string]string)
+	for _, call := range calls {
+		if call.Error != "" {
+			continue
+		}
+		switch call.Name {
+		case dockerEventListToolName:
+			var page struct {
+				Events     []struct{} `json:"events"`
+				NextCursor string     `json:"next_cursor"`
+			}
+			if json.Unmarshal([]byte(call.Result), &page) == nil {
+				notes[call.Name] = g.config.Localizer.Format("chat.journal_coverage", map[string]any{
+					"Count": len(page.Events), "More": page.NextCursor != "",
+				})
+			}
+		case deploymentTimelineToolName:
+			var result struct {
+				Completeness *deploymenttimeline.Completeness `json:"completeness"`
+			}
+			if json.Unmarshal([]byte(call.Result), &result) == nil && result.Completeness != nil {
+				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(*result.Completeness)
+			}
+		case incidentContextToolName:
+			var dossier incidentdossier.Dossier
+			if json.Unmarshal([]byte(call.Result), &dossier) == nil && len(dossier.Timelines) > 0 {
+				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(dossier.Timelines[0].Completeness)
+			}
+		}
+	}
+	for _, name := range []string{dockerEventListToolName, deploymentTimelineToolName} {
+		if note := notes[name]; note != "" {
+			answer = strings.TrimSpace(answer) + "\n\n" + note
+		}
+	}
+	return answer
+}
+
+func (g *graph) formatTimelineCoverage(c deploymenttimeline.Completeness) string {
+	return g.config.Localizer.Format("chat.timeline_coverage", map[string]any{
+		"Commit": c.CommitResolved, "Journal": c.JournalAvailable,
+		"JournalTruncated": c.JournalTruncated, "CorrelationIncomplete": c.CorrelationIncomplete,
+		"Omitted": c.OmittedEvents, "Truncated": c.Truncated,
+	})
+}

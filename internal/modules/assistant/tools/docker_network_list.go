@@ -27,6 +27,7 @@ func NewDockerNetworkList(networkReader resourcenetwork.Repository) *DockerNetwo
 func (l *DockerNetworkList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameDockerNetworkList,
+		Category:    "cluster",
 		Description: "Returns current Docker networks snapshot.",
 		ParametersJSONSchema: map[string]any{
 			"type":       "object",

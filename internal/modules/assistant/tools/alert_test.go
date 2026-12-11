@@ -60,9 +60,7 @@ func TestAlertListFiltersDefaultsAndRepresentations(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			response, err := tool.Execute(t.Context(), routing.Request{Payload: testCase.request})
 			require.NoError(t, err)
-			payload := response.Payload.(struct {
-				Alerts []alertSummaryResponse `json:"alerts"`
-			})
+			payload := response.Payload.(alertListResponse)
 			ids := make([]string, 0, len(payload.Alerts))
 			for _, alert := range payload.Alerts {
 				ids = append(ids, alert.ID)

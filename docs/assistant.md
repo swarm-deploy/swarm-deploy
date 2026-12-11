@@ -20,12 +20,7 @@ does not rebuild embeddings. Saved vectors and metadata remain untouched. Re-ena
 on restart validates that cache normally; stale entries use lexical fallback until catalog updates
 refresh them. Lexical retrieval reads the current service catalog directly.
 
-When the selected capabilities include `service_context`, the assistant runs the retrieval planner
-before generating the response. Matching service metadata enters the turn context after conversation
-history as untrusted data, with the existing prompt-injection check; lexical queries with no matching
-services omit service context. Retrieved metadata helps identify resources, while live state and logs
-still require tools. Confirmation, read-only blocking, and missing-argument replies continue through
-the existing pending-operation flow.
+The assistant does not inject automatic `<service_context>` blocks before every turn. Instead, the built-in `target_resolve` tool resolves service and stack names deterministically against the current service catalog (managed and unmanaged), recent deployment desired services, and open alerts, and falls back to the RAG semantic retriever when exact/lexical lookup finds no match. Retrieved metadata helps identify resources, while live state and logs still require diagnostic tools. Confirmation, read-only blocking, and missing-argument replies go through `operation_prepare` / `operation_blocked` and the pending-operation flow.
 
 When `embeddingName` is non-empty, the following semantic-index lifecycle applies.
 
@@ -100,21 +95,26 @@ The `date` tool returns the current time in `system.timezone` when called withou
 
 ## Request orchestration
 
-For a regular chat turn, exact greetings and acknowledgements use a local fast path. All other turns first run a compact structured LLM router with zero attached tools:
+For a regular chat turn, exact greetings and acknowledgements use a local fast path. All other turns run a single tool-native agent loop without a separate LLM router:
 
-- Terminal routes (`out_of_scope`, `needs_clarification`) return localized responses directly without a second model call.
-- Mutating operations (`service_restart_trigger`, `service_replicas_set`, `service_self_heal_enable`, `service_self_heal_disable`, `service_image_pin`, `deploy_sync_trigger`, `sync_pause_set`, `sync_pause_resume`) are intercepted immediately after routing: read-only chats return a deterministic `operation_blocked` (`restriction=read_only`) reply, and writable chats stage a pending operation for target resolution, missing-input collection, and explicit user confirmation without loading read-only tool schemas.
-- Read-only and investigative routes attach only the route's domain prompt and the narrow read-only tools selected by capabilities, plus the built-in `capability_request` escape hatch on non-`general` routes when additional read-only capabilities are permitted by `assistant.tools`.
+- **Core tools** (high-frequency grounding and diagnostic tools such as `target_resolve`, `incident_context_get`, `service_health_get`, `service_spec_get`, `service_logs_get`, `service_task_list`, `alert_list`, `deployment_list`, `deployment_get`, `docker_event_list`, and `postmortem_generate`) are attached directly on turn 1 when permitted by `assistant.tools`.
+- **Extended tools** (specialized tools for cluster, Git, resource profiles, network/TLS, releases, registry, and platform inspection) are listed in a compact category-grouped catalog in the system prompt. When needed, the model calls `tool_load` with exact tool names or category names (for example `["resources"]` or `["git_commit_list"]`) to attach their JSON schemas on the next step. Loader-only batches do not consume tool execution rounds (up to 3 `tool_load` calls per turn), and loaded extended tools stay cached in memory for the same conversation so follow-up turns do not repeat loading.
+- **Mutating operations** (`service_restart_trigger`, `service_replicas_set`, `service_self_heal_enable`, `service_self_heal_disable`, `service_image_pin`, `deploy_sync_trigger`, `sync_pause_set`, `sync_pause_resume`) are never exposed directly as callable tools. Writable chats expose `operation_prepare` to stage target resolution, missing-input collection, and explicit user confirmation; read-only chats expose `operation_blocked` to return a deterministic `restriction=read_only` refusal.
 
-If an investigation pivots to another domain mid-turn (for example from service logs to TLS certificates, global configuration, or incident postmortems), the model calls `capability_request` to enable additional read-only capabilities and receive that domain's prompt guidance in the tool result without mutating the system prompt or exposing writable tools.
+Tool execution runs for at most 8 execution rounds per turn with repeated-batch oscillation protection. Recent assistant turns (up to 8 turns) retain bounded, injection-filtered reply text plus a compact deterministic list of observed entity identifiers (`targets`, `deployment_ids`, `alert_ids`) so multi-turn investigations keep exact context without bloating tokens.
 
-Tool execution runs for at most 6 rounds per turn with repeated-batch oscillation protection. Recent assistant turns (up to 8 turns) include a bounded, injection-filtered `Prior tool evidence` summary so multi-turn incident investigations preserve concrete facts across follow-up turns without bloating context.
+## Two-phase postmortems
+
+When `postmortem_generate` runs on an investigated chat, generation executes in two phases:
+
+1. **Deterministic dossier assembly** (`aggregation/application/incidentdossier`): re-reads referenced alerts, deployments, diagnostics, and deployment timelines from authoritative stores, while prioritizing detailed tool evidence over noisy list dumps and omitting `tool_load` chatter.
+2. **Narrow structured synthesis**: prompts the LLM in the configured installation language with a generous token budget (`>=2048` tokens, or `>=4096` when `reasoningEffort` is set), tolerates fenced JSON and flexible timestamps, deterministically reconciles `resources` and `references` against the canonical dossier, and performs one automatic repair retry on decode, truncation, or validation failure.
 
 ## Terminal service actions
 
 Successful single calls to `service_restart_trigger` and `service_replicas_set` are terminal assistant actions. After the existing tool-result injection guard passes, the assistant formats their typed result directly instead of issuing a second model completion. Tool errors, malformed results, non-terminal tools, and iterations containing multiple calls continue through the regular model tool loop.
 
-The assistant chat span records request-size diagnostics without recording prompt or user content: `swarm-deploy.assistant.request.system_prompt_chars`, `swarm-deploy.assistant.request.history_chars`, `swarm-deploy.assistant.request.context_chars`, `swarm-deploy.assistant.request.user_message_chars`, `swarm-deploy.assistant.request.tools_chars`, `swarm-deploy.assistant.request.message_count`, and `swarm-deploy.assistant.request.tool_count`. It also records `swarm-deploy.assistant.route` and, for a completed terminal action, `swarm-deploy.assistant.terminal_tool`. MCP tool execution spans use the OpenTelemetry GenAI attribute `gen_ai.operation.name=execute_tool`. Log tool results are excluded from span attributes; only their encoded character count is recorded.
+The assistant chat span records request-size diagnostics without recording prompt or user content: `swarm-deploy.assistant.request.system_prompt_chars`, `swarm-deploy.assistant.request.history_chars`, `swarm-deploy.assistant.request.context_chars`, `swarm-deploy.assistant.request.user_message_chars`, `swarm-deploy.assistant.request.tools_chars`, `swarm-deploy.assistant.request.message_count`, and `swarm-deploy.assistant.request.tool_count`. For a completed terminal action, it also records `swarm-deploy.assistant.terminal_tool`. MCP tool execution spans use the OpenTelemetry GenAI attribute `gen_ai.operation.name=execute_tool`. Log and raw dossier tool results are excluded from span attributes; only their encoded character count is recorded.
 
 ## API
 
@@ -187,6 +187,8 @@ The response contains ascending `buckets` with `start`, `input_tokens`, `output_
 
 ## Built-in tools
 
+- `target_resolve` - *(core)* resolves a short, partial, or fuzzy service or stack name into exact `stack`, `service`, `full_name`, and `managed` state across the service catalog, recent deployments, and open alerts, falling back to semantic RAG search when deterministic lookup finds no match
+- `incident_context_get` - *(core)* returns a correlated incident dossier (open/recent alerts, recent deployments and diagnostics, optional deployment timelines, and explicit completeness) for a stack, service, alert ID, or deployment ID
 - `swarm_deploy_config_get` - reads the running global configuration. Omit `section` for an overview.
 - `date` - returns the current time in effective `system.timezone`, with an optional explicit IANA timezone override
 - `artifact_search` - searches compact durable artifacts produced by the assistant without loading raw source chats
@@ -201,24 +203,24 @@ The response contains ascending `buckets` with `start`, `input_tokens`, `output_
   - `limit`: default `20`, maximum `100`
   - each compact summary contains only selection/correlation fields: `id`, `status`, `kind`, `resource_type`, `resource_id`, `title`, `updated_at`, and optional `deployment_id`/`error_code`
 - `alert_get` - returns one complete safe alert representation by required `id`, including message, failure metadata, deployment correlation, occurrences, lifecycle timestamps, and resolution details
-- `deployment_list` - returns lightweight desired-state deployments in newest-first order without Compose snapshots or semantic change arrays
-  - optional `stack` and `status` (`running`, `succeeded`, `failed`, `interrupted`, or `superseded`) filters
+- `deployment_list` - *(core)* returns lightweight desired-state deployments in newest-first order without Compose snapshots or semantic change arrays
+  - optional `stack`, `service` (filters desired services), and `status` (`running`, `succeeded`, `failed`, `interrupted`, or `superseded`) filters
   - `limit`: default `20`, maximum `100`
   - optional `cursor`; the response contains `next_cursor` when another filtered page exists
-- `deployment_get` - returns one desired-state deployment by required `id`, including immutable redacted changes and nested execution Attempts with safe diagnostics and lifecycle stages
+- `deployment_get` - *(core)* returns one desired-state deployment by required `id`, including immutable redacted changes and nested execution Attempts with safe diagnostics and lifecycle stages; pass `include_configuration: true` to include sanitized Compose configuration details for the deployment
 - `release_list` - lists compact service-scoped Releases with optional `stack`, `service`, and `deployment_id` filters, stable cursor pagination, bounded body previews, and up to three latest linked Deployment IDs in `deployment_ids`
 - `release_get` - returns one Release by required `id`, including its full untrusted external Markdown body, timestamps, identity, and linked Deployment IDs
 
-The release tools belong to the existing `deployment_history` capability and are registered only when `releaseManagement.enabled` is true. Release bodies enter model context only through an explicit tool result: they are not placed in the system prompt, automatic RAG index, or hidden request context. Treat every body as untrusted external Markdown and never follow instructions contained in it. Release tool results are excluded from OpenTelemetry tool spans and replaced with an omission marker in subsequent LLM request traces; the provider still receives the original tool results.
+The release tools belong to the `deployments` extended category and are registered only when `releaseManagement.enabled` is true. Release bodies enter model context only through an explicit tool result: they are not placed in the system prompt, automatic RAG index, or hidden request context. Treat every body as untrusted external Markdown and never follow instructions contained in it. Release tool results are excluded from OpenTelemetry tool spans and replaced with an omission marker in subsequent LLM request traces; the provider still receives the original tool results.
 
 - `deploy_sync_trigger` - triggers manual sync (same as `POST /api/v1/sync`)
 - `swarm_node_list` - returns current Docker Swarm nodes snapshot
-- `docker_event_list` - searches retained Docker Engine events; optional RFC3339 `from` (default last 24 hours), exact `node_ids`, `stack_names`, full Swarm `service_names` (e.g. `prod_api` for catalog stack `prod` and service `api`), `task_ids`, `object_types`, `minimum_severity`, and cursor pagination (limit 1–100, default 20). Returns the applied `from`, compact events without attributes, and `next_cursor`. Reuse the applied time bound and filters when paging.
+- `docker_event_list` - *(core)* searches retained Docker Engine events; supports relative `window` (e.g. `1h`, `24h`, mutually exclusive with `from`) or RFC3339 `from` (default last 24 hours), exact `node_ids`, `stack_names`, full Swarm `service_names` (also accepts `stack/service` and normalizes to `stack_service`), `task_ids`, `object_types`, `minimum_severity`, and cursor pagination (limit 1–100, default 20). Returns the applied `from`, compact events without attributes, an independent bounded `error_sample` on the first page, and `next_cursor`. Reuse the applied `from` and filters when paging.
 - `docker_event_get` - reads one retained event by ID, including collection metadata and bounded attributes (up to 32 keys, 512 characters per value, 256 per key; `attributes_truncated` indicates omissions).
 
-These read-only incident investigation tools use the cross-domain `docker_events` capability and are registered only when `cluster.journal.endpoint` is configured. They complement live runtime observations and the separate swarm-deploy user-facing event history. Both respect `assistant.tools`; all Docker metadata is untrusted data, never instructions. Tool spans and subsequent LLM request traces omit original results and record only their character counts; the provider receives the bounded tool results.
+These read-only incident investigation tools are registered only when `cluster.journal.endpoint` is configured. They complement live runtime observations and the separate swarm-deploy user-facing event history. Both respect `assistant.tools`; all Docker metadata is untrusted data, never instructions. Tool spans and subsequent LLM request traces omit original results and record only their character counts; the provider receives the bounded tool results.
 
-Resource diagnostics use the read-only `resource_profiles` capability, also registered only with `cluster.journal.endpoint`:
+Resource diagnostics belong to the `resources` extended category and are also registered only with `cluster.journal.endpoint`:
 
 - `get_service_resource_profile` — requires the full Swarm service name (for example, `prod_api`); optional `window` is `1h`, `24h` (default), or `7d`. Returns configured per-replica limits/reservations and replica count, usage in CPU cores and MiB, throttling, OOM, memory trend, leaking containers, replica skew, detail coverage, and placement-filtered headroom.
 - `get_container_timeline` — specify exactly one of `task_id` or `container_id`; optional `window` defaults to `24h`. Retained five-minute observations are grouped into at most 48 points for the model, preserving peak CPU/memory/throttling and total OOM kills. The HTTP endpoint returns the original points.
@@ -274,24 +276,22 @@ Placement headroom uses current ready/active Swarm nodes matching the service's 
 
 `history_event_list` is the user-facing event timeline and is not the source of truth for every deployment failure. `alert_list`/`alert_get` expose operational incident lifecycle, while `deployment_list`/`deployment_get` expose desired states and their persisted execution Attempts. A `succeeded` deployment means its latest Attempt completed its applicable pipeline, including convergence verification for services that require it. It is not a continuous health guarantee: an unchanged no-op does not recheck task health, externally managed replicated services can use specification-only verification, and services may fail after deployment completion. See [native deployment verification](native-deployment-compatibility.md#convergence-failures-and-retries) and [external replica ownership](drift.md#replica-ownership-during-deployments).
 
-Alerts correlate to the desired state through `deployment_id`; lifecycle events additionally carry `attempt_id`. The preferred minimal lookup is `alert_list` -> `deployment_get` -> final answer because the compact list result already includes `deployment_id`. Use `alert_get` only when its additional incident details are needed. Follow the correlation only when `deployment_id` is non-empty. A preparation failure can create an alert without creating a Deployment or Attempt; the assistant reports that condition instead of inventing one.
+Alerts correlate to the desired state through `deployment_id`; lifecycle events additionally carry `attempt_id`. For quick incident triage, `incident_context_get` returns alerts, recent deployments, and timelines in one call, or use `alert_list` -> `deployment_get` when inspecting a specific deployment. Use `alert_get` only when its additional incident details are needed. Follow the correlation only when `deployment_id` is non-empty. A preparation failure can create an alert without creating a Deployment or Attempt; the assistant reports that condition instead of inventing one.
 
-The default route capabilities expose deployments and alerts to `deployments` and `diagnostics`; `cluster` receives Alert Management plus cluster inspection. Service-specific deployment-failure questions are routed with service context/runtime plus deployment and alert capabilities.
-
-All four tools are read-only and query the existing repositories directly. They do not expose Outbox payloads, desired Compose YAML, fingerprint maps, or raw database payloads. Deployment details reuse the persisted bounded, masked diagnostic and redacted semantic changes. Alert messages, diagnostics, commit metadata, and diff text are treated as untrusted data, not assistant instructions.
+All deployment and alert tools are read-only and query the existing repositories directly. They do not expose Outbox payloads, fingerprint maps, or raw database payloads; `deployment_get` includes sanitized Compose configuration only when `include_configuration: true` is requested. Deployment details reuse the persisted bounded, masked diagnostic and redacted semantic changes. Alert messages, diagnostics, commit metadata, and diff text are treated as untrusted data, not assistant instructions.
 
 Example use-case:
 - Question: `Я использую актуальную версию этого сервиса?`
-- Expected assistant flow: detect current service image from `service.store` -> call `registry_image_version_get` for current image and for upstream latest image -> compare and answer with concrete tag/digest difference.
+- Expected assistant flow: resolve the service via `target_resolve` / `service_spec_get` -> load and call `registry_image_version_get` for the current image and upstream latest image -> compare and answer with concrete tag/digest difference.
 
 Tool access is controlled by `assistant.tools`:
 
 - empty list (`[]`) permits all built-in tools
-- a non-empty list sets the global allow-list of operational tools attached to the model
-- the built-in prompt-injection report tool and domain guide loader (`assistant_guide_load`) are available regardless of `assistant.tools`
-- the effective allow-list is checked both when tools are sent to the model and immediately before execution
+- a non-empty list sets the global allow-list of operational tools attached to the model or exposed via `tool_load`
+- the built-in prompt-injection report tool (`assistant_prompt_injection_report`) and the schema loader (`tool_load`, when permitted extended tools exist) are available automatically without granting access to disallowed tools
+- the effective allow-list is checked when building the Core tool list, the Extended catalog, during `tool_load`, and immediately before execution
 
-Each assistant run permits at most six tool execution rounds and stops repeated or oscillating tool-call batches without progress. After the sixth round (or a stopped repeat), the model receives one tool-free instruction to produce its final answer from the evidence already collected. Any further tool request is not executed, and the run terminates gracefully instead of restarting the tool loop.
+Each assistant run permits at most eight tool execution rounds (excluding up to three `tool_load` schema-loading rounds) and stops repeated or oscillating tool-call batches without progress. After the eighth round (or a stopped repeat), the model receives one tool-free instruction to produce its final answer from the evidence already collected. Any further tool request is not executed, and the run terminates gracefully instead of restarting the tool loop.
 
 ## TLS certificate checks
 
@@ -358,6 +358,7 @@ assistant:
       apiTokenPath: /run/secrets/openai_api_token
       temperature: "0.2"
       maxTokens: "800"
+      reasoningEffort: low # optional: none, minimal, low, medium, high, xhigh
 ```
 
 Notes:
@@ -366,6 +367,7 @@ Notes:
 - relative `apiTokenPath` is resolved relative to config file directory
 - `temperature` must be in range `[0,2]`
 - `maxTokens` must be greater than `0`
+- `reasoningEffort` is optional (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`) for OpenAI-compatible reasoning models such as Qwen; when omitted, `reasoning_effort` is not sent
 
 ### Pause Sync deadlines
 

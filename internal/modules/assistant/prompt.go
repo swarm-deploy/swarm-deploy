@@ -7,41 +7,35 @@ import (
 	"strings"
 )
 
-const maxToolRoundsPlaceholder = "{{max_tool_rounds}}"
-const replyLanguagePlaceholder = "{{reply_language}}"
+const (
+	maxToolRoundsPlaceholder = "{{max_tool_rounds}}"
+	replyLanguagePlaceholder = "{{reply_language}}"
+	accessPolicyPlaceholder  = "{{access_policy}}"
+	customPromptHeading      = "\n\nProject-specific instructions:\n"
+)
 
-const customPromptHeading = "\n\nProject-specific instructions:\n"
+const (
+	writableAccessPolicy = "- State-changing operations are never executed directly. Call `operation_prepare` alone with the operation type and target; the backend handles target validation and explicit user confirmation.\n" +
+		"- Never claim an operation succeeded until a confirmed tool result reports success."
+	readOnlyAccessPolicy = "- **READ-ONLY CHAT:** You cannot change runtime or GitOps state. `operation_prepare` is unavailable.\n" +
+		"- If the user explicitly asks to perform a supported mutation (restart, scale, sync, pause, self-heal, pin image), immediately call `operation_blocked` with its operation type. Do not ask for target clarification or confirmation; a later 'yes' cannot grant write access."
+)
 
 //go:embed prompts/base.md
 var basePrompt string
 
-//go:embed prompts/platform.md
-var platformPrompt string
-
-//go:embed prompts/services.md
-var servicesPrompt string
-
-//go:embed prompts/cluster.md
-var clusterPrompt string
-
-//go:embed prompts/deployments.md
-var deploymentsPrompt string
-
-//go:embed prompts/diagnostics.md
-var diagnosticsPrompt string
-
-//go:embed prompts/lookups.md
-var lookupsPrompt string
-
-func buildSystemPrompt(customPrompt, routePrompt, replyLanguage string, rounds int) string {
-	prompt := strings.ReplaceAll(
-		strings.TrimSpace(basePrompt), maxToolRoundsPlaceholder, strconv.Itoa(rounds),
-	)
-	prompt = strings.ReplaceAll(prompt, replyLanguagePlaceholder, replyLanguage)
-	if routePrompt = strings.TrimSpace(routePrompt); routePrompt != "" {
-		prompt = fmt.Sprintf("%s\n\n%s", prompt, routePrompt)
+func buildSystemPrompt(customPrompt, catalogPrompt, replyLanguage string, rounds int, readOnly bool) string {
+	policy := writableAccessPolicy
+	if readOnly {
+		policy = readOnlyAccessPolicy
 	}
-
+	prompt := strings.TrimSpace(basePrompt)
+	prompt = strings.ReplaceAll(prompt, maxToolRoundsPlaceholder, strconv.Itoa(rounds))
+	prompt = strings.ReplaceAll(prompt, replyLanguagePlaceholder, replyLanguage)
+	prompt = strings.ReplaceAll(prompt, accessPolicyPlaceholder, policy)
+	if catalogPrompt = strings.TrimSpace(catalogPrompt); catalogPrompt != "" {
+		prompt = fmt.Sprintf("%s\n\n%s", prompt, catalogPrompt)
+	}
 	return prompt + customPromptSuffix(customPrompt)
 }
 

@@ -66,6 +66,7 @@ func NewGitRepositoryDiagnostics(
 func (g *GitRepositoryDiagnostics) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:                  config.AssistantToolNameGitRepositoryDiagnostics,
+		Category:              "git",
 		IncidentInvestigation: true,
 		Description: "Start Git repository and GitOps investigations here. Reads the configured local checkout and " +
 			"last confirmed remote availability without network requests or synchronization. If availability=false and " +

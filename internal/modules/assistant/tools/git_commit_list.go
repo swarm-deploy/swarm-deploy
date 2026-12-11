@@ -33,6 +33,7 @@ func NewListGitCommits(repository GitRepository) *ListGitCommits {
 func (l *ListGitCommits) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameGitCommitList,
+		Category:    "git",
 		Description: "Returns latest commits from repository history.",
 		ParametersJSONSchema: map[string]any{
 			"type": "object",

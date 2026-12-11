@@ -39,7 +39,8 @@ func newSwarmDeployConfigGet(
 
 func (*swarmDeployConfigGet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameSwarmDeployConfigGet,
+		Name:     config.AssistantToolNameSwarmDeployConfigGet,
+		Category: "platform",
 		Description: "Read the running swarm-deploy's global configuration. Omit section for an overview. " +
 			"Use section=gitops for sync mode, poll interval, and globalPolicy (selfHeal, prune); " +
 			"section=deployments for execution pollInterval and initJobDefaultTimeout; " +

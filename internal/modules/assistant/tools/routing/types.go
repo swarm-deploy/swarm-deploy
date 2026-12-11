@@ -30,10 +30,24 @@ func ExecutionContextFrom(ctx context.Context) (ExecutionContext, bool) {
 	return execution, ok
 }
 
+// ToolTier controls whether a tool is attached by default or loaded on demand.
+type ToolTier string
+
+const (
+	// ToolTierExtended lists a tool in the compact catalog for on-demand loading via tool_load.
+	ToolTierExtended ToolTier = ""
+	// ToolTierCore attaches the tool schema directly on the initial model turn when allowed.
+	ToolTierCore ToolTier = "core"
+)
+
 // ToolDefinition describes an executable tool visible to the model.
 type ToolDefinition struct {
 	// Name is a unique tool name.
 	Name config.AssistantToolName
+	// Tier selects whether this tool is attached by default or loaded on demand.
+	Tier ToolTier
+	// Category groups extended tools in the compact catalog.
+	Category string
 	// Description is a short usage description.
 	Description string
 	// ParametersJSONSchema is a JSON schema object for tool arguments.

@@ -12,26 +12,32 @@ import (
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
-const targetResolverMaxTokens = 96
+const (
+	targetResolverMaxTokens          = 256
+	targetResolverReasoningMaxTokens = 1024
+)
 
 type serviceTargetResolver struct {
-	texts     *texts.Localizer
-	modelName string
-	chat      llm.Completer
-	store     ServiceStore
+	texts           *texts.Localizer
+	modelName       string
+	reasoningEffort string
+	chat            llm.Completer
+	store           ServiceStore
 }
 
 func newServiceTargetResolver(
 	localizer *texts.Localizer,
 	modelName string,
+	reasoningEffort string,
 	chat llm.Completer,
 	store ServiceStore,
 ) *serviceTargetResolver {
 	return &serviceTargetResolver{
-		texts:     localizer,
-		modelName: modelName,
-		chat:      chat,
-		store:     store,
+		texts:           localizer,
+		modelName:       modelName,
+		reasoningEffort: reasoningEffort,
+		chat:            chat,
+		store:           store,
 	}
 }
 
@@ -120,11 +126,16 @@ func (r *serviceTargetResolver) resolveFromServices(
 		return deterministic, conversation.TokenUsage{}
 	}
 
+	maxTokens := targetResolverMaxTokens
+	if r.reasoningEffort != "" {
+		maxTokens = targetResolverReasoningMaxTokens
+	}
 	candidates := servicedomain.QualifiedNames(services)
 	completion, err := r.chat.Complete(ctx, llm.CompletionRequest{
-		Model:       r.modelName,
-		Temperature: 0,
-		MaxTokens:   targetResolverMaxTokens,
+		Model:           r.modelName,
+		Temperature:     0,
+		MaxTokens:       maxTokens,
+		ReasoningEffort: r.reasoningEffort,
 		Messages: []llm.Message{
 			{Role: "system", Content: targetResolverSystemPrompt},
 			{
@@ -135,6 +146,10 @@ func (r *serviceTargetResolver) resolveFromServices(
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "[assistant] service target resolver fallback failed", slog.Any("err", err))
+		return deterministic, conversation.TokenUsageFromLLM(completion.Usage)
+	}
+	if completion.FinishReason == "length" && strings.TrimSpace(completion.Content) == "" {
+		slog.WarnContext(ctx, "[assistant] service target resolver truncated before JSON output")
 		return deterministic, conversation.TokenUsageFromLLM(completion.Usage)
 	}
 

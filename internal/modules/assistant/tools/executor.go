@@ -169,6 +169,18 @@ func (e *Executor) RegisterDeploymentTimelineTool(builder DeploymentTimelineBuil
 	e.registerTools(NewDeploymentTimelineGet(builder))
 }
 
+// RegisterIncidentContextTool adds the correlated incident dossier tool before assistant execution starts.
+func (e *Executor) RegisterIncidentContextTool(builder IncidentDossierBuilder) {
+	e.registerTools(NewIncidentContextGet(builder))
+}
+
+// RegisterTargetResolveTool adds the unified target resolution tool before assistant execution starts.
+func (e *Executor) RegisterTargetResolveTool(
+	services ServicesReader, deployments DeploymentReader, alerts AlertReader, semantic SemanticServiceFinder,
+) {
+	e.registerTools(NewTargetResolve(services, deployments, alerts, semantic))
+}
+
 // RegisterArtifactTools adds durable artifact catalog tools before assistant execution starts.
 func (e *Executor) RegisterArtifactTools(repository artifact.Repository) {
 	e.registerTools(NewArtifactSearch(repository))
@@ -317,6 +329,7 @@ func (e *Executor) executeConfigGet(ctx context.Context, req routing.Request) (e
 
 func toolResultCanBeTraced(toolName string) bool {
 	return toolName != string(config.AssistantToolNameDeployTimelineGet) &&
+		toolName != string(config.AssistantToolNameIncidentContextGet) &&
 		toolName != string(config.AssistantToolNameServiceLogsGet) &&
 		toolName != string(config.AssistantToolNameServiceTaskLogsGet) &&
 		toolName != string(config.AssistantToolNameReleaseList) &&
@@ -351,7 +364,7 @@ func decodeToolRequestPayload(payload any, requestShape any) (any, error) {
 			return reflect.Zero(requestType).Interface(), nil
 		}
 
-		if err := json.Unmarshal([]byte(raw), decoded.Interface()); err != nil {
+		if err := json.Unmarshal([]byte(raw), decoded.Interface(), json.RejectUnknownMembers(true)); err != nil {
 			return nil, fmt.Errorf("decode payload: %w", err)
 		}
 	case []byte:
@@ -359,7 +372,7 @@ func decodeToolRequestPayload(payload any, requestShape any) (any, error) {
 			return reflect.Zero(requestType).Interface(), nil
 		}
 
-		if err := json.Unmarshal(raw, decoded.Interface()); err != nil {
+		if err := json.Unmarshal(raw, decoded.Interface(), json.RejectUnknownMembers(true)); err != nil {
 			return nil, fmt.Errorf("decode payload: %w", err)
 		}
 	default:
@@ -368,7 +381,7 @@ func decodeToolRequestPayload(payload any, requestShape any) (any, error) {
 			return nil, fmt.Errorf("encode payload: %w", err)
 		}
 
-		if err = json.Unmarshal(encoded, decoded.Interface()); err != nil {
+		if err = json.Unmarshal(encoded, decoded.Interface(), json.RejectUnknownMembers(true)); err != nil {
 			return nil, fmt.Errorf("decode payload: %w", err)
 		}
 	}

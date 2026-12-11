@@ -378,8 +378,10 @@ type Prepared struct {
 type ListFilter struct {
 	// Stacks restricts results to any of the listed stacks; empty means all stacks.
 	Stacks []string
-	// Services restricts results to deployments containing any listed service in their desired configuration.
+	// Services restricts results to deployments with an Attempt targeting any listed service.
 	Services []string
+	// DesiredServices restricts results to snapshots containing any listed service, regardless of Attempt targets.
+	DesiredServices []string
 	// Status restricts results to one deployment outcome; empty means all statuses.
 	Status Status
 	// ErrorCode restricts results to one stable failure category; empty means all categories.

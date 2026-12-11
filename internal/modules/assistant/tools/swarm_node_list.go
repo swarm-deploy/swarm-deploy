@@ -23,6 +23,7 @@ func NewListNodes(nodesStore NodesReader) *ListNodes {
 func (l *ListNodes) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameSwarmNodeList,
+		Category:    "cluster",
 		Description: "Returns current Docker Swarm nodes snapshot.",
 		ParametersJSONSchema: map[string]any{
 			"type":       "object",

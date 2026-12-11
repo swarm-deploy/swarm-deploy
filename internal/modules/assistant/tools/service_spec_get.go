@@ -31,6 +31,8 @@ func NewGetServiceSpec(specInspector swarm.ServiceManager) *GetServiceSpec {
 func (g *GetServiceSpec) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameServiceSpecGet,
+		Tier:        routing.ToolTierCore,
+		Category:    "services",
 		Description: "Returns compact service projection (service metadata, current and previous spec) for a stack service.",
 		ParametersJSONSchema: map[string]any{
 			"type": "object",

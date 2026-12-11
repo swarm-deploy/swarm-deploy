@@ -24,6 +24,7 @@ func NewGetDependencyGraph(services ServicesReader) *GetDependencyGraph {
 func (g *GetDependencyGraph) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameDependencyGraphGet,
+		Category:    "services",
 		Description: "Returns service dependency graph with nodes, endpoints, and direct dependencies.",
 		ParametersJSONSchema: map[string]any{
 			"type":       "object",

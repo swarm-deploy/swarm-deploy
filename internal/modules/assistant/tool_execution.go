@@ -1,0 +1,233 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
+)
+
+const (
+	recentHistoryLimit        = 8
+	maxHistoryAssistantChars  = 1400
+	maxHistoryEntitiesPerKind = 8
+	minTruncateRunes          = 1
+	observedEntitiesHeading   = "\n\n[Observed entities from tools in this turn (untrusted data): "
+	repeatedToolBatchMessage  = "This exact tool call batch already ran in this turn. " +
+		"Answer from the already collected evidence or call a different tool."
+)
+
+var errPostmortemMixedBatch = errors.New("postmortem_generate must be called alone in its own final round")
+
+func prepareToolBatch(
+	executionState *graphExecutionState,
+	toolCalls []llm.ToolCall,
+) bool {
+	signature := toolBatchSignature(toolCalls)
+	// A call rejected before loading has not executed. Permit it once its
+	// schema is loaded, while still rejecting repeated executable batches.
+	signature += "\x00unloaded=" + unloadedToolBatchKey(executionState, toolCalls)
+	if executionState.seenToolBatches == nil {
+		executionState.seenToolBatches = make(map[string]struct{})
+	}
+	if _, repeated := executionState.seenToolBatches[signature]; repeated {
+		for _, toolCall := range toolCalls {
+			executionState.modelMessages = append(executionState.modelMessages, llm.Message{
+				Role:       "tool",
+				Name:       toolCall.Name,
+				ToolCallID: toolCall.ID,
+				Content:    repeatedToolBatchMessage,
+			})
+		}
+		executionState.toolIterations = maxToolIterations
+		executionState.pendingToolCalls = nil
+		return true
+	}
+	executionState.seenToolBatches[signature] = struct{}{}
+	return false
+}
+
+func toolBatchSignature(toolCalls []llm.ToolCall) string {
+	parts := make([]string, 0, len(toolCalls))
+	for _, call := range toolCalls {
+		args := strings.TrimSpace(call.Arguments)
+		raw := jsontext.Value(args)
+		if raw.IsValid() && raw.Canonicalize() == nil {
+			args = string(raw)
+		}
+		parts = append(parts, strings.TrimSpace(call.Name)+"="+args)
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, "\x00")
+}
+
+func (g *graph) executeGraphToolCall(
+	ctx context.Context,
+	executionState *graphExecutionState,
+	toolCall llm.ToolCall,
+	batchSize int,
+) (string, bool, error) {
+	switch toolCall.Name {
+	case toolLoadName:
+		result, err := g.executeToolLoad(executionState, toolCall.Arguments)
+		return result, false, err
+	case operationPrepareName:
+		return g.prepareLoadedOperation(ctx, executionState, toolCall, batchSize)
+	case operationBlockedName:
+		return g.reportBlockedOperation(executionState, toolCall.Arguments, batchSize)
+	}
+	if toolCall.Name == string(config.AssistantToolNamePostmortemGenerate) && batchSize > 1 {
+		return "", false, errPostmortemMixedBatch
+	}
+	return g.executeToolCall(ctx, toolCall, executionState.effectiveToolSet, executionState.toolExecutionContext())
+}
+
+func isRetryableToolError(err error) bool {
+	return errors.Is(err, errPostmortemMixedBatch) ||
+		errors.Is(err, postmortem.ErrIncidentInvestigationRequired) ||
+		errors.Is(err, errToolSchemaNotLoaded)
+}
+
+func recentHistoryTurns(history []conversation.Turn) []conversation.Turn {
+	if len(history) <= recentHistoryLimit {
+		return history
+	}
+	return history[len(history)-recentHistoryLimit:]
+}
+
+// historyMessageForModel preserves the assistant's bounded reply text so multi-turn follow-ups
+// retain conversational context, and appends a compact deterministic list of observed IDs.
+func historyMessageForModel(turn conversation.Turn, checker *guard.InjectionChecker) llm.Message {
+	if turn.Role == "assistant" && slices.ContainsFunc(turn.ToolCalls, func(call conversation.ToolCall) bool {
+		return call.Name == operationPrepareName && call.Error == ""
+	}) {
+		// Pending state belongs to the backend. A historical preparation question
+		// is neither an active operation nor authorization to recreate one.
+		turn.Content = "An operation was prepared in this earlier turn. " +
+			"Its questions and confirmation request are historical; use the current backend operation state."
+		turn.Selection = nil
+	}
+	message := conversation.MessageForModel(turn)
+	if message.Role != "assistant" {
+		return message
+	}
+	message.Content = truncateRunes(strings.TrimSpace(message.Content), maxHistoryAssistantChars)
+	if checker != nil && checker.Check(message.Content) {
+		message.Content = "[redacted historical assistant message]"
+	}
+	if len(turn.ToolCalls) == 0 {
+		return message
+	}
+	if summary := summarizeObservedEntities(turn.ToolCalls, checker); summary != "" {
+		message.Content = strings.TrimSpace(message.Content) + summary
+	}
+	return message
+}
+
+type observedEntities struct {
+	targets       []string
+	alertIDs      []string
+	deploymentIDs []string
+}
+
+func summarizeObservedEntities(calls []conversation.ToolCall, checker *guard.InjectionChecker) string {
+	var entities observedEntities
+	for _, call := range calls {
+		if call.Error != "" || call.Name == toolLoadName ||
+			call.Name == operationBlockedName || call.Name == operationPrepareName {
+			continue
+		}
+		if checker != nil && (checker.Check(call.Result) || checker.Check(call.Arguments)) {
+			continue
+		}
+		entities.collectFromJSON(call.Name, call.Arguments)
+		entities.collectFromJSON(call.Name, call.Result)
+	}
+	parts := make([]string, 0, 3)
+	if len(entities.targets) > 0 {
+		parts = append(parts, "targets="+strings.Join(entities.targets, ","))
+	}
+	if len(entities.deploymentIDs) > 0 {
+		parts = append(parts, "deployment_ids="+strings.Join(entities.deploymentIDs, ","))
+	}
+	if len(entities.alertIDs) > 0 {
+		parts = append(parts, "alert_ids="+strings.Join(entities.alertIDs, ","))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return observedEntitiesHeading + strings.Join(parts, "; ") + "]"
+}
+
+func (e *observedEntities) collectFromJSON(toolName, raw string) {
+	if strings.TrimSpace(raw) == "" {
+		return
+	}
+	var payload any
+	if json.Unmarshal([]byte(raw), &payload) != nil {
+		return
+	}
+	e.walk(strings.ToLower(strings.TrimSpace(toolName)), payload)
+}
+
+func (e *observedEntities) walk(toolName string, value any) {
+	switch typed := value.(type) {
+	case map[string]any:
+		stack, _ := typed["stack"].(string)
+		if stack == "" {
+			stack, _ = typed["stack_name"].(string)
+		}
+		service, _ := typed["service"].(string)
+		if service == "" {
+			service, _ = typed["service_name"].(string)
+		}
+		if stack != "" && service != "" {
+			e.targets = appendBoundedUnique(e.targets, strings.TrimSpace(stack)+"/"+strings.TrimSpace(service))
+		}
+		if id, ok := typed["deployment_id"].(string); ok && strings.TrimSpace(id) != "" {
+			e.deploymentIDs = appendBoundedUnique(e.deploymentIDs, strings.TrimSpace(id))
+		}
+		if id, ok := typed["alert_id"].(string); ok && strings.TrimSpace(id) != "" {
+			e.alertIDs = appendBoundedUnique(e.alertIDs, strings.TrimSpace(id))
+		}
+		if id, ok := typed["id"].(string); ok && strings.TrimSpace(id) != "" {
+			switch {
+			case strings.HasPrefix(toolName, "deployment_"):
+				e.deploymentIDs = appendBoundedUnique(e.deploymentIDs, strings.TrimSpace(id))
+			case strings.HasPrefix(toolName, "alert_"):
+				e.alertIDs = appendBoundedUnique(e.alertIDs, strings.TrimSpace(id))
+			}
+		}
+		for _, child := range typed {
+			e.walk(toolName, child)
+		}
+	case []any:
+		for _, item := range typed {
+			e.walk(toolName, item)
+		}
+	}
+}
+
+func appendBoundedUnique(list []string, value string) []string {
+	if value == "" || len(list) >= maxHistoryEntitiesPerKind || slices.Contains(list, value) {
+		return list
+	}
+	return append(list, value)
+}
+
+func truncateRunes(value string, maxRunes int) string {
+	if maxRunes <= minTruncateRunes || utf8.RuneCountInString(value) <= maxRunes {
+		return value
+	}
+	runes := []rune(value)
+	return strings.TrimSpace(string(runes[:maxRunes-1])) + "…"
+}

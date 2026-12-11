@@ -445,6 +445,7 @@ func (c *Config) applyAssistantDefaults() {
 	}
 
 	openaiCfg.OrganizationID = strings.TrimSpace(openaiCfg.OrganizationID)
+	openaiCfg.ReasoningEffort = strings.TrimSpace(openaiCfg.ReasoningEffort)
 
 	openaiCfg.Temperature = strings.TrimSpace(openaiCfg.Temperature)
 	if openaiCfg.Temperature == "" {
@@ -1027,6 +1028,13 @@ func (c *Config) validateAssistant() []error {
 
 	if c.Spec.Assistant.Model.OpenAI.MaxTokens <= 0 {
 		errs = append(errs, errors.New("assistant.model.openai.maxTokens must be > 0"))
+	}
+	switch c.Spec.Assistant.Model.OpenAI.ReasoningEffort {
+	case "", "none", "minimal", "low", "medium", "high", "xhigh", "max":
+	default:
+		errs = append(errs, errors.New(
+			"assistant.model.openai.reasoningEffort must be empty or one of none, minimal, low, medium, high, xhigh, max",
+		))
 	}
 
 	for i, toolName := range c.Spec.Assistant.Tools {
