@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
@@ -110,6 +111,63 @@ func serviceTargetSelection(targets []string) *conversation.Selection {
 	return &conversation.Selection{Options: options}
 }
 
+const (
+	minAmbiguousSelectionTargets = 2
+	targetStatusAmbiguous        = "ambiguous"
+)
+
+func readOnlyAmbiguousSelection(results []toolExecutionResult) *conversation.Selection {
+	if len(results) != 1 {
+		return nil
+	}
+	last := results[0]
+	if len(last.ambiguousTargets) >= minAmbiguousSelectionTargets {
+		return serviceTargetSelection(last.ambiguousTargets)
+	}
+	if last.toolName != targetResolveToolName || !last.success {
+		return nil
+	}
+	targets := parseAmbiguousTargetResolve(last.content)
+	if len(targets) < minAmbiguousSelectionTargets {
+		return nil
+	}
+	return serviceTargetSelection(targets)
+}
+
+func parseAmbiguousTargetResolve(raw string) []string {
+	var payload struct {
+		Status     string `json:"status"`
+		Candidates []struct {
+			Stack    string `json:"stack"`
+			Service  string `json:"service"`
+			FullName string `json:"full_name"`
+		} `json:"candidates"`
+	}
+	if json.Unmarshal([]byte(raw), &payload) != nil || payload.Status != targetStatusAmbiguous {
+		return nil
+	}
+	targets := make([]string, 0, len(payload.Candidates))
+	for _, item := range payload.Candidates {
+		target := formatCandidateTarget(item.Stack, item.Service, item.FullName)
+		if target != "" && !slices.Contains(targets, target) {
+			targets = append(targets, target)
+		}
+	}
+	return targets
+}
+
+func formatCandidateTarget(stack, service, fullName string) string {
+	stack = strings.TrimSpace(stack)
+	service = strings.TrimSpace(service)
+	if stack != "" && service != "" {
+		return stack + "/" + service
+	}
+	if service != "" {
+		return service
+	}
+	return strings.TrimSpace(fullName)
+}
+
 type targetResolverDecision struct {
 	Status     string   `json:"status"`
 	Candidate  string   `json:"candidate,omitempty"`
@@ -175,7 +233,7 @@ func (r *serviceTargetResolver) validateDecision(
 				return resolvedService(item)
 			}
 		}
-	case "ambiguous":
+	case targetStatusAmbiguous:
 		matches := targetResolverMatches(services, decision.Candidates)
 		if len(matches) > 1 {
 			return r.ambiguousResolution(servicedomain.QualifiedNames(matches))

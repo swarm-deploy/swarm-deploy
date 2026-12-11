@@ -311,6 +311,23 @@ func (l *DockerEventList) resolveServiceNames(
 	return resolved, nil
 }
 
+// AmbiguousServiceTargetError indicates that a short service name matched multiple catalog services.
+type AmbiguousServiceTargetError struct {
+	// Query is the ambiguous short service name supplied by the caller.
+	Query string
+	// Candidates lists exact qualified service targets (stack/service).
+	Candidates []string
+}
+
+// Error returns a safe model-facing explanation of the ambiguity.
+func (e *AmbiguousServiceTargetError) Error() string {
+	return fmt.Sprintf(
+		"ambiguous short service name %q matches multiple services (%s); "+
+			"ask the user which stack they mean before querying Docker events",
+		e.Query, strings.Join(e.Candidates, ", "),
+	)
+}
+
 func resolveCatalogServiceName(items []servicedomain.Info, name string) (string, error) {
 	if matchesExactFullName(items, name) {
 		return name, nil
@@ -322,12 +339,10 @@ func resolveCatalogServiceName(items []servicedomain.Info, name string) (string,
 		}
 	}
 	if len(exactShort) > 1 {
-		candidates := servicedomain.QualifiedNames(exactShort)
-		return "", fmt.Errorf(
-			"ambiguous short service name %q matches multiple services (%s); "+
-				"ask the user which stack they mean before querying Docker events",
-			name, strings.Join(candidates, ", "),
-		)
+		return "", &AmbiguousServiceTargetError{
+			Query:      name,
+			Candidates: servicedomain.QualifiedNames(exactShort),
+		}
 	}
 	if len(exactShort) == 1 {
 		return fullServiceName(exactShort[0].Stack, exactShort[0].Name, exactShort[0].FullName), nil

@@ -12,6 +12,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/tmc/langchaingo/llms"
@@ -102,6 +103,7 @@ type toolExecutionResult struct {
 	success            bool
 	retryable          bool
 	journalUnavailable bool
+	ambiguousTargets   []string
 }
 
 func newGraph(
@@ -560,12 +562,18 @@ func (g *graph) runGraphToolCall(
 		ToolCallID: toolCall.ID,
 		Content:    strings.TrimSpace(toolResultMessage),
 	})
+	var ambiguousErr *tools.AmbiguousServiceTargetError
+	var ambiguousTargets []string
+	if errors.As(err, &ambiguousErr) {
+		ambiguousTargets = ambiguousErr.Candidates
+	}
 	executionState.lastToolResults = append(executionState.lastToolResults, toolExecutionResult{
 		toolName:           toolCall.Name,
 		content:            strings.TrimSpace(toolResultMessage),
 		success:            success,
 		retryable:          isRetryableToolError(err),
 		journalUnavailable: errors.Is(err, clusterdomain.ErrJournalUnavailable),
+		ambiguousTargets:   ambiguousTargets,
 	})
 }
 
@@ -578,4 +586,7 @@ func (g *graph) setGeneratedAnswer(executionState *graphExecutionState, content 
 		executionState.answer = g.config.Localizer.Text("chat.journal_unavailable_evidence")
 	}
 	executionState.answer = g.appendEvidenceCoverage(executionState.answer, executionState.toolCalls)
+	if executionState.operationTurn != nil && executionState.operationTurn.selection == nil {
+		executionState.operationTurn.selection = readOnlyAmbiguousSelection(executionState.lastToolResults)
+	}
 }

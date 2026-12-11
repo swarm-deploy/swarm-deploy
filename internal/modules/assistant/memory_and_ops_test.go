@@ -10,13 +10,17 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
 func TestHistoryMessageForModelPreservesAssistantReplyAndObservedEntities(t *testing.T) {
@@ -245,4 +249,131 @@ func TestAppendEvidenceCoverageDeduplicatesExistingFooter(t *testing.T) {
 
 	alreadyPresent := g.appendEvidenceCoverage("No Docker events found.\n\n"+footer, calls)
 	assert.Equal(t, 1, strings.Count(alreadyPresent, footer))
+}
+
+func TestReadOnlyAmbiguousTargetReturnsPersistedServiceSelection(t *testing.T) {
+	definitions := []routing.ToolDefinition{
+		{
+			Name: config.AssistantToolNameTargetResolve, Tier: routing.ToolTierCore, Category: "services",
+			Description: "Resolve target.", ParametersJSONSchema: map[string]any{"type": "object"},
+		},
+		{
+			Name: config.AssistantToolNameServiceSpecGet, Tier: routing.ToolTierCore, Category: "services",
+			Description: "Service spec.", ParametersJSONSchema: map[string]any{"type": "object"},
+		},
+		{
+			Name: config.AssistantToolNameDockerEventList, Tier: routing.ToolTierCore, Category: "events",
+			Description: "Docker events.", ParametersJSONSchema: map[string]any{"type": "object"},
+		},
+	}
+
+	ambiguousPayload := `{"query":"whoami","status":"ambiguous","candidates":[` +
+		`{"stack":"testenv-other","service":"whoami","full_name":"testenv-other_whoami"},` +
+		`{"stack":"testenv-whoami","service":"whoami","full_name":"testenv-whoami_whoami"}]}`
+
+	t.Run("attaches selection when turn ends after ambiguous target_resolve", func(t *testing.T) {
+		toolsStub := &fakeTools{
+			definitions:   definitions,
+			executeResult: ambiguousPayload,
+		}
+		calls := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			w.Header().Set("Content-Type", "application/json")
+			if calls == 1 {
+				writeChatResponse(t, w, "", []map[string]any{
+					modelToolCall("tr-1", "target_resolve", `{"query":"whoami"}`),
+				})
+				return
+			}
+			writeChatResponse(t, w, "Which whoami service do you mean?", nil)
+		}))
+		defer server.Close()
+
+		history := conversation.NewSQLHistoryStorage(testutil.OpenSQLite(t))
+		service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), toolsStub, nil, history)
+		response := service.Chat(t.Context(), ChatRequest{Message: "Show whoami spec"})
+		require.Equal(t, StatusCompleted, response.Status)
+		require.NotNil(t, response.Selection)
+		assert.Equal(t, []conversation.SelectionOption{
+			{Label: "whoami", Description: "testenv-other", Value: "testenv-other/whoami"},
+			{Label: "whoami", Description: "testenv-whoami", Value: "testenv-whoami/whoami"},
+		}, response.Selection.Options)
+
+		chat, found, err := service.GetChat(t.Context(), response.ConversationID)
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Len(t, chat.Messages, 2)
+		require.NotNil(t, chat.Messages[1].Selection)
+		assert.Equal(t, response.Selection.Options, chat.Messages[1].Selection.Options)
+	})
+
+	t.Run("omits selection when model continues with scoped reads after target_resolve", func(t *testing.T) {
+		toolsStub := &fakeTools{
+			definitions: definitions,
+			executeFunc: func(req routing.Request) (string, error) {
+				if req.ToolName == "target_resolve" {
+					return ambiguousPayload, nil
+				}
+				return `{"image":"traefik/whoami:v1.11.0"}`, nil
+			},
+		}
+		calls := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			w.Header().Set("Content-Type", "application/json")
+			switch calls {
+			case 1:
+				writeChatResponse(t, w, "", []map[string]any{
+					modelToolCall("tr-1", "target_resolve", `{"query":"whoami"}`),
+				})
+			case 2:
+				writeChatResponse(t, w, "", []map[string]any{
+					modelToolCall("spec-1", "service_spec_get", `{"stack_name":"testenv-whoami","service_name":"whoami"}`),
+				})
+			default:
+				writeChatResponse(t, w, "Checked both services.", nil)
+			}
+		}))
+		defer server.Close()
+
+		service := newRoutingTestService(t, server.URL, serviceStore(t, nil), toolsStub, nil)
+		response := service.Chat(t.Context(), ChatRequest{Message: "Show all whoami specs"})
+		require.Equal(t, StatusCompleted, response.Status)
+		assert.Nil(t, response.Selection)
+	})
+
+	t.Run("attaches selection when docker_event_list returns AmbiguousServiceTargetError", func(t *testing.T) {
+		toolsStub := &fakeTools{
+			definitions: definitions,
+			executeFunc: func(routing.Request) (string, error) {
+				return "", &tools.AmbiguousServiceTargetError{
+					Query:      "whoami",
+					Candidates: []string{"testenv-other/whoami", "testenv-whoami/whoami"},
+				}
+			},
+		}
+		calls := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			w.Header().Set("Content-Type", "application/json")
+			if calls == 1 {
+				writeChatResponse(t, w, "", []map[string]any{
+					modelToolCall("ev-1", "docker_event_list", `{"service_names":["whoami"]}`),
+				})
+				return
+			}
+			writeChatResponse(t, w, "Which whoami stack do you mean?", nil)
+		}))
+		defer server.Close()
+
+		service := newRoutingTestService(t, server.URL, serviceStore(t, nil), toolsStub, nil)
+		response := service.Chat(t.Context(), ChatRequest{Message: "Show Docker events for whoami"})
+		require.Equal(t, StatusCompleted, response.Status)
+		require.NotNil(t, response.Selection)
+		assert.Equal(t, []conversation.SelectionOption{
+			{Label: "whoami", Description: "testenv-other", Value: "testenv-other/whoami"},
+			{Label: "whoami", Description: "testenv-whoami", Value: "testenv-whoami/whoami"},
+		}, response.Selection.Options)
+	})
 }

@@ -110,23 +110,7 @@ func NewExecutor(
 	toolComponents = appendOptionalReadTools(
 		toolComponents, journal, resourcesModule.ServiceStore, releaseReaders, profiles,
 	)
-	if selfHeal != nil {
-		toolComponents = append(toolComponents,
-			&serviceSelfHeal{
-				name:           config.AssistantToolNameServiceSelfHealEnable,
-				desiredEnabled: true,
-				publish:        selfHeal.Publish,
-			},
-			&serviceSelfHeal{
-				name:           config.AssistantToolNameServiceSelfHealDisable,
-				desiredEnabled: false,
-				publish:        selfHeal.Publish,
-			},
-		)
-	}
-	if imagePinner != nil {
-		toolComponents = append(toolComponents, &serviceImagePin{publish: imagePinner.Publish})
-	}
+	toolComponents = appendOptionalWriteTools(toolComponents, selfHeal, imagePinner)
 
 	allowed := config.NormalizeAssistantToolAllowlist(spec.Assistant.Tools)
 	toolComponents = append(toolComponents, newSwarmDeployConfigGet(spec, allowed, toolComponents))
@@ -151,6 +135,31 @@ func NewExecutor(
 		tracer:              otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"),
 		configToolAllowlist: allowed,
 	}
+}
+
+func appendOptionalWriteTools(
+	components []routing.Tool,
+	selfHeal *usecase.ServiceSelfHealChanger,
+	imagePinner *usecase.ServiceImagePinner,
+) []routing.Tool {
+	if selfHeal != nil {
+		components = append(components,
+			&serviceSelfHeal{
+				name:           config.AssistantToolNameServiceSelfHealEnable,
+				desiredEnabled: true,
+				publish:        selfHeal.Publish,
+			},
+			&serviceSelfHeal{
+				name:           config.AssistantToolNameServiceSelfHealDisable,
+				desiredEnabled: false,
+				publish:        selfHeal.Publish,
+			},
+		)
+	}
+	if imagePinner != nil {
+		components = append(components, &serviceImagePin{publish: imagePinner.Publish})
+	}
+	return components
 }
 
 func appendOptionalReadTools(

@@ -45,6 +45,7 @@ const (
 	evidencePriorityOther           = 2
 	evidencePriorityError           = 3
 	incidentContextToolName         = "incident_context_get"
+	alertGetToolName                = "alert_get"
 )
 
 const generatorSystemPromptBase = "Create a factual incident postmortem from the supplied " +
@@ -143,7 +144,6 @@ type Generated struct {
 	IncidentStartedAt *time.Time `json:"incident_started_at"`
 	// IncidentEndedAt is set only when reliably established.
 	IncidentEndedAt *time.Time `json:"incident_ended_at"`
-	rawContent      string
 }
 
 // ProviderGenerator generates postmortems through the configured provider abstraction.
@@ -195,27 +195,35 @@ func (g *ProviderGenerator) Generate(
 	var lastErr error
 
 	for attempt := range postmortemMaxAttempts {
-		generated, usage, retryReason, fatalErr := g.runGenerationAttempt(ctx, messages, maxTokens, evidence)
-		totalUsage.Add(usage)
-		if fatalErr != nil {
-			return Generated{}, totalUsage, fatalErr
+		outcome := g.runGenerationAttempt(ctx, messages, maxTokens, evidence)
+		totalUsage.Add(outcome.usage)
+		if outcome.fatalErr != nil {
+			return Generated{}, totalUsage, outcome.fatalErr
 		}
-		if retryReason == "" {
-			generated.Markdown = g.renderer.Render(generated)
-			return generated, totalUsage, nil
+		if outcome.retryReason == "" {
+			outcome.generated.Markdown = g.renderer.Render(outcome.generated)
+			return outcome.generated, totalUsage, nil
 		}
-		lastErr = errors.New(retryReason)
+		lastErr = errors.New(outcome.retryReason)
 		if attempt+1 < postmortemMaxAttempts {
-			messages = g.repairMessages(systemPrompt, payload, generated.rawContent, retryReason)
+			messages = g.repairMessages(systemPrompt, payload, outcome.rawContent, outcome.retryReason)
 		}
 	}
 
 	return Generated{}, totalUsage, lastErr
 }
 
+type generationAttemptOutcome struct {
+	generated   Generated
+	rawContent  string
+	usage       conversation.TokenUsage
+	retryReason string
+	fatalErr    error
+}
+
 func (g *ProviderGenerator) runGenerationAttempt(
 	ctx context.Context, messages []llm.Message, maxTokens int, evidence Evidence,
-) (Generated, conversation.TokenUsage, string, error) {
+) generationAttemptOutcome {
 	response, reqErr := g.provider.Complete(ctx, llm.CompletionRequest{
 		Model:           g.modelName,
 		Temperature:     0,
@@ -230,30 +238,43 @@ func (g *ProviderGenerator) runGenerationAttempt(
 	})
 	usage := conversation.TokenUsageFromLLM(response.Usage)
 	if reqErr != nil {
-		return Generated{}, usage, "", fmt.Errorf("generate postmortem: %w", reqErr)
+		return generationAttemptOutcome{usage: usage, fatalErr: fmt.Errorf("generate postmortem: %w", reqErr)}
 	}
 	if response.Refusal != "" {
-		return Generated{}, usage, "", errors.New("postmortem generation was refused")
+		return generationAttemptOutcome{usage: usage, fatalErr: errors.New("postmortem generation was refused")}
 	}
 	if response.FinishReason != "" && response.FinishReason != "stop" {
 		if response.FinishReason == "length" {
-			return Generated{rawContent: response.Content}, usage,
-				"Previous response was truncated (finish_reason=length). Return a shorter valid JSON object.", nil
+			return generationAttemptOutcome{
+				rawContent:  response.Content,
+				usage:       usage,
+				retryReason: "Previous response was truncated (finish_reason=length). Return a shorter valid JSON object.",
+			}
 		}
-		return Generated{}, usage, "", fmt.Errorf("postmortem generation did not finish: %s", response.FinishReason)
+		return generationAttemptOutcome{
+			usage:    usage,
+			fatalErr: fmt.Errorf("postmortem generation did not finish: %s", response.FinishReason),
+		}
 	}
 
 	generated, parseErr := decodeGenerated(response.Content)
 	if parseErr != nil {
-		return Generated{rawContent: response.Content}, usage,
-			fmt.Sprintf("decode postmortem response: %v", parseErr), nil
+		return generationAttemptOutcome{
+			rawContent:  response.Content,
+			usage:       usage,
+			retryReason: fmt.Sprintf("decode postmortem response: %v", parseErr),
+		}
 	}
 
 	reconcileWithEvidence(&generated, evidence)
 	if valErr := validateGenerated(generated); valErr != nil {
-		return Generated{rawContent: response.Content}, usage, valErr.Error(), nil
+		return generationAttemptOutcome{
+			rawContent:  response.Content,
+			usage:       usage,
+			retryReason: valErr.Error(),
+		}
 	}
-	return generated, usage, "", nil
+	return generationAttemptOutcome{generated: generated, usage: usage}
 }
 
 func (g *ProviderGenerator) systemPrompt() string {
@@ -497,7 +518,7 @@ func linkedAlertReferences(evidence Evidence, references model.References) []str
 
 func observedAlertEntities(call conversation.ToolCall) []any {
 	if call.Error != "" ||
-		(call.Name != "alert_list" && call.Name != "alert_get" && call.Name != incidentContextToolName) {
+		(call.Name != "alert_list" && call.Name != alertGetToolName && call.Name != incidentContextToolName) {
 		return nil
 	}
 	var payload map[string]any
@@ -571,7 +592,7 @@ func evidenceFromChat(chat conversation.Chat) Evidence {
 
 func isFocusedInvestigationTool(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case incidentContextToolName, "alert_get", "deployment_get", "deploy_timeline_get",
+	case incidentContextToolName, alertGetToolName, "deployment_get", "deploy_timeline_get",
 		"service_health_get", "service_logs_get", "service_task_logs_get",
 		"docker_event_get", "git_repository_diagnostics", "get_service_resource_profile":
 		return true
@@ -610,7 +631,7 @@ func evidenceToolPriority(call conversation.ToolCall) int {
 		return evidencePriorityError
 	}
 	switch call.Name {
-	case incidentContextToolName, "deployment_get", "alert_get", "deploy_timeline_get",
+	case incidentContextToolName, "deployment_get", alertGetToolName, "deploy_timeline_get",
 		"service_health_get", "service_logs_get", "service_task_logs_get",
 		"docker_event_get", "git_repository_diagnostics", "get_service_resource_profile":
 		return evidencePriorityDetail

@@ -33,6 +33,7 @@ const (
 	dockerEventListToolName    = "docker_event_list"
 	deploymentTimelineToolName = "deploy_timeline_get"
 	incidentContextToolName    = "incident_context_get"
+	targetResolveToolName      = "target_resolve"
 )
 
 var errToolSchemaNotLoaded = errors.New("tool schema is not loaded")
