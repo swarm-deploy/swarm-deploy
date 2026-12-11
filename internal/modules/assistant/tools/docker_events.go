@@ -185,7 +185,8 @@ func (l *DockerEventList) Execute(ctx context.Context, request routing.Request) 
 	}
 	result := dockerEventListResponse{
 		Events: items, From: query.From, NextCursor: page.NextCursor,
-		Coverage: "Retained events only. events is one bounded page; next_cursor means more events remain. " +
+		Coverage: "Retained events only for the requested time window, not deployment-correlated history. " +
+			"events is one bounded page; next_cursor means more events remain. " +
 			"An info-only page cannot establish absence of failures. " +
 			"error_sample is a separate bounded error/critical query, not a count of all errors.",
 	}

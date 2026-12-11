@@ -20,7 +20,7 @@ does not rebuild embeddings. Saved vectors and metadata remain untouched. Re-ena
 on restart validates that cache normally; stale entries use lexical fallback until catalog updates
 refresh them. Lexical retrieval reads the current service catalog directly.
 
-The assistant does not inject automatic `<service_context>` blocks before every turn. Instead, the built-in `target_resolve` tool resolves service and stack names deterministically against the current service catalog (managed and unmanaged), recent deployment desired services, and open alerts, and falls back to the RAG semantic retriever when exact/lexical lookup finds no match. Retrieved metadata helps identify resources, while live state and logs still require diagnostic tools. Confirmation, read-only blocking, and missing-argument replies go through `operation_prepare` / `operation_blocked` and the pending-operation flow.
+The assistant does not inject automatic `<service_context>` blocks before every turn. Instead, the built-in `target_resolve` tool resolves service and stack names deterministically against the current service catalog (managed and unmanaged), GitOps runtime/configured stacks, and open alerts, and falls back to the RAG semantic retriever when exact/lexical lookup finds no match. Retrieved metadata helps identify resources, while live state and logs still require diagnostic tools. Confirmation, read-only blocking, and missing-argument replies go through `operation_prepare` / `operation_blocked` and the pending-operation flow.
 
 When `embeddingName` is non-empty, the following semantic-index lifecycle applies.
 
@@ -187,7 +187,7 @@ The response contains ascending `buckets` with `start`, `input_tokens`, `output_
 
 ## Built-in tools
 
-- `target_resolve` - *(core)* resolves a short, partial, or fuzzy service or stack name into exact `stack`, `service`, `full_name`, and `managed` state across the service catalog, recent deployments, and open alerts, falling back to semantic RAG search when deterministic lookup finds no match
+- `target_resolve` - *(core)* resolves a short, partial, or fuzzy service or stack name into exact `stack`, `service`, `full_name`, and `managed` state across the service catalog, GitOps runtime/configured stacks, and open alerts, falling back to semantic RAG search when deterministic lookup finds no match
 - `incident_context_get` - *(core)* returns a correlated incident dossier (open/recent alerts, recent deployments and diagnostics, optional deployment timelines, and explicit completeness) for a stack, service, alert ID, or deployment ID
 - `swarm_deploy_config_get` - reads the running global configuration. Omit `section` for an overview.
 - `date` - returns the current time in effective `system.timezone`, with an optional explicit IANA timezone override

@@ -308,7 +308,7 @@ Path: `internal/modules/assistant`.
 - `infrastructure/llmprovider` implements the LLM ports owned by `llm` and the provider-neutral conversation contracts.
 - `infrastructure/repository` contains the concrete database repositories for artifacts, RAG embeddings, and postmortems. Their repository interfaces remain in the corresponding functional packages (`artifact`, `rag`, and `postmortem`).
 - Tools query module repositories, trigger GitOps `Manual`, or use Swarm managers for scale/restart/inspection. These runtime operations are distinct from Git-driven deployments and do not edit Git.
-- `target_resolve` grounds fuzzy service/stack names deterministically across Services, Deployments, and Alerts before falling back to Assistant's semantic RAG index (`RAGSemanticFinder`).
+- `target_resolve` grounds fuzzy service/stack names deterministically across Services, GitOps runtime/configured stacks, and open Alerts before falling back to Assistant's semantic RAG index (`RAGSemanticFinder`).
 - `incident_context_get` and `postmortem.Service` reuse `aggregation/application/incidentdossier.Builder` so incident investigations and 2-phase postmortems read the same authoritative dossier projection.
 - `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Conversation history uses shared SQLite; active requests, pending operations, per-conversation loaded extended tool cache, and the index also have process-local state.
 - Conversation persistence remains in `conversation`; moving it into infrastructure is intentionally deferred to a separate refactoring stage.

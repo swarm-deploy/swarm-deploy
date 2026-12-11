@@ -22,6 +22,7 @@ import (
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
@@ -191,9 +192,13 @@ func (e *Executor) RegisterIncidentContextTool(builder IncidentDossierBuilder) {
 
 // RegisterTargetResolveTool adds the unified target resolution tool before assistant execution starts.
 func (e *Executor) RegisterTargetResolveTool(
-	services ServicesReader, deployments DeploymentReader, alerts AlertReader, semantic SemanticServiceFinder,
+	services ServicesReader,
+	gitopsState modelstore.ReadStore,
+	stacks func() []config.StackSpec,
+	alerts AlertReader,
+	semantic SemanticServiceFinder,
 ) {
-	e.registerTools(NewTargetResolve(services, deployments, alerts, semantic))
+	e.registerTools(NewTargetResolve(services, gitopsState, stacks, alerts, semantic))
 }
 
 // RegisterArtifactTools adds durable artifact catalog tools before assistant execution starts.

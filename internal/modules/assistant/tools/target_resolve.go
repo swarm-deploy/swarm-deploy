@@ -9,15 +9,15 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	gitopsmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 const (
-	targetResolveDeploymentLimit = 20
-	targetResolveAlertLimit      = 20
-	targetResolveMaxCandidates   = 10
-	targetResolveMinTextRunes    = 2
+	targetResolveAlertLimit    = 50
+	targetResolveMaxCandidates = 10
+	targetResolveMinTextRunes  = 2
 )
 
 // SemanticServiceFinder provides optional semantic fallback when exact/lexical lookup finds no matches.
@@ -27,12 +27,13 @@ type SemanticServiceFinder interface {
 }
 
 // TargetResolve deterministically resolves a short service name, stack, domain, or phrase
-// across the service catalog, deployment history, and open alerts.
+// across the service catalog, GitOps runtime/configured stacks, and open alerts.
 type TargetResolve struct {
 	services    ServicesReader
-	deployments DeploymentReader
-	alerts      AlertReader
-	semantic    SemanticServiceFinder // optional
+	gitopsState modelstore.ReadStore      // optional
+	stacks      func() []config.StackSpec // optional
+	alerts      AlertReader               // optional
+	semantic    SemanticServiceFinder     // optional
 }
 
 type targetResolveRequest struct {
@@ -49,14 +50,14 @@ type targetCandidate struct {
 	FullName string `json:"full_name"`
 	// InCatalog reports whether the service currently exists in the persisted service catalog.
 	InCatalog bool `json:"in_catalog"`
-	// Managed reports whether swarm-deploy GitOps manages the catalog service.
+	// Managed reports whether swarm-deploy GitOps manages the service.
 	Managed bool `json:"managed"`
-	// MatchSource records how the candidate was found (catalog, deployment, semantic).
+	// MatchSource records how the candidate was found (catalog, gitops, config, alert, semantic).
 	MatchSource string `json:"match_source"`
-	// LatestDeploymentID is the newest observed deployment ID for this candidate when available.
-	LatestDeploymentID string `json:"latest_deployment_id,omitempty"`
-	// LatestDeploymentStatus is the status of LatestDeploymentID when available.
-	LatestDeploymentStatus deploymentmodel.Status `json:"latest_deployment_status,omitempty"`
+	// SyncStatus is the latest GitOps sync status when tracked in GitOps runtime state.
+	SyncStatus gitopsmodel.SyncStatus `json:"sync_status,omitempty"`
+	// SyncError is the latest GitOps sync error code when tracked in GitOps runtime state.
+	SyncError string `json:"sync_error,omitempty"`
 	// OpenAlertIDs lists open alert IDs matching this candidate's stack or service.
 	OpenAlertIDs []string `json:"open_alert_ids,omitempty"`
 }
@@ -66,7 +67,7 @@ type targetResolveResponse struct {
 	Query string `json:"query"`
 	// Status is unique, ambiguous, or not_found.
 	Status string `json:"status"`
-	// Candidates lists matching targets across live catalog and failed/historical deployments.
+	// Candidates lists matching targets across live catalog, GitOps state, and open alerts.
 	Candidates []targetCandidate `json:"candidates"`
 	// RelatedAlerts lists open alerts linked to the candidates or matching the query.
 	RelatedAlerts []alertSummaryResponse `json:"related_alerts,omitempty"`
@@ -77,13 +78,15 @@ type targetResolveResponse struct {
 // NewTargetResolve creates the target_resolve tool.
 func NewTargetResolve(
 	services ServicesReader,
-	deployments DeploymentReader,
+	gitopsState modelstore.ReadStore,
+	stacks func() []config.StackSpec,
 	alerts AlertReader,
 	semantic SemanticServiceFinder,
 ) *TargetResolve {
 	return &TargetResolve{
 		services:    services,
-		deployments: deployments,
+		gitopsState: gitopsState,
+		stacks:      stacks,
 		alerts:      alerts,
 		semantic:    semantic,
 	}
@@ -95,10 +98,10 @@ func (*TargetResolve) Definition() routing.ToolDefinition {
 		Name:     config.AssistantToolNameTargetResolve,
 		Tier:     routing.ToolTierCore,
 		Category: "services",
-		Description: "Resolve a short service name, stack/service, stack name, domain, or description " +
-			"across the service catalog (managed and external), deployment history (including failed/init deployments " +
-			"absent from the catalog), and open alerts. Call this first whenever the user gives a short or unclear " +
-			"service name. If status=ambiguous, ask the user which candidate they mean before scoped reads.",
+		Description: "Resolve a short service name, stack/service, stack_service, stack name, domain, or description " +
+			"across the service catalog (managed and external), GitOps runtime/configured stacks (including services " +
+			"that failed before entering the catalog), and open alerts. Call this first whenever the user gives a " +
+			"short or unclear service name. If status=ambiguous, ask the user which candidate they mean before scoped reads.",
 		ParametersJSONSchema: map[string]any{
 			"type":                 "object",
 			"additionalProperties": false,
@@ -115,7 +118,7 @@ func (*TargetResolve) Definition() routing.ToolDefinition {
 	}
 }
 
-// Execute resolves query deterministically across catalog, deployments, alerts, and optional semantic fallback.
+// Execute resolves query deterministically across catalog, GitOps state, alerts, and semantic fallback.
 func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (routing.Response, error) {
 	parsed, err := convertRequestPayload[targetResolveRequest](request.Payload)
 	if err != nil {
@@ -133,13 +136,15 @@ func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (r
 
 	candidatesByKey := make(map[string]*targetCandidate)
 	matchCatalogTargets(catalogServices, query, candidatesByKey)
-	t.matchDeploymentTargets(ctx, query, candidatesByKey)
-	t.matchSemanticTargets(ctx, query, candidatesByKey)
+	t.matchGitOpsRuntimeTargets(ctx, query, candidatesByKey)
+	t.matchConfiguredStackTargets(query, candidatesByKey)
 
 	var relatedAlerts []alertSummaryResponse
 	if t.alerts != nil {
 		relatedAlerts = t.correlateOpenAlerts(ctx, query, candidatesByKey)
 	}
+
+	t.matchSemanticTargets(ctx, query, candidatesByKey)
 
 	candidates := sortedCandidates(candidatesByKey, targetResolveMaxCandidates)
 	status, guidance := classifyTargetResolution(candidates)
@@ -188,38 +193,63 @@ func matchCatalogTargets(catalogServices []servicedomain.Info, query string, can
 	}
 }
 
-func (t *TargetResolve) matchDeploymentTargets(
+func (t *TargetResolve) matchGitOpsRuntimeTargets(
 	ctx context.Context, query string, candidates map[string]*targetCandidate,
 ) {
-	depFilter := deploymentFilterForQuery(query)
-	if t.deployments == nil || (len(depFilter.Stacks) == 0 && len(depFilter.DesiredServices) == 0) {
+	if t.gitopsState == nil {
 		return
 	}
-	page, err := t.deployments.List(ctx, depFilter)
+	runtime, err := t.gitopsState.Read(ctx)
 	if err != nil {
 		return
 	}
-	for _, dep := range page.Deployments {
-		svcName := resolvedServiceFromQuery(query, dep.Stack)
-		if svcName == "" {
+	for stackName, stackState := range runtime.Stacks {
+		for svcName, svcState := range stackState.Services {
+			if !matchesTargetQuery(stackName, svcName, query) {
+				continue
+			}
+			upsertGitOpsCandidate(candidates, stackName, svcName, svcState)
+		}
+	}
+}
+
+func upsertGitOpsCandidate(
+	candidates map[string]*targetCandidate, stackName, svcName string, svcState gitopsmodel.Service,
+) {
+	key := candidateKey(stackName, svcName)
+	existing, ok := candidates[key]
+	if !ok {
+		existing = &targetCandidate{
+			Stack:       stackName,
+			Service:     svcName,
+			FullName:    fullServiceName(stackName, svcName, ""),
+			InCatalog:   false,
+			Managed:     true,
+			MatchSource: "gitops",
+		}
+		candidates[key] = existing
+	}
+	existing.SyncStatus = svcState.SyncStatus
+	existing.SyncError = svcState.SyncError
+}
+
+func (t *TargetResolve) matchConfiguredStackTargets(query string, candidates map[string]*targetCandidate) {
+	if len(candidates) > 0 || t.stacks == nil {
+		return
+	}
+	for _, spec := range t.stacks() {
+		if !strings.EqualFold(strings.TrimSpace(spec.Name), query) {
 			continue
 		}
-		key := candidateKey(dep.Stack, svcName)
-		existing, ok := candidates[key]
-		if !ok {
-			existing = &targetCandidate{
-				Stack:       dep.Stack,
-				Service:     svcName,
-				FullName:    fullServiceName(dep.Stack, svcName, ""),
+		key := candidateKey(spec.Name, "")
+		if _, exists := candidates[key]; !exists {
+			candidates[key] = &targetCandidate{
+				Stack:       spec.Name,
+				FullName:    spec.Name,
 				InCatalog:   false,
 				Managed:     true,
-				MatchSource: "deployment",
+				MatchSource: "config",
 			}
-			candidates[key] = existing
-		}
-		if existing.LatestDeploymentID == "" {
-			existing.LatestDeploymentID = dep.ID
-			existing.LatestDeploymentStatus = dep.Status
 		}
 	}
 }
@@ -254,6 +284,38 @@ func (t *TargetResolve) correlateOpenAlerts(
 	if err != nil {
 		return nil
 	}
+	addAlertServiceCandidates(alerts, query, candidates)
+	return attachMatchingAlerts(alerts, query, candidates)
+}
+
+func addAlertServiceCandidates(
+	alerts []alertdomain.Alert, query string, candidates map[string]*targetCandidate,
+) {
+	for _, alert := range alerts {
+		if alert.ResourceType != alertdomain.ResourceTypeService {
+			continue
+		}
+		stack, svc, ok := strings.Cut(alert.ResourceID, "/")
+		if !ok || !matchesTargetQuery(stack, svc, query) {
+			continue
+		}
+		key := candidateKey(stack, svc)
+		if _, exists := candidates[key]; !exists {
+			candidates[key] = &targetCandidate{
+				Stack:       stack,
+				Service:     svc,
+				FullName:    fullServiceName(stack, svc, ""),
+				InCatalog:   false,
+				Managed:     true,
+				MatchSource: "alert",
+			}
+		}
+	}
+}
+
+func attachMatchingAlerts(
+	alerts []alertdomain.Alert, query string, candidates map[string]*targetCandidate,
+) []alertSummaryResponse {
 	qLower := strings.ToLower(query)
 	var related []alertSummaryResponse
 	for _, alert := range alerts {
@@ -285,40 +347,19 @@ func alertMatchesCandidate(alert alertdomain.Alert, cand *targetCandidate) bool 
 		strings.EqualFold(alert.ResourceID, cand.Stack+"/"+cand.Service) {
 		return true
 	}
-	if cand.LatestDeploymentID != "" && alert.DeploymentID == cand.LatestDeploymentID {
-		return true
-	}
 	return false
 }
 
-func deploymentFilterForQuery(query string) deploymentmodel.ListFilter {
-	filter := deploymentmodel.ListFilter{Limit: targetResolveDeploymentLimit}
-	if stack, svc, ok := strings.Cut(query, "/"); ok {
-		stack = strings.TrimSpace(stack)
-		svc = strings.TrimSpace(svc)
-		if stack != "" && svc != "" && !strings.Contains(svc, "/") {
-			filter.Stacks = []string{stack}
-			filter.DesiredServices = []string{svc}
-			return filter
+func matchesTargetQuery(stack, service, query string) bool {
+	if strings.EqualFold(service, query) || strings.EqualFold(stack, query) {
+		return true
+	}
+	if stack != "" && service != "" {
+		if strings.EqualFold(stack+"/"+service, query) || strings.EqualFold(stack+"_"+service, query) {
+			return true
 		}
 	}
-	if !strings.ContainsAny(query, " \t\n") {
-		filter.DesiredServices = []string{query}
-	}
-	return filter
-}
-
-func resolvedServiceFromQuery(query, stack string) string {
-	if s, svc, ok := strings.Cut(query, "/"); ok {
-		if strings.EqualFold(strings.TrimSpace(s), stack) {
-			return strings.TrimSpace(svc)
-		}
-		return ""
-	}
-	if !strings.ContainsAny(query, " \t\n/") {
-		return query
-	}
-	return ""
+	return false
 }
 
 func matchesServiceRouteOrText(svc servicedomain.Info, qLower string) bool {
@@ -375,12 +416,12 @@ func sortedCandidates(m map[string]*targetCandidate, limit int) []targetCandidat
 func classifyTargetResolution(candidates []targetCandidate) (string, string) {
 	switch len(candidates) {
 	case 0:
-		return "not_found", "No matching service or deployment target was found."
+		return "not_found", "No matching service or stack target was found."
 	case 1:
 		c := candidates[0]
 		if !c.InCatalog {
-			return "unique", fmt.Sprintf("Unique target %s/%s found in deployment history (not in live service catalog). "+
-				"Use incident_context_get or deployment_get for details.", c.Stack, c.Service)
+			return "unique", fmt.Sprintf("Unique target %s/%s found in GitOps state (not in live service catalog). "+
+				"Use incident_context_get or deployment_list for details.", c.Stack, c.Service)
 		}
 		return "unique", fmt.Sprintf("Unique target resolved: stack=%q service=%q full_name=%q.",
 			c.Stack, c.Service, c.FullName)

@@ -284,12 +284,16 @@ func (g *graph) prepareNode(
 				"continue a read-only follow-up if one was offered in the last answer, otherwise ask what action is wanted.\n\n" +
 				systemPrompt
 		}
+		recentHistory := recentHistoryTurns(executionState.history)
+		if refs := summarizeHistoryObservedEntities(recentHistory, g.guard); refs != "" {
+			systemPrompt = strings.TrimSpace(systemPrompt) + "\n\n" + refs
+		}
 		messages = append(messages, llm.Message{
 			Role:    "system",
 			Content: systemPrompt,
 		})
 
-		historyMessages, historyChars := g.prepareHistoryMessages(executionState.history)
+		historyMessages, historyChars := g.prepareHistoryMessages(recentHistory)
 		messages = append(messages, historyMessages...)
 
 		userMessage := executionState.userMessage
@@ -578,7 +582,7 @@ func (g *graph) runGraphToolCall(
 }
 
 func (g *graph) setGeneratedAnswer(executionState *graphExecutionState, content string, toolLimitReached bool) {
-	executionState.answer = strings.TrimSpace(content)
+	executionState.answer = stripLeakedInternalNotes(strings.TrimSpace(content))
 	if executionState.answer == "" && toolLimitReached {
 		executionState.answer = g.config.Localizer.Text("chat.tool_limit")
 	}

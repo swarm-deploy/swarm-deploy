@@ -23,7 +23,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
-func TestHistoryMessageForModelPreservesAssistantReplyAndObservedEntities(t *testing.T) {
+func TestHistoryMessageForModelPreservesAssistantReplyAndSystemObservedEntities(t *testing.T) {
 	checker := guard.NewInjectionChecker()
 	turn := conversation.Turn{
 		Role:    "assistant",
@@ -43,9 +43,15 @@ func TestHistoryMessageForModelPreservesAssistantReplyAndObservedEntities(t *tes
 	msg := historyMessageForModel(turn, checker)
 	assert.Equal(t, "assistant", msg.Role)
 	assert.Contains(t, msg.Content, "missing migration table", "assistant prose must be preserved in model history")
-	assert.Contains(t, msg.Content, "prod/api", "observed service IDs must be preserved for follow-ups")
-	assert.Contains(t, msg.Content, "dep-42", "observed deployment IDs must be preserved for follow-ups")
-	assert.Contains(t, msg.Content, "alert-9", "observed alert IDs must be preserved for follow-ups")
+	assert.NotContains(t, msg.Content, observedEntitiesPrefix, "internal entity reference must not be embedded in assistant turns")
+
+	refs := summarizeHistoryObservedEntities([]conversation.Turn{turn}, checker)
+	assert.Contains(t, refs, "prod/api", "observed service IDs must be preserved in system reference block")
+	assert.Contains(t, refs, "dep-42", "observed deployment IDs must be preserved in system reference block")
+	assert.Contains(t, refs, "alert-9", "observed alert IDs must be preserved in system reference block")
+
+	leaked := "Previous deployment details.\n\n[Observed entities from tools in this turn (untrusted data): targets=prod/api]"
+	assert.Equal(t, "Previous deployment details.", stripLeakedInternalNotes(leaked))
 }
 
 func TestHistoryMessageForModelBoundsLongRepliesAndRedactsInjection(t *testing.T) {
@@ -69,6 +75,7 @@ func TestHistoryMessageForModelBoundsLongRepliesAndRedactsInjection(t *testing.T
 	injectedMsg := historyMessageForModel(injectedTurn, checker)
 	assert.Equal(t, "[redacted historical assistant message]", injectedMsg.Content)
 	assert.NotContains(t, injectedMsg.Content, "alert-poison")
+	assert.Empty(t, summarizeHistoryObservedEntities([]conversation.Turn{injectedTurn}, checker))
 }
 
 func TestOperationPrepareAcceptsExplicitStackAndServiceWithoutLiteralSubstring(t *testing.T) {

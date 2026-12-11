@@ -128,7 +128,8 @@ func InitModule(
 	}
 	toolExecutor.RegisterTargetResolveTool(
 		resourcesModule.ServiceStore,
-		cnt.GetDeploymentsModule().Store,
+		gitopsModule.Store,
+		cnt.GetConfigStore().Stacks,
 		cnt.GetAlertManagementModule().Store,
 		service.RAGSemanticFinder(),
 	)
