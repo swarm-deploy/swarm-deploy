@@ -95,7 +95,48 @@ func (t *serviceResourceProfileTool) Execute(ctx context.Context, req routing.Re
 		return routing.Response{}, err
 	}
 	profile, err := t.reader.GetServiceResourceProfile(ctx, name, window)
-	return routing.Response{Payload: profile}, err
+	if err != nil {
+		return routing.Response{}, err
+	}
+	return routing.Response{Payload: toServiceResourceProfileResponse(profile)}, nil
+}
+
+type assistantResourceSignals struct {
+	OOMKillsTotal     int64                     `json:"oom_kills_total"`
+	MemTrend          string                    `json:"mem_trend"`
+	MemSkewRatio      float64                   `json:"mem_skew_ratio"`
+	CPUSkewRatio      float64                   `json:"cpu_skew_ratio"`
+	LeakingContainers []domain.LeakingContainer `json:"leaking_containers,omitempty"`
+	LeakStatusNote    string                    `json:"leak_status_note,omitempty"`
+}
+
+type serviceResourceProfileResponse struct {
+	usecase.EnrichedResourceProfile
+	Signals assistantResourceSignals `json:"signals"`
+}
+
+func toServiceResourceProfileResponse(profile usecase.EnrichedResourceProfile) serviceResourceProfileResponse {
+	signals := assistantResourceSignals{
+		OOMKillsTotal:     profile.Signals.OOMKillsTotal,
+		MemTrend:          profile.Signals.MemTrend,
+		MemSkewRatio:      profile.Signals.MemSkewRatio,
+		CPUSkewRatio:      profile.Signals.CPUSkewRatio,
+		LeakingContainers: profile.Signals.LeakingContainers,
+	}
+	if len(signals.LeakingContainers) == 0 {
+		signals.LeakingContainers = nil
+		if strings.EqualFold(strings.TrimSpace(signals.MemTrend), "INSUFFICIENT_DATA") {
+			signals.LeakStatusNote = "Insufficient samples to establish memory trend or leak status; " +
+				"do not claim there is no memory leak."
+		} else {
+			signals.LeakStatusNote = "No monotonic leak alert fired in this window; " +
+				"this does not prove the absence of a memory leak."
+		}
+	}
+	return serviceResourceProfileResponse{
+		EnrichedResourceProfile: profile,
+		Signals:                 signals,
+	}
 }
 
 func (t *containerTimelineTool) Definition() routing.ToolDefinition {

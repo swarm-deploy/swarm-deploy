@@ -21,6 +21,7 @@ const (
 	maxHistoryAssistantChars  = 1400
 	maxHistoryEntitiesPerKind = 8
 	minTruncateRunes          = 1
+	assistantMessageRole      = "assistant"
 	observedEntitiesPrefix    = "[Observed entities from tools"
 	repeatedToolBatchMessage  = "This exact tool call batch already ran in this turn. " +
 		"Answer from the already collected evidence or call a different tool."
@@ -107,7 +108,7 @@ func recentHistoryTurns(history []conversation.Turn) []conversation.Turn {
 // historyMessageForModel preserves the assistant's bounded reply text so multi-turn follow-ups
 // retain conversational context without injecting internal tags into assistant prose.
 func historyMessageForModel(turn conversation.Turn, checker *guard.InjectionChecker) llm.Message {
-	if turn.Role == "assistant" && slices.ContainsFunc(turn.ToolCalls, func(call conversation.ToolCall) bool {
+	if turn.Role == assistantMessageRole && slices.ContainsFunc(turn.ToolCalls, func(call conversation.ToolCall) bool {
 		return call.Name == operationPrepareName && call.Error == ""
 	}) {
 		// Pending state belongs to the backend. A historical preparation question
@@ -117,7 +118,7 @@ func historyMessageForModel(turn conversation.Turn, checker *guard.InjectionChec
 		turn.Selection = nil
 	}
 	message := conversation.MessageForModel(turn)
-	if message.Role != "assistant" {
+	if message.Role != assistantMessageRole {
 		return message
 	}
 	message.Content = truncateRunes(strings.TrimSpace(message.Content), maxHistoryAssistantChars)
@@ -132,7 +133,7 @@ func historyMessageForModel(turn conversation.Turn, checker *guard.InjectionChec
 func summarizeHistoryObservedEntities(history []conversation.Turn, checker *guard.InjectionChecker) string {
 	var entities observedEntities
 	for _, turn := range history {
-		if turn.Role == "assistant" {
+		if turn.Role == assistantMessageRole {
 			collectTurnObservedEntities(&entities, turn.ToolCalls, checker)
 		}
 	}
