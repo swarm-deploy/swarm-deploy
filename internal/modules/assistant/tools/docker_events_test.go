@@ -294,4 +294,40 @@ func TestDockerEventListShortServiceNameResolutionAndAmbiguity(t *testing.T) {
 		})
 		require.NoError(t, err)
 	})
+
+	t.Run("suggests catalog full_name when mistyped service returns zero events", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{}, nil).Times(2)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		_, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{Window: "24h", ServiceNames: []string{"testenv_whoami"}},
+		})
+		require.Error(t, err)
+		assert.ErrorContains(t, err, `no events matched "testenv_whoami"`)
+		assert.ErrorContains(t, err, "testenv-whoami_whoami")
+		assert.ErrorContains(t, err, "testenv-other_whoami")
+	})
+
+	t.Run("returns retained events for uncataloged service when events exist", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{
+			Events: []domain.JournalEvent{{ID: "ev-1", ServiceName: "testenv_whoami", Action: "die"}},
+		}, nil)
+		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{}, nil)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		res, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{Window: "24h", ServiceNames: []string{"testenv_whoami"}},
+		})
+		require.NoError(t, err)
+		payload := res.Payload.(dockerEventListResponse)
+		require.Len(t, payload.Events, 1)
+	})
 }

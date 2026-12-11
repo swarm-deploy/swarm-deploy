@@ -171,7 +171,8 @@ func (l *DockerEventList) Execute(ctx context.Context, request routing.Request) 
 	if err != nil {
 		return routing.Response{}, err
 	}
-	query.ServiceNames, err = l.resolveServiceNames(ctx, query.StackNames, query.ServiceNames)
+	var catalog []servicedomain.Info
+	query.ServiceNames, catalog, err = l.resolveServiceNames(ctx, query.StackNames, query.ServiceNames)
 	if err != nil {
 		return routing.Response{}, err
 	}
@@ -206,6 +207,9 @@ func (l *DockerEventList) Execute(ctx context.Context, request routing.Request) 
 				})
 			}
 		}
+	}
+	if unmatchedErr := checkUnmatchedEmptyServices(query, result, catalog); unmatchedErr != nil {
+		return routing.Response{}, unmatchedErr
 	}
 	return routing.Response{Payload: result}, nil
 }
@@ -270,9 +274,9 @@ func journalServiceNames(names []string) []string {
 func (l *DockerEventList) resolveServiceNames(
 	ctx context.Context,
 	stackNames, serviceNames []string,
-) ([]string, error) {
+) ([]string, []servicedomain.Info, error) {
 	if len(serviceNames) == 0 {
-		return serviceNames, nil
+		return serviceNames, nil, nil
 	}
 	resolved := slices.Clone(serviceNames)
 	var singleStack string
@@ -296,20 +300,18 @@ func (l *DockerEventList) resolveServiceNames(
 		}
 		if !catalogLoaded {
 			catalogLoaded = true
-			if items, err := l.services.ReadAll(ctx); err == nil {
-				catalog = items
-			}
+			catalog = l.readCatalogBestEffort(ctx)
 		}
 		if catalog == nil {
 			continue
 		}
 		normalized, err := resolveCatalogServiceName(catalog, name)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		resolved[i] = normalized
 	}
-	return resolved, nil
+	return resolved, catalog, nil
 }
 
 // AmbiguousServiceTargetError indicates that a short service name matched multiple catalog services.
@@ -358,6 +360,59 @@ func matchesExactFullName(items []servicedomain.Info, name string) bool {
 		}
 	}
 	return false
+}
+
+func (l *DockerEventList) readCatalogBestEffort(ctx context.Context) []servicedomain.Info {
+	if l.services == nil {
+		return nil
+	}
+	items, err := l.services.ReadAll(ctx)
+	if err != nil {
+		return nil
+	}
+	return items
+}
+
+func checkUnmatchedEmptyServices(
+	query clusterdomain.JournalQuery, result dockerEventListResponse, catalog []servicedomain.Info,
+) error {
+	if len(catalog) == 0 || query.Cursor != "" || len(query.ServiceNames) == 0 ||
+		len(result.Events) > 0 || len(result.ErrorSample) > 0 {
+		return nil
+	}
+	for _, raw := range query.ServiceNames {
+		name := strings.TrimSpace(raw)
+		if name == "" || matchesExactFullName(catalog, name) {
+			continue
+		}
+		if suggestions := suggestCatalogFullNames(catalog, name); len(suggestions) > 0 {
+			return fmt.Errorf(
+				"no events matched %q and it is not a known catalog service; "+
+					"did you mean %s? Retry with the exact full_name or stack/service",
+				name, strings.Join(suggestions, ", "),
+			)
+		}
+	}
+	return nil
+}
+
+func suggestCatalogFullNames(catalog []servicedomain.Info, query string) []string {
+	suffix := query
+	if idx := strings.LastIndex(query, "_"); idx >= 0 && idx+1 < len(query) {
+		suffix = query[idx+1:]
+	}
+	qLower := strings.ToLower(query)
+	var suggestions []string
+	for _, item := range catalog {
+		full := fullServiceName(item.Stack, item.Name, item.FullName)
+		if strings.EqualFold(item.Name, suffix) || strings.Contains(strings.ToLower(full), qLower) {
+			if !slices.Contains(suggestions, full) {
+				suggestions = append(suggestions, full)
+			}
+		}
+	}
+	slices.Sort(suggestions)
+	return suggestions
 }
 
 // DockerEventGet reads a single retained Docker Engine event.

@@ -21,7 +21,7 @@ Docker Swarm services maintain declared replicas and replace failed tasks; Swarm
 # Resource Sizing
 
 - Before proposing CPU/memory limits or reservations for an actual service, load and call `get_service_resource_profile` with its full Swarm name (`stack_service`). If unavailable or no data exists, state that instead of inventing numbers.
-- If `mem_trend == MONOTONIC_GROWTH` or `leaking_containers` is non-empty, warn about a likely memory leak (cite `task_id`, `node_id`, `slope_mb_per_hour`) and inspect `get_container_timeline` rather than only raising limits. Conversely, empty `leaking_containers` or a non-monotonic `mem_trend` (such as `SPIKY` or a short `1h` window) does **not** prove the absence of a memory leak — report only the observed metrics and signals for the requested window without claiming there is no leak.
+- Mention memory leaks only when `mem_trend == MONOTONIC_GROWTH` or `leaking_containers` is present in the tool output (cite `task_id`, `node_id`, `slope_mb_per_hour` and inspect `get_container_timeline` rather than only raising limits).
 - Flag `cpu_throttled_ratio > 0.15` as CPU-limit pressure even when average CPU is low. Compare increases against `placement_headroom` / `nodes_headroom` and check `get_node_top_consumers` when headroom is tight.
 
 # Security
