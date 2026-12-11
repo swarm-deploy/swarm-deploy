@@ -88,6 +88,8 @@ func TestTargetResolveAcrossCatalogGitOpsStateAndAlerts(t *testing.T) {
 		assert.Equal(t, "ambiguous", payload.Status)
 		require.Len(t, payload.Candidates, 2)
 		assert.False(t, payload.Candidates[0].Managed && payload.Candidates[1].Managed)
+		assert.NotContains(t, payload.Guidance, "related_alerts")
+		assert.Contains(t, payload.Guidance, "Ask the user")
 	})
 
 	t.Run("includes failed init service absent from catalog alongside live api and correlates both alerts", func(t *testing.T) {
@@ -115,6 +117,8 @@ func TestTargetResolveAcrossCatalogGitOpsStateAndAlerts(t *testing.T) {
 			alertIDs = append(alertIDs, a.ID)
 		}
 		assert.ElementsMatch(t, []string{"alert-init", "alert-broken"}, alertIDs)
+		assert.Contains(t, payload.Guidance, "related_alerts")
+		assert.Contains(t, payload.Guidance, "incident_context_get")
 	})
 
 	t.Run("configured stack without prior reconciliation", func(t *testing.T) {

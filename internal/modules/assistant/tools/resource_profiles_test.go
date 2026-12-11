@@ -67,21 +67,26 @@ func TestResourceProfileToolsSerialize(t *testing.T) {
 	}, nil)
 	result, err := executor.Execute(t.Context(), routing.Request{ToolName: "get_service_resource_profile", Payload: `{"service_name":"prod_api"}`})
 	require.NoError(t, err)
-	for _, want := range []string{`"configured":`, `"cpu_limit":1`, `"cpu_p95":0.8`, `"mem_p95_mb":456`, `"cpu_throttled_ratio":0.2`, `"mem_trend":"MONOTONIC_GROWTH"`, `"task_id":"task-1"`, `"node_id":"node-1"`, `"slope_mb_per_hour":12`, `"min_free_mem_mb":128`} {
+	for _, want := range []string{`"configured":`, `"cpu_limit":1`, `"cpu_p95":0.8`, `"mem_p95_mb":456`, `"cpu_throttled_ratio":0.2`, `"mem_trend":"MONOTONIC_GROWTH"`, `"task_id":"task-1"`, `"node_id":"node-1"`, `"slope_mb_per_hour":12`, `"min_free_mem_mb":128`, `"leak_guidance":`} {
 		assert.Contains(t, result, want)
 	}
 
-	reader.EXPECT().GetServiceResourceProfile(gomock.Any(), "valkey", time.Hour).Return(usecase.EnrichedResourceProfile{
-		ServiceName: "valkey",
-		ServiceResourceProfile: domain.ServiceResourceProfile{
-			Signals: domain.ResourceSignals{MemTrend: "INSUFFICIENT_DATA", LeakingContainers: []domain.LeakingContainer{}},
-		},
-	}, nil)
-	insufficientResult, err := executor.Execute(t.Context(), routing.Request{
-		ToolName: "get_service_resource_profile", Payload: `{"service_name":"valkey","window":"1h"}`,
-	})
-	require.NoError(t, err)
-	assert.NotContains(t, insufficientResult, "leak")
+	def := (&serviceResourceProfileTool{reader: reader}).Definition()
+	assert.NotContains(t, def.Description, "leak")
+
+	for _, trend := range []string{"INSUFFICIENT_DATA", "STABLE"} {
+		reader.EXPECT().GetServiceResourceProfile(gomock.Any(), "valkey", time.Hour).Return(usecase.EnrichedResourceProfile{
+			ServiceName: "valkey",
+			ServiceResourceProfile: domain.ServiceResourceProfile{
+				Signals: domain.ResourceSignals{MemTrend: trend, LeakingContainers: []domain.LeakingContainer{}},
+			},
+		}, nil)
+		nonLeakingResult, execErr := executor.Execute(t.Context(), routing.Request{
+			ToolName: "get_service_resource_profile", Payload: `{"service_name":"valkey","window":"1h"}`,
+		})
+		require.NoError(t, execErr)
+		assert.NotContains(t, nonLeakingResult, "leak")
+	}
 	timestamp := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
 	points := make([]domain.TimelinePoint, 289)
 	for i := range points {

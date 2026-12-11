@@ -101,7 +101,9 @@ func (*TargetResolve) Definition() routing.ToolDefinition {
 		Description: "Resolve a short service name, stack/service, stack_service, stack name, domain, or description " +
 			"across the service catalog (managed and external), GitOps runtime/configured stacks (including services " +
 			"that failed before entering the catalog), and open alerts. Call this first whenever the user gives a " +
-			"short or unclear service name. If status=ambiguous, ask the user which candidate they mean before scoped reads.",
+			"short or unclear service name. If status=ambiguous and related_alerts uniquely matches a specific alert " +
+			"or failure symptom the user asked about, inspect that alert_id directly with incident_context_get; " +
+			"otherwise ask the user which candidate they mean before scoped reads or mutations.",
 		ParametersJSONSchema: map[string]any{
 			"type":                 "object",
 			"additionalProperties": false,
@@ -147,7 +149,7 @@ func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (r
 	t.matchSemanticTargets(ctx, query, candidatesByKey)
 
 	candidates := sortedCandidates(candidatesByKey, targetResolveMaxCandidates)
-	status, guidance := classifyTargetResolution(candidates)
+	status, guidance := classifyTargetResolution(candidates, relatedAlerts)
 
 	return routing.Response{Payload: targetResolveResponse{
 		Query:         query,
@@ -413,7 +415,9 @@ func sortedCandidates(m map[string]*targetCandidate, limit int) []targetCandidat
 	return items
 }
 
-func classifyTargetResolution(candidates []targetCandidate) (string, string) {
+func classifyTargetResolution(
+	candidates []targetCandidate, relatedAlerts []alertSummaryResponse,
+) (string, string) {
 	switch len(candidates) {
 	case 0:
 		return "not_found", "No matching service or stack target was found."
@@ -426,8 +430,14 @@ func classifyTargetResolution(candidates []targetCandidate) (string, string) {
 		return "unique", fmt.Sprintf("Unique target resolved: stack=%q service=%q full_name=%q.",
 			c.Stack, c.Service, c.FullName)
 	default:
+		if len(relatedAlerts) > 0 {
+			return "ambiguous", "Multiple targets match this query. If the user asked about a specific alert or " +
+				"failure symptom that uniquely matches one entry in related_alerts (for example by error_code, " +
+				"kind, or title), inspect that alert_id directly with incident_context_get instead of asking the " +
+				"user to pick a stack. Otherwise ask the user which stack/service they mean before running " +
+				"scoped reads or mutations."
+		}
 		return "ambiguous", "Multiple distinct targets match this query. Ask the user which stack/service they mean " +
-			"before running scoped reads or mutations, unless the user explicitly asked about all matches " +
-			"or a specific incident."
+			"before running scoped reads or mutations, unless the user explicitly asked about all matches."
 	}
 }
