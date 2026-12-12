@@ -29,12 +29,34 @@ sends anonymous auth explicitly. If the process starts without configured creden
 Docker's existing service credentials are retained (`RegistryAuthFromSpec`).
 
 Successful, unchanged GitOps reconciliations also perform this credential maintenance.
-They inspect existing services against the converted desired specification and skip
-missing, drifted, or actively updating/failed services. Maintenance does not create
-Deployments or Attempts, repeat Init Jobs, reconcile resources, or repair drift.
-Credential lookup and Docker update failures are returned as maintenance errors and
-retried on later reconciliations; ordinary drift handling continues, and maintenance
-alone does not turn a successful deployment into a lifecycle or preparation failure.
+Before converting Compose, swarm-deploy resolves credentials for each unpaused service
+and compares their fingerprint with the last successful write for that Docker service ID.
+These acknowledgements are grouped by stack and shared with ordinary service creates
+and updates; there is no separate acknowledgement for the stack as a whole.
+
+Maintenance reuses the stack observation that Deployments returns to GitOps for pruning
+and drift analysis; it adds no separate service-list request. The observation identifies
+current Docker service IDs and update/execution state, so a recreated service cannot reuse
+the old instance's acknowledgement.
+Only services with pending credentials and eligible execution state proceed to Compose
+conversion and individual service inspection. When every service already has the
+expected credentials, conversion and individual inspection are skipped. Starting without
+credentials or previously observed credential writes also skips maintenance.
+
+A partial failure retains successful writes independently. A later sync retries only
+pending services, including when credentials are rolled back to an earlier value or
+removed before the first complete sweep. Missing or drifted services, active updates,
+and temporarily unsafe execution policies are reconsidered on later reconciliations;
+Pause Sync services are reconsidered after the pause ends. Deferred services never
+acknowledge credentials they have not received. Native jobs still require an intentional
+service update, while ordinary replicated services can refresh after reaching zero replicas.
+
+Maintenance only updates credentials for existing services matching the converted desired
+specification. It does not create Deployments or Attempts, repeat Init Jobs, reconcile
+resources, or repair drift. Credential lookup and Docker failures are returned as
+maintenance errors and retried on later reconciliations; ordinary drift handling
+continues, and maintenance alone does not turn a successful deployment into a lifecycle
+or preparation failure.
 
 **Job execution safety:** Docker Swarm advances the execution iteration on every
 update of a native `replicated-job` or `global-job`, even if only credentials change.

@@ -45,12 +45,13 @@ describe("SecretDetailsView", () => {
     });
   });
 
-  it("renders secret metadata without a return link", async () => {
+  it("renders secret metadata with a link to Secrets", async () => {
     const { router, wrapper } = await render();
 
     expect(fetchSecretByName).toHaveBeenCalledExactlyOnceWith("db-password");
     expect(router.currentRoute.value.fullPath).toBe("/secrets/db-password");
-    expect(wrapper.find('a[href="/secrets"]').exists()).toBe(false);
+    const secretsLink = wrapper.get('a[href="/secrets"]');
+    expect(secretsLink.text()).toBe("Secrets");
     expect(wrapper.find(".secret-metadata > .app-panel-header").exists()).toBe(false);
     const summary = wrapper.get('table[aria-label="Secret summary"]');
     for (const value of [

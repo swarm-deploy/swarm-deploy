@@ -13,7 +13,7 @@ func (t *operationTurn) collectImagePin(
 	ctx context.Context, op PendingOperation, target string,
 ) (string, conversation.TokenUsage) {
 	var usage conversation.TokenUsage
-	if !t.operationAllowed(CapabilityServiceOperations, op.Type) {
+	if !t.operationAllowed(op.Type) {
 		t.pending.delete(t.conversationID)
 		return t.texts.Text("operation.forbidden"), usage
 	}

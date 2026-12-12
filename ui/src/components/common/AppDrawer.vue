@@ -15,9 +15,12 @@ const props = withDefaults(defineProps<{
   keepMounted?: boolean;
   busy?: boolean;
   initialFocus?: string;
+  mobileViewportEdge?: boolean;
+  showClose?: boolean;
 }>(), {
   closeLabel: t("common.closeModal"),
   closeOnEscape: true,
+  showClose: true,
 });
 
 const emit = defineEmits<{ close: []; escape: [event: KeyboardEvent] }>();
@@ -92,7 +95,7 @@ defineExpose({ forgetReturnFocus });
   <div
     v-if="open || keepMounted"
     class="app-drawer-layer"
-    :class="{ hidden: !open }"
+    :class="{ hidden: !open, 'app-drawer-layer--mobile-viewport-edge': mobileViewportEdge }"
     :aria-hidden="!open || inactive"
     :inert="inactive || undefined"
   >
@@ -122,6 +125,7 @@ defineExpose({ forgetReturnFocus });
         <div class="app-drawer-title"><slot name="title" /></div>
         <div v-if="$slots.actions" class="app-drawer-header-actions"><slot name="actions" /></div>
         <button
+          v-if="showClose"
           ref="closeButton"
           class="app-drawer-close"
           type="button"
@@ -151,8 +155,8 @@ defineExpose({ forgetReturnFocus });
   position: absolute;
   inset: 0;
   background: var(--backdrop-soft);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
   transition: opacity 160ms ease-out;
 }
 
@@ -160,7 +164,7 @@ defineExpose({ forgetReturnFocus });
   position: absolute;
   inset: 0 0 0 auto;
   display: flex;
-  width: min(400px, 100vw);
+  width: min(560px, 96vw);
   height: 100dvh;
   min-width: 0;
   flex-direction: column;
@@ -255,6 +259,10 @@ defineExpose({ forgetReturnFocus });
 @media (max-width: 650px) {
   .app-drawer-layer {
     inset: 0 0 var(--mobile-navigation-height);
+  }
+
+  .app-drawer-layer--mobile-viewport-edge {
+    inset: 0;
   }
 
   .app-drawer-panel {

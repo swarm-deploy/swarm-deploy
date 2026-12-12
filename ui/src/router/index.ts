@@ -7,6 +7,7 @@ import ClusterView from "../views/ClusterView.vue";
 import EventsView from "../views/EventsAlertsView.vue";
 import GraphView from "../views/GraphView.vue";
 import NetworkView from "../views/NetworkView.vue";
+import NodeView from "../views/NodeView.vue";
 import NetworksView from "../views/NetworksView.vue";
 import OverviewView from "../views/OverviewView.vue";
 import RecommendationsView from "../views/RecommendationsView.vue";
@@ -70,6 +71,11 @@ export const router = createRouter({
       path: "/cluster",
       name: "cluster",
       component: ClusterView,
+    },
+    {
+      path: "/cluster/nodes/:id",
+      name: "node-details",
+      component: NodeView,
     },
     {
       path: "/networks",

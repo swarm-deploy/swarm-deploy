@@ -73,18 +73,23 @@ func TerminalServiceTaskFailure(
 	return failed, failed.ID != ""
 }
 
-// UnreplacedServiceTaskFailures returns the current failed task for each desired
-// slot or node, newest failure first, even while Swarm can still retry it.
-func UnreplacedServiceTaskFailures(
-	spec dockerswarm.ServiceSpec, tasks []swarm.ServiceTask, since time.Time,
-) []swarm.ServiceTask {
+// ServiceTaskObservation summarizes one desired replica slot or eligible global node.
+type ServiceTaskObservation struct {
+	// Latest is the current task used for unreplaced failure diagnostics.
+	Latest swarm.ServiceTask
+	// LastFailure is the newest failed, rejected, or orphaned task by creation time.
+	LastFailure swarm.ServiceTask
+	// LastStarted is the newest task observed running or complete by creation time.
+	LastStarted swarm.ServiceTask
+}
+
+// UnreplacedServiceTaskFailures returns current failed tasks, newest failure first.
+func UnreplacedServiceTaskFailures(observations map[string]ServiceTaskObservation) []swarm.ServiceTask {
 	var failed []swarm.ServiceTask
-	for _, task := range LatestServiceTasks(spec, tasks, since) {
-		if task.CurrentState != swarm.TaskStateFailed && task.CurrentState != swarm.TaskStateRejected &&
-			task.CurrentState != swarm.TaskStateOrphaned {
-			continue
+	for _, observation := range observations {
+		if taskFailedToStart(observation.Latest) {
+			failed = append(failed, observation.Latest)
 		}
-		failed = append(failed, task)
 	}
 	sort.Slice(failed, func(i, j int) bool {
 		if failed[i].UpdatedAt.Equal(failed[j].UpdatedAt) {
@@ -95,16 +100,33 @@ func UnreplacedServiceTaskFailures(
 	return failed
 }
 
-// LatestServiceTasks returns the latest matching task for each desired replica
-// slot or eligible global node, excluding tasks from before the supplied generation.
-func LatestServiceTasks(
+// ObserveServiceTasks shares one grouping between startup and pending-failure diagnostics.
+func ObserveServiceTasks(
 	spec dockerswarm.ServiceSpec, tasks []swarm.ServiceTask, since time.Time,
-) map[string]swarm.ServiceTask {
-	latest := make(map[string]swarm.ServiceTask)
+) map[string]ServiceTaskObservation {
+	observations := make(map[string]ServiceTaskObservation)
 	for instance, history := range serviceTaskHistories(spec, tasks, since) {
-		latest[instance] = latestServiceTask(history)
+		observation := ServiceTaskObservation{Latest: latestServiceTask(history)}
+		for _, task := range history {
+			switch {
+			case taskFailedToStart(task):
+				if observation.LastFailure.ID == "" || task.CreatedAt.After(observation.LastFailure.CreatedAt) {
+					observation.LastFailure = task
+				}
+			case task.CurrentState == swarm.TaskStateRunning || task.CurrentState == swarm.TaskStateComplete:
+				if observation.LastStarted.ID == "" || task.CreatedAt.After(observation.LastStarted.CreatedAt) {
+					observation.LastStarted = task
+				}
+			}
+		}
+		observations[instance] = observation
 	}
-	return latest
+	return observations
+}
+
+func taskFailedToStart(task swarm.ServiceTask) bool {
+	return task.CurrentState == swarm.TaskStateFailed || task.CurrentState == swarm.TaskStateRejected ||
+		task.CurrentState == swarm.TaskStateOrphaned
 }
 
 // SwarmKit keys replicated restart history by slot and global history by node.

@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/secrets"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -104,6 +104,8 @@ type StackRequest struct {
 	Desired compose.Compose
 	// PreservedServices are omitted from registry authentication refresh.
 	PreservedServices []string
+	// LiveServices is the current stack observation used only for registry authentication maintenance.
+	LiveServices []swarm.StackService
 	// Options controls recovery of previous failed updates.
 	Options StackOptions
 	// BeforeUpdate optionally records a service generation durably before Docker apply.

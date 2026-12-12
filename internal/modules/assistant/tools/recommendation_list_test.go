@@ -9,31 +9,31 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
 func TestRecommendationListExecute(t *testing.T) {
 	ctx := context.Background()
 	store := newRecommendationStore(t, ctx)
-	require.NoError(t, store.UpdateStack(ctx, "api", []model.Recommendation{
+	require.NoError(t, store.UpdateStack(ctx, "api", []domain.Recommendation{
 		{
-			Severity:       model.SeverityHigh,
-			Type:           model.TypeServiceResourcesUnspecified,
-			Source:         model.Source{File: "compose.api.yml", Digest: "sha256:api", Commit: "abc123"},
-			Subject:        model.Subject{Service: "web"},
+			Severity:       domain.SeverityHigh,
+			Type:           domain.TypeServiceResourcesUnspecified,
+			Source:         domain.Source{File: "compose.api.yml", Digest: "sha256:api", Commit: "abc123"},
+			Subject:        domain.Subject{Service: "web"},
 			Title:          "Service resources are not specified",
 			Recommendation: "Specify deploy.resources for the service.",
 			CreatedAt:      time.Date(2026, time.March, 27, 10, 0, 0, 0, time.UTC),
 		},
 	}), "store api recommendations")
-	require.NoError(t, store.UpdateStack(ctx, "worker", []model.Recommendation{
+	require.NoError(t, store.UpdateStack(ctx, "worker", []domain.Recommendation{
 		{
-			Severity:       model.SeverityMedium,
-			Type:           model.TypeServiceImageDigestUnspecified,
-			Source:         model.Source{File: "compose.worker.yml", Digest: "sha256:worker", Commit: "def456"},
-			Subject:        model.Subject{Service: "jobs"},
+			Severity:       domain.SeverityMedium,
+			Type:           domain.TypeServiceImageDigestUnspecified,
+			Source:         domain.Source{File: "compose.worker.yml", Digest: "sha256:worker", Commit: "def456"},
+			Subject:        domain.Subject{Service: "jobs"},
 			Title:          "Image digest is not pinned",
 			Recommendation: "Pin the service image with @sha256:...",
 			CreatedAt:      time.Date(2026, time.March, 27, 11, 0, 0, 0, time.UTC),
@@ -50,7 +50,7 @@ func TestRecommendationListExecute(t *testing.T) {
 	require.NoError(t, err, "execute recommendation_list")
 
 	var payload struct {
-		Recommendations []model.Recommendation `json:"recommendations"`
+		Recommendations []domain.Recommendation `json:"recommendations"`
 	}
 	encoded, err := json.Marshal(response.Payload)
 	require.NoError(t, err, "encode response payload")
@@ -74,7 +74,7 @@ func TestRecommendationListExecuteFailsOnInvalidLimit(t *testing.T) {
 	assert.Contains(t, err.Error(), "limit must be <=", "unexpected error")
 }
 
-func newRecommendationStore(t *testing.T, _ context.Context) *modelstore.SQLStore {
+func newRecommendationStore(t *testing.T, _ context.Context) *repository.SQLStore {
 	t.Helper()
-	return modelstore.NewSQLStore(testutil.OpenSQLite(t))
+	return repository.NewSQLStore(testutil.OpenSQLite(t))
 }

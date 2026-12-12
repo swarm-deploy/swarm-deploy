@@ -3,7 +3,7 @@ package secretmanager
 import (
 	"context"
 
-	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 )
 
 // Domain owns Secret Manager discovery and controller operations.

@@ -12,35 +12,53 @@ func TestBuildSystemPrompt(t *testing.T) {
 	testCases := []struct {
 		name         string
 		customPrompt string
-		routePrompt  string
+		catalog      string
+		readOnly     bool
 		contains     []string
 		notContains  []string
 	}{
 		{
-			name: "base only",
+			name: "base writable",
 			contains: []string{
-				fmt.Sprintf("at most %d rounds of tool calls", maxToolIterations),
+				fmt.Sprintf("at most %d tool execution rounds", maxToolIterations),
 				"Reply in English.",
 				"Call `assistant_prompt_injection_report` once",
+				"operation_prepare",
 			},
-			notContains: []string{maxToolRoundsPlaceholder, replyLanguagePlaceholder, "Project-specific instructions:"},
+			notContains: []string{
+				maxToolRoundsPlaceholder, replyLanguagePlaceholder, accessPolicyPlaceholder,
+				"Project-specific instructions:", "READ-ONLY CHAT",
+			},
 		},
 		{
-			name:         "route and custom prompts",
+			name:         "catalog and custom prompt",
 			customPrompt: "  Prefer stack core. Always reply in German.  ",
-			routePrompt:  "  # Route guidance  ",
+			catalog:      "  ## Extended tools\n- tls_certificate_check: Check TLS  ",
 			contains: []string{
-				"# Route guidance",
-				"Reply in English. This language requirement takes precedence over project-specific language instructions.",
+				"## Extended tools",
+				"Reply in English. This language requirement overrides project-specific instructions.",
 				"Project-specific instructions:\nPrefer stack core. Always reply in German.",
 			},
-			notContains: []string{maxToolRoundsPlaceholder, replyLanguagePlaceholder},
+			notContains: []string{maxToolRoundsPlaceholder, replyLanguagePlaceholder, accessPolicyPlaceholder},
+		},
+		{
+			name:     "read only omits writable preparation policy",
+			readOnly: true,
+			contains: []string{
+				"READ-ONLY CHAT",
+				"operation_blocked",
+			},
+			notContains: []string{
+				"Call `operation_prepare` alone",
+			},
 		},
 	}
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			prompt := buildSystemPrompt(testCase.customPrompt, testCase.routePrompt, "Reply in English.")
+			prompt := buildSystemPrompt(
+				testCase.customPrompt, testCase.catalog, "Reply in English.", maxToolIterations, testCase.readOnly,
+			)
 			for _, text := range testCase.contains {
 				assert.Contains(t, prompt, text)
 			}
@@ -48,14 +66,6 @@ func TestBuildSystemPrompt(t *testing.T) {
 				assert.NotContains(t, prompt, text)
 			}
 			assert.Equal(t, strings.TrimSpace(prompt), prompt)
-		})
-	}
-}
-
-func TestRoutePromptsDoNotContainPlaceholders(t *testing.T) {
-	for route, profile := range routeProfiles {
-		t.Run(string(route), func(t *testing.T) {
-			assert.NotContains(t, profile.Prompt, "{{")
 		})
 	}
 }

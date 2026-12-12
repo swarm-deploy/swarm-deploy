@@ -12,25 +12,33 @@ import (
 
 // Date returns current time for the requested timezone.
 type Date struct {
-	now func() time.Time
+	now             func() time.Time
+	defaultLocation *time.Location
 }
 
 type dateRequest struct {
 	Timezone string `json:"timezone"`
 }
 
-// NewDate creates date component.
-func NewDate() *Date {
+// NewDate creates date component with an explicit default timezone.
+func NewDate(defaultLocation *time.Location) *Date {
 	return &Date{
-		now: time.Now,
+		now:             time.Now,
+		defaultLocation: defaultLocation,
 	}
 }
 
 // Definition returns tool metadata visible to the model.
 func (d *Date) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name:        config.AssistantToolNameDate,
-		Description: "Returns current time in UTC or in requested IANA timezone.",
+		Name:     config.AssistantToolNameDate,
+		Category: "platform",
+		Description: fmt.Sprintf(
+			"Returns current time in the configured system.timezone (%s) by default. "+
+				"Call before interpreting relative dates such as today, yesterday, this morning, after midnight, "+
+				"or weekdays. Pass timezone only when the user explicitly requests a different IANA timezone.",
+			d.defaultLocation.String(),
+		),
 		ParametersJSONSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -51,7 +59,7 @@ func (d *Date) Execute(_ context.Context, request routing.Request) (routing.Resp
 		return routing.Response{}, err
 	}
 
-	location, err := parseCurrentTimeLocation(parsedRequest.Timezone)
+	location, err := d.currentTimeLocation(parsedRequest.Timezone)
 	if err != nil {
 		return routing.Response{}, err
 	}
@@ -81,10 +89,13 @@ func (d *Date) Execute(_ context.Context, request routing.Request) (routing.Resp
 	}, nil
 }
 
-func parseCurrentTimeLocation(timezone string) (*time.Location, error) {
+func (d *Date) currentTimeLocation(timezone string) (*time.Location, error) {
 	timezone = strings.TrimSpace(timezone)
 	if timezone == "" {
-		return time.UTC, nil
+		return d.defaultLocation, nil
+	}
+	if timezone == "Local" {
+		return nil, fmt.Errorf("load timezone %q: Local is not supported", timezone)
 	}
 
 	location, err := time.LoadLocation(timezone)

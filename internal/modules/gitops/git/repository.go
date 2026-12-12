@@ -195,7 +195,9 @@ func (r *GoGitRepository) Pull(ctx context.Context) (PullResult, error) {
 	if err := r.acquire(ctx); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			// Local lock contention, not the remote: report it as such instead of a network timeout.
-			return PullResult{}, &PullError{category: FailureOther, diagnostic: repositoryLockTimeoutDiagnostic}
+			return PullResult{}, &PullError{
+				category: FailureOther, code: FailureCodeRepositoryLock, diagnostic: repositoryLockTimeoutDiagnostic,
+			}
 		}
 		return PullResult{}, ClassifyPullError(fmt.Errorf("wait for repository access: %w", err), r.remote, r.authType)
 	}
@@ -203,12 +205,15 @@ func (r *GoGitRepository) Pull(ctx context.Context) (PullResult, error) {
 
 	worktree, err := r.repository.Worktree()
 	if err != nil {
-		return PullResult{}, fmt.Errorf("open worktree: %w", err)
+		return PullResult{}, newLocalPullError(FailureCodeLocalWorktreeOpen, localWorktreeOpenDiagnostic, err)
 	}
 
 	previousHash, err := r.head()
 	if err != nil {
-		return PullResult{}, fmt.Errorf("get current head: %w", err)
+		return PullResult{}, newLocalPullError(FailureCodeLocalHeadRead, localHeadReadDiagnostic, err)
+	}
+	if _, err = r.repository.Storer.Index(); err != nil {
+		return PullResult{}, newLocalPullError(FailureCodeLocalIndexRead, localIndexReadDiagnostic, err)
 	}
 
 	err = worktree.PullContext(ctx, &gogit.PullOptions{
@@ -226,7 +231,7 @@ func (r *GoGitRepository) Pull(ctx context.Context) (PullResult, error) {
 
 	newHash, err := r.head()
 	if err != nil {
-		return PullResult{}, fmt.Errorf("get current head after pull: %w", err)
+		return PullResult{}, newLocalPullError(FailureCodeLocalHeadRead, localHeadReadDiagnostic, err)
 	}
 
 	return PullResult{
@@ -500,11 +505,11 @@ func openRepository(
 		return repo, nil
 	}
 	if !errors.Is(err, gogit.ErrRepositoryNotExists) {
-		return nil, err
+		return nil, newLocalPullError(FailureCodeLocalRepositoryOpen, localRepositoryOpenDiagnostic, err)
 	}
 
 	if err = os.MkdirAll(path, 0o755); err != nil {
-		return nil, fmt.Errorf("create repository dir: %w", err)
+		return nil, newLocalPullError(FailureCodeLocalRepositoryOpen, localRepositoryOpenDiagnostic, err)
 	}
 
 	repo, err = gogit.PlainCloneContext(ctx, path, false, &gogit.CloneOptions{
@@ -524,12 +529,16 @@ func openRepository(
 func validateOrigin(repository *gogit.Repository, configured string) error {
 	remote, err := repository.Remote("origin")
 	if err != nil {
-		return &PullError{category: FailureOther, diagnostic: "Local Git repository has no origin remote"}
+		return &PullError{
+			category: FailureOther, code: FailureCodeOriginMissing,
+			diagnostic: "Local Git repository has no origin remote",
+		}
 	}
 	urls := remote.Config().URLs
 	if len(urls) == 0 || RepositoryIdentifier(urls[0]) != RepositoryIdentifier(configured) {
 		return &PullError{
 			category:   FailureOther,
+			code:       FailureCodeOriginMismatch,
 			diagnostic: "Local Git repository origin does not match the configured repository",
 		}
 	}

@@ -27,8 +27,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/imagepin"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
@@ -43,7 +43,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		assert.NoError(t, json.MarshalWrite(w, map[string]any{
 			"choices": []map[string]any{{"message": map[string]any{
-				"content": `{"route":"services","operation":{"type":"service_image_pin","target":"prod/api"}}`,
+				"tool_calls": []map[string]any{modelToolCall("op-pin", operationPrepareName, `{"type":"service_image_pin","stack":"prod","service":"api"}`)},
 			}}},
 		}))
 	}))
@@ -81,8 +81,8 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	require.NoError(t, err)
 
 	db := testutil.OpenSQLite(t)
-	catalog := modelstore.NewSQLStore(db)
-	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []model.Info{{Stack: "prod", Name: "api"}}))
+	catalog := servicestore.NewSQLStore(db)
+	require.NoError(t, catalog.ReplaceStack(t.Context(), "prod", []servicedomain.Info{{Stack: "prod", Name: "api"}}))
 	manager := swarm.NewMockServiceManager(gomock.NewController(t))
 	manager.EXPECT().ListTasks(gomock.Any(), "prod_api").Return([]swarm.ServiceTask{
 		{CurrentState: swarm.TaskStateRunning, Spec: swarm.NewTaskSpec(dockerswarm.TaskSpec{
@@ -94,17 +94,18 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	pinner := usecase.NewServiceImagePinner(catalog, manager, proposals)
 	eventModule := &event.Module{Dispatcher: &dispatcher.NopDispatcher{}}
 	executor := tools.NewExecutor(
-		&resources.Module{ServiceStore: catalog}, &gitops.Module{}, nil, pinner, nil,
+		&resources.Module{ServiceStore: catalog}, nil, &gitops.Module{}, nil, pinner, nil,
 		&alertmanagement.Module{}, eventModule, &swarm.Swarm{Services: manager}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec,
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec, nil, nil,
 	)
-	service, err := NewService(Config{
-		Localizer: testAssistantTexts(t, "ru"), Enabled: true,
-		ModelName: "test-model", BaseURL: server.URL, APIToken: "test-token", MaxTokens: 200,
+	service, err := NewService(t.Context(), Config{
+		Localizer: testAssistantTexts(t, "ru"), SystemTimezone: time.UTC, Enabled: true,
+		ModelName: "test-model", BaseURL: server.URL, MaxTokens: 200,
 		ConversationInMemoryTTL: time.Hour,
 		ConversationHistory:     conversation.NewSQLHistoryStorage(db),
 		PrepareImagePin:         pinner.Prepare,
-	}, catalog, executor, eventModule.Dispatcher, metrics.NopAssistant{})
+	}, catalog, newRAGRepository(t), newTestModelProvider(server.URL, "", ""),
+		newTestModelProvider(server.URL, "", ""), executor, eventModule.Dispatcher, metrics.NopAssistant{})
 	require.NoError(t, err)
 
 	first := service.Chat(t.Context(), ChatRequest{Message: "Закрепи в Git образ, который сейчас запущен у prod/api"})

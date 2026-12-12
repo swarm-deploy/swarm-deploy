@@ -121,9 +121,9 @@ func (p *ServiceProgress) pendingSchedulingFault(
 }
 
 func (p *ServiceProgress) pendingFailureFaults(
-	spec dockerswarm.ServiceSpec, tasks []swarm.ServiceTask, cutoff time.Time,
+	observations map[string]services.ServiceTaskObservation,
 ) swarm.ServiceTask {
-	failed := services.UnreplacedServiceTaskFailures(spec, tasks, cutoff)
+	failed := services.UnreplacedServiceTaskFailures(observations)
 	if len(failed) == 0 {
 		return swarm.ServiceTask{}
 	}

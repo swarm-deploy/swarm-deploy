@@ -102,10 +102,9 @@ func runningServiceProgress(
 	}
 
 	progress.pendingSchedulingFault(tasks, service.ServiceSpec.TaskTemplate, cutoff)
-	progress.startup = &startupObservation{
-		cutoff: cutoff, tasks: services.LatestServiceTasks(service.ServiceSpec, tasks, cutoff),
-	}
-	failed := progress.pendingFailureFaults(service.ServiceSpec, tasks, cutoff)
+	observations := services.ObserveServiceTasks(service.ServiceSpec, tasks, cutoff)
+	progress.startup = &startupObservation{cutoff: cutoff, tasks: observations}
+	failed := progress.pendingFailureFaults(observations)
 	if updating {
 		progress.Message = updateProgressMessage(service.UpdateStatus)
 		return progress

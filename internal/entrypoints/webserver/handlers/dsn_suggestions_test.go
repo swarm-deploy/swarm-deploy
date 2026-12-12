@@ -8,9 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -39,27 +38,27 @@ func TestListDSNSuggestions(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name     string
-		services []model.Info
+		services []servicedomain.Info
 		want     string
 	}{
 		{name: "empty", want: `{"suggestions":[]}`},
-		{name: "no databases", services: []model.Info{
-			{Name: "postgres", Image: "postgres:18", Metadata: metadata.Metadata{Type: stype.Application}},
+		{name: "no databases", services: []servicedomain.Info{
+			{Name: "postgres", Image: "postgres:18", Metadata: servicedomain.Metadata{Type: stype.Application}},
 		}, want: `{"suggestions":[]}`},
-		{name: "catalog classification and nullable engines", services: []model.Info{
-			{Name: "postgres", Image: "postgres:18", Metadata: metadata.Metadata{Type: stype.Database},
+		{name: "catalog classification and nullable engines", services: []servicedomain.Info{
+			{Name: "postgres", Image: "postgres:18", Metadata: servicedomain.Metadata{Type: stype.Database},
 				Environment: map[string]string{"POSTGRES_PASSWORD": "must-not-leak", "PGPORT": "5544"},
 				Spec:        swarm.ServiceSpec{Secrets: []swarm.ServiceSecret{{SecretName: "must-not-leak"}}}},
-			{Name: "mysql", Image: "mysql:8.4", Metadata: metadata.Metadata{Type: stype.Database}},
-			{Name: "custom", Image: "custom:v1", Metadata: metadata.Metadata{Type: stype.Database}},
-			{Name: "primary-postgres", Image: "custom:v1", Metadata: metadata.Metadata{Type: stype.Database}},
-			{Name: "excluded-postgres", Image: "postgres:18", Metadata: metadata.Metadata{Type: stype.Application}},
+			{Name: "mysql", Image: "mysql:8.4", Metadata: servicedomain.Metadata{Type: stype.Database}},
+			{Name: "custom", Image: "custom:v1", Metadata: servicedomain.Metadata{Type: stype.Database}},
+			{Name: "primary-postgres", Image: "custom:v1", Metadata: servicedomain.Metadata{Type: stype.Database}},
+			{Name: "excluded-postgres", Image: "postgres:18", Metadata: servicedomain.Metadata{Type: stype.Application}},
 			{Name: "unclassified-postgres", Image: "postgres:18"},
 		}, want: `{"suggestions":[{"service_name":"infra_custom","stack":"infra","engine":null,"port":null},{"service_name":"infra_mysql","stack":"infra","engine":"mysql","port":3306},{"service_name":"infra_postgres","stack":"infra","engine":"postgresql","port":5544},{"service_name":"infra_primary-postgres","stack":"infra","engine":"postgresql","port":5432}]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			services := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+			services := servicestore.NewSQLStore(testutil.OpenSQLite(t))
 			require.NoError(t, services.ReplaceStack(t.Context(), "infra", tc.services))
 			// No Docker calls are expected; suggestions must work from catalog data alone.
 			inspector := swarm.NewMockServiceManager(gomock.NewController(t))
@@ -77,10 +76,10 @@ func TestListDSNSuggestions(t *testing.T) {
 
 func TestListDSNSuggestionsKeepsSameServiceNamesInDifferentStacks(t *testing.T) {
 	t.Parallel()
-	services := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+	services := servicestore.NewSQLStore(testutil.OpenSQLite(t))
 	for _, stack := range []string{"infra", "other"} {
-		require.NoError(t, services.ReplaceStack(t.Context(), stack, []model.Info{{
-			Name: "postgres", Image: "postgres:18", Metadata: metadata.Metadata{Type: stype.Database},
+		require.NoError(t, services.ReplaceStack(t.Context(), stack, []servicedomain.Info{{
+			Name: "postgres", Image: "postgres:18", Metadata: servicedomain.Metadata{Type: stype.Database},
 		}}))
 	}
 	h := &handler{services: services}
@@ -95,7 +94,7 @@ func TestListDSNSuggestionsFailure(t *testing.T) {
 	t.Parallel()
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
-	services := modelstore.NewSQLStore(db)
+	services := servicestore.NewSQLStore(db)
 	require.NoError(t, db.Close())
 	h := &handler{services: services}
 	_, err = h.ListDSNSuggestions(t.Context())

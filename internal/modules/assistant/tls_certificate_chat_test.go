@@ -30,44 +30,54 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 		{
 			name:           "Russian expiry lookup",
 			message:        fmt.Sprintf("Когда истекает TLS-сертификат %s?", address),
-			decision:       `{"route":"lookups","capabilities":["tls"],"operation":null}`,
+			decision:       `{"route":"lookups","capabilities":["tls"],"operation":null,"scoped_request":""}`,
 			wantToolResult: "unknown_authority", wantTLS: true,
 		},
 		{
 			name:           "English validation diagnosis",
 			message:        fmt.Sprintf("Why does TLS certificate validation fail on %s?", address),
-			decision:       `{"route":"diagnostics","capabilities":["tls"],"operation":null}`,
+			decision:       `{"route":"diagnostics","capabilities":["tls"],"operation":null,"scoped_request":""}`,
 			allowedTools:   []string{tlsCheckTool},
 			wantToolResult: "unknown_authority", wantTLS: true,
 		},
 		{
 			name:     "TLS concept",
 			message:  "What does the TLS handshake do?",
-			decision: `{"route":"platform","capabilities":[],"operation":null}`,
+			decision: `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`,
 		},
 		{
 			name:           "allowlist excludes TLS",
 			message:        fmt.Sprintf("Check the TLS certificate on %s", address),
-			decision:       `{"route":"lookups","capabilities":["tls"],"operation":null}`,
+			decision:       "",
 			allowedTools:   []string{"date"},
-			wantToolResult: "tool is not allowed by the selected assistant capabilities",
+			wantToolResult: "tool schema is not loaded",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			requests := make(chan capturedChatRequest, 3)
+			requests := make(chan capturedChatRequest, 4)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				captured := decodeCapturedChatRequest(t, req)
 				requests <- captured
 				w.Header().Set("Content-Type", "application/json")
-				switch len(requests) {
-				case 1:
-					writeChatResponse(t, w, tt.decision, nil)
-				case 2:
-					if tt.wantToolResult == "" {
-						writeChatResponse(t, w, "done", nil)
+				if tt.wantToolResult == "" {
+					writeChatResponse(t, w, "done", nil)
+					return
+				}
+				if !tt.wantTLS {
+					if len(requests) == 1 {
+						writeChatResponse(t, w, "", []map[string]any{configurationChatCall("tls-call", tlsCheckTool, args)})
 						return
 					}
+					writeChatResponse(t, w, "done", nil)
+					return
+				}
+				switch len(requests) {
+				case 1:
+					writeChatResponse(t, w, "", []map[string]any{
+						configurationChatCall("load-tls", toolLoadName, `{"names":["`+tlsCheckTool+`"]}`),
+					})
+				case 2:
 					call := configurationChatCall("tls-call", tlsCheckTool, args)
 					writeChatResponse(t, w, "", []map[string]any{call})
 				case 3:
@@ -79,24 +89,26 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			spec := config.Spec{Assistant: config.AssistantSpec{Tools: tt.allowedTools}}
-			service := newConfigurationChatService(t, server.URL, spec)
+			service := newConfigurationChatService(t, server.URL, spec, nil)
 			response := service.Chat(t.Context(), ChatRequest{Message: tt.message, WaitTimeoutMS: 5000})
 			require.Equal(t, StatusCompleted, response.Status, response)
 			assert.Equal(t, "done", response.Answer)
-			expectedRequests := 2
-			if tt.wantToolResult != "" {
-				expectedRequests++
+			expectedRequests := 1
+			if tt.wantTLS {
+				expectedRequests = 3
+			} else if tt.wantToolResult != "" {
+				expectedRequests = 2
 			}
 			require.Len(t, requests, expectedRequests)
-			router, generation := <-requests, <-requests
-			assert.True(t, requestContains(router, tt.message))
-			assert.True(t, requestContains(router, "tls: live certificate"))
-			assert.True(t, requestContains(router, "Когда истекает TLS-сертификат"))
-			assert.True(t, requestContains(router, "Why does TLS certificate validation fail"))
+			initial := <-requests
+			assert.True(t, requestContains(initial, tt.message))
+			generation := initial
+			if tt.wantTLS {
+				generation = <-requests
+			}
 			if tt.wantTLS {
 				assert.Contains(t, capturedToolNames(generation), tlsCheckTool)
 				assert.NotContains(t, capturedToolNames(generation), "dns_name_resolve")
-				assert.True(t, requestContains(generation, "Distinguish TCP, handshake, and certificate validation results"))
 			} else {
 				assert.NotContains(t, capturedToolNames(generation), tlsCheckTool)
 			}

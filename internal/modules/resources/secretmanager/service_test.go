@@ -9,9 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager/cloudsecrets"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
@@ -242,8 +241,8 @@ func TestServiceCreateRejectsMissingAndNonControllableManagers(t *testing.T) {
 		},
 		{
 			name: "non-controllable manager",
-			service: newTestServiceWithInfo(t, model.Info{
-				Metadata: metadata.Metadata{Type: stype.SecretManager},
+			service: newTestServiceWithInfo(t, servicedomain.Info{
+				Metadata: servicedomain.Metadata{Type: stype.SecretManager},
 				Name:     "cloud-secrets",
 				Image:    "ghcr.io/swarm-deploy/cloud-secrets:v0.4.1",
 			}),
@@ -266,8 +265,8 @@ func TestServiceCreateRejectsMissingAndNonControllableManagers(t *testing.T) {
 func newTestService(t *testing.T) *Service {
 	t.Helper()
 
-	return newTestServiceWithInfo(t, model.Info{
-		Metadata: metadata.Metadata{Type: stype.SecretManager},
+	return newTestServiceWithInfo(t, servicedomain.Info{
+		Metadata: servicedomain.Metadata{Type: stype.SecretManager},
 		Name:     "cloud-secrets",
 		Image:    "ghcr.io/swarm-deploy/cloud-secrets:v0.4.1",
 		Environment: map[string]string{
@@ -276,12 +275,12 @@ func newTestService(t *testing.T) *Service {
 	})
 }
 
-func newTestServiceWithInfo(t *testing.T, info model.Info) *Service {
+func newTestServiceWithInfo(t *testing.T, info servicedomain.Info) *Service {
 	t.Helper()
 
 	ctx := context.Background()
 	store := servicestore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, store.ReplaceStack(ctx, "infra", []model.Info{info}))
+	require.NoError(t, store.ReplaceStack(ctx, "infra", []servicedomain.Info{info}))
 
 	return NewService(NewResolver(store))
 }

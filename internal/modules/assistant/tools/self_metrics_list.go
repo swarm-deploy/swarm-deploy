@@ -29,6 +29,7 @@ func NewSelfMetricsList(gatherer prometheus.Gatherer, metricPrefix string) *Self
 func (l *SelfMetricsList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameSelfMetricsList,
+		Category:    "platform",
 		Description: "Returns current swarm-deploy Prometheus metrics snapshot.",
 		ParametersJSONSchema: map[string]any{
 			"type":       "object",

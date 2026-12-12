@@ -58,7 +58,7 @@ func TestHandlerListSwarmServices(t *testing.T) {
 			},
 		}, nil)
 
-	response, err := h.ListSwarmServices(context.Background())
+	response, err := h.ListSwarmServices(context.Background(), generated.ListSwarmServicesParams{})
 	require.NoError(t, err)
 	require.Len(t, response.Services, 2)
 	assert.Equal(t, "infra", response.Services[0].Stack)
@@ -108,9 +108,26 @@ func TestHandlerListSwarmServicesDockerError(t *testing.T) {
 		ListServices(gomock.Any(), swarm.ListServicesFilter{}).
 		Return(nil, assert.AnError)
 
-	_, err := h.ListSwarmServices(context.Background())
+	_, err := h.ListSwarmServices(context.Background(), generated.ListSwarmServicesParams{})
 	require.Error(t, err)
 	var statusErr *statusError
 	require.ErrorAs(t, err, &statusErr)
 	assert.Equal(t, http.StatusInternalServerError, statusErr.code)
+}
+
+func TestHandlerListSwarmServicesFiltersByNodes(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	serviceInspector := swarm.NewMockServiceManager(ctrl)
+	h := &handler{serviceInspector: serviceInspector}
+	serviceInspector.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{
+		NodeIDs: []string{"node-a", "node-b"},
+	}).Return([]swarm.StackService{{ID: "service-1", Name: "api", FullName: "api"}}, nil)
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet,
+		"/api/v1/swarm/services?node_id=node-a&node_id=node-b", nil))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), `"service-1"`)
 }

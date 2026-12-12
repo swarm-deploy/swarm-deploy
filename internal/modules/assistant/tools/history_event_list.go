@@ -34,7 +34,8 @@ func NewListHistoryEvents(historyStore HistoryReader) *ListHistoryEvents {
 // Definition returns tool metadata visible to the model.
 func (l *ListHistoryEvents) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameHistoryEventList,
+		Name:     config.AssistantToolNameHistoryEventList,
+		Category: "events",
 		Description: "Returns the latest user-facing Event History timeline. Use alert_list for operational " +
 			"incident lifecycle and deployment_list for persisted desired-state deployments, attempts, failures, and outcomes.",
 		ParametersJSONSchema: map[string]any{

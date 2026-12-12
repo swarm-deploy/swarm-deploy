@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/trace"
@@ -31,7 +30,7 @@ type modelRequestDiagnostics struct {
 }
 
 func calculateModelRequestDiagnostics(
-	req llm.Request,
+	req llm.CompletionRequest,
 	prepared preparedRequestSizes,
 ) modelRequestDiagnostics {
 	historyChars := prepared.historyChars
@@ -54,7 +53,6 @@ func calculateModelRequestDiagnostics(
 
 func recordModelRequestDiagnostics(
 	ctx context.Context,
-	route Route,
 	diagnostics modelRequestDiagnostics,
 ) {
 	attributes := []attribute.KeyValue{
@@ -65,9 +63,6 @@ func recordModelRequestDiagnostics(
 		tracing.AssistantRequestToolsChars.Int(diagnostics.toolsChars),
 		tracing.AssistantRequestMessageCount.Int(diagnostics.messageCount),
 		tracing.AssistantRequestToolCount.Int(diagnostics.toolCount),
-	}
-	if route != "" {
-		attributes = append(attributes, tracing.AssistantRoute.String(string(route)))
 	}
 	oteltrace.SpanFromContext(ctx).SetAttributes(attributes...)
 }
@@ -92,20 +87,20 @@ func modelMessageChars(message llm.Message) int {
 	return chars
 }
 
-func toolDefinitionsChars(definitions []routing.ToolDefinition) int {
+func toolDefinitionsChars(definitions []llm.Tool) int {
 	total := 0
 	for _, definition := range definitions {
 		encoded, err := json.Marshal(struct {
-			Name        string         `json:"name"`
-			Description string         `json:"description"`
-			Parameters  map[string]any `json:"parameters"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Parameters  any    `json:"parameters"`
 		}{
-			Name:        string(definition.Name),
+			Name:        definition.Name,
 			Description: definition.Description,
 			Parameters:  definition.ParametersJSONSchema,
 		})
 		if err != nil {
-			total += utf8.RuneCountInString(string(definition.Name))
+			total += utf8.RuneCountInString(definition.Name)
 			total += utf8.RuneCountInString(definition.Description)
 			continue
 		}

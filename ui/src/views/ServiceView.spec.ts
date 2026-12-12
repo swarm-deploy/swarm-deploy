@@ -24,7 +24,7 @@ const api = vi.hoisted(() => ({
   setServiceSyncPause: vi.fn(),
 }));
 
-vi.mock("../api/cluster", () => ({ fetchNetworks: api.fetchNetworks }));
+vi.mock("../api/cluster", () => ({ fetchNetworks: api.fetchNetworks, fetchClusterInfo: vi.fn().mockResolvedValue({ journal_enabled: false }) }));
 vi.mock("../api/overview", async (importOriginal) => ({
   ...await importOriginal<typeof import("../api/overview")>(),
   fetchDeployment: api.fetchDeployment,
@@ -138,9 +138,9 @@ afterEach(() => {
 describe("ServiceView", () => {
   it("closes the service actions when clicking outside", async () => {
     const wrapper = await mountPage();
-    const menu = wrapper.get<HTMLDetailsElement>(".service-actions");
+    const menu = wrapper.get<HTMLDetailsElement>(".app-action-menu");
     menu.element.open = true;
-    await menu.get(".service-actions-items").trigger("click");
+    await menu.get(".app-action-menu-items").trigger("click");
     expect(menu.element.open).toBe(true);
     document.body.click();
     expect(menu.element.open).toBe(false);
@@ -149,8 +149,9 @@ describe("ServiceView", () => {
   it("shows service metadata and the live status with a scoped Realtime link", async () => {
     const wrapper = await mountPage();
     const header = wrapper.get(".service-heading");
-    expect(header.get(".service-actions-items").text()).toBe("Pause sync");
-    expect(header.find(".service-actions-items a").exists()).toBe(false);
+    expect(header.get('[aria-label="Service actions"]').text()).toBe("⋯");
+    expect(header.get(".app-action-menu-items").text()).toBe("Pause sync");
+    expect(header.find(".app-action-menu-items a").exists()).toBe(false);
     expect(header.findAll(".app-status-badge").map((badge) => badge.text())).toEqual(["2 / 2 replicas"]);
     expect(header.get(".app-status-badge").classes()).toContain("app-status-badge--success");
     expect(header.get('a[href="/stacks/infra"]').text()).toBe("infra");
@@ -176,8 +177,8 @@ describe("ServiceView", () => {
     expect(link.text()).toBe("Dashboard");
     expect(link.attributes("target")).toBe("_blank");
     expect(table.get("time").attributes("datetime")).toBe(date);
-    expect(wrapper.get('table[aria-label="Service resources"]').findAll("th").map((th) => th.text())).toEqual([
-      "Requested / limited RAM", "Requested / limited CPU",
+    expect(wrapper.get('table[aria-label="Service resources"]').findAll("tbody th").map((th) => th.text())).toEqual([
+      "Reservation", "Limit",
     ]);
   });
 
@@ -233,11 +234,11 @@ describe("ServiceView", () => {
   it("cancels Pause Sync without submitting the form", async () => {
     api.getServiceSyncPause.mockResolvedValue({ effective_paused: false });
     const wrapper = await mountPage();
-    await wrapper.get(".service-actions button").trigger("click");
+    await wrapper.get(".app-action-menu-items button").trigger("click");
     await flushPromises();
 
     const dialog = wrapper.get('form[aria-labelledby="service-pause-title"]');
-    expect(dialog.get('button[type="submit"]').text()).toBe("Pause sync");
+    expect(dialog.get('button[type="submit"]').text()).toBe("Pause");
     await dialog.get(".app-button--secondary").trigger("click");
 
     expect(wrapper.find('form[aria-labelledby="service-pause-title"]').exists()).toBe(false);

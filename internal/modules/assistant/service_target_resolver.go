@@ -4,34 +4,41 @@ import (
 	"context"
 	"encoding/json/v2"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
-const targetResolverMaxTokens = 96
+const (
+	targetResolverMaxTokens          = 256
+	targetResolverReasoningMaxTokens = 1024
+)
 
 type serviceTargetResolver struct {
-	texts     *texts.Localizer
-	modelName string
-	chat      modelCompleter
-	store     ServiceStore
+	texts           *texts.Localizer
+	modelName       string
+	reasoningEffort string
+	chat            llm.Completer
+	store           ServiceStore
 }
 
 func newServiceTargetResolver(
 	localizer *texts.Localizer,
 	modelName string,
-	chat modelCompleter,
+	reasoningEffort string,
+	chat llm.Completer,
 	store ServiceStore,
 ) *serviceTargetResolver {
 	return &serviceTargetResolver{
-		texts:     localizer,
-		modelName: modelName,
-		chat:      chat,
-		store:     store,
+		texts:           localizer,
+		modelName:       modelName,
+		reasoningEffort: reasoningEffort,
+		chat:            chat,
+		store:           store,
 	}
 }
 
@@ -57,7 +64,7 @@ type serviceResolution struct {
 }
 
 func (r *serviceTargetResolver) resolveDeterministic(
-	services []model.Info,
+	services []servicedomain.Info,
 	target string,
 ) serviceResolution {
 	target = strings.TrimSpace(target)
@@ -65,7 +72,7 @@ func (r *serviceTargetResolver) resolveDeterministic(
 		return serviceResolution{message: r.texts.Text("operation.ask_target")}
 	}
 
-	matches := model.MatchServiceTarget(services, target)
+	matches := servicedomain.MatchServiceTarget(services, target)
 	switch len(matches) {
 	case 0:
 		return serviceResolution{
@@ -74,11 +81,11 @@ func (r *serviceTargetResolver) resolveDeterministic(
 	case 1:
 		return resolvedService(matches[0])
 	default:
-		return r.ambiguousResolution(model.QualifiedNames(matches))
+		return r.ambiguousResolution(servicedomain.QualifiedNames(matches))
 	}
 }
 
-func resolvedService(item model.Info) serviceResolution {
+func resolvedService(item servicedomain.Info) serviceResolution {
 	return serviceResolution{stack: item.Stack, service: item.Name, ok: true}
 }
 
@@ -104,6 +111,63 @@ func serviceTargetSelection(targets []string) *conversation.Selection {
 	return &conversation.Selection{Options: options}
 }
 
+const (
+	minAmbiguousSelectionTargets = 2
+	targetStatusAmbiguous        = "ambiguous"
+)
+
+func readOnlyAmbiguousSelection(results []toolExecutionResult) *conversation.Selection {
+	if len(results) != 1 {
+		return nil
+	}
+	last := results[0]
+	if len(last.ambiguousTargets) >= minAmbiguousSelectionTargets {
+		return serviceTargetSelection(last.ambiguousTargets)
+	}
+	if last.toolName != targetResolveToolName || !last.success {
+		return nil
+	}
+	targets := parseAmbiguousTargetResolve(last.content)
+	if len(targets) < minAmbiguousSelectionTargets {
+		return nil
+	}
+	return serviceTargetSelection(targets)
+}
+
+func parseAmbiguousTargetResolve(raw string) []string {
+	var payload struct {
+		Status     string `json:"status"`
+		Candidates []struct {
+			Stack    string `json:"stack"`
+			Service  string `json:"service"`
+			FullName string `json:"full_name"`
+		} `json:"candidates"`
+	}
+	if json.Unmarshal([]byte(raw), &payload) != nil || payload.Status != targetStatusAmbiguous {
+		return nil
+	}
+	targets := make([]string, 0, len(payload.Candidates))
+	for _, item := range payload.Candidates {
+		target := formatCandidateTarget(item.Stack, item.Service, item.FullName)
+		if target != "" && !slices.Contains(targets, target) {
+			targets = append(targets, target)
+		}
+	}
+	return targets
+}
+
+func formatCandidateTarget(stack, service, fullName string) string {
+	stack = strings.TrimSpace(stack)
+	service = strings.TrimSpace(service)
+	if stack != "" && service != "" {
+		return stack + "/" + service
+	}
+	if service != "" {
+		return service
+	}
+	return strings.TrimSpace(fullName)
+}
+
 type targetResolverDecision struct {
 	Status     string   `json:"status"`
 	Candidate  string   `json:"candidate,omitempty"`
@@ -112,7 +176,7 @@ type targetResolverDecision struct {
 
 func (r *serviceTargetResolver) resolveFromServices(
 	ctx context.Context,
-	services []model.Info,
+	services []servicedomain.Info,
 	target string,
 ) (serviceResolution, conversation.TokenUsage) {
 	deterministic := r.resolveDeterministic(services, target)
@@ -120,11 +184,16 @@ func (r *serviceTargetResolver) resolveFromServices(
 		return deterministic, conversation.TokenUsage{}
 	}
 
-	candidates := model.QualifiedNames(services)
-	completion, err := r.chat.Complete(ctx, llm.Request{
-		Model:       r.modelName,
-		Temperature: 0,
-		MaxTokens:   targetResolverMaxTokens,
+	maxTokens := targetResolverMaxTokens
+	if r.reasoningEffort != "" {
+		maxTokens = targetResolverReasoningMaxTokens
+	}
+	candidates := servicedomain.QualifiedNames(services)
+	completion, err := r.chat.Complete(ctx, llm.CompletionRequest{
+		Model:           r.modelName,
+		Temperature:     0,
+		MaxTokens:       maxTokens,
+		ReasoningEffort: r.reasoningEffort,
 		Messages: []llm.Message{
 			{Role: "system", Content: targetResolverSystemPrompt},
 			{
@@ -135,18 +204,22 @@ func (r *serviceTargetResolver) resolveFromServices(
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "[assistant] service target resolver fallback failed", slog.Any("err", err))
-		return deterministic, completion.Usage
+		return deterministic, conversation.TokenUsageFromLLM(completion.Usage)
+	}
+	if completion.FinishReason == "length" && strings.TrimSpace(completion.Content) == "" {
+		slog.WarnContext(ctx, "[assistant] service target resolver truncated before JSON output")
+		return deterministic, conversation.TokenUsageFromLLM(completion.Usage)
 	}
 
 	resolution := r.validateDecision(services, completion.Content)
 	if resolution.ok || resolution.message != "" {
-		return resolution, completion.Usage
+		return resolution, conversation.TokenUsageFromLLM(completion.Usage)
 	}
-	return deterministic, completion.Usage
+	return deterministic, conversation.TokenUsageFromLLM(completion.Usage)
 }
 
 func (r *serviceTargetResolver) validateDecision(
-	services []model.Info,
+	services []servicedomain.Info,
 	content string,
 ) serviceResolution {
 	var decision targetResolverDecision
@@ -160,10 +233,10 @@ func (r *serviceTargetResolver) validateDecision(
 				return resolvedService(item)
 			}
 		}
-	case "ambiguous":
+	case targetStatusAmbiguous:
 		matches := targetResolverMatches(services, decision.Candidates)
 		if len(matches) > 1 {
-			return r.ambiguousResolution(model.QualifiedNames(matches))
+			return r.ambiguousResolution(servicedomain.QualifiedNames(matches))
 		}
 	case "not_found":
 		return serviceResolution{}
@@ -171,8 +244,8 @@ func (r *serviceTargetResolver) validateDecision(
 	return serviceResolution{}
 }
 
-func targetResolverMatches(services []model.Info, candidates []string) []model.Info {
-	matches := make([]model.Info, 0, len(candidates))
+func targetResolverMatches(services []servicedomain.Info, candidates []string) []servicedomain.Info {
+	matches := make([]servicedomain.Info, 0, len(candidates))
 	seen := make(map[string]struct{}, len(candidates))
 	for _, candidate := range candidates {
 		for _, item := range services {

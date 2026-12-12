@@ -8,20 +8,22 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/analyzer"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/application/analyzer"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/application/recommender"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/application/subscriber"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
 type Module struct {
 	// Store persists and lists generated recommendations.
-	Store modelstore.Store
+	Store repository.Store
 
 	// Recommender analyzes stack state and updates stored recommendations.
-	Recommender *Recommender
+	Recommender *recommender.Recommender
 
 	// DeploySubscriber updates recommendations after deploy events.
-	DeploySubscriber *RecommenderEventSubscriber
+	DeploySubscriber *subscriber.RecommenderEventSubscriber
 }
 
 type Container interface {
@@ -33,9 +35,9 @@ type Container interface {
 }
 
 func InitModule(ctx context.Context, cfg *config.Config, cnt Container) (*Module, error) {
-	store := modelstore.NewSQLStore(cnt.GetStorage())
+	store := repository.NewSQLStore(cnt.GetStorage())
 
-	recommender := NewRecommender(
+	rec := recommender.NewRecommender(
 		analyzer.Composite(
 			analyzer.NewResourcesUnspecifiedAnalyzer(),
 			analyzer.NewImageAnalyzer(),
@@ -52,14 +54,12 @@ func InitModule(ctx context.Context, cfg *config.Config, cnt Container) (*Module
 
 	m := &Module{
 		Store:            store,
-		Recommender:      recommender,
-		DeploySubscriber: NewRecommenderEventSubscriber(cnt.GetDeploymentsModule().Store, recommender),
+		Recommender:      rec,
+		DeploySubscriber: subscriber.NewRecommenderEventSubscriber(cnt.GetDeploymentsModule().Store, rec),
 	}
 
-	subscriber := &orderedSubscriber{
-		db: cnt.GetStorage(), next: m.DeploySubscriber,
-	}
-	if err := m.registerEventSubscribers(cnt.GetEventModule().Dispatcher, subscriber); err != nil {
+	projection := subscriber.NewOrderedSubscriber(cnt.GetStorage(), m.DeploySubscriber)
+	if err := m.registerEventSubscribers(cnt.GetEventModule().Dispatcher, projection); err != nil {
 		return nil, err
 	}
 

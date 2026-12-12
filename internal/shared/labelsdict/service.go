@@ -3,6 +3,13 @@ package labelsdict
 import "strings"
 
 const (
+	// InitJobName marks a temporary deployment Init Job service.
+	InitJobName = "org.swarm-deploy.init-job.name"
+	// InitJobStack records the Init Job's target stack.
+	InitJobStack = "org.swarm-deploy.init-job.stack"
+	// InitJobService records the Init Job's target application service.
+	InitJobService = "org.swarm-deploy.init-job.service"
+
 	ServiceManagedLabelKey   = "org.swarm-deploy.service.managed"
 	ServiceManagedLabelValue = "true"
 

@@ -9,8 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicetype "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	webroute "github.com/swarm-deploy/webroute/api"
 	"go.uber.org/mock/gomock"
@@ -21,7 +20,7 @@ func TestServiceListReturnsCompactSortedPage(t *testing.T) {
 
 	services := []servicemodel.Info{
 		{
-			Metadata: metadata.Metadata{Description: "Dashboards", Type: servicetype.Monitoring},
+			Metadata: servicemodel.Metadata{Description: "Dashboards", Type: servicetype.Monitoring},
 			Stack:    "monitoring",
 			Name:     "grafana",
 			WebRoutes: []webroute.WebRoute{
@@ -29,12 +28,12 @@ func TestServiceListReturnsCompactSortedPage(t *testing.T) {
 			},
 		},
 		{
-			Metadata: metadata.Metadata{Description: "Public API", Type: servicetype.Application},
+			Metadata: servicemodel.Metadata{Description: "Public API", Type: servicetype.Application},
 			Stack:    "core",
 			Name:     "api",
 		},
 		{
-			Metadata: metadata.Metadata{Description: "Metrics", Type: servicetype.Monitoring},
+			Metadata: servicemodel.Metadata{Description: "Metrics", Type: servicetype.Monitoring},
 			Stack:    "monitoring",
 			Name:     "prometheus",
 		},
@@ -153,4 +152,23 @@ func TestServiceListDefinition(t *testing.T) {
 	assert.Equal(t, config.AssistantToolNameServiceList, definition.Name)
 	assert.False(t, definition.Writable)
 	assert.False(t, definition.Terminal)
+}
+
+func TestServiceListExposesDockerIdentityWithoutEnvironment(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	reader := NewMockServicesReader(ctrl)
+	reader.EXPECT().ReadAll(gomock.Any()).Return([]servicemodel.Info{
+		{Name: "standalone", DockerID: "docker-id", FullName: "standalone", Environment: map[string]string{"TOKEN": "private-value"}},
+		{Stack: "app", Name: "api", DockerID: "managed-id", FullName: "app_api", Managed: true},
+	}, nil)
+	response, err := NewServiceList(reader).Execute(t.Context(), routing.Request{Payload: serviceListRequest{}})
+	require.NoError(t, err)
+	encoded, err := json.Marshal(response.Payload)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"docker_id":"docker-id"`)
+	assert.Contains(t, string(encoded), `"full_name":"app_api"`)
+	assert.Contains(t, string(encoded), `"managed":true`)
+	assert.Contains(t, string(encoded), `"managed":false`)
+	assert.NotContains(t, string(encoded), "TOKEN")
+	assert.NotContains(t, string(encoded), "private-value")
 }

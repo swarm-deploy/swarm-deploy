@@ -193,12 +193,6 @@ func (w *ServiceWaiter) wait(
 
 	for {
 		settled, observeErr := w.poll(waitCtx, span, request, baseline, targets, state)
-		if state.startupBudgetExceeded() {
-			if observeErr != nil {
-				return w.withObservationFailure(ctx, state, observeErr)
-			}
-			return state.terminalError()
-		}
 		if !settled && waitCtx.Err() != nil {
 			break
 		}
@@ -280,6 +274,12 @@ func (w *ServiceWaiter) observeTargets(
 	state.observed = len(targets)
 	state.converged = 0
 	settled := true
+	type startupCandidate struct {
+		service  swarm.StackService
+		progress ServiceProgress
+		task     swarm.ServiceTask
+	}
+	var candidates []startupCandidate
 	var observationErrs observationErrors
 	for _, name := range sortedTargetNames(targets) {
 		service := current[name]
@@ -300,8 +300,12 @@ func (w *ServiceWaiter) observeTargets(
 		}
 		progress, err := w.observeService(ctx, name, baseline[name], service,
 			slices.Contains(request.UnresolvedServices, name), request.ExpectedSpecs[name], request.UpdateGenerations[name])
-		progress = state.observeStartupFailures(service, progress, time.Now())
-		state.observe(span, request.Progress, service, progress)
+		progress, candidate := state.observeStartupFailures(service, progress, time.Now())
+		if candidate.ID == "" {
+			state.observe(span, request.Progress, service, progress)
+		} else {
+			candidates = append(candidates, startupCandidate{service: service, progress: progress, task: candidate})
+		}
 		if err != nil {
 			observationErrs = append(observationErrs, err)
 			continue
@@ -315,10 +319,22 @@ func (w *ServiceWaiter) observeTargets(
 			// Keep observing independent targets after a confirmed failure.
 		}
 	}
+	// Only a complete poll can turn a local budget into a failed Attempt.
+	// An unrelated observation error or cancellation keeps the candidate pending.
+	complete := len(observationErrs) == 0 && ctx.Err() == nil
+	for _, candidate := range candidates {
+		progress := candidate.progress
+		if complete {
+			progress.failTask(candidate.task,
+				"repeated task failures without startup progress for "+startupFailureBudget.String())
+			progress.startupBudgetExceeded = true
+		}
+		state.observe(span, request.Progress, candidate.service, progress)
+	}
 	if len(observationErrs) != 0 {
 		return false, observationErrs
 	}
-	return settled, nil
+	return settled || (complete && len(candidates) != 0), nil
 }
 
 func serviceChanged(before, after swarm.StackService) bool {

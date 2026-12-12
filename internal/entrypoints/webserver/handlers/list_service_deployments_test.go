@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -23,25 +23,25 @@ func TestListServiceDeploymentsReadsDeploymentStore(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	publisher := eventbus.NewOutboxDispatcher(outbox.New(db))
-	svc := deployments.NewService(db, publisher)
+	svc := deploymentcontroller.NewService(db, publisher)
 	h := &handler{deployments: deploymentstore.NewStore(db)}
 
 	file := func(services ...compose.Service) compose.File {
 		return compose.File{Compose: compose.Compose{Services: services}}
 	}
 	start := func(stack, commit string, services ...compose.Service) *deploymentmodel.Attempt {
-		attempt, startErr := svc.StartIfChanged(ctx, stack, commit, file(services...), true, deployments.StartOptions{TargetServices: file(services...).Compose.Services.Names()})
+		attempt, startErr := svc.StartIfChanged(ctx, stack, commit, file(services...), true, deploymentcontroller.StartOptions{TargetServices: file(services...).Compose.Services.Names()})
 		require.NoError(t, startErr)
 		require.NotNil(t, attempt)
 		return attempt
 	}
 
 	first := start("payments", "sha-1", compose.Service{Name: "api", Image: "registry.example.com/api:v1"})
-	require.NoError(t, svc.Complete(ctx, first.ID, deployments.Completion{Outcome: deployments.CompletionApplyFailed}))
+	require.NoError(t, svc.Complete(ctx, first.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionApplyFailed}))
 	worker := start("payments", "worker-only", compose.Service{Name: "worker", Image: "worker:v1"})
-	require.NoError(t, svc.Complete(ctx, worker.ID, deployments.Completion{Outcome: deployments.CompletionApplyFailed}))
+	require.NoError(t, svc.Complete(ctx, worker.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionApplyFailed}))
 	changed := start("payments", "sha-2", compose.Service{Name: "api", Image: "registry.example.com/api:v2"})
-	require.NoError(t, svc.Complete(ctx, changed.ID, deployments.Completion{Outcome: deployments.CompletionApplyFailed}))
+	require.NoError(t, svc.Complete(ctx, changed.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionApplyFailed}))
 	replicas := uint64(2)
 	unchanged := start("payments", "sha-3", compose.Service{
 		Name: "api", Image: "registry.example.com/api:v2", Deploy: compose.ServiceDeploy{Replicas: &replicas},
@@ -78,7 +78,7 @@ func TestListServiceDeploymentsFollowsAttemptTargets(t *testing.T) {
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	svc := deployments.NewService(db, eventbus.NewOutboxDispatcher(outbox.New(db)))
+	svc := deploymentcontroller.NewService(db, eventbus.NewOutboxDispatcher(outbox.New(db)))
 	h := &handler{deployments: deploymentstore.NewStore(db)}
 	file := func(worker string) compose.File {
 		return compose.File{Compose: compose.Compose{Services: compose.Services{
@@ -94,15 +94,15 @@ func TestListServiceDeploymentsFollowsAttemptTargets(t *testing.T) {
 	// Historical whole-stack Attempt: null targets include every service.
 	initial, err := svc.StartIfChanged(ctx, "app", "sha-1", file("worker:v1"), true)
 	require.NoError(t, err)
-	require.NoError(t, svc.Complete(ctx, initial.ID, deployments.Completion{Outcome: deployments.CompletionSucceeded}))
+	require.NoError(t, svc.Complete(ctx, initial.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionSucceeded}))
 	_, err = db.Exec(ctx, "UPDATE deployment_attempts SET details_payload = json_remove(details_payload, '$.target_services', '$.service_revisions')")
 	require.NoError(t, err)
 
 	// A failed update of worker only.
 	failed, err := svc.StartIfChanged(ctx, "app", "sha-2", file("worker:v2"), true,
-		deployments.StartOptions{TargetServices: []string{"worker"}, ServiceCommits: map[string]string{"worker": "worker-commit"}})
+		deploymentcontroller.StartOptions{TargetServices: []string{"worker"}, ServiceCommits: map[string]string{"worker": "worker-commit"}})
 	require.NoError(t, err)
-	require.NoError(t, svc.Complete(ctx, failed.ID, deployments.Completion{Outcome: deployments.CompletionApplyFailed}))
+	require.NoError(t, svc.Complete(ctx, failed.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionApplyFailed}))
 
 	api := history("api")
 	require.Len(t, api, 1, "the unchanged api did not take part in the worker update")
@@ -116,10 +116,10 @@ func TestListServiceDeploymentsFollowsAttemptTargets(t *testing.T) {
 
 	// A later Attempt of the same desired state for api keeps the earlier failed worker Attempt.
 	retry, err := svc.StartIfChanged(ctx, "app", "sha-2", file("worker:v2"), false,
-		deployments.StartOptions{TargetServices: []string{"api"}, ManualRetry: true})
+		deploymentcontroller.StartOptions{TargetServices: []string{"api"}, ManualRetry: true})
 	require.NoError(t, err)
 	require.NotNil(t, retry)
-	require.NoError(t, svc.Complete(ctx, retry.ID, deployments.Completion{Outcome: deployments.CompletionSucceeded}))
+	require.NoError(t, svc.Complete(ctx, retry.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionSucceeded}))
 	assert.Equal(t, generated.ServiceDeploymentStatusFailed, history("worker")[0].Status)
 	assert.Equal(t, generated.ServiceDeploymentStatusSucceeded, history("api")[0].Status)
 

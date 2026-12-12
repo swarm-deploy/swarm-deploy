@@ -59,6 +59,8 @@ const mobileTitle = computed(() => {
       return t("navigation.graph");
     case "cluster":
       return t("navigation.cluster");
+    case "node-details":
+      return pageStore.title || String(route.params.id ?? t("navigation.cluster"));
     case "networks":
       return t("common.networks");
     case "network-details":
@@ -159,12 +161,14 @@ async function selectStack(item: SearchResult) {
 async function selectService(item: SearchResult) {
   const stackName = item.stack?.trim() ?? "";
   const serviceName = item.service?.trim() ?? item.label;
-  if (!stackName || !serviceName) {
+  if (!serviceName) {
     return;
   }
 
   closeSearch();
-  await router.push({ name: "service-details", params: { stack: stackName, service: serviceName } });
+  await router.push(stackName
+    ? { name: "service-details", params: { stack: stackName, service: serviceName } }
+    : { name: "realtime", query: { service: serviceName } });
 }
 
 async function selectSecret(item: SearchResult) {
@@ -213,7 +217,16 @@ onUnmounted(() => {
 
 <template>
   <header class="topbar-shell" :class="{ 'mobile-search-expanded': mobileSearchExpanded }">
-    <h1 class="topbar-mobile-title">{{ mobileTitle }}</h1>
+    <div class="topbar-mobile-heading">
+      <h1 class="topbar-mobile-title">{{ mobileTitle }}</h1>
+      <span
+        v-if="pageStore.status"
+        class="live-indicator topbar-mobile-status"
+        :class="{ 'live-indicator--paused': pageStore.status.tone === 'muted' }"
+      >
+        <span aria-hidden="true" />{{ pageStore.status.label }}
+      </span>
+    </div>
     <div ref="searchRootRef" class="topbar-search" :class="{ 'mobile-open': mobileSearchExpanded }">
       <input
         ref="searchInputRef"

@@ -9,7 +9,7 @@ import (
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -55,7 +55,7 @@ func TestRealSwarmGitOpsPruningDisabled(t *testing.T) {
 	}
 	assertSuccessfulHistory(t, f.latest(t))
 	assert.Equal(t, 1, f.latest(t).AttemptCount)
-	page, err := f.store.List(f.ctx, model.ListFilter{Stacks: []string{f.stack}})
+	page, err := f.store.List(f.ctx, deploymentmodel.ListFilter{Stacks: []string{f.stack}})
 	require.NoError(t, err)
 	require.Len(t, page.Deployments, 2, "repeated reconciliation creates no deployments")
 	f.delivered(t, events.TypeNameServicePruned, 0)

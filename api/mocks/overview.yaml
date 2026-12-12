@@ -102,6 +102,9 @@ components:
         services:
           - name: traefik
             stack: edge
+            docker_id: mock-edge-traefik
+            full_name: edge_traefik
+            managed: true
             sync_status: Synced
             description: Public ingress and TLS termination.
             type: reverseProxy
@@ -115,6 +118,9 @@ components:
                 port: '8080'
           - name: cloudflared
             stack: edge
+            docker_id: mock-edge-cloudflared
+            full_name: edge_cloudflared
+            managed: false
             sync_status: Synced
             description: Secure tunnel from the edge network.
             type: delivery
@@ -124,6 +130,9 @@ components:
             repository_url: https://github.com/cloudflare/cloudflared
           - name: web
             stack: storefront
+            docker_id: mock-storefront-web
+            full_name: storefront_web
+            managed: true
             sync_status: Synced
             description: Customer-facing storefront.
             type: application
@@ -137,6 +146,9 @@ components:
                 port: '8080'
           - name: api
             stack: storefront
+            docker_id: mock-storefront-api
+            full_name: storefront_api
+            managed: true
             sync_status: Synced
             description: Storefront catalog and checkout API.
             type: application
@@ -150,6 +162,9 @@ components:
                 port: '8080'
           - name: checkout-worker
             stack: storefront
+            docker_id: mock-storefront-checkout-worker
+            full_name: storefront_checkout-worker
+            managed: true
             sync_status: Synced
             description: Processes checkout events asynchronously.
             type: application
@@ -159,6 +174,9 @@ components:
             repository_url: https://github.com/swarm-deploy/storefront
           - name: payments-api
             stack: payments
+            docker_id: mock-payments-payments-api
+            full_name: payments_payments-api
+            managed: true
             sync_status: Synced
             description: Payment authorization API.
             type: application
@@ -172,6 +190,9 @@ components:
                 port: '8080'
           - name: payments-worker
             stack: payments
+            docker_id: mock-payments-payments-worker
+            full_name: payments_payments-worker
+            managed: true
             sync_status: OutOfSync
             sync_error: Running image v2.7.3; desired image is v2.8.0.
             description: Captures authorized payments and handles retries.
@@ -182,6 +203,9 @@ components:
             repository_url: https://github.com/swarm-deploy/payments
           - name: prometheus
             stack: observability
+            docker_id: mock-observability-prometheus
+            full_name: observability_prometheus
+            managed: true
             sync_status: Synced
             description: Metrics collection and alert evaluation.
             type: monitoring
@@ -191,6 +215,9 @@ components:
             repository_url: https://github.com/prometheus/prometheus
           - name: grafana
             stack: observability
+            docker_id: mock-observability-grafana
+            full_name: observability_grafana
+            managed: true
             sync_status: Synced
             description: Metrics and logs dashboards.
             type: monitoring
@@ -204,6 +231,9 @@ components:
                 port: '3000'
           - name: loki
             stack: observability
+            docker_id: mock-observability-loki
+            full_name: observability_loki
+            managed: true
             sync_status: Synced
             description: Central log aggregation.
             type: monitoring
@@ -213,6 +243,9 @@ components:
             repository_url: https://github.com/grafana/loki
           - name: postgres
             stack: databases
+            docker_id: mock-databases-postgres
+            full_name: databases_postgres
+            managed: true
             sync_status: Synced
             description: Primary PostgreSQL database.
             type: database
@@ -222,6 +255,9 @@ components:
             repository_url: https://github.com/docker-library/postgres
           - name: nats
             stack: messaging
+            docker_id: mock-messaging-nats
+            full_name: messaging_nats
+            managed: true
             sync_status: Synced
             description: Event and command message bus.
             type: application
@@ -231,6 +267,9 @@ components:
             repository_url: https://github.com/nats-io/nats-server
           - name: cloud-secrets
             stack: secrets
+            docker_id: mock-secrets-cloud-secrets
+            full_name: secrets_cloud-secrets
+            managed: true
             sync_status: Synced
             description: Synchronizes external secrets into Docker Swarm.
             type: secretManager
@@ -240,6 +279,9 @@ components:
             repository_url: https://github.com/swarm-deploy/cloud-secrets
           - name: registry
             stack: delivery
+            docker_id: mock-delivery-registry
+            full_name: delivery_registry
+            managed: true
             sync_status: Synced
             description: Private container image registry.
             type: delivery
@@ -253,6 +295,9 @@ components:
                 port: '5000'
           - name: cron-manager
             stack: automation
+            docker_id: mock-automation-cron-manager
+            full_name: automation_cron-manager
+            managed: true
             sync_status: Synced
             description: Scheduled jobs controller for Docker Swarm.
             type: cronManager
@@ -262,6 +307,9 @@ components:
             repository_url: https://github.com/swarm-deploy/cron-manager
           - name: demo-api
             stack: sandbox
+            docker_id: mock-sandbox-demo-api
+            full_name: sandbox_demo-api
+            managed: true
             sync_status: OutOfSync
             sync_error: No running tasks; the latest task exited with code 1.
             description: Sandbox API used for deployment experiments.

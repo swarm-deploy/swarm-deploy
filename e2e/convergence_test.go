@@ -15,10 +15,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -49,9 +49,9 @@ func TestRealSwarmPausedUpdateRetryAndRecovery(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	sw := swarm.NewSwarm(dockerClient)
 	bus := &dispatcher.NopDispatcher{}
-	lifecycle := deployments.NewService(db, bus)
+	lifecycle := deploymentcontroller.NewService(db, bus)
 	stackDeployer := deployer.NewDeployer(100*time.Millisecond, time.Minute, sw, nil, deployer.NewSecretResolver(deployer.PlaintextDecoder{}))
-	controller := deployments.NewController(lifecycle, stackDeployer, sw.Services, pruner.NewServicePruner(sw.Services, bus, false), &metrics.NopDeploys{})
+	controller := deploymentcontroller.NewController(lifecycle, stackDeployer, sw.Services, pruner.NewServicePruner(sw.Services, bus, false), &metrics.NopDeploys{})
 	sideVersion := "v1"
 	load := func(command string) compose.File {
 		path := filepath.Join(dir, "compose.yaml")
@@ -78,7 +78,7 @@ func TestRealSwarmPausedUpdateRetryAndRecovery(t *testing.T) {
 		require.NoError(t, err)
 		return *file
 	}
-	req := deployments.ExecuteRequest{Stack: config.StackSpec{Name: stack}, Commit: "healthy", Desired: load("sleep 600"), SourceChanged: true, TargetServices: []string{"api", "other"}}
+	req := deploymentcontroller.ExecuteRequest{Stack: config.StackSpec{Name: stack}, Commit: "healthy", Desired: load("sleep 600"), SourceChanged: true, TargetServices: []string{"api", "other"}}
 	result, err := controller.Execute(ctx, req)
 	require.NoError(t, err)
 	assert.Equal(t, deploymentmodel.Succeeded, result.Status)

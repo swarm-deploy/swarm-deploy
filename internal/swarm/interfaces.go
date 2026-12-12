@@ -59,7 +59,7 @@ type ServiceManager interface {
 	Get(ctx context.Context, serviceRef ServiceReference) (Service, error)
 
 	// Logs returns recent logs for a stack service.
-	Logs(ctx context.Context, serviceRef ServiceReference, options ServiceLogsOptions) ([]string, error)
+	Logs(ctx context.Context, serviceRef ServiceReference, options ServiceLogsOptions) (ServiceLogsResult, error)
 
 	// LogTail returns the last byteLimit bytes of original service output and whether output was truncated.
 	LogTail(ctx context.Context, serviceID string, byteLimit int) ([]byte, bool, error)

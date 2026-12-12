@@ -19,17 +19,19 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/middlewares"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
-	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"github.com/swarm-deploy/swarm-deploy/ui"
 )
 
@@ -191,11 +193,13 @@ func NewApplication(
 	swarmService *swarm.Swarm,
 	eventModule *event.Module,
 	resourcesModule *resources.Module,
+	clusterModule *cluster.Module,
 	recommendations recommendationstore.Store,
-	alerts alertstore.Store,
+	alerts alertdomain.Store,
 	assistantService assistant.Assistant,
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,
+	profiles *usecase.ResourceProfiles,
 ) (*Application, error) {
 	h := handlers.New(
 		webConfig.UI,
@@ -207,7 +211,9 @@ func NewApplication(
 		swarmService,
 		eventModule.History,
 		resourcesModule.ServiceStore,
-		resourcesModule.NodeStore,
+		clusterModule.NodeStore,
+		clusterModule.Journal,
+		resourcesModule.NetworkStore,
 		resourcesModule.Secrets.Store,
 		resourcesModule.SecretManagers,
 		recommendations,
@@ -217,6 +223,7 @@ func NewApplication(
 		deploymentsModule.Store,
 		taskLogs,
 		eventModule.Dispatcher,
+		profiles,
 	)
 
 	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(handlers.HandleHTTPError))

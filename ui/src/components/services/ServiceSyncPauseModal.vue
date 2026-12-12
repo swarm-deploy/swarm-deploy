@@ -69,7 +69,7 @@ async function submit() {
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <div class="service-pause-actions">
         <AppButton variant="secondary" type="button" :disabled="pending" @click="emit('close')">{{ t('common.cancel') }}</AppButton>
-        <AppButton type="submit" :disabled="!state || pending">{{ servicePause ? t('syncPause.removeServicePause') : t('common.pauseSync') }}</AppButton>
+        <AppButton type="submit" :disabled="!state || pending">{{ servicePause ? t('syncPause.removeServicePause') : t('syncPause.confirmPause') }}</AppButton>
       </div>
     </div>
   </AppModal>

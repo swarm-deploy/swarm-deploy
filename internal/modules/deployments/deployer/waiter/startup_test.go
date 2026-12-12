@@ -152,8 +152,8 @@ func TestStartupFailuresIgnoreIrrelevantTaskHistory(t *testing.T) {
 					tasks = append(tasks, testRunningTasks(1, now.Add(time.Second))...)
 				}
 				progress := evaluateService("api", swarm.StackService{}, service, tasks, false, dockerswarm.ServiceSpec{}, nil, services.UpdateGeneration{})
-				progress = state.observeStartupFailures(service, progress, now)
-				assert.NotEqual(t, ServiceFailed, progress.State)
+				_, failed := state.observeStartupFailures(service, progress, now)
+				assert.Empty(t, failed.ID)
 			}
 		})
 	}
@@ -181,8 +181,8 @@ func TestStartupFailureBudgetResetsWhenServiceGenerationChanges(t *testing.T) {
 				task.Spec = swarm.NewTaskSpec(service.ServiceSpec.TaskTemplate)
 				progress := runningServiceProgress(ServiceProgress{Name: "api", State: ServicePending, Desired: 1}, service,
 					[]swarm.ServiceTask{task}, services.VerifyNewGeneration, cutoff, nil)
-				progress = state.observeStartupFailures(service, progress, now)
-				assert.Equal(t, elapsed == 60*time.Second, progress.State == ServiceFailed)
+				_, failed := state.observeStartupFailures(service, progress, now)
+				assert.Equal(t, elapsed == 60*time.Second, failed.ID != "")
 			}
 		})
 	}
@@ -206,8 +206,8 @@ func TestStartupFailureBudgetIsPerReplicaOrNode(t *testing.T) {
 				}
 				progress := runningServiceProgress(ServiceProgress{Name: "api", State: ServicePending, Desired: 2}, service,
 					[]swarm.ServiceTask{task}, services.VerifyNewGeneration, service.CreatedAt, nil)
-				progress = state.observeStartupFailures(service, progress, now)
-				assert.Equal(t, elapsed == 40*time.Second, progress.State == ServiceFailed,
+				_, failed := state.observeStartupFailures(service, progress, now)
+				assert.Equal(t, elapsed == 40*time.Second, failed.ID != "",
 					"failure in another replica or node must not start this instance's budget")
 			}
 		})
@@ -235,4 +235,94 @@ func TestTerminalSwarmFailureStillSuppressesRetryAlongsideStartupBudget(t *testi
 		assert.Equal(t, []string{"api", "paused"}, result.UnresolvedServices)
 		assert.Equal(t, 30*time.Second, time.Since(started))
 	})
+}
+
+func TestStartupBudgetWithPreparingReplacement(t *testing.T) {
+	const diagnostic = "error from registry: unexpected HTTP status: 503 Service Unavailable"
+	for _, tc := range []struct {
+		name      string
+		continued bool
+		wantWait  time.Duration
+	}{
+		{"new rejections behind a preparing task", true, 30 * time.Second},
+		{"unchanged rejection while replacement pulls slowly", false, 90 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				manager := swarm.NewMockServiceManager(gomock.NewController(t))
+				api := testReplicatedService("api", "api-id", 1, start, "api:2")
+				manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{api}, nil).AnyTimes()
+				manager.EXPECT().ListTasks(gomock.Any(), api.ID).DoAndReturn(func(context.Context, string) ([]swarm.ServiceTask, error) {
+					elapsed := time.Since(start)
+					rejection := elapsed.Truncate(10 * time.Second)
+					if !tc.continued {
+						rejection = min(rejection, 10*time.Second)
+					}
+					failed := testTask("rejected-"+rejection.String(), 1, swarm.TaskStateShutdown, swarm.TaskStateRejected, start.Add(rejection))
+					failed.Error = diagnostic
+					state := swarm.TaskStatePreparing
+					if elapsed >= 90*time.Second {
+						state = swarm.TaskStateRunning
+					}
+					replacement := testTask("replacement-"+rejection.String(), 1, swarm.TaskStateRunning, state,
+						failed.CreatedAt.Add(time.Nanosecond))
+					return []swarm.ServiceTask{replacement, failed}, nil
+				}).AnyTimes()
+				result, err := NewServiceWaiter(manager, nil, 5*time.Second, 10*time.Minute).Wait(t.Context(), ServiceWaitRequest{
+					StackName: "app", ServiceNames: []string{"api"},
+				})
+				assert.Equal(t, tc.wantWait, time.Since(start))
+				if !tc.continued {
+					require.NoError(t, err)
+					assert.Empty(t, result.UnresolvedServices)
+					return
+				}
+				require.ErrorIs(t, err, ErrRepeatedTaskFailures)
+				require.ErrorIs(t, err, ErrConvergenceFailed)
+				assert.Equal(t, []faults.Cause{{Code: faults.CodeImagePullFailed, Summary: "Docker could not pull the image."}}, faults.Causes(err))
+				assert.Equal(t, []string{"api"}, result.UnresolvedServices)
+				require.Len(t, result.FailedTasks, 1)
+				assert.Equal(t, "rejected-30s", result.FailedTasks[0].FailedTaskID)
+			})
+		})
+	}
+}
+
+func TestStartupBudgetCannotCompleteWithIncompletePoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		manager := swarm.NewMockServiceManager(gomock.NewController(t))
+		api := testReplicatedService("api", "api-id", 1, start, "api:2")
+		worker := testReplicatedService("worker", "worker-id", 1, start, "api:2")
+		manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{api, worker}, nil).AnyTimes()
+		manager.EXPECT().ListTasks(gomock.Any(), api.ID).DoAndReturn(func(context.Context, string) ([]swarm.ServiceTask, error) {
+			failed := testTask("rejected-"+time.Since(start).String(), 1, swarm.TaskStateShutdown, swarm.TaskStateRejected, time.Now())
+			failed.Error = "error from registry: HTTP 503"
+			return []swarm.ServiceTask{failed}, nil
+		}).AnyTimes()
+		manager.EXPECT().ListTasks(gomock.Any(), worker.ID).Return(nil, temporaryDockerError()).AnyTimes()
+		result, err := NewServiceWaiter(manager, nil, 5*time.Second, time.Minute).Wait(t.Context(), ServiceWaitRequest{
+			StackName: "app", ServiceNames: []string{"api", "worker"},
+		})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.NotErrorIs(t, err, ErrRepeatedTaskFailures)
+		assert.NotErrorIs(t, err, ErrConvergenceFailed)
+		assert.Empty(t, result.FailedTasks)
+		assert.Equal(t, []string{"api", "worker"}, result.UnresolvedServices)
+		assert.Equal(t, time.Minute, time.Since(start))
+	})
+}
+
+func TestStartupBudgetDoesNotCountOutOfOrderFailure(t *testing.T) {
+	start := serviceWaitTestTime
+	streak := serviceStartupFailures{instances: map[string]startupFailureStreak{}}
+	failure := func(id string, offset time.Duration) services.ServiceTaskObservation {
+		task := testTask(id, 1, swarm.TaskStateShutdown, swarm.TaskStateRejected, start.Add(offset))
+		return services.ServiceTaskObservation{Latest: task, LastFailure: task}
+	}
+	assert.False(t, streak.observe("1", failure("newer", 10*time.Second), start.Add(10*time.Second)))
+	assert.False(t, streak.observe("1", failure("older", 0), start.Add(40*time.Second)))
+	assert.False(t, streak.observe("1", failure("newer", 10*time.Second), start.Add(45*time.Second)))
+	assert.True(t, streak.observe("1", failure("fresh", 50*time.Second), start.Add(50*time.Second)))
 }

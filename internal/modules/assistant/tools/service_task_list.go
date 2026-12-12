@@ -52,7 +52,9 @@ func NewListServiceTasks(services swarm.ServiceManager) *ListServiceTasks {
 // Definition returns tool metadata visible to the model.
 func (l *ListServiceTasks) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameServiceTaskList,
+		Name:     config.AssistantToolNameServiceTaskList,
+		Tier:     routing.ToolTierCore,
+		Category: "services",
 		Description: "Returns Docker Swarm tasks for a stack service, including historical and terminal tasks, " +
 			"newest first. Task IDs can be passed to service_task_logs_get.",
 		ParametersJSONSchema: map[string]any{

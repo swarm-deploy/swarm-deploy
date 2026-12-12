@@ -10,7 +10,7 @@ import (
 	"github.com/distribution/reference"
 	"github.com/opencontainers/go-digest"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/imagepin"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -75,14 +75,14 @@ var ErrImagePinPlanChanged = errors.New("service image pin evidence changed afte
 
 // ServiceImagePinner coordinates catalog validation, Swarm task evidence, and GitOps publication.
 type ServiceImagePinner struct {
-	catalog   modelstore.Store
+	catalog   servicestore.Store
 	services  swarm.ServiceManager
 	proposals *imagepin.Service
 }
 
 // NewServiceImagePinner creates the application workflow for pinning a running image in Git.
 func NewServiceImagePinner(
-	catalog modelstore.Store, services swarm.ServiceManager, proposals *imagepin.Service,
+	catalog servicestore.Store, services swarm.ServiceManager, proposals *imagepin.Service,
 ) *ServiceImagePinner {
 	return &ServiceImagePinner{catalog: catalog, services: services, proposals: proposals}
 }

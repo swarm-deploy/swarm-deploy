@@ -17,7 +17,7 @@ func (h *handler) AssistantChat(
 	ctx context.Context,
 	req *generated.AssistantChatRequest,
 ) (*generated.AssistantChatResponse, error) {
-	requestSize := len(req.ConversationID.Value) + len(req.RequestID.Value) + len(req.Message.Value)
+	requestSize := len(req.ConversationID.Value) + len(req.RequestID.Value) + len(req.Message.Value) + len(req.Title.Value)
 	if requestSize > assistantChatRequestMaxBytes {
 		return nil, withStatusError(
 			http.StatusRequestEntityTooLarge,
@@ -29,6 +29,7 @@ func (h *handler) AssistantChat(
 		ConversationID: req.ConversationID.Value,
 		RequestID:      req.RequestID.Value,
 		Message:        req.Message.Value,
+		Title:          req.Title.Value,
 		ReadOnly:       req.ReadOnly.Value,
 		WaitTimeoutMS:  int(req.WaitTimeoutMs.Value),
 	}
@@ -77,9 +78,14 @@ func toGeneratedAssistantArtifacts(artifacts []assistant.Artifact) []generated.A
 	}
 	result := make([]generated.AssistantArtifact, 0, len(artifacts))
 	for _, artifact := range artifacts {
-		result = append(result, generated.AssistantArtifact{
-			Type: string(artifact.Type), Label: artifact.Label, URL: toOptString(artifact.URL),
-		})
+		generatedArtifact := generated.AssistantArtifact{
+			ID: toOptString(artifact.ID), Type: string(artifact.Type), Label: artifact.Label,
+			URL: toOptString(artifact.URL), Summary: toOptString(artifact.Summary),
+		}
+		if artifact.CreatedAt != nil {
+			generatedArtifact.CreatedAt = generated.NewOptDateTime(*artifact.CreatedAt)
+		}
+		result = append(result, generatedArtifact)
 	}
 	return result
 }

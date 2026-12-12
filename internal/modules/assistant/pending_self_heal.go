@@ -8,7 +8,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
-func (op OperationType) isSelfHeal() bool {
+func isSelfHealOperation(op OperationType) bool {
 	return op == OperationServiceSelfHealEnable || op == OperationServiceSelfHealDisable
 }
 
@@ -16,7 +16,7 @@ func (t *operationTurn) collectSelfHeal(
 	ctx context.Context, op PendingOperation, target string,
 ) (string, conversation.TokenUsage) {
 	var usage conversation.TokenUsage
-	if !t.operationAllowed(CapabilityServiceOperations, op.Type) {
+	if !t.operationAllowed(op.Type) {
 		t.pending.delete(t.conversationID)
 		return t.texts.Text("operation.forbidden"), usage
 	}

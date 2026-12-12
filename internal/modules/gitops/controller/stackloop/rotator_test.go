@@ -1,6 +1,7 @@
 package stackloop
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -89,6 +90,44 @@ func TestRotatorUsesLoadedContent(t *testing.T) {
 				names = secrets
 			}
 			assert.Equal(t, map[string]string{"app": tt.expectedName}, names)
+		})
+	}
+}
+
+func TestRotatorInlineConfig(t *testing.T) {
+	for _, includePath := range []bool{false, true} {
+		t.Run(fmt.Sprintf("includePath=%t", includePath), func(t *testing.T) {
+			rotator := NewRotator()
+			file := &compose.File{Compose: compose.Compose{Configs: compose.Configs{
+				"app":       {Data: []byte("current")},
+				"empty":     {Data: []byte{}},
+				"external":  {External: true, Name: "external"},
+				"no-source": {},
+			}}}
+			expected := map[string]string{
+				"app":   rotator.buildRotatedObjectName("demo", "app", "", []byte("current"), 8, false),
+				"empty": rotator.buildRotatedObjectName("demo", "empty", "", []byte{}, 8, false),
+			}
+			names, _, err := rotator.DesiredResourceNames(file, "demo", 8, includePath)
+			require.NoError(t, err)
+			assert.Equal(t, expected, names)
+			changed, err := rotator.Rotate(file, "demo", 8, includePath)
+			require.NoError(t, err)
+			assert.True(t, changed)
+			for alias, name := range expected {
+				config := file.Compose.Configs[alias]
+				assert.Equal(t, name, config.Name)
+				assert.Equal(t, alias, config.Labels.Map[labelsdict.RotatedResourceLogicalNameLabelKey])
+				assert.Equal(t, labelsdict.RotatedResourceManagedLabelValue, config.Labels.Map[labelsdict.RotatedResourceManagedLabelKey])
+			}
+			names, _, err = rotator.DesiredResourceNames(file, "demo", 8, includePath)
+			require.NoError(t, err)
+			assert.Equal(t, expected, names)
+			file.Compose.Configs["app"].Data = []byte("changed")
+			changed, err = rotator.Rotate(file, "demo", 8, includePath)
+			require.NoError(t, err)
+			assert.True(t, changed)
+			assert.NotEqual(t, expected["app"], file.Compose.Configs["app"].Name)
 		})
 	}
 }

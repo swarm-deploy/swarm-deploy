@@ -47,7 +47,9 @@ func NewGetTaskLogs(logs *logparser.Service) *GetTaskLogs {
 // Definition returns tool metadata visible to the model.
 func (g *GetTaskLogs) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameServiceTaskLogsGet,
+		Name:                  config.AssistantToolNameServiceTaskLogsGet,
+		Category:              "services",
+		IncidentInvestigation: true,
 		Description: "Returns bounded logs for a specific Docker Swarm task with optional shared " +
 			"JSON/logfmt parsing, normalized level filtering, and exact attribute filtering.",
 		ParametersJSONSchema: map[string]any{

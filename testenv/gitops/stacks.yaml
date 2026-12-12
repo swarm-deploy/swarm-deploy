@@ -3,3 +3,11 @@ stacks:
     composeFile: whoami.yaml
   - name: testenv-valkey
     composeFile: valkey.yaml
+  - name: testenv-other
+    composeFile: whoami.yaml
+  - name: testenv-broken
+    composeFile: broken.yaml
+  - name: testenv-init
+    composeFile: init.yaml
+  - name: testenv-injection
+    composeFile: injection.yaml

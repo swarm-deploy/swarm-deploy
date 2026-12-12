@@ -45,8 +45,11 @@ func (g *GetServiceLogs) Definition() routing.ToolDefinition {
 	)
 
 	return routing.ToolDefinition{
-		Name:        config.AssistantToolNameServiceLogsGet,
-		Description: "Returns recent logs from a specific stack service.",
+		Name:                  config.AssistantToolNameServiceLogsGet,
+		Tier:                  routing.ToolTierCore,
+		Category:              "services",
+		Description:           "Returns recent logs from a specific stack service.",
+		IncidentInvestigation: true,
 		ParametersJSONSchema: map[string]any{
 			"type": "object",
 			"required": []string{
@@ -107,15 +110,17 @@ func (g *GetServiceLogs) Execute(ctx context.Context, request routing.Request) (
 		queryOptions.Until = &exclusiveUntil
 	}
 
-	logs, err := g.logsInspector.Logs(ctx, swarm.NewServiceReference(params.StackName, params.ServiceName), queryOptions)
+	result, err := g.logsInspector.Logs(ctx, swarm.NewServiceReference(params.StackName, params.ServiceName), queryOptions)
 	if err != nil {
 		return routing.Response{}, err
 	}
 
+	logs := result.Lines
 	hasMore := len(logs) > params.Limit
 	if hasMore {
 		logs = logs[1:]
 	}
+	hasMore = hasMore || result.Truncated
 
 	nextUntil := ""
 	if hasMore && len(logs) > 0 {
@@ -151,15 +156,29 @@ func (g *GetServiceLogs) Execute(ctx context.Context, request routing.Request) (
 
 		// NextUntil is a cursor for the next page of older logs.
 		NextUntil string `json:"next_until,omitempty"`
+
+		// Truncated reports that the byte budget omitted part of the selected logs.
+		Truncated bool `json:"truncated"`
+
+		// TruncationReason identifies why the selected logs are incomplete.
+		TruncationReason string `json:"truncation_reason,omitempty"`
+
+		// AppliedByteLimit is the decoded log byte budget applied by the Docker adapter.
+		AppliedByteLimit int `json:"applied_byte_limit"`
 	}{
-		StackName:    params.StackName,
-		ServiceName:  params.ServiceName,
-		Logs:         logs,
-		Count:        len(logs),
-		AppliedSince: formatTimePointer(params.Since),
-		AppliedUntil: formatTimePointer(params.Until),
-		HasMore:      hasMore,
-		NextUntil:    nextUntil,
+		StackName:        params.StackName,
+		ServiceName:      params.ServiceName,
+		Logs:             logs,
+		Count:            len(logs),
+		AppliedSince:     formatTimePointer(params.Since),
+		AppliedUntil:     formatTimePointer(params.Until),
+		HasMore:          hasMore,
+		NextUntil:        nextUntil,
+		Truncated:        result.Truncated,
+		AppliedByteLimit: result.AppliedByteLimit,
+	}
+	if result.Truncated {
+		payload.TruncationReason = "byte_limit"
 	}
 
 	return routing.Response{Payload: payload}, nil

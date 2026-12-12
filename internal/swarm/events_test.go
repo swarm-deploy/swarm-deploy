@@ -19,6 +19,7 @@ func TestEventsRoutesTypedEventsThroughSingleDockerStream(t *testing.T) {
 	events := newEvents(client)
 	nodes := events.SubscribeNodes()
 	secrets := events.SubscribeSecrets()
+	networks := events.SubscribeNetworks()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -28,11 +29,14 @@ func TestEventsRoutesTypedEventsThroughSingleDockerStream(t *testing.T) {
 
 	options := requireEventOptions(t, client.options)
 	assert.ElementsMatch(t,
-		[]string{string(dockerevents.NodeEventType), string(dockerevents.SecretEventType)},
+		[]string{
+			string(dockerevents.NodeEventType), string(dockerevents.SecretEventType), string(dockerevents.NetworkEventType),
+		},
 		options.Filters.Get("type"),
 	)
 	assert.Equal(t, ResyncReasonConnected, requireEvent(t, nodes.Resync).Reason)
 	assert.Equal(t, ResyncReasonConnected, requireEvent(t, secrets.Resync).Reason)
+	assert.Equal(t, ResyncReasonConnected, requireEvent(t, networks.Resync).Reason)
 
 	client.messages <- dockerevents.Message{
 		Type:   dockerevents.NodeEventType,
@@ -66,6 +70,17 @@ func TestEventsRoutesTypedEventsThroughSingleDockerStream(t *testing.T) {
 	assert.Equal(t, map[string]string{"name": "database-password"}, secretEvent.Attributes)
 	assert.Equal(t, time.Unix(0, 42), secretEvent.Time)
 
+	client.messages <- dockerevents.Message{
+		Type: dockerevents.NetworkEventType, Action: "disconnect",
+		Actor: dockerevents.Actor{ID: "network-1", Attributes: map[string]string{"name": "app_backend"}},
+		Time:  11,
+	}
+	networkEvent := requireEvent(t, networks.Events)
+	assert.Equal(t, "network-1", networkEvent.NetworkID)
+	assert.Equal(t, EventAction("disconnect"), networkEvent.Action, "Docker action must remain unchanged")
+	assert.Equal(t, map[string]string{"name": "app_backend"}, networkEvent.Attributes)
+	assert.Equal(t, time.Unix(11, 0), networkEvent.Time)
+
 	cancel()
 	require.NoError(t, <-done)
 }
@@ -79,6 +94,7 @@ func TestEventsPublishesResyncToAllSubscribersAfterReconnect(t *testing.T) {
 	nodesOne := events.SubscribeNodes()
 	nodesTwo := events.SubscribeNodes()
 	secrets := events.SubscribeSecrets()
+	networks := events.SubscribeNetworks()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -92,6 +108,7 @@ func TestEventsPublishesResyncToAllSubscribersAfterReconnect(t *testing.T) {
 	assert.Equal(t, ResyncReasonConnected, requireEvent(t, nodesOne.Resync).Reason)
 	assert.Equal(t, ResyncReasonConnected, requireEvent(t, nodesTwo.Resync).Reason)
 	assert.Equal(t, ResyncReasonConnected, requireEvent(t, secrets.Resync).Reason)
+	assert.Equal(t, ResyncReasonConnected, requireEvent(t, networks.Resync).Reason)
 
 	client.errs <- errors.New("connection lost")
 	requireEventOptions(t, client.options)
@@ -101,6 +118,7 @@ func TestEventsPublishesResyncToAllSubscribersAfterReconnect(t *testing.T) {
 	assert.Equal(t, ResyncReasonReconnect, requireEvent(t, nodesOne.Resync).Reason)
 	assert.Equal(t, ResyncReasonReconnect, requireEvent(t, nodesTwo.Resync).Reason)
 	assert.Equal(t, ResyncReasonReconnect, requireEvent(t, secrets.Resync).Reason)
+	assert.Equal(t, ResyncReasonReconnect, requireEvent(t, networks.Resync).Reason)
 
 	cancel()
 	require.NoError(t, <-done)
@@ -204,6 +222,22 @@ func TestEventOverflowIsBoundedAndRequestsOneResync(t *testing.T) {
 	assertNoEvent(t, subscription.Resync)
 }
 
+func TestNetworkEventOverflowRequestsResync(t *testing.T) {
+	t.Parallel()
+
+	events := newEvents(nil)
+	events.subscriberBufferSize = 1
+	subscription := events.SubscribeNetworks()
+	defer subscription.Close()
+
+	events.dispatch(context.Background(), dockerNetworkEvent("network-1", "connect"))
+	events.dispatch(context.Background(), dockerNetworkEvent("network-1", "disconnect"))
+
+	assert.Equal(t, EventAction("connect"), requireEvent(t, subscription.Events).Action)
+	assert.Equal(t, ResyncReasonOverflow, requireEvent(t, subscription.Resync).Reason)
+	assertNoEvent(t, subscription.Events)
+}
+
 func TestEventTopicPreservesAcceptedEventOrder(t *testing.T) {
 	t.Parallel()
 
@@ -300,6 +334,12 @@ func dockerNodeEvent(nodeID string) dockerevents.Message {
 		Type:   dockerevents.NodeEventType,
 		Action: dockerevents.ActionUpdate,
 		Actor:  dockerevents.Actor{ID: nodeID},
+	}
+}
+
+func dockerNetworkEvent(networkID string, action dockerevents.Action) dockerevents.Message {
+	return dockerevents.Message{
+		Type: dockerevents.NetworkEventType, Action: action, Actor: dockerevents.Actor{ID: networkID},
 	}
 }
 

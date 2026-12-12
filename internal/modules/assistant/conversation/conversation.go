@@ -6,6 +6,8 @@ import "time"
 type Turn struct {
 	// Sequence is assigned by the history repository and omitted from the stored payload.
 	Sequence int `json:"-"`
+	// CreatedAt is the persisted message timestamp, or zero for legacy messages without one.
+	CreatedAt time.Time `json:"-"`
 	// Role is a participant role ("user", "assistant", or "system").
 	Role string `json:"role"`
 	// Content is a raw message text.
@@ -16,6 +18,21 @@ type Turn struct {
 	Selection *Selection `json:"selection,omitempty"`
 	// Artifacts contains structured outputs produced by an assistant operation.
 	Artifacts []Artifact `json:"artifacts,omitempty"`
+	// ToolCalls contains safe tool evidence retained for postmortem generation.
+	// It is persisted with the turn but is not exposed by the chat HTTP API.
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+}
+
+// ToolCall contains one tool invocation and its safe result or error.
+type ToolCall struct {
+	// Name identifies the executed tool.
+	Name string `json:"name"`
+	// Arguments contains the model-supplied JSON arguments.
+	Arguments string `json:"arguments,omitempty"`
+	// Result contains the safe JSON result returned to the model.
+	Result string `json:"result,omitempty"`
+	// Error contains the safe error result returned to the model.
+	Error string `json:"error,omitempty"`
 }
 
 // ArtifactType identifies the presentation kind of an assistant artifact.
@@ -26,16 +43,24 @@ const (
 	ArtifactTypePullRequest ArtifactType = "pull_request"
 	// ArtifactTypeGitBranch identifies a published Git branch.
 	ArtifactTypeGitBranch ArtifactType = "git_branch"
+	// ArtifactTypePostmortem identifies a saved incident postmortem.
+	ArtifactTypePostmortem ArtifactType = "postmortem"
 )
 
 // Artifact describes a durable output produced by an assistant operation.
 type Artifact struct {
+	// ID identifies the artifact in the durable artifact registry when available.
+	ID string `json:"id,omitempty"`
 	// Type identifies how clients present the artifact.
 	Type ArtifactType `json:"type"`
 	// Label is the user-visible artifact name.
 	Label string `json:"label"`
 	// URL opens the artifact in its external system when available.
 	URL string `json:"url,omitempty"`
+	// Summary is an optional compact artifact description.
+	Summary string `json:"summary,omitempty"`
+	// CreatedAt is when the artifact was first created when known.
+	CreatedAt *time.Time `json:"created_at,omitempty"`
 }
 
 // Selection contains a single-choice prompt attached to an assistant turn.

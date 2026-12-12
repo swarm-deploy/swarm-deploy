@@ -57,7 +57,8 @@ Repeated task failures without startup progress can finish an Attempt after a
 30-second failure budget and publish `DeployFailed` before the full convergence
 timeout. The budget starts at the first observed failure and requires distinct
 failed tasks in the same desired replica slot or global node. Running replacements
-reset it; pending replacements alone cannot exhaust it. The Attempt remains
+reset it; pending replacements alone and incomplete observations cannot exhaust it.
+The Attempt remains
 retryable through the existing backoff unless a terminal Swarm failure was also
 observed. Unverified services remain unresolved, and no successful baseline is recorded.
 A reconciliation step can fail after a successful Attempt. GitOps publishes internal
@@ -84,7 +85,12 @@ Startup does not read, import, update or delete `event-history.json`. The file m
 remain as an operator-owned archive, but SQLite is the only active Event History store.
 The Outbox uses a bounded worker pool after publication commits and preserves ordering
 within each subscription. Failed projections retry independently. The internal `ServiceCatalogUpdated` event updates
-RAG after service metadata is committed and is excluded from user history.
+RAG after service metadata is committed and is excluded from user history. An empty stack
+means a full-catalog refresh after startup discovery, including external and standalone
+services and removal of stale embeddings. DeploySuccess still emits a stack-scoped refresh.
+Unchanged documents reuse cached embeddings. When
+`assistant.model.embeddingName` is empty, the Assistant acknowledges these events without
+embedding-provider requests or embedding-cache changes; lexical retrieval reads the catalog directly.
 
 History can be viewed via API:
 

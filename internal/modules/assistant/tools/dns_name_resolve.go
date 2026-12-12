@@ -30,6 +30,7 @@ func NewDNSNameResolve() *DNSNameResolve {
 func (d *DNSNameResolve) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameDNSNameResolve,
+		Category:    "network",
 		Description: "Resolves a DNS name and returns resolved IP addresses.",
 		ParametersJSONSchema: map[string]any{
 			"type": "object",

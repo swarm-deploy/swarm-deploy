@@ -26,8 +26,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
@@ -75,8 +75,14 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				requests.Add(1)
 				w.Header().Set("Content-Type", "application/json")
+				if len(tc.allow) > 0 && requests.Load() == 2 {
+					writeChatResponse(t, w, "This operation is forbidden by `assistant.tools`.", nil)
+					return
+				}
 				assert.NoError(t, json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","operation":{"type":"service_self_heal_disable","target":"jobs/backup"}}`}}},
+					"choices": []map[string]any{{"message": map[string]any{
+						"tool_calls": []map[string]any{modelToolCall("op-sh", operationPrepareName, `{"type":"service_self_heal_disable","stack":"jobs","service":"backup"}`)},
+					}}},
 				}))
 			}))
 			defer server.Close()
@@ -99,7 +105,11 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 			assertNoProposal()
 			if tc.confirmed == "" {
 				assert.Nil(t, first.Selection)
-				assert.EqualValues(t, 1, requests.Load())
+				expected := int32(1)
+				if len(tc.allow) > 0 {
+					expected = 2
+				}
+				assert.EqualValues(t, expected, requests.Load())
 				return
 			}
 			require.NotNil(t, first.Selection)
@@ -194,19 +204,20 @@ func newSelfHealChat(
 	proposals, err := selfheal.New(cfg, cfg.Spec.GitOps.Sync.Policy.SelfHeal, cfg.Spec.GitOps.Git, cfg.Spec.DataDir)
 	require.NoError(t, err)
 	db := testutil.OpenSQLite(t)
-	catalog := modelstore.NewSQLStore(db)
-	require.NoError(t, catalog.ReplaceStack(t.Context(), "jobs", []model.Info{{Stack: "jobs", Name: "backup"}}))
+	catalog := servicestore.NewSQLStore(db)
+	require.NoError(t, catalog.ReplaceStack(t.Context(), "jobs", []servicedomain.Info{{Stack: "jobs", Name: "backup"}}))
 	selfHeal := usecase.NewServiceSelfHealChanger(catalog, proposals)
-	executor := tools.NewExecutor(&resources.Module{ServiceStore: catalog}, &gitops.Module{}, selfHeal, nil, nil,
+	executor := tools.NewExecutor(&resources.Module{ServiceStore: catalog}, nil, &gitops.Module{}, selfHeal, nil, nil,
 		&alertmanagement.Module{}, &event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec)
-	service, err := NewService(Config{
-		Localizer: testAssistantTexts(t, language), Enabled: true,
-		ModelName: "test-model", BaseURL: baseURL, APIToken: "test-token", MaxTokens: 200,
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec, nil, nil)
+	service, err := NewService(t.Context(), Config{
+		Localizer: testAssistantTexts(t, language), SystemTimezone: time.UTC, Enabled: true,
+		ModelName: "test-model", BaseURL: baseURL, MaxTokens: 200,
 		AllowedTools: allowed, ConversationInMemoryTTL: time.Hour,
 		ConversationHistory: conversation.NewSQLHistoryStorage(db),
 		PrepareSelfHeal:     selfHeal.Prepare,
-	}, catalog, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}, catalog, newRAGRepository(t), newTestModelProvider(baseURL, "", ""),
+		newTestModelProvider(baseURL, "", ""), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 	return service, repo, commit
 }

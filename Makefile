@@ -20,11 +20,12 @@ test:
 	go test ./...
 
 .PHONY: check
-check: lint test test-compatibility
+check: lint test test-compatibility cli
 
-.PHONY: test-cli
+.PHONY: cli
 cli:
-	go run ./cmd/sd/main.go lint ./example/04-assistant/swarm-deploy.yaml
+	go run ./cmd/sd/main.go lint ./testenv/swarm-deploy.yaml
+	go run ./cmd/sd/main.go lint ./testenv/swarm-deploy.assistant.yaml
 
 .PHONY: test-compatibility
 test-compatibility:

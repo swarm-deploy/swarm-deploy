@@ -15,13 +15,14 @@ import (
 	reflect "reflect"
 
 	githosting "github.com/swarm-deploy/swarm-deploy/internal/githosting"
+	domain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	history "github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	differ "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
 	diff "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ/diff"
 	git "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
-	model "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/model"
-	modelstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
-	model0 "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	model "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
+	modelstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
+	model0 "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	registry "github.com/swarm-deploy/swarm-deploy/internal/registry"
 	swarm "github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	gomock "go.uber.org/mock/gomock"
@@ -129,10 +130,10 @@ func (m *MockNodesReader) EXPECT() *MockNodesReaderMockRecorder {
 }
 
 // ReadAll mocks base method.
-func (m *MockNodesReader) ReadAll(ctx context.Context) ([]swarm.Node, error) {
+func (m *MockNodesReader) ReadAll(ctx context.Context) ([]domain.Node, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ReadAll", ctx)
-	ret0, _ := ret[0].([]swarm.Node)
+	ret0, _ := ret[0].([]domain.Node)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

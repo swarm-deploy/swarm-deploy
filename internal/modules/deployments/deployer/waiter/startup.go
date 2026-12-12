@@ -8,6 +8,7 @@ import (
 	"time"
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -19,12 +20,13 @@ var ErrRepeatedTaskFailures = errors.New("repeated task failures exhausted start
 
 type startupObservation struct {
 	cutoff time.Time
-	tasks  map[string]swarm.ServiceTask
+	tasks  map[string]services.ServiceTaskObservation
 }
 
 type startupFailureStreak struct {
 	since    time.Time
 	lastID   string
+	created  time.Time
 	repeated bool
 }
 
@@ -37,15 +39,15 @@ type serviceStartupFailures struct {
 
 func (s *waitState) observeStartupFailures(
 	service swarm.StackService, progress ServiceProgress, now time.Time,
-) ServiceProgress {
-	if progress.taskLookupFailed {
-		return progress // Missing evidence neither resets nor exhausts a failure streak.
-	}
+) (ServiceProgress, swarm.ServiceTask) {
 	observation := progress.startup
 	progress.startup = nil
+	if progress.taskLookupFailed {
+		return progress, swarm.ServiceTask{} // A failed lookup is not evidence.
+	}
 	if progress.State != ServicePending || observation == nil {
 		delete(s.startupFailures, progress.Name)
-		return progress
+		return progress, swarm.ServiceTask{}
 	}
 	if s.startupFailures == nil {
 		s.startupFailures = make(map[string]*serviceStartupFailures)
@@ -60,43 +62,44 @@ func (s *waitState) observeStartupFailures(
 		s.startupFailures[progress.Name] = failures
 	}
 	for _, instance := range slices.Sorted(maps.Keys(observation.tasks)) {
-		task := observation.tasks[instance]
-		if failures.observe(instance, task, now) {
-			progress.failTask(task, "repeated task failures without startup progress for "+startupFailureBudget.String())
-			progress.startupBudgetExceeded = true
-			return progress
+		tasks := observation.tasks[instance]
+		if failures.observe(instance, tasks, now) {
+			return progress, tasks.LastFailure
 		}
 	}
-	return progress
+	return progress, swarm.ServiceTask{}
 }
 
-func (s *serviceStartupFailures) observe(instance string, task swarm.ServiceTask, now time.Time) bool {
-	if task.CurrentState == swarm.TaskStateRunning || task.CurrentState == swarm.TaskStateComplete {
-		delete(s.instances, instance)
-		return false
+func (s *serviceStartupFailures) observe(instance string, tasks services.ServiceTaskObservation, now time.Time) bool {
+	streak := s.instances[instance]
+	started, failed := tasks.LastStarted, tasks.LastFailure
+	// Keep the newest known creation boundary even after recovery, so trimmed or
+	// out-of-order task histories cannot resurrect older failures.
+	if started.ID != "" && !started.CreatedAt.Before(streak.created) &&
+		(started.ID != streak.lastID || !streak.since.IsZero()) {
+		streak = startupFailureStreak{lastID: started.ID, created: started.CreatedAt}
 	}
-	if task.ID == "" || (task.CurrentState != swarm.TaskStateFailed &&
-		task.CurrentState != swarm.TaskStateRejected && task.CurrentState != swarm.TaskStateOrphaned) {
-		// Replacements and gaps retain the streak, but preparing a new task is
-		// not itself failure evidence, even after the budget has elapsed.
-		return false
-	}
-	streak, exists := s.instances[instance]
-	if !exists {
-		streak.since = now
-	} else if streak.lastID != task.ID {
-		streak.repeated = true
-	}
-	streak.lastID = task.ID
-	s.instances[instance] = streak
-	return streak.repeated && now.Sub(streak.since) >= startupFailureBudget
-}
-
-func (s *waitState) startupBudgetExceeded() bool {
-	for _, progress := range s.last {
-		if progress.startupBudgetExceeded {
-			return true
+	if failed.ID == "" || (started.ID != "" && !failed.CreatedAt.After(started.CreatedAt)) {
+		if streak.lastID != "" {
+			s.instances[instance] = streak
 		}
+		return false
 	}
-	return false
+	fresh := streak.lastID == "" || (failed.ID != streak.lastID && failed.CreatedAt.After(streak.created)) ||
+		(streak.since.IsZero() && failed.ID == streak.lastID && failed.ID == tasks.Latest.ID)
+	if fresh {
+		if streak.since.IsZero() {
+			streak.since = now
+		} else {
+			streak.repeated = true
+		}
+		streak.lastID, streak.created = failed.ID, failed.CreatedAt
+		s.instances[instance] = streak
+	}
+	// A replacement may already be preparing. Only a new failure, not the age
+	// of an unchanged failure behind that replacement, can stop that attempt.
+	if failed.ID != streak.lastID {
+		return false
+	}
+	return streak.repeated && now.Sub(streak.since) >= startupFailureBudget && (fresh || failed.ID == tasks.Latest.ID)
 }

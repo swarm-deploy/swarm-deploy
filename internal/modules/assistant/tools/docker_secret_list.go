@@ -25,6 +25,7 @@ func NewDockerSecretList(secretReader swarm.SecretManager) *DockerSecretList {
 func (l *DockerSecretList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameDockerSecretList,
+		Category:    "cluster",
 		Description: "Returns current Docker secrets snapshot.",
 		ParametersJSONSchema: map[string]any{
 			"type":       "object",

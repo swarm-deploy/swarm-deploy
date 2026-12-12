@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -27,7 +27,7 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 	publisher := eventbus.NewOutboxDispatcher(outbox.New(db))
-	svc := deployments.NewService(db, publisher)
+	svc := deploymentcontroller.NewService(db, publisher)
 	replicas := uint64(3)
 	attempt, err := svc.StartIfChanged(ctx, "app", "sha", compose.File{Compose: compose.Compose{Services: compose.Services{{
 		Name: "api", Image: "image:1",
@@ -42,7 +42,7 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 		Name: "metrics", Image: "metrics:1", Deploy: compose.ServiceDeploy{Mode: "global"},
 	}, {
 		Name: "batch", Image: "batch:1", Deploy: compose.ServiceDeploy{Mode: "replicated-job"},
-	}}}}, true, deployments.StartOptions{TargetServices: []string{"api",
+	}}}}, true, deploymentcontroller.StartOptions{TargetServices: []string{"api",
 
 		"worker",
 
@@ -72,8 +72,8 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 		Status: deploymentmodel.InitJobFailed, StartedAt: now, FinishedAt: now.Add(time.Second),
 		LogsAvailable: false,
 	}))
-	require.NoError(t, svc.Complete(ctx, attempt.ID, deployments.Completion{
-		Outcome:    deployments.CompletionApplyFailed,
+	require.NoError(t, svc.Complete(ctx, attempt.ID, deploymentcontroller.Completion{
+		Outcome:    deploymentcontroller.CompletionApplyFailed,
 		Diagnostic: errors.New("update service api: pull https://user:password@registry.example/image: image not found"),
 	}))
 	detail, err := h.GetDeployment(ctx, generated.GetDeploymentParams{ID: attempt.DeploymentID})
@@ -177,7 +177,7 @@ func TestDeploymentFiltersUsesAllRecordedStacks(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 	h := &handler{deployments: deploymentstore.NewStore(db)}
-	creation := deployments.NewService(db, eventbus.NewOutboxDispatcher(outbox.New(db)))
+	creation := deploymentcontroller.NewService(db, eventbus.NewOutboxDispatcher(outbox.New(db)))
 	for _, tc := range []struct {
 		stack   string
 		commit  string
@@ -188,7 +188,7 @@ func TestDeploymentFiltersUsesAllRecordedStacks(t *testing.T) {
 	} {
 		_, err := creation.StartIfChanged(ctx, tc.stack, tc.commit, compose.File{Compose: compose.Compose{
 			Services: compose.Services{{Name: tc.service, Image: "image:1"}},
-		}}, true, deployments.StartOptions{TargetServices: []string{tc.service}},
+		}}, true, deploymentcontroller.StartOptions{TargetServices: []string{tc.service}},
 		)
 		require.NoError(t, err)
 	}

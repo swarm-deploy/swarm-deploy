@@ -69,6 +69,46 @@ func openAtMigration1(t *testing.T) (*SQLXDatabase, *goose.Provider) {
 	return db, provider
 }
 
+func TestAssistantArtifactsMigrationBackfillsChatArtifactsWithoutInventingTime(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 17)
+	require.NoError(t, err)
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	_, err = db.Exec(t.Context(),
+		"INSERT INTO assistant_chats(id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+		"chat", "Incident", now, now,
+	)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(),
+		"INSERT INTO assistant_turns(chat_id, sequence, payload) VALUES (?, ?, ?)",
+		"chat", 3,
+		`{"role":"assistant","content":"Published","artifacts":[{"type":"pull_request","label":"PR #42","url":"https://example.com/pull/42"}]}`,
+	)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+
+	var artifact struct {
+		ID           string       `db:"id"`
+		ChatID       string       `db:"chat_id"`
+		TurnSequence int          `db:"turn_sequence"`
+		Type         string       `db:"type"`
+		Label        string       `db:"label"`
+		URL          string       `db:"url"`
+		CreatedAt    sql.NullTime `db:"created_at"`
+	}
+	require.NoError(t, db.Get(t.Context(), &artifact,
+		"SELECT id, chat_id, turn_sequence, type, label, url, created_at FROM assistant_artifacts",
+	))
+	assert.NotEmpty(t, artifact.ID)
+	assert.Equal(t, "chat", artifact.ChatID)
+	assert.Equal(t, 3, artifact.TurnSequence)
+	assert.Equal(t, "pull_request", artifact.Type)
+	assert.Equal(t, "PR #42", artifact.Label)
+	assert.Equal(t, "https://example.com/pull/42", artifact.URL)
+	assert.False(t, artifact.CreatedAt.Valid, "legacy turns must not receive an invented artifact timestamp")
+}
+
 func TestDeploymentAttemptMigrationPreservesPopulatedV1Database(t *testing.T) {
 	db, provider := openAtMigration1(t)
 	finished := time.Date(2026, 10, 18, 10, 0, 0, 0, time.UTC)
@@ -418,6 +458,34 @@ func TestTimestampRoundTrip(t *testing.T) {
 	}))
 }
 
+func TestRAGEndpointMigrationPreservesLegacyCache(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 13)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO assistant_rag_embeddings
+		(stack,service,embedding_model,document_version,document_hash,dimensions,embedding,updated_at)
+		VALUES ('app','api','model',1,'hash',2,'[1,0]',0)`)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(t.Context(), 14)
+	require.NoError(t, err)
+	var entry struct {
+		EndpointHash string `db:"endpoint_hash"`
+		Embedding    string `db:"embedding"`
+	}
+	require.NoError(t, db.Get(t.Context(), &entry,
+		"SELECT endpoint_hash, embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Empty(t, entry.EndpointHash, "legacy endpoint is unknown and must not match any current endpoint hash")
+	assert.Equal(t, "[1,0]", entry.Embedding)
+
+	_, err = provider.Down(t.Context())
+	require.NoError(t, err)
+	var embedding string
+	require.NoError(t, db.Get(t.Context(), &embedding,
+		"SELECT embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Equal(t, "[1,0]", embedding)
+}
+
 func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	db, err := OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
@@ -459,7 +527,10 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 		"text-time", "NodeJoined", 1, "2026-04-05T06:07:08Z", `{}`)
 	require.Error(t, err, "SQL timestamps must be stored as INTEGER")
 
-	for _, table := range []string{"notification_messages", "alert_failure_streaks"} {
+	for _, table := range []string{
+		"notification_messages", "alert_failure_streaks", "assistant_rag_embeddings", "assistant_rag_metadata",
+		"assistant_artifacts", "assistant_artifact_resources", "networks",
+	} {
 		var count int
 		require.NoError(t, db.Get(t.Context(), &count,
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table))
@@ -468,7 +539,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 12, appliedVersions)
+	assert.Equal(t, 20, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
@@ -902,4 +973,49 @@ func TestOpenIgnoresLegacyJSONFiles(t *testing.T) {
 		t.Context(), &legacyTableCount, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='legacy_imports'",
 	))
 	assert.Zero(t, legacyTableCount)
+}
+
+func TestRAGMetadataMigrationPreservesLegacyCache(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 14)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO assistant_rag_embeddings
+  (stack,service,embedding_model,endpoint_hash,document_version,document_hash,dimensions,embedding,updated_at)
+  VALUES ('app','api','model','endpoint',1,'hash',2,'[1,0]',0)`)
+	require.NoError(t, err)
+	_, err = provider.UpTo(t.Context(), 15)
+	require.NoError(t, err)
+	var count int
+	require.NoError(t, db.Get(t.Context(), &count, "SELECT count(*) FROM assistant_rag_metadata"))
+	assert.Zero(t, count, "migration must not guess the embedding space")
+	_, err = provider.Down(t.Context())
+	require.NoError(t, err)
+	var embedding string
+	require.NoError(t, db.Get(t.Context(), &embedding,
+		"SELECT embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Equal(t, "[1,0]", embedding)
+}
+
+func TestServiceCatalogOwnershipMigrationBackfillsEveryLegacyRow(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 19)
+	require.NoError(t, err)
+	for _, payload := range []string{
+		`{}`, `{"managed":false,"spec":{"labels":{}}}`,
+		`{"managed":false,"spec":{"labels":{"org.swarm-deploy.service.managed":"false"}}}`,
+		`{"managed":true,"spec":{"labels":{"org.swarm-deploy.service.managed":"true"}}}`,
+	} {
+		_, err = db.Exec(t.Context(), "INSERT INTO services(stack,name,payload) VALUES(?,?,?)", "app", payload, payload)
+		require.NoError(t, err)
+	}
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+	var owners []string
+	require.NoError(t, db.Select(t.Context(), &owners, "SELECT managed_by FROM services"))
+	assert.Equal(t, []string{"gitops", "gitops", "gitops", "gitops"}, owners)
+	_, err = db.Exec(t.Context(), "INSERT INTO services(stack,name,payload) VALUES('','new','{}')")
+	require.NoError(t, err)
+	var unowned int
+	require.NoError(t, db.Get(t.Context(), &unowned, "SELECT count(*) FROM services WHERE managed_by IS NULL"))
+	assert.Equal(t, 1, unowned)
 }

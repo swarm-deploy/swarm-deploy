@@ -25,6 +25,7 @@ func NewDockerPluginList(pluginReader PluginReader) *DockerPluginList {
 func (l *DockerPluginList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameDockerPluginList,
+		Category:    "cluster",
 		Description: "Returns current Docker plugins snapshot.",
 		ParametersJSONSchema: map[string]any{
 			"type":       "object",
