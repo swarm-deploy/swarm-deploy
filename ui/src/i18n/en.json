@@ -11,6 +11,7 @@
     "image_extraction_failed": "Image extraction failed",
     "image_not_found": "Image not found",
     "image_pull_denied": "Image pull denied",
+    "image_pull_failed": "Image pull failed",
     "invalid_desired_state": "Invalid desired configuration",
     "mount_failed": "Mount failed",
     "no_suitable_node": "No suitable node"

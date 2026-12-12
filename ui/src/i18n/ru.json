@@ -11,6 +11,7 @@
     "image_extraction_failed": "Не удалось распаковать образ",
     "image_not_found": "Образ не найден",
     "image_pull_denied": "Отказано в загрузке образа",
+    "image_pull_failed": "Не удалось загрузить образ",
     "invalid_desired_state": "Некорректная целевая конфигурация",
     "mount_failed": "Не удалось выполнить монтирование",
     "no_suitable_node": "Нет подходящего узла"
