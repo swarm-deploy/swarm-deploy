@@ -61,13 +61,14 @@ func (s *waitState) observeStartupFailures(
 		}
 		s.startupFailures[progress.Name] = failures
 	}
+	var exhausted swarm.ServiceTask
 	for _, instance := range slices.Sorted(maps.Keys(observation.tasks)) {
 		tasks := observation.tasks[instance]
-		if failures.observe(instance, tasks, now) {
-			return progress, tasks.LastFailure
+		if failures.observe(instance, tasks, now) && exhausted.ID == "" {
+			exhausted = tasks.LastFailure
 		}
 	}
-	return progress, swarm.ServiceTask{}
+	return progress, exhausted
 }
 
 func (s *serviceStartupFailures) observe(instance string, tasks services.ServiceTaskObservation, now time.Time) bool {
