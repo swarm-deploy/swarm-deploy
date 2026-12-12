@@ -83,7 +83,7 @@ func TestConfigurationThroughChat(t *testing.T) {
 			answer: "Не удалось прочитать настройки уведомлений.", wantResult: "expected a JSON object"},
 		{name: "forbidden call", userMessage: "Как у меня настроены уведомления?", arguments: configChatInvalid,
 			forbidden: true, allowedTools: []string{"date"},
-			answer: "Инструмент чтения конфигурации недоступен.", wantResult: "tool is not allowed"},
+			answer: "Инструмент чтения конфигурации недоступен.", wantResult: "tool schema is not loaded"},
 		{name: "provider error", userMessage: "Сколько времени отведено init job?", arguments: `{"section":"deployments"}`,
 			providerError: true, wantResult: `"initJobDefaultTimeout":"17m"`},
 	}
@@ -91,28 +91,34 @@ func TestConfigurationThroughChat(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			spec := configurationChatSpec()
 			spec.Assistant.Tools = tt.allowedTools
-			route := `{"route":"platform","capabilities":["configuration"],"operation":null,"scoped_request":""}`
-			if tt.diagnostic {
-				route = `{"route":"diagnostics","capabilities":["configuration","alert_management","pause_sync"],"operation":null,"scoped_request":""}`
-			}
-			if tt.concept {
-				route = `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`
-			}
 			spanOffset := len(recorder.Ended())
 			loggerOffset := logs.Len()
-			captures := make(chan capturedChatRequest, 3)
+			captures := make(chan capturedChatRequest, 4)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				request := decodeCapturedChatRequest(t, req)
 				captures <- request
 				w.Header().Set("Content-Type", "application/json")
-				switch len(captures) {
-				case 1:
-					writeChatResponse(t, w, route, nil)
-				case 2:
-					if tt.concept {
-						writeChatResponse(t, w, tt.answer, nil)
+				callIdx := len(captures)
+				if tt.concept {
+					writeChatResponse(t, w, tt.answer, nil)
+					return
+				}
+				if tt.forbidden {
+					if callIdx == 1 {
+						writeChatResponse(t, w, "", []map[string]any{
+							configurationChatCall("call-config", configurationToolName, tt.arguments),
+						})
 						return
 					}
+					writeChatResponse(t, w, tt.answer, nil)
+					return
+				}
+				switch callIdx {
+				case 1:
+					writeChatResponse(t, w, "", []map[string]any{
+						configurationChatCall("load-config", toolLoadName, `{"names":["`+configurationToolName+`"]}`),
+					})
+				case 2:
 					calls := []map[string]any{configurationChatCall("call-config", configurationToolName, tt.arguments)}
 					if tt.diagnostic {
 						calls = append(calls,
@@ -156,21 +162,23 @@ func TestConfigurationThroughChat(t *testing.T) {
 
 			expectedCalls := 3
 			if tt.concept {
+				expectedCalls = 1
+			} else if tt.forbidden {
 				expectedCalls = 2
 			}
 			require.Len(t, captures, expectedCalls)
-			router, generation := <-captures, <-captures
-			assert.True(t, requestContains(router, tt.userMessage))
-			assert.True(t, requestContains(router, "configuration: global swarm-deploy settings"))
-			assert.False(t, requestContains(router, configChatPrompt))
-			assert.True(t, requestContains(generation, "\n\nProject-specific instructions:\n"+configChatPrompt))
-			assert.False(t, requestContains(generation, "initJobDefaultTimeout"))
+			initial := <-captures
+			assert.True(t, requestContains(initial, tt.userMessage))
+			assert.True(t, requestContains(initial, "\n\nProject-specific instructions:\n"+configChatPrompt))
+			assert.False(t, requestContains(initial, "initJobDefaultTimeout"))
+			generation := initial
+			if !tt.concept && !tt.forbidden {
+				generation = <-captures
+			}
 			assert.Equal(t, !tt.concept && !tt.forbidden,
 				slices.Contains(capturedToolNames(generation), configurationToolName))
 			if len(tt.allowedTools) != 0 && !tt.forbidden {
 				assert.Contains(t, capturedToolNames(generation), assistantPromptInjectionReportTool)
-				assert.True(t, requestContains(generation, "the recognized tools in the configured global allowlist"))
-				assert.True(t, requestContains(generation, "report tool is available regardless of"))
 			}
 
 			if !tt.concept {
@@ -182,7 +190,6 @@ func TestConfigurationThroughChat(t *testing.T) {
 				assert.NotContains(t, fmt.Sprint(followup.Messages[1:]), "canary")
 				if tt.diagnostic {
 					assert.Equal(t, `{"alerts":[]}`, messageForToolCall(followup, "call-alert"))
-					assert.True(t, requestContains(generation, "has not checked the stack override"))
 				}
 				wantArguments := tt.arguments
 				if wantArguments == configChatInvalid {

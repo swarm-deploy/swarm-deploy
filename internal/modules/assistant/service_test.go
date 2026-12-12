@@ -177,7 +177,6 @@ func (f *fakeTools) Execute(_ context.Context, req routing.Request) (string, err
 
 func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	const organizationID = "org-test"
-	var chatCall atomic.Int64
 	var embeddingCall atomic.Int64
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -186,37 +185,12 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/embeddings":
-			data := []map[string]any{{"index": 0, "embedding": []float64{1, 0}}}
-			promptTokens := 7
-			switch embeddingCall.Add(1) {
-			case 1:
-				promptTokens = 400 // Background index rebuild.
-			case 3:
-				data = nil // Query falls back to lexical search, but the provider reported usage.
-			case 4:
-				w.WriteHeader(http.StatusForbidden)
-				_ = json.MarshalWrite(w, map[string]any{
-					"error": map[string]any{"message": "Embedding blocked"},
-					"usage": map[string]any{"prompt_tokens": promptTokens},
-				})
-				return
-			}
+			embeddingCall.Add(1)
 			_ = json.MarshalWrite(w, map[string]any{
-				"data":  data,
-				"usage": map[string]any{"prompt_tokens": promptTokens},
+				"data":  []map[string]any{{"index": 0, "embedding": []float64{1, 0}}},
+				"usage": map[string]any{"prompt_tokens": 400},
 			})
 		case "/chat/completions":
-			if chatCall.Add(1)%2 == 1 {
-				_ = json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{
-						"content": `{"route":"services","capabilities":["service_context","service_runtime"],"operation":null,"scoped_request":""}`,
-					}}},
-					"usage": map[string]any{
-						"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6,
-					},
-				})
-				return
-			}
 			_ = json.MarshalWrite(w, map[string]any{
 				"choices": []map[string]any{
 					{
@@ -273,13 +247,12 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	assert.Equal(t, "Service looks healthy.", response.Answer, "unexpected answer")
 	assert.NotEmpty(t, response.RequestID, "expected request id")
 	assert.NotEmpty(t, response.ConversationID, "expected conversation id")
-	assert.Contains(t, response.Activity, "Analyzing request")
 	assert.Contains(t, response.Activity, "Generating response")
 
 	chats, err := serviceInstance.ListChats(t.Context())
 	require.NoError(t, err)
 	require.Len(t, chats, 1)
-	assert.Equal(t, &conversation.TokenUsage{InputTokens: 54, OutputTokens: 9, TotalTokens: 63}, chats[0].Usage)
+	assert.Equal(t, &conversation.TokenUsage{InputTokens: 42, OutputTokens: 8, TotalTokens: 50}, chats[0].Usage)
 
 	for i, message := range []string{"Check api again", "Is api still healthy?"} {
 		followup := serviceInstance.Chat(t.Context(), ChatRequest{
@@ -291,14 +264,14 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 		require.Len(t, chats, 1)
 		exchanges := int64(i + 2)
 		assert.Equal(t, &conversation.TokenUsage{
-			InputTokens: 54 * exchanges, OutputTokens: 9 * exchanges, TotalTokens: 63 * exchanges,
+			InputTokens: 42 * exchanges, OutputTokens: 8 * exchanges, TotalTokens: 50 * exchanges,
 		}, chats[0].Usage)
 	}
 	chat, exists, err := history.ReadChat(t.Context(), response.ConversationID)
 	require.NoError(t, err)
 	require.True(t, exists)
 	assert.Equal(t, "alice", chat.CreatedBy)
-	assert.EqualValues(t, 4, embeddingCall.Load())
+	assert.EqualValues(t, 1, embeddingCall.Load(), "background index rebuild must not be re-triggered on ordinary chat turns")
 }
 
 func TestServiceChatRejectsPromptInjection(t *testing.T) {
@@ -379,10 +352,6 @@ func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				requests = append(requests, decodeCapturedChatRequest(t, req))
 				w.Header().Set("Content-Type", "application/json")
-				if len(requests) == 1 {
-					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-					return
-				}
 				writeChatResponse(t, w, "done", nil)
 			}))
 			defer server.Close()
@@ -393,7 +362,7 @@ func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
 
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "done", response.Answer)
-			require.Len(t, requests, 2)
+			require.Len(t, requests, 1)
 			assert.Empty(t, tools.calls)
 		})
 	}
@@ -419,7 +388,12 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 					"usage": map[string]any{
 						"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6,
 					},
-					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`}}},
+					"choices": []map[string]any{{"message": map[string]any{
+						"content": "",
+						"tool_calls": []map[string]any{
+							modelToolCall("op-1", operationPrepareName, `{"type":"deploy_sync_trigger"}`),
+						},
+					}}},
 				})
 				return
 			}
@@ -479,28 +453,22 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 func TestServiceReadOnlyChatCanContinueWithoutWritableTools(t *testing.T) {
 	tools := &fakeTools{definitions: []routing.ToolDefinition{
 		{Name: "deploy_sync_trigger", Writable: true, Terminal: true},
-		{Name: "deployment_list", ParametersJSONSchema: map[string]any{"type": "object"}},
+		{Name: "deployment_list", Tier: routing.ToolTierCore, ParametersJSONSchema: map[string]any{"type": "object"}},
 	}}
 	var chatCall int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch atomic.AddInt64(&chatCall, 1) {
 		case 1:
-			writeChatResponse(t, w,
-				`{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`,
-				nil,
-			)
+			writeChatResponse(t, w, "", []map[string]any{
+				modelToolCall("blocked-1", operationBlockedName, `{"type":"deploy_sync_trigger"}`),
+			})
 		case 2:
-			writeChatResponse(t, w,
-				`{"route":"deployments","capabilities":["deployment_history"],"operation":null,"scoped_request":""}`,
-				nil,
-			)
-		case 3:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "deployment-list", "type": "function",
 				"function": map[string]any{"name": "deployment_list", "arguments": `{}`},
 			}})
-		case 4:
+		case 3:
 			writeChatResponse(t, w, "Writable tools stay disabled.", nil)
 		default:
 			t.Fatalf("unexpected chat completion call")
@@ -557,7 +525,9 @@ func TestServiceReadOnlyChatBlocksPauseSync(t *testing.T) {
 	}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, `{"route":"services","capabilities":["pause_sync"],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":"2026-11-30T18:00:00+03:00","replicas":null},"scoped_request":""}`, nil)
+		writeChatResponse(t, w, "", []map[string]any{
+			modelToolCall("blocked-1", operationBlockedName, `{"type":"sync_pause_set"}`),
+		})
 	}))
 	defer server.Close()
 
@@ -886,7 +856,7 @@ func TestServiceChatLimitsConcurrentRuns(t *testing.T) {
 		requestStarted <- struct{}{}
 		<-release
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, `{"route":"needs_clarification","capabilities":[],"operation":null,"scoped_request":""}`, nil)
+		writeChatResponse(t, w, "Please clarify your request.", nil)
 	}))
 	defer server.Close()
 	defer close(release)
@@ -957,21 +927,15 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			release := make(chan struct{})
 			unblock := sync.OnceFunc(func() { close(release) })
-			var calls atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				request := decodeCapturedChatRequest(t, req)
-				call := calls.Add(1)
-				// Block from the first model call: the question must be saved before routing.
+				// Block from the first model call: the question must be saved before model invocation.
 				select {
 				case <-release:
 				case <-req.Context().Done():
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
-				if call == 1 {
-					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-					return
-				}
 				userMessages := 0
 				for _, message := range request.Messages {
 					if message.Role == "user" && message.Content == question {
@@ -1039,7 +1003,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			assert.Equal(t, "alice", chat.CreatedBy)
-			assert.Equal(t, &conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8}, chat.Usage)
+			assert.Equal(t, &conversation.TokenUsage{InputTokens: 3, OutputTokens: 1, TotalTokens: 4}, chat.Usage)
 		})
 	}
 }
@@ -1208,13 +1172,8 @@ func TestDisabledAssistantRenameChatReportsMissing(t *testing.T) {
 }
 
 func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
-	var calls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if calls.Add(1) == 1 {
-			writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-			return
-		}
 		writeChatResponse(t, w, "Cluster is healthy", nil)
 	}))
 	defer server.Close()
@@ -1248,13 +1207,14 @@ func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
 func TestServiceChatDiscardsUnpublishedConfirmation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`, nil)
+		writeChatResponse(t, w, "", []map[string]any{
+			modelToolCall("op-1", operationPrepareName, `{"type":"deploy_sync_trigger"}`),
+		})
 	}))
 	defer server.Close()
 
 	history := newHistoryFailingTurnWrites(t, `NEW.payload LIKE '%"role":"assistant"%'`)
-	tools := NewMockToolExecutor(gomock.NewController(t))
-	tools.EXPECT().Definitions().AnyTimes()
+	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
 	service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), tools, nil, history)
 
 	response := service.Chat(t.Context(), ChatRequest{Message: "Run sync now"})
@@ -1332,12 +1292,7 @@ func TestServiceChatGenerationFailurePreservesUnread(t *testing.T) {
 				require.NoError(t, history.MarkRead(ctx, chatID, sequence))
 			}
 
-			var routed atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				if routed.CompareAndSwap(false, true) {
-					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-					return
-				}
 				http.Error(w, "generation failed", http.StatusBadRequest)
 			}))
 			defer server.Close()

@@ -55,16 +55,27 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 	require.NotNil(t, interrupted)
 
 	list := NewDeploymentList(store)
+	// Failed services need discovery even when they never entered the success catalog.
+	for _, name := range []string{"api", "missing"} {
+		result, listErr := list.Execute(t.Context(), routing.Request{Payload: deploymentListRequest{Service: name}})
+		require.NoError(t, listErr)
+		encoded, marshalErr := json.Marshal(result.Payload)
+		require.NoError(t, marshalErr)
+		if name == "missing" {
+			assert.NotContains(t, string(encoded), failedIDs[0])
+		} else {
+			assert.Contains(t, string(encoded), failedIDs[0])
+		}
+	}
 	limit := 2
 	first, err := list.Execute(t.Context(), routing.Request{Payload: deploymentListRequest{
 		Stack: "api", Limit: &limit,
 	}})
 	require.NoError(t, err)
-	firstPayload := first.Payload.(struct {
-		Deployments []deploymentSummaryResponse `json:"deployments"`
-		NextCursor  string                      `json:"next_cursor,omitempty"`
-	})
+	firstPayload := first.Payload.(deploymentListResponse)
 	require.Len(t, firstPayload.Deployments, 2)
+	assert.Equal(t, "newest_first", firstPayload.Order)
+	assert.Equal(t, firstPayload.Deployments[0].ID, firstPayload.LatestDeploymentID)
 	require.NotEmpty(t, firstPayload.NextCursor)
 	for _, item := range firstPayload.Deployments {
 		assert.Equal(t, "api", item.Stack)
@@ -74,11 +85,10 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 		Stack: "api", Limit: &limit, Cursor: firstPayload.NextCursor,
 	}})
 	require.NoError(t, err)
-	secondPayload := second.Payload.(struct {
-		Deployments []deploymentSummaryResponse `json:"deployments"`
-		NextCursor  string                      `json:"next_cursor,omitempty"`
-	})
+	secondPayload := second.Payload.(deploymentListResponse)
 	require.Len(t, secondPayload.Deployments, 1)
+	assert.Equal(t, "newest_first", secondPayload.Order)
+	assert.Empty(t, secondPayload.LatestDeploymentID)
 	assert.Empty(t, secondPayload.NextCursor)
 
 	statuses := []deploymentmodel.Status{deploymentmodel.Running, deploymentmodel.Succeeded, deploymentmodel.Interrupted, deploymentmodel.Superseded}
@@ -86,10 +96,7 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			response, listErr := list.Execute(t.Context(), routing.Request{Payload: deploymentListRequest{Status: string(status)}})
 			require.NoError(t, listErr)
-			payload := response.Payload.(struct {
-				Deployments []deploymentSummaryResponse `json:"deployments"`
-				NextCursor  string                      `json:"next_cursor,omitempty"`
-			})
+			payload := response.Payload.(deploymentListResponse)
 			require.NotEmpty(t, payload.Deployments)
 			for _, item := range payload.Deployments {
 				assert.Equal(t, status, item.Status)
@@ -109,6 +116,18 @@ func TestDeploymentToolsListFilterPaginationAndSafeDetail(t *testing.T) {
 	assert.NotContains(t, jsonResult, "configuration")
 	assert.NotContains(t, jsonResult, "compose")
 	assert.NotContains(t, jsonResult, "fingerprints")
+
+	historical, err := NewDeploymentGet(store).Execute(t.Context(), routing.Request{Payload: deploymentGetRequest{
+		ID: failedIDs[0], IncludeConfiguration: true,
+	}})
+	require.NoError(t, err)
+	encoded, err = json.Marshal(historical.Payload)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), "configuration_yaml")
+	assert.Contains(t, string(encoded), "api:a")
+	assert.NotContains(t, string(encoded), "api:d")
+	assert.NotContains(t, string(encoded), "plaintext-secret")
+	assert.Contains(t, string(encoded), "API_TOKEN=****")
 }
 
 func TestDeploymentToolsValidateLimitsStatusAndNotFound(t *testing.T) {

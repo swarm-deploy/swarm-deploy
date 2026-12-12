@@ -274,12 +274,13 @@ Path: `internal/modules/aggregation`.
 
 - Build read-only projections across existing source modules for multiple consumers.
 - `application/deploymenttimeline.Builder` combines pinned Git metadata, persisted Deployment/Attempt and Init Job lifecycle facts, and scoped Node Journal evidence into one chronological stream.
+- `application/incidentdossier.Builder` builds a bounded, correlated incident dossier (alerts, recent deployments, diagnostics, optional deployment timelines, and explicit source completeness) from authoritative stores for reuse by Assistant tools and postmortem generation.
 
 ### Dependencies and Interactions
 
-- Builder-owned ports consume the Deployments domain model and Cluster journal domain contract. `module.go` adapts Git's `Repository.Show` to metadata without exposing diffs.
-- The composition root initializes Aggregation after Deployments, GitOps and Cluster. Assistant receives its shared builder; future HTTP consumers can reuse it directly.
-- Source modules do not import Aggregation. The builder owns correlation, normalization, deterministic ordering, reduction and completeness; consumers own transport and model guidance.
+- Builder-owned ports consume the Deployments domain model, Alert Management domain Store, and Cluster journal domain contract. `module.go` adapts Git's `Repository.Show` to metadata without exposing diffs.
+- The composition root initializes Aggregation after Deployments, Alert Management, GitOps and Cluster. Assistant receives both shared builders; future HTTP consumers can reuse them directly.
+- Source modules do not import Aggregation. Builders own correlation, normalization, deterministic ordering, reduction and completeness; consumers own transport and model guidance.
 
 ### Architectural Invariants
 
@@ -293,8 +294,8 @@ Path: `internal/modules/assistant`.
 
 ### Responsibilities
 
-- Own chat/request lifecycle, conversation history, model clients, routing/capabilities, RAG retrieval/indexing, prompt-injection checks, and built-in tool orchestration.
-- Own user clarification and confirmation for supported mutations. For self-heal, present catalog choices and the plan returned by the application use case.
+- Own chat/request lifecycle, conversation history, model clients, self-describing Core/Extended tool loading (`tool_load`), RAG retrieval/indexing, prompt-injection checks, built-in tool orchestration, and 2-phase incident postmortem generation.
+- Own user clarification and confirmation for supported mutations via `operation_prepare` / `operation_blocked` and `pending_operation.go`. For self-heal, present catalog choices and the plan returned by the application use case.
 
 ### Non-responsibilities
 
@@ -307,12 +308,14 @@ Path: `internal/modules/assistant`.
 - `infrastructure/llmprovider` implements the LLM ports owned by `llm` and the provider-neutral conversation contracts.
 - `infrastructure/repository` contains the concrete database repositories for artifacts, RAG embeddings, and postmortems. Their repository interfaces remain in the corresponding functional packages (`artifact`, `rag`, and `postmortem`).
 - Tools query module repositories, trigger GitOps `Manual`, or use Swarm managers for scale/restart/inspection. These runtime operations are distinct from Git-driven deployments and do not edit Git.
-- `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Conversation history uses shared SQLite; active requests, pending operations, and the index also have process-local state.
+- `target_resolve` grounds fuzzy service/stack names deterministically across Services, GitOps runtime/configured stacks, and open Alerts before falling back to Assistant's semantic RAG index (`RAGSemanticFinder`).
+- `incident_context_get` and `postmortem.Service` reuse `aggregation/application/incidentdossier.Builder` so incident investigations and 2-phase postmortems read the same authoritative dossier projection.
+- `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Conversation history uses shared SQLite; active requests, pending operations, per-conversation loaded extended tool cache, and the index also have process-local state.
 - Conversation persistence remains in `conversation`; moving it into infrastructure is intentionally deferred to a separate refactoring stage.
 
 ### Architectural Invariants
 
-- Preserve capability/tool allowlists and `graph_tool.go`'s rejection of model-initiated mutations. Mutations go through `pending_operation.go` confirmation and target revalidation.
+- Preserve `assistant.tools` allowlists (enforced on Core tools, Extended catalog/loading, and execution) and `graph_tool.go`'s rejection of model-initiated mutations. Mutations go through `operation_prepare` -> `pending_operation.go` confirmation and target revalidation.
 - Tools use existing module interfaces/managers and authoritative results; do not bypass them with SDK calls, SQL, or model-invented outcomes.
 - Deployment tools read through the Store exposed by the Deployments module.
 

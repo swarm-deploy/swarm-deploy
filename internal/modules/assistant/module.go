@@ -13,6 +13,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
@@ -75,8 +76,6 @@ func InitModule(
 		return nil, fmt.Errorf("resolve assistant temperature: %w", err)
 	}
 
-	swarmManagers := cnt.GetSwarm()
-
 	hostingProviders, err := githosting.NewProviderManager(cfg.Spec.Hostings)
 	if err != nil {
 		return nil, fmt.Errorf("build hosting providers: %w", err)
@@ -95,41 +94,14 @@ func InitModule(
 		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
 		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
 	)
-	postmortemService := postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history,
-		postmortem.NewProviderGenerator(
-			modelProvider, cfg.Spec.Assistant.Model.Name, cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
-			postmortem.NewMarkdownRenderer(localizer.Text),
-		),
-		db, localizer.Text("result.postmortem_created"),
+	postmortemService := initPostmortems(
+		cfg.Spec.Assistant.Model, db, history, modelProvider, localizer, cnt.GetAggregationModule().IncidentDossier,
 	)
 
-	var releaseReaders []tools.ReleaseReader
-	if cfg.Spec.ReleaseManagement.Enabled {
-		releaseReaders = append(releaseReaders, releases)
-	}
-	toolExecutor := tools.NewExecutor(
-		resourcesModule,
-		cnt.GetClusterModule().NodeStore,
-		gitopsModule,
-		selfHeal,
-		imagePinner,
-		cnt.GetDeploymentsModule().Store,
-		cnt.GetAlertManagementModule(),
-		eventModule,
-		swarmManagers,
-		cnt.GetTaskLogs(),
-		cnt.GetRecommendationsModule().Store,
-		registry.NewImageVersionResolver(swarmManagers.Images),
-		hostingProviders,
-		cnt.GetConfigStore().Stacks(),
-		cnt.GetMetrics().MCP,
-		cfg.Spec,
-		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles),
-		releaseReaders...,
+	toolExecutor := initToolExecutor(
+		cfg, cnt, selfHeal, imagePinner, hostingProviders,
+		artifactRepository, postmortemService, releases, profiles,
 	)
-	toolExecutor.RegisterDeploymentTimelineTool(cnt.GetAggregationModule().DeploymentTimeline)
-	toolExecutor.RegisterArtifactTools(artifactRepository)
-	toolExecutor.RegisterPostmortemTools(postmortemService)
 	service, err := NewService(ctx, Config{
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
@@ -139,6 +111,7 @@ func InitModule(
 		BaseURL:                 cfg.Spec.Assistant.Model.OpenAI.BaseURL,
 		Temperature:             temperature,
 		MaxTokens:               cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
+		ReasoningEffort:         cfg.Spec.Assistant.Model.OpenAI.ReasoningEffort,
 		SystemPrompt:            cfg.Spec.Assistant.SystemPrompt,
 		AllowedTools:            cfg.Spec.Assistant.Tools,
 		ConversationInMemoryTTL: cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value,
@@ -153,6 +126,13 @@ func InitModule(
 	if err != nil {
 		return nil, err
 	}
+	toolExecutor.RegisterTargetResolveTool(
+		resourcesModule.ServiceStore,
+		gitopsModule.Store,
+		cnt.GetConfigStore().Stacks,
+		cnt.GetAlertManagementModule().Store,
+		service.RAGSemanticFinder(),
+	)
 
 	err = eventModule.Dispatcher.Subscribe(
 		events.TypeNameServiceCatalogUpdated, "assistant-rag-index", dispatcher.External(service.RAGIndexSubscriber()),
@@ -162,6 +142,74 @@ func InitModule(
 	}
 
 	return &Module{Service: service}, nil
+}
+
+func initToolExecutor(
+	cfg *config.Config,
+	cnt Container,
+	selfHeal *usecase.ServiceSelfHealChanger,
+	imagePinner *usecase.ServiceImagePinner,
+	hostingProviders *githosting.ProviderManager,
+	artifactRepository *assistantrepository.ArtifactRepository,
+	postmortemService *postmortem.Service,
+	releases tools.ReleaseReader,
+	profiles *usecase.ResourceProfiles,
+) *tools.Executor {
+	swarmManagers := cnt.GetSwarm()
+	var releaseReaders []tools.ReleaseReader
+	if cfg.Spec.ReleaseManagement.Enabled {
+		releaseReaders = append(releaseReaders, releases)
+	}
+	toolExecutor := tools.NewExecutor(
+		cnt.GetResourcesModule(),
+		cnt.GetClusterModule().NodeStore,
+		cnt.GetGitOpsModule(),
+		selfHeal,
+		imagePinner,
+		cnt.GetDeploymentsModule().Store,
+		cnt.GetAlertManagementModule(),
+		cnt.GetEventModule(),
+		swarmManagers,
+		cnt.GetTaskLogs(),
+		cnt.GetRecommendationsModule().Store,
+		registry.NewImageVersionResolver(swarmManagers.Images),
+		hostingProviders,
+		cnt.GetConfigStore().Stacks(),
+		cnt.GetMetrics().MCP,
+		cfg.Spec,
+		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles),
+		releaseReaders...,
+	)
+	toolExecutor.RegisterDeploymentTimelineTool(cnt.GetAggregationModule().DeploymentTimeline)
+	toolExecutor.RegisterIncidentContextTool(cnt.GetAggregationModule().IncidentDossier)
+	toolExecutor.RegisterArtifactTools(artifactRepository)
+	toolExecutor.RegisterPostmortemTools(postmortemService)
+	return toolExecutor
+}
+
+func initPostmortems(
+	model config.AssistantModelSpec,
+	db storage.Database,
+	history conversation.HistoryStorage,
+	provider llm.Completer,
+	localizer *texts.Localizer,
+	dossiers postmortem.DossierBuilder,
+) *postmortem.Service {
+	return postmortem.NewService(
+		assistantrepository.NewPostmortemRepository(db),
+		history,
+		postmortem.NewProviderGenerator(
+			provider,
+			model.Name,
+			model.OpenAI.MaxTokens,
+			model.OpenAI.ReasoningEffort,
+			localizer.Text("prompt.reply_language"),
+			postmortem.NewMarkdownRenderer(localizer.Text),
+		),
+		db,
+		localizer.Text("result.postmortem_created"),
+		dossiers,
+	)
 }
 
 // optionalResourceProfileReader preserves a nil interface when Node Journal is disabled.

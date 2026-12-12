@@ -22,7 +22,7 @@ import (
 )
 
 // ErrNotFound means the requested deployment, attempt or successful baseline does not exist.
-var ErrNotFound = errors.New("deployment not found")
+var ErrNotFound = deploymentmodel.ErrNotFound
 
 // ErrNotRunning prevents overwriting a terminal deployment outcome.
 var ErrNotRunning = errors.New("deployment is not running")
@@ -268,6 +268,12 @@ func filterDeploymentIdentities(
 		serviceNames := goqu.I("executed.service_name").In(filter.Services)
 		dataset = dataset.Where(goqu.L(`EXISTS (SELECT 1 FROM deployment_services AS executed
 			WHERE executed.deployment_id = deployments.id AND ?)`, serviceNames))
+	}
+	if len(filter.DesiredServices) > 0 {
+		serviceNames := goqu.L("json_extract(svc.value, '$.name')").In(filter.DesiredServices)
+		dataset = dataset.Where(goqu.L(`EXISTS (SELECT 1
+            FROM json_each(deployments.desired_payload, '$.definition.compose.services') AS svc
+            WHERE ?)`, serviceNames))
 	}
 	return dataset
 }

@@ -37,6 +37,8 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 		StackName: "prod", ServiceName: "prod_api", Attributes: map[string]string{"exitCode": "137"}}
 	reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{From: at, StackNames: []string{"prod"},
 		ServiceNames: []string{"prod_api"}, Limit: 20}).Return(domain.JournalEventPage{Events: []domain.JournalEvent{journalEvent}}, nil)
+	reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{From: at, StackNames: []string{"prod"},
+		ServiceNames: []string{"prod_api"}, MinimumSeverity: domain.JournalSeverityError, Limit: 5}).Return(domain.JournalEventPage{Events: []domain.JournalEvent{journalEvent}}, nil)
 	reader.EXPECT().GetEvent(gomock.Any(), "event-1").Return(journalEvent, nil)
 	generator := postmortem.NewMockGenerator(gomock.NewController(t))
 	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, evidence postmortem.Evidence) (postmortem.Generated, conversation.TokenUsage, error) {
@@ -76,23 +78,21 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 		}
 		return ""
 	}
-	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Times(5).DoAndReturn(func(_ context.Context, req llm.CompletionRequest) (llm.CompletionResponse, error) {
+	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Times(4).DoAndReturn(func(_ context.Context, req llm.CompletionRequest) (llm.CompletionResponse, error) {
 		requests = append(requests, req)
 		switch len(requests) {
 		case 1:
-			return llm.CompletionResponse{Content: `{"route":"diagnostics","capabilities":["incident_history"],"operation":null,"scoped_request":""}`}, nil
-		case 2:
-			assert.False(t, containsTool(req, "docker_event_list"))
-			return toolCall("cap", assistantCapabilityRequestTool, `{"capabilities":["docker_events"]}`), nil
-		case 3:
 			assert.True(t, containsTool(req, "docker_event_list"))
-			assert.True(t, containsTool(req, "docker_event_get"))
+			assert.False(t, containsTool(req, "docker_event_get"))
 			return toolCall("list", "docker_event_list", `{"from":"2026-12-05T10:00:00Z","stack_names":["prod"],"service_names":["prod_api"]}`), nil
-		case 4:
+		case 2:
 			assert.Contains(t, resultFor(req, "list"), "event-1")
 			assert.Contains(t, resultFor(req, "list"), `"service_name":"prod_api"`)
+			return toolCall("load", toolLoadName, `{"names":["docker_event_get"]}`), nil
+		case 3:
+			assert.True(t, containsTool(req, "docker_event_get"))
 			return toolCall("get", "docker_event_get", `{"id":"event-1"}`), nil
-		case 5:
+		case 4:
 			assert.Contains(t, resultFor(req, "get"), `"exitCode":"137"`)
 			return toolCall("pm", "postmortem_generate", `{}`), nil
 		default:

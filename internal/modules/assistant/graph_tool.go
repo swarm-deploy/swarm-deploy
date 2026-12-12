@@ -10,45 +10,61 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
+
+type usageReportingToolExecutor interface {
+	ExecuteWithUsage(ctx context.Context, req routing.Request) (string, conversation.TokenUsage, error)
+}
 
 func (g *graph) executeToolCall(
 	ctx context.Context,
 	toolCall llm.ToolCall,
 	effectiveToolSet map[string]struct{},
 	execution routing.ExecutionContext,
-) (string, bool, error) {
+) (string, conversation.TokenUsage, bool, error) {
 	definition, declared := g.toolDefinition(toolCall.Name)
 	if !declared {
-		return "", false, errors.New("tool is not available to the assistant")
+		return "", conversation.TokenUsage{}, false, errors.New("tool is not available to the assistant")
 	}
 	if definition.Writable {
-		return "", false, errors.New("mutating tools require deterministic confirmation")
+		return "", conversation.TokenUsage{}, false, errors.New("mutating tools require deterministic confirmation")
 	}
 	if _, ok := effectiveToolSet[toolCall.Name]; !ok {
-		return "", false, errors.New("tool is not allowed by the selected assistant capabilities")
+		return "", conversation.TokenUsage{}, false, fmt.Errorf("%w: %q; call tool_load with this exact name first",
+			errToolSchemaNotLoaded, toolCall.Name)
 	}
 
 	ctx = routing.WithExecutionContext(ctx, execution)
-	result, runErr := g.tools.Execute(ctx, routing.Request{
+	req := routing.Request{
 		ToolName:   toolCall.Name,
 		ToolCallID: toolCall.ID,
 		Payload:    toolCall.Arguments,
-	})
+	}
+	var (
+		result string
+		usage  conversation.TokenUsage
+		runErr error
+	)
+	if executor, ok := g.tools.(usageReportingToolExecutor); ok {
+		result, usage, runErr = executor.ExecuteWithUsage(ctx, req)
+	} else {
+		result, runErr = g.tools.Execute(ctx, req)
+	}
 	if runErr != nil {
-		return "", definition.IncidentInvestigation, runErr
+		return "", usage, definition.IncidentInvestigation, runErr
 	}
 
-	return result, definition.IncidentInvestigation, nil
+	return result, usage, definition.IncidentInvestigation, nil
 }
 
 func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) []routing.ToolDefinition {
+	const extraMetaToolCapacity = 2
 	definitions := g.tools.Definitions()
-	filtered := make([]routing.ToolDefinition, 0, len(definitions)+1)
+	filtered := make([]routing.ToolDefinition, 0, len(definitions)+extraMetaToolCapacity)
 	for _, definition := range definitions {
 		if definition.Writable {
 			continue
@@ -57,8 +73,14 @@ func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) [
 			filtered = append(filtered, definition)
 		}
 	}
-	if _, ok := effectiveToolSet[assistantCapabilityRequestTool]; ok {
-		filtered = append(filtered, capabilityRequestDefinition())
+	if _, ok := effectiveToolSet[toolLoadName]; ok {
+		filtered = append(filtered, toolLoadDefinition())
+	}
+	if _, ok := effectiveToolSet[operationPrepareName]; ok {
+		filtered = append(filtered, g.operationPrepareDefinition())
+	}
+	if _, ok := effectiveToolSet[operationBlockedName]; ok {
+		filtered = append(filtered, operationBlockedDefinition())
 	}
 	return filtered
 }
@@ -73,23 +95,6 @@ func modelTools(definitions []routing.ToolDefinition) []llm.Tool {
 		})
 	}
 	return modelToolList
-}
-
-// Guidance without live evidence only needs the built-in security report and read-only capability expansion.
-func (g *graph) responseToolSet(route router.Route, capabilities []router.Capability) map[string]struct{} {
-	if route == router.RouteGeneral {
-		return map[string]struct{}{assistantPromptInjectionReportTool: {}}
-	}
-	var toolSet map[string]struct{}
-	if route == router.RoutePlatform && len(capabilities) == 0 {
-		toolSet = map[string]struct{}{assistantPromptInjectionReportTool: {}}
-	} else {
-		toolSet = g.effectiveToolSet(capabilities)
-	}
-	if g.hasExpandableReadOnlyCapabilities(capabilities) {
-		toolSet[assistantCapabilityRequestTool] = struct{}{}
-	}
-	return toolSet
 }
 
 // toolDefinition returns the executor-declared definition, including mutation and terminal behavior.
@@ -109,51 +114,6 @@ func (g *graph) isTerminalToolResultCandidate(results []toolExecutionResult) boo
 	}
 	definition, ok := g.toolDefinition(results[0].toolName)
 	return ok && definition.Terminal && !results[0].retryable && (results[0].success || definition.TerminalOnError)
-}
-
-func (g *graph) effectiveToolSet(capabilities []router.Capability) map[string]struct{} {
-	return capabilityToolSet(g.allowedToolSet, capabilities)
-}
-
-// capabilityToolSet returns capability tools permitted by assistant.tools plus always-available built-ins.
-func capabilityToolSet(allowedToolSet map[string]struct{}, capabilities []router.Capability) map[string]struct{} {
-	toolSet := make(map[string]struct{})
-	for _, capability := range capabilities {
-		profile, ok := router.Profile(capability)
-		if !ok {
-			continue
-		}
-		for _, toolName := range profile.Tools {
-			if len(allowedToolSet) > 0 {
-				if _, allowed := allowedToolSet[toolName]; !allowed {
-					continue
-				}
-			}
-			toolSet[toolName] = struct{}{}
-		}
-	}
-	for _, toolName := range assistantUtilityTools {
-		if len(allowedToolSet) > 0 {
-			if _, ok := allowedToolSet[toolName]; !ok {
-				continue
-			}
-		}
-		toolSet[toolName] = struct{}{}
-	}
-	for _, toolName := range assistantSecurityTools {
-		toolSet[toolName] = struct{}{}
-	}
-	return toolSet
-}
-
-func capabilitiesNeedServiceContext(capabilities []router.Capability) bool {
-	for _, capability := range capabilities {
-		profile, ok := router.Profile(capability)
-		if ok && profile.ServiceContext {
-			return true
-		}
-	}
-	return false
 }
 
 func toolCallFailure(ctx context.Context, toolName string, runErr error) string {

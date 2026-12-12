@@ -21,7 +21,7 @@ system:
 
 cluster:
   journal:
-    endpoint: ""
+    endpoint: node-journal:9090
 
 healthServer:
   address: ":8082"

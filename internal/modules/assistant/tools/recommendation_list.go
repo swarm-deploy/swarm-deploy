@@ -32,6 +32,7 @@ func NewRecommendationList(recommendations RecommendationsReader) *Recommendatio
 func (l *RecommendationList) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameRecommendationList,
+		Category:    "incidents",
 		Description: "Returns stored deployment recommendations, optionally filtered by stack.",
 		ParametersJSONSchema: map[string]any{
 			"type": "object",

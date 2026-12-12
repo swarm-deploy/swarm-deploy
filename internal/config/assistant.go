@@ -61,6 +61,8 @@ const (
 	AssistantToolNamePostmortemSearch                   AssistantToolName = "postmortem_search"
 	AssistantToolNamePostmortemGet                      AssistantToolName = "postmortem_get"
 	AssistantToolNamePostmortemGenerate                 AssistantToolName = "postmortem_generate"
+	AssistantToolNameTargetResolve                      AssistantToolName = "target_resolve"
+	AssistantToolNameIncidentContextGet                 AssistantToolName = "incident_context_get"
 )
 
 // NormalizeAssistantToolAllowlist returns the configured tool names. An empty set permits every tool.
@@ -110,6 +112,8 @@ type AssistantOpenAISpec struct {
 	Temperature string `yaml:"temperature"`
 	// MaxTokens is a max generated token count.
 	MaxTokens int `yaml:"maxTokens"`
+	// ReasoningEffort selects the reasoning effort; empty leaves the provider default.
+	ReasoningEffort string `yaml:"reasoningEffort"`
 }
 
 // AssistantConversationSpec contains conversation settings.

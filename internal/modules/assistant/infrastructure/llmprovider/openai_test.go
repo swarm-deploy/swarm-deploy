@@ -19,6 +19,39 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 )
 
+func TestCompleteReasoningEffort(t *testing.T) {
+	for _, effort := range []string{"", "none", "minimal", "low", "medium", "high", "xhigh", "max"} {
+		t.Run("effort="+effort, func(t *testing.T) {
+			requests := make(chan map[string]any, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/chat/completions", r.URL.Path)
+				var request map[string]any
+				assert.NoError(t, json.UnmarshalRead(r.Body, &request))
+				requests <- request
+				w.Header().Set("Content-Type", "application/json")
+				_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
+				assert.NoError(t, err)
+			}))
+			defer server.Close()
+
+			client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+			_, err := client.Complete(t.Context(), llm.CompletionRequest{
+				Model: "test-model", ReasoningEffort: effort,
+				Messages: []llm.Message{{Role: "user", Content: "test"}},
+			})
+			require.NoError(t, err)
+			request := <-requests
+			if effort == "" {
+				assert.NotContains(t, request, "reasoning_effort")
+			} else {
+				assert.Equal(t, effort, request["reasoning_effort"])
+			}
+			assert.NotContains(t, request, "enable_thinking")
+			assert.NotContains(t, request, "chat_template_kwargs")
+		})
+	}
+}
+
 func TestCompleteSendsStrictJSONSchemaOutput(t *testing.T) {
 	requests := make(chan []byte, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

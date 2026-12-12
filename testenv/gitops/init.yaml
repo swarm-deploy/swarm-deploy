@@ -1,0 +1,9 @@
+services:
+  api:
+    image: alpine:3.21
+    command: [sh, -c, "sleep 3600"]
+    x-init-deploy-jobs:
+      - name: migrate
+        image: alpine:3.21
+        command: [sh, -c, "echo MIGRATION_SCHEMA_VERSION_MISMATCH >&2; exit 42"]
+        timeout: 30s

@@ -140,7 +140,9 @@ var modules = []module{
 	{
 		Name: "aggregation",
 		Initialize: func(_ context.Context, _ *config.Config, cnt *container) error {
-			cnt.Aggregation = aggregation.NewModule(cnt.Deployments.Store, cnt.GitOps.GitRepository, cnt.Cluster.Journal)
+			cnt.Aggregation = aggregation.NewModule(
+				cnt.Deployments.Store, cnt.AlertManagement.Store, cnt.GitOps.GitRepository, cnt.Cluster.Journal,
+			)
 			return nil
 		},
 	},

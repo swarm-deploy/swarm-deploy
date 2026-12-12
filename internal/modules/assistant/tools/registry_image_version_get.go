@@ -31,6 +31,7 @@ func NewGetActualImageVersion(resolver ImageVersionResolver) *GetActualImageVers
 func (g *GetActualImageVersion) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameRegistryImageVersionGet,
+		Category:    "registry",
 		Description: "Resolves an actual image tag and digest in container registry (Docker Hub and registry v2 compatible registries).", //nolint:lll//not need
 		ParametersJSONSchema: map[string]any{
 			"type": "object",

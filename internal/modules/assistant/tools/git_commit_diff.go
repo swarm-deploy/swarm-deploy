@@ -41,6 +41,7 @@ func NewGitCommitDiff(repository GitRepository, stacks []config.StackSpec, compo
 func (g *GitCommitDiff) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameGitCommitDiff,
+		Category:    "git",
 		Description: "Returns semantic changes by stack/service for a specific git commit based on compose file differences.",
 		ParametersJSONSchema: map[string]any{
 			"type": "object",

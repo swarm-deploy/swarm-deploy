@@ -1,0 +1,5 @@
+services:
+  swarm-deploy:
+    volumes:
+      - ./experiment/swarm-deploy.yaml:/etc/swarm-deploy/swarm-deploy.yaml:ro
+      - ./experiment/gate-token:/run/secrets/gate-token:ro

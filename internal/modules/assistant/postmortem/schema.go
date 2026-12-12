@@ -52,6 +52,7 @@ var generatorJSONSchema = map[string]any{
 
 func nullableDateTimeSchema() map[string]any {
 	return map[string]any{"anyOf": []any{
-		map[string]any{"type": "string", "format": "date-time"}, map[string]any{"type": "null"},
+		map[string]any{"type": "string", "description": "RFC3339 UTC timestamp (e.g. 2026-12-11T10:00:00Z)."},
+		map[string]any{"type": "null"},
 	}}
 }

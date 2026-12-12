@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"go.uber.org/mock/gomock"
 )
@@ -33,11 +32,7 @@ func TestAssistantSendsInstallationLanguageToProviderForExistingChat(t *testing.
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				requests = append(requests, decodeCapturedChatRequest(t, req))
 				w.Header().Set("Content-Type", "application/json")
-				answer := tc.answer
-				if len(requests) == 1 {
-					answer = `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`
-				}
-				writeChatResponse(t, w, answer, nil)
+				writeChatResponse(t, w, tc.answer, nil)
 			}))
 			t.Cleanup(server.Close)
 
@@ -49,14 +44,11 @@ func TestAssistantSendsInstallationLanguageToProviderForExistingChat(t *testing.
 			assert.Equal(t, tc.answer, response.Answer)
 			assert.Contains(t, response.Activity, tc.activity)
 
-			require.Len(t, requests, 2)
-			for _, request := range requests {
-				assert.Equal(t, tc.question, request.Messages[len(request.Messages)-1].Content)
-				assert.True(t, requestContains(request, tc.oldAnswer))
-			}
-			assert.NotContains(t, requests[0].Messages[0].Content, `"language"`)
-			assert.Contains(t, requests[1].Messages[0].Content, tc.instruction)
-			assert.NotContains(t, requests[1].Messages[0].Content, "language of the user's latest message")
+			require.Len(t, requests, 1)
+			assert.Equal(t, tc.question, requests[0].Messages[len(requests[0].Messages)-1].Content)
+			assert.True(t, requestContains(requests[0], tc.oldAnswer))
+			assert.Contains(t, requests[0].Messages[0].Content, tc.instruction)
+			assert.NotContains(t, requests[0].Messages[0].Content, "language of the user's latest message")
 
 			chat, exists, err := service.GetChat(t.Context(), "existing")
 			require.NoError(t, err)
@@ -105,7 +97,7 @@ func TestAssistantConfirmsAndCancelsInBothLanguages(t *testing.T) {
 
 			for _, reply := range []struct{ input, answer string }{{tc.yes, tc.confirmed}, {tc.no, tc.cancelled}} {
 				turn := operation.beginTurn("chat")
-				question, _ := turn.startPendingOperation(t.Context(), router.OperationIntent{Type: router.OperationDeploySync})
+				question, _ := turn.startPendingOperation(t.Context(), OperationIntent{Type: OperationDeploySync})
 				assert.Equal(t, tc.question, question)
 				require.NotNil(t, turn.selection)
 				assert.Equal(t, []conversation.SelectionOption{

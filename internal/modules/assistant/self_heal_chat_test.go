@@ -75,8 +75,14 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				requests.Add(1)
 				w.Header().Set("Content-Type", "application/json")
+				if len(tc.allow) > 0 && requests.Load() == 2 {
+					writeChatResponse(t, w, "This operation is forbidden by `assistant.tools`.", nil)
+					return
+				}
 				assert.NoError(t, json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"services","capabilities":["service_operations"],"operation":{"type":"service_self_heal_disable","target":"jobs/backup"},"scoped_request":""}`}}},
+					"choices": []map[string]any{{"message": map[string]any{
+						"tool_calls": []map[string]any{modelToolCall("op-sh", operationPrepareName, `{"type":"service_self_heal_disable","stack":"jobs","service":"backup"}`)},
+					}}},
 				}))
 			}))
 			defer server.Close()
@@ -99,7 +105,11 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 			assertNoProposal()
 			if tc.confirmed == "" {
 				assert.Nil(t, first.Selection)
-				assert.EqualValues(t, 1, requests.Load())
+				expected := int32(1)
+				if len(tc.allow) > 0 {
+					expected = 2
+				}
+				assert.EqualValues(t, expected, requests.Load())
 				return
 			}
 			require.NotNil(t, first.Selection)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 )
@@ -14,14 +15,21 @@ import (
 type Module struct {
 	// DeploymentTimeline aggregates deployment evidence without changing source state.
 	DeploymentTimeline *deploymenttimeline.Builder
+	// IncidentDossier correlates persisted alerts, deployments, and optional timelines without changing source state.
+	IncidentDossier *incidentdossier.Builder
 }
 
 // NewModule wires source adapters. Journal is explicitly optional when the integration is disabled.
 func NewModule(
-	deployments deploymenttimeline.DeploymentReader, repository git.Repository, journal clusterdomain.JournalReader,
+	deployments incidentdossier.DeploymentReader,
+	alerts incidentdossier.AlertReader,
+	repository git.Repository,
+	journal clusterdomain.JournalReader,
 ) *Module {
+	timeline := deploymenttimeline.NewBuilder(deployments, gitReader{repository}, journal, time.Now)
 	return &Module{
-		DeploymentTimeline: deploymenttimeline.NewBuilder(deployments, gitReader{repository}, journal, time.Now),
+		DeploymentTimeline: timeline,
+		IncidentDossier:    incidentdossier.NewBuilder(alerts, deployments, timeline),
 	}
 }
 

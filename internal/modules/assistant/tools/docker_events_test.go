@@ -21,6 +21,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -44,6 +45,7 @@ func TestDockerEventListFiltersAndPagination(t *testing.T) {
 		query domain.JournalQuery
 	}{
 		{"defaults", dockerEventListRequest{}, domain.JournalQuery{From: now.Add(-24 * time.Hour), Limit: 20}},
+		{"relative hour", dockerEventListRequest{Window: "1h"}, domain.JournalQuery{From: now.Add(-time.Hour), Limit: 20}},
 		{"explicit", explicit, domain.JournalQuery{From: parsedFrom, NodeIDs: explicit.NodeIDs, StackNames: explicit.StackNames,
 			ServiceNames: explicit.ServiceNames, TaskIDs: explicit.TaskIDs, ObjectTypes: explicit.ObjectTypes,
 			MinimumSeverity: domain.JournalSeverityError, Limit: 100, Cursor: explicit.Cursor}},
@@ -53,11 +55,27 @@ func TestDockerEventListFiltersAndPagination(t *testing.T) {
 			reader.EXPECT().SearchEvents(gomock.Any(), tc.query).Return(domain.JournalEventPage{
 				Events: []domain.JournalEvent{{ID: "event-id", OccurredAt: now, NodeID: "node", Action: "die",
 					ExitCode: new(int32(137)), Attributes: map[string]string{"private": "attribute-canary"}}}, NextCursor: "next"}, nil)
+			if tc.query.Cursor == "" && tc.query.MinimumSeverity == "" {
+				errorQuery := tc.query
+				errorQuery.MinimumSeverity = domain.JournalSeverityError
+				errorQuery.Limit = 5
+				reader.EXPECT().SearchEvents(gomock.Any(), errorQuery).Return(domain.JournalEventPage{
+					Events: []domain.JournalEvent{{ID: "older-error", ExitCode: new(int32(42))}}, NextCursor: "more-errors",
+				}, nil)
+			}
 			result, err := NewDockerEventList(reader, func() time.Time { return now }).Execute(t.Context(), routing.Request{Payload: tc.req})
 			require.NoError(t, err)
 			response := result.Payload.(dockerEventListResponse)
 			assert.Equal(t, tc.query.From, response.From)
 			assert.Equal(t, "next", response.NextCursor)
+			assert.True(t, response.HasMore)
+			assert.Contains(t, response.PaginationNote, "Partial page only")
+			if tc.query.Cursor == "" {
+				require.True(t, response.ErrorSampleChecked)
+				require.Equal(t, "older-error", response.ErrorSample[0].ID)
+				require.Equal(t, "more-errors", response.ErrorSampleNextCursor)
+			}
+
 			require.Len(t, response.Events, 1)
 			assert.Equal(t, int32(137), *response.Events[0].ExitCode)
 			raw, err := json.Marshal(response)
@@ -65,8 +83,27 @@ func TestDockerEventListFiltersAndPagination(t *testing.T) {
 			assert.NotContains(t, string(raw), "attribute")
 			assert.Contains(t, string(raw), `"exit_code":137`)
 			assert.Contains(t, string(raw), `"next_cursor":"next"`)
+			assert.Contains(t, string(raw), `"has_more":true`)
+			assert.Contains(t, string(raw), `"pagination_note"`)
 		})
 	}
+
+	t.Run("omits pagination_note when no further pages remain", func(t *testing.T) {
+		reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{
+			Events: []domain.JournalEvent{{ID: "only-event", OccurredAt: now, Action: "die"}},
+		}, nil)
+		result, execErr := NewDockerEventList(reader, func() time.Time { return now }).Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{MinimumSeverity: new(domain.JournalSeverityError)},
+		})
+		require.NoError(t, execErr)
+		response := result.Payload.(dockerEventListResponse)
+		assert.False(t, response.HasMore)
+		assert.Empty(t, response.PaginationNote)
+		raw, marshalErr := json.Marshal(response)
+		require.NoError(t, marshalErr)
+		assert.NotContains(t, string(raw), `"pagination_note"`)
+	})
 }
 
 func TestDockerEventValidation(t *testing.T) {
@@ -77,6 +114,9 @@ func TestDockerEventValidation(t *testing.T) {
 		want string
 	}{
 		{dockerEventListRequest{Limit: new(0)}, "limit"},
+		{dockerEventListRequest{Window: "-1h"}, "window"},
+		{dockerEventListRequest{Window: "721h"}, "window"},
+		{dockerEventListRequest{Window: "1h", From: new("2026-01-01T00:00:00Z")}, "not both"},
 		{dockerEventListRequest{Limit: new(-1)}, "limit"},
 		{dockerEventListRequest{Limit: new(101)}, "limit"},
 		{dockerEventListRequest{From: new("yesterday")}, "from"},
@@ -148,10 +188,10 @@ func TestDockerEventErrorsAreSafe(t *testing.T) {
 			reader.EXPECT().GetEvent(gomock.Any(), "event").Return(domain.JournalEvent{}, failure)
 			_, err := NewDockerEventList(reader, time.Now).Execute(t.Context(), routing.Request{Payload: dockerEventListRequest{}})
 			assert.ErrorIs(t, err, tc.want)
-			assert.EqualError(t, err, tc.want.Error())
+			assert.ErrorContains(t, err, tc.want.Error())
 			_, err = NewDockerEventGet(reader).Execute(t.Context(), routing.Request{Payload: dockerEventGetRequest{ID: "event"}})
 			assert.ErrorIs(t, err, tc.want)
-			assert.EqualError(t, err, tc.want.Error())
+			assert.ErrorContains(t, err, tc.want.Error())
 		})
 	}
 }
@@ -171,12 +211,12 @@ func TestDockerEventToolDefinitions(t *testing.T) {
 func TestDockerEventExecutorTracesOnlyResultSize(t *testing.T) {
 	reader := journalmock.NewMockJournalReader(gomock.NewController(t))
 	sample := domain.JournalEvent{ID: "event", ActorName: "actor-canary", Attributes: map[string]string{"secret": "attribute-canary"}}
-	reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{Events: []domain.JournalEvent{sample}}, nil)
+	reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{Events: []domain.JournalEvent{sample}}, nil).Times(2)
 	reader.EXPECT().GetEvent(gomock.Any(), "event").Return(sample, nil)
 	executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, reader, nil)
 	recorder := tracetest.NewSpanRecorder()
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()), sdktrace.WithSpanProcessor(recorder))
 	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
 	executor.tracer = provider.Tracer("test")
 	for _, tc := range []struct{ name, args string }{{"docker_event_list", `{}`}, {"docker_event_get", `{"id":"event"}`}} {
@@ -192,4 +232,123 @@ func TestDockerEventExecutorTracesOnlyResultSize(t *testing.T) {
 			assert.NotEqual(t, tracing.GenAIToolCallResult, attr.Key)
 		}
 	}
+}
+
+func TestDockerEventQualifiedServiceIdentity(t *testing.T) {
+	names := []string{"prod/api", "other_api", "standalone"}
+	query, err := (dockerEventListRequest{ServiceNames: names}).query(time.Now)
+	require.NoError(t, err)
+	require.Equal(t, []string{"prod_api", "other_api", "standalone"}, query.ServiceNames)
+	require.Equal(t, "prod/api", names[0], "do not mutate request or broaden its scope")
+}
+
+func TestDockerEventListShortServiceNameResolutionAndAmbiguity(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	catalog := []servicedomain.Info{
+		{Stack: "testenv-other", Name: "whoami", FullName: "testenv-other_whoami"},
+		{Stack: "testenv-whoami", Name: "whoami", FullName: "testenv-whoami_whoami"},
+		{Stack: "testenv-valkey", Name: "valkey", FullName: "testenv-valkey_valkey"},
+	}
+
+	t.Run("rejects ambiguous short name without calling journal", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		_, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{ServiceNames: []string{"whoami"}},
+		})
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "ambiguous short service name")
+		assert.ErrorContains(t, err, "testenv-other/whoami")
+		assert.ErrorContains(t, err, "testenv-whoami/whoami")
+	})
+
+	t.Run("normalizes unique short name to full swarm name", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		expectedQuery := domain.JournalQuery{
+			From:         now.Add(-time.Hour),
+			ServiceNames: []string{"testenv-valkey_valkey"},
+			Limit:        defaultDockerEventLimit,
+		}
+		reader.EXPECT().SearchEvents(gomock.Any(), expectedQuery).Return(domain.JournalEventPage{}, nil)
+		errorQuery := expectedQuery
+		errorQuery.MinimumSeverity = domain.JournalSeverityError
+		errorQuery.Limit = 5
+		reader.EXPECT().SearchEvents(gomock.Any(), errorQuery).Return(domain.JournalEventPage{}, nil)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		_, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{Window: "1h", ServiceNames: []string{"valkey"}},
+		})
+		require.NoError(t, err)
+	})
+
+	t.Run("qualifies bare short name with single explicit stack", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		expectedQuery := domain.JournalQuery{
+			From:         now.Add(-time.Hour),
+			StackNames:   []string{"testenv-whoami"},
+			ServiceNames: []string{"testenv-whoami_whoami"},
+			Limit:        defaultDockerEventLimit,
+		}
+		reader.EXPECT().SearchEvents(gomock.Any(), expectedQuery).Return(domain.JournalEventPage{}, nil)
+		errorQuery := expectedQuery
+		errorQuery.MinimumSeverity = domain.JournalSeverityError
+		errorQuery.Limit = 5
+		reader.EXPECT().SearchEvents(gomock.Any(), errorQuery).Return(domain.JournalEventPage{}, nil)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		_, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{
+				Window:       "1h",
+				StackNames:   []string{"testenv-whoami"},
+				ServiceNames: []string{"whoami"},
+			},
+		})
+		require.NoError(t, err)
+	})
+
+	t.Run("suggests catalog full_name when mistyped service returns zero events", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{}, nil).Times(2)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		_, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{Window: "24h", ServiceNames: []string{"testenv_whoami"}},
+		})
+		require.Error(t, err)
+		assert.ErrorContains(t, err, `no events matched "testenv_whoami"`)
+		assert.ErrorContains(t, err, "testenv-whoami_whoami")
+		assert.ErrorContains(t, err, "testenv-other_whoami")
+	})
+
+	t.Run("returns retained events for uncataloged service when events exist", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		reader := journalmock.NewMockJournalReader(ctrl)
+		services := NewMockServicesReader(ctrl)
+		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{
+			Events: []domain.JournalEvent{{ID: "ev-1", ServiceName: "testenv_whoami", Action: "die"}},
+		}, nil)
+		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{}, nil)
+
+		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
+		res, err := tool.Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{Window: "24h", ServiceNames: []string{"testenv_whoami"}},
+		})
+		require.NoError(t, err)
+		payload := res.Payload.(dockerEventListResponse)
+		require.Len(t, payload.Events, 1)
+	})
 }
