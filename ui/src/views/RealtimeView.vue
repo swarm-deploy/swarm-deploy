@@ -14,6 +14,7 @@ import {
 } from "../api/syncPauses";
 import type { ServiceRealtimeTask, ServiceSyncPauseResponse, SwarmService, SwarmTaskDetails } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
+import AppDrawer from "../components/common/AppDrawer.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
@@ -23,6 +24,7 @@ import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vu
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";
 import TaskStatusBadge from "../components/services/TaskStatusBadge.vue";
 import TaskLogsModal from "../components/services/TaskLogsModal.vue";
+import { usePageStore } from "../stores/page";
 import { copyText } from "../utils/clipboard";
 import { formatDate, formatRelativeTime } from "../utils/format";
 import { serviceRuntimeState, type RuntimeState } from "../utils/realtime";
@@ -60,13 +62,14 @@ function readRefreshInterval(): RefreshInterval {
 }
 
 const route = useRoute();
+const pageStore = usePageStore();
 const linkedService = computed(() => typeof route.query.service === "string" ? route.query.service : "");
 const linkedStack = computed(() => typeof route.query.stack === "string" ? route.query.stack : "");
 const services = ref<SwarmService[]>([]);
 const initialLoading = ref(true);
 const refreshing = ref(false);
 const refreshError = ref("");
-const selectedStacks = ref<string[]>(linkedStack.value ? [linkedStack.value] : []);
+const selectedStacks = ref<string[]>(linkedService.value || linkedStack.value ? [linkedStack.value] : []);
 const selectedServices = ref<string[]>(linkedService.value ? [linkedService.value] : []);
 const stateFilter = ref<RuntimeState | "all">("all");
 const stateOptions: { value: RuntimeState | "all"; label: string }[] = [
@@ -554,6 +557,18 @@ function handleRefreshMenuKeydown(event: KeyboardEvent): void {
 
 watch(refreshInterval, startPolling);
 
+watch(automaticRefresh, (active) => {
+  pageStore.setStatus({
+    label: active ? t("realtime.active") : t("realtime.paused"),
+    tone: active ? "success" : "muted",
+  });
+}, { immediate: true });
+
+watch([linkedService, linkedStack], ([name, stack]) => {
+  selectedStacks.value = name || stack ? [stack] : [];
+  selectedServices.value = name ? [name] : [];
+});
+
 watch([linkedService, linkedStack, services], ([name, stack], previous) => {
   if (!name) return;
   const service = services.value.find((item) => item.name === name && item.stack === stack);
@@ -569,6 +584,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  pageStore.clearStatus();
   disposed = true;
   serviceRequest++;
   detailRequest++;
@@ -686,7 +702,7 @@ onUnmounted(() => {
       </AppSelect>
     </div>
 
-    <div class="realtime-workspace" :class="{ 'realtime-workspace--details': selectedTaskID }">
+    <div class="realtime-workspace">
       <div class="realtime-services-panel">
         <AppTableEmpty v-if="initialLoading && services.length === 0" :message="t('realtime.loadingServices')" />
         <AppTableEmpty v-else-if="refreshError && services.length === 0" role="alert">
@@ -786,15 +802,31 @@ onUnmounted(() => {
         </AppTable>
       </div>
 
-      <button v-if="selectedTaskID" type="button" class="realtime-mobile-panel-backdrop" :aria-label="t('realtime.closeTaskDetails')" @click="closeTaskDetails" />
+    </div>
+
+    <AppDrawer
+      :open="Boolean(selectedTaskID)"
+      labelledby="realtime-task-drawer-title"
+      panel-class="realtime-task-drawer"
+      :close-label="t('realtime.closeTaskDetails')"
+      mobile-viewport-edge
+      @close="closeTaskDetails"
+    >
+      <template #title>
+        <div class="realtime-task-drawer-title">
+          <span>{{ t('realtime.taskDetails') }}</span>
+          <h2 id="realtime-task-drawer-title">
+            {{ selectedTask ? t('realtime.slotNumber', { slot: formatNumber(selectedTask.slot) }) : t('realtime.task') }}
+          </h2>
+        </div>
+      </template>
       <TaskDetailsPanel
         v-if="selectedTaskID"
         :task="selectedTask"
         :loading="taskDetailsLoading"
         :error="taskDetailsError"
-        @close="closeTaskDetails"
       />
-    </div>
+    </AppDrawer>
 
     <Teleport to="body">
       <div v-if="actionsService" ref="actionsMenu" class="realtime-actions-menu" :style="actionsPosition" :aria-label="t('realtime.serviceActions')" @click.stop @keydown.esc.stop.prevent="closeActions" @focusout="handleActionsFocusout">
@@ -990,8 +1022,7 @@ onUnmounted(() => {
 .realtime-filter-field { position: relative; min-width: 0; color: var(--muted); }
 .realtime-state-filter :deep(.app-select-menu) { left: auto; right: 0; }
 .realtime-search input:focus-visible, .realtime-page button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
-.realtime-workspace { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.realtime-workspace--details { grid-template-columns: minmax(0, 1fr) minmax(360px, 410px); }
+.realtime-workspace { min-width: 0; }
 .realtime-services-panel { min-width: 0; }
 .realtime-services-panel :deep(.app-table-wrap) { min-width: 0; }
 .realtime-services-panel :deep(.app-table th) { height: 40px; padding: 7px 14px; }
@@ -1036,23 +1067,32 @@ onUnmounted(() => {
 .realtime-task-action-button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--interactive-primary); padding: 0; transform: none; filter: none; }
 .realtime-task-action-button:hover { background: var(--surface-hover); transform: none; filter: none; }
 .realtime-task-action-button svg { width: 16px; height: 16px; fill: none; stroke: #606060; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.realtime-mobile-panel-backdrop { display: none; }
-:deep(.realtime-task-panel) { position: sticky; top: calc(var(--shell-header-height) + 16px); max-height: calc(100vh - var(--shell-header-height) - 44px); }
+.realtime-task-drawer-title { min-width: 0; display: grid; gap: 2px; }
+.realtime-task-drawer-title span { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; }
+.realtime-task-drawer-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 1180px) {
-  .realtime-workspace--details { grid-template-columns: minmax(0, 1fr) minmax(340px, 380px); }
   .realtime-filters { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
   .realtime-search { grid-column: 1 / -1; }
 }
 
 @media (max-width: 900px) {
   .realtime-header { align-items: stretch; flex-direction: column; gap: 10px; }
+  .realtime-heading { display: none; }
   .realtime-refresh-control { align-self: flex-end; }
   .realtime-filters { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
   .realtime-search { grid-column: 1 / -1; }
-  .realtime-workspace--details { grid-template-columns: minmax(0, 1fr); }
-  :deep(.realtime-task-panel) { position: fixed; z-index: 61; inset: 8px; max-height: calc(100dvh - 16px); }
-  .realtime-mobile-panel-backdrop { display: block; position: fixed; z-index: 60; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: var(--backdrop); padding: 0; }
+}
+
+@media (max-width: 650px) {
+  :deep(.app-drawer-panel.realtime-task-drawer) {
+    inset: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-width: 0;
+    border-radius: 0;
+  }
+  :deep(.app-drawer-panel.realtime-task-drawer .app-drawer-drag-zone) { display: none; }
 }
 
 @media (max-width: 700px) {

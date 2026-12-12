@@ -23,12 +23,12 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
 
-func serviceStore(t *testing.T, services []model.Info) *MockServiceStore {
+func serviceStore(t *testing.T, services []servicedomain.Info) *MockServiceStore {
 	t.Helper()
 	store := NewMockServiceStore(gomock.NewController(t, gomock.WithOverridableExpectations()))
 	store.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()
@@ -39,15 +39,12 @@ func newTestModelProvider(baseURL, organizationID, systemPrompt string) *llmprov
 	return llmprovider.NewOpenAI(baseURL, "test-token", organizationID, customPromptSuffix(systemPrompt))
 }
 
-func observedServiceStore(t *testing.T, services []model.Info) (*MockServiceStore, *atomic.Int64) {
+func observedServiceStore(t *testing.T, services []servicedomain.Info) (*MockServiceStore, *atomic.Int64) {
 	t.Helper()
 	store := serviceStore(t, services)
 	calls := &atomic.Int64{}
-	reads := &atomic.Int64{}
-	store.EXPECT().ReadAll(gomock.Any()).DoAndReturn(func(context.Context) ([]model.Info, error) {
-		if reads.Add(1) > 1 {
-			calls.Add(1)
-		}
+	store.EXPECT().ReadAll(gomock.Any()).DoAndReturn(func(context.Context) ([]servicedomain.Info, error) {
+		calls.Add(1)
 		return services, nil
 	}).AnyTimes()
 	return store, calls
@@ -83,7 +80,7 @@ func TestNewServiceRAGCacheEndpointIdentity(t *testing.T) {
 			defer server.Close()
 
 			repository := newRAGRepository(t)
-			store := serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
+			store := serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
 			newService := func(endpoint string) *Service {
 				t.Helper()
 				service, err := NewService(t.Context(), Config{
@@ -180,7 +177,6 @@ func (f *fakeTools) Execute(_ context.Context, req routing.Request) (string, err
 
 func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	const organizationID = "org-test"
-	var chatCall atomic.Int64
 	var embeddingCall atomic.Int64
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -189,37 +185,12 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/embeddings":
-			data := []map[string]any{{"index": 0, "embedding": []float64{1, 0}}}
-			promptTokens := 7
-			switch embeddingCall.Add(1) {
-			case 1:
-				promptTokens = 400 // Background index rebuild.
-			case 3:
-				data = nil // Query falls back to lexical search, but the provider reported usage.
-			case 4:
-				w.WriteHeader(http.StatusForbidden)
-				_ = json.MarshalWrite(w, map[string]any{
-					"error": map[string]any{"message": "Embedding blocked"},
-					"usage": map[string]any{"prompt_tokens": promptTokens},
-				})
-				return
-			}
+			embeddingCall.Add(1)
 			_ = json.MarshalWrite(w, map[string]any{
-				"data":  data,
-				"usage": map[string]any{"prompt_tokens": promptTokens},
+				"data":  []map[string]any{{"index": 0, "embedding": []float64{1, 0}}},
+				"usage": map[string]any{"prompt_tokens": 400},
 			})
 		case "/chat/completions":
-			if chatCall.Add(1)%2 == 1 {
-				_ = json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{
-						"content": `{"route":"services","capabilities":["service_context","service_runtime"],"operation":null,"scoped_request":""}`,
-					}}},
-					"usage": map[string]any{
-						"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6,
-					},
-				})
-				return
-			}
 			_ = json.MarshalWrite(w, map[string]any{
 				"choices": []map[string]any{
 					{
@@ -247,6 +218,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 			SystemTimezone:          time.UTC,
 			Enabled:                 true,
 			ModelName:               "gpt-4o-mini",
+			EmbeddingModelName:      "text-embedding-3-small",
 			BaseURL:                 server.URL,
 			Temperature:             0.2,
 			MaxTokens:               64,
@@ -254,7 +226,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 			ConversationInMemoryTTL: time.Hour,
 			ConversationHistory:     history,
 		},
-		serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
+		serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
 		newRAGRepository(t),
 		newTestModelProvider(server.URL, organizationID, "debug helper"),
 		newTestModelProvider(server.URL, organizationID, "debug helper"),
@@ -275,13 +247,12 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	assert.Equal(t, "Service looks healthy.", response.Answer, "unexpected answer")
 	assert.NotEmpty(t, response.RequestID, "expected request id")
 	assert.NotEmpty(t, response.ConversationID, "expected conversation id")
-	assert.Contains(t, response.Activity, "Analyzing request")
 	assert.Contains(t, response.Activity, "Generating response")
 
 	chats, err := serviceInstance.ListChats(t.Context())
 	require.NoError(t, err)
 	require.Len(t, chats, 1)
-	assert.Equal(t, &conversation.TokenUsage{InputTokens: 54, OutputTokens: 9, TotalTokens: 63}, chats[0].Usage)
+	assert.Equal(t, &conversation.TokenUsage{InputTokens: 42, OutputTokens: 8, TotalTokens: 50}, chats[0].Usage)
 
 	for i, message := range []string{"Check api again", "Is api still healthy?"} {
 		followup := serviceInstance.Chat(t.Context(), ChatRequest{
@@ -293,14 +264,14 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 		require.Len(t, chats, 1)
 		exchanges := int64(i + 2)
 		assert.Equal(t, &conversation.TokenUsage{
-			InputTokens: 54 * exchanges, OutputTokens: 9 * exchanges, TotalTokens: 63 * exchanges,
+			InputTokens: 42 * exchanges, OutputTokens: 8 * exchanges, TotalTokens: 50 * exchanges,
 		}, chats[0].Usage)
 	}
 	chat, exists, err := history.ReadChat(t.Context(), response.ConversationID)
 	require.NoError(t, err)
 	require.True(t, exists)
 	assert.Equal(t, "alice", chat.CreatedBy)
-	assert.EqualValues(t, 4, embeddingCall.Load())
+	assert.EqualValues(t, 1, embeddingCall.Load(), "background index rebuild must not be re-triggered on ordinary chat turns")
 }
 
 func TestServiceChatRejectsPromptInjection(t *testing.T) {
@@ -381,10 +352,6 @@ func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				requests = append(requests, decodeCapturedChatRequest(t, req))
 				w.Header().Set("Content-Type", "application/json")
-				if len(requests) == 1 {
-					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-					return
-				}
 				writeChatResponse(t, w, "done", nil)
 			}))
 			defer server.Close()
@@ -395,7 +362,7 @@ func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
 
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "done", response.Answer)
-			require.Len(t, requests, 2)
+			require.Len(t, requests, 1)
 			assert.Empty(t, tools.calls)
 		})
 	}
@@ -421,7 +388,12 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 					"usage": map[string]any{
 						"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6,
 					},
-					"choices": []map[string]any{{"message": map[string]any{"content": `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`}}},
+					"choices": []map[string]any{{"message": map[string]any{
+						"content": "",
+						"tool_calls": []map[string]any{
+							modelToolCall("op-1", operationPrepareName, `{"type":"deploy_sync_trigger"}`),
+						},
+					}}},
 				})
 				return
 			}
@@ -446,7 +418,7 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 			ConversationInMemoryTTL: time.Hour,
 			ConversationHistory:     newSQLHistory(t),
 		},
-		serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
+		serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
 		newRAGRepository(t),
 		newTestModelProvider(server.URL, "", "debug helper"),
 		newTestModelProvider(server.URL, "", "debug helper"),
@@ -481,28 +453,22 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 func TestServiceReadOnlyChatCanContinueWithoutWritableTools(t *testing.T) {
 	tools := &fakeTools{definitions: []routing.ToolDefinition{
 		{Name: "deploy_sync_trigger", Writable: true, Terminal: true},
-		{Name: "deployment_list", ParametersJSONSchema: map[string]any{"type": "object"}},
+		{Name: "deployment_list", Tier: routing.ToolTierCore, ParametersJSONSchema: map[string]any{"type": "object"}},
 	}}
 	var chatCall int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch atomic.AddInt64(&chatCall, 1) {
 		case 1:
-			writeChatResponse(t, w,
-				`{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`,
-				nil,
-			)
+			writeChatResponse(t, w, "", []map[string]any{
+				modelToolCall("blocked-1", operationBlockedName, `{"type":"deploy_sync_trigger"}`),
+			})
 		case 2:
-			writeChatResponse(t, w,
-				`{"route":"deployments","capabilities":["deployment_history"],"operation":null,"scoped_request":""}`,
-				nil,
-			)
-		case 3:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "deployment-list", "type": "function",
 				"function": map[string]any{"name": "deployment_list", "arguments": `{}`},
 			}})
-		case 4:
+		case 3:
 			writeChatResponse(t, w, "Writable tools stay disabled.", nil)
 		default:
 			t.Fatalf("unexpected chat completion call")
@@ -559,7 +525,9 @@ func TestServiceReadOnlyChatBlocksPauseSync(t *testing.T) {
 	}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, `{"route":"services","capabilities":["pause_sync"],"operation":{"type":"sync_pause_set","target":"prod/api","scope":"service","expires_at":"2026-11-30T18:00:00+03:00","replicas":null},"scoped_request":""}`, nil)
+		writeChatResponse(t, w, "", []map[string]any{
+			modelToolCall("blocked-1", operationBlockedName, `{"type":"sync_pause_set"}`),
+		})
 	}))
 	defer server.Close()
 
@@ -600,8 +568,8 @@ func TestServiceChatCreatesReadOnlyAfterBusy(t *testing.T) {
 }
 
 func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
-	store := serviceStore(t, []model.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
-	store.EXPECT().ReadAll(gomock.Any()).Times(1)
+	store := serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
+	store.EXPECT().ReadAll(gomock.Any()).Times(0)
 	ctrl := gomock.NewController(t)
 	completer := llm.NewMockCompleter(ctrl)
 	embedder := llm.NewMockEmbedder(ctrl)
@@ -825,15 +793,8 @@ func TestServiceChatRejectsOversizedMessage(t *testing.T) {
 }
 
 func TestServiceCreatesIncidentInvestigationChat(t *testing.T) {
-	var calls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if calls.Add(1) == 1 {
-			writeChatResponse(t, w,
-				`{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil,
-			)
-			return
-		}
 		writeChatResponse(t, w, "Postmortem created.", nil)
 	}))
 	defer server.Close()
@@ -857,6 +818,52 @@ func TestServiceCreatesIncidentInvestigationChat(t *testing.T) {
 	assert.Contains(t, followup.ErrorMessage, "only be set when creating a chat")
 }
 
+func TestServiceChatPersistsInitialTitle(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		title string
+		want  string
+	}{
+		{name: "automatic", want: "hi"},
+		{name: "blank", title: "  ", want: "hi"},
+		{name: "explicit", title: "  Telegram: API incident  ", want: "Telegram: API incident"},
+		{name: "Unicode limit", title: strings.Repeat("я", 60), want: strings.Repeat("я", 60)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			history := newSQLHistory(t)
+			service := newRoutingTestServiceWithHistory(t, "", serviceStore(t, nil), &fakeTools{}, nil, history)
+			created := service.Chat(t.Context(), ChatRequest{Message: "hi", Title: tc.title})
+			require.Equal(t, StatusCompleted, created.Status)
+
+			chats, err := service.ListChats(t.Context())
+			require.NoError(t, err)
+			require.Len(t, chats, 1)
+			assert.Equal(t, tc.want, chats[0].Title)
+
+			reply := service.Chat(t.Context(), ChatRequest{
+				ConversationID: created.ConversationID, Message: "thanks", Title: "Different title",
+			})
+			require.Equal(t, StatusCompleted, reply.Status)
+			chat, found, err := service.GetChat(t.Context(), created.ConversationID)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, tc.want, chat.Title)
+		})
+	}
+}
+
+func TestServiceChatRejectsOversizedTitle(t *testing.T) {
+	history := newSQLHistory(t)
+	service := newRoutingTestServiceWithHistory(t, "", serviceStore(t, nil), &fakeTools{}, nil, history)
+
+	response := service.Chat(t.Context(), ChatRequest{Message: "Check the cluster", Title: strings.Repeat("я", 61)})
+	assert.Equal(t, StatusFailed, response.Status)
+	assert.Contains(t, response.ErrorMessage, "60 Unicode characters")
+	chats, err := history.ReadChats(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, chats)
+}
+
 func TestServiceInMemoryChatRetainsModeAfterRunEviction(t *testing.T) {
 	service := newRoutingTestServiceWithHistory(t, "", serviceStore(t, nil), &fakeTools{}, nil, nil)
 	first := service.Chat(t.Context(), ChatRequest{Message: "hi", ReadOnly: true})
@@ -875,7 +882,7 @@ func TestServiceChatLimitsConcurrentRuns(t *testing.T) {
 		requestStarted <- struct{}{}
 		<-release
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, `{"route":"needs_clarification","capabilities":[],"operation":null,"scoped_request":""}`, nil)
+		writeChatResponse(t, w, "Please clarify your request.", nil)
 	}))
 	defer server.Close()
 	defer close(release)
@@ -929,32 +936,32 @@ func TestServiceChatFailsWhenModeCannotBeRead(t *testing.T) {
 func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 	const question = "Check the cluster"
 	for _, testCase := range []struct {
-		name     string
-		previous []conversation.Turn
+		name      string
+		title     string
+		wantTitle string
+		previous  []conversation.Turn
 	}{
-		{name: "new chat"},
-		{name: "follow-up", previous: []conversation.Turn{
+		{name: "new chat", wantTitle: question},
+		{name: "custom title", title: "  Telegram: API incident  ", wantTitle: "Telegram: API incident"},
+		{name: "blank title", title: "  ", wantTitle: question},
+		{name: "explicit default title", title: "New chat", wantTitle: "New chat"},
+		{name: "Unicode limit", title: strings.Repeat("я", 60), wantTitle: strings.Repeat("я", 60)},
+		{name: "follow-up", title: "Do not rename", wantTitle: "Hello", previous: []conversation.Turn{
 			{Role: "user", Content: "Hello"}, {Role: "assistant", Content: "Hi"},
 		}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			release := make(chan struct{})
 			unblock := sync.OnceFunc(func() { close(release) })
-			var calls atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				request := decodeCapturedChatRequest(t, req)
-				call := calls.Add(1)
-				// Block from the first model call: the question must be saved before routing.
+				// Block from the first model call: the question must be saved before model invocation.
 				select {
 				case <-release:
 				case <-req.Context().Done():
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
-				if call == 1 {
-					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-					return
-				}
 				userMessages := 0
 				for _, message := range request.Messages {
 					if message.Role == "user" && message.Content == question {
@@ -980,7 +987,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), tools, nil, history)
 
 			started := service.Chat(t.Context(), ChatRequest{
-				ConversationID: conversationID, Message: question, CreatedBy: "alice", WaitTimeoutMS: 1,
+				ConversationID: conversationID, Message: question, Title: testCase.title, CreatedBy: "alice", WaitTimeoutMS: 1,
 			})
 			require.Equal(t, StatusInProgress, started.Status)
 			require.NotEmpty(t, started.ConversationID)
@@ -992,6 +999,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			visible, found, err := service.GetChat(t.Context(), started.ConversationID)
 			require.NoError(t, err)
 			require.True(t, found)
+			assert.Equal(t, testCase.wantTitle, visible.Title)
 			message := visible.Messages[len(visible.Messages)-1]
 			assert.False(t, message.CreatedAt.IsZero())
 			assert.Equal(t, ChatMessage{
@@ -1010,6 +1018,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			assert.Nil(t, final.ActiveRequest)
+			assert.Equal(t, testCase.wantTitle, final.Title)
 			require.Len(t, final.Messages, len(testCase.previous)+2)
 			assert.Equal(t, question, final.Messages[len(final.Messages)-2].Content)
 			assert.Equal(t, "Cluster is healthy", final.Messages[len(final.Messages)-1].Content)
@@ -1020,7 +1029,7 @@ func TestServiceChatSavesQuestionBeforeReply(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			assert.Equal(t, "alice", chat.CreatedBy)
-			assert.Equal(t, &conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8}, chat.Usage)
+			assert.Equal(t, &conversation.TokenUsage{InputTokens: 3, OutputTokens: 1, TotalTokens: 4}, chat.Usage)
 		})
 	}
 }
@@ -1146,7 +1155,7 @@ func TestServiceRenameChatSerializesWithSavingTurns(t *testing.T) {
 			return
 		}
 		defer unlock()
-		_, saveErr := service.persistConversation(ctx, "chat", "", false, conversation.TokenUsage{},
+		_, saveErr := service.persistConversation(ctx, "chat", conversation.SaveOptions{}, conversation.TokenUsage{},
 			conversation.Turn{Role: "assistant", Content: "Reply"})
 		saveDone <- saveErr
 	}()
@@ -1189,13 +1198,8 @@ func TestDisabledAssistantRenameChatReportsMissing(t *testing.T) {
 }
 
 func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
-	var calls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if calls.Add(1) == 1 {
-			writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-			return
-		}
 		writeChatResponse(t, w, "Cluster is healthy", nil)
 	}))
 	defer server.Close()
@@ -1229,13 +1233,14 @@ func TestServiceChatFailsWhenReplyCannotBeSaved(t *testing.T) {
 func TestServiceChatDiscardsUnpublishedConfirmation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, `{"route":"deployments","capabilities":["deployment_sync"],"operation":{"type":"deploy_sync_trigger"},"scoped_request":""}`, nil)
+		writeChatResponse(t, w, "", []map[string]any{
+			modelToolCall("op-1", operationPrepareName, `{"type":"deploy_sync_trigger"}`),
+		})
 	}))
 	defer server.Close()
 
 	history := newHistoryFailingTurnWrites(t, `NEW.payload LIKE '%"role":"assistant"%'`)
-	tools := NewMockToolExecutor(gomock.NewController(t))
-	tools.EXPECT().Definitions().AnyTimes()
+	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
 	service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), tools, nil, history)
 
 	response := service.Chat(t.Context(), ChatRequest{Message: "Run sync now"})
@@ -1313,12 +1318,7 @@ func TestServiceChatGenerationFailurePreservesUnread(t *testing.T) {
 				require.NoError(t, history.MarkRead(ctx, chatID, sequence))
 			}
 
-			var routed atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				if routed.CompareAndSwap(false, true) {
-					writeChatResponse(t, w, `{"route":"platform","capabilities":[],"operation":null,"scoped_request":""}`, nil)
-					return
-				}
 				http.Error(w, "generation failed", http.StatusBadRequest)
 			}))
 			defer server.Close()

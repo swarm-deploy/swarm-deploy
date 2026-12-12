@@ -127,6 +127,17 @@ func (m *serviceManager) GetReplicas(
 
 // ListServices returns Docker Swarm services matching the provided filter.
 func (m *serviceManager) ListServices(ctx context.Context, filter ListServicesFilter) ([]StackService, error) {
+	var serviceIDs map[string]struct{}
+	if len(filter.NodeIDs) > 0 {
+		var err error
+		serviceIDs, err = m.serviceIDsForNodes(ctx, filter.NodeIDs)
+		if err != nil {
+			return nil, err
+		}
+		if len(serviceIDs) == 0 {
+			return []StackService{}, nil
+		}
+	}
 	dockerFilters := filters.NewArgs()
 	if filter.Stack != "" {
 		dockerFilters.Add("label", stackNamespaceLabelKey+"="+filter.Stack)
@@ -146,6 +157,10 @@ func (m *serviceManager) ListServices(ctx context.Context, filter ListServicesFi
 
 	mapped := make([]StackService, 0, len(services))
 	for _, service := range services {
+		_, present := serviceIDs[service.ID]
+		if serviceIDs != nil && !present {
+			continue
+		}
 		fullName := service.Spec.Name
 		stackName := service.Spec.Labels[stackNamespaceLabelKey]
 
@@ -196,6 +211,22 @@ func (m *serviceManager) ListServices(ctx context.Context, filter ListServicesFi
 	})
 
 	return mapped, nil
+}
+
+func (m *serviceManager) serviceIDsForNodes(ctx context.Context, nodeIDs []string) (map[string]struct{}, error) {
+	taskFilters := filters.NewArgs()
+	for _, nodeID := range nodeIDs {
+		taskFilters.Add("node", nodeID)
+	}
+	tasks, err := m.dockerClient.TaskList(ctx, dockerswarm.TaskListOptions{Filters: taskFilters})
+	if err != nil {
+		return nil, fmt.Errorf("list tasks for nodes: %w", classifyDockerError(err))
+	}
+	serviceIDs := make(map[string]struct{}, len(tasks))
+	for _, task := range tasks {
+		serviceIDs[task.ServiceID] = struct{}{}
+	}
+	return serviceIDs, nil
 }
 
 // Remove deletes service by Docker service identifier or full service name.
@@ -377,9 +408,10 @@ func (m *serviceManager) GetStatus(ctx context.Context, serviceRef ServiceRefere
 	}
 
 	status := ServiceStatus{
+		ID: service.ID, FullName: service.Spec.Name,
 		Stack:   serviceRef.StackName(),
 		Service: serviceRef.ServiceName(),
-		Spec:    toServiceSpec(service.Spec),
+		Spec:    ProjectServiceSpec(service.Spec),
 	}
 
 	containerSpec := service.Spec.TaskTemplate.ContainerSpec
@@ -539,7 +571,7 @@ func (m *serviceManager) Get(ctx context.Context, serviceRef ServiceReference) (
 		CreatedAt:    service.CreatedAt,
 		UpdatedAt:    service.UpdatedAt,
 		Secrets:      toServiceSecrets(service.Spec.TaskTemplate.ContainerSpec),
-		Spec:         toServiceSpec(service.Spec),
+		Spec:         ProjectServiceSpec(service.Spec),
 		PreviousSpec: toPreviousServiceSpec(service.PreviousSpec),
 		UpdateStatus: toServiceUpdateStatus(service.UpdateStatus),
 	}, nil
@@ -570,6 +602,10 @@ func (m *serviceManager) Logs(
 			fullServiceName,
 			classifyDockerError(err),
 		)
+	}
+	result.Lines, err = latestServiceLogLines(result.Lines, options.Limit)
+	if err != nil {
+		return ServiceLogsResult{}, err
 	}
 
 	return result, nil
@@ -651,6 +687,35 @@ func buildDockerTaskLogsOptions(options TaskLogsOptions) container.LogsOptions {
 	}
 
 	return logsOptions
+}
+
+// Docker applies Tail to each task; merge by timestamp before enforcing the service-wide limit.
+func latestServiceLogLines(lines []string, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = defaultServiceLogsLimit
+	}
+	type timestampedLine struct {
+		at   time.Time
+		text string
+	}
+	ordered := make([]timestampedLine, 0, len(lines))
+	for _, line := range lines {
+		token, _, _ := strings.Cut(line, " ")
+		at, err := time.Parse(time.RFC3339Nano, token)
+		if err != nil {
+			return nil, errors.New("service log line has no valid Docker timestamp")
+		}
+		ordered = append(ordered, timestampedLine{at: at, text: line})
+	}
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].at.Before(ordered[j].at) })
+	if len(ordered) > limit {
+		ordered = ordered[len(ordered)-limit:]
+	}
+	result := make([]string, 0, len(ordered))
+	for _, line := range ordered {
+		result = append(result, line.text)
+	}
+	return result, nil
 }
 
 func readServiceLogLines(reader io.Reader, byteLimit, lineByteLimit int) (ServiceLogsResult, error) {
@@ -970,7 +1035,8 @@ func parseDockerLogEntry(stream string, rawLine string) (LogEntry, bool) {
 	}, true
 }
 
-func toServiceSpec(spec dockerswarm.ServiceSpec) ServiceSpec {
+// ProjectServiceSpec maps a Docker service spec into the compact service projection.
+func ProjectServiceSpec(spec dockerswarm.ServiceSpec) ServiceSpec {
 	mode, replicas := resolveServiceDeployMode(spec.Mode)
 
 	mapped := ServiceSpec{
@@ -1027,7 +1093,7 @@ func toPreviousServiceSpec(previous *dockerswarm.ServiceSpec) *ServiceSpec {
 		return nil
 	}
 
-	mapped := toServiceSpec(*previous)
+	mapped := ProjectServiceSpec(*previous)
 
 	return &mapped
 }

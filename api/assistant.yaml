@@ -262,6 +262,10 @@ components:
           type: string
         message:
           type: string
+        title:
+          type: string
+          maxLength: 60
+          description: Optional initial chat title. Surrounding whitespace is trimmed. If empty, the title is derived from the first user message. Existing chats and polling requests are unchanged.
         read_only:
           type: boolean
           default: false

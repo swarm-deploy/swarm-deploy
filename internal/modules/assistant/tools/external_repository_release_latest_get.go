@@ -33,6 +33,7 @@ func NewGetExternalRepositoryLatestRelease(
 func (g *GetExternalRepositoryLatestRelease) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameExternalRepositoryReleaseLatestGet,
+		Category:    "registry",
 		Description: "Returns latest published release for an external git repository URL supported by configured hosting providers.", //nolint:lll // not need
 		ParametersJSONSchema: map[string]any{
 			"type": "object",

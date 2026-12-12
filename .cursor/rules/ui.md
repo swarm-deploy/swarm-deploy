@@ -26,6 +26,12 @@ apply: by file patterns
 - Domain components retain business logic, API calls, status interpretation, resource formatting, and domain actions. Map domain states to common presentation variants.
 - Pass simple presentation props or slots to common components instead of entire domain models.
 
+# Localization
+
+- Put all user-facing UI text in the i18n catalogs; do not hardcode labels, messages, placeholders, tooltips, or accessibility text in Vue and TypeScript files.
+- Add or update the same translation key in both `ui/src/i18n/en.json` and `ui/src/i18n/ru.json` in the same change. If a technical term intentionally stays identical, keep it explicit in both catalogs.
+- Cover new navigation labels, tabs, and primary actions with locale-aware tests so missing translations are caught before merge.
+
 # Accessibility and verification
 
 - Preserve semantic HTML, keyboard navigation, visible focus states, and accessible labels. Use buttons and links for actions instead of clickable containers.

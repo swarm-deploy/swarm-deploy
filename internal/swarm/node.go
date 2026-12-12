@@ -30,7 +30,7 @@ const (
 	NodeManagerStatusUnreachable NodeManagerStatus = "unreachable"
 )
 
-// Node is a persisted/read model of Docker Swarm node.
+// Node is the live observation of a Docker Swarm node.
 type Node struct {
 	// ID is a unique Docker Swarm node identifier.
 	ID string `json:"id"`

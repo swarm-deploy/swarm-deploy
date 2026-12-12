@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  name: "calendar" | "check" | "clock" | "commit" | "config" | "failed" | "network" | "running" | "secret" | "service" | "stack" | "volume" | "warning";
+  name: "calendar" | "check" | "clock" | "commit" | "config" | "failed" | "network" | "node" | "running" | "secret" | "service" | "stack" | "volume" | "warning";
 }>();
 </script>
 
@@ -27,6 +27,9 @@ defineProps<{
     </template>
     <template v-else-if="name === 'network'">
       <circle cx="12" cy="4" r="2" /><circle cx="5" cy="19" r="2" /><circle cx="19" cy="19" r="2" /><path d="m11 6-5 11M13 6l5 11M7 19h10" />
+    </template>
+    <template v-else-if="name === 'node'">
+      <rect x="6" y="3" width="12" height="18" rx="2" /><path d="M9 7h6M9 10h6" /><circle cx="12" cy="16" r="1.5" />
     </template>
     <template v-else-if="name === 'secret'">
       <circle cx="8" cy="15" r="4" /><path d="m11 12 8-8 2 2-2 2 1 1-2 2-1-1-3 3M5 18l-2 2" />

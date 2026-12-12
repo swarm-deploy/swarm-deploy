@@ -12,46 +12,52 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
 )
 
 func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
 	testCases := []struct {
 		name         string
-		capabilities string
+		allowedTools []string
 		toolNames    []string
 		execute      []string
 		executeError bool
 		want         bool
 	}{
 		{
-			name: "successful diagnostic tool", capabilities: `["alert_management"]`,
-			toolNames: []string{"alert_get"}, execute: []string{"alert_get"}, want: true,
+			name:         "successful diagnostic tool",
+			allowedTools: []string{"alert_list", "alert_get"},
+			toolNames:    []string{"alert_get"}, execute: []string{"alert_get"}, want: true,
 		},
 		{
-			name: "failed diagnostic tool", capabilities: `["alert_management"]`,
-			toolNames: []string{"alert_get"}, execute: []string{"alert_get"}, executeError: true, want: true,
+			name:         "failed diagnostic tool",
+			allowedTools: []string{"alert_list", "alert_get"},
+			toolNames:    []string{"alert_get"}, execute: []string{"alert_get"}, executeError: true, want: true,
 		},
 		{
-			name: "diagnostic tool rejected before execution", capabilities: `["deployment_history"]`,
-			toolNames: []string{"alert_get"}, want: false,
+			name:         "diagnostic tool rejected before execution",
+			allowedTools: []string{"deployment_list"},
+			toolNames:    []string{"alert_get"}, want: false,
 		},
 		{
-			name: "ordinary tool", capabilities: `["alert_management"]`,
-			toolNames: []string{"alert_list"}, execute: []string{"alert_list"}, want: false,
+			name:         "ordinary tool",
+			allowedTools: []string{"alert_list", "alert_get"},
+			toolNames:    []string{"alert_list"}, execute: []string{"alert_list"}, want: false,
 		},
 		{
-			name: "multiple ordinary tools", capabilities: `["alert_management","deployment_history"]`,
-			toolNames: []string{"alert_list", "deployment_list"},
-			execute:   []string{"alert_list", "deployment_list"},
-			want:      false,
+			name:         "multiple ordinary tools",
+			allowedTools: []string{"alert_list", "deployment_list"},
+			toolNames:    []string{"alert_list", "deployment_list"},
+			execute:      []string{"alert_list", "deployment_list"},
+			want:         false,
 		},
 		{
-			name: "diagnostic tool among ordinary tools", capabilities: `["alert_management","deployment_history"]`,
-			toolNames: []string{"alert_list", "alert_get", "deployment_list"},
-			execute:   []string{"alert_list", "alert_get", "deployment_list"},
-			want:      true,
+			name:         "diagnostic tool among ordinary tools",
+			allowedTools: []string{"alert_list", "alert_get", "deployment_list"},
+			toolNames:    []string{"alert_list", "alert_get", "deployment_list"},
+			execute:      []string{"alert_list", "alert_get", "deployment_list"},
+			want:         true,
 		},
 	}
 
@@ -60,10 +66,10 @@ func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
 			controller := gomock.NewController(t)
 			toolExecutor := NewMockToolExecutor(controller)
 			toolExecutor.EXPECT().Definitions().Return([]routing.ToolDefinition{
-				{Name: config.AssistantToolNameAlertList, ParametersJSONSchema: map[string]any{"type": "object"}},
-				{Name: config.AssistantToolNameAlertGet, ParametersJSONSchema: map[string]any{"type": "object"},
+				{Name: config.AssistantToolNameAlertList, Tier: routing.ToolTierCore, ParametersJSONSchema: map[string]any{"type": "object"}},
+				{Name: config.AssistantToolNameAlertGet, Tier: routing.ToolTierCore, ParametersJSONSchema: map[string]any{"type": "object"},
 					IncidentInvestigation: true},
-				{Name: config.AssistantToolNameDeploymentList, ParametersJSONSchema: map[string]any{"type": "object"}},
+				{Name: config.AssistantToolNameDeploymentList, Tier: routing.ToolTierCore, ParametersJSONSchema: map[string]any{"type": "object"}},
 			}).AnyTimes()
 			for _, toolName := range testCase.execute {
 				call := toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{
@@ -82,9 +88,6 @@ func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch requestCount {
 				case 1:
-					writeChatResponse(t, w,
-						`{"route":"diagnostics","capabilities":`+testCase.capabilities+`,"operation":null,"scoped_request":""}`, nil)
-				case 2:
 					calls := make([]map[string]any, 0, len(testCase.toolNames))
 					for _, toolName := range testCase.toolNames {
 						calls = append(calls, modelFunctionToolCall("call-"+toolName, toolName))
@@ -98,7 +101,7 @@ func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
 
 			history := newSQLHistory(t)
 			service := newRoutingTestServiceWithHistory(
-				t, server.URL, serviceStore(t, nil), toolExecutor, nil, history,
+				t, server.URL, serviceStore(t, nil), toolExecutor, testCase.allowedTools, history,
 			)
 			response := service.Chat(t.Context(), ChatRequest{Message: "Investigate the incident"})
 			require.Equal(t, StatusCompleted, response.Status)
@@ -114,7 +117,7 @@ func TestAssistantPreservesIncidentInvestigationWhenGraphFailsAfterToolExecution
 	controller := gomock.NewController(t)
 	toolExecutor := NewMockToolExecutor(controller)
 	toolExecutor.EXPECT().Definitions().Return([]routing.ToolDefinition{{
-		Name: config.AssistantToolNameAlertGet, ParametersJSONSchema: map[string]any{"type": "object"},
+		Name: config.AssistantToolNameAlertGet, Tier: routing.ToolTierCore, ParametersJSONSchema: map[string]any{"type": "object"},
 		IncidentInvestigation: true,
 	}}).AnyTimes()
 	toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{
@@ -127,9 +130,6 @@ func TestAssistantPreservesIncidentInvestigationWhenGraphFailsAfterToolExecution
 		w.Header().Set("Content-Type", "application/json")
 		switch requestCount {
 		case 1:
-			writeChatResponse(t, w,
-				`{"route":"diagnostics","capabilities":["alert_management"],"operation":null,"scoped_request":""}`, nil)
-		case 2:
 			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("call-alert_get", "alert_get")})
 		default:
 			http.Error(w, "provider unavailable", http.StatusInternalServerError)
@@ -181,10 +181,8 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				call := len(requests)
 				switch {
-				case call == 1:
-					writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
-				case call <= len(testCase.toolNames)+1:
-					index := call - 2
+				case call <= len(testCase.toolNames):
+					index := call - 1
 					round := strconv.Itoa(index + 1)
 					writeChatResponse(t, w, "", []map[string]any{{
 						"id": "tool-" + round, "type": "function",
@@ -203,7 +201,7 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "final answer", response.Answer)
-			require.Len(t, requests, len(testCase.toolNames)+2)
+			require.Len(t, requests, len(testCase.toolNames)+1)
 			finalRequest := requests[len(requests)-1]
 			if len(testCase.toolNames) == maxToolIterations {
 				assert.Empty(t, finalRequest.Tools)
@@ -216,29 +214,44 @@ func TestAssistantToolExecutionRounds(t *testing.T) {
 	}
 }
 
-func TestAssistantToolExecutionLimitDoesNotExecuteFourthRound(t *testing.T) {
+func TestAssistantToolExecutionLimitDoesNotExecuteBeyondBudget(t *testing.T) {
 	controller := gomock.NewController(t)
 	toolExecutor := NewMockToolExecutor(controller)
 	toolExecutor.EXPECT().Definitions().Return(toolChainDefinitions()).AnyTimes()
-	gomock.InOrder(
-		toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "alert_list", ToolCallID: "tool-limit", Payload: `{}`}).Return(`{"step":1}`, nil),
-		toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "deployment_list", ToolCallID: "tool-limit", Payload: `{}`}).Return(`{"step":2}`, nil),
-		toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "deployment_get", ToolCallID: "tool-limit", Payload: `{}`}).Return(`{"step":3}`, nil),
-	)
+	toolNames := []string{
+		"alert_list", "deployment_list", "deployment_get",
+		"history_event_list", "recommendation_list", "git_commit_list",
+		"service_logs_get", "service_task_list",
+	}
+	require.Len(t, toolNames, maxToolIterations)
+	var previous *gomock.Call
+	for index, name := range toolNames {
+		round := strconv.Itoa(index + 1)
+		call := toolExecutor.EXPECT().Execute(
+			gomock.Any(),
+			routing.Request{ToolName: name, ToolCallID: "tool-limit-" + round, Payload: `{"round":` + round + `}`},
+		).Return(`{"step":`+round+`}`, nil)
+		if previous != nil {
+			call.After(previous)
+		}
+		previous = call
+	}
 
-	toolNames := []string{"alert_list", "deployment_list", "deployment_get"}
 	var requests []capturedChatRequest
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requests = append(requests, decodeCapturedChatRequest(t, req))
 		w.Header().Set("Content-Type", "application/json")
-		switch len(requests) {
-		case 1:
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
-		case 2, 3, 4:
-			name := toolNames[len(requests)-2]
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("tool-limit", name)})
+		call := len(requests)
+		switch {
+		case call <= maxToolIterations:
+			index := call - 1
+			round := strconv.Itoa(index + 1)
+			writeChatResponse(t, w, "", []map[string]any{{
+				"id": "tool-limit-" + round, "type": "function",
+				"function": map[string]any{"name": toolNames[index], "arguments": `{"round":` + round + `}`},
+			}})
 		default:
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("forbidden-fourth", "alert_get")})
+			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("forbidden-extra", "alert_get")})
 		}
 	}))
 	defer server.Close()
@@ -248,9 +261,10 @@ func TestAssistantToolExecutionLimitDoesNotExecuteFourthRound(t *testing.T) {
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Contains(t, response.Answer, "I reached the tool execution limit")
-	require.Len(t, requests, 5, "router, three tool-generating completions, and one bounded finalization are expected")
-	assert.Empty(t, requests[4].Tools)
-	assert.True(t, requestContains(requests[4], toolLimitFinalAnswer))
+	require.Len(t, requests, maxToolIterations+1,
+		"bounded tool-generating completions and one finalization are expected")
+	assert.Empty(t, requests[maxToolIterations].Tools)
+	assert.True(t, requestContains(requests[maxToolIterations], toolLimitFinalAnswer))
 }
 
 func TestAssistantAlertDeploymentToolChain(t *testing.T) {
@@ -279,15 +293,13 @@ func TestAssistantAlertDeploymentToolChain(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch len(requests) {
 		case 1:
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["service_context","deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
-		case 2:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "alert-list-1", "type": "function", "function": map[string]any{
 					"name":      "alert_list",
 					"arguments": `{"status":"open","kind":"sync_failed","resource_type":"stack","resource_id":"infra-monitoring","limit":5}`,
 				},
 			}})
-		case 3:
+		case 2:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "deployment-get-1", "type": "function", "function": map[string]any{
 					"name": "deployment_get", "arguments": `{"id":"deploy-42"}`,
@@ -299,16 +311,16 @@ func TestAssistantAlertDeploymentToolChain(t *testing.T) {
 	}))
 	defer server.Close()
 
-	assistantService := newRoutingTestService(t, server.URL, serviceStore(t, []model.Info{
+	assistantService := newRoutingTestService(t, server.URL, serviceStore(t, []servicedomain.Info{
 		{Name: "monitor", Stack: "infra-monitoring"},
 	}), toolExecutor, nil)
 	response := assistantService.Chat(context.Background(), ChatRequest{Message: "Почему упал деплой infra-monitoring?"})
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Contains(t, response.Answer, "monitor-overlay")
-	require.Len(t, requests, 4)
-	assert.True(t, requestContains(requests[2], alertResult), "alert result must reach the deployment selection completion")
-	assert.True(t, requestContains(requests[3], deploymentResult), "deployment diagnostics must reach final generation")
+	require.Len(t, requests, 3)
+	assert.True(t, requestContains(requests[1], alertResult), "alert result must reach the deployment selection completion")
+	assert.True(t, requestContains(requests[2], deploymentResult), "deployment diagnostics must reach final generation")
 	assert.False(t, requestCallsTool(requests, "alert_get"), "compact alert correlation must not require alert_get")
 }
 
@@ -330,8 +342,6 @@ func TestAssistantAlertWithoutDeploymentDoesNotInventAttempt(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch len(requests) {
 		case 1:
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["deployment_history","alert_management"],"operation":null,"scoped_request":""}`, nil)
-		case 2:
 			writeChatResponse(t, w, "", []map[string]any{{
 				"id": "alert-list-1", "type": "function", "function": map[string]any{
 					"name": "alert_list", "arguments": `{"status":"open","resource_id":"infra-monitoring"}`,
@@ -348,17 +358,21 @@ func TestAssistantAlertWithoutDeploymentDoesNotInventAttempt(t *testing.T) {
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Contains(t, response.Answer, "попытка деплоя не создавалась")
-	require.Len(t, requests, 3)
+	require.Len(t, requests, 2)
 	assert.False(t, requestCallsTool(requests, "deployment_get"))
-	assert.True(t, requestContains(requests[2], alertResult))
+	assert.True(t, requestContains(requests[1], alertResult))
 }
 
 func toolChainDefinitions() []routing.ToolDefinition {
-	names := []string{"alert_list", "alert_get", "deployment_list", "deployment_get"}
+	names := []string{
+		"alert_list", "alert_get", "deployment_list", "deployment_get",
+		"history_event_list", "recommendation_list", "git_commit_list",
+		"service_logs_get", "service_task_list",
+	}
 	definitions := make([]routing.ToolDefinition, 0, len(names))
 	for _, name := range names {
 		definitions = append(definitions, routing.ToolDefinition{
-			Name: config.AssistantToolName(name), ParametersJSONSchema: map[string]any{"type": "object"},
+			Name: config.AssistantToolName(name), Tier: routing.ToolTierCore, ParametersJSONSchema: map[string]any{"type": "object"},
 		})
 	}
 	return definitions

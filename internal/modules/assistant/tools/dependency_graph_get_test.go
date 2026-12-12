@@ -9,8 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	resourcegraph "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/graph"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
@@ -20,16 +19,16 @@ func TestGetDependencyGraphExecute(t *testing.T) {
 
 	testCases := []struct {
 		name     string
-		services []model.Info
+		services []servicedomain.Info
 		expected map[string]graphNodeSnapshot
 	}{
 		{
 			name: "builds dependency graph from stored services",
-			services: []model.Info{
+			services: []servicedomain.Info{
 				{
 					Name:     "api",
 					Stack:    "payments",
-					Metadata: metadata.Metadata{Type: serviceType.Application},
+					Metadata: servicedomain.Metadata{Type: serviceType.Application},
 					WebRoutes: []webroute.WebRoute{
 						{From: webroute.Address{Port: "443", Address: "api.example.com"}},
 					},
@@ -41,12 +40,12 @@ func TestGetDependencyGraphExecute(t *testing.T) {
 				{
 					Name:     "db",
 					Stack:    "payments",
-					Metadata: metadata.Metadata{Type: serviceType.Database},
+					Metadata: servicedomain.Metadata{Type: serviceType.Database},
 				},
 				{
 					Name:     "redis",
 					Stack:    "payments",
-					Metadata: metadata.Metadata{Type: serviceType.Monitoring},
+					Metadata: servicedomain.Metadata{Type: serviceType.Monitoring},
 					WebRoutes: []webroute.WebRoute{
 						{From: webroute.Address{Port: "6379", Address: "redis.internal"}},
 					},

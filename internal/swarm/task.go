@@ -2,6 +2,7 @@ package swarm
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 )
@@ -17,10 +18,37 @@ func (t ServiceTask) Fault() faults.Coded {
 		return nil
 	}
 	code, summary := dockerFault(t.Error)
+	// Registry responses can contain unrelated Docker error text. Keep the specific
+	// containerd extraction diagnosis, but don't infer placement or mount failures.
+	if message, ok := strings.CutPrefix(t.Error, "error from registry:"); ok && t.CurrentState == TaskStateRejected &&
+		strings.TrimSpace(t.Spec.Image()) != "" && code != faults.CodeImageExtractionFailed {
+		code, summary = registryPullFault(strings.TrimSpace(message))
+	}
 	if code == "" || (t.CurrentState == TaskStatePending && code != faults.CodeNoSuitableNode) {
 		return nil
 	}
 	return &dockerFaultError{cause: errors.New(t.Error), code: code, summary: summary}
+}
+
+func registryPullFault(message string) (faults.Code, string) {
+	if message == "" {
+		return "", ""
+	}
+	// Moby appends optional details with " - " and joins multiple errors with newlines.
+	// Only a single, explicit refusal establishes that access was denied.
+	if !strings.ContainsAny(message, "\r\n") {
+		reason, _, _ := strings.Cut(message, " - ")
+		switch strings.ToLower(reason) {
+		case "unauthorized", "denied", "authentication required", "requested access to the resource is denied":
+			return faults.CodeImagePullDenied, reason
+		}
+		for _, pattern := range dockerFaultPatterns {
+			if pattern.code == faults.CodeImagePullDenied && strings.EqualFold(reason, pattern.text) {
+				return faults.CodeImagePullDenied, reason
+			}
+		}
+	}
+	return faults.CodeImagePullFailed, "Docker could not pull the image."
 }
 
 // TaskState represents the state of a task.

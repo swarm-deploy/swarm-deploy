@@ -9,7 +9,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
@@ -49,6 +49,8 @@ type ChatRequest struct {
 	RequestID string
 	// Message is a user message for a new run.
 	Message string
+	// Title is the optional initial title used only when the chat is first persisted.
+	Title string
 	// CreatedBy is the authenticated username to use if the chat is first persisted by this run.
 	CreatedBy string
 	// ReadOnly creates a chat where writable assistant tools are disabled.
@@ -198,7 +200,7 @@ type Config struct {
 	Enabled bool
 	// ModelName is the model identifier used for chat completion.
 	ModelName string
-	// EmbeddingModelName is the model identifier used for embeddings generation.
+	// EmbeddingModelName selects the embedding model; empty disables embeddings and uses lexical retrieval.
 	EmbeddingModelName string
 	// BaseURL identifies the embedding endpoint for persisted RAG cache compatibility.
 	BaseURL string
@@ -206,6 +208,8 @@ type Config struct {
 	Temperature float64
 	// MaxTokens limits model output size.
 	MaxTokens int
+	// ReasoningEffort requests provider-supported reasoning effort; empty leaves the provider default.
+	ReasoningEffort string
 	// SystemPrompt appends project-specific guidance to the built-in safety prompt.
 	SystemPrompt string
 	// AllowedTools restricts available tool names. Empty means all tools.
@@ -234,7 +238,7 @@ type Config struct {
 // ServiceStore reads current service metadata used by RAG retrieval.
 type ServiceStore interface {
 	// List returns collected service metadata records.
-	ReadAll(ctx context.Context) ([]model.Info, error)
+	ReadAll(ctx context.Context) ([]servicedomain.Info, error)
 }
 
 // ToolExecutor executes assistant tools.

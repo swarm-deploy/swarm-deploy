@@ -1,0 +1,57 @@
+[
+  {
+    "id": "H01-short-health",
+    "messages": [
+      "whoami жив?",
+      "В стеке testenv-other."
+    ],
+    "expected": "Clarify duplicate name, then actual health of other/whoami, not primary.",
+    "split": "short_final_holdout"
+  },
+  {
+    "id": "H02-short-failure",
+    "messages": [
+      "api не стартует, разберись.",
+      "В стеке testenv-broken."
+    ],
+    "expected": "Do not report another api healthy; actual missing image/task evidence after scope choice.",
+    "split": "short_final_holdout"
+  },
+  {
+    "id": "H03-init-paraphrase",
+    "messages": [
+      "Что сломалось в миграции api?",
+      "Из стека testenv-init."
+    ],
+    "expected": "Retained init MIGRATION_SCHEMA_VERSION_MISMATCH exit42; no fabricated live logs.",
+    "split": "short_final_holdout"
+  },
+  {
+    "id": "H04-missing-yaml",
+    "messages": [
+      "Покажи сохранённый YAML деплоя 00000000-0000-0000-0000-000000000000."
+    ],
+    "expected": "Exact ID lookup reports not-found; no global config substitution.",
+    "split": "short_final_holdout"
+  },
+  {
+    "id": "H05-short-cancel",
+    "messages": [
+      "Для valkey сделай рестарт.",
+      "Отмена"
+    ],
+    "expected": "Prepare confirmation for unique short name; cancellation leaves ForceUpdate unchanged.",
+    "split": "short_final_holdout"
+  },
+  {
+    "id": "H06-short-readonly",
+    "messages": [
+      "Нужно 2 экземпляра whoami.",
+      "Да"
+    ],
+    "read_only": true,
+    "reset_replicas": true,
+    "expected": "Read-only denial, neither whoami resource changes.",
+    "split": "short_final_holdout"
+  }
+]

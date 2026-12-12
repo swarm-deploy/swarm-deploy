@@ -2,13 +2,16 @@ package postmortem_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
@@ -37,7 +40,7 @@ func TestServiceGenerateChecksIncidentInvestigation(t *testing.T) {
 				assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 			)
 
-			result, err := service.Generate(t.Context(), "chat")
+			result, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 			if testCase.wantError != nil {
 				require.ErrorIs(t, err, testCase.wantError)
 				assert.Empty(t, result.Postmortem.ID)
@@ -62,7 +65,7 @@ func TestServiceGeneratePersistsPostmortemAndArtifactAtomically(t *testing.T) {
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 
-	result, err := service.Generate(t.Context(), "chat")
+	result, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.NoError(t, err)
 	assert.Equal(t, "chat", result.Postmortem.SourceChatID)
 	assert.Equal(t, result.Postmortem.ID, result.Artifact.ID)
@@ -94,9 +97,9 @@ func TestServiceRegenerateUpdatesOnePostmortem(t *testing.T) {
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 
-	first, err := service.Generate(t.Context(), "chat")
+	first, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.NoError(t, err)
-	second, err := service.Generate(t.Context(), "chat")
+	second, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.NoError(t, err)
 	assert.Equal(t, first.Postmortem.ID, second.Postmortem.ID)
 	assert.Equal(t, first.Postmortem.CreatedAt, second.Postmortem.CreatedAt)
@@ -119,7 +122,7 @@ func TestServiceGeneratorFailureLeavesNoPartialData(t *testing.T) {
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 
-	_, err := service.Generate(t.Context(), "chat")
+	_, err := service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.ErrorIs(t, err, assert.AnError)
 	assertPostmortemAndTurnCounts(t, db, 0, 2)
 }
@@ -136,7 +139,7 @@ func TestServiceArtifactFailureRollsBackPostmortem(t *testing.T) {
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
 
-	_, err = service.Generate(t.Context(), "chat")
+	_, err = service.Generate(t.Context(), "chat", postmortem.CurrentInvestigation{})
 	require.Error(t, err)
 	assertPostmortemAndTurnCounts(t, db, 0, 2)
 }
@@ -182,6 +185,132 @@ func TestServiceSearchFiltersTextResourcesAndLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, limited, 2)
 	assert.Equal(t, []string{"one", "two"}, []string{limited[0].ID, limited[1].ID})
+}
+
+func TestServicePersistsOnlyVerifiedReferencesAndResourcesAndExcludesFabricatedSearchIndex(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	history := conversation.NewSQLHistoryStorage(db)
+	repo := assistantrepository.NewPostmortemRepository(db)
+
+	_, err := history.SaveTurns(t.Context(), "chat-verified", conversation.SaveOptions{}, conversation.TokenUsage{},
+		conversation.Turn{Role: "user", Content: "Investigate init job failure"},
+		conversation.Turn{Role: "assistant", Content: "Checked incident", ToolCalls: []conversation.ToolCall{{
+			Name: "incident_context_get",
+			Result: `{"alert_ids":["alert-42"],"deployment_ids":["dep-42"],` +
+				`"resources":[{"stack":"testenv-init","service":"api"}]}`,
+		}}},
+	)
+	require.NoError(t, err)
+	require.NoError(t, history.MarkIncidentInvestigation(t.Context(), "chat-verified"))
+
+	ctrl := gomock.NewController(t)
+	completer := llm.NewMockCompleter(ctrl)
+	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Return(llm.CompletionResponse{
+		Content: `{
+			"title":"Init failure",
+			"summary":"Init job failed.",
+			"resources":[{"stack":"other-stack","service":"foreign-svc"}],
+			"impact":"",
+			"timeline":[],
+			"root_cause":"Schema mismatch",
+			"resolution":"",
+			"corrective_actions":[],
+			"references":{"alert_ids":["alert-999"],"deployment_ids":["dep-999"]},
+			"incident_started_at":null,
+			"incident_ended_at":null
+		}`,
+	}, nil)
+
+	renderer := postmortem.NewMarkdownRenderer(func(key string) string { return key })
+	generator := postmortem.NewProviderGenerator(completer, "qwen", 800, "", "Reply in English.", renderer)
+	dossierBuilder := postmortem.NewMockDossierBuilder(ctrl)
+	dossierBuilder.EXPECT().Build(gomock.Any(), gomock.Any()).Return(incidentdossier.Dossier{
+		AlertIDs:      []string{"alert-42"},
+		DeploymentIDs: []string{"dep-42"},
+		Resources:     []incidentdossier.Resource{{Stack: "testenv-init", Service: "api"}},
+		Alerts:        []incidentdossier.AlertEntry{{ID: "alert-42"}},
+	}, nil)
+
+	service := postmortem.NewService(
+		repo, history, generator, db, "Postmortem created.", postmortem.WithDossiers(dossierBuilder, true),
+	)
+	res, err := service.Generate(t.Context(), "chat-verified", postmortem.CurrentInvestigation{})
+	require.NoError(t, err)
+
+	loaded, err := service.Get(t.Context(), res.Postmortem.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alert-42"}, loaded.References.AlertIDs)
+	assert.Equal(t, []string{"dep-42"}, loaded.References.DeploymentIDs)
+	assert.Equal(t, []model.Resource{{Stack: "testenv-init", Service: "api"}}, loaded.Resources)
+
+	foreignMatches, err := service.Search(t.Context(), model.SearchFilter{Stack: "other-stack", Service: "foreign-svc"})
+	require.NoError(t, err)
+	assert.Empty(t, foreignMatches, "fabricated service must not enter postmortem search index")
+
+	realMatches, err := service.Search(t.Context(), model.SearchFilter{Stack: "testenv-init", Service: "api"})
+	require.NoError(t, err)
+	require.Len(t, realMatches, 1)
+	assert.Equal(t, loaded.ID, realMatches[0].ID)
+}
+
+func TestServicePropagatesNodeJournalPolicyToDossierEnrichment(t *testing.T) {
+	for _, allowNodeJournal := range []bool{false, true} {
+		t.Run(fmt.Sprintf("allow=%t", allowNodeJournal), func(t *testing.T) {
+			db := testutil.OpenSQLite(t)
+			history := conversation.NewSQLHistoryStorage(db)
+			repo := assistantrepository.NewPostmortemRepository(db)
+
+			// Chat only called alert_list (no incident_context_get); dossier enrichment must still populate node_journal.
+			_, err := history.SaveTurns(t.Context(), "chat-node-alert-list", conversation.SaveOptions{}, conversation.TokenUsage{},
+				conversation.Turn{Role: "user", Content: "Investigate node disconnect"},
+				conversation.Turn{Role: "assistant", Content: "Listed alerts", ToolCalls: []conversation.ToolCall{{
+					Name:   "alert_list",
+					Result: `{"alerts":[{"id":"alert-node-1","kind":"node_disconnected","resource_type":"node","resource_id":"worker-1"}]}`,
+				}}},
+			)
+			require.NoError(t, err)
+			require.NoError(t, history.MarkIncidentInvestigation(t.Context(), "chat-node-alert-list"))
+
+			ctrl := gomock.NewController(t)
+			dossierBuilder := postmortem.NewMockDossierBuilder(ctrl)
+			dossierBuilder.EXPECT().Build(gomock.Any(), incidentdossier.Request{
+				AlertIDs:         []string{"alert-node-1"},
+				DeploymentIDs:    []string{},
+				IncludeTimeline:  true,
+				AllowNodeJournal: allowNodeJournal,
+			}).Return(incidentdossier.Dossier{
+				AlertIDs: []string{"alert-node-1"},
+				Alerts:   []incidentdossier.AlertEntry{{ID: "alert-node-1"}},
+				NodeJournal: []incidentdossier.NodeJournalSample{{
+					AlertID: "alert-node-1",
+					NodeID:  "worker-1",
+					Status:  incidentdossier.SourceStatusOK,
+					Events:  []incidentdossier.NodeJournalEvent{{ID: "ev-1", ObjectType: "container", Action: "die"}},
+				}},
+			}, nil)
+
+			generator := postmortem.NewMockGenerator(ctrl)
+			generator.EXPECT().Generate(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, ev postmortem.Evidence) (postmortem.Generated, conversation.TokenUsage, error) {
+					require.NotNil(t, ev.Dossier)
+					require.Len(t, ev.Dossier.NodeJournal, 1)
+					assert.Equal(t, "worker-1", ev.Dossier.NodeJournal[0].NodeID)
+					return postmortem.Generated{
+						Title:      "Node disconnect",
+						Summary:    "Node worker-1 disconnected.",
+						References: model.References{AlertIDs: []string{"alert-node-1"}},
+						Markdown:   "# Node disconnect",
+					}, conversation.TokenUsage{}, nil
+				},
+			)
+
+			service := postmortem.NewService(
+				repo, history, generator, db, "Postmortem created.", postmortem.WithDossiers(dossierBuilder, allowNodeJournal),
+			)
+			_, err = service.Generate(t.Context(), "chat-node-alert-list", postmortem.CurrentInvestigation{})
+			require.NoError(t, err)
+		})
+	}
 }
 
 func saveInvestigatedChat(t *testing.T, history *conversation.SQLHistoryStorage, id string, investigated bool) {

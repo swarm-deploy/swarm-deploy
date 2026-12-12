@@ -32,6 +32,7 @@ afterEach(() => {
 });
 
 const routes = [
+  { path: "/services/:stack/:service", name: "service-details", component: { template: "<div />" } },
   { path: "/", component: { template: "<div />" } },
   { path: "/overview", name: "overview", component: { template: "<div />" } },
 ];
@@ -1097,7 +1098,7 @@ describe("Assistant artifacts", () => {
     await wrapper.get('[aria-label="Open API outage"]').trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({ assistant: "artifacts", tab: "alerts", artifact: "postmortem-1" });
-    expect(wrapper.get(".assistant-postmortem h2").text()).toBe("API outage");
+    expect(wrapper.get(".assistant-postmortem article h2").text()).toBe("API outage");
     await router.back();
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({ assistant: "artifacts", tab: "alerts" });
@@ -1140,7 +1141,7 @@ describe("Assistant artifacts", () => {
 
     await wrapper.get('[aria-label="Open API outage"]').trigger("click");
     await flushPromises();
-    expect(wrapper.get(".assistant-postmortem h2").text()).toBe("API outage");
+    expect(wrapper.get(".assistant-postmortem article h2").text()).toBe("API outage");
     expect(wrapper.find(".assistant-chat-form").exists()).toBe(false);
     expect(wrapper.get(".assistant-artifact-list").isVisible()).toBe(false);
 
@@ -1628,7 +1629,7 @@ describe("Assistant chat actions", () => {
     await flushPromises();
     expect(getChat).toHaveBeenCalledExactlyOnceWith(first.id, undefined);
     expect(router.currentRoute.value.query).toEqual({ assistant: first.id, tab: "alerts", artifact: "postmortem-1" });
-    expect(wrapper.get(".assistant-postmortem h2").text()).toBe("API outage");
+    expect(wrapper.get(".assistant-postmortem article h2").text()).toBe("API outage");
     expect(document.querySelector(".assistant-chat-actions-popover")).toBeNull();
     wrapper.unmount();
   });

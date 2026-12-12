@@ -89,11 +89,12 @@ func (c *OpenAI) Complete(ctx context.Context, req llm.CompletionRequest) (llm.C
 	}
 
 	params := openai.ChatCompletionNewParams{
-		Model:       strings.TrimSpace(req.Model),
-		Messages:    messages,
-		Temperature: openai.Float(req.Temperature),
-		MaxTokens:   openai.Int(int64(req.MaxTokens)),
-		Tools:       tools,
+		Model:           strings.TrimSpace(req.Model),
+		Messages:        messages,
+		Temperature:     openai.Float(req.Temperature),
+		MaxTokens:       openai.Int(int64(req.MaxTokens)),
+		Tools:           tools,
+		ReasoningEffort: shared.ReasoningEffort(req.ReasoningEffort),
 	}
 	if req.StructuredOutput != nil {
 		params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{

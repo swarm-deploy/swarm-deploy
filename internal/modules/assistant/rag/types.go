@@ -6,13 +6,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 // ServiceStore provides access to current service metadata.
 type ServiceStore interface {
 	// List returns service metadata rows.
-	ReadAll(context.Context) ([]model.Info, error)
+	ReadAll(context.Context) ([]servicedomain.Info, error)
 }
 
 // EmbeddingRepository persists complete RAG embedding snapshots.
@@ -23,6 +23,8 @@ type EmbeddingRepository interface {
 	ReadMetadata(ctx context.Context) (EmbeddingMetadata, error)
 	// Replace atomically replaces the complete embedding cache snapshot.
 	Replace(ctx context.Context, embeddings []Embedding) error
+	// ReplaceSnapshot atomically replaces the full cache and its embedding-space metadata.
+	ReplaceSnapshot(ctx context.Context, embeddings []Embedding, metadata EmbeddingMetadata) error
 	// ReplaceStack atomically replaces one stack's snapshot and its active embedding metadata.
 	ReplaceStack(ctx context.Context, stack string, embeddings []Embedding, metadata EmbeddingMetadata) error
 }

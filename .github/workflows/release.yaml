@@ -6,6 +6,9 @@ on:
       - released
       - prereleased
 
+permissions:
+  contents: read
+
 jobs:
   docker:
     name: Build docker image

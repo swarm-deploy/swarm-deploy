@@ -10,7 +10,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/configstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/gitpull"
@@ -42,7 +42,7 @@ const (
 
 // Controller owns GitOps lifecycle, process ownership and graceful shutdown.
 type Controller struct {
-	deployments  deployments.Executor
+	deployments  deploymentcontroller.Executor
 	scheduler    *scheduler.Scheduler
 	stacks       *stackqueue.Queue
 	event        dispatcher.Dispatcher
@@ -56,7 +56,7 @@ func New(
 	configStore *configstore.ConfigStore,
 	git gitx.Repository,
 	swarmService *swarm.Swarm,
-	deploymentExecutor deployments.Executor,
+	deploymentExecutor deploymentcontroller.Executor,
 	metricGroup *metrics.Group,
 	eventDispatcher dispatcher.Dispatcher,
 	stateStore modelstore.Store,

@@ -72,6 +72,7 @@ watch(secretName, async (name, _, onCleanup) => {
     <header class="secret-heading">
       <DeploymentIcon name="secret" class="secret-heading-icon" />
       <div class="secret-heading-content">
+        <RouterLink :to="{ name: 'secrets' }" class="service-inline-link">{{ t('common.secrets') }}</RouterLink>
         <h2>{{ secret?.name || secretName || t('secrets.details') }}</h2>
       </div>
     </header>

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 )
 
 type executionContextKey struct{}
@@ -12,6 +13,10 @@ type executionContextKey struct{}
 type ExecutionContext struct {
 	// ConversationID identifies the current assistant chat.
 	ConversationID string
+	// ToolCalls contains backend-observed results preceding this call in the current turn.
+	ToolCalls []conversation.ToolCall
+	// Investigated reports a successful incident-investigation tool in the current turn.
+	Investigated bool
 }
 
 // WithExecutionContext attaches trusted assistant execution context to a tool call.
@@ -25,10 +30,24 @@ func ExecutionContextFrom(ctx context.Context) (ExecutionContext, bool) {
 	return execution, ok
 }
 
+// ToolTier controls whether a tool is attached by default or loaded on demand.
+type ToolTier string
+
+const (
+	// ToolTierExtended lists a tool in the compact catalog for on-demand loading via tool_load.
+	ToolTierExtended ToolTier = ""
+	// ToolTierCore attaches the tool schema directly on the initial model turn when allowed.
+	ToolTierCore ToolTier = "core"
+)
+
 // ToolDefinition describes an executable tool visible to the model.
 type ToolDefinition struct {
 	// Name is a unique tool name.
 	Name config.AssistantToolName
+	// Tier selects whether this tool is attached by default or loaded on demand.
+	Tier ToolTier
+	// Category groups extended tools in the compact catalog.
+	Category string
 	// Description is a short usage description.
 	Description string
 	// ParametersJSONSchema is a JSON schema object for tool arguments.
@@ -63,6 +82,8 @@ type Request struct {
 type Response struct {
 	// Payload contains a JSON-serializable response object.
 	Payload any
+	// Usage reports auxiliary model or embedding token consumption incurred by the tool.
+	Usage conversation.TokenUsage
 }
 
 // Tool describes one callable tool implementation.

@@ -6,8 +6,9 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -17,7 +18,7 @@ import (
 // Module contains deployment lifecycle and execution services exposed to consumers.
 type Module struct {
 	// Controller owns synchronous deployment execution, completion, and recovery.
-	Controller *Controller
+	Controller *deploymentcontroller.Controller
 	// Store persists and queries deployment lifecycle and sanitized desired state.
 	Store *deploymentstore.Store
 }
@@ -59,8 +60,8 @@ func InitModule(_ context.Context, cfg ModuleConfig, cnt Container) (*Module, er
 		),
 	)
 
-	lifecycle := NewService(cnt.GetStorage(), cnt.GetEventModule().Dispatcher)
-	controller := NewController(
+	lifecycle := deploymentcontroller.NewService(cnt.GetStorage(), cnt.GetEventModule().Dispatcher)
+	controller := deploymentcontroller.NewController(
 		lifecycle,
 		stackDeployer,
 		cnt.GetSwarm().Services,
@@ -69,5 +70,5 @@ func InitModule(_ context.Context, cfg ModuleConfig, cnt Container) (*Module, er
 		),
 		cnt.GetMetrics().Deploys,
 	)
-	return &Module{Controller: controller, Store: lifecycle.store}, nil
+	return &Module{Controller: controller, Store: lifecycle.Store()}, nil
 }

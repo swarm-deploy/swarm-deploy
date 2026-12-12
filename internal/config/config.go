@@ -75,6 +75,8 @@ type Spec struct {
 	ReleaseManagement ReleaseManagementSpec `yaml:"releaseManagement"`
 	// Event contains event module settings.
 	Event EventSpec `yaml:"event"`
+	// Cluster contains cluster observation and integration settings.
+	Cluster ClusterSpec `yaml:"cluster"`
 	// System contains installation-wide language, calendar timezone, logging, and tracing settings.
 	System SystemSpec `yaml:"system"`
 	// Notifications contains notification channel configuration.
@@ -87,6 +89,18 @@ type Spec struct {
 	Assistant AssistantSpec `yaml:"assistant"`
 	// Hostings contains shared Git hosting provider settings.
 	Hostings githosting.Config `yaml:"hostings"`
+}
+
+// ClusterSpec configures cluster observations and optional integrations.
+type ClusterSpec struct {
+	// Journal configures the optional Node Journal integration.
+	Journal ClusterJournalSpec `yaml:"journal"`
+}
+
+// ClusterJournalSpec configures the optional Node Journal read API.
+type ClusterJournalSpec struct {
+	// Endpoint is the trusted-network gRPC endpoint. Empty disables the integration.
+	Endpoint string `yaml:"endpoint"`
 }
 
 // ReleaseManagementSpec configures the optional Release Management module.
@@ -328,6 +342,7 @@ func (c *Config) applyDefaults(configDir string) error {
 	c.applyDeploymentsDefaults()
 	c.applyResourceRotationDefaults()
 	c.applyEventHistoryDefaults()
+	c.Spec.Cluster.Journal.Endpoint = strings.TrimSpace(c.Spec.Cluster.Journal.Endpoint)
 
 	if err := os.MkdirAll(c.Spec.DataDir, 0o755); err != nil {
 		return fmt.Errorf("create data dir %s: %w", c.Spec.DataDir, err)
@@ -418,9 +433,6 @@ func (c *Config) applyAssistantDefaults() {
 	c.Spec.Assistant.SystemPrompt = strings.TrimSpace(c.Spec.Assistant.SystemPrompt)
 	c.Spec.Assistant.Model.Name = strings.TrimSpace(c.Spec.Assistant.Model.Name)
 	c.Spec.Assistant.Model.EmbeddingName = strings.TrimSpace(c.Spec.Assistant.Model.EmbeddingName)
-	if c.Spec.Assistant.Model.EmbeddingName == "" {
-		c.Spec.Assistant.Model.EmbeddingName = c.Spec.Assistant.Model.Name
-	}
 
 	for i, tool := range c.Spec.Assistant.Tools {
 		c.Spec.Assistant.Tools[i] = strings.TrimSpace(tool)
@@ -433,6 +445,7 @@ func (c *Config) applyAssistantDefaults() {
 	}
 
 	openaiCfg.OrganizationID = strings.TrimSpace(openaiCfg.OrganizationID)
+	openaiCfg.ReasoningEffort = strings.TrimSpace(openaiCfg.ReasoningEffort)
 
 	openaiCfg.Temperature = strings.TrimSpace(openaiCfg.Temperature)
 	if openaiCfg.Temperature == "" {
@@ -1015,6 +1028,13 @@ func (c *Config) validateAssistant() []error {
 
 	if c.Spec.Assistant.Model.OpenAI.MaxTokens <= 0 {
 		errs = append(errs, errors.New("assistant.model.openai.maxTokens must be > 0"))
+	}
+	switch c.Spec.Assistant.Model.OpenAI.ReasoningEffort {
+	case "", "none", "minimal", "low", "medium", "high", "xhigh", "max":
+	default:
+		errs = append(errs, errors.New(
+			"assistant.model.openai.reasoningEffort must be empty or one of none, minimal, low, medium, high, xhigh, max",
+		))
 	}
 
 	for i, toolName := range c.Spec.Assistant.Tools {

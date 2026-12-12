@@ -21,9 +21,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/router"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -97,10 +98,7 @@ func NewService(
 	eventDispatcher dispatcher.Dispatcher,
 	metrics metrics.Assistant,
 ) (*Service, error) {
-	embeddingModelName := config.EmbeddingModelName
-	if embeddingModelName == "" {
-		embeddingModelName = config.ModelName
-	}
+	embeddingModelName := strings.TrimSpace(config.EmbeddingModelName)
 
 	ragIndex := rag.NewIndex()
 	restorer := rag.NewIndexRestorer(store, embeddingRepository, embeddingModelName, config.BaseURL, ragIndex, metrics)
@@ -122,10 +120,8 @@ func NewService(
 			guard.NewInjectionChecker(),
 			retriever,
 			completer,
-			router.New(completer, config.ModelName, config.SystemTimezone),
 			tools,
 			allowedTools,
-			metrics,
 			store,
 		),
 		ragIndexSubscriber: ragSubscriber,
@@ -161,7 +157,7 @@ func (s *Service) GeneratePostmortem(ctx context.Context, sourceChatID string) (
 		return postmortem.GenerationResult{}, postmortem.ErrChatBusy
 	}
 
-	result, err := s.postmortems.Generate(ctx, sourceChatID)
+	result, err := s.postmortems.Generate(ctx, sourceChatID, postmortem.CurrentInvestigation{})
 	if err != nil {
 		return postmortem.GenerationResult{}, err
 	}
@@ -190,6 +186,38 @@ func (s *Service) SearchPostmortems(
 // The module registers it with the Event dispatcher as an external consumer.
 func (s *Service) RAGIndexSubscriber() dispatcher.Subscriber {
 	return s.ragIndexSubscriber
+}
+
+// RAGSemanticFinder exposes semantic/lexical service lookup to target_resolve without pre-turn prompt injection.
+func (s *Service) RAGSemanticFinder() tools.SemanticServiceFinder {
+	return ragSemanticFinder{retriever: s.graph.retriever}
+}
+
+type ragSemanticFinder struct {
+	retriever *rag.Retriever
+}
+
+func (f ragSemanticFinder) FindServices(
+	ctx context.Context, query string,
+) ([]servicedomain.Info, conversation.TokenUsage, error) {
+	if f.retriever == nil {
+		return nil, conversation.TokenUsage{}, nil
+	}
+	plan, usage, err := f.retriever.Plan(ctx, query)
+	tokenUsage := conversation.TokenUsageFromLLM(usage)
+	if err != nil {
+		return nil, tokenUsage, err
+	}
+	var services []servicedomain.Info
+	switch plan.Branch() {
+	case rag.RetrievalPlanBranchSemantic:
+		services, err = f.retriever.RetrieveSemantic(plan)
+	case rag.RetrievalPlanBranchLexical:
+		services, err = f.retriever.RetrieveLexical(plan)
+	default:
+		return nil, tokenUsage, nil
+	}
+	return services, tokenUsage, err
 }
 
 // Chat handles new assistant requests and polling requests.
@@ -246,6 +274,14 @@ func (s *Service) Chat(ctx context.Context, request ChatRequest) ChatResponse {
 		}
 	}
 
+	title := strings.TrimSpace(request.Title)
+	if utf8.RuneCountInString(title) > conversation.ChatTitleMaxRunes {
+		return ChatResponse{
+			Status: StatusFailed, ConversationID: conversationID, RequestID: requestID,
+			ErrorMessage: s.config.Localizer.Text("http.chat_title_too_long"),
+		}
+	}
+
 	if requestID == "" {
 		requestID = uuid.NewString()
 	}
@@ -273,14 +309,14 @@ func (s *Service) Chat(ctx context.Context, request ChatRequest) ChatResponse {
 	}
 	span.SetAttributes(tracing.GenAIConversationID.String(run.conversationID))
 	if created {
-		s.startRun(ctx, run, request.CreatedBy)
+		s.startRun(ctx, run, conversation.SaveOptions{CreatedBy: request.CreatedBy, ReadOnly: run.readOnly, Title: title})
 	}
 
 	return s.awaitRun(ctx, run, waitTimeout)
 }
 
 // startRun saves the question before generation starts, so the chat survives page reloads and failed replies.
-func (s *Service) startRun(ctx context.Context, run *chatRun, createdBy string) {
+func (s *Service) startRun(ctx context.Context, run *chatRun, options conversation.SaveOptions) {
 	select {
 	case s.runSlots <- struct{}{}:
 	default:
@@ -288,7 +324,7 @@ func (s *Service) startRun(ctx context.Context, run *chatRun, createdBy string) 
 		return
 	}
 
-	history, ok := s.prepareRun(ctx, run, createdBy)
+	history, ok := s.prepareRun(ctx, run, options)
 	if !ok {
 		<-s.runSlots
 		return
@@ -299,12 +335,14 @@ func (s *Service) startRun(ctx context.Context, run *chatRun, createdBy string) 
 
 	go func() {
 		defer func() { <-s.runSlots }()
-		s.runAssistant(context.WithoutCancel(ctx), createdBy, history, run)
+		s.runAssistant(context.WithoutCancel(ctx), options, history, run)
 	}()
 }
 
 // prepareRun rejects prompt injection, then reads model history and saves the question under one chat lock.
-func (s *Service) prepareRun(ctx context.Context, run *chatRun, createdBy string) ([]conversation.Turn, bool) {
+func (s *Service) prepareRun(
+	ctx context.Context, run *chatRun, options conversation.SaveOptions,
+) ([]conversation.Turn, bool) {
 	if s.graph.guard.Check(run.message) {
 		s.publishPromptRejection(ctx, run.message)
 		run.finish(StatusRejected, s.config.Localizer.Text("chat.rejected"))
@@ -326,7 +364,7 @@ func (s *Service) prepareRun(ctx context.Context, run *chatRun, createdBy string
 
 	question := conversation.Turn{Role: "user", Content: run.message}
 	_, err = s.persistConversation(
-		ctx, run.conversationID, createdBy, run.readOnly, conversation.TokenUsage{}, question,
+		ctx, run.conversationID, options, conversation.TokenUsage{}, question,
 	)
 	if err != nil {
 		run.finish(StatusFailed, s.config.Localizer.Text("chat.save_message_failed"))
@@ -343,7 +381,9 @@ func (s *Service) prepareRun(ctx context.Context, run *chatRun, createdBy string
 	return history, true
 }
 
-func (s *Service) runAssistant(ctx context.Context, createdBy string, history []conversation.Turn, run *chatRun) {
+func (s *Service) runAssistant(
+	ctx context.Context, options conversation.SaveOptions, history []conversation.Turn, run *chatRun,
+) {
 	ctx, span := s.tracer.Start(ctx, "assistant.Run", trace.WithAttributes(
 		tracing.GenAIConversationID.String(run.conversationID),
 	))
@@ -362,7 +402,7 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 		if markErr := s.markIncidentInvestigation(ctx, conversationID); markErr != nil {
 			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
 			s.conversationStorage.Append(conversationID, run.readOnly, question)
-			_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
+			_, _ = s.persistConversation(ctx, conversationID, options, result.usage)
 			run.finish(StatusFailed, s.config.Localizer.Text("chat.save_response_failed"))
 			return
 		}
@@ -378,12 +418,12 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 			}
 
 			s.publishPromptRejection(runCtx, rejectedPrompt)
-			_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
+			_, _ = s.persistConversation(ctx, conversationID, options, result.usage)
 			run.finish(StatusRejected, s.config.Localizer.Text("chat.rejected"))
 			return
 		}
 
-		_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
+		_, _ = s.persistConversation(ctx, conversationID, options, result.usage)
 		slog.ErrorContext(
 			runCtx,
 			"[assistant] failed to generate response",
@@ -411,13 +451,13 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 		sequence = *result.persistedReplySequence
 		// The postmortem application service already saved this exact reply and artifact atomically.
 		reply.Activity = nil
-		reply.ToolCalls = nil
-		_, _ = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage)
+		reply.ToolCalls = postmortemReplyToolCalls(result.toolCalls)
+		_, _ = s.persistConversation(ctx, conversationID, options, result.usage)
 	} else {
 		unlock, lockErr := s.lockChatHistory(ctx, conversationID)
 		if lockErr == nil {
 			defer unlock()
-			sequence, err = s.persistConversation(ctx, conversationID, createdBy, run.readOnly, result.usage, reply)
+			sequence, err = s.persistConversation(ctx, conversationID, options, result.usage, reply)
 		} else {
 			err = lockErr
 		}
@@ -459,8 +499,7 @@ func (s *Service) markIncidentInvestigation(ctx context.Context, conversationID 
 func (s *Service) persistConversation(
 	ctx context.Context,
 	conversationID string,
-	createdBy string,
-	readOnly bool,
+	options conversation.SaveOptions,
 	usage conversation.TokenUsage,
 	turns ...conversation.Turn,
 ) (int, error) {
@@ -472,7 +511,7 @@ func (s *Service) persistConversation(
 	sequence, err := s.conversationHistory.SaveTurns(
 		persistCtx,
 		conversationID,
-		conversation.SaveOptions{CreatedBy: createdBy, ReadOnly: readOnly},
+		options,
 		usage,
 		turns...,
 	)
@@ -998,4 +1037,14 @@ func (s *Service) publishPromptRejection(ctx context.Context, prompt string) {
 	if err != nil {
 		slog.ErrorContext(ctx, "persist prompt rejection event", "err", err)
 	}
+}
+
+func postmortemReplyToolCalls(calls []conversation.ToolCall) []conversation.ToolCall {
+	for index := len(calls) - 1; index >= 0; index-- {
+		call := calls[index]
+		if call.Name == string(appconfig.AssistantToolNamePostmortemGenerate) && call.Error == "" {
+			return append([]conversation.ToolCall(nil), calls[:index]...)
+		}
+	}
+	return nil
 }

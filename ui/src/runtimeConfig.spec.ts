@@ -53,6 +53,8 @@ describe("runtime web base path", () => {
   it("configures Vue Router history for a nested deployment", async () => {
     setRuntimeBasePath("/infrastructure/swarm");
 
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+
     const { router } = await import("./router");
 
     expect(router.resolve("/overview").href).toBe("/infrastructure/swarm/overview");

@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -59,7 +59,7 @@ func TestSelfHealFailureRemainsPendingUntilVerifiedRecovery(t *testing.T) {
 		initial   bool
 		recovered bool
 	}{
-		{name: "accepted spec with confirmed task failure", execution: deployments.ErrConvergenceFailed, initial: true},
+		{name: "accepted spec with confirmed task failure", execution: deploymentcontroller.ErrConvergenceFailed, initial: true},
 		{name: "live observation outage retains pending failure", loadError: true},
 		{name: "verification read error preserves the incident", readError: assert.AnError},
 		{name: "unknown recheck cannot establish recovery", execution: context.DeadlineExceeded},
@@ -80,7 +80,7 @@ func TestSelfHealFailureRemainsPendingUntilVerifiedRecovery(t *testing.T) {
 				manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(live, stage.readError)
 			}
 			// Recreate the controller each tick; recovery must come from persisted state.
-			reconciler := newTestReconciler(cfg, repository, deployments.NewService(db, publisher), stackDeployer,
+			reconciler := newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, publisher), stackDeployer,
 				&swarm.Swarm{Services: manager}, publisher, group.Deploys, store, db)
 			if stage.initial {
 				seedAppliedDesired(t, reconciler, config.StackSpec{Name: "app", ComposeFile: "app.yaml"})
@@ -118,7 +118,7 @@ func TestSelfHealFailureRemainsPendingUntilVerifiedRecovery(t *testing.T) {
 	assert.IsType(t, &events.ServiceDriftFixed{}, published[1])
 	assert.EqualValues(t, 3, deployMetricValue(t, registry, "app", "api", "failed"))
 	manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(live, nil)
-	require.NoError(t, newTestReconciler(cfg, repository, deployments.NewService(db, publisher), stackDeployer,
+	require.NoError(t, newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, publisher), stackDeployer,
 		&swarm.Swarm{Services: manager}, publisher, group.Deploys, store, db).Reconcile(t.Context(), ReconciliationRequest{
 		Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "same",
 	}))

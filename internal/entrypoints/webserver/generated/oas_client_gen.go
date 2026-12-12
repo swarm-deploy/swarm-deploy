@@ -81,6 +81,14 @@ type Invoker interface {
 	//
 	// GET /api/v1/assistant/usage
 	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (*AssistantUsageResponse, error)
+	// GetClusterInfo invokes getClusterInfo operation.
+	//
+	// GET /api/v1/cluster
+	GetClusterInfo(ctx context.Context) (*ClusterInfo, error)
+	// GetClusterJournalEvent invokes getClusterJournalEvent operation.
+	//
+	// GET /api/v1/cluster/events/{id}
+	GetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (GetClusterJournalEventRes, error)
 	// GetConfig invokes getConfig operation.
 	//
 	// GET /api/v1/config
@@ -121,6 +129,14 @@ type Invoker interface {
 	//
 	// GET /api/v1/networks/{network_id}
 	GetNetwork(ctx context.Context, params GetNetworkParams) (GetNetworkRes, error)
+	// GetNode invokes getNode operation.
+	//
+	// GET /api/v1/nodes/{id}
+	GetNode(ctx context.Context, params GetNodeParams) (GetNodeRes, error)
+	// GetNodeTopConsumers invokes getNodeTopConsumers operation.
+	//
+	// GET /api/v1/nodes/{nodeId}/top-consumers
+	GetNodeTopConsumers(ctx context.Context, params GetNodeTopConsumersParams) (GetNodeTopConsumersRes, error)
 	// GetSecretByName invokes getSecretByName operation.
 	//
 	// GET /api/v1/secrets/{name}
@@ -129,10 +145,23 @@ type Invoker interface {
 	//
 	// GET /api/v1/stacks/{stack}/services/{service}
 	GetService(ctx context.Context, params GetServiceParams) (*ServiceStatusResponse, error)
+	// GetServiceResourceProfile invokes getServiceResourceProfile operation.
+	//
+	// GET /api/v1/swarm/services/{service}/resource-profile
+	GetServiceResourceProfile(ctx context.Context, params GetServiceResourceProfileParams) (GetServiceResourceProfileRes, error)
 	// GetServiceSyncPause invokes getServiceSyncPause operation.
 	//
 	// GET /api/v1/stacks/{stack}/services/{service}/sync-pause
 	GetServiceSyncPause(ctx context.Context, params GetServiceSyncPauseParams) (*ServiceSyncPauseResponse, error)
+	// GetStack invokes getStack operation.
+	//
+	// Exact page identity for a configured GitOps stack or a stack referenced by
+	// persisted catalog services. GitOps fields are null for catalog-only stacks.
+	// Contains no services. Empty names are invalid (400). Read failures return
+	// 500 with error_message, never a false 404.
+	//
+	// GET /api/v1/stacks/{stack}
+	GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error)
 	// GetStackDeploymentActivity invokes getStackDeploymentActivity operation.
 	//
 	// Aggregated deployment operations for a configured stack, grouped by UTC start time.
@@ -145,12 +174,13 @@ type Invoker interface {
 	GetStackManifestos(ctx context.Context, params GetStackManifestosParams) (*StackManifestosResponse, error)
 	// GetStackResources invokes getStackResources operation.
 	//
-	// Current Docker resources owned by a configured stack, selected by the exact
+	// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 	// com.docker.stack.namespace label. Unlabelled external resources are excluded.
-	// Returns metadata only, never secret values or config payloads.
+	// Returns metadata only, never secret values or config payloads. Invalid names
+	// return 400; catalog/resource read failures return 500 with error_message.
 	//
 	// GET /api/v1/stacks/{stack}/resources
-	GetStackResources(ctx context.Context, params GetStackResourcesParams) (*StackResourcesResponse, error)
+	GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error)
 	// GetStackSyncPauses invokes getStackSyncPauses operation.
 	//
 	// GET /api/v1/stacks/{stack}/sync-pauses
@@ -163,6 +193,10 @@ type Invoker interface {
 	//
 	// GET /api/tasks/{taskID}/logs
 	GetTaskLogs(ctx context.Context, params GetTaskLogsParams) (GetTaskLogsRes, error)
+	// GetTaskResourceTimeline invokes getTaskResourceTimeline operation.
+	//
+	// GET /api/v1/swarm/tasks/{taskId}/resource-timeline
+	GetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (GetTaskResourceTimelineRes, error)
 	// ListAlerts invokes listAlerts operation.
 	//
 	// GET /api/v1/alerts
@@ -175,6 +209,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/assistant/chats
 	ListAssistantChats(ctx context.Context) (*AssistantChatsResponse, error)
+	// ListClusterJournalEvents invokes listClusterJournalEvents operation.
+	//
+	// GET /api/v1/cluster/events
+	ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error)
 	// ListDSNSuggestions invokes listDSNSuggestions operation.
 	//
 	// GET /api/v1/secrets/suggestions/dsn
@@ -213,8 +251,12 @@ type Invoker interface {
 	ListServiceDeployments(ctx context.Context, params ListServiceDeploymentsParams) (*ServiceDeploymentsResponse, error)
 	// ListServices invokes listServices operation.
 	//
+	// Returns the existing service projection, optionally scoped to an exact persisted
+	// stack name. No matches return an empty services array. Empty stack filters
+	// return 400; catalog/runtime read failures return 500 with error_message.
+	//
 	// GET /api/v1/services
-	ListServices(ctx context.Context) (*ServicesResponse, error)
+	ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error)
 	// ListStacks invokes listStacks operation.
 	//
 	// GET /api/v1/stacks
@@ -226,7 +268,7 @@ type Invoker interface {
 	// ListSwarmServices invokes listSwarmServices operation.
 	//
 	// GET /api/v1/swarm/services
-	ListSwarmServices(ctx context.Context) (*SwarmServicesResponse, error)
+	ListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (*SwarmServicesResponse, error)
 	// MarkAssistantChatRead invokes markAssistantChatRead operation.
 	//
 	// PUT /api/v1/assistant/chats/{conversationID}/read
@@ -1544,6 +1586,168 @@ func (c *Client) sendGetAssistantUsage(ctx context.Context, params GetAssistantU
 	return result, nil
 }
 
+// GetClusterInfo invokes getClusterInfo operation.
+//
+// GET /api/v1/cluster
+func (c *Client) GetClusterInfo(ctx context.Context) (*ClusterInfo, error) {
+	res, err := c.sendGetClusterInfo(ctx)
+	return res, err
+}
+
+func (c *Client) sendGetClusterInfo(ctx context.Context) (res *ClusterInfo, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getClusterInfo"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/cluster"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetClusterInfoOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/v1/cluster"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetClusterInfoResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetClusterJournalEvent invokes getClusterJournalEvent operation.
+//
+// GET /api/v1/cluster/events/{id}
+func (c *Client) GetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (GetClusterJournalEventRes, error) {
+	res, err := c.sendGetClusterJournalEvent(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (res GetClusterJournalEventRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getClusterJournalEvent"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/cluster/events/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetClusterJournalEventOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/v1/cluster/events/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetClusterJournalEventResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetConfig invokes getConfig operation.
 //
 // GET /api/v1/config
@@ -2391,6 +2595,242 @@ func (c *Client) sendGetNetwork(ctx context.Context, params GetNetworkParams) (r
 	return result, nil
 }
 
+// GetNode invokes getNode operation.
+//
+// GET /api/v1/nodes/{id}
+func (c *Client) GetNode(ctx context.Context, params GetNodeParams) (GetNodeRes, error) {
+	res, err := c.sendGetNode(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetNode(ctx context.Context, params GetNodeParams) (res GetNodeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getNode"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/nodes/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetNodeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/v1/nodes/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetNodeResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetNodeTopConsumers invokes getNodeTopConsumers operation.
+//
+// GET /api/v1/nodes/{nodeId}/top-consumers
+func (c *Client) GetNodeTopConsumers(ctx context.Context, params GetNodeTopConsumersParams) (GetNodeTopConsumersRes, error) {
+	res, err := c.sendGetNodeTopConsumers(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetNodeTopConsumers(ctx context.Context, params GetNodeTopConsumersParams) (res GetNodeTopConsumersRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getNodeTopConsumers"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/nodes/{nodeId}/top-consumers"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetNodeTopConsumersOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/nodes/"
+	{
+		// Encode "nodeId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "nodeId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.NodeId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/top-consumers"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "window" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "window",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Window.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "limit" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "limit",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Limit.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "sortBy" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "sortBy",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.SortBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetNodeTopConsumersResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetSecretByName invokes getSecretByName operation.
 //
 // GET /api/v1/secrets/{name}
@@ -2590,6 +3030,118 @@ func (c *Client) sendGetService(ctx context.Context, params GetServiceParams) (r
 	return result, nil
 }
 
+// GetServiceResourceProfile invokes getServiceResourceProfile operation.
+//
+// GET /api/v1/swarm/services/{service}/resource-profile
+func (c *Client) GetServiceResourceProfile(ctx context.Context, params GetServiceResourceProfileParams) (GetServiceResourceProfileRes, error) {
+	res, err := c.sendGetServiceResourceProfile(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetServiceResourceProfile(ctx context.Context, params GetServiceResourceProfileParams) (res GetServiceResourceProfileRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getServiceResourceProfile"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/swarm/services/{service}/resource-profile"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetServiceResourceProfileOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/swarm/services/"
+	{
+		// Encode "service" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "service",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.Service))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/resource-profile"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "window" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "window",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Window.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetServiceResourceProfileResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetServiceSyncPause invokes getServiceSyncPause operation.
 //
 // GET /api/v1/stacks/{stack}/services/{service}/sync-pause
@@ -2693,6 +3245,101 @@ func (c *Client) sendGetServiceSyncPause(ctx context.Context, params GetServiceS
 
 	stage = "DecodeResponse"
 	result, err := decodeGetServiceSyncPauseResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetStack invokes getStack operation.
+//
+// Exact page identity for a configured GitOps stack or a stack referenced by
+// persisted catalog services. GitOps fields are null for catalog-only stacks.
+// Contains no services. Empty names are invalid (400). Read failures return
+// 500 with error_message, never a false 404.
+//
+// GET /api/v1/stacks/{stack}
+func (c *Client) GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error) {
+	res, err := c.sendGetStack(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetStack(ctx context.Context, params GetStackParams) (res GetStackRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getStack"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/stacks/{stack}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetStackOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/v1/stacks/"
+	{
+		// Encode "stack" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "stack",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.Stack))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetStackResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -2907,17 +3554,18 @@ func (c *Client) sendGetStackManifestos(ctx context.Context, params GetStackMani
 
 // GetStackResources invokes getStackResources operation.
 //
-// Current Docker resources owned by a configured stack, selected by the exact
+// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 // com.docker.stack.namespace label. Unlabelled external resources are excluded.
-// Returns metadata only, never secret values or config payloads.
+// Returns metadata only, never secret values or config payloads. Invalid names
+// return 400; catalog/resource read failures return 500 with error_message.
 //
 // GET /api/v1/stacks/{stack}/resources
-func (c *Client) GetStackResources(ctx context.Context, params GetStackResourcesParams) (*StackResourcesResponse, error) {
+func (c *Client) GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error) {
 	res, err := c.sendGetStackResources(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendGetStackResources(ctx context.Context, params GetStackResourcesParams) (res *StackResourcesResponse, err error) {
+func (c *Client) sendGetStackResources(ctx context.Context, params GetStackResourcesParams) (res GetStackResourcesRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("getStackResources"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -3385,6 +4033,118 @@ func (c *Client) sendGetTaskLogs(ctx context.Context, params GetTaskLogsParams) 
 	return result, nil
 }
 
+// GetTaskResourceTimeline invokes getTaskResourceTimeline operation.
+//
+// GET /api/v1/swarm/tasks/{taskId}/resource-timeline
+func (c *Client) GetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (GetTaskResourceTimelineRes, error) {
+	res, err := c.sendGetTaskResourceTimeline(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (res GetTaskResourceTimelineRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getTaskResourceTimeline"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/swarm/tasks/{taskId}/resource-timeline"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetTaskResourceTimelineOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/swarm/tasks/"
+	{
+		// Encode "taskId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "taskId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.TaskId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/resource-timeline"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "window" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "window",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Window.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetTaskResourceTimelineResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListAlerts invokes listAlerts operation.
 //
 // GET /api/v1/alerts
@@ -3687,6 +4447,277 @@ func (c *Client) sendListAssistantChats(ctx context.Context) (res *AssistantChat
 
 	stage = "DecodeResponse"
 	result, err := decodeListAssistantChatsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListClusterJournalEvents invokes listClusterJournalEvents operation.
+//
+// GET /api/v1/cluster/events
+func (c *Client) ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error) {
+	res, err := c.sendListClusterJournalEvents(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (res ListClusterJournalEventsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listClusterJournalEvents"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/cluster/events"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListClusterJournalEventsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/v1/cluster/events"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateTimeToString(params.From))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "node_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "node_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if params.NodeID != nil {
+				return e.EncodeArray(func(e uri.Encoder) error {
+					for i, item := range params.NodeID {
+						if err := func() error {
+							return e.EncodeValue(conv.StringToString(item))
+						}(); err != nil {
+							return errors.Wrapf(err, "[%d]", i)
+						}
+					}
+					return nil
+				})
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "stack_name" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "stack_name",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if params.StackName != nil {
+				return e.EncodeArray(func(e uri.Encoder) error {
+					for i, item := range params.StackName {
+						if err := func() error {
+							return e.EncodeValue(conv.StringToString(item))
+						}(); err != nil {
+							return errors.Wrapf(err, "[%d]", i)
+						}
+					}
+					return nil
+				})
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "service_name" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "service_name",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if params.ServiceName != nil {
+				return e.EncodeArray(func(e uri.Encoder) error {
+					for i, item := range params.ServiceName {
+						if err := func() error {
+							return e.EncodeValue(conv.StringToString(item))
+						}(); err != nil {
+							return errors.Wrapf(err, "[%d]", i)
+						}
+					}
+					return nil
+				})
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "task_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "task_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if params.TaskID != nil {
+				return e.EncodeArray(func(e uri.Encoder) error {
+					for i, item := range params.TaskID {
+						if err := func() error {
+							return e.EncodeValue(conv.StringToString(item))
+						}(); err != nil {
+							return errors.Wrapf(err, "[%d]", i)
+						}
+					}
+					return nil
+				})
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "object_type" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "object_type",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if params.ObjectType != nil {
+				return e.EncodeArray(func(e uri.Encoder) error {
+					for i, item := range params.ObjectType {
+						if err := func() error {
+							return e.EncodeValue(conv.StringToString(item))
+						}(); err != nil {
+							return errors.Wrapf(err, "[%d]", i)
+						}
+					}
+					return nil
+				})
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "minimum_severity" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "minimum_severity",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.MinimumSeverity.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "limit" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "limit",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Limit.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "cursor" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "cursor",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Cursor.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListClusterJournalEventsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -4780,13 +5811,17 @@ func (c *Client) sendListServiceDeployments(ctx context.Context, params ListServ
 
 // ListServices invokes listServices operation.
 //
+// Returns the existing service projection, optionally scoped to an exact persisted
+// stack name. No matches return an empty services array. Empty stack filters
+// return 400; catalog/runtime read failures return 500 with error_message.
+//
 // GET /api/v1/services
-func (c *Client) ListServices(ctx context.Context) (*ServicesResponse, error) {
-	res, err := c.sendListServices(ctx)
+func (c *Client) ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error) {
+	res, err := c.sendListServices(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendListServices(ctx context.Context) (res *ServicesResponse, err error) {
+func (c *Client) sendListServices(ctx context.Context, params ListServicesParams) (res *ServicesResponse, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("listServices"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -4826,6 +5861,27 @@ func (c *Client) sendListServices(ctx context.Context) (res *ServicesResponse, e
 	var pathParts [1]string
 	pathParts[0] = "/api/v1/services"
 	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "stack" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "stack",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Stack.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
 
 	stage = "EncodeRequest"
 	r, err := ht.NewRequest(ctx, "GET", u)
@@ -5016,12 +6072,12 @@ func (c *Client) sendListSwarmServiceTasks(ctx context.Context, params ListSwarm
 // ListSwarmServices invokes listSwarmServices operation.
 //
 // GET /api/v1/swarm/services
-func (c *Client) ListSwarmServices(ctx context.Context) (*SwarmServicesResponse, error) {
-	res, err := c.sendListSwarmServices(ctx)
+func (c *Client) ListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (*SwarmServicesResponse, error) {
+	res, err := c.sendListSwarmServices(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendListSwarmServices(ctx context.Context) (res *SwarmServicesResponse, err error) {
+func (c *Client) sendListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (res *SwarmServicesResponse, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("listSwarmServices"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -5061,6 +6117,36 @@ func (c *Client) sendListSwarmServices(ctx context.Context) (res *SwarmServicesR
 	var pathParts [1]string
 	pathParts[0] = "/api/v1/swarm/services"
 	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "node_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "node_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if params.NodeID != nil {
+				return e.EncodeArray(func(e uri.Encoder) error {
+					for i, item := range params.NodeID {
+						if err := func() error {
+							return e.EncodeValue(conv.StringToString(item))
+						}(); err != nil {
+							return errors.Wrapf(err, "[%d]", i)
+						}
+					}
+					return nil
+				})
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
 
 	stage = "EncodeRequest"
 	r, err := ht.NewRequest(ctx, "GET", u)

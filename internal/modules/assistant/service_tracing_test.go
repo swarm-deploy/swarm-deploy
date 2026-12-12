@@ -41,8 +41,6 @@ func TestAssistantRunTracingSurvivesPolling(t *testing.T) {
 			case <-req.Context().Done():
 				return
 			}
-			writeChatResponse(t, w, `{"route":"diagnostics","capabilities":["alert_management"],"operation":null,"scoped_request":""}`, nil)
-		case 2:
 			writeChatResponse(t, w, "", []map[string]any{configurationChatCall("call-alert", "alert_list", `{}`)})
 		default:
 			writeChatResponse(t, w, "No alerts", nil)
@@ -51,7 +49,7 @@ func TestAssistantRunTracingSurvivesPolling(t *testing.T) {
 	defer server.Close()
 	defer unblock()
 
-	service := newConfigurationChatService(t, server.URL, configurationChatSpec())
+	service := newConfigurationChatService(t, server.URL, configurationChatSpec(), nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	response := service.Chat(ctx, ChatRequest{Message: "Check active alerts", WaitTimeoutMS: 1})

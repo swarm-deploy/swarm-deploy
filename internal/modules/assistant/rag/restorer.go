@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	restoreStatusDisabled   = "disabled"
 	restoreStatusSuccess    = "success"
 	restoreStatusEmpty      = "empty"
 	restoreStatusIncomplete = "incomplete"
@@ -48,6 +49,12 @@ func NewIndexRestorer(
 // Restore loads a fully valid cache snapshot without calling the embedding provider.
 func (r *IndexRestorer) Restore(ctx context.Context) error {
 	startedAt := time.Now()
+	if r.modelName == "" {
+		r.index.Clear()
+		r.recordRestore(restoreStatusDisabled, 0, startedAt, time.Time{})
+		r.logRestore(ctx, restoreStatusDisabled, 0, "embeddings_disabled")
+		return nil
+	}
 	services, err := r.store.ReadAll(ctx)
 	if err != nil {
 		return r.restoreError(ctx, startedAt, 0, "catalog_read_error", err)

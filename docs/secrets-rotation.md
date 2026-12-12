@@ -84,13 +84,28 @@ SWARM_DEPLOY_E2E=1 go test -count=1 -timeout=10m -v ./e2e
 
 ## Name rotation
 
-Rotation is done by changing `configs/secrets.*.name` to `stack-object-hash` when a source file changes.
+Rotation is done by changing `configs/secrets.*.name` to `stack-object-hash` when source content changes.
 
 Effect:
-- a changed source file produces a new config/secret object name, so an updated
+- changed source content produces a new config/secret object name, so an updated
   service specification references the new object. Delivery to running tasks still
   depends on a successful Swarm update and rollout; rotation does not guarantee
   that the rollout completes.
+
+Compose configs may also provide inline `content` instead of `file`:
+
+```yaml
+configs:
+  app:
+    content: |
+      log_level: info
+```
+
+Inline config text is used literally, without interpolation from the controller
+environment. It cannot be combined with `file` or `external: true`. Rotation
+hashes the inline bytes without a path component, regardless of `includePath`.
+As with file-backed configs, deployment history records only the content
+fingerprint. With rotation disabled, an existing immutable config is reused.
 
 Rotated resources receive ownership labels in the `org.swarm-deploy.rotation.*` namespace. Cleanup only considers resources carrying these labels and the matching Docker stack namespace. Legacy rotated resources created before these labels were introduced are never adopted or removed automatically.
 

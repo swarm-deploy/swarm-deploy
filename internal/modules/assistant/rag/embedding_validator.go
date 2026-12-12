@@ -3,7 +3,7 @@ package rag
 import (
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 type cacheValidationStatus string
@@ -39,7 +39,7 @@ func newEmbeddingValidator(
 }
 
 func (v *embeddingValidator) validateSnapshot(
-	services []model.Info,
+	services []servicedomain.Info,
 	entries []Embedding,
 	dimensions int,
 ) validatedCacheSnapshot {
@@ -87,7 +87,7 @@ func (v *embeddingValidator) validateSnapshot(
 }
 
 func (v *embeddingValidator) invalidEntryReason(
-	serviceInfo model.Info,
+	serviceInfo servicedomain.Info,
 	documentHash string,
 	entry Embedding,
 	dimensions int,
@@ -117,7 +117,7 @@ func (v *embeddingValidator) invalidEntryReason(
 // expectedDimensions uses persisted metadata or unanimous valid legacy entries.
 // Conflicting legacy dimensions cannot establish an embedding space.
 func (v *embeddingValidator) expectedDimensions(
-	metadata EmbeddingMetadata, services []model.Info, entries []Embedding,
+	metadata EmbeddingMetadata, services []servicedomain.Info, entries []Embedding,
 ) int {
 	if metadata.EmbeddingModel == v.modelName && metadata.EndpointHash == v.endpointHash &&
 		metadata.DocumentVersion == ServiceDocumentVersion && metadata.Dimensions > 0 {

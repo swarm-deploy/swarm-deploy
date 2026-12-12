@@ -650,6 +650,14 @@ watch(
   { immediate: true },
 );
 
+// Contextual actions may prefill a new chat without sending a request.
+watch(() => assistantStore.prefilledPrompt, (prompt) => {
+  if (!prompt) return;
+  messageInput.value = prompt;
+  assistantStore.prefilledPrompt = "";
+  void nextTick(() => inputRef.value?.focus());
+}, { immediate: true });
+
 async function submitHistoryMessage() {
   const message = historyMessage.value.trim();
   if (!message || historySending.value || composerDisabled.value) {

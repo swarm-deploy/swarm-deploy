@@ -1,5 +1,5 @@
 DOCKER := docker --host unix:///var/run/docker.sock
-COMPOSE := $(DOCKER) compose --project-name swarm-deploy-testenv -f compose.yaml
+COMPOSE := $(DOCKER) compose --project-name swarm-deploy-testenv -f compose.yaml -f compose.journal.yaml
 GITOPS_GIT := git --git-dir=.gitops.git --work-tree=gitops
 
 ifeq ($(ASSISTANT),1)

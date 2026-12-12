@@ -18,6 +18,7 @@ import type {
   ServiceDeploymentsResponse,
   ServiceRealtimeResponse,
   ServiceStatusResponse,
+  StackDetailsResponse,
   StackManifestosResponse,
   StacksResponse,
   StackResourcesResponse,
@@ -57,6 +58,10 @@ export interface FetchEventsOptions {
 
 export function fetchStacks(): Promise<StacksResponse> {
   return apiRequest<StacksResponse>("/api/v1/stacks");
+}
+
+export function fetchStack(name: string): Promise<StackDetailsResponse> {
+  return apiRequest<StackDetailsResponse>(`/api/v1/stacks/${encodeURIComponent(name)}`);
 }
 
 export function fetchStackResources(stack: string): Promise<StackResourcesResponse> {

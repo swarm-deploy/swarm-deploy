@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	gitopsmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
@@ -22,20 +22,20 @@ func TestProjectionSubscriberIsIdempotentAndRejectsStaleAttempts(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	lifecycle := deployments.NewService(db, &dispatcher.NopDispatcher{})
+	lifecycle := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
 	store := deploymentstore.NewStore(db)
 	runtime := modelstore.NewSQLStore(db)
 	subscriber := NewProjectionSubscriber(db, store, runtime)
 
-	first, err := lifecycle.StartIfChanged(t.Context(), "app", "first", projectionDesired("api:1"), true, deployments.StartOptions{TargetServices: projectionDesired("api:1").Compose.Services.Names()})
+	first, err := lifecycle.StartIfChanged(t.Context(), "app", "first", projectionDesired("api:1"), true, deploymentcontroller.StartOptions{TargetServices: projectionDesired("api:1").Compose.Services.Names()})
 	require.NoError(t, err)
-	require.NoError(t, lifecycle.Complete(t.Context(), first.ID, deployments.Completion{
-		Outcome: deployments.CompletionApplyFailed, Diagnostic: errors.New("apply failed"),
+	require.NoError(t, lifecycle.Complete(t.Context(), first.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionApplyFailed, Diagnostic: errors.New("apply failed"),
 	}))
-	retry, err := lifecycle.StartIfChanged(t.Context(), "app", "retry", projectionDesired("api:1"), true, deployments.StartOptions{ManualRetry: true, TargetServices: projectionDesired("api:1").Compose.Services.Names()})
+	retry, err := lifecycle.StartIfChanged(t.Context(), "app", "retry", projectionDesired("api:1"), true, deploymentcontroller.StartOptions{ManualRetry: true, TargetServices: projectionDesired("api:1").Compose.Services.Names()})
 	require.NoError(t, err)
-	require.NoError(t, lifecycle.Complete(t.Context(), retry.ID, deployments.Completion{
-		Outcome: deployments.CompletionSucceeded,
+	require.NoError(t, lifecycle.Complete(t.Context(), retry.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionSucceeded,
 	}))
 
 	success := events.Envelope{ID: "success", Event: &events.DeploySuccess{DeployEvent: events.DeployEvent{
@@ -74,12 +74,12 @@ func TestProjectionIgnoresEventAfterNewerPreparationFailure(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	lifecycle := deployments.NewService(db, &dispatcher.NopDispatcher{})
+	lifecycle := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
 	runtime := modelstore.NewSQLStore(db)
 	subscriber := NewProjectionSubscriber(db, deploymentstore.NewStore(db), runtime)
-	attempt, err := lifecycle.StartIfChanged(t.Context(), "app", "commit-a", projectionDesired("api:1"), true, deployments.StartOptions{TargetServices: projectionDesired("api:1").Compose.Services.Names()})
+	attempt, err := lifecycle.StartIfChanged(t.Context(), "app", "commit-a", projectionDesired("api:1"), true, deploymentcontroller.StartOptions{TargetServices: projectionDesired("api:1").Compose.Services.Names()})
 	require.NoError(t, err)
-	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deployments.Completion{Outcome: deployments.CompletionSucceeded}))
+	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionSucceeded}))
 	require.NoError(t, runtime.Update(t.Context(), func(state *gitopsmodel.Runtime) {
 		state.Stacks["app"] = gitopsmodel.Stack{
 			LastCommit: "commit-b", LastError: "preparation_failed",
@@ -100,14 +100,14 @@ func TestProjectionSuccessRestoresServicesAndSourceDigest(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	lifecycle := deployments.NewService(db, &dispatcher.NopDispatcher{})
+	lifecycle := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
 	runtime := modelstore.NewSQLStore(db)
 	subscriber := NewProjectionSubscriber(db, deploymentstore.NewStore(db), runtime)
 	desired := projectionDesired("api:1")
 	desired.Digest = "source-compose-digest"
-	attempt, err := lifecycle.StartIfChanged(t.Context(), "app", "commit", desired, true, deployments.StartOptions{TargetServices: desired.Compose.Services.Names()})
+	attempt, err := lifecycle.StartIfChanged(t.Context(), "app", "commit", desired, true, deploymentcontroller.StartOptions{TargetServices: desired.Compose.Services.Names()})
 	require.NoError(t, err)
-	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deployments.Completion{Outcome: deployments.CompletionSucceeded}))
+	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionSucceeded}))
 	require.NoError(t, runtime.Update(t.Context(), func(state *gitopsmodel.Runtime) {
 		state.Stacks["app"] = gitopsmodel.Stack{
 			LastError: "apply_failed",
@@ -165,13 +165,13 @@ func TestProjectionUsesImmutableTargetRevision(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	lifecycle := deployments.NewService(db, &dispatcher.NopDispatcher{})
+	lifecycle := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
 	runtime := modelstore.NewSQLStore(db)
 	desired := projectionDesired("api:2")
 	desired.Compose.Services = append(desired.Compose.Services, compose.Service{Name: "worker", Image: "worker:2"})
-	attempt, err := lifecycle.StartIfChanged(t.Context(), "app", "stack-two", desired, true, deployments.StartOptions{TargetServices: []string{"api"}, ServiceCommits: map[string]string{"api": "api-two"}})
+	attempt, err := lifecycle.StartIfChanged(t.Context(), "app", "stack-two", desired, true, deploymentcontroller.StartOptions{TargetServices: []string{"api"}, ServiceCommits: map[string]string{"api": "api-two"}})
 	require.NoError(t, err)
-	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deployments.Completion{Outcome: deployments.CompletionSucceeded}))
+	require.NoError(t, lifecycle.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionSucceeded}))
 	worker := gitopsmodel.Service{Image: "worker:1", DesiredDigest: "worker-new", DesiredCommit: "worker-two", AppliedDigest: "worker-old", AppliedCommit: "worker-one", SyncStatus: gitopsmodel.SyncStatusOutOfSync, SyncAt: time.Now().UTC()}
 	require.NoError(t, runtime.Update(t.Context(), func(state *gitopsmodel.Runtime) {
 		state.Stacks["app"] = gitopsmodel.Stack{Services: map[string]gitopsmodel.Service{

@@ -5,11 +5,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 type snapshot struct {
-	services   []model.Info
+	services   []servicedomain.Info
 	embeddings [][]float64
 	updatedAt  time.Time
 }
@@ -26,17 +26,17 @@ func NewIndex() *Index {
 }
 
 // Replace atomically replaces index data.
-func (i *Index) Replace(services []model.Info, embeddings [][]float64) error {
+func (i *Index) Replace(services []servicedomain.Info, embeddings [][]float64) error {
 	return i.ReplaceAt(services, embeddings, time.Now())
 }
 
 // ReplaceAt atomically replaces index data and preserves its successful snapshot build time.
-func (i *Index) ReplaceAt(services []model.Info, embeddings [][]float64, updatedAt time.Time) error {
+func (i *Index) ReplaceAt(services []servicedomain.Info, embeddings [][]float64, updatedAt time.Time) error {
 	if len(services) != len(embeddings) {
 		return fmt.Errorf("invalid embeddings size: got %d, expected %d", len(embeddings), len(services))
 	}
 
-	nextServices := make([]model.Info, len(services))
+	nextServices := make([]servicedomain.Info, len(services))
 	copy(nextServices, services)
 
 	nextEmbeddings := make([][]float64, len(embeddings))
@@ -78,7 +78,7 @@ func (i *Index) get() snapshot {
 	defer i.mu.RUnlock()
 
 	copied := snapshot{
-		services:   make([]model.Info, len(i.snapshot.services)),
+		services:   make([]servicedomain.Info, len(i.snapshot.services)),
 		embeddings: make([][]float64, len(i.snapshot.embeddings)),
 		updatedAt:  i.snapshot.updatedAt,
 	}

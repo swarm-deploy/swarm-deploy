@@ -9,8 +9,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 )
 
-// Rotator rewrites config and secret names based on file contents.
-// File contents are taken from the loaded Compose definition, never from the repository working tree.
+// Rotator rewrites config and secret names based on loaded resource contents.
+// Contents are taken from the loaded Compose definition, never from the repository working tree.
 type Rotator struct{}
 
 // NewRotator builds a compose object rotator.
@@ -88,7 +88,7 @@ func applyObjectTypeRotation[T any, Objects ~map[string]*T](
 			continue
 		}
 
-		if objectFile == "" {
+		if objectFile == "" && fileBytes == nil {
 			continue
 		}
 
@@ -148,7 +148,7 @@ func resolveDesiredResourceNames[T any, Objects ~map[string]*T](
 	resolved := make(map[string]string)
 	for objectName, object := range objects {
 		name, objectFile, fileBytes, external, labels := properties(object)
-		if external || objectFile == "" {
+		if external || (objectFile == "" && fileBytes == nil) {
 			continue
 		}
 		if isManagedRotatedResource(name, objectName, labels) {
@@ -185,7 +185,7 @@ func (*Rotator) buildRotatedObjectName(
 	sum := sha256.Sum256(fileBytes)
 	hash := hex.EncodeToString(sum[:])
 
-	if includePath {
+	if includePath && fileValue != "" {
 		pathSum := sha256.Sum256([]byte(fileValue))
 		hash += hex.EncodeToString(pathSum[:])
 	}

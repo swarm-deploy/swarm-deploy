@@ -17,9 +17,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertlifecycle "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/lifecycle"
+	alertsubscriber "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/subscriber"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -49,9 +50,9 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	spec := alertSpec()
 	bus := eventbus.NewOutboxDispatcher(outbox.New(db))
-	alertStore := modelstore.NewSQLStore(db)
-	projection := alertmanagement.NewSQLSubscriber(alertStore, bus,
-		func(model.AlertKind) []events.AlertRecipient { return nil }, &config.Config{})
+	alertStore := alertrepository.NewSQLStore(db)
+	projection := alertsubscriber.NewTransactionalSubscriber(alertStore, alertsubscriber.NewSubscriber(alertStore,
+		alertlifecycle.NewLifecycle(alertStore, bus, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), &config.Config{}))
 	require.NoError(t, eventbus.SubscribeMany(bus, []events.TypeName{
 		events.TypeNameMessengerAvailable, events.TypeNameMessengerUnavailable,
 		events.TypeNameMessengerMisconfigured, events.TypeNameMessengerDeliverySucceeded,
@@ -78,11 +79,11 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 		Alert: alert, Recipients: recipients,
 	}}), "telegram API status 401")
 	drain(t, bus)
-	alerts, err := alertStore.List(ctx, modelstore.ListFilter{})
+	alerts, err := alertStore.List(ctx, alertdomain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
-	assert.Equal(t, model.AlertKindMessengerMisconfigured, alerts[0].Kind)
-	assert.Equal(t, model.AlertStatusOpen, alerts[0].Status)
+	assert.Equal(t, alertdomain.AlertKindMessengerMisconfigured, alerts[0].Kind)
+	assert.Equal(t, alertdomain.AlertStatusOpen, alerts[0].Status)
 	assert.Equal(t, "telegram:default", alerts[0].ResourceID)
 	assert.Equal(t, "invalid_credentials", alerts[0].ErrorCode)
 
@@ -102,7 +103,7 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 	drain(t, bus)
 	recovered, err := alertStore.Get(ctx, alerts[0].ID)
 	require.NoError(t, err)
-	assert.Equal(t, model.AlertStatusResolved, recovered.Status)
+	assert.Equal(t, alertdomain.AlertStatusResolved, recovered.Status)
 }
 
 func TestAlertTelegramActions(t *testing.T) {

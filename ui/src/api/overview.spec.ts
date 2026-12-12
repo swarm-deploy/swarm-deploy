@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchAlerts, fetchDeployments, fetchEvent, fetchServiceRealtime, fetchStackDeploymentActivity, fetchStackResources } from "./overview";
+import { fetchStack, fetchStacks, fetchAlerts, fetchDeployments, fetchEvent, fetchServiceRealtime, fetchStackDeploymentActivity, fetchStackResources } from "./overview";
 
 afterEach(() => vi.unstubAllGlobals());
 it("encodes stack resource paths and passes the alert stack filter", async () => {
@@ -44,4 +44,13 @@ it("encodes an event ID for direct history lookup", async () => {
   await fetchEvent("event/id");
 
   expect(fetch).toHaveBeenLastCalledWith("/api/v1/events/event%2Fid", undefined);
+});
+
+it("reads exact encoded stack identity and keeps the global list for Overview", async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ name: "app/name", gitops: null }) });
+  vi.stubGlobal("fetch", fetch);
+  await expect(fetchStack("app/name")).resolves.toEqual({ name: "app/name", gitops: null });
+  expect(fetch).toHaveBeenLastCalledWith("/api/v1/stacks/app%2Fname", undefined);
+  await fetchStacks();
+  expect(fetch).toHaveBeenLastCalledWith("/api/v1/stacks", undefined);
 });

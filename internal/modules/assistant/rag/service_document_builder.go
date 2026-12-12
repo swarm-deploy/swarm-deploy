@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
@@ -19,7 +19,7 @@ func NewServiceDocumentBuilder() *ServiceDocumentBuilder {
 }
 
 // Build transforms service metadata into a searchable text document.
-func (*ServiceDocumentBuilder) Build(serviceInfo model.Info) string {
+func (*ServiceDocumentBuilder) Build(serviceInfo servicedomain.Info) string {
 	document := fmt.Sprintf(
 		"stack=%s service=%s type=%s image=%s description=%s",
 		serviceInfo.Stack,
@@ -28,6 +28,8 @@ func (*ServiceDocumentBuilder) Build(serviceInfo model.Info) string {
 		serviceInfo.Image,
 		serviceInfo.Description,
 	)
+	document += fmt.Sprintf(" docker_id=%s full_name=%s managed=%t",
+		serviceInfo.DockerID, serviceInfo.FullName, serviceInfo.Managed)
 	webRoutesPart := webRoutesToDocumentPart(serviceInfo.WebRoutes)
 	if webRoutesPart != "" {
 		document += " " + webRoutesPart

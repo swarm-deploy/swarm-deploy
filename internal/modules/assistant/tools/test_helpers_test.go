@@ -2,14 +2,16 @@ package tools
 
 import (
 	"context"
-	"go.uber.org/mock/gomock"
 	"testing"
 	"time"
 
+	"go.uber.org/mock/gomock"
+
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ/diff"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -25,7 +27,7 @@ func (f *fakeSyncControl) Manual(_ context.Context) bool {
 	return f.queued
 }
 
-func nodeStore(t *testing.T, nodes []swarm.Node) *MockNodesReader {
+func nodeStore(t *testing.T, nodes []clusterdomain.Node) *MockNodesReader {
 	t.Helper()
 	store := NewMockNodesReader(gomock.NewController(t))
 	store.EXPECT().ReadAll(gomock.Any()).Return(nodes, nil).AnyTimes()
@@ -50,7 +52,7 @@ func (f *fakePluginReader) List(_ context.Context) ([]swarm.Plugin, error) {
 	return out, nil
 }
 
-func serviceStore(t *testing.T, services []model.Info) *MockServicesReader {
+func serviceStore(t *testing.T, services []servicedomain.Info) *MockServicesReader {
 	t.Helper()
 	store := NewMockServicesReader(gomock.NewController(t))
 	store.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()

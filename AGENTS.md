@@ -29,6 +29,11 @@
 - Use lowercase types and concise English imperative descriptions.
 - Examples: `feat: add notifications`, `fix: correct tracing keys`, `docs: update architecture`.
 
+## Release Notes
+
+- Before preparing or updating release notes, read and follow `.cursor/rules/release-notes.md`, even when the notes are produced outside the repository.
+- Release notes and pull request descriptions have separate formats.
+
 ## Maintainer Approval and Architecture Decisions
 
 **Agents MUST resolve ambiguities with the maintainer before implementation and MUST NOT make architectural decisions without explicit maintainer approval.**

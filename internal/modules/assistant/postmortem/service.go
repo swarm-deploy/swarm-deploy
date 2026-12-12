@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 )
@@ -63,6 +64,12 @@ type Transactioner interface {
 	WithinTransaction(ctx context.Context, fn func(context.Context) error) error
 }
 
+// DossierBuilder optionally enriches chat evidence with canonical correlated records from authoritative stores.
+type DossierBuilder interface {
+	// Build returns correlated alert, deployment, and timeline evidence.
+	Build(ctx context.Context, req incidentdossier.Request) (incidentdossier.Dossier, error)
+}
+
 // GenerationResult contains the saved postmortem and its atomically persisted message artifact.
 type GenerationResult struct {
 	// Postmortem is the saved current record for the source chat.
@@ -75,14 +82,35 @@ type GenerationResult struct {
 	AnswerSequence int `json:"answer_sequence"`
 }
 
+// CurrentInvestigation carries trusted in-flight evidence from assistant orchestration, never model arguments.
+type CurrentInvestigation struct {
+	// ToolCalls contains preceding tool results for the current turn.
+	ToolCalls []conversation.ToolCall
+	// Investigated reports whether an incident-investigation tool succeeded in this turn.
+	Investigated bool
+}
+
 // Service is the single postmortem application service used by HTTP and assistant tools.
 type Service struct {
-	repository Repository
-	history    conversation.HistoryStorage
-	generator  Generator
-	tx         Transactioner
-	now        func() time.Time
-	answer     string
+	repository       Repository
+	history          conversation.HistoryStorage
+	generator        Generator
+	tx               Transactioner
+	dossiers         DossierBuilder // optional
+	allowNodeJournal bool
+	now              func() time.Time
+	answer           string
+}
+
+// ServiceOption configures optional postmortem service behavior.
+type ServiceOption func(*Service)
+
+// WithDossiers enables canonical incident dossier enrichment with caller-controlled Node Journal access.
+func WithDossiers(builder DossierBuilder, allowNodeJournal bool) ServiceOption {
+	return func(s *Service) {
+		s.dossiers = builder
+		s.allowNodeJournal = allowNodeJournal
+	}
 }
 
 // NewService creates the postmortem application service.
@@ -92,15 +120,29 @@ func NewService(
 	generator Generator,
 	tx Transactioner,
 	answer string,
+	options ...ServiceOption,
 ) *Service {
-	return &Service{
-		repository: repository, history: history, generator: generator, tx: tx,
-		now: time.Now, answer: strings.TrimSpace(answer),
+	service := &Service{
+		repository: repository,
+		history:    history,
+		generator:  generator,
+		tx:         tx,
+		now:        time.Now,
+		answer:     strings.TrimSpace(answer),
 	}
+	for _, option := range options {
+		if option != nil {
+			option(service)
+		}
+	}
+	return service
 }
 
-// Generate validates the source chat, generates typed content, and atomically saves the record and message artifact.
-func (s *Service) Generate(ctx context.Context, sourceChatID string) (GenerationResult, error) {
+// Generate validates the source chat, assembles canonical evidence, generates typed content,
+// and atomically saves the record and message artifact.
+func (s *Service) Generate(
+	ctx context.Context, sourceChatID string, current CurrentInvestigation,
+) (GenerationResult, error) {
 	sourceChatID = strings.TrimSpace(sourceChatID)
 	chat, found, err := s.history.ReadChat(ctx, sourceChatID)
 	if err != nil {
@@ -109,14 +151,55 @@ func (s *Service) Generate(ctx context.Context, sourceChatID string) (Generation
 	if !found {
 		return GenerationResult{}, ErrChatNotFound
 	}
-	if !chat.IncidentInvestigation {
+	if !chat.IncidentInvestigation && !current.Investigated {
 		return GenerationResult{}, ErrIncidentInvestigationRequired
 	}
 
-	generated, usage, err := s.generator.Generate(ctx, evidenceFromChat(chat))
+	if len(current.ToolCalls) > 0 {
+		// No invented message timestamp: this evidence has not yet been persisted.
+		chat.Turns = append(chat.Turns, conversation.Turn{Role: "assistant", ToolCalls: current.ToolCalls})
+	}
+	evidence := boundFinalEvidence(s.enrichEvidenceWithDossier(ctx, evidenceFromChat(chat)))
+	generated, usage, err := s.generator.Generate(ctx, evidence)
 	if err != nil {
 		return GenerationResult{}, err
 	}
+	return s.persistGenerated(ctx, sourceChatID, current, generated, usage)
+}
+
+func (s *Service) enrichEvidenceWithDossier(ctx context.Context, evidence Evidence) Evidence {
+	if s.dossiers == nil {
+		return evidence
+	}
+	if len(evidence.KnownIdentifiers.AlertIDs) == 0 && len(evidence.KnownIdentifiers.DeploymentIDs) == 0 {
+		return evidence
+	}
+	dossier, err := s.dossiers.Build(ctx, incidentdossier.Request{
+		AlertIDs:         evidence.KnownIdentifiers.AlertIDs,
+		DeploymentIDs:    evidence.KnownIdentifiers.DeploymentIDs,
+		IncludeTimeline:  true,
+		AllowNodeJournal: s.allowNodeJournal,
+	})
+	if err != nil || (len(dossier.Alerts) == 0 && len(dossier.Deployments) == 0) {
+		return evidence
+	}
+	evidence.Dossier = &dossier
+	evidence.KnownIdentifiers.AlertIDs = mergeSortedUnique(
+		evidence.KnownIdentifiers.AlertIDs, dossier.AlertIDs,
+	)
+	evidence.KnownIdentifiers.DeploymentIDs = mergeSortedUnique(
+		evidence.KnownIdentifiers.DeploymentIDs, dossier.DeploymentIDs,
+	)
+	return evidence
+}
+
+func (s *Service) persistGenerated(
+	ctx context.Context,
+	sourceChatID string,
+	current CurrentInvestigation,
+	generated Generated,
+	usage conversation.TokenUsage,
+) (GenerationResult, error) {
 	now := s.now().UTC()
 	postmortem := model.Postmortem{
 		ID: uuid.NewString(), SourceChatID: sourceChatID, Title: strings.TrimSpace(generated.Title),
@@ -132,7 +215,12 @@ func (s *Service) Generate(ctx context.Context, sourceChatID string) (Generation
 		answer = "Postmortem created."
 	}
 	result := GenerationResult{Answer: answer, AnswerSequence: -1}
-	err = s.tx.WithinTransaction(ctx, func(ctx context.Context) error {
+	err := s.tx.WithinTransaction(ctx, func(ctx context.Context) error {
+		if current.Investigated {
+			if markErr := s.history.MarkIncidentInvestigation(ctx, sourceChatID); markErr != nil {
+				return markErr
+			}
+		}
 		persisted, saveErr := s.repository.Upsert(ctx, postmortem)
 		if saveErr != nil {
 			return fmt.Errorf("save postmortem: %w", saveErr)
@@ -140,7 +228,9 @@ func (s *Service) Generate(ctx context.Context, sourceChatID string) (Generation
 		artifact := artifactFromPostmortem(persisted)
 		sequence, saveErr := s.history.SaveTurns(
 			ctx, sourceChatID, conversation.SaveOptions{}, usage,
-			conversation.Turn{Role: "assistant", Content: answer, Artifacts: []conversation.Artifact{artifact}},
+			conversation.Turn{
+				Role: "assistant", Content: answer, Artifacts: []conversation.Artifact{artifact}, ToolCalls: current.ToolCalls,
+			},
 		)
 		if saveErr != nil {
 			return fmt.Errorf("save postmortem artifact: %w", saveErr)

@@ -14,14 +14,15 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	alertlifecycle "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/lifecycle"
+	alertsubscriber "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/subscriber"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -66,8 +67,9 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 				return bus.Publish(ctx, e)
 			}).AnyTimes()
 			cfg := &config.Config{Spec: config.Spec{DataDir: filepath.Join(t.TempDir(), "data")}}
-			alerts := alertstore.NewSQLStore(db)
-			subscriber := alertmanagement.NewSQLSubscriber(alerts, bus, func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, cfg)
+			alerts := alertrepository.NewSQLStore(db)
+			subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
+				alertlifecycle.NewLifecycle(alerts, bus, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), cfg))
 			require.NoError(t, dispatcher.SubscribeMany(bus, []events.TypeName{
 				events.TypeNameServiceDrifted, events.TypeNameServiceMissed, events.TypeNameServiceDriftFixed,
 				events.TypeNameDeployFailed, events.TypeNameDeploySuccess,
@@ -95,12 +97,12 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 				}}
 			}))
 			mockRepositoryFiles(repository, dir)
-			seedAppliedDesired(t, newTestReconciler(cfg, repository, deployments.NewService(db, publisher), stackDeployer, &swarm.Swarm{Services: manager}, publisher, &metrics.NopDeploys{}, store, db), config.StackSpec{Name: "app", ComposeFile: "app.yaml"})
+			seedAppliedDesired(t, newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, publisher), stackDeployer, &swarm.Swarm{Services: manager}, publisher, &metrics.NopDeploys{}, store, db), config.StackSpec{Name: "app", ComposeFile: "app.yaml"})
 			// Recreate the reconciler and lifecycle controller on every tick. The clock
 			// stays before the automatic retry deadline to exercise persisted backoff.
 			clock := time.Now().UTC()
 			reconcile := func() error {
-				lifecycle := deployments.NewService(db, publisher, deployments.WithClock(func() time.Time { return clock }))
+				lifecycle := deploymentcontroller.NewService(db, publisher, deploymentcontroller.WithClock(func() time.Time { return clock }))
 				return newTestReconciler(cfg, repository, lifecycle, stackDeployer, &swarm.Swarm{Services: manager}, publisher,
 					&metrics.NopDeploys{}, store, db).Reconcile(ctx, ReconciliationRequest{
 					Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "one",
@@ -114,14 +116,14 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 				require.NoError(t, reconcile())
 				assert.True(t, readSQLState(t, store).Stacks["app"].DriftedServices["api"])
 				// Alert persistence is downstream of committed event delivery, not scaling.
-				beforeDelivery, listErr := alerts.List(ctx, alertstore.ListFilter{})
+				beforeDelivery, listErr := alerts.List(ctx, alertdomain.ListFilter{})
 				require.NoError(t, listErr)
 				assert.Empty(t, beforeDelivery)
 				drain()
-				open, listErr := alerts.List(ctx, alertstore.ListFilter{Kind: alertmodel.AlertKindServiceDrift})
+				open, listErr := alerts.List(ctx, alertdomain.ListFilter{Kind: alertdomain.AlertKindServiceDrift})
 				require.NoError(t, listErr)
 				require.Len(t, open, 1)
-				assert.Equal(t, alertmodel.AlertStatusOpen, open[0].Status)
+				assert.Equal(t, alertdomain.AlertStatusOpen, open[0].Status)
 			}
 
 			var failed deploymentmodel.Deployment
@@ -206,28 +208,28 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 			}
 			assert.Equal(t, wantFixed, fixedEvents)
 			assert.Equal(t, 0, successEvents)
-			stored, err := alerts.List(ctx, alertstore.ListFilter{Kind: alertmodel.AlertKindServiceDrift})
+			stored, err := alerts.List(ctx, alertdomain.ListFilter{Kind: alertdomain.AlertKindServiceDrift})
 			require.NoError(t, err)
 			if tc.failureOnly {
 				assert.Empty(t, stored)
 			} else {
-				var apiAlerts []alertmodel.Alert
+				var apiAlerts []alertdomain.Alert
 				for _, alert := range stored {
-					if alert.Fingerprint == alertmodel.ServiceDriftFingerprint("app", "api") {
+					if alert.Fingerprint == alertdomain.ServiceDriftFingerprint("app", "api") {
 						apiAlerts = append(apiAlerts, alert)
 					}
 				}
 				require.Len(t, apiAlerts, 1, "repeated recovery must neither duplicate nor reopen the incident")
-				wantStatus := alertmodel.AlertStatusOpen
+				wantStatus := alertdomain.AlertStatusOpen
 				if wantFixed > 0 {
-					wantStatus = alertmodel.AlertStatusResolved
+					wantStatus = alertdomain.AlertStatusResolved
 				}
 				assert.Equal(t, wantStatus, apiAlerts[0].Status)
 			}
 			if tc.deferred && !tc.retryable {
-				failureAlert, readErr := alerts.FindOpenByFingerprint(ctx, alertmodel.SyncFailedFingerprint("app"))
+				failureAlert, readErr := alerts.FindOpenByFingerprint(ctx, alertdomain.SyncFailedFingerprint("app"))
 				require.NoError(t, readErr)
-				assert.Equal(t, alertmodel.AlertStatusOpen, failureAlert.Status)
+				assert.Equal(t, alertdomain.AlertStatusOpen, failureAlert.Status)
 				assert.EqualValues(t, 1, failureAlert.Occurrences)
 			}
 		})

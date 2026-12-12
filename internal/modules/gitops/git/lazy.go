@@ -43,7 +43,9 @@ func (p *LazyProxy) Pull(ctx context.Context) (PullResult, error) {
 	repo, err := p.init(ctx)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return PullResult{}, &PullError{category: FailureOther, diagnostic: repositoryLockTimeoutDiagnostic}
+			return PullResult{}, &PullError{
+				category: FailureOther, code: FailureCodeRepositoryLock, diagnostic: repositoryLockTimeoutDiagnostic,
+			}
 		}
 		return PullResult{}, ClassifyPullError(err, p.spec.Repository, p.spec.Auth.Type)
 	}

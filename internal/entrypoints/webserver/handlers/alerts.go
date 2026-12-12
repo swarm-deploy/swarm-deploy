@@ -8,20 +8,19 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 )
 
 func (h *handler) ListAlerts(
 	ctx context.Context,
 	params generated.ListAlertsParams,
 ) (*generated.AlertsResponse, error) {
-	filter := modelstore.ListFilter{
-		Status: alertmodel.AlertStatus(params.Status.Or("")),
+	filter := alertdomain.ListFilter{
+		Status: alertdomain.AlertStatus(params.Status.Or("")),
 		Limit:  int(params.Limit.Or(0)),
 	}
 	if stack, set := params.Stack.Get(); set {
-		filter.ResourceType = alertmodel.ResourceTypeStack
+		filter.ResourceType = alertdomain.ResourceTypeStack
 		filter.ResourceID = stack
 	}
 	alerts, err := h.alerts.List(ctx, filter)
@@ -33,7 +32,7 @@ func (h *handler) ListAlerts(
 
 func (h *handler) GetAlert(ctx context.Context, params generated.GetAlertParams) (*generated.Alert, error) {
 	alert, err := h.alerts.Get(ctx, params.ID)
-	if errors.Is(err, modelstore.ErrAlertNotFound) {
+	if errors.Is(err, alertdomain.ErrAlertNotFound) {
 		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("alert %q not found", params.ID))
 	}
 	if err != nil {
@@ -43,7 +42,7 @@ func (h *handler) GetAlert(ctx context.Context, params generated.GetAlertParams)
 	return &mapped, nil
 }
 
-func toGeneratedAlerts(alerts []alertmodel.Alert) []generated.Alert {
+func toGeneratedAlerts(alerts []alertdomain.Alert) []generated.Alert {
 	result := make([]generated.Alert, 0, len(alerts))
 	for _, alert := range alerts {
 		result = append(result, toGeneratedAlert(alert))
@@ -51,7 +50,7 @@ func toGeneratedAlerts(alerts []alertmodel.Alert) []generated.Alert {
 	return result
 }
 
-func toGeneratedAlert(alert alertmodel.Alert) generated.Alert {
+func toGeneratedAlert(alert alertdomain.Alert) generated.Alert {
 	result := generated.Alert{
 		ID: alert.ID, Fingerprint: alert.Fingerprint, Kind: generated.AlertKind(alert.Kind),
 		ResourceType: generated.AlertResourceType(alert.ResourceType), ResourceId: alert.ResourceID,

@@ -123,10 +123,23 @@ type HistoryStorage interface {
 
 // SaveOptions contains chat metadata used only when SaveTurns creates a chat.
 type SaveOptions struct {
+	// Title overrides the automatic title on creation when non-empty.
+	Title string
 	// CreatedBy is the authenticated username that created the chat.
 	CreatedBy string
 	// ReadOnly disables writable assistant tools for the created chat.
 	ReadOnly bool
+}
+
+// resolveSavedChatTitle applies an explicit title only on creation and preserves existing titles.
+func resolveSavedChatTitle(currentTitle, initialTitle string, exists bool, next int, turns []Turn) string {
+	if !exists && initialTitle != "" {
+		return initialTitle
+	}
+	if next == 0 && currentTitle == defaultChatTitle {
+		return buildChatTitle(turns)
+	}
+	return currentTitle
 }
 
 func buildChatTitle(turns []Turn) string {
