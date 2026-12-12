@@ -32,6 +32,7 @@ afterEach(() => {
 });
 
 const routes = [
+  { path: "/services/:stack/:service", name: "service-details", component: { template: "<div />" } },
   { path: "/", component: { template: "<div />" } },
   { path: "/overview", name: "overview", component: { template: "<div />" } },
 ];
