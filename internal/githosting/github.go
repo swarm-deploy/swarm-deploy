@@ -2,6 +2,7 @@ package githosting
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -40,6 +41,25 @@ func (g *GithubProvider) GetLatestRelease(ctx context.Context, repo RepositoryRe
 	}
 
 	return g.mapRelease(release), nil
+}
+
+// CreateChangeRequest opens a pull request between two branches of the same GitHub repository.
+func (g *GithubProvider) CreateChangeRequest(
+	ctx context.Context, repo RepositoryReference, base, head, title, body string,
+) (ChangeRequest, error) {
+	if err := repo.validateGitHubPath(); err != nil {
+		return ChangeRequest{}, err
+	}
+	pr, _, err := g.client.PullRequests.Create(ctx, repo.Owner, repo.Name, &github.NewPullRequest{
+		Base: &base, Head: &head, Title: &title, Body: &body,
+	})
+	if err != nil {
+		return ChangeRequest{}, err
+	}
+	if pr.GetHTMLURL() == "" {
+		return ChangeRequest{}, errors.New("GitHub returned a pull request without a URL")
+	}
+	return ChangeRequest{URL: pr.GetHTMLURL(), Number: pr.GetNumber()}, nil
 }
 
 func (g *GithubProvider) mapRelease(release *github.RepositoryRelease) *Release {

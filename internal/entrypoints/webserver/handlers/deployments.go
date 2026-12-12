@@ -10,8 +10,8 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 )
 
 // GetDeploymentFilters returns stack and service names with recorded desired-state deployments.

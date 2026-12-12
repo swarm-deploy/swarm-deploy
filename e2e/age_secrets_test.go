@@ -22,10 +22,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -112,9 +112,9 @@ deployments:
 				deployer.NewSecretResolver(deployer.NewAgeDecoder(cfg.Spec.GitOps.Secrets.Age.IdentityFile.Content), deployer.PlaintextDecoder{}))
 			bus := eventbus.NewOutboxDispatcher(outbox.New(db))
 			deployMetrics := &metrics.NopDeploys{}
-			executor := deployments.NewController(
-				deployments.NewService(db, bus), stackDeployer, swarmService.Services,
-				pruner.NewServicePruner(swarmService.Services, bus, cfg.Spec.GitOps.Sync.Policy), deployMetrics,
+			executor := deploymentcontroller.NewController(
+				deploymentcontroller.NewService(db, bus), stackDeployer, swarmService.Services,
+				pruner.NewServicePruner(swarmService.Services, bus, cfg.Spec.GitOps.Sync.Policy.Prune), deployMetrics,
 			)
 			gitCommand(t, ctx, dir, "init")
 			gitCommand(t, ctx, dir, "remote", "add", "origin", cfg.Spec.GitOps.Git.Repository)

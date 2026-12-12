@@ -1,6 +1,7 @@
 import { createPinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 
 import { createExternalSecret, fetchSecretManagers, fetchSecrets, syncSecretManager } from "../api/secrets";
 import type { SecretInfo } from "../api/types";
@@ -41,6 +42,18 @@ const secrets: SecretInfo[] = [
   },
 ];
 
+function testRouter() {
+  const blank = { template: "<div />" };
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", component: blank },
+      { path: "/secrets", name: "secrets", component: blank },
+      { path: "/secrets/:secret", name: "secret-details", component: blank },
+    ],
+  });
+}
+
 function renderedNames(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper.findAll("tbody tr td:first-child").map((cell) => cell.text());
 }
@@ -52,6 +65,33 @@ describe("SecretsView sorting", () => {
     vi.mocked(fetchSecretManagers).mockResolvedValue({ secret_managers: [] });
   });
 
+  it("filters secrets by the initial search value", async () => {
+    const wrapper = mount(SecretsView, {
+      props: { initialSearch: "Bravo" },
+      global: { plugins: [createPinia(), testRouter()] },
+    });
+    await flushPromises();
+
+    expect(wrapper.get<HTMLInputElement>(".secrets-search-input").element.value).toBe("Bravo");
+    expect(renderedNames(wrapper)).toEqual(["Bravo"]);
+  });
+
+  it("opens a table row on the canonical secret details route", async () => {
+    const router = testRouter();
+    await router.push("/secrets");
+    const wrapper = mount(SecretsView, { global: { plugins: [createPinia(), router] } });
+    await flushPromises();
+
+    await wrapper.get("tbody tr").trigger("click");
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe("/secrets/Alpha");
+
+    router.back();
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe("/secrets");
+  });
+
   it.each([
     { label: "Name", ascending: ["Alpha", "Bravo", "Charlie"], descending: ["Charlie", "Bravo", "Alpha"] },
     { label: "Description", ascending: ["Bravo", "Charlie", "Alpha"], descending: ["Alpha", "Charlie", "Bravo"] },
@@ -59,7 +99,7 @@ describe("SecretsView sorting", () => {
     { label: "External Path", ascending: ["Charlie", "Alpha", "Bravo"], descending: ["Bravo", "Alpha", "Charlie"] },
     { label: "External Version ID", ascending: ["Charlie", "Bravo", "Alpha"], descending: ["Alpha", "Bravo", "Charlie"] },
   ])("sorts the $label column in both directions", async ({ label, ascending, descending }) => {
-    const wrapper = mount(SecretsView, { global: { plugins: [createPinia()] } });
+    const wrapper = mount(SecretsView, { global: { plugins: [createPinia(), testRouter()] } });
     await flushPromises();
 
     const button = wrapper.findAll("thead button").find((item) => item.text().startsWith(label));
@@ -82,6 +122,27 @@ describe("SecretsView sorting", () => {
     expect(button!.element.closest("th")?.getAttribute("aria-sort")).toBe("descending");
   });
 
+  it("renders compact mobile rows and exposes every sort order", async () => {
+    const wrapper = mount(SecretsView, { global: { plugins: [createPinia(), testRouter()] } });
+    await flushPromises();
+
+    const summaries = wrapper.findAll(".secrets-mobile-summary");
+    expect(wrapper.get(".secrets-mobile-date-heading").text()).toBe("Added");
+    expect(summaries).toHaveLength(3);
+    expect(summaries[0].text()).toContain("Alpha");
+    expect(summaries[0].text()).toContain("Zebra");
+    expect(summaries[0].text()).toContain("/middle");
+    expect(summaries[0].text()).toContain("v10");
+    expect(wrapper.findAll(".secrets-mobile-date time")[0].attributes("datetime")).toBe("2026-01-03T00:00:00Z");
+
+    const sort = wrapper.get(".secrets-mobile-sort .app-select");
+    const options = sort.findAll(".app-select-option");
+    expect(options).toHaveLength(10);
+    await options.find((option) => option.text().startsWith("Date Added ↓"))!.trigger("click");
+
+    expect(renderedNames(wrapper)).toEqual(["Alpha", "Charlie", "Bravo"]);
+  });
+
   it("refreshes after acknowledging a Cloud Secrets result without a page-wide success alert", async () => {
     vi.mocked(fetchSecretManagers).mockResolvedValue({
       secret_managers: [{
@@ -95,7 +156,7 @@ describe("SecretsView sorting", () => {
     });
     vi.mocked(createExternalSecret).mockResolvedValue({ path: "normalized/path" });
     vi.mocked(syncSecretManager).mockResolvedValue({ created: 1, updated: 0, removed: 0, unchanged: 0 });
-    const wrapper = mount(SecretsView, { global: { plugins: [createPinia()] } });
+    const wrapper = mount(SecretsView, { global: { plugins: [createPinia(), testRouter()] } });
     await flushPromises();
 
     await wrapper.get(".secrets-create-button").trigger("click");

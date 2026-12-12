@@ -12,13 +12,14 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	alertlifecycle "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/lifecycle"
+	alertsubscriber "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/subscriber"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	eventhistory "github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
@@ -41,7 +42,7 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 	ctx := context.Background()
 	db, state := newSQLState(t)
 	bus := eventbus.NewOutboxDispatcher(outbox.New(db))
-	alerts := alertstore.NewSQLStore(db)
+	alerts := alertrepository.NewSQLStore(db)
 	history, err := eventhistory.NewSQLStore(db, 10)
 	require.NoError(t, err)
 	cfg := &config.Config{Spec: config.Spec{
@@ -50,8 +51,8 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 			Image: imagePolicy(false, true, false),
 		}}},
 	}}
-	subscriber := alertmanagement.NewSQLSubscriber(alerts, bus,
-		func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, cfg)
+	subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
+		alertlifecycle.NewLifecycle(alerts, bus, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), cfg))
 	require.NoError(t, bus.Subscribe(events.TypeNameDeployPreparationFailed, "alert-management", subscriber))
 	require.NoError(t, bus.Subscribe(events.TypeNameDeployPreparationFailed, "event-history", history))
 	require.NoError(t, bus.Subscribe(events.TypeNameDeploySuccess, "alert-management", subscriber))
@@ -64,7 +65,7 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 	repoDir := t.TempDir()
 	mockRepositoryFiles(repository, repoDir)
 	require.NoError(t, writeComposeFile(repoDir))
-	reconciler := newTestReconciler(cfg, repository, deployments.NewService(db, bus), stackDeployer, &swarm.Swarm{
+	reconciler := newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), stackDeployer, &swarm.Swarm{
 		Services: serviceManager, Configs: swarm.NewMockConfigManager(ctrl), Secrets: swarm.NewMockSecretManager(ctrl),
 	}, bus, &metrics.NopDeploys{}, state, db)
 
@@ -78,10 +79,10 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 	assert.Equal(t, policies.ImageViolationLatest, validationErr.Issues[0].Code)
 
 	drainOutbox(t, ctx, bus)
-	stored, err := alerts.List(ctx, alertstore.ListFilter{})
+	stored, err := alerts.List(ctx, alertdomain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
-	assert.Equal(t, alertmodel.AlertStatusOpen, stored[0].Status)
+	assert.Equal(t, alertdomain.AlertStatusOpen, stored[0].Status)
 	assert.Equal(t, uint64(1), stored[0].Occurrences)
 	assert.Contains(t, stored[0].Message, "must not use the latest tag")
 	firstAlertID := stored[0].ID
@@ -96,7 +97,7 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 		Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "sha",
 	}))
 	drainOutbox(t, ctx, bus)
-	stored, err = alerts.List(ctx, alertstore.ListFilter{})
+	stored, err = alerts.List(ctx, alertdomain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, stored, 1, "repeated violation must update the existing alert")
 	assert.Equal(t, uint64(2), stored[0].Occurrences)
@@ -112,11 +113,11 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 		Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "fixed",
 	}))
 	drainOutbox(t, ctx, bus)
-	stored, err = alerts.List(ctx, alertstore.ListFilter{})
+	stored, err = alerts.List(ctx, alertdomain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	assert.Equal(t, firstAlertID, stored[0].ID)
-	assert.Equal(t, alertmodel.AlertStatusResolved, stored[0].Status)
+	assert.Equal(t, alertdomain.AlertStatusResolved, stored[0].Status)
 
 	deployments, err = deploymentstore.NewStore(db).List(ctx, deploymentmodel.ListFilter{})
 	require.NoError(t, err)
@@ -152,10 +153,10 @@ func TestComposeLoadValidationLifecycle(t *testing.T) {
 		runtime.Stacks["app"] = previous
 		runtime.Stacks["other"] = previous
 	}))
-	alerts := alertstore.NewSQLStore(db)
+	alerts := alertrepository.NewSQLStore(db)
 	cfg := &config.Config{Spec: config.Spec{DataDir: filepath.Join(t.TempDir(), "data")}}
-	subscriber := alertmanagement.NewSQLSubscriber(alerts, bus,
-		func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, cfg)
+	subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
+		alertlifecycle.NewLifecycle(alerts, bus, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), cfg))
 	require.NoError(t, bus.Subscribe(events.TypeNameDeployPreparationFailed, "alert-management", subscriber))
 	require.NoError(t, bus.Subscribe(events.TypeNameDeploySuccess, "alert-management", subscriber))
 
@@ -168,7 +169,7 @@ func TestComposeLoadValidationLifecycle(t *testing.T) {
 	path := filepath.Join(repoDir, "app.yaml")
 	require.NoError(t, os.WriteFile(path, []byte("services: {swarm-deploy: {image: ghcr.io/company/MyApp:v1.2}}"), 0o600))
 	const invalidImage = `image: invalid reference "ghcr.io/company/MyApp:v1.2"`
-	reconciler := newTestReconciler(cfg, repository, deployments.NewService(db, bus), stackDeployer, &swarm.Swarm{
+	reconciler := newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), stackDeployer, &swarm.Swarm{
 		Services: serviceManager, Configs: swarm.NewMockConfigManager(ctrl), Secrets: swarm.NewMockSecretManager(ctrl),
 	}, bus, &metrics.NopDeploys{}, state, db)
 	req := ReconciliationRequest{Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "invalid"}
@@ -208,10 +209,10 @@ func TestComposeLoadValidationLifecycle(t *testing.T) {
 	assert.Empty(t, attempts.Deployments)
 
 	drainOutbox(t, ctx, bus)
-	alert, err := alerts.FindOpenByFingerprint(ctx, alertmodel.SyncFailedFingerprint("app"))
+	alert, err := alerts.FindOpenByFingerprint(ctx, alertdomain.SyncFailedFingerprint("app"))
 	require.NoError(t, err)
 	require.NotNil(t, alert)
-	assert.Equal(t, alertmodel.AlertKindSyncFailed, alert.Kind)
+	assert.Equal(t, alertdomain.AlertKindSyncFailed, alert.Kind)
 	assert.Equal(t, "validation", alert.FailureStage)
 	assert.Contains(t, alert.Message, `validate compose file "app.yaml"`)
 	assert.Contains(t, alert.Message, invalidImage)
@@ -253,7 +254,7 @@ func TestComposeLoadValidationLifecycle(t *testing.T) {
 	drainOutbox(t, ctx, bus)
 	resolved, err := alerts.Get(ctx, alert.ID)
 	require.NoError(t, err)
-	assert.Equal(t, alertmodel.AlertStatusResolved, resolved.Status)
+	assert.Equal(t, alertdomain.AlertStatusResolved, resolved.Status)
 
 	attempts, err = deploymentstore.NewStore(db).List(ctx, deploymentmodel.ListFilter{})
 	require.NoError(t, err)

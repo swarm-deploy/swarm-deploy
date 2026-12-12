@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { openNewAssistantChat } from "../../router/assistant";
-import { getAssistantSuggestions } from "../../api/assistant";
-import { formatNumber, locale, t } from "../../i18n";
-import type { AssistantSuggestion } from "../../api/types";
-import { useAssistantStore } from "../../stores/assistant";
+import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "../../router/assistant";
+import { generateAssistantPostmortem, getAssistantSuggestions } from "../../api/assistant";
+import { useShare } from "../../composables/useShare";
+import { locale, t } from "../../i18n";
+import type { AssistantChatSummary, AssistantSelectionOption, AssistantSuggestion } from "../../api/types";
+import { useAssistantStore, type AssistantMessage } from "../../stores/assistant";
 import { useUIStore } from "../../stores/ui";
 import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { escapeHtml } from "../../utils/escape";
+import AppCopyButton from "../common/AppCopyButton.vue";
+import AssistantArtifacts from "./AssistantArtifacts.vue";
+import AssistantArtifactList from "./AssistantArtifactList.vue";
+import AssistantChatActionsPopover from "./AssistantChatActionsPopover.vue";
+import AssistantChatActionsSheet from "./AssistantChatActionsSheet.vue";
+import AssistantPostmortemView from "./AssistantPostmortemView.vue";
 
 const AssistantUsage = defineAsyncComponent(() => import("./AssistantUsage.vue"));
 const tokenUsageIconPath = "M4 19V10M10 19V5M16 19v-7M22 19H2";
@@ -18,6 +25,7 @@ const uiStore = useUIStore();
 const assistantStore = useAssistantStore();
 const route = useRoute();
 const router = useRouter();
+const { isSupported: shareSupported, share } = useShare();
 
 const messageInput = ref("");
 const inputRef = ref<HTMLTextAreaElement | null>(null);
@@ -35,6 +43,9 @@ const viewportStyle = ref<Record<string, string>>();
 const bodyRef = ref<HTMLElement | null>(null);
 const pageVisible = ref(document.visibilityState === "visible");
 const newReplySequence = ref<number>();
+const highlightedReplySequence = ref<number>();
+const shareErrorSequence = ref<number>();
+let linkedReplyScrollVersion = 0;
 const latestReplySequence = computed(
   () => messages.value.filter((message) => message.role === "assistant").at(-1)?.sequence,
 );
@@ -54,18 +65,59 @@ function replyMissing(index: number): boolean {
   const next = messages.value[index + 1];
   return next ? next.role === "user" : !pending.value;
 }
+
+function selectionResponse(index: number): string | undefined {
+  return messages.value.slice(index + 1).find((message) => message.role === "user")?.text;
+}
+
+function selectionDisabled(index: number): boolean {
+  return pending.value || selectionResponse(index) !== undefined;
+}
+
+function selectionSelected(index: number, option: AssistantSelectionOption): boolean {
+  return selectionResponse(index) === option.value;
+}
 const chats = computed(() => assistantStore.chats);
-const usageOpen = computed(() => isOpen.value && route.query.assistant === "usage");
-const historyOpen = computed(() => assistantStore.historyOpen && !usageOpen.value);
-const chatOpen = computed(() => !historyOpen.value && !usageOpen.value);
+const artifactID = computed(() => typeof route.query.artifact === "string" ? route.query.artifact : "");
+const artifactOpen = computed(() => isOpen.value && artifactID.value !== "");
+const artifactCatalogOpen = computed(() => isOpen.value && route.query.assistant === "artifacts");
+const artifactListOpen = computed(() => artifactCatalogOpen.value && !artifactOpen.value);
+const usageOpen = computed(() => isOpen.value && route.query.assistant === "usage" && !artifactOpen.value);
+const historyOpen = computed(
+  () => assistantStore.historyOpen && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
+);
+const chatOpen = computed(
+  () => !historyOpen.value && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
+);
 const historyLoading = computed(() => assistantStore.historyLoading);
-const usageRoute = computed(() => ({ query: assistantQuery("usage"), hash: route.hash }));
-const usageOpenChatID = ref("");
+const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
+const artifactsRoute = computed(() => ({ query: assistantQuery(route.query, "artifacts"), hash: route.hash }));
+const actionsChatID = ref("");
+const actionsAnchor = ref<HTMLElement | null>(null);
+const actionsPopover = ref<InstanceType<typeof AssistantChatActionsPopover> | null>(null);
+const actionsSheet = ref<InstanceType<typeof AssistantChatActionsSheet> | null>(null);
+const actionsTitleEditing = ref(false);
+const shareErrorChatID = ref("");
+const postmortemGeneratingChatID = ref("");
+const postmortemError = ref("");
+const artifactReturnID = ref("");
+let artifactFocusObserver: MutationObserver | undefined;
+let artifactFocusTimer: number | undefined;
+const mobileActionsMedia = window.matchMedia("(max-width: 640px)");
+const mobileActions = ref(mobileActionsMedia.matches);
+const selectedActionsChat = computed(() => chats.value.find((chat) => chat.id === actionsChatID.value));
+const linkedReplySequence = computed(() => {
+  const reply = route.query.reply;
+  if (typeof reply !== "string" || !/^\d+$/.test(reply)) return undefined;
+  const sequence = Number(reply);
+  return Number.isSafeInteger(sequence) ? sequence : undefined;
+});
 
 const loadingChatID = ref("");
 const existingChatLoading = computed(() => {
   const assistant = typeof route.query.assistant === "string" ? route.query.assistant : "";
-  return assistant !== "" && assistant !== "new" && assistant !== "chats" &&
+  return assistant !== "" && assistant !== "new" && assistant !== "chats" && assistant !== "artifacts" &&
+    assistant !== "usage" &&
     (assistantStore.conversationID !== assistant || loadingChatID.value === assistant);
 });
 
@@ -77,14 +129,11 @@ const emptyChatVisible = computed(
 
 const currentChatTitle = computed(() => {
   const persisted = chats.value.find((chat) => chat.id === assistantStore.conversationID);
-  if (persisted?.title) {
-    return persisted.title;
-  }
+  const title = persisted?.title || assistantStore.conversationTitle;
+  if (title) return title;
 
   const firstUserMessage = messages.value.find((message) => message.role === "user")?.text.trim();
-  if (!firstUserMessage) {
-    return t('assistant.newChat');
-  }
+  if (!firstUserMessage) return undefined;
 
   return firstUserMessage.length > 52 ? `${firstUserMessage.slice(0, 52)}…` : firstUserMessage;
 });
@@ -161,14 +210,9 @@ watch(
     }
 
     await nextTick();
-    if (
-      chatOpen.value &&
-      route.query.assistant !== "chats" &&
-      !window.matchMedia("(pointer: coarse)").matches
-    ) {
-      inputRef.value?.focus();
+    if (chatOpen.value && route.query.assistant !== "chats" && linkedReplySequence.value === undefined) {
+      focusComposer();
     }
-    if (chatOpen.value && bodyRef.value) scrollToBottom(bodyRef.value);
   },
 );
 
@@ -211,12 +255,9 @@ watch([historyMessage, historyMessageRef], () => {
   }
 }, { flush: "post" });
 
-watch(bodyRef, (body) => {
-  if (body) scrollToBottom(body);
-}, { flush: "post" });
-
 watch([isOpen, chatOpen, () => route.query.assistant], () => {
   newReplySequence.value = undefined;
+  shareErrorSequence.value = undefined;
 });
 
 watch(
@@ -231,8 +272,12 @@ watch(
       newReplySequence.value = latest.sequence;
     }
     if (id !== previousID || atBottom) {
+      const scrollVersion = linkedReplyScrollVersion;
       await nextTick();
-      if (body === bodyRef.value && current === messages.value) scrollToBottom(body);
+      // Opening a linked reply takes priority over an automatic scroll scheduled by this update.
+      if (body === bodyRef.value && current === messages.value && scrollVersion === linkedReplyScrollVersion) {
+        scrollToBottom(body);
+      }
     }
   },
 );
@@ -249,6 +294,27 @@ const showingConversationID = computed(() => {
   const id = assistantStore.conversationID;
   return isOpen.value && chatOpen.value && !existingChatLoading.value && route.query.assistant === id ? id : "";
 });
+
+watch(
+  [bodyRef, isOpen, showingConversationID, linkedReplySequence],
+  ([body, opened, id, sequence], [previousBody, wasOpen, previousID, previousSequence], onCleanup) => {
+    if (!body || !opened) return;
+    const reply = id && sequence !== undefined ? findReply(body, sequence) : null;
+    if (reply) {
+      linkedReplyScrollVersion++;
+      scrollToReply(body, reply);
+      highlightedReplySequence.value = sequence;
+      const timeout = window.setTimeout(() => { highlightedReplySequence.value = undefined; }, 2000);
+      onCleanup(() => {
+        window.clearTimeout(timeout);
+        highlightedReplySequence.value = undefined;
+      });
+    } else if (body !== previousBody || !wasOpen || (id && (id !== previousID || sequence !== previousSequence))) {
+      scrollToBottom(body);
+    }
+  },
+  { flush: "post" },
+);
 
 watch(
   [bodyRef, showingConversationID, latestReplySequence, pageVisible],
@@ -301,8 +367,18 @@ function scrollToBottom(body: HTMLElement) {
   body.scrollTop = body.scrollHeight;
 }
 
+function focusComposer() {
+  if (!window.matchMedia("(pointer: coarse)").matches) {
+    inputRef.value?.focus();
+  }
+}
+
 function findReply(body: HTMLElement, sequence: number) {
   return body.querySelector<HTMLElement>(`[data-reply-sequence="${sequence}"]`);
+}
+
+function scrollToReply(body: HTMLElement, reply: HTMLElement) {
+  body.scrollTop += reply.getBoundingClientRect().top - body.getBoundingClientRect().top;
 }
 
 function scrollToNewReply() {
@@ -310,34 +386,83 @@ function scrollToNewReply() {
   const sequence = newReplySequence.value;
   if (!body || sequence === undefined) return;
   const reply = findReply(body, sequence);
-  if (!reply) return;
-  body.scrollTop += reply.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  if (reply) scrollToReply(body, reply);
 }
 
-function toggleChatUsage(chatID: string) {
-  usageOpenChatID.value = usageOpenChatID.value === chatID ? "" : chatID;
-}
+async function shareReply(message: AssistantMessage) {
+  const conversationID = assistantStore.conversationID;
+  const sequence = message.sequence;
+  if (!conversationID || sequence === undefined) return;
 
-function formatTokens(value: number | undefined): string {
-  if (value === undefined) {
-    return "—";
+  shareErrorSequence.value = undefined;
+  const { href } = router.resolve({ name: "overview", query: { assistant: conversationID, reply: sequence } });
+  try {
+    await share({
+      title: currentChatTitle.value,
+      text: message.text,
+      url: new URL(href, window.location.origin).href,
+    });
+  } catch {
+    if (isOpen.value && chatOpen.value && assistantStore.conversationID === conversationID) {
+      shareErrorSequence.value = sequence;
+    }
   }
-
-  return formatNumber(value);
 }
 
-function assistantQuery(value: string | undefined) {
-  const query = { ...route.query };
-  if (value) {
-    query.assistant = value;
-  } else {
-    delete query.assistant;
+function updateMobileActions(event: MediaQueryListEvent): void {
+  mobileActions.value = event.matches;
+}
+
+function closeChatActions(): void {
+  const trigger = actionsAnchor.value;
+  actionsChatID.value = "";
+  actionsTitleEditing.value = false;
+  shareErrorChatID.value = "";
+  postmortemError.value = "";
+  if (trigger?.isConnected) void nextTick(() => trigger.isConnected && trigger.focus());
+}
+
+function cancelActionsTitleEditing(): void {
+  (mobileActions.value ? actionsSheet.value : actionsPopover.value)?.cancelTitleEditing();
+}
+
+const removeActionsNavigationGuard = router.beforeEach(() => {
+  if (!actionsTitleEditing.value) return true;
+  cancelActionsTitleEditing();
+  return false;
+});
+
+function toggleChatActions(chatID: string, event: MouseEvent): void {
+  const trigger = event.currentTarget as HTMLElement;
+  if (actionsChatID.value === chatID) {
+    closeChatActions();
+    return;
   }
-  return query;
+  actionsAnchor.value = trigger;
+  actionsChatID.value = chatID;
+  shareErrorChatID.value = "";
+  postmortemError.value = "";
+}
+
+async function shareChat(): Promise<void> {
+  const chat = selectedActionsChat.value;
+  if (!chat) return;
+
+  shareErrorChatID.value = "";
+  const { href } = router.resolve({ name: "overview", query: { assistant: chat.id } });
+  try {
+    await share({
+      title: chat.title,
+      url: new URL(href, window.location.origin).href,
+    });
+    closeChatActions();
+  } catch {
+    if (actionsChatID.value === chat.id) shareErrorChatID.value = chat.id;
+  }
 }
 
 async function openHistory() {
-  await router.push({ query: assistantQuery("chats"), hash: route.hash });
+  await router.push({ query: assistantQuery(route.query, "chats"), hash: route.hash });
 }
 
 async function openChat(chatID: string) {
@@ -345,7 +470,41 @@ async function openChat(chatID: string) {
     return;
   }
 
-  await router.push({ query: assistantQuery(chatID) });
+  closeChatActions();
+  await router.push({ query: assistantQuery(route.query, chatID), hash: route.hash });
+}
+
+async function openArtifact(artifact: string, sourceChatID?: string) {
+  artifactReturnID.value = artifact;
+  const query = sourceChatID ? assistantQuery(route.query, sourceChatID) : route.query;
+  await router.push({ query: assistantArtifactQuery(query, artifact), hash: route.hash });
+}
+
+async function closeArtifact() {
+  await router.push({ query: assistantArtifactQuery(route.query), hash: route.hash });
+}
+
+async function generatePostmortem(): Promise<void> {
+  const chat = selectedActionsChat.value;
+  if (!chat?.incident_investigation || postmortemGeneratingChatID.value) return;
+
+  postmortemError.value = "";
+  postmortemGeneratingChatID.value = chat.id;
+  try {
+    const result = await generateAssistantPostmortem(chat.id);
+    await assistantStore.loadChats(false);
+    await assistantStore.refreshChat(chat.id);
+    closeChatActions();
+    await openArtifact(result.id, chat.id);
+  } catch (reason) {
+    if (actionsChatID.value === chat.id) {
+      postmortemError.value = reason instanceof Error && reason.message
+        ? reason.message
+        : t('assistant.generatePostmortemFailed');
+    }
+  } finally {
+    postmortemGeneratingChatID.value = "";
+  }
 }
 
 async function newChat() {
@@ -357,15 +516,15 @@ async function newChat() {
 }
 
 async function closeDrawer() {
-  usageOpenChatID.value = "";
+  closeChatActions();
   uiStore.closeAssistantDrawer();
-  await router.push({ query: assistantQuery(undefined), hash: route.hash });
+  await router.push({ query: assistantQuery(route.query), hash: route.hash });
 }
 
 async function toggleSearch() {
   searchOpen.value = !searchOpen.value;
   searchQuery.value = "";
-  usageOpenChatID.value = "";
+  closeChatActions();
   await nextTick();
   if (searchOpen.value) {
     searchRef.value?.focus();
@@ -379,8 +538,55 @@ function clearSearch() {
   searchRef.value?.focus();
 }
 
+onMounted(() => mobileActionsMedia.addEventListener?.("change", updateMobileActions));
+onBeforeUnmount(() => {
+  mobileActionsMedia.removeEventListener?.("change", updateMobileActions);
+  removeActionsNavigationGuard();
+  artifactFocusObserver?.disconnect();
+  window.clearTimeout(artifactFocusTimer);
+});
+
+watch([isOpen, historyOpen, searchOpen], ([opened, history, search]) => {
+  if (!opened || !history || search) closeChatActions();
+});
+
+watch(() => route.fullPath, () => {
+  closeChatActions();
+});
+watch(mobileActions, closeChatActions);
+
+watch(artifactOpen, async (opened, wasOpen) => {
+  artifactFocusObserver?.disconnect();
+  window.clearTimeout(artifactFocusTimer);
+  if (opened) {
+    artifactReturnID.value = artifactID.value;
+    return;
+  }
+  if (!wasOpen || !artifactReturnID.value) return;
+  await nextTick();
+  const restore = () => {
+    const target = [...document.querySelectorAll<HTMLElement>("[data-assistant-artifact-id]")]
+      .find((element) => element.dataset.assistantArtifactId === artifactReturnID.value);
+    if (!target?.isConnected) return false;
+    target.focus();
+    artifactReturnID.value = "";
+    artifactFocusObserver?.disconnect();
+    window.clearTimeout(artifactFocusTimer);
+    return true;
+  };
+  if (restore()) return;
+  artifactFocusObserver = new MutationObserver(restore);
+  artifactFocusObserver.observe(document.body, { childList: true, subtree: true });
+  artifactFocusTimer = window.setTimeout(() => {
+    artifactFocusObserver?.disconnect();
+    artifactReturnID.value = "";
+  }, 2000);
+}, { flush: "post" });
+
 function handleEscape() {
-  if (searchOpen.value) {
+  if (artifactOpen.value) {
+    void closeArtifact();
+  } else if (searchOpen.value) {
     void toggleSearch();
   } else {
     void closeDrawer();
@@ -404,7 +610,7 @@ watch(
 
     uiStore.openAssistantDrawer();
 
-    if (value === "usage") return;
+    if (value === "usage" || value === "artifacts") return;
 
     if (value === "chats") {
       if (!assistantStore.historyOpen) {
@@ -444,6 +650,14 @@ watch(
   { immediate: true },
 );
 
+// Contextual actions may prefill a new chat without sending a request.
+watch(() => assistantStore.prefilledPrompt, (prompt) => {
+  if (!prompt) return;
+  messageInput.value = prompt;
+  assistantStore.prefilledPrompt = "";
+  void nextTick(() => inputRef.value?.focus());
+}, { immediate: true });
+
 async function submitHistoryMessage() {
   const message = historyMessage.value.trim();
   if (!message || historySending.value || composerDisabled.value) {
@@ -471,7 +685,7 @@ async function submitHistoryMessage() {
     historyMessage.value = "";
     if (router.currentRoute.value === origin) {
       assistantStore.openCreatedChat(message, response);
-      await router.push({ query: assistantQuery(response.conversation_id), hash: route.hash });
+      await router.push({ query: assistantQuery(route.query, response.conversation_id), hash: route.hash });
     } else if (historyOpen.value) {
       await assistantStore.loadChats();
     }
@@ -486,7 +700,7 @@ watch(
   () => assistantStore.conversationID,
   (conversationID, previousID) => {
     if (conversationID && !previousID && pending.value && route.query.assistant === "new") {
-      void router.replace({ query: assistantQuery(conversationID), hash: route.hash });
+      void router.replace({ query: assistantQuery(route.query, conversationID), hash: route.hash });
     }
   },
 );
@@ -500,7 +714,7 @@ async function submitMessage() {
   messageInput.value = "";
   await assistantStore.sendMessage(text);
   await nextTick();
-  inputRef.value?.focus();
+  focusComposer();
 }
 
 async function submitSuggestion(suggestion: AssistantSuggestion) {
@@ -510,7 +724,17 @@ async function submitSuggestion(suggestion: AssistantSuggestion) {
 
   await assistantStore.sendMessage(suggestion.prompt);
   await nextTick();
-  inputRef.value?.focus();
+  focusComposer();
+}
+
+async function submitSelection(index: number, option: AssistantSelectionOption) {
+  if (selectionDisabled(index)) {
+    return;
+  }
+
+  await assistantStore.sendMessage(option.value);
+  await nextTick();
+  focusComposer();
 }
 
 function renderMessageText(role: string, text: string): string {
@@ -531,7 +755,7 @@ function renderMessageText(role: string, text: string): string {
   >
     <div class="assistant-drawer-overlay" @click="closeDrawer" />
     <section class="assistant-drawer" :aria-label="t('assistant.drawer')" :inert="!isOpen">
-      <header class="assistant-drawer-header">
+      <header v-if="!artifactOpen" class="assistant-drawer-header">
         <template v-if="historyOpen">
           <div v-if="searchOpen" class="assistant-history-search">
             <input
@@ -579,9 +803,22 @@ function renderMessageText(role: string, text: string): string {
               </svg>
             </button>
             <h2 v-if="usageOpen" id="assistant-usage-title" class="assistant-chat-title">{{ t('assistant.usage') }}</h2>
+            <h2 v-else-if="artifactListOpen" id="assistant-artifacts-title" class="assistant-chat-title">
+              {{ t('assistant.artifacts') }}
+            </h2>
             <template v-else>
               <span class="assistant-avatar assistant-avatar-small" aria-hidden="true">AI</span>
-              <h2 class="assistant-chat-title" :title="currentChatTitle">{{ currentChatTitle }}</h2>
+              <h2 class="assistant-chat-title" :title="currentChatTitle">{{ currentChatTitle || t('assistant.newChat') }}</h2>
+              <svg
+                v-if="assistantStore.readOnly"
+                class="assistant-read-only-icon"
+                viewBox="0 0 24 24"
+                role="img"
+                :aria-label="t('assistant.readOnly')"
+              >
+                <rect x="6" y="10" width="12" height="10" rx="2" />
+                <path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" />
+              </svg>
             </template>
           </div>
         </template>
@@ -605,6 +842,18 @@ function renderMessageText(role: string, text: string): string {
               <path d="m15 15 4 4" />
             </svg>
           </button>
+          <RouterLink
+            v-if="historyOpen"
+            :to="artifactsRoute"
+            class="assistant-icon-button"
+            :aria-label="t('assistant.artifacts')"
+            :title="t('assistant.artifacts')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 3h7l4 4v14H7z" />
+              <path d="M14 3v5h5M10 12h5M10 16h5" />
+            </svg>
+          </RouterLink>
           <RouterLink
             v-if="historyOpen"
             :to="usageRoute"
@@ -651,7 +900,47 @@ function renderMessageText(role: string, text: string): string {
         </div>
       </header>
 
-      <AssistantUsage v-if="usageOpen" class="assistant-drawer-body" />
+      <!-- Keep the catalog mounted during artifact viewing to preserve pagination and scroll. -->
+      <AssistantArtifactList
+        v-if="artifactCatalogOpen"
+        v-show="artifactListOpen"
+        class="assistant-drawer-body"
+        @open-artifact="openArtifact"
+        @open-chat="openChat"
+      />
+      <AssistantPostmortemView
+        v-if="artifactOpen"
+        :artifact-id="artifactID"
+        @back="closeArtifact"
+        @open-chat="openChat"
+      >
+        <template #drawerActions>
+          <button
+            type="button"
+            class="assistant-icon-button assistant-pin-button"
+            :class="{ active: uiStore.assistantPinned }"
+            :aria-pressed="uiStore.assistantPinned"
+            :aria-label="uiStore.assistantPinned ? t('assistant.unpin') : t('assistant.pin')"
+            :title="uiStore.assistantPinned ? t('assistant.overlayMode') : t('assistant.keepOpen')"
+            @click="uiStore.toggleAssistantPinned"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 3h6l-1 5 3 3v2H7v-2l3-3-1-5Z" />
+              <path d="M12 13v8" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="assistant-icon-button"
+            :aria-label="t('assistant.close')"
+            :title="t('common.close')"
+            @click="closeDrawer"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </template>
+      </AssistantPostmortemView>
+      <AssistantUsage v-else-if="usageOpen" class="assistant-drawer-body" />
       <div v-else-if="historyOpen" class="assistant-history">
         <button
           type="button"
@@ -689,44 +978,33 @@ function renderMessageText(role: string, text: string): string {
               <span v-if="chat.unread" class="assistant-history-unread-dot" aria-hidden="true" />
               <span class="assistant-history-title" :class="{ unread: chat.unread }">{{ chat.title }}</span>
             </button>
-            <div class="assistant-history-usage">
-              <button
-                type="button"
-                class="assistant-history-stats"
-                :class="{ active: usageOpenChatID === chat.id }"
-                :aria-expanded="usageOpenChatID === chat.id"
-                :aria-label="t('assistant.tokenUsage')"
-                :title="t('assistant.tokenUsage')"
-                @click.stop="toggleChatUsage(chat.id)"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path :d="tokenUsageIconPath" />
-                </svg>
-              </button>
-              <div v-if="usageOpenChatID === chat.id" class="assistant-history-usage-popover">
-                <strong>{{ t('assistant.tokenUsage') }}</strong>
-                <dl>
-                  <div>
-                    <dt>{{ t('assistant.total') }}</dt>
-                    <dd>{{ formatTokens(chat.token_usage?.total_tokens) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('assistant.input') }}</dt>
-                    <dd>{{ formatTokens(chat.token_usage?.input_tokens) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('assistant.output') }}</dt>
-                    <dd>{{ formatTokens(chat.token_usage?.output_tokens) }}</dd>
-                  </div>
-                </dl>
-              </div>
-            </div>
+            <AssistantArtifacts
+              v-if="chat.primary_artifact"
+              :artifacts="[chat.primary_artifact]"
+              compact
+              @open-artifact="openArtifact($event, chat.id)"
+            />
+            <button
+              type="button"
+              class="assistant-history-actions-trigger"
+              :class="{ active: actionsChatID === chat.id }"
+              :aria-expanded="actionsChatID === chat.id"
+              aria-haspopup="dialog"
+              :aria-label="t('assistant.chatActions', { title: chat.title })"
+              @click.stop="toggleChatActions(chat.id, $event)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="19" cy="12" r="1.7" />
+              </svg>
+            </button>
           </div>
         </section>
       </div>
 
       <div
-        v-else
+        v-else-if="chatOpen"
         ref="bodyRef"
         class="assistant-drawer-body"
       >
@@ -754,12 +1032,68 @@ function renderMessageText(role: string, text: string): string {
         <div v-else class="assistant-chat-list">
           <div v-if="currentChatDateLabel" class="assistant-chat-date">{{ currentChatDateLabel }}</div>
           <template v-for="(message, index) in messages" :key="`${message.role}-${index}`">
-            <article class="assistant-chat-message" :class="`assistant-chat-message-${message.role}`">
+            <article
+              class="assistant-chat-message"
+              :class="[
+                `assistant-chat-message-${message.role}`,
+                { 'assistant-chat-message-highlighted': message.role === 'assistant' &&
+                  highlightedReplySequence !== undefined && highlightedReplySequence === message.sequence },
+              ]"
+            >
               <div
                 class="assistant-chat-markdown"
                 :data-reply-sequence="message.role === 'assistant' ? message.sequence : undefined"
                 v-html="renderMessageText(message.role, message.text)"
               />
+              <AssistantArtifacts
+                v-if="message.artifacts?.length"
+                :artifacts="message.artifacts"
+                @open-artifact="openArtifact($event, assistantStore.conversationID)"
+              />
+              <div
+                v-if="message.selection?.options.length"
+                class="assistant-selection"
+                role="group"
+                :aria-label="t('assistant.responseOptions')"
+              >
+                <button
+                  v-for="option in message.selection.options"
+                  :key="option.value"
+                  type="button"
+                  class="assistant-selection-option"
+                  :class="{ selected: selectionSelected(index, option) }"
+                  :disabled="selectionDisabled(index)"
+                  @click="submitSelection(index, option)"
+                >
+                  <strong>{{ option.label }}</strong>
+                  <span v-if="option.description">{{ option.description }}</span>
+                </button>
+              </div>
+              <div v-if="message.role === 'assistant'" class="assistant-reply-actions">
+                <AppCopyButton :value="message.text" :label="t('assistant.copyReply')" color="var(--muted)" />
+                <button
+                  v-if="shareSupported && !existingChatLoading && assistantStore.conversationID && message.sequence !== undefined"
+                  type="button"
+                  class="assistant-icon-button assistant-share-button"
+                  :aria-label="t('assistant.shareReply')"
+                  :title="t('assistant.shareReply')"
+                  @click="shareReply(message)"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="18" cy="5" r="3" />
+                    <circle cx="6" cy="12" r="3" />
+                    <circle cx="18" cy="19" r="3" />
+                    <path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4" />
+                  </svg>
+                </button>
+              </div>
+              <p
+                v-if="message.role === 'assistant' && shareErrorSequence !== undefined && shareErrorSequence === message.sequence"
+                class="assistant-share-error"
+                role="alert"
+              >
+                {{ t('assistant.shareFailed') }}
+              </p>
               <details v-if="message.activity?.length" class="assistant-activity-details">
                 <summary>{{ t('assistant.activity') }}</summary>
                 <ol>
@@ -824,6 +1158,13 @@ function renderMessageText(role: string, text: string): string {
         >
           {{ t('assistant.newReply') }}
         </button>
+        <div v-if="assistantStore.readOnly" class="assistant-read-only-notice" role="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="6" y="10" width="12" height="10" rx="2" />
+            <path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" />
+          </svg>
+          <span>{{ t('assistant.readOnlyHint') }}</span>
+        </div>
         <div class="assistant-composer">
           <textarea
             ref="inputRef"
@@ -849,5 +1190,34 @@ function renderMessageText(role: string, text: string): string {
         </div>
       </form>
     </section>
+
+    <AssistantChatActionsPopover
+      v-if="selectedActionsChat && !mobileActions"
+      ref="actionsPopover"
+      open
+      :chat="selectedActionsChat"
+      :anchor="actionsAnchor"
+      :share-supported="shareSupported"
+      :share-failed="shareErrorChatID === selectedActionsChat.id"
+      :generating-postmortem="postmortemGeneratingChatID === selectedActionsChat.id"
+      :postmortem-error="postmortemError"
+      @close="closeChatActions"
+      @editing-change="actionsTitleEditing = $event"
+      @share="shareChat"
+      @generate-postmortem="generatePostmortem"
+    />
+    <AssistantChatActionsSheet
+      v-if="selectedActionsChat && mobileActions"
+      ref="actionsSheet"
+      :chat="selectedActionsChat"
+      :share-supported="shareSupported"
+      :share-failed="shareErrorChatID === selectedActionsChat.id"
+      :generating-postmortem="postmortemGeneratingChatID === selectedActionsChat.id"
+      :postmortem-error="postmortemError"
+      @close="closeChatActions"
+      @editing-change="actionsTitleEditing = $event"
+      @share="shareChat"
+      @generate-postmortem="generatePostmortem"
+    />
   </div>
 </template>

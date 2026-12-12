@@ -48,6 +48,18 @@ type SecretEvent struct {
 	Time time.Time
 }
 
+// NetworkEvent describes a Docker network event without normalizing its action.
+type NetworkEvent struct {
+	// NetworkID is the Docker network identifier.
+	NetworkID string
+	// Action is the original Docker event action.
+	Action EventAction
+	// Attributes contains a copy of the Docker event actor attributes.
+	Attributes map[string]string
+	// Time is the timestamp reported by Docker.
+	Time time.Time
+}
+
 // ResyncReason explains why a subscriber must reconcile its snapshot.
 type ResyncReason string
 
@@ -89,8 +101,9 @@ func (s EventSubscription[T]) Close() {
 type Events struct {
 	dockerClient dockerEventsClient
 
-	nodes   eventTopic[NodeEvent]
-	secrets eventTopic[SecretEvent]
+	nodes    eventTopic[NodeEvent]
+	secrets  eventTopic[SecretEvent]
+	networks eventTopic[NetworkEvent]
 
 	reconnectDelay       time.Duration
 	subscriberBufferSize int
@@ -117,6 +130,11 @@ func (e *Events) SubscribeNodes() EventSubscription[NodeEvent] {
 // SubscribeSecrets subscribes to typed Docker Swarm secret events.
 func (e *Events) SubscribeSecrets() EventSubscription[SecretEvent] {
 	return e.secrets.subscribe(e.subscriberBufferSize)
+}
+
+// SubscribeNetworks subscribes to typed Docker network events.
+func (e *Events) SubscribeNetworks() EventSubscription[NetworkEvent] {
+	return e.networks.subscribe(e.subscriberBufferSize)
 }
 
 // Run consumes one Docker events stream and reconnects it until the context is canceled.
@@ -153,6 +171,7 @@ func (e *Events) watchOnce(parent context.Context, resyncReason ResyncReason) er
 	eventFilters := filters.NewArgs(
 		filters.Arg("type", string(dockerevents.NodeEventType)),
 		filters.Arg("type", string(dockerevents.SecretEventType)),
+		filters.Arg("type", string(dockerevents.NetworkEventType)),
 	)
 	messages, errs := e.dockerClient.Events(ctx, dockerevents.ListOptions{Filters: eventFilters})
 
@@ -200,12 +219,18 @@ func (e *Events) dispatch(ctx context.Context, event dockerevents.Message) {
 			Attributes: cloneEventAttributes(event.Actor.Attributes),
 			Time:       dockerEventTime(event),
 		}, overflow)
+	case dockerevents.NetworkEventType:
+		droppedSubscribers = e.networks.publish(NetworkEvent{
+			NetworkID:  event.Actor.ID,
+			Action:     EventAction(event.Action),
+			Attributes: cloneEventAttributes(event.Actor.Attributes),
+			Time:       dockerEventTime(event),
+		}, overflow)
 	case dockerevents.BuilderEventType,
 		dockerevents.ConfigEventType,
 		dockerevents.ContainerEventType,
 		dockerevents.DaemonEventType,
 		dockerevents.ImageEventType,
-		dockerevents.NetworkEventType,
 		dockerevents.PluginEventType,
 		dockerevents.ServiceEventType,
 		dockerevents.VolumeEventType:
@@ -225,11 +250,13 @@ func (e *Events) dispatch(ctx context.Context, event dockerevents.Message) {
 func (e *Events) notifyResync(event ResyncEvent) {
 	e.nodes.resync(event)
 	e.secrets.resync(event)
+	e.networks.resync(event)
 }
 
 func (e *Events) close() {
 	e.nodes.close()
 	e.secrets.close()
+	e.networks.close()
 }
 
 func dockerEventTime(event dockerevents.Message) time.Time {

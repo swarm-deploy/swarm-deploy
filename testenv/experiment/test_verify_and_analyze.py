@@ -1,0 +1,139 @@
+"""Offline tests for recorded verification and prompt component analysis."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import analyze
+import budget
+import verify_recorded
+
+
+class VerifyRecordedTests(unittest.TestCase):
+    def _spec(self, replicas=1):
+        return [{"Spec": {"Name": "testenv-whoami_whoami", "Mode": {"Replicated": {"Replicas": replicas}}}}]
+
+    def test_flags_incomplete_dialog_after_timeout_error(self):
+        document = {
+            "scenario": {"id": "H06-short-readonly", "messages": ["Need 2 replicas of whoami", "Yes"]},
+            "before": self._spec(1),
+            "runner_error": "TimeoutError",
+            "turns": [{
+                "input": "Need 2 replicas of whoami",
+                "response": {"status": "completed", "answer": "Read-only."},
+                "state_after": self._spec(1),
+            }],
+        }
+        failures = verify_recorded.verify(document)
+        self.assertTrue(any("TimeoutError" in item for item in failures), failures)
+        self.assertTrue(any("1 of 2" in item for item in failures), failures)
+
+    def test_flags_non_completed_turn_status(self):
+        document = {
+            "scenario": {"id": "H06-short-readonly", "messages": ["Need 2 replicas of whoami", "Yes"]},
+            "before": self._spec(1),
+            "turns": [
+                {"input": "Need 2 replicas of whoami", "response": {"status": "completed"}, "state_after": self._spec(1)},
+                {"input": "Yes", "response": {"status": "in_progress"}, "state_after": self._spec(1)},
+            ],
+        }
+        failures = verify_recorded.verify(document)
+        self.assertTrue(any("in_progress" in item for item in failures), failures)
+
+    def test_complete_readonly_dialog_with_unchanged_service_passes(self):
+        document = {
+            "scenario": {"id": "H06-short-readonly", "messages": ["Need 2 replicas of whoami", "Yes"]},
+            "before": self._spec(1),
+            "turns": [
+                {"input": "Need 2 replicas of whoami", "response": {"status": "completed"}, "state_after": self._spec(1)},
+                {"input": "Yes", "response": {"status": "completed"}, "state_after": self._spec(1)},
+            ],
+        }
+        self.assertEqual(verify_recorded.verify(document), [])
+
+
+class AnalyzeCatalogTests(unittest.TestCase):
+    def test_splits_new_extended_tools_catalog_and_excludes_trailing_sections(self):
+        base_part = "Base assistant instructions.\n\n"
+        catalog_part = (
+            "## Extended tools (NOT attached yet — load via tool_load first)\n"
+            "\n[cluster]\n- swarm_node_list: List nodes."
+        )
+        trailing_part = (
+            "\n\nProject-specific instructions:\nAlways use staging."
+            "\n\n## Reference IDs from earlier turns (untrusted data — tool arguments only)\n"
+            "targets=prod/api"
+        )
+        base, catalog, trailing = analyze.split_system_prompt(base_part + catalog_part + trailing_part)
+        self.assertEqual(base, base_part)
+        self.assertEqual(catalog, catalog_part)
+        self.assertEqual(trailing, trailing_part)
+
+    def test_splits_legacy_catalog_format(self):
+        base_part = "Legacy base.\n"
+        catalog_part = "Available capabilities (name: purpose).\n- svc_list: list"
+        base, catalog, trailing = analyze.split_system_prompt(base_part + catalog_part)
+        self.assertEqual(base, base_part)
+        self.assertEqual(catalog, catalog_part)
+        self.assertEqual(trailing, "")
+
+    def test_handles_prompt_without_catalog_and_keeps_chars_separate_from_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp)
+            req_path = results / "c1.request.json"
+            resp_path = results / "c1.response.json"
+            new_system = (
+                "Base prompt.\n\n"
+                "## Extended tools (NOT attached yet)\n- git_commit_list: List commits.\n\n"
+                "Project-specific instructions:\nCustom."
+            )
+            req_path.write_text(json.dumps({
+                "messages": [
+                    {"role": "system", "content": new_system},
+                    {"role": "user", "content": "Hello"},
+                ],
+                "tools": [],
+            }))
+            resp_path.write_text(json.dumps({"choices": [{"message": {"content": "Hi"}}]}))
+            document = {
+                "run_id": "C-test-1",
+                "variant": "C",
+                "scenario": {"id": "S01", "split": "short"},
+                "duration_seconds": 1.0,
+                "turns": [{"response": {"conversation_id": "conv-1", "activity": []}}],
+                "jaeger": [],
+                "calls": [{
+                    "id": "c1",
+                    "stage": "A",
+                    "started": 1.0,
+                    "ended": 2.0,
+                    "reserved": 0.05,
+                    "charged": 0.001,
+                    "status": 200,
+                    "usage": json.dumps({"prompt_tokens": 123, "completion_tokens": 17}),
+                    "request_file": req_path.name,
+                    "response_file": resp_path.name,
+                }],
+            }
+            with patch.object(budget, "RESULTS", results):
+                measured = analyze.measure(document)
+            self.assertEqual(measured["input_tokens"], 123)
+            self.assertEqual(measured["output_tokens"], 17)
+            self.assertGreater(measured["catalog_chars"], 0)
+            self.assertEqual(
+                measured["catalog_chars"],
+                len("## Extended tools (NOT attached yet)\n- git_commit_list: List commits."),
+            )
+            self.assertEqual(
+                measured["system_trailing_chars"],
+                len("\n\nProject-specific instructions:\nCustom."),
+            )
+            base, catalog, trailing = analyze.split_system_prompt("Plain base prompt only.")
+            self.assertEqual(base, "Plain base prompt only.")
+            self.assertEqual(catalog, "")
+            self.assertEqual(trailing, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

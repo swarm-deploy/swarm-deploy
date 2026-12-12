@@ -14,15 +14,24 @@ const (
 	AssistantToolNameAlertList                          AssistantToolName = "alert_list"
 	AssistantToolNameAlertGet                           AssistantToolName = "alert_get"
 	AssistantToolNameDeploymentList                     AssistantToolName = "deployment_list"
+	AssistantToolNameDeployTimelineGet                  AssistantToolName = "deploy_timeline_get"
 	AssistantToolNameDeploymentGet                      AssistantToolName = "deployment_get"
+	AssistantToolNameReleaseList                        AssistantToolName = "release_list"
+	AssistantToolNameReleaseGet                         AssistantToolName = "release_get"
 	AssistantToolNameDeploySyncTrigger                  AssistantToolName = "deploy_sync_trigger"
 	AssistantToolNameSyncPauseGet                       AssistantToolName = "sync_pause_get"
 	AssistantToolNameSyncPauseSet                       AssistantToolName = "sync_pause_set"
 	AssistantToolNameSyncPauseResume                    AssistantToolName = "sync_pause_resume"
 	AssistantToolNameSwarmNodeList                      AssistantToolName = "swarm_node_list"
+	AssistantToolNameDockerEventList                    AssistantToolName = "docker_event_list"
+	AssistantToolNameGetServiceResourceProfile          AssistantToolName = "get_service_resource_profile"
+	AssistantToolNameGetContainerTimeline               AssistantToolName = "get_container_timeline"
+	AssistantToolNameGetNodeTopConsumers                AssistantToolName = "get_node_top_consumers"
+	AssistantToolNameDockerEventGet                     AssistantToolName = "docker_event_get"
 	AssistantToolNameDockerNetworkList                  AssistantToolName = "docker_network_list"
 	AssistantToolNameDockerPluginList                   AssistantToolName = "docker_plugin_list"
 	AssistantToolNameDockerSecretList                   AssistantToolName = "docker_secret_list"
+	AssistantToolNameServiceList                        AssistantToolName = "service_list"
 	AssistantToolNameServiceLogsGet                     AssistantToolName = "service_logs_get"
 	AssistantToolNameServiceTaskList                    AssistantToolName = "service_task_list"
 	AssistantToolNameServiceTaskLogsGet                 AssistantToolName = "service_task_logs_get"
@@ -35,6 +44,9 @@ const (
 	AssistantToolNameRecommendationList                 AssistantToolName = "recommendation_list"
 	AssistantToolNameServiceReplicasSet                 AssistantToolName = "service_replicas_set"
 	AssistantToolNameServiceRestartTrigger              AssistantToolName = "service_restart_trigger"
+	AssistantToolNameServiceSelfHealEnable              AssistantToolName = "service_self_heal_enable"
+	AssistantToolNameServiceSelfHealDisable             AssistantToolName = "service_self_heal_disable"
+	AssistantToolNameServiceImagePin                    AssistantToolName = "service_image_pin"
 	AssistantToolNameRegistryImageVersionGet            AssistantToolName = "registry_image_version_get"
 	AssistantToolNameGitRepositoryDiagnostics           AssistantToolName = "git_repository_diagnostics"
 	AssistantToolNameGitCommitList                      AssistantToolName = "git_commit_list"
@@ -42,8 +54,15 @@ const (
 	AssistantToolNameExternalRepositoryReleaseLatestGet AssistantToolName = "external_repository_release_latest_get"
 	AssistantToolNameDate                               AssistantToolName = "date"
 	AssistantToolNameSelfMetricsList                    AssistantToolName = "self_metrics_list"
+	AssistantToolNameOutboxStatusGet                    AssistantToolName = "outbox_status_get"
 	AssistantToolNameAssistantPromptInjectionReport     AssistantToolName = "assistant_prompt_injection_report"
 	AssistantToolNameSwarmDeployConfigGet               AssistantToolName = "swarm_deploy_config_get"
+	AssistantToolNameArtifactSearch                     AssistantToolName = "artifact_search"
+	AssistantToolNamePostmortemSearch                   AssistantToolName = "postmortem_search"
+	AssistantToolNamePostmortemGet                      AssistantToolName = "postmortem_get"
+	AssistantToolNamePostmortemGenerate                 AssistantToolName = "postmortem_generate"
+	AssistantToolNameTargetResolve                      AssistantToolName = "target_resolve"
+	AssistantToolNameIncidentContextGet                 AssistantToolName = "incident_context_get"
 )
 
 // NormalizeAssistantToolAllowlist returns the configured tool names. An empty set permits every tool.
@@ -75,7 +94,7 @@ type AssistantSpec struct {
 type AssistantModelSpec struct {
 	// Name is a model identifier used for chat completion.
 	Name string `yaml:"name"`
-	// EmbeddingName is a model identifier used for embeddings generation.
+	// EmbeddingName selects the embedding model; empty disables embeddings and uses lexical retrieval.
 	EmbeddingName string `yaml:"embeddingName"`
 	// OpenAI contains OpenAI-compatible endpoint and auth settings.
 	OpenAI AssistantOpenAISpec `yaml:"openai"`
@@ -93,6 +112,8 @@ type AssistantOpenAISpec struct {
 	Temperature string `yaml:"temperature"`
 	// MaxTokens is a max generated token count.
 	MaxTokens int `yaml:"maxTokens"`
+	// ReasoningEffort selects the reasoning effort; empty leaves the provider default.
+	ReasoningEffort string `yaml:"reasoningEffort"`
 }
 
 // AssistantConversationSpec contains conversation settings.

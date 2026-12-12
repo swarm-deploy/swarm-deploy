@@ -202,6 +202,19 @@ func (t traceableServiceManager) Restart(ctx context.Context, serviceRef Service
 	return replicas, nil
 }
 
+func (t traceableServiceManager) RerunJob(ctx context.Context, serviceRef ServiceReference) error {
+	ctx, span := t.startServiceSpan(ctx, "swarm.RerunJob", serviceRef)
+	defer span.End()
+
+	if err := t.serviceManager.RerunJob(ctx, serviceRef); err != nil {
+		tracing.FailSpan(span, err)
+		return err
+	}
+
+	span.SetStatus(codes.Ok, "")
+	return nil
+}
+
 func (t traceableServiceManager) GetStatus(ctx context.Context, serviceRef ServiceReference) (ServiceStatus, error) {
 	ctx, span := t.startServiceSpan(ctx, "swarm.GetServiceStatus", serviceRef)
 	defer span.End()
@@ -273,7 +286,7 @@ func (t traceableServiceManager) Logs(
 	ctx context.Context,
 	serviceRef ServiceReference,
 	options ServiceLogsOptions,
-) ([]string, error) {
+) (ServiceLogsResult, error) {
 	ctx, span := t.startServiceSpan(ctx, "swarm.Logs", serviceRef)
 	defer span.End()
 
@@ -284,10 +297,10 @@ func (t traceableServiceManager) Logs(
 	logs, err := t.serviceManager.Logs(ctx, serviceRef, options)
 	if err != nil {
 		tracing.FailSpan(span, err)
-		return nil, err
+		return ServiceLogsResult{}, err
 	}
 
-	span.SetAttributes(tracing.LogsCount.Int(len(logs)))
+	span.SetAttributes(tracing.LogsCount.Int(len(logs.Lines)))
 	span.SetStatus(codes.Ok, "")
 
 	return logs, nil

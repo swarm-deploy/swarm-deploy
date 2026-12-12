@@ -58,16 +58,16 @@ func TestSQLChatTransactionsAndRestart(t *testing.T) {
 	require.NoError(t, err)
 	repo := NewSQLHistoryStorage(db)
 	for _, id := range []string{"", "  "} {
-		_, err = repo.SaveTurns(ctx, id, "", TokenUsage{}, Turn{Role: "user", Content: "hello"})
+		_, err = repo.SaveTurns(ctx, id, SaveOptions{}, TokenUsage{}, Turn{Role: "user", Content: "hello"})
 		require.Error(t, err)
 	}
 	_, exists, err := repo.ReadChat(ctx, "missing")
 	require.NoError(t, err)
 	assert.False(t, exists)
-	_, err = repo.SaveTurns(ctx, "chat", "", TokenUsage{InputTokens: 2, TotalTokens: 2}, Turn{Role: "user", Content: "Hello"})
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{InputTokens: 2, TotalTokens: 2}, Turn{Role: "user", Content: "Hello"})
 	require.NoError(t, err)
 	require.ErrorIs(t, db.WithinTransaction(ctx, func(ctx context.Context) error {
-		_, err = repo.SaveTurns(ctx, "chat", "", TokenUsage{OutputTokens: 5, TotalTokens: 5}, Turn{Role: "assistant", Content: "rollback"})
+		_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{OutputTokens: 5, TotalTokens: 5}, Turn{Role: "assistant", Content: "rollback"})
 		require.NoError(t, err)
 		return assert.AnError
 	}), assert.AnError)
@@ -88,12 +88,199 @@ func TestSQLChatTransactionsAndRestart(t *testing.T) {
 	// Failure after metadata was updated must also restore metadata and original turns.
 	_, err = db.Exec(ctx, "CREATE TRIGGER reject_turn BEFORE INSERT ON assistant_turns BEGIN SELECT RAISE(ABORT, 'injected turn failure'); END")
 	require.NoError(t, err)
-	_, err = repo.SaveTurns(ctx, "chat", "", TokenUsage{TotalTokens: 100}, Turn{Role: "assistant", Content: "lost"})
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{TotalTokens: 100}, Turn{Role: "assistant", Content: "lost"})
 	require.Error(t, err)
 	unchanged, exists, err := repo.ReadChat(ctx, "chat")
 	require.NoError(t, err)
 	require.True(t, exists)
 	assert.Equal(t, chat, unchanged)
+}
+
+func TestSQLChatPersistsTurnCreatedAt(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	before := time.Now().UTC()
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{}, Turn{Role: "user", Content: "Hello"})
+	require.NoError(t, err)
+	after := time.Now().UTC()
+
+	chat, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, chat.Turns, 1)
+	assert.False(t, chat.Turns[0].CreatedAt.Before(before))
+	assert.False(t, chat.Turns[0].CreatedAt.After(after))
+
+	var stored sql.NullTime
+	require.NoError(t, db.Get(ctx, &stored,
+		"SELECT created_at FROM assistant_turns WHERE chat_id = ? AND sequence = ?", "chat", 0))
+	require.True(t, stored.Valid)
+	assert.Equal(t, chat.Turns[0].CreatedAt, stored.Time.UTC())
+}
+
+func TestSQLReadOnlyChatKeepsModeWhenAppendingTurns(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{CreatedBy: "mcp", ReadOnly: true}, TokenUsage{},
+		Turn{Role: "user", Content: "Check the cluster"})
+	require.NoError(t, err)
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{},
+		Turn{Role: "assistant", Content: "The cluster is healthy"})
+	require.NoError(t, err)
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{},
+		Turn{Role: "user", Content: "Restart api"})
+	require.NoError(t, err)
+
+	chat, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, chat.ReadOnly)
+	assert.Equal(t, "mcp", chat.CreatedBy)
+	require.Len(t, chat.Turns, 3)
+
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.True(t, summaries[0].ReadOnly)
+}
+
+func TestSQLMarkIncidentInvestigationIsMonotonic(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{CreatedBy: "alice", ReadOnly: true},
+		TokenUsage{InputTokens: 7, TotalTokens: 7}, Turn{Role: "user", Content: "Investigate api"})
+	require.NoError(t, err)
+	before, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.False(t, before.IncidentInvestigation)
+
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "chat"))
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "chat"), "repeated marking must be idempotent")
+	require.NoError(t, repo.MarkIncidentInvestigation(ctx, "missing"))
+
+	metadata, found, err := repo.ReadChatMetadata(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, metadata.IncidentInvestigation)
+	assert.Equal(t, before.UpdatedAt, metadata.UpdatedAt)
+	assert.Equal(t, before.Title, metadata.Title)
+	assert.Equal(t, before.Unread, metadata.Unread)
+	assert.Equal(t, before.ReadOnly, metadata.ReadOnly)
+	assert.Equal(t, before.Usage, metadata.Usage)
+	assert.Equal(t, before.PrimaryArtifact, metadata.PrimaryArtifact)
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{},
+		Turn{Role: "assistant", Content: "The service is healthy"})
+	require.NoError(t, err)
+	chat, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, chat.IncidentInvestigation, "saving messages must not clear the marker")
+
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.True(t, summaries[0].IncidentInvestigation)
+}
+
+func TestSQLChatInitialTitle(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+
+	for _, tc := range []struct {
+		name  string
+		title string
+		want  string
+	}{
+		{name: "automatic", want: "First message"},
+		{name: "explicit", title: "Telegram: API incident", want: "Telegram: API incident"},
+		{name: "default literal", title: "New chat", want: "New chat"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := repo.SaveTurns(t.Context(), tc.name, SaveOptions{Title: tc.title}, TokenUsage{},
+				Turn{Role: "user", Content: "First message"})
+			require.NoError(t, err)
+			chat, found, err := repo.ReadChat(t.Context(), tc.name)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, tc.want, chat.Title)
+
+			_, err = repo.SaveTurns(t.Context(), tc.name, SaveOptions{Title: "Different title"}, TokenUsage{},
+				Turn{Role: "user", Content: "Follow-up message"})
+			require.NoError(t, err)
+			chat, found, err = repo.ReadChat(t.Context(), tc.name)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, tc.want, chat.Title)
+		})
+	}
+}
+
+func TestSQLUpdateChatTitleChangesOnlyTitle(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	artifact := Artifact{Type: ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42"}
+
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{CreatedBy: "alice", ReadOnly: true},
+		TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
+		Turn{Role: "user", Content: "Original title"},
+		Turn{Role: "assistant", Content: "Reply", Artifacts: []Artifact{artifact}})
+	require.NoError(t, err)
+	before, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	recentAt := before.UpdatedAt.Add(time.Hour)
+	require.NoError(t, repo.Save(ctx, Chat{
+		ID: "recent", Title: "Recent chat", CreatedAt: recentAt, UpdatedAt: recentAt,
+	}))
+	beforeRename, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, beforeRename, 2)
+	assert.Equal(t, []string{"recent", "chat"}, []string{beforeRename[0].ID, beforeRename[1].ID})
+
+	found, err = repo.UpdateTitle(ctx, "chat", "Renamed chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	after, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	want := before
+	want.Title = "Renamed chat"
+	assert.Equal(t, want, after)
+	assert.Equal(t, before.UpdatedAt, after.UpdatedAt)
+
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 2)
+	assert.Equal(t, []string{"recent", "chat"}, []string{summaries[0].ID, summaries[1].ID})
+	assert.Equal(t, "Renamed chat", summaries[1].Title)
+	assert.Equal(t, before.UpdatedAt, summaries[1].UpdatedAt)
+	assert.Equal(t, before.Unread, summaries[1].Unread)
+	assert.Equal(t, before.ReadOnly, summaries[1].ReadOnly)
+	assert.Equal(t, before.Usage, summaries[1].Usage)
+	assert.Equal(t, before.PrimaryArtifact, summaries[1].PrimaryArtifact)
+
+	found, err = repo.UpdateTitle(ctx, "missing", "New title")
+	require.NoError(t, err)
+	assert.False(t, found)
 }
 
 func TestSQLChatAppendsAfterLastSequenceWithoutReplacingHistory(t *testing.T) {
@@ -108,7 +295,7 @@ func TestSQLChatAppendsAfterLastSequenceWithoutReplacingHistory(t *testing.T) {
 	_, err = db.Exec(ctx, "CREATE TRIGGER keep_history BEFORE DELETE ON assistant_turns BEGIN SELECT RAISE(ABORT, 'unexpected delete'); END")
 	require.NoError(t, err)
 
-	_, err = repo.SaveTurns(ctx, "chat", "", TokenUsage{TotalTokens: 2},
+	_, err = repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{TotalTokens: 2},
 		Turn{Role: "assistant", Content: "First reply"}, Turn{Role: "user", Content: "Follow-up"})
 	require.NoError(t, err)
 	var sequences []int
@@ -131,7 +318,7 @@ func TestSQLChatConcurrentAppends(t *testing.T) {
 	errs := make(chan error, 8)
 	for range 8 {
 		group.Go(func() {
-			_, err := repo.SaveTurns(ctx, "chat", "", TokenUsage{TotalTokens: 1}, Turn{Role: "user", Content: "hello"})
+			_, err := repo.SaveTurns(ctx, "chat", SaveOptions{}, TokenUsage{TotalTokens: 1}, Turn{Role: "user", Content: "hello"})
 			errs <- err
 		})
 	}
@@ -145,6 +332,142 @@ func TestSQLChatConcurrentAppends(t *testing.T) {
 	require.True(t, exists)
 	assert.Len(t, chat.Turns, 8)
 	assert.EqualValues(t, 8, chat.Usage.TotalTokens)
+}
+
+func TestSQLChatReadDoesNotWaitForWriter(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	require.NoError(t, repo.Append(ctx, "chat", Turn{Role: "user", Content: "Original"}))
+
+	writerStarted := make(chan struct{})
+	releaseWriter := make(chan struct{})
+	writerDone := make(chan error, 1)
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseWriter) }) }
+	defer release()
+	go func() {
+		writerDone <- db.WithinTransaction(ctx, func(ctx context.Context) error {
+			_, updateErr := db.Exec(ctx, "UPDATE assistant_chats SET title = ? WHERE id = ?", "Pending", "chat")
+			if updateErr != nil {
+				return updateErr
+			}
+			close(writerStarted)
+			<-releaseWriter
+			return assert.AnError
+		})
+	}()
+	select {
+	case <-writerStarted:
+	case writerErr := <-writerDone:
+		require.NoError(t, writerErr)
+	case <-time.After(time.Second):
+		require.Fail(t, "writer did not start")
+	}
+
+	readCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	chat, found, err := repo.ReadChat(readCtx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "Original", chat.Title)
+	require.Len(t, chat.Turns, 1)
+	assert.Equal(t, 0, chat.Turns[0].Sequence)
+	assert.False(t, chat.Turns[0].CreatedAt.IsZero())
+	assert.Equal(t, "user", chat.Turns[0].Role)
+	assert.Equal(t, "Original", chat.Turns[0].Content)
+
+	release()
+	require.ErrorIs(t, <-writerDone, assert.AnError)
+}
+
+func TestSQLChatPrimaryArtifactSelection(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+
+	branchA := Artifact{Type: ArtifactTypeGitBranch, Label: "branch-a", URL: "https://example.com/branch-a"}
+	pullRequest42 := Artifact{Type: ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42"}
+	branchB := Artifact{Type: ArtifactTypeGitBranch, Label: "branch-b"}
+	pullRequest43 := Artifact{Type: ArtifactTypePullRequest, Label: "PR #43", URL: "https://example.com/pull/43"}
+
+	steps := []struct {
+		name string
+		turn Turn
+		want Artifact
+	}{
+		{name: "branch A", turn: Turn{Role: "assistant", Content: "A", Artifacts: []Artifact{branchA}}, want: branchA},
+		{name: "PR 42", turn: Turn{Role: "assistant", Content: "PR", Artifacts: []Artifact{pullRequest42}}, want: pullRequest42},
+		{name: "ordinary reply", turn: Turn{Role: "assistant", Content: "No artifact"}, want: pullRequest42},
+		{name: "branch B", turn: Turn{Role: "assistant", Content: "B", Artifacts: []Artifact{branchB}}, want: pullRequest42},
+		{name: "PR 43", turn: Turn{Role: "assistant", Content: "New PR", Artifacts: []Artifact{pullRequest43}}, want: pullRequest43},
+	}
+	for _, step := range steps {
+		t.Run(step.name, func(t *testing.T) {
+			require.NoError(t, repo.Append(ctx, "chat", step.turn))
+			summaries, readErr := repo.ReadChats(ctx)
+			require.NoError(t, readErr)
+			require.Len(t, summaries, 1)
+			assert.Equal(t, &step.want, summaries[0].PrimaryArtifact)
+		})
+	}
+
+	chat, found, err := repo.ReadChat(ctx, "chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, chat.Turns, len(steps))
+	assert.Equal(t, []Artifact{branchA}, chat.Turns[0].Artifacts)
+	assert.Equal(t, &pullRequest43, chat.PrimaryArtifact)
+
+	var stored []struct {
+		ID           string `db:"id"`
+		Type         string `db:"type"`
+		Label        string `db:"label"`
+		TurnSequence int    `db:"turn_sequence"`
+	}
+	require.NoError(t, db.Select(ctx, &stored,
+		"SELECT id, type, label, turn_sequence FROM assistant_artifacts WHERE chat_id = ? ORDER BY turn_sequence",
+		"chat",
+	))
+	require.Len(t, stored, 4)
+	for _, artifact := range stored {
+		assert.NotEmpty(t, artifact.ID)
+	}
+	assert.Equal(t, []string{"branch-a", "PR #42", "branch-b", "PR #43"}, []string{
+		stored[0].Label, stored[1].Label, stored[2].Label, stored[3].Label,
+	})
+	assert.Equal(t, []int{0, 1, 3, 4}, []int{
+		stored[0].TurnSequence, stored[1].TurnSequence, stored[2].TurnSequence, stored[3].TurnSequence,
+	})
+}
+
+func TestSQLChatFullSaveRebuildsPrimaryArtifact(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	now := time.Now().UTC()
+	pullRequest := Artifact{Type: ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42"}
+
+	require.NoError(t, repo.Save(ctx, Chat{
+		ID: "chat", Title: "Artifacts", CreatedAt: now, UpdatedAt: now,
+		PrimaryArtifact: &Artifact{Type: ArtifactTypeGitBranch, Label: "stale"},
+		Turns: []Turn{
+			{Role: "assistant", Content: "Branch", Artifacts: []Artifact{{Type: ArtifactTypeGitBranch, Label: "branch"}}},
+			{Role: "assistant", Content: "PR", Artifacts: []Artifact{pullRequest}},
+			{Role: "assistant", Content: "Later branch", Artifacts: []Artifact{{Type: ArtifactTypeGitBranch, Label: "later"}}},
+		},
+	}))
+
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.Equal(t, &pullRequest, summaries[0].PrimaryArtifact)
 }
 
 func TestSQLChatPreservesCreatorFromFirstInsert(t *testing.T) {
@@ -163,9 +486,9 @@ func TestSQLChatPreservesCreatorFromFirstInsert(t *testing.T) {
 		{id: "anonymous"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
-			_, err = repo.SaveTurns(ctx, tc.id, tc.createdBy, TokenUsage{InputTokens: 1, TotalTokens: 1})
+			_, err = repo.SaveTurns(ctx, tc.id, SaveOptions{CreatedBy: tc.createdBy}, TokenUsage{InputTokens: 1, TotalTokens: 1})
 			require.NoError(t, err)
-			_, err = repo.SaveTurns(ctx, tc.id, "bob", TokenUsage{}, Turn{Role: "user", Content: "hello"})
+			_, err = repo.SaveTurns(ctx, tc.id, SaveOptions{CreatedBy: "bob"}, TokenUsage{}, Turn{Role: "user", Content: "hello"})
 			require.NoError(t, err)
 
 			var createdBy sql.NullString
@@ -310,5 +633,42 @@ func TestSQLChatUnreadMigration(t *testing.T) {
 	assert.False(t, chat.Unread)
 	require.Len(t, chat.Turns, 1)
 	assert.Equal(t, 7, chat.Turns[0].Sequence)
+	assert.True(t, chat.Turns[0].CreatedAt.IsZero())
 	assert.Equal(t, "Existing reply", chat.Turns[0].Content)
+	assert.Empty(t, chat.Turns[0].Artifacts)
+	assert.Nil(t, chat.PrimaryArtifact)
+	var createdAt sql.NullInt64
+	require.NoError(t, db.Get(ctx, &createdAt,
+		"SELECT created_at FROM assistant_turns WHERE chat_id = ? AND sequence = ?", "old", 7))
+	assert.False(t, createdAt.Valid)
+}
+
+func TestSQLIncidentInvestigationMigrationDefaultsExistingChatsToFalse(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	legacy, err := sql.Open("sqlite", filepath.Join(dir, "swarm-deploy.sqlite"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = legacy.Close() })
+	migrations, err := goose.NewProvider(goose.DialectSQLite3, legacy, sqlitemigrations.Files)
+	require.NoError(t, err)
+	_, err = migrations.UpTo(ctx, 15)
+	require.NoError(t, err)
+	now := time.Now().UnixNano()
+	_, err = legacy.ExecContext(ctx,
+		"INSERT INTO assistant_chats (id, title, created_at, updated_at) VALUES ('old', 'Old', ?, ?)", now, now)
+	require.NoError(t, err)
+	require.NoError(t, legacy.Close())
+
+	db, err := storage.OpenSQLite(ctx, dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := NewSQLHistoryStorage(db)
+	chat, found, err := repo.ReadChat(ctx, "old")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.False(t, chat.IncidentInvestigation)
+	summaries, err := repo.ReadChats(ctx)
+	require.NoError(t, err)
+	require.Len(t, summaries, 1)
+	assert.False(t, summaries[0].IncidentInvestigation)
 }

@@ -1,6 +1,6 @@
 module github.com/swarm-deploy/swarm-deploy
 
-go 1.27.4
+go 1.27.5
 
 require (
 	filippo.io/age v1.3.2
@@ -20,6 +20,7 @@ require (
 	github.com/doug-martin/goqu/v9 v9.19.0
 	github.com/go-faster/errors v0.7.1
 	github.com/go-faster/jx v1.2.0
+	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v5 v5.19.3
 	github.com/google/go-github/v88 v88.0.0
 	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
@@ -42,6 +43,7 @@ require (
 	github.com/swarm-deploy/dockertester v0.2.0
 	github.com/swarm-deploy/downward-otel/go v0.1.0
 	github.com/swarm-deploy/downward/go v0.1.1
+	github.com/swarm-deploy/node-journal/pkg/grpc-api v0.2.2
 	github.com/swarm-deploy/webroute v0.2.0
 	github.com/tg123/go-htpasswd v1.2.4
 	github.com/tmc/langchaingo v0.1.7
@@ -57,15 +59,16 @@ require (
 	go.opentelemetry.io/otel/trace v1.47.0
 	go.uber.org/mock v0.6.0
 	go.yaml.in/yaml/v3 v3.0.5
-	golang.org/x/crypto v0.56.0
-	golang.org/x/net v0.58.0
-	golang.org/x/sync v0.23.0
-	golang.org/x/sys v0.48.0
-	golang.org/x/text v0.42.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
+	golang.org/x/sync v0.25.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/text v0.44.0
 	golang.org/x/time v0.15.0
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.55.0
+	oneyaml.dev/go v1.0.1-0.20261117134354-7eb298cf2e5a
 )
 
 require (
@@ -90,7 +93,6 @@ require (
 	github.com/ghodss/yaml v1.0.0 // indirect
 	github.com/go-faster/yaml v0.4.6 // indirect
 	github.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect
-	github.com/go-git/go-billy/v5 v5.9.2 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
@@ -152,3 +154,6 @@ replace github.com/tmc/langgraphgo => github.com/NirAlon/langgraphgo v0.0.0-2026
 // Docker v28 still uses sockets.DialPipe, removed in go-connections v0.7.0.
 // Keep its existing transport dependency while the E2E-only Moby client coexists.
 replace github.com/docker/go-connections => github.com/docker/go-connections v0.6.0
+
+// Resolve the vanity module through its audited GitHub repository at the pinned commit.
+replace oneyaml.dev/go => github.com/recursive-ai-oss/oneyaml-go v1.0.1-0.20261117134354-7eb298cf2e5a

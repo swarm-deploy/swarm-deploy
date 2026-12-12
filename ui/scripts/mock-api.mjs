@@ -222,6 +222,121 @@ function taskDetails(task) {
 const allTasks = Object.values(tasksByService).flat();
 const uniqueTasks = new Map(allTasks.map((task) => [task.id, task]));
 
+const clusterJournalEventFixtures = [
+  {
+    id: "00000000-0000-4000-8000-000000000011", node_id: "node-worker-01", sequence: 1102,
+    minutesAgo: 2, object_type: "container", action: "oom", actor_id: "container-debug",
+    actor_name: "debug-proxy", container_id: "container-debug", exit_code: 137,
+    attributes: { signal: "SIGKILL", memory_limit: "256MiB" }, severity: "critical", severity_reason: "container_oom",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000001", node_id: "node-worker-02", sequence: 1100,
+    minutesAgo: 4, object_type: "container", action: "oom", actor_id: "container-worker-02",
+    actor_name: "platform_events-worker.2", stack_name: "platform", service_name: "platform_events-worker",
+    task_id: "task-worker-02-failed", task_name: "platform_events-worker.2", container_id: "container-worker-02",
+    image: "registry.example.test/platform/events-worker:v4.8.0", exit_code: 137,
+    attributes: { signal: "SIGKILL", memory_limit: "512MiB" }, severity: "critical", severity_reason: "container_oom",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000012", node_id: "node-worker-01", sequence: 1101,
+    minutesAgo: 7, object_type: "container", action: "health_status", actor_id: "container-worker-01",
+    actor_name: "platform_events-worker.1", stack_name: "platform", service_name: "platform_events-worker",
+    task_id: "task-worker-01-running", task_name: "platform_events-worker.1", container_id: "container-worker-01",
+    image: "registry.example.test/platform/events-worker:v4.8.0",
+    attributes: { health_status: "unhealthy", failing_streak: "3" }, severity: "error", severity_reason: "container_unhealthy",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000002", node_id: "node-worker-01", sequence: 1099,
+    minutesAgo: 11, object_type: "container", action: "restart", actor_id: "container-web-02",
+    actor_name: "platform_web-api.2", stack_name: "platform", service_name: "platform_web-api",
+    task_id: "task-web-02-running-current", task_name: "platform_web-api.2", container_id: "container-web-02",
+    image: "registry.example.test/platform/web-api:v2.14.3",
+    attributes: { restart_count: "2" }, severity: "warning", severity_reason: "container_restarted",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000003", node_id: "node-manager-01", sequence: 1098,
+    minutesAgo: 18, object_type: "container", action: "start", actor_id: "container-web-01",
+    actor_name: "platform_web-api.1", stack_name: "platform", service_name: "platform_web-api",
+    task_id: "task-web-01-running-current", task_name: "platform_web-api.1", container_id: "container-web-01",
+    image: "registry.example.test/platform/web-api:v2.14.3",
+    attributes: { desired_state: "running" }, severity: "info", severity_reason: "container_lifecycle",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000004", node_id: "node-worker-02", sequence: 1097,
+    minutesAgo: 29, object_type: "container", action: "health_status", actor_id: "container-web-03-old",
+    actor_name: "platform_web-api.3", stack_name: "platform", service_name: "platform_web-api",
+    task_id: "task-web-03-failed-history", task_name: "platform_web-api.3", container_id: "container-web-03-old",
+    image: "registry.example.test/platform/web-api:v2.14.2",
+    attributes: { health_status: "unhealthy", failing_streak: "3" }, severity: "error", severity_reason: "container_unhealthy",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000005", node_id: "node-worker-01", sequence: 1096,
+    minutesAgo: 41, object_type: "container", action: "health_status", actor_id: "container-worker-01",
+    actor_name: "platform_events-worker.1", stack_name: "platform", service_name: "platform_events-worker",
+    task_id: "task-worker-01-running", task_name: "platform_events-worker.1", container_id: "container-worker-01",
+    image: "registry.example.test/platform/events-worker:v4.8.0",
+    attributes: { health_status: "healthy" }, severity: "info", severity_reason: "container_healthy",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000006", node_id: "node-manager-01", sequence: 1095,
+    minutesAgo: 58, object_type: "network", action: "connect", actor_id: "network-platform-overlay",
+    actor_name: "platform-overlay", stack_name: "platform", service_name: "platform_web-api",
+    attributes: { network_driver: "overlay", container: "container-web-01" }, severity: "info", severity_reason: "network_event",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000007", node_id: "node-worker-02", sequence: 1094,
+    minutesAgo: 76, object_type: "image", action: "pull", actor_id: "image-web-api-2143",
+    actor_name: "registry.example.test/platform/web-api:v2.14.3", stack_name: "platform", service_name: "platform_web-api",
+    image: "registry.example.test/platform/web-api:v2.14.3",
+    attributes: { digest: "sha256:4f63d87d7b4b1f1cc934d95c1e797c569a9f704efb43f9e3a79c23a33c8c0f1a" },
+    severity: "info", severity_reason: "unclassified_event",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000008", node_id: "node-worker-01", sequence: 1093,
+    minutesAgo: 103, object_type: "volume", action: "mount", actor_id: "volume-reports-data",
+    actor_name: "reports-data", stack_name: "backoffice", service_name: "backoffice_reports",
+    attributes: { mountpoint: "/var/lib/docker/volumes/reports-data/_data" }, severity: "info", severity_reason: "volume_event",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000009", node_id: "node-manager-01", sequence: 1092,
+    minutesAgo: 137, object_type: "daemon", action: "reload", actor_id: "docker-daemon",
+    actor_name: "dockerd", attributes: { reason: "configuration reload" }, severity: "info", severity_reason: "daemon_reloaded",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000010", node_id: "node-worker-02", sequence: 1091,
+    minutesAgo: 181, source: "collector", object_type: "collector", action: "history_gap", actor_id: "node-journal-collector",
+    actor_name: "node-journal", attributes: { expected_sequence: "1088", received_sequence: "1091" },
+    severity: "warning", severity_reason: "event_history_gap",
+  },
+].map(({ minutesAgo, ...event }) => {
+  const occurredAt = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  return {
+    producer_id: `node-journal-${event.node_id}`,
+    occurred_at: occurredAt,
+    received_at: new Date(Date.parse(occurredAt) + 1_000).toISOString(),
+    source: "docker",
+    scope: "swarm",
+    actor_id: "",
+    actor_name: "",
+    stack_name: "",
+    service_name: "",
+    task_id: "",
+    task_name: "",
+    container_id: "",
+    image: "",
+    attributes: {},
+    classifier: "mock-node-journal",
+    ...event,
+    raw: JSON.stringify({ fixture: "node-journal", sequence: event.sequence, action: event.action }),
+  };
+});
+
+const clusterJournalSeverityRank = { info: 0, warning: 1, error: 2, critical: 3 };
+
+function requestedValues(context, name) {
+  return context.req.queries(name)?.map((value) => value.trim()).filter(Boolean) ?? [];
+}
+
 const mockSecrets = [
   {
     id: "secret-mock-database-password",
@@ -290,7 +405,8 @@ const failNextSecretManagerSync = new Set();
 app.post("/api/v1/swarm/services/:serviceID/restart", (context) => {
   const service = swarmServices.find((item) => item.id === context.req.param("serviceID"));
   if (!service) return context.json({ error_message: "service not found" }, 404);
-  if (service.mode !== "replicated") return context.json({ error_message: "only replicated services can be restarted" }, 400);
+  if (service.mode === "replicated-job") return context.body(null, 204);
+  if (service.mode !== "replicated") return context.json({ error_message: "only replicated services and replicated jobs can be restarted" }, 400);
   if (!service.configured_replicas) return context.json({ error_message: "cannot restart a service with zero configured replicas" }, 409);
   return context.body(null, 204);
 });
@@ -307,7 +423,13 @@ app.put("/api/v1/swarm/services/:serviceID/replicas", async (context) => {
   return context.body(null, 204);
 });
 
-app.get("/api/v1/swarm/services", (context) => context.json({ services: swarmServices }));
+app.get("/api/v1/swarm/services", (context) => {
+  const nodeIDs = context.req.queries("node_id") || [];
+  if (!nodeIDs.length) return context.json({ services: swarmServices });
+  const selected = new Set(nodeIDs);
+  return context.json({ services: swarmServices.filter((service) =>
+    (tasksByService[service.id] || []).some((task) => selected.has(task.node))) });
+});
 
 // Synthetic database services for local DSN Builder verification; no real credentials.
 app.get("/api/v1/secrets/suggestions/dsn", (context) => context.json({ suggestions: [
@@ -513,6 +635,181 @@ app.get("/api/v1/stacks/:stack/deployments/activity", (context) => {
   const interval = context.req.query("interval") === "daily" ? "daily" : "weekly";
   console.log(`[mock-api] GET ${context.req.path} (${interval} activity fixtures)`);
   return context.json({ buckets: deploymentActivity(interval) });
+});
+
+// Deterministic optional Node Journal metrics for UI development.
+const metricsEnabled = process.env.MOCK_JOURNAL_DISABLED !== "1";
+app.get("/api/v1/cluster", (context) => context.json({ journal_enabled: metricsEnabled }));
+
+const metricsNodes = [
+  { id: "node-manager-01", hostname: "manager-1", manager_status: "leader", addr: "192.0.2.10" },
+  { id: "node-worker-01", hostname: "worker-1", manager_status: "worker", addr: "192.0.2.11" },
+  { id: "node-worker-02", hostname: "worker-2", manager_status: "worker", addr: "192.0.2.12" },
+];
+const mockNodes = metricsNodes.map((node) => ({
+  ...node, status: "ready", availability: "active", engine_version: "28.3.3",
+  platform_os: "linux", platform_architecture: "x86_64",
+  cpu_nano: 4e9, memory_bytes: 8 * 1024 ** 3, labels: { region: "eu" },
+}));
+app.get("/api/v1/nodes", (context) => context.json({ nodes: mockNodes }));
+app.get("/api/v1/nodes/:nodeId", (context) => {
+  const node = mockNodes.find((item) => item.id === context.req.param("nodeId"));
+  return node ? context.json(node) : context.json({ error_message: "Node not found" }, 404);
+});
+
+const validResourceWindow = (window) => ["1h", "24h", "7d"].includes(window);
+const resourceWindowMs = { "1h": 3600000, "24h": 86400000, "7d": 604800000 };
+const mockHeadroom = (index) => ({ total_cpu: 4, free_cpu: 0.8 + index, total_mem_mb: 8192, free_mem_mb: 1024 + 512 * index });
+const mockMetadata = (nodeId, kind, name, id, taskId = "", slot = 0) => ({
+  node_id: nodeId, container_id: id, kind, workload_name: name, task_id: taskId, slot,
+});
+
+app.get("/api/v1/swarm/services/:service/resource-profile", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
+  const window = context.req.query("window") || "24h";
+  if (!validResourceWindow(window)) return context.json({ error_message: "invalid resource window" }, 400);
+  const name = context.req.param("service");
+  const service = swarmServices.find((item) => item.full_name === name);
+  const observed = service?.replicas.running > 0;
+  const scale = window === "1h" ? 0.7 : window === "7d" ? 1.12 : 1;
+  const problematic = name === "platform_events-worker";
+  const nodes = metricsNodes.map((node, index) => ({ node_id: node.id, collected_at: new Date().toISOString(), headroom: mockHeadroom(index) }));
+  return context.json({
+    service_name: name,
+    configured: { cpu_limit: 1, cpu_reservation: 0.25, mem_limit_mb: 512, mem_reservation_mb: 128, replicas: service?.replicas.desired ?? 0, mode: service?.mode ?? "replicated" },
+    usage: { cpu_avg: observed ? 0.24 * scale : 0, cpu_p95: observed ? 0.62 * scale : 0, cpu_max: observed ? 0.91 * scale : 0,
+      cpu_throttled_ratio: observed ? (problematic ? 0.21 : 0.03) : 0, mem_avg_mb: observed ? 185 * scale : 0,
+      mem_p95_mb: observed ? 310 * scale : 0, mem_max_mb: observed ? (problematic ? 498 : 370) * scale : 0 },
+    signals: { oom_kills_total: observed && problematic ? 2 : 0, mem_trend: observed ? (problematic ? "MONOTONIC_GROWTH" : "STABLE") : "INSUFFICIENT_DATA",
+      mem_skew_ratio: problematic ? 2.4 : 1.2, cpu_skew_ratio: 1.1,
+      leaking_containers: observed && problematic ? [{ container_id: "container-worker-01", task_id: "task-worker-01-running", node_id: "node-worker-01", slope_mb_per_hour: 17.3, r_squared: 0.96 }] : [] },
+    observed_containers: observed ? service.replicas.running : 0, active_tasks_max: observed ? service.replicas.running : 0,
+    ...(observed ? { container_detail_from: new Date(Date.now() - resourceWindowMs[window]).toISOString(), container_detail_through: new Date().toISOString() } : {}),
+    nodes_headroom: nodes,
+    placement_headroom: { eligible_nodes_count: nodes.length, min_free_mem_mb: 1024, max_free_mem_mb: 2048, min_free_cpu: 0.8, max_free_cpu: 2.8 },
+  });
+});
+
+app.get("/api/v1/swarm/tasks/:taskId/resource-timeline", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
+  const window = context.req.query("window") || "24h";
+  if (!validResourceWindow(window)) return context.json({ error_message: "invalid resource window" }, 400);
+  const taskId = context.req.param("taskId");
+  const task = Object.values(tasksByService).flat().find((item) => item.id === taskId && item.container_id);
+  if (!task) return context.json({ error_message: "resource observations not found" }, 404);
+  const count = resourceWindowMs[window] / 300000;
+  return context.json({
+    container: mockMetadata(task.node, "swarm_task", task.id.includes("worker") ? "platform_events-worker" : "platform_web-api", task.container_id, task.id, task.slot),
+    points: Array.from({ length: count }, (_, i) => ({
+      bucket_ts: new Date(Date.now() - (count - i) * 300000).toISOString(),
+      cpu_avg: 0.3 + (i % 5) / 10, cpu_max: 0.85, cpu_throttled_ratio: 0.08,
+      mem_avg_mb: 160 + i / count * 200, mem_max_mb: 200 + i / count * 200,
+      oom_kills: task.exit_code === 137 && i === count - 1 ? 1 : 0,
+    })),
+  });
+});
+
+app.get("/api/v1/nodes/:nodeId/top-consumers", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
+  const nodeId = context.req.param("nodeId");
+  const window = context.req.query("window") || "1h";
+  const sortBy = context.req.query("sortBy") || "mem_max";
+  const limit = Number(context.req.query("limit") || "10");
+  if (!validResourceWindow(window) || !["mem_max", "cpu_max", "oom_kills"].includes(sortBy) || !Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    return context.json({ error_message: "invalid consumer query" }, 400);
+  }
+  const index = metricsNodes.findIndex((node) => node.id === nodeId);
+  if (index < 0) return context.json({ containers: [] });
+  const consumers = [
+    { container: mockMetadata(nodeId, "swarm_task", "platform_web-api", "container-api", "task-web-01-running-current", 1), cpu_max: 0.82, mem_max_mb: 396, oom_kills: 0 },
+    { container: mockMetadata(nodeId, "compose", "monitoring_prometheus", "container-prometheus"), cpu_max: 1.4, mem_max_mb: 1450, oom_kills: 0 },
+    { container: mockMetadata(nodeId, "standalone", "debug-proxy", "container-debug"), cpu_max: 0.38, mem_max_mb: 242, oom_kills: 2 },
+  ];
+  const sortKey = sortBy === "mem_max" ? "mem_max_mb" : sortBy;
+  consumers.sort((left, right) => right[sortKey] - left[sortKey]);
+  return context.json({ headroom: mockHeadroom(index), containers: consumers.slice(0, limit) });
+});
+
+app.get("/api/v1/cluster/events", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
+  const from = Date.parse(context.req.query("from") || "");
+  if (!Number.isFinite(from)) return context.json({ error_message: "invalid from timestamp" }, 400);
+
+  const nodeIDs = requestedValues(context, "node_id");
+  const stackNames = requestedValues(context, "stack_name");
+  const serviceNames = requestedValues(context, "service_name");
+  const taskIDs = requestedValues(context, "task_id");
+  const objectTypes = requestedValues(context, "object_type");
+  const minimumSeverity = context.req.query("minimum_severity") || "info";
+  const minimumSeverityRank = clusterJournalSeverityRank[minimumSeverity];
+  if (minimumSeverityRank === undefined) return context.json({ error_message: "invalid minimum severity" }, 400);
+
+  const requestedLimit = Number.parseInt(context.req.query("limit") || "100", 10);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(1000, Math.max(1, requestedLimit)) : 100;
+  const events = clusterJournalEventFixtures.filter((event) => (
+    Date.parse(event.occurred_at) >= from
+    && (nodeIDs.length === 0 || nodeIDs.includes(event.node_id))
+    && (stackNames.length === 0 || stackNames.includes(event.stack_name))
+    && (serviceNames.length === 0 || serviceNames.includes(event.service_name))
+    && (taskIDs.length === 0 || taskIDs.includes(event.task_id))
+    && (objectTypes.length === 0 || objectTypes.includes(event.object_type))
+    && clusterJournalSeverityRank[event.severity] >= minimumSeverityRank
+  )).slice(0, limit);
+
+  console.log(`[mock-api] GET ${context.req.path} (${events.length} node journal fixtures)`);
+  return context.json({ events });
+});
+
+app.get("/api/v1/cluster/events/:id", (context) => {
+  if (!metricsEnabled) return context.json({ error_message: "node journal is not configured" }, 404);
+  const event = clusterJournalEventFixtures.find((item) => item.id === context.req.param("id"));
+  return event ? context.json(event) : context.json({ error_message: "Node Journal event not found" }, 404);
+});
+
+const mockPostmortems = [
+  {
+    id: "healthy-service", source_chat_id: "mock-healthy-chat", title: "web-gateway-http работает корректно",
+    summary: "При запросе состояния сервиса web-gateway-http выявлено, что сервис находится в состоянии healthy, запущена одна реплика из одной ожидаемой, последнее развёртывание завершилось успешно. Проблем и предупреждений не обнаружено.",
+    resources: [{ stack: "web", service: "web-gateway-http" }], impact: "", root_cause: "", resolution: "",
+    timeline: [], corrective_actions: [], references: { alert_ids: [], deployment_ids: [] },
+    created_at: "2026-12-05T13:01:17Z", updated_at: "2026-12-05T13:01:17Z",
+    markdown: "# web-gateway-http работает корректно\n\nСервис healthy, проблем не обнаружено.\n",
+  },
+  {
+    id: "payment-incident", source_chat_id: "mock-incident-chat", title: "Недоступность payment-api",
+    summary: "После развёртывания новой версии сервис перестал обрабатывать запросы из-за ошибки подключения к БД.",
+    resources: [{ stack: "production", service: "payment-api" }, { stack: "production", service: "postgres" }],
+    impact: "Ошибки HTTP 502 при проведении платежей.",
+    root_cause: "Некорректное значение `DATABASE_URL` после обновления конфигурации.",
+    resolution: "Выполнен откат к предыдущей версии.",
+    incident_started_at: "2026-12-05T11:32:00Z", incident_ended_at: "2026-12-05T11:47:00Z",
+    timeline: [
+      { at: "2026-12-05T11:32:00Z", description: "Начало развёртывания", assumption: false },
+      { at: "2026-12-05T11:34:00Z", description: "Обнаружена недоступность сервиса", assumption: true },
+      { at: "2026-12-05T11:41:00Z", description: "Запущен откат", assumption: false },
+      { at: "2026-12-05T11:47:00Z", description: "Работа восстановлена", assumption: false },
+    ],
+    corrective_actions: [
+      { description: "Проверка конфигурации перед деплоем", status: "planned", owner: "Алексей", due_at: "2026-12-09T15:00:00Z" },
+      { description: "Обновление документации", status: "completed" },
+    ],
+    references: { alert_ids: ["a1-23"], deployment_ids: ["e1-23", "e1-24"] },
+    created_at: "2026-12-05T13:01:17Z", updated_at: "2026-12-05T15:03:00Z",
+    markdown: "# Недоступность payment-api\n\nПосле развёртывания сервис перестал обрабатывать запросы из-за ошибки подключения к БД.\n\n## Влияние\n\nОшибки HTTP 502 при проведении платежей.\n\n## Корневая причина\n\nНекорректное значение `DATABASE_URL` после обновления конфигурации.\n\n## Устранение\n\nВыполнен откат к предыдущей версии.\n\n## Хронология\n\n- 14:32 Начало развёртывания\n- 14:34 Обнаружена недоступность сервиса (предположение)\n- 14:41 Запущен откат\n- 14:47 Работа восстановлена\n\n## Корректирующие действия\n\n- Запланировано: проверка конфигурации перед деплоем, ответственный Алексей, срок 09.12.2026\n- Выполнено: обновление документации\n\n## Связанные объекты\n\n- Алерт a1-23\n- Развёртывания e1-23, e1-24\n",
+  },
+];
+
+app.get("/api/v1/assistant/artifacts", (context) => context.json({
+  artifacts: mockPostmortems.map((item) => ({
+    id: item.id, type: "postmortem", label: item.title, summary: item.summary, url: "",
+    source_chat_id: item.source_chat_id, source_chat_title: item.title,
+    created_at: item.created_at, updated_at: item.updated_at,
+  })),
+}));
+
+app.get("/api/v1/assistant/postmortems/:id", (context) => {
+  const item = mockPostmortems.find((report) => report.id === context.req.param("id"));
+  return item ? context.json(item) : context.json({ message: "Postmortem not found" }, 404);
 });
 
 app.get("/api/v1/assistant/usage", (context) => {

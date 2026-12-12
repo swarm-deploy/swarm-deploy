@@ -14,14 +14,17 @@ import {
 } from "../api/syncPauses";
 import type { ServiceRealtimeTask, ServiceSyncPauseResponse, SwarmService, SwarmTaskDetails } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
+import AppDrawer from "../components/common/AppDrawer.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppStatusBadge from "../components/common/AppStatusBadge.vue";
 import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
+import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
+import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";
 import TaskStatusBadge from "../components/services/TaskStatusBadge.vue";
 import TaskLogsModal from "../components/services/TaskLogsModal.vue";
+import { usePageStore } from "../stores/page";
 import { copyText } from "../utils/clipboard";
 import { formatDate, formatRelativeTime } from "../utils/format";
 import { serviceRuntimeState, type RuntimeState } from "../utils/realtime";
@@ -59,13 +62,15 @@ function readRefreshInterval(): RefreshInterval {
 }
 
 const route = useRoute();
+const pageStore = usePageStore();
 const linkedService = computed(() => typeof route.query.service === "string" ? route.query.service : "");
 const linkedStack = computed(() => typeof route.query.stack === "string" ? route.query.stack : "");
 const services = ref<SwarmService[]>([]);
 const initialLoading = ref(true);
 const refreshing = ref(false);
 const refreshError = ref("");
-const selectedStacks = ref<string[]>([]);
+const selectedStacks = ref<string[]>(linkedService.value || linkedStack.value ? [linkedStack.value] : []);
+const selectedServices = ref<string[]>(linkedService.value ? [linkedService.value] : []);
 const stateFilter = ref<RuntimeState | "all">("all");
 const stateOptions: { value: RuntimeState | "all"; label: string }[] = [
   { value: "all", label: t("realtime.allStates") },
@@ -134,7 +139,10 @@ async function submitRestart(): Promise<void> {
   } catch (reason) {
     if (!disposed) {
       restartFailed.value = true;
-      restartError.value = t("realtime.restartWarning", { error: errorMessage(reason) });
+      const warning = restartingService.value?.mode === "replicated-job"
+        ? "realtime.rerunWarning"
+        : "realtime.restartWarning";
+      restartError.value = t(warning, { error: errorMessage(reason) });
     }
   } finally {
     if (!disposed) {
@@ -306,17 +314,47 @@ const stackOptions = computed(() => {
   }).map((stack) => ({ value: stack, label: stackLabel(stack) }));
 });
 
+const serviceOptions = computed(() => {
+  const stacksByService = new Map<string, Set<string>>();
+  for (const service of services.value) {
+    if (selectedStacks.value.length > 0 && !selectedStacks.value.includes(service.stack)) continue;
+    const stacks = stacksByService.get(service.name) ?? new Set<string>();
+    stacks.add(service.stack);
+    stacksByService.set(service.name, stacks);
+  }
+  for (const service of selectedServices.value) {
+    if (!stacksByService.has(service)) stacksByService.set(service, new Set());
+  }
+  return [...stacksByService.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([service, stacks]) => {
+      const stackNames = [...stacks].sort((left, right) => left.localeCompare(right));
+      return {
+        value: service,
+        label: service,
+        description: selectedStacks.value.length === 1 ? undefined : stackNames.map(stackLabel).join(", "),
+        searchText: `${service} ${stackNames.join(" ")}`,
+      };
+    });
+});
+
 const selectedStackSummary = computed(() => {
   if (selectedStacks.value.length === 0) return t("realtime.allStacks");
   if (selectedStacks.value.length <= 2) return selectedStacks.value.map(stackLabel).join(", ");
   return plural("common.stacksSelected", selectedStacks.value.length);
 });
 
+const selectedServiceSummary = computed(() => {
+  if (selectedServices.value.length === 0) return t("realtime.allServices");
+  if (selectedServices.value.length <= 2) return selectedServices.value.join(", ");
+  return plural("common.servicesSelected", selectedServices.value.length);
+});
+
 const filteredServices = computed(() => {
   const query = searchQuery.value.trim().toLocaleLowerCase();
   return services.value.filter((service) => {
-    if (linkedService.value && (service.name !== linkedService.value || service.stack !== linkedStack.value)) return false;
     if (selectedStacks.value.length > 0 && !selectedStacks.value.includes(service.stack)) return false;
+    if (selectedServices.value.length > 0 && !selectedServices.value.includes(service.name)) return false;
     if (stateFilter.value !== "all" && serviceRuntimeState(service) !== stateFilter.value) return false;
     if (!query) return true;
     return [service.name, service.full_name, service.stack, service.image]
@@ -333,22 +371,20 @@ function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : t("common.requestFailed");
 }
 
-function stateLabel(state: RuntimeState): string {
-  return stateOptions.find((option) => option.value === state)?.label ?? t("common.unknown");
-}
-
 function stackLabel(stack: string): string {
   return stack || t("realtime.standalone");
 }
 
 function selectStacks(stacks: string[]): void {
+  const availableServices = new Set(services.value
+    .filter((service) => stacks.length === 0 || stacks.includes(service.stack))
+    .map((service) => service.name));
   selectedStacks.value = stacks;
+  selectedServices.value = selectedServices.value.filter((service) => availableServices.has(service));
 }
 
-function stateVariant(state: RuntimeState): "success" | "warning" | "neutral" {
-  if (state === "running") return "success";
-  if (state === "degraded") return "warning";
-  return "neutral";
+function selectServices(selected: string[]): void {
+  selectedServices.value = selected;
 }
 
 function shortID(id: string): string {
@@ -521,6 +557,18 @@ function handleRefreshMenuKeydown(event: KeyboardEvent): void {
 
 watch(refreshInterval, startPolling);
 
+watch(automaticRefresh, (active) => {
+  pageStore.setStatus({
+    label: active ? t("realtime.active") : t("realtime.paused"),
+    tone: active ? "success" : "muted",
+  });
+}, { immediate: true });
+
+watch([linkedService, linkedStack], ([name, stack]) => {
+  selectedStacks.value = name || stack ? [stack] : [];
+  selectedServices.value = name ? [name] : [];
+});
+
 watch([linkedService, linkedStack, services], ([name, stack], previous) => {
   if (!name) return;
   const service = services.value.find((item) => item.name === name && item.stack === stack);
@@ -536,6 +584,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  pageStore.clearStatus();
   disposed = true;
   serviceRequest++;
   detailRequest++;
@@ -551,7 +600,7 @@ onUnmounted(() => {
     <header class="realtime-header">
       <div class="realtime-heading">
         <div class="realtime-title-row">
-          <h2>{{ t('common.realtime') }}</h2>
+          <h2 class="mobile-title-duplicate">{{ t('common.realtime') }}</h2>
           <span class="live-indicator realtime-live-indicator" :class="{ 'live-indicator--paused': !automaticRefresh }">
             <span aria-hidden="true" />{{ automaticRefresh ? t('realtime.active') : t('realtime.paused') }}
           </span>
@@ -596,11 +645,6 @@ onUnmounted(() => {
     <p v-if="refreshError && services.length > 0" class="realtime-stale-warning" role="status">
       {{ t('realtime.staleDataWarning', { error: refreshError }) }}
     </p>
-    <p v-if="linkedService" class="meta">
-      {{ linkedStack ? `${linkedStack}/${linkedService}` : linkedService }} ·
-      <RouterLink class="assistant-md-link" :to="{ name: 'realtime' }">{{ t('realtime.showAllServices') }}</RouterLink>
-    </p>
-
     <div class="realtime-filters" :aria-label="t('realtime.filters')">
       <label class="realtime-search">
         <svg class="realtime-filter-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.5 12.5 4 4" /></svg>
@@ -624,6 +668,28 @@ onUnmounted(() => {
           </template>
         </AppSelect>
       </div>
+      <div class="realtime-filter-field">
+        <AppSelect
+          multiple
+          class="realtime-service-filter"
+          :model-value="selectedServices"
+          :options="serviceOptions"
+          :label="t('realtime.filterService')"
+          :placeholder="t('realtime.allServices')"
+          :heading="t('common.services')"
+          :selection-label="selectedServiceSummary"
+          searchable
+          :search-label="t('common.searchServices')"
+          :search-placeholder="t('common.searchServices')"
+          :empty-message="t('common.noMatchingServices')"
+          descriptive
+          @update:model-value="selectServices"
+        >
+          <template #icon>
+            <DeploymentIcon class="realtime-filter-icon" name="service" />
+          </template>
+        </AppSelect>
+      </div>
       <AppSelect
         v-model="stateFilter"
         class="realtime-filter-field realtime-state-filter"
@@ -636,7 +702,7 @@ onUnmounted(() => {
       </AppSelect>
     </div>
 
-    <div class="realtime-workspace" :class="{ 'realtime-workspace--details': selectedTaskID }">
+    <div class="realtime-workspace">
       <div class="realtime-services-panel">
         <AppTableEmpty v-if="initialLoading && services.length === 0" :message="t('realtime.loadingServices')" />
         <AppTableEmpty v-else-if="refreshError && services.length === 0" role="alert">
@@ -650,13 +716,12 @@ onUnmounted(() => {
           <template #colgroup>
             <col class="realtime-col-service" />
             <col class="realtime-col-stack" />
-            <col class="realtime-col-replicas" />
             <col class="realtime-col-state" />
             <col class="realtime-col-updated" />
             <col class="realtime-col-actions" />
           </template>
           <template #head>
-            <tr><th>{{ t('common.service') }}</th><th>{{ t('common.stack') }}</th><th>{{ t('common.replicas') }}</th><th>{{ t('common.state') }}</th><th>{{ t('common.updated') }}</th><th>{{ t('common.action') }}</th></tr>
+            <tr><th>{{ t('common.service') }}</th><th>{{ t('common.stack') }}</th><th>{{ t('common.state') }}</th><th>{{ t('common.updated') }}</th><th>{{ t('common.action') }}</th></tr>
           </template>
           <template v-for="service in filteredServices" :key="service.id">
             <tr class="realtime-service-row" :class="{ 'realtime-service-row--expanded': expandedServiceIDs.has(service.id) }" @click="toggleService(service)">
@@ -671,31 +736,28 @@ onUnmounted(() => {
                   <small v-if="service.full_name !== service.name">{{ service.full_name }}</small>
                 </div>
               </td>
-              <td :data-label="t('common.stack')"><span :class="{ 'realtime-standalone': !service.stack }">{{ service.stack || t('realtime.standalone') }}</span></td>
-              <td class="realtime-replicas" :data-label="t('common.replicas')">
-                <div class="realtime-replicas-content">
-                  <span class="realtime-replica-count"><strong :class="{ 'realtime-replicas-running--degraded': serviceRuntimeState(service) === 'degraded' }">{{ formatNumber(service.replicas.running) }}</strong><span>/</span>{{ formatNumber(service.replicas.desired) }}</span>
-                </div>
+              <td class="realtime-stack-cell" :data-label="t('common.stack')"><span :class="{ 'realtime-standalone': !service.stack }">{{ service.stack || t('realtime.standalone') }}</span></td>
+              <td class="realtime-state-cell" :data-label="t('common.state')">
+                <ServiceReplicasBadge :replicas="service.replicas" compact />
               </td>
-              <td :data-label="t('common.state')"><AppStatusBadge class="realtime-state" :variant="stateVariant(serviceRuntimeState(service))" dot>{{ stateLabel(serviceRuntimeState(service)) }}</AppStatusBadge></td>
-              <td :data-label="t('common.updated')"><time :datetime="service.updated_at" :title="formatDate(service.updated_at)">{{ formatRelativeTime(service.updated_at) }}</time></td>
+              <td class="realtime-updated-cell" :data-label="t('common.updated')"><time :datetime="service.updated_at" :title="formatDate(service.updated_at)">{{ formatRelativeTime(service.updated_at) }}</time></td>
               <td class="realtime-actions-cell" :data-label="t('common.action')" @click.stop>
-                <button v-if="service.mode === 'replicated'" class="realtime-actions-button" type="button" :aria-label="t('realtime.actionsForService', { service: service.name || service.full_name })" :aria-expanded="actionsService?.id === service.id" aria-haspopup="true" :disabled="restartPending" @click.stop="toggleActions(service, $event)" @focusout="handleActionsFocusout">⋯</button>
+                <button v-if="service.mode === 'replicated' || service.mode === 'replicated-job'" class="realtime-actions-button" type="button" :aria-label="t('realtime.actionsForService', { service: service.name || service.full_name })" :aria-expanded="actionsService?.id === service.id" aria-haspopup="true" :disabled="restartPending" @click.stop="toggleActions(service, $event)" @focusout="handleActionsFocusout">⋯</button>
               </td>
             </tr>
             <template v-if="expandedServiceIDs.has(service.id)">
               <tr v-if="tasksFor(service.id).loading && tasksFor(service.id).tasks.length === 0" class="realtime-task-message-row">
-                <td colspan="6"><span>{{ t('realtime.loadingTasks') }}</span></td>
+                <td colspan="5"><span>{{ t('realtime.loadingTasks') }}</span></td>
               </tr>
               <tr v-else-if="tasksFor(service.id).error && tasksFor(service.id).tasks.length === 0" class="realtime-task-message-row realtime-task-message-row--error">
-                <td colspan="6"><span role="alert">{{ t('realtime.loadTasksError', { error: tasksFor(service.id).error }) }}</span></td>
+                <td colspan="5"><span role="alert">{{ t('realtime.loadTasksError', { error: tasksFor(service.id).error }) }}</span></td>
               </tr>
               <tr v-else-if="tasksFor(service.id).tasks.length === 0" class="realtime-task-message-row">
-                <td colspan="6"><span>{{ t('realtime.noTasks') }}</span></td>
+                <td colspan="5"><span>{{ t('realtime.noTasks') }}</span></td>
               </tr>
               <template v-else>
                 <tr v-if="tasksFor(service.id).error" class="realtime-task-message-row realtime-task-message-row--warning">
-                  <td colspan="6"><span role="status">{{ t('realtime.staleTasksWarning', { error: tasksFor(service.id).error }) }}</span></td>
+                  <td colspan="5"><span role="status">{{ t('realtime.staleTasksWarning', { error: tasksFor(service.id).error }) }}</span></td>
                 </tr>
                 <tr
                   v-for="task in tasksFor(service.id).tasks"
@@ -703,7 +765,7 @@ onUnmounted(() => {
                   class="realtime-task-row"
                   :class="{ 'realtime-task-row--selected': selectedTaskID === task.id }"
                 >
-                  <td colspan="6">
+                  <td colspan="5">
                     <div class="realtime-task-grid">
                       <button type="button" class="realtime-task-select" @click="selectTask(task)"><strong>{{ t('realtime.slotNumber', { slot: formatNumber(task.slot) }) }}</strong><code>{{ shortID(task.id) }}</code></button>
                       <span class="realtime-task-node">{{ task.node_name || task.node || t('common.unavailable') }}</span>
@@ -740,34 +802,50 @@ onUnmounted(() => {
         </AppTable>
       </div>
 
-      <button v-if="selectedTaskID" type="button" class="realtime-mobile-panel-backdrop" :aria-label="t('realtime.closeTaskDetails')" @click="closeTaskDetails" />
+    </div>
+
+    <AppDrawer
+      :open="Boolean(selectedTaskID)"
+      labelledby="realtime-task-drawer-title"
+      panel-class="realtime-task-drawer"
+      :close-label="t('realtime.closeTaskDetails')"
+      mobile-viewport-edge
+      @close="closeTaskDetails"
+    >
+      <template #title>
+        <div class="realtime-task-drawer-title">
+          <span>{{ t('realtime.taskDetails') }}</span>
+          <h2 id="realtime-task-drawer-title">
+            {{ selectedTask ? t('realtime.slotNumber', { slot: formatNumber(selectedTask.slot) }) : t('realtime.task') }}
+          </h2>
+        </div>
+      </template>
       <TaskDetailsPanel
         v-if="selectedTaskID"
         :task="selectedTask"
         :loading="taskDetailsLoading"
         :error="taskDetailsError"
-        @close="closeTaskDetails"
       />
-    </div>
+    </AppDrawer>
 
     <Teleport to="body">
       <div v-if="actionsService" ref="actionsMenu" class="realtime-actions-menu" :style="actionsPosition" :aria-label="t('realtime.serviceActions')" @click.stop @keydown.esc.stop.prevent="closeActions" @focusout="handleActionsFocusout">
-        <button v-if="(actionsService.configured_replicas ?? 0) > 0 && actionsService.replicas.desired > 0" type="button" @click="openRestart(actionsService)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1a8 8 0 0 1 13.2 3M4.7 14.9a8 8 0 0 0 13.2 3" /></svg>{{ t('realtime.restartService') }}
+        <button v-if="actionsService.mode === 'replicated-job' || ((actionsService.configured_replicas ?? 0) > 0 && actionsService.replicas.desired > 0)" type="button" @click="openRestart(actionsService)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1a8 8 0 0 1 13.2 3M4.7 14.9a8 8 0 0 0 13.2 3" /></svg>{{ actionsService.mode === 'replicated-job' ? t('realtime.runAgain') : t('realtime.restartService') }}
         </button>
-        <button type="button" class="realtime-scale-button" :aria-label="t('realtime.scaleNamedService', { service: actionsService.name || actionsService.full_name })" @click="openScale(actionsService)">
+        <button v-if="actionsService.mode === 'replicated'" type="button" class="realtime-scale-button" :aria-label="t('realtime.scaleNamedService', { service: actionsService.name || actionsService.full_name })" @click="openScale(actionsService)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h6M8 1v6M5 12h6" /></svg>{{ t('realtime.scaleReplicas') }}
         </button>
       </div>
     </Teleport>
     <AppModal :open="Boolean(restartingService)" labelledby="realtime-restart-title" card-class="realtime-scale-card" :busy="restartPending" :close-disabled="restartPending" @close="restartingService = null">
-      <template #title><h2 id="realtime-restart-title">{{ t('realtime.restartService') }}</h2></template>
+      <template #title><h2 id="realtime-restart-title">{{ restartingService?.mode === 'replicated-job' ? t('realtime.rerunJob') : t('realtime.restartService') }}</h2></template>
       <div class="modal-body">
-        <p>{{ t('realtime.confirmRestart', { service: restartingService?.name || restartingService?.full_name || '' }) }}</p>
+        <p>{{ t(restartingService?.mode === 'replicated-job' ? 'realtime.confirmRerunJob' : 'realtime.confirmRestart', { service: restartingService?.name || restartingService?.full_name || '' }) }}</p>
         <p v-if="restartError" class="realtime-scale-error" role="alert">{{ restartError }}</p>
         <div class="realtime-scale-actions">
           <AppButton variant="secondary" :disabled="restartPending" @click="restartingService = null">{{ restartFailed ? t('common.close') : t('common.cancel') }}</AppButton>
-          <AppButton v-if="!restartFailed" :disabled="restartPending" @click="submitRestart">{{ restartPending ? t('realtime.restarting') : t('realtime.restart') }}</AppButton>
+          <AppButton v-if="!restartFailed" :disabled="restartPending" @click="submitRestart">{{ restartingService?.mode === 'replicated-job' ? (restartPending ? t('realtime.rerunning') : t('realtime.runAgain')) : (restartPending ? t('realtime.restarting') : t('realtime.restart')) }}</AppButton>
         </div>
       </div>
     </AppModal>
@@ -886,7 +964,7 @@ onUnmounted(() => {
 .realtime-scale-pause-help-button { display: inline-grid; place-items: center; width: 25px; height: 25px; padding: 2px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: help; }
 .realtime-scale-pause-help-button svg { width: 20px; height: 20px; }
 .realtime-scale-pause-help-button:hover, .realtime-scale-pause-help-button[aria-expanded="true"] { color: var(--text); transform: none; filter: none; }
-.realtime-scale-pause-help-button:focus-visible { outline: 2px solid var(--control-primary); outline-offset: 2px; }
+.realtime-scale-pause-help-button:focus-visible { outline: 2px solid var(--interactive-primary); outline-offset: 2px; }
 .realtime-scale-pause-tooltip {
   position: absolute;
   z-index: 10;
@@ -907,7 +985,7 @@ onUnmounted(() => {
 .realtime-scale-input:focus-within { border-color: var(--accent-border); outline: 2px solid var(--accent-focus); outline-offset: 1px; }
 .realtime-scale-input input { flex: 1 1 auto; min-width: 0; width: 100%; height: 100%; border: 0; border-radius: 0; outline: 0; background: transparent; color: var(--text); padding: 4px 8px; text-align: center; font: inherit; font-size: .84rem; appearance: textfield; }
 .realtime-scale-input input::-webkit-inner-spin-button, .realtime-scale-input input::-webkit-outer-spin-button { appearance: none; margin: 0; }
-.realtime-scale-input button { display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; min-width: 0; border: 0; border-radius: 0; background: transparent; color: var(--control-primary); padding: 0; font-size: 16px; line-height: 1; transform: none; filter: none; }
+.realtime-scale-input button { display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; min-width: 0; border: 0; border-radius: 0; background: transparent; color: var(--interactive-primary); padding: 0; font-size: 16px; line-height: 1; transform: none; filter: none; }
 .realtime-scale-input button:hover:not(:disabled) { background: var(--surface-hover); }
 .realtime-scale-input button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: -3px; }
 .realtime-scale-modal button:disabled { cursor: not-allowed; opacity: .58; }
@@ -933,9 +1011,9 @@ onUnmounted(() => {
 .realtime-refresh-menu { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: 150px; max-height: min(360px, calc(100dvh - 128px)); overflow-y: auto; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-popover); padding: 6px; }
 .realtime-refresh-option { width: 100%; min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text); padding: 6px 9px; text-align: left; }
 .realtime-refresh-option:hover, .realtime-refresh-option--selected { background: var(--surface-hover-soft); }
-.realtime-refresh-option svg { width: 15px; height: 15px; fill: none; stroke: var(--control-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.realtime-refresh-option svg { width: 15px; height: 15px; fill: none; stroke: var(--interactive-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .realtime-stale-warning, .realtime-inline-error { margin: 0; border: 1px solid var(--warning-border); border-radius: 7px; background: var(--warning-muted); color: var(--warning); padding: 9px 12px; font-size: .8rem; }
-.realtime-filters { min-width: 0; display: grid; grid-template-columns: minmax(240px, 1fr) 180px 170px; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-card-soft); }
+.realtime-filters { min-width: 0; display: grid; grid-template-columns: minmax(240px, 1fr) 180px 180px 170px; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-card-soft); }
 .realtime-search { position: relative; min-width: 0; }
 .realtime-filter-icon { width: 17px; height: 17px; flex: 0 0 17px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.6; pointer-events: none; }
 .realtime-search .realtime-filter-icon { position: absolute; z-index: 1; left: 11px; top: 50%; transform: translateY(-50%); }
@@ -944,16 +1022,14 @@ onUnmounted(() => {
 .realtime-filter-field { position: relative; min-width: 0; color: var(--muted); }
 .realtime-state-filter :deep(.app-select-menu) { left: auto; right: 0; }
 .realtime-search input:focus-visible, .realtime-page button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
-.realtime-workspace { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.realtime-workspace--details { grid-template-columns: minmax(0, 1fr) minmax(360px, 410px); }
+.realtime-workspace { min-width: 0; }
 .realtime-services-panel { min-width: 0; }
 .realtime-services-panel :deep(.app-table-wrap) { min-width: 0; }
 .realtime-services-panel :deep(.app-table th) { height: 40px; padding: 7px 14px; }
 .realtime-services-panel :deep(.app-table td) { height: 46px; padding: 9px 14px; }
-.realtime-col-service { width: 32%; }
-.realtime-col-stack { width: 17%; }
-.realtime-col-replicas { width: 12%; }
-.realtime-col-state { width: 17%; }
+.realtime-col-service { width: 38%; }
+.realtime-col-stack { width: 20%; }
+.realtime-col-state { width: 20%; }
 .realtime-col-updated { width: auto; }
 .realtime-service-row { cursor: pointer; transition: background-color 120ms ease; }
 .realtime-service-row:hover, .realtime-service-row--expanded { background: var(--surface-hover-soft); }
@@ -968,12 +1044,6 @@ onUnmounted(() => {
 .realtime-expand-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform 120ms ease; }
 .realtime-expand-button[aria-expanded="true"] svg { transform: rotate(90deg); }
 .realtime-standalone { color: var(--muted); font-style: italic; }
-.realtime-replicas { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.realtime-replicas strong { color: var(--text); }
-.realtime-replicas .realtime-replicas-running--degraded { color: var(--warning); }
-.realtime-replicas-content { display: inline-flex; align-items: center; gap: 6px; }
-.realtime-replica-count > span { margin-inline: 3px; color: var(--muted); }
-.realtime-state { border: 0; padding: 0; }
 .realtime-service-row time { color: var(--muted); font-size: .76rem; white-space: nowrap; }
 .realtime-task-row > td { height: auto !important; padding: 0 !important; background: transparent; }
 .realtime-task-grid { position: relative; box-sizing: border-box; width: calc(100% - 44px); min-width: 0; min-height: 46px; display: grid; grid-template-columns: minmax(150px, 1.05fr) minmax(90px, .7fr) minmax(95px, .7fr) minmax(76px, .6fr) minmax(120px, 1.15fr); align-items: center; gap: 12px; margin-left: 44px; border-left: 1px solid var(--border-subtle); padding: 6px calc(20% + 118px) 6px 16px; font-size: .78rem; }
@@ -994,25 +1064,35 @@ onUnmounted(() => {
 .realtime-task-message-row > td { height: auto !important; padding: 9px 14px 9px 60px !important; color: var(--muted); font-size: .78rem; }
 .realtime-task-message-row--error > td { color: var(--error); }
 .realtime-task-message-row--warning > td { color: var(--warning); }
-.realtime-task-action-button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--control-primary); padding: 0; transform: none; filter: none; }
+.realtime-task-action-button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--interactive-primary); padding: 0; transform: none; filter: none; }
 .realtime-task-action-button:hover { background: var(--surface-hover); transform: none; filter: none; }
 .realtime-task-action-button svg { width: 16px; height: 16px; fill: none; stroke: #606060; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.realtime-mobile-panel-backdrop { display: none; }
-:deep(.realtime-task-panel) { position: sticky; top: calc(var(--shell-header-height) + 16px); max-height: calc(100vh - var(--shell-header-height) - 44px); }
+.realtime-task-drawer-title { min-width: 0; display: grid; gap: 2px; }
+.realtime-task-drawer-title span { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; }
+.realtime-task-drawer-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 1180px) {
-  .realtime-workspace--details { grid-template-columns: minmax(0, 1fr) minmax(340px, 380px); }
-  .realtime-filters { grid-template-columns: minmax(220px, 1fr) 160px 150px; }
+  .realtime-filters { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
+  .realtime-search { grid-column: 1 / -1; }
 }
 
 @media (max-width: 900px) {
   .realtime-header { align-items: stretch; flex-direction: column; gap: 10px; }
+  .realtime-heading { display: none; }
   .realtime-refresh-control { align-self: flex-end; }
-  .realtime-filters { grid-template-columns: minmax(0, 1fr) minmax(130px, .45fr) minmax(130px, .45fr); }
+  .realtime-filters { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
   .realtime-search { grid-column: 1 / -1; }
-  .realtime-workspace--details { grid-template-columns: minmax(0, 1fr); }
-  :deep(.realtime-task-panel) { position: fixed; z-index: 61; inset: 8px; max-height: calc(100dvh - 16px); }
-  .realtime-mobile-panel-backdrop { display: block; position: fixed; z-index: 60; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: var(--backdrop); padding: 0; }
+}
+
+@media (max-width: 650px) {
+  :deep(.app-drawer-panel.realtime-task-drawer) {
+    inset: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-width: 0;
+    border-radius: 0;
+  }
+  :deep(.app-drawer-panel.realtime-task-drawer .app-drawer-drag-zone) { display: none; }
 }
 
 @media (max-width: 700px) {
@@ -1022,21 +1102,20 @@ onUnmounted(() => {
   .realtime-refresh-dropdown { flex: 0 0 auto; }
   .realtime-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 10px; }
   .realtime-search { grid-column: 1 / -1; }
-  .realtime-services-panel :deep(.app-table-wrap) { overflow: visible; }
+  .realtime-state-filter { grid-column: 1 / -1; }
+  .realtime-services-panel :deep(.app-table-scroll) { overflow: visible; }
   .realtime-services-panel :deep(.realtime-services-table) { display: block; min-width: 0 !important; }
   .realtime-services-panel :deep(.realtime-services-table colgroup), .realtime-services-panel :deep(.realtime-services-table > thead) { display: none; }
   .realtime-services-panel :deep(.realtime-services-table > tbody) { display: block; }
-  .realtime-service-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; padding: 12px; border-bottom: 1px solid var(--border-subtle); }
+  .realtime-service-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; padding: 12px; border-bottom: 1px solid var(--border-subtle); }
   .realtime-services-panel :deep(.realtime-service-row > td) { display: flex; min-width: 0; height: auto; padding: 0; border: 0; }
   .realtime-service-name-cell { grid-column: 1; grid-row: 1; }
   .realtime-service-title strong { order: 1; }
   .realtime-service-title .realtime-expand-button { order: 2; }
-  .realtime-service-row > td:nth-child(2) { grid-column: 1; grid-row: 2; font-size: .76rem; }
-  .realtime-service-row > td:nth-child(3) { grid-column: 2; grid-row: 2; justify-content: flex-end; }
-  .realtime-service-row > td:nth-child(4) { grid-column: 2; grid-row: 1; justify-content: flex-end; }
-  .realtime-service-row:has(.realtime-actions-button) > td:nth-child(3) { padding-right: 40px; }
-  .realtime-service-row > .realtime-actions-cell { position: absolute; right: 12px; bottom: 10px; }
-  .realtime-service-row > td:nth-child(5) { display: none !important; }
+  .realtime-stack-cell { grid-column: 1; grid-row: 2; align-items: center; font-size: .76rem; }
+  .realtime-state-cell { grid-column: 2; grid-row: 1; align-items: center; justify-content: flex-end; }
+  .realtime-actions-cell { grid-column: 2; grid-row: 2; justify-content: flex-end; }
+  .realtime-updated-cell { display: none !important; }
   .realtime-task-row, .realtime-task-message-row { display: block; }
   .realtime-task-row > td, .realtime-task-message-row > td { display: block; }
   .realtime-task-grid { width: calc(100% - 28px); grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; min-height: 0; margin-left: 28px; padding: 9px 12px; }

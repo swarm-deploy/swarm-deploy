@@ -20,6 +20,9 @@ var ErrServiceUpdateConflict = errors.New("service changed while updating replic
 // ErrServiceZeroReplicas means a stopped service cannot be restarted.
 var ErrServiceZeroReplicas = errors.New("cannot restart a service with zero configured replicas")
 
+// ErrServiceReplicaRestore marks a restart that scaled to zero but failed to restore the previous count.
+var ErrServiceReplicaRestore = errors.New("restore service replicas")
+
 // ServiceScaleResult describes the service and replica count before a successful scale.
 type ServiceScaleResult struct {
 	// Stack is the Docker stack namespace, or empty for standalone services.
@@ -40,10 +43,17 @@ var ErrTaskNotFound = errors.New("task not found")
 type ListServicesFilter struct {
 	// Stack limits services to the Docker stack namespace when specified.
 	Stack string
+	// NodeIDs limits services to those with tasks assigned to any listed node.
+	NodeIDs []string
 }
 
 // ServiceStatus contains compact status snapshot of a stack service.
 type ServiceStatus struct {
+	// ID is the stable Docker service identifier.
+	ID string
+	// FullName is the full Docker service name.
+	FullName string
+
 	// Stack is a stack name.
 	Stack string
 	// Service is a service name without stack prefix.
@@ -229,6 +239,16 @@ type ServiceLogsOptions struct {
 	Since *time.Time
 	// Until defines upper bound for log timestamps.
 	Until *time.Time
+}
+
+// ServiceLogsResult contains bounded recent service logs.
+type ServiceLogsResult struct {
+	// Lines contains the most recent log lines that fit within AppliedByteLimit.
+	Lines []string
+	// Truncated reports that older content or an oversized line was omitted.
+	Truncated bool
+	// AppliedByteLimit is the maximum number of decoded log bytes retained by the request.
+	AppliedByteLimit int
 }
 
 // TaskLogsOptions configures task logs stream query.

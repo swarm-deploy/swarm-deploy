@@ -8,8 +8,8 @@ import (
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -379,20 +379,20 @@ func TestServiceHealthAlertsAndConvergence(t *testing.T) {
 	openedAt := serviceHealthTestNow.Add(-2 * time.Hour)
 	input.alerts = []serviceHealthAlert{
 		{
-			alert: alertmodel.Alert{
-				ID: "alert-drift", Kind: alertmodel.AlertKindServiceDrift, Title: "Service drifted",
+			alert: alertdomain.Alert{
+				ID: "alert-drift", Kind: alertdomain.AlertKindServiceDrift, Title: "Service drifted",
 				OpenedAt: openedAt, UpdatedAt: openedAt,
 			},
-			scope:  alertmodel.ResourceTypeService,
+			scope:  alertdomain.ResourceTypeService,
 			linked: true,
 		},
 		{
-			alert: alertmodel.Alert{
-				ID: "alert-sync", Kind: alertmodel.AlertKindSyncFailed, Title: "Sync failed",
+			alert: alertdomain.Alert{
+				ID: "alert-sync", Kind: alertdomain.AlertKindSyncFailed, Title: "Sync failed",
 				DeploymentID: "dep-3", OpenedAt: openedAt, UpdatedAt: openedAt,
-				Findings: []alertmodel.Finding{{Code: faults.CodeImagePullDenied, Summary: "denied", DetectedAt: openedAt}},
+				Findings: []alertdomain.Finding{{Code: faults.CodeImagePullDenied, Summary: "denied", DetectedAt: openedAt}},
 			},
-			scope:  alertmodel.ResourceTypeStack,
+			scope:  alertdomain.ResourceTypeStack,
 			linked: true,
 		},
 	}
@@ -516,20 +516,20 @@ func TestServiceHealthRegistryPullFailureRespectsStartupGrace(t *testing.T) {
 	}
 }
 
-func TestServiceHealthKeepsPermanentFaultAlongsideTemporaryRegistryFailure(t *testing.T) {
+func TestServiceHealthKeepsCurrentRegistryFaultOverHistoricalDenial(t *testing.T) {
 	t.Parallel()
+	live := serviceHealthTestLive(1, 10*time.Second)
+	current := serviceHealthTestTask("current", 1, live.ServiceSpec.TaskTemplate, swarm.TaskStateRejected, 3*time.Second)
+	current.Error = "error from registry: toomanyrequests: rate limit exceeded"
+	current.DesiredState = swarm.TaskStateRunning
+	historical := serviceHealthTestTask("historical", 1, live.ServiceSpec.TaskTemplate, swarm.TaskStateRejected, time.Second)
+	historical.Error = "error from registry: unauthorized"
+	historical.DesiredState = swarm.TaskStateShutdown
 
-	live := serviceHealthTestLive(2, 10*time.Second)
-	rejected := serviceHealthTestTask("rejected", 1, live.ServiceSpec.TaskTemplate, swarm.TaskStateRejected, 3*time.Second)
-	rejected.Error = "error from registry: toomanyrequests: rate limit exceeded"
-	rejected.DesiredState = swarm.TaskStateRunning
-	pending := serviceHealthTestTask("pending", 2, live.ServiceSpec.TaskTemplate, swarm.TaskStatePending, 5*time.Second)
-	pending.Error = "no suitable node"
-
-	response := buildServiceHealthResponse(serviceHealthTestInput(live, rejected, pending))
+	response := buildServiceHealthResponse(serviceHealthTestInput(live, current, historical))
 	flag := findServiceHealthFlag(t, response.Flags, serviceHealthFlagNoRunningTasks)
-	assert.Equal(t, serviceHealthPhaseActive, flag.Phase)
-	assert.Equal(t, string(faults.CodeNoSuitableNode), flag.Reason)
+	assert.Equal(t, serviceHealthPhaseTransient, flag.Phase)
+	assert.Equal(t, string(faults.CodeImagePullFailed), flag.Reason)
 	require.NotNil(t, flag.Refs)
-	assert.Equal(t, pending.ID, flag.Refs.TaskID)
+	assert.Equal(t, current.ID, flag.Refs.TaskID)
 }

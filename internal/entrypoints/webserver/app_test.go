@@ -1,9 +1,17 @@
 package webserver
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json/v2"
+	"errors"
+	"image/png"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -11,6 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
+	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
@@ -21,14 +31,17 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
+	"github.com/swarm-deploy/swarm-deploy/ui"
 	"go.uber.org/mock/gomock"
+	"golang.org/x/net/html"
 )
 
 func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.Language) *Application {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	gitRepository := gitx.NewMockRepository(ctrl)
-	secretsStore := secretstore.NewSQLStore(testutil.OpenSQLite(t))
+	db := testutil.OpenSQLite(t)
+	secretsStore := secretstore.NewSQLStore(db)
 	serviceManager := swarm.NewMockServiceManager(ctrl)
 
 	localizer, err := texts.New(string(language))
@@ -42,11 +55,13 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		&swarm.Swarm{Services: serviceManager},
 		&event.Module{},
 		&resources.Module{Secrets: &resourcesecrets.Domain{Store: secretsStore}},
+		&cluster.Module{NodeStore: clusterrepository.NewNodeRepository(db)},
 		nil,
 		nil,
 		nil,
 		localizer,
 		logparser.NewService(serviceManager),
+		nil,
 	)
 	require.NoError(t, err, "new application")
 	return app
@@ -211,7 +226,7 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 				"index.html":    &fstest.MapFile{Data: []byte("<html><head></head><body>app</body></html>")},
 				"assets/app.js": &fstest.MapFile{Data: []byte("console.log('app')")},
 			}
-			handler := buildRouter(testCase.basePath, "en", apiHandler, uiFS)
+			handler := buildRouter(testCase.basePath, "en", config.WebPWASpec{}, apiHandler, uiFS)
 
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, testCase.requestPath, nil)
@@ -231,7 +246,7 @@ func TestBuildSPAFallbackRejectsNonReadRequests(t *testing.T) {
 	uiFS := fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte("<html><head></head><body>app</body></html>")},
 	}
-	handler := buildSPAFallbackHandler(fs.FS(uiFS), "/", "en")
+	handler := buildSPAFallbackHandler(fs.FS(uiFS), "/", "en", config.WebPWASpec{})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/overview", nil))
 
@@ -264,4 +279,187 @@ func TestEmbeddedUIWithBasePath(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), `<html lang="`+testCase.locale+`">`)
 		})
 	}
+}
+
+func TestPWAURLsFromServicePage(t *testing.T) {
+	shortcutIconPaths := []string{"icons/shortcut-assistant.png", "icons/shortcut-events.png"}
+	uiFS := ui.FS
+	if _, err := fs.Stat(uiFS, "assets"); errors.Is(err, fs.ErrNotExist) {
+		// A clean checkout embeds a placeholder index. Mirror Vite's production base for Go-only runs.
+		index, err := os.ReadFile("../../../ui/index.html")
+		require.NoError(t, err)
+		manifest, err := os.ReadFile("../../../ui/public/manifest.webmanifest")
+		require.NoError(t, err)
+		files := fstest.MapFS{
+			"index.html":           {Data: []byte(strings.ReplaceAll(string(index), "%BASE_URL%", "./"))},
+			"manifest.webmanifest": {Data: manifest},
+		}
+		for _, iconPath := range shortcutIconPaths {
+			data, err := os.ReadFile("../../../ui/public/" + iconPath)
+			require.NoError(t, err)
+			files[iconPath] = &fstest.MapFile{Data: data}
+		}
+		uiFS = files
+	}
+
+	for _, tc := range []struct {
+		name              string
+		basePath          string
+		prefix            string
+		locale            string
+		pwa               config.WebPWASpec
+		wantName          string
+		wantShortName     string
+		wantShortcutNames [2]string
+	}{
+		{
+			name:              "root with default name",
+			basePath:          "/",
+			locale:            "en",
+			wantName:          "Swarm Deploy",
+			wantShortName:     "Swarm Deploy",
+			wantShortcutNames: [2]string{"Ask the assistant", "Events & Alerts"},
+		},
+		{
+			name:              "prefix with custom name",
+			basePath:          "/infra/swarm",
+			prefix:            "/infra/swarm",
+			locale:            "ru",
+			pwa:               config.WebPWASpec{Name: "My Cluster", ShortName: "mc"},
+			wantName:          "My Cluster",
+			wantShortName:     "mc",
+			wantShortcutNames: [2]string{"Спросить ассистента", "События и алерты"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const origin = "https://swarm.example"
+			handler := buildRouter(tc.basePath, tc.locale, tc.pwa, http.NotFoundHandler(), uiFS)
+			page := httptest.NewRequest(http.MethodGet, origin+tc.prefix+"/services/app/api", nil)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, page)
+			require.Equal(t, http.StatusOK, rec.Code)
+
+			doc, err := html.Parse(rec.Body)
+			require.NoError(t, err)
+			head := findPWAElement(t, doc, "head", "")
+			base := resolvePWAURL(t, page.URL, pwaAttr(findPWAElement(t, head, "base", ""), "href"))
+			manifestLink := findPWAElement(t, head, "link", "manifest")
+			manifestURL := resolvePWAURL(t, base, pwaAttr(manifestLink, "href"))
+			appleLink := findPWAElement(t, head, "link", "apple-touch-icon")
+			appleURL := resolvePWAURL(t, base, pwaAttr(appleLink, "href"))
+			assert.Equal(t, "use-credentials", pwaAttr(manifestLink, "crossorigin"))
+			assert.Equal(t, origin+tc.prefix+"/manifest.webmanifest", manifestURL.String())
+			assert.Equal(t, origin+tc.prefix+"/icons/apple-touch-icon.png", appleURL.String())
+
+			rec = httptest.NewRecorder()
+			manifestRequest := httptest.NewRequest(http.MethodGet, manifestURL.String(), nil)
+			manifestRequest.Header.Set("Accept-Language", "fr")
+			handler.ServeHTTP(rec, manifestRequest)
+			require.Equal(t, http.StatusOK, rec.Code)
+			assert.Equal(t, "application/manifest+json", rec.Header().Get("Content-Type"))
+			var manifest struct {
+				Name      string `json:"name"`
+				ShortName string `json:"short_name"`
+				StartURL  string `json:"start_url"`
+				Scope     string `json:"scope"`
+				Icons     []struct {
+					Src string `json:"src"`
+				} `json:"icons"`
+				Shortcuts []struct {
+					Name  string `json:"name"`
+					URL   string `json:"url"`
+					Icons []struct {
+						Src     string `json:"src"`
+						Sizes   string `json:"sizes"`
+						Type    string `json:"type"`
+						Purpose string `json:"purpose"`
+					} `json:"icons"`
+				} `json:"shortcuts"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &manifest))
+			assert.Equal(t, tc.wantName, manifest.Name)
+			assert.Equal(t, tc.wantShortName, manifest.ShortName)
+			assert.Equal(t, origin+tc.prefix+"/", resolvePWAURL(t, manifestURL, manifest.StartURL).String())
+			assert.Equal(t, origin+tc.prefix+"/", resolvePWAURL(t, manifestURL, manifest.Scope).String())
+
+			require.Len(t, manifest.Shortcuts, 2)
+			assert.Equal(t, tc.wantShortcutNames[0], manifest.Shortcuts[0].Name)
+			assert.Equal(t, tc.wantShortcutNames[1], manifest.Shortcuts[1].Name)
+			assert.Equal(t, origin+tc.prefix+"/overview?assistant=new", resolvePWAURL(t, manifestURL, manifest.Shortcuts[0].URL).String())
+			assert.Equal(t, origin+tc.prefix+"/events", resolvePWAURL(t, manifestURL, manifest.Shortcuts[1].URL).String())
+
+			for i, shortcut := range manifest.Shortcuts {
+				require.Len(t, shortcut.Icons, 1)
+				icon := shortcut.Icons[0]
+				assert.Equal(t, "192x192", icon.Sizes)
+				assert.Equal(t, "image/png", icon.Type)
+				assert.Equal(t, "any", icon.Purpose)
+				encoded, ok := strings.CutPrefix(icon.Src, "data:image/png;base64,")
+				require.True(t, ok, "shortcut icon must be embedded as a PNG data URL")
+				data, err := base64.StdEncoding.DecodeString(encoded)
+				require.NoError(t, err)
+				want, err := fs.ReadFile(uiFS, shortcutIconPaths[i])
+				require.NoError(t, err)
+				assert.Equal(t, want, data)
+				image, err := png.Decode(bytes.NewReader(data))
+				require.NoError(t, err)
+				assert.Equal(t, 192, image.Bounds().Dx())
+				assert.Equal(t, 192, image.Bounds().Dy())
+
+				darkPixels, transparentPixels := 0, 0
+				for y := image.Bounds().Min.Y; y < image.Bounds().Max.Y; y++ {
+					for x := image.Bounds().Min.X; x < image.Bounds().Max.X; x++ {
+						r, g, b, alpha := image.At(x, y).RGBA()
+						switch {
+						case alpha >= 0xe000 && max(r, g, b) <= 0x4000:
+							darkPixels++
+						case alpha == 0:
+							transparentPixels++
+						}
+					}
+				}
+				pixels := image.Bounds().Dx() * image.Bounds().Dy()
+				assert.Greater(t, transparentPixels, pixels/2, "shortcut icon needs a transparent background")
+				assert.Greater(t, darkPixels, pixels/20, "shortcut glyph should be visible on a light launcher tile")
+			}
+
+			var icons []string
+			for _, icon := range manifest.Icons {
+				icons = append(icons, resolvePWAURL(t, manifestURL, icon.Src).String())
+			}
+			assert.ElementsMatch(t, []string{
+				origin + tc.prefix + "/icons/icon-192.png",
+				origin + tc.prefix + "/icons/icon-512.png",
+				origin + tc.prefix + "/icons/icon-maskable-512.png",
+			}, icons)
+		})
+	}
+}
+
+func findPWAElement(t *testing.T, parent *html.Node, tag, rel string) *html.Node {
+	t.Helper()
+	for node := range parent.Descendants() {
+		if node.Type == html.ElementNode && node.Data == tag && (rel == "" || pwaAttr(node, "rel") == rel) {
+			return node
+		}
+	}
+	require.FailNowf(t, "missing HTML element", "tag=%q rel=%q", tag, rel)
+	return nil
+}
+
+func pwaAttr(node *html.Node, key string) string {
+	for _, attr := range node.Attr {
+		if attr.Key == key {
+			return attr.Val
+		}
+	}
+	return ""
+}
+
+func resolvePWAURL(t *testing.T, base *url.URL, ref string) *url.URL {
+	t.Helper()
+	require.NotEmpty(t, ref)
+	resolved, err := base.Parse(ref)
+	require.NoError(t, err)
+	return resolved
 }

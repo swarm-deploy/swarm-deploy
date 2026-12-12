@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import DeploymentDetailsModal from "../components/overview/DeploymentDetailsModal.vue";
-import SecretDetailsModal from "../components/secrets/SecretDetailsModal.vue";
+import SecretDetailsView from "./SecretDetailsView.vue";
 import ServiceConfigView from "./ServiceConfigView.vue";
 import ServiceView from "./ServiceView.vue";
 
@@ -24,7 +24,7 @@ const api = vi.hoisted(() => ({
   setServiceSyncPause: vi.fn(),
 }));
 
-vi.mock("../api/cluster", () => ({ fetchNetworks: api.fetchNetworks }));
+vi.mock("../api/cluster", () => ({ fetchNetworks: api.fetchNetworks, fetchClusterInfo: vi.fn().mockResolvedValue({ journal_enabled: false }) }));
 vi.mock("../api/overview", async (importOriginal) => ({
   ...await importOriginal<typeof import("../api/overview")>(),
   fetchDeployment: api.fetchDeployment,
@@ -76,6 +76,9 @@ async function mountPage(path = "/services/infra/api") {
     routes: [
       { path: "/services/:stack/:service", name: "service-details", component: ServiceView },
       { path: "/services/:stack/:service/configs/:config", name: "service-config", component: ServiceConfigView },
+      { path: "/secrets", name: "secrets", component: blank },
+      { path: "/secrets/:secret", name: "secret-details", component: SecretDetailsView },
+      { path: "/networks/:network", name: "network-details", component: blank },
       { path: "/stacks/:stack", name: "stack-details", component: blank },
       { path: "/realtime", name: "realtime", component: blank },
       { path: "/deployments", name: "deployments", component: blank },
@@ -83,8 +86,8 @@ async function mountPage(path = "/services/infra/api") {
   });
   await router.push(path);
   const wrapper = mount({
-    components: { DeploymentDetailsModal, SecretDetailsModal },
-    template: "<RouterView /><DeploymentDetailsModal /><SecretDetailsModal />",
+    components: { DeploymentDetailsModal },
+    template: "<RouterView /><DeploymentDetailsModal />",
   }, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
   cleanup.push(() => wrapper.unmount());
   await flushPromises();
@@ -133,11 +136,22 @@ afterEach(() => {
 });
 
 describe("ServiceView", () => {
+  it("closes the service actions when clicking outside", async () => {
+    const wrapper = await mountPage();
+    const menu = wrapper.get<HTMLDetailsElement>(".app-action-menu");
+    menu.element.open = true;
+    await menu.get(".app-action-menu-items").trigger("click");
+    expect(menu.element.open).toBe(true);
+    document.body.click();
+    expect(menu.element.open).toBe(false);
+  });
+
   it("shows service metadata and the live status with a scoped Realtime link", async () => {
     const wrapper = await mountPage();
     const header = wrapper.get(".service-heading");
-    expect(header.get(".service-actions-items").text()).toBe("Pause sync");
-    expect(header.find(".service-actions-items a").exists()).toBe(false);
+    expect(header.get('[aria-label="Service actions"]').text()).toBe("⋯");
+    expect(header.get(".app-action-menu-items").text()).toBe("Pause sync");
+    expect(header.find(".app-action-menu-items a").exists()).toBe(false);
     expect(header.findAll(".app-status-badge").map((badge) => badge.text())).toEqual(["2 / 2 replicas"]);
     expect(header.get(".app-status-badge").classes()).toContain("app-status-badge--success");
     expect(header.get('a[href="/stacks/infra"]').text()).toBe("infra");
@@ -163,8 +177,8 @@ describe("ServiceView", () => {
     expect(link.text()).toBe("Dashboard");
     expect(link.attributes("target")).toBe("_blank");
     expect(table.get("time").attributes("datetime")).toBe(date);
-    expect(wrapper.get('table[aria-label="Service resources"]').findAll("th").map((th) => th.text())).toEqual([
-      "Requested / limited RAM", "Requested / limited CPU",
+    expect(wrapper.get('table[aria-label="Service resources"]').findAll("tbody th").map((th) => th.text())).toEqual([
+      "Reservation", "Limit",
     ]);
   });
 
@@ -220,11 +234,11 @@ describe("ServiceView", () => {
   it("cancels Pause Sync without submitting the form", async () => {
     api.getServiceSyncPause.mockResolvedValue({ effective_paused: false });
     const wrapper = await mountPage();
-    await wrapper.get(".service-actions button").trigger("click");
+    await wrapper.get(".app-action-menu-items button").trigger("click");
     await flushPromises();
 
     const dialog = wrapper.get('form[aria-labelledby="service-pause-title"]');
-    expect(dialog.get('button[type="submit"]').text()).toBe("Pause sync");
+    expect(dialog.get('button[type="submit"]').text()).toBe("Pause");
     await dialog.get(".app-button--secondary").trigger("click");
 
     expect(wrapper.find('form[aria-labelledby="service-pause-title"]').exists()).toBe(false);
@@ -237,7 +251,7 @@ describe("ServiceView", () => {
     await wrapper.get(".service-labels-show").trigger("click");
     const labels = wrapper.get('.modal[aria-hidden="false"] [role="dialog"][aria-labelledby="service-labels-title"]');
     expect(labels.get("h2").text()).toBe("Service labels");
-    expect(labels.findAll(".service-labels-group-header span").map((item) => item.text())).toEqual(["2", "1", "1"]);
+    expect(labels.findAll(".service-labels-group-header span")).toHaveLength(0);
     expect(labels.findAll("h3").map((item) => item.text())).toEqual(["Custom", "Docker", "Swarm Deploy"]);
     expect(labels.text()).toContain("com.docker.stack.namespace");
     expect(labels.text()).toContain("swarm-deploy.gitops");
@@ -246,28 +260,26 @@ describe("ServiceView", () => {
     expect(wrapper.find('.modal[aria-hidden="false"] [role="dialog"][aria-labelledby="service-labels-title"]').exists()).toBe(false);
   });
 
-  it("opens the Network details dialog with subnet, gateway and connected services", async () => {
+  it("links the attached network to its details page", async () => {
     const wrapper = await mountPage();
-    const buttons = wrapper.findAll("button.service-entity");
-    await buttons.find((button) => button.text().includes("infra-overlay"))!.trigger("click");
-    const dialog = wrapper.get('.modal[aria-hidden="false"] [role="dialog"][aria-labelledby="network-details-title"]');
-    for (const value of ["10.0.4.0/24", "10.0.4.1", "infra_worker", "infra_api"]) {
-      expect(dialog.text()).toContain(value);
-    }
-    expect(dialog.text()).not.toContain("infra_other");
+    const link = wrapper.findAll("a.service-entity").find((item) => item.text().includes("infra-overlay"));
+    expect(link?.attributes("href")).toBe("/networks/overlay-id");
+    expect(wrapper.find('[role="dialog"][aria-labelledby="network-details-title"]').exists()).toBe(false);
   });
 
-  it("opens the existing Secret details dialog", async () => {
+  it("links an attached secret to its canonical details page", async () => {
     const wrapper = await mountPage();
-    await wrapper.findAll("button.service-entity").find((button) => button.text().includes("api-token"))!.trigger("click");
+    const link = wrapper.findAll("a.service-entity").find((item) => item.text().includes("api-token"))!;
+    expect(link.attributes("href")).toBe("/secrets/api-token");
+    await link.trigger("click");
     await flushPromises();
     expect(api.fetchSecretByName).toHaveBeenCalledExactlyOnceWith("api-token");
-    expect(wrapper.findAll('.modal[aria-hidden="false"] [role="dialog"]').some((dialog) => dialog.isVisible() && dialog.text().includes("api-token"))).toBe(true);
+    expect(wrapper.get('table[aria-label="Secret summary"]').text()).toContain("api-token");
   });
 
   it("links to the Config page with the service mount path", async () => {
     const wrapper = await mountPage();
-    const link = wrapper.get("a.service-entity");
+    const link = wrapper.findAll("a.service-entity").find((item) => item.text().includes("api-config"))!;
     expect(link.attributes("href")).toBe("/services/infra/api/configs/config-id?target=/etc/api.yaml");
     await link.trigger("click");
     await flushPromises();
@@ -278,7 +290,7 @@ describe("ServiceView", () => {
   it("opens real Deployment details and shows the original status vocabulary", async () => {
     const wrapper = await mountPage();
     const history = wrapper.get('table[aria-label="Deployment history"]');
-    expect(history.findAll("th").map((item) => item.text())).toEqual(["Version", "Status", "Started", "Details"]);
+    expect(history.findAll("th").map((item) => item.text())).toEqual(["Version", "Status", "Date", "Details"]);
     expect(history.text()).toContain("Superseded");
     expect(wrapper.get(".service-deployments .app-panel-header").text()).toBe("Deployments");
     expect(wrapper.get(".service-deployments").text()).not.toMatch(/Current|Git sync healthy/);

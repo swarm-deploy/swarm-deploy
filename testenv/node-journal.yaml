@@ -1,0 +1,22 @@
+mode: all
+grpc:
+  address: ":9090"
+metrics:
+  address: ":9091"
+database:
+  dsn: /data/node-journal.sqlite
+  max_size: 512MiB
+ingest:
+  max_batch_events: 500
+  max_request_bytes: 2097152
+  queue_size: 128
+producers:
+  stale_after: 2m
+retention:
+  period: 24h
+  cleanup_interval: 1h
+  batch_size: 1000
+resource_metrics:
+  enabled: true
+  warm_retention: 24h
+  cold_retention: 24h

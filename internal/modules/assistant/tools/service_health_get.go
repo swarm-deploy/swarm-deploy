@@ -8,10 +8,9 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -56,8 +55,8 @@ type serviceHealthSources struct {
 
 // serviceHealthAlert is an open alert relevant to the service.
 type serviceHealthAlert struct {
-	alert  alertmodel.Alert
-	scope  alertmodel.ResourceType
+	alert  alertdomain.Alert
+	scope  alertdomain.ResourceType
 	linked bool
 }
 
@@ -98,7 +97,10 @@ func NewServiceHealthGet(
 // Definition returns tool metadata visible to the model.
 func (g *ServiceHealthGet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameServiceHealthGet,
+		Name:                  config.AssistantToolNameServiceHealthGet,
+		Tier:                  routing.ToolTierCore,
+		Category:              "services",
+		IncidentInvestigation: true,
 		Description: "Entry point for diagnosing one stack service. Returns the current health snapshot: overall " +
 			"status, health flags with severity and phase, open alerts with findings, the latest deployment " +
 			"containing the service (plus the last succeeded one when the latest failed), and failures of " +
@@ -143,7 +145,10 @@ func (g *ServiceHealthGet) Execute(ctx context.Context, request routing.Request)
 	if input.sources.Swarm == serviceHealthSourceOK && input.sources.Deployments == serviceHealthSourceOK &&
 		input.sources.Alerts == serviceHealthSourceOK && input.live == nil && input.latest == nil && len(input.alerts) == 0 {
 		return routing.Response{}, fmt.Errorf(
-			"service %q not found in stack %q: no live service and no deployment contains it", service, stack,
+			"service %q not found in stack %q: no live service and no deployment contains it. "+
+				"Only this exact pair was checked, not all stacks. If the stack was not verified, "+
+				"call service_list with {} and use its stack/service pair before concluding the service is absent",
+			service, stack,
 		)
 	}
 
@@ -302,17 +307,17 @@ func (g *ServiceHealthGet) getServiceDeployment(
 }
 
 func (g *ServiceHealthGet) collectAlerts(ctx context.Context, input *serviceHealthInput) {
-	serviceAlerts, err := g.alerts.List(ctx, alertstore.ListFilter{
-		Status:       alertmodel.AlertStatusOpen,
-		ResourceType: alertmodel.ResourceTypeService,
+	serviceAlerts, err := g.alerts.List(ctx, alertdomain.ListFilter{
+		Status:       alertdomain.AlertStatusOpen,
+		ResourceType: alertdomain.ResourceTypeService,
 		ResourceID:   input.stack + "/" + input.service,
 	})
 	if err != nil {
 		return
 	}
-	stackAlerts, err := g.alerts.List(ctx, alertstore.ListFilter{
-		Status:       alertmodel.AlertStatusOpen,
-		ResourceType: alertmodel.ResourceTypeStack,
+	stackAlerts, err := g.alerts.List(ctx, alertdomain.ListFilter{
+		Status:       alertdomain.AlertStatusOpen,
+		ResourceType: alertdomain.ResourceTypeStack,
 		ResourceID:   input.stack,
 	})
 	if err != nil {
@@ -322,14 +327,14 @@ func (g *ServiceHealthGet) collectAlerts(ctx context.Context, input *serviceHeal
 	relevant := make([]serviceHealthAlert, 0, len(serviceAlerts)+len(stackAlerts))
 	for _, alert := range serviceAlerts {
 		relevant = append(relevant, serviceHealthAlert{
-			alert: alert, scope: alertmodel.ResourceTypeService, linked: true,
+			alert: alert, scope: alertdomain.ResourceTypeService, linked: true,
 		})
 	}
 	for _, alert := range stackAlerts {
 		linked, include := stackAlertRelevance(alert, input.deploymentIDs)
 		if include {
 			relevant = append(relevant, serviceHealthAlert{
-				alert: alert, scope: alertmodel.ResourceTypeStack, linked: linked,
+				alert: alert, scope: alertdomain.ResourceTypeStack, linked: linked,
 			})
 		}
 	}
@@ -345,7 +350,7 @@ func (g *ServiceHealthGet) collectAlerts(ctx context.Context, input *serviceHeal
 
 // stackAlertRelevance links a stack alert to the service through a deployment that contains it.
 // Alerts without a deployment (for example preparation failures) stay visible but unlinked.
-func stackAlertRelevance(alert alertmodel.Alert, deploymentIDs map[string]bool) (linked, include bool) {
+func stackAlertRelevance(alert alertdomain.Alert, deploymentIDs map[string]bool) (linked, include bool) {
 	if alert.DeploymentID == "" || deploymentIDs == nil {
 		return false, true
 	}

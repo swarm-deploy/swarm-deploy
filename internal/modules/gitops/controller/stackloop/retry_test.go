@@ -17,12 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
@@ -45,7 +45,7 @@ func TestReconcileRetriesExhaustedVersionConflictsAfterBackoff(t *testing.T) {
 	now := time.Now().UTC()
 	clock := func() time.Time { return now }
 	newReconciler := func() *Reconciler {
-		return newTestReconciler(cfg, repository, deployments.NewService(db, bus, deployments.WithClock(clock)),
+		return newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus, deploymentcontroller.WithClock(clock)),
 			stackDeployer, &swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, stateStore, db)
 	}
 	desired := dockerswarm.ServiceSpec{
@@ -114,7 +114,7 @@ func TestReconcileDeferredFailureProtectsUnresolvedServiceAndFailureProjection(t
 	mockRepositoryFiles(repository, dir)
 	cfg := &config.Config{Spec: config.Spec{DataDir: filepath.Join(dir, ".data"), GitOps: config.GitOpsSpec{Sync: config.SyncSpec{Policy: config.SyncPolicySpec{SelfHeal: true}}}}}
 	bus := &dispatcher.NopDispatcher{}
-	lifecycle := deployments.NewService(db, bus)
+	lifecycle := deploymentcontroller.NewService(db, bus)
 	swarmService := &swarm.Swarm{Services: manager}
 	reconciler := newTestReconciler(cfg, repository, lifecycle, stackDeployer, swarmService, bus, &metrics.NopDeploys{}, stateStore, db)
 	req := ReconciliationRequest{Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "one"}
@@ -123,7 +123,7 @@ func TestReconcileDeferredFailureProtectsUnresolvedServiceAndFailureProjection(t
 	before := readSQLState(t, stateStore)
 	assert.Equal(t, "convergence_failed", before.Stacks["app"].LastError)
 	// Recreate both lifecycle and reconciler, keeping only SQLite state.
-	reconciler = newTestReconciler(cfg, repository, deployments.NewService(db, bus), stackDeployer, swarmService, bus, &metrics.NopDeploys{}, stateStore, db)
+	reconciler = newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus), stackDeployer, swarmService, bus, &metrics.NopDeploys{}, stateStore, db)
 	manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(nil, nil).Times(5)
 	for range 5 {
 		require.NoError(t, reconciler.Reconcile(t.Context(), req))
@@ -173,7 +173,7 @@ func TestReconcileRetriesDockerUnavailableAfterBackoff(t *testing.T) {
 				now := time.Now().UTC()
 				clock := func() time.Time { return now }
 				newReconciler := func() *Reconciler {
-					return newTestReconciler(cfg, repository, deployments.NewService(db, bus, deployments.WithClock(clock)),
+					return newTestReconciler(cfg, repository, deploymentcontroller.NewService(db, bus, deploymentcontroller.WithClock(clock)),
 						stackDeployer, &swarm.Swarm{Services: manager}, bus, &metrics.NopDeploys{}, stateStore, db)
 				}
 				req := ReconciliationRequest{Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "one"}

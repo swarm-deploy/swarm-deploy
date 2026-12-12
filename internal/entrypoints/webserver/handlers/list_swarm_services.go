@@ -11,8 +11,10 @@ import (
 )
 
 // ListSwarmServices returns live services directly from Docker Swarm.
-func (h *handler) ListSwarmServices(ctx context.Context) (*generated.SwarmServicesResponse, error) {
-	services, err := h.serviceInspector.ListServices(ctx, swarm.ListServicesFilter{})
+func (h *handler) ListSwarmServices(
+	ctx context.Context, params generated.ListSwarmServicesParams,
+) (*generated.SwarmServicesResponse, error) {
+	services, err := h.serviceInspector.ListServices(ctx, swarm.ListServicesFilter{NodeIDs: params.NodeID})
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to list swarm services", slog.Any("err", err))
 

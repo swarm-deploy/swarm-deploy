@@ -14,7 +14,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  compare: [stackName: string];
+  compare: [stackName: string, composeFile: string | undefined];
   commit: [commitHash: string];
   pause: [stackName: string];
 }>();
@@ -30,31 +30,54 @@ const statusVariant = computed(() => ({
 
 const serviceLabel = computed(() => plural("common.serviceCount", props.serviceCount));
 const pausedLabel = computed(() => t("stack.pausedCount", { count: formatNumber(props.stack.effectively_paused_services ?? 0) }));
+const stackPauseActive = computed(() => props.stack.stack_pause_active ?? false);
+const syncActionLabel = computed(() => stackPauseActive.value ? t("syncPause.resumeStack") : t("common.pauseSync"));
+const syncActionText = computed(() => stackPauseActive.value ? t("syncPause.resumeAction") : t("syncPause.pauseAction"));
 const stackAnchor = computed(() => `stack-${encodeURIComponent(props.stack.name)}`);
+
+function formatLastDeploy(raw: string | undefined): string {
+  if (!raw) return formatDate(raw);
+
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.valueOf())) return raw;
+
+  const options: Intl.DateTimeFormatOptions = {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  };
+  if (parsed.getFullYear() !== new Date().getFullYear()) options.year = "numeric";
+
+  return formatDate(raw, options);
+}
 </script>
 
 <template>
   <AppCard :id="stackAnchor" class="stack-card overview-stack-card" :class="`overview-stack-card--${statusKind}`">
     <header class="overview-stack-card-header">
       <h3 class="overview-stack-card-title" :title="stack.name"><RouterLink class="stack-card-link" :to="{ name: 'stack-details', params: { stack: stack.name } }">{{ stack.name }}</RouterLink></h3>
-      <div class="overview-stack-card-badges">
+      <div class="overview-stack-card-summary">
         <AppStatusBadge
           class="overview-stack-status-badge"
           :class="`overview-stack-status-badge--${statusKind}`"
           :variant="statusVariant"
-          filled
+          dot
         >
           {{ statusLabel }}
         </AppStatusBadge>
-        <span class="overview-stack-services-badge">{{ serviceLabel }}</span>
-        <span v-if="stack.effectively_paused_services" class="overview-stack-services-badge">{{ pausedLabel }}</span>
+        <div class="overview-stack-card-counts">
+          <span class="overview-stack-services-count">{{ serviceLabel }}</span>
+          <span v-if="stack.effectively_paused_services" class="overview-stack-paused-count">{{ pausedLabel }}</span>
+        </div>
       </div>
     </header>
 
     <dl class="overview-stack-card-metadata">
       <div>
         <dt>{{ t('stack.lastDeploy') }}</dt>
-        <dd>{{ formatDate(stack.last_deploy_at) }}</dd>
+        <dd>{{ formatLastDeploy(stack.last_deploy_at) }}</dd>
       </div>
       <div>
         <dt>{{ t('common.commit') }}</dt>
@@ -75,11 +98,35 @@ const stackAnchor = computed(() => `stack-${encodeURIComponent(props.stack.name)
     </dl>
 
     <footer class="overview-stack-card-actions">
-      <button type="button" class="overview-stack-card-action" @click.stop="emit('compare', stack.name)">
-        {{ t('stack.compareState') }}
+      <button
+        type="button"
+        class="overview-stack-card-action app-tooltip"
+        :aria-label="t('stack.compareState')"
+        :data-tooltip="t('stack.compareState')"
+        @click.stop="emit('compare', stack.name, stack.compose_file)"
+      >
+        <svg class="overview-stack-card-action-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16h7" />
+          <path d="M14 2v4h4M14 2l4 4v5" />
+          <path d="M8 9h6M8 12h3" />
+          <circle cx="15" cy="15" r="4.5" />
+          <path d="m18.25 18.25 3.25 3.25" />
+        </svg>
+        <span>{{ t('stack.compareAction') }}</span>
       </button>
-      <button type="button" class="overview-stack-card-action" @click.stop="emit('pause', stack.name)">
-        {{ t('common.pauseSync') }}
+      <button
+        type="button"
+        class="overview-stack-card-action app-tooltip"
+        :aria-label="syncActionLabel"
+        :data-tooltip="syncActionLabel"
+        @click.stop="emit('pause', stack.name)"
+      >
+        <svg class="overview-stack-card-action-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path v-if="stackPauseActive" d="m10 8 6 4-6 4Z" />
+          <path v-else d="M9.5 9v6M14.5 9v6" />
+        </svg>
+        <span>{{ syncActionText }}</span>
       </button>
     </footer>
   </AppCard>
@@ -94,4 +141,34 @@ const stackAnchor = computed(() => `stack-${encodeURIComponent(props.stack.name)
 .overview-stack-card-actions, .overview-stack-commit-badge { position: relative; z-index: 1; }
 .overview-stack-card-actions { pointer-events: none; }
 .overview-stack-card-action { pointer-events: auto; }
+.overview-stack-card-action + .overview-stack-card-action { border-left: 1px solid var(--surface-hover-strong); }
+.overview-stack-card-action-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.overview-stack-card-action.app-tooltip::after {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.overview-stack-card-action.app-tooltip:first-child::after {
+  left: 12px;
+  transform: translateY(4px);
+}
+.overview-stack-card-action.app-tooltip:first-child:is(:hover, :focus-visible)::after {
+  transform: translateY(0);
+}
+.overview-stack-card-action.app-tooltip:last-child::after {
+  right: 12px;
+  left: auto;
+  transform: translateY(4px);
+}
+.overview-stack-card-action.app-tooltip:last-child:is(:hover, :focus-visible)::after {
+  transform: translateY(0);
+}
 </style>

@@ -63,10 +63,59 @@ func TestFinalizeTerminalServiceActionResult(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			answer, err := finalizeTerminalToolResult(testAssistantTexts(t, testCase.locale), testCase.toolName, testCase.toolResult)
 			require.NoError(t, err)
-			assert.NotEqual(t, testCase.toolResult, answer, "raw JSON must not be returned")
+			assert.NotEqual(t, testCase.toolResult, answer.text, "raw JSON must not be returned")
 			for _, expected := range testCase.answerContains {
-				assert.Contains(t, answer, expected)
+				assert.Contains(t, answer.text, expected)
 			}
+		})
+	}
+}
+
+func TestFinalizeGitPublicationArtifacts(t *testing.T) {
+	testCases := []struct {
+		name      string
+		toolName  string
+		result    string
+		wantText  string
+		artifacts []conversation.Artifact
+	}{
+		{
+			name: "pull request and branch", toolName: serviceSelfHealEnableTool,
+			result: `{"branch":"prod-api-enable-self-heal","branchUrl":"https://example.com/tree/prod-api-enable-self-heal",` +
+				`"mergeRequestUrl":"https://example.com/pull/42","pullRequestNumber":42}`,
+			wantText: "Published the service self-heal proposal to Git.",
+			artifacts: []conversation.Artifact{
+				{Type: conversation.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42"},
+				{Type: conversation.ArtifactTypeGitBranch, Label: "prod-api-enable-self-heal", URL: "https://example.com/tree/prod-api-enable-self-heal"},
+			},
+		},
+		{
+			name: "pull request failed", toolName: serviceImagePinTool,
+			result: `{"branch":"prod-api-pin-image","pullRequestFailed":true,` +
+				`"pullRequestError":"GitHub API returned 422: validation failed"}`,
+			wantText: "The branch was pushed, but GitHub could not open the pull request. " +
+				"Reason: GitHub API returned 422: validation failed",
+			artifacts: []conversation.Artifact{
+				{Type: conversation.ArtifactTypeGitBranch, Label: "prod-api-pin-image"},
+			},
+		},
+		{
+			name: "already applied", toolName: serviceImagePinTool,
+			result:   `{"alreadyPinned":true}`,
+			wantText: "No new branch was created.",
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			result, err := finalizeTerminalToolResult(testAssistantTexts(t, "en"), testCase.toolName, testCase.result)
+			require.NoError(t, err)
+			assert.Contains(t, result.text, testCase.wantText)
+			for index := range result.artifacts {
+				assert.NotEmpty(t, result.artifacts[index].ID)
+				result.artifacts[index].ID = ""
+			}
+			assert.Equal(t, testCase.artifacts, result.artifacts)
 		})
 	}
 }
@@ -91,7 +140,7 @@ func TestPromptInjectionReportIsTerminalAndSuppressesOperationalTools(t *testing
 
 	require.Equal(t, StatusCompleted, response.Status)
 	assert.Equal(t, "Request was rejected by prompt injection protection.", response.Answer)
-	assert.Equal(t, int64(2), chatCalls.Load(), "router and first generation should be the only model calls")
+	assert.Equal(t, int64(1), chatCalls.Load(), "first generation should be the only model call")
 	assert.Equal(t, []string{assistantPromptInjectionReportTool}, tools.calls)
 }
 
@@ -113,7 +162,7 @@ func TestMutatingToolCallsAreRejectedBeforeExecutor(t *testing.T) {
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "mutation rejected", response.Answer)
 			assert.Empty(t, tools.calls, "model-selected mutation must never reach the executor")
-			assert.Equal(t, int64(3), chatCalls.Load())
+			assert.Equal(t, int64(2), chatCalls.Load())
 		})
 	}
 }
@@ -135,9 +184,9 @@ func TestToolCallWithoutExecutorDefinitionIsRejected(t *testing.T) {
 	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
 	g := &graph{tools: tools}
 
-	_, err := g.executeToolCall(t.Context(), llm.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
+	_, _, _, err := g.executeToolCall(t.Context(), llm.ToolCall{Name: "undeclared_tool"}, map[string]struct{}{
 		"undeclared_tool": {},
-	})
+	}, routing.ExecutionContext{})
 
 	require.Error(t, err)
 	assert.Empty(t, tools.calls, "a tool without a declared definition must not reach the executor")
@@ -196,7 +245,7 @@ func TestTerminalToolFallbacksToGeneration(t *testing.T) {
 
 			require.Equal(t, StatusCompleted, response.Status)
 			assert.Equal(t, "answer from fallback generation", response.Answer)
-			assert.Equal(t, int64(3), chatCalls.Load(), "fallback must call generation after the tool result")
+			assert.Equal(t, int64(2), chatCalls.Load(), "fallback must call generation after the tool result")
 		})
 	}
 }
@@ -229,14 +278,18 @@ func TestTerminalToolResultInjectionIsGuardedBeforeFinalization(t *testing.T) {
 	response := assistantService.Chat(context.Background(), ChatRequest{Message: "Confirmed restart"})
 
 	assert.Equal(t, StatusRejected, response.Status)
-	assert.Equal(t, int64(2), chatCalls.Load(), "guard must reject before finalization or another generation")
+	assert.Equal(t, int64(1), chatCalls.Load(), "guard must reject before finalization or another generation")
 	polled := assistantService.Chat(t.Context(), ChatRequest{RequestID: response.RequestID})
 	require.Equal(t, StatusRejected, polled.Status)
 	chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
 	require.NoError(t, err)
 	require.True(t, found)
-	assert.Equal(t, []conversation.Turn{{Role: "user", Content: "Confirmed restart"}}, chat.Turns)
-	assert.Equal(t, &conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8}, chat.Usage)
+	require.Len(t, chat.Turns, 1)
+	assert.False(t, chat.Turns[0].CreatedAt.IsZero())
+	assert.Equal(t, conversation.Turn{
+		CreatedAt: chat.Turns[0].CreatedAt, Role: "user", Content: "Confirmed restart",
+	}, chat.Turns[0])
+	assert.Equal(t, &conversation.TokenUsage{InputTokens: 3, OutputTokens: 1, TotalTokens: 4}, chat.Usage)
 }
 
 func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) {
@@ -251,13 +304,13 @@ func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) 
 			},
 		},
 	}
-	request := llm.Request{
+	request := llm.CompletionRequest{
 		Messages: []llm.Message{
 			{Role: "system", Content: "system"},
 			{Role: "user", Content: sensitiveText},
 			{Role: "tool", Content: "runtime-result", Name: "service_logs_get", ToolCallID: "tool-1"},
 		},
-		Tools: []routing.ToolDefinition{definition},
+		Tools: modelTools([]routing.ToolDefinition{definition}),
 	}
 	prepared := preparedRequestSizes{
 		systemPromptChars: textChars("system"),
@@ -267,7 +320,7 @@ func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) 
 	diagnostics := calculateModelRequestDiagnostics(request, prepared)
 
 	assert.Equal(t, 1, diagnostics.toolCount)
-	assert.Equal(t, toolDefinitionsChars([]routing.ToolDefinition{definition}), diagnostics.toolsChars)
+	assert.Equal(t, toolDefinitionsChars(modelTools([]routing.ToolDefinition{definition})), diagnostics.toolsChars)
 	assert.Equal(t, modelMessageChars(request.Messages[2]), diagnostics.historyChars)
 	assert.Equal(t, len(request.Messages), diagnostics.messageCount)
 	assert.NotContains(t, fmt.Sprint(diagnostics), sensitiveText, "diagnostics must contain only numeric values")
@@ -285,8 +338,6 @@ func newTerminalTestServer(
 		w.Header().Set("Content-Type", "application/json")
 		switch call {
 		case 1:
-			writeChatResponse(t, w, string(RouteServices), nil)
-		case 2:
 			writeChatResponse(t, w, "", toolCalls)
 		default:
 			writeChatResponse(t, w, fallbackAnswer, nil)
@@ -321,7 +372,7 @@ func TestFinalizeTerminalToolResultRejectsRawOrIncompletePayload(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			answer, err := finalizeTerminalToolResult(testAssistantTexts(t, "en"), testCase.toolName, testCase.result)
 			require.Error(t, err)
-			assert.True(t, strings.TrimSpace(answer) == "")
+			assert.True(t, strings.TrimSpace(answer.text) == "")
 		})
 	}
 }

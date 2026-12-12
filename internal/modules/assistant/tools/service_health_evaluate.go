@@ -156,8 +156,11 @@ func analyzeServiceRuntime(
 	for _, task := range newestServiceTasksFirst(tasks) {
 		analysis.observeTask(task, template, readyNodes)
 	}
-	if len(analysis.failures) > 0 {
-		analysis.recordTaskFault(analysis.failures[0])
+	if analysis.fault == nil && len(analysis.failures) > 0 {
+		if fault := analysis.failures[0].Fault(); fault != nil {
+			analysis.fault = fault
+			analysis.faultTask = analysis.failures[0]
+		}
 	}
 	analysis.desired = serviceDesiredTaskCount(live, analysis.desiredTasks)
 
@@ -195,32 +198,30 @@ func (a *serviceRuntimeAnalysis) observeDesiredTask(task swarm.ServiceTask, curr
 		a.starting++
 	}
 	// A pending or rejected task Swarm still wants running explains the current deficit best.
-	a.recordTaskFault(task)
-}
-
-func (a *serviceRuntimeAnalysis) recordTaskFault(task swarm.ServiceTask) {
-	if isPermanentTaskFault(a.fault) {
-		return
+	if a.fault == nil {
+		if fault := task.Fault(); fault != nil {
+			a.fault = fault
+			a.faultTask = task
+		}
 	}
-	fault := task.Fault()
-	if fault != nil && (a.fault == nil || isPermanentTaskFault(fault)) {
-		a.fault = fault
-		a.faultTask = task
-	}
-}
-
-func isPermanentTaskFault(fault faults.Coded) bool {
-	if fault == nil {
-		return false
-	}
-	classified, ok := errors.AsType[faults.Error](fault)
-	return !ok || !classified.Temporary()
 }
 
 // hardEvidence reports failures that a rollout or startup cannot explain.
 func (a *serviceRuntimeAnalysis) hardEvidence() bool {
-	return isPermanentTaskFault(a.fault) || a.unavailableNodeTasks > 0 ||
-		len(a.failures) >= serviceHealthRestartLoopThreshold
+	return a.hardTaskFault() || a.unavailableNodeTasks > 0 || len(a.failures) >= serviceHealthRestartLoopThreshold
+}
+
+func (a *serviceRuntimeAnalysis) hardTaskFault() bool {
+	if a.fault == nil {
+		return false
+	}
+	// A temporary registry diagnostic must not turn a startup warning into an active failure.
+	if a.fault.FaultCode() == faults.CodeImagePullFailed {
+		if fault, ok := errors.AsType[faults.Error](a.fault); ok && fault.Temporary() {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *serviceRuntimeAnalysis) transient() bool {
@@ -230,12 +231,10 @@ func (a *serviceRuntimeAnalysis) transient() bool {
 // deficitReason classifies why fewer tasks run than desired, from the most to the least specific evidence.
 func (a *serviceRuntimeAnalysis) deficitReason() (string, swarm.ServiceTask) {
 	switch {
-	case isPermanentTaskFault(a.fault):
+	case a.fault != nil:
 		return string(a.fault.FaultCode()), a.faultTask
 	case a.unavailableNodeTasks > 0:
 		return serviceHealthReasonNodeUnavailable, swarm.ServiceTask{}
-	case a.fault != nil:
-		return string(a.fault.FaultCode()), a.faultTask
 	case a.transient() && a.starting > 0:
 		return serviceHealthReasonStarting, swarm.ServiceTask{}
 	case len(a.failures) > 0:

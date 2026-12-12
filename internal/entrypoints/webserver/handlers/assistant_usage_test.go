@@ -13,8 +13,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -25,14 +27,16 @@ func TestAssistantUsageHTTP(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	history := conversation.NewSQLHistoryStorage(db)
 	now := time.Now().UTC()
-	_, err = history.SaveTurns(ctx, "first-chat", "", conversation.TokenUsage{InputTokens: 12, OutputTokens: 3, TotalTokens: 16})
+	_, err = history.SaveTurns(ctx, "first-chat", conversation.SaveOptions{}, conversation.TokenUsage{InputTokens: 12, OutputTokens: 3, TotalTokens: 16})
 	require.NoError(t, err)
-	_, err = history.SaveTurns(ctx, "second-chat", "", conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8})
+	_, err = history.SaveTurns(ctx, "second-chat", conversation.SaveOptions{}, conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8})
 	require.NoError(t, err)
-	service, err := assistant.NewService(assistant.Config{
+	completer, embedder := newTestModelDependencies(t)
+	service, err := assistant.NewService(ctx, assistant.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, nil, nil, dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
+	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
+		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
 	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))

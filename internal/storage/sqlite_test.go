@@ -53,16 +53,60 @@ func openAtMigration1(t *testing.T) (*SQLXDatabase, *goose.Provider) {
 		"&_pragma=synchronous(FULL)&_txlock=immediate&_time_integer_format=unix_nano&_inttotime=1"
 	driver, err := sqlx.Open("sqlite", u.String())
 	require.NoError(t, err)
-	driver.SetMaxOpenConns(maxConnections)
-	driver.SetMaxIdleConns(maxConnections)
+	driver.SetMaxOpenConns(1)
+	driver.SetMaxIdleConns(1)
+	reader, err := sqlx.Open("sqlite", u.String()+"&mode=ro")
+	require.NoError(t, err)
+	reader.SetMaxOpenConns(maxReadConnections)
+	reader.SetMaxIdleConns(maxReadConnections)
 	transactor, get := txsqlx.NewTransactor(driver, txsqlx.NestedTransactionsSavepoints)
-	db := &SQLXDatabase{db: driver, get: get, transactor: transactor}
+	db := &SQLXDatabase{writer: driver, reader: reader, get: get, transactor: transactor}
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	provider, err := goose.NewProvider(goose.DialectSQLite3, driver.DB, sqlitemigrations.Files)
 	require.NoError(t, err)
 	_, err = provider.UpTo(t.Context(), 1)
 	require.NoError(t, err)
 	return db, provider
+}
+
+func TestAssistantArtifactsMigrationBackfillsChatArtifactsWithoutInventingTime(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 17)
+	require.NoError(t, err)
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	_, err = db.Exec(t.Context(),
+		"INSERT INTO assistant_chats(id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+		"chat", "Incident", now, now,
+	)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(),
+		"INSERT INTO assistant_turns(chat_id, sequence, payload) VALUES (?, ?, ?)",
+		"chat", 3,
+		`{"role":"assistant","content":"Published","artifacts":[{"type":"pull_request","label":"PR #42","url":"https://example.com/pull/42"}]}`,
+	)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+
+	var artifact struct {
+		ID           string       `db:"id"`
+		ChatID       string       `db:"chat_id"`
+		TurnSequence int          `db:"turn_sequence"`
+		Type         string       `db:"type"`
+		Label        string       `db:"label"`
+		URL          string       `db:"url"`
+		CreatedAt    sql.NullTime `db:"created_at"`
+	}
+	require.NoError(t, db.Get(t.Context(), &artifact,
+		"SELECT id, chat_id, turn_sequence, type, label, url, created_at FROM assistant_artifacts",
+	))
+	assert.NotEmpty(t, artifact.ID)
+	assert.Equal(t, "chat", artifact.ChatID)
+	assert.Equal(t, 3, artifact.TurnSequence)
+	assert.Equal(t, "pull_request", artifact.Type)
+	assert.Equal(t, "PR #42", artifact.Label)
+	assert.Equal(t, "https://example.com/pull/42", artifact.URL)
+	assert.False(t, artifact.CreatedAt.Valid, "legacy turns must not receive an invented artifact timestamp")
 }
 
 func TestDeploymentAttemptMigrationPreservesPopulatedV1Database(t *testing.T) {
@@ -414,6 +458,34 @@ func TestTimestampRoundTrip(t *testing.T) {
 	}))
 }
 
+func TestRAGEndpointMigrationPreservesLegacyCache(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 13)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO assistant_rag_embeddings
+		(stack,service,embedding_model,document_version,document_hash,dimensions,embedding,updated_at)
+		VALUES ('app','api','model',1,'hash',2,'[1,0]',0)`)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(t.Context(), 14)
+	require.NoError(t, err)
+	var entry struct {
+		EndpointHash string `db:"endpoint_hash"`
+		Embedding    string `db:"embedding"`
+	}
+	require.NoError(t, db.Get(t.Context(), &entry,
+		"SELECT endpoint_hash, embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Empty(t, entry.EndpointHash, "legacy endpoint is unknown and must not match any current endpoint hash")
+	assert.Equal(t, "[1,0]", entry.Embedding)
+
+	_, err = provider.Down(t.Context())
+	require.NoError(t, err)
+	var embedding string
+	require.NoError(t, db.Get(t.Context(), &embedding,
+		"SELECT embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Equal(t, "[1,0]", embedding)
+}
+
 func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	db, err := OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
@@ -455,7 +527,10 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 		"text-time", "NodeJoined", 1, "2026-04-05T06:07:08Z", `{}`)
 	require.Error(t, err, "SQL timestamps must be stored as INTEGER")
 
-	for _, table := range []string{"notification_messages", "alert_failure_streaks"} {
+	for _, table := range []string{
+		"notification_messages", "alert_failure_streaks", "assistant_rag_embeddings", "assistant_rag_metadata",
+		"assistant_artifacts", "assistant_artifact_resources", "networks",
+	} {
 		var count int
 		require.NoError(t, db.Get(t.Context(), &count,
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table))
@@ -464,7 +539,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 9, appliedVersions)
+	assert.Equal(t, 20, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
@@ -531,6 +606,52 @@ func TestFreshDatabaseHasAlertIndexedSchema(t *testing.T) {
 	assert.True(t, notNull["kind"])
 	assert.True(t, notNull["resource_type"])
 	assert.True(t, notNull["resource_id"])
+}
+
+func TestReleaseManagementMigrationUpgradesPopulatedDatabase(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 11)
+	require.NoError(t, err)
+	now := time.Date(2026, time.November, 4, 10, 0, 0, 0, time.UTC)
+	_, err = db.Exec(t.Context(), `INSERT INTO deployments
+		(id,stack,"commit",status,error_code,phase,started_at,finished_at,
+		 desired_payload,details_payload,changes_payload)
+		VALUES (?,?,?,?,?,?,?,NULL,'{}','{}','[]')`,
+		"existing-deployment", "prod", "commit", "running", "", "apply", now)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+
+	var existing int
+	require.NoError(t, db.Get(t.Context(), &existing,
+		"SELECT count(*) FROM deployments WHERE id = 'existing-deployment'"))
+	assert.Equal(t, 1, existing)
+	for _, table := range []string{"releases", "release_deployments"} {
+		var count int
+		require.NoError(t, db.Get(t.Context(), &count,
+			"SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", table))
+		assert.Equal(t, 1, count)
+	}
+
+	_, err = db.Exec(t.Context(), `INSERT INTO releases
+		(id,stack_name,service_name,source,external_id,author,body,created_at,updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`, "release-1", "prod", "api", "github", "org/api@1", "alice", "body", now, now)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO release_deployments(release_id,deployment_id,linked_at)
+		VALUES (?,?,?)`, "release-1", "logical-missing-deployment", now)
+	require.NoError(t, err, "deployment_id is a logical cross-module reference without an FK")
+	_, err = db.Exec(t.Context(), `INSERT INTO release_deployments(release_id,deployment_id,linked_at)
+		VALUES (?,?,?)`, "missing-release", "deployment", now)
+	require.Error(t, err, "release link must reference an owned Release")
+	_, err = db.Exec(t.Context(), `INSERT INTO releases
+		(id,stack_name,service_name,source,external_id,author,body,created_at,updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`, "release-2", "prod", "api", "github", "org/api@1", "alice", "body", now, now)
+	require.Error(t, err, "release identity is unique within one stack service")
+
+	var foreignTables []string
+	require.NoError(t, db.Select(t.Context(), &foreignTables,
+		"SELECT [table] FROM pragma_foreign_key_list('release_deployments') ORDER BY id"))
+	assert.Equal(t, []string{"releases"}, foreignTables)
 }
 
 func TestNestedTransactions(t *testing.T) {
@@ -760,20 +881,37 @@ func TestPragmasOnEveryPooledConnection(t *testing.T) {
 	db, err := OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	for range maxConnections {
-		conn, err := db.db.Conn(t.Context())
-		require.NoError(t, err)
-		defer conn.Close()
-		var foreignKeys, busyTimeout, synchronous int
-		var journal string
-		require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA foreign_keys").Scan(&foreignKeys))
-		require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA busy_timeout").Scan(&busyTimeout))
-		require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA synchronous").Scan(&synchronous))
-		require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA journal_mode").Scan(&journal))
-		assert.Equal(t, 1, foreignKeys)
-		assert.Equal(t, 5000, busyTimeout)
-		assert.Equal(t, 2, synchronous)
-		assert.Equal(t, "wal", journal)
+	for _, tc := range []struct {
+		name        string
+		pool        *sqlx.DB
+		connections int
+	}{
+		{name: "writer", pool: db.writer, connections: 1},
+		{name: "readers", pool: db.reader, connections: maxReadConnections},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Exercise replacement connections as well as the initial ones.
+			tc.pool.SetMaxIdleConns(0)
+			for range 2 {
+				func() {
+					for range tc.connections {
+						conn, err := tc.pool.Conn(t.Context())
+						require.NoError(t, err)
+						defer conn.Close()
+						var foreignKeys, busyTimeout, synchronous int
+						var journal string
+						require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA foreign_keys").Scan(&foreignKeys))
+						require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA busy_timeout").Scan(&busyTimeout))
+						require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA synchronous").Scan(&synchronous))
+						require.NoError(t, conn.QueryRowContext(t.Context(), "PRAGMA journal_mode").Scan(&journal))
+						assert.Equal(t, 1, foreignKeys)
+						assert.Equal(t, 5000, busyTimeout)
+						assert.Equal(t, 2, synchronous)
+						assert.Equal(t, "wal", journal)
+					}
+				}()
+			}
+		})
 	}
 }
 
@@ -835,4 +973,49 @@ func TestOpenIgnoresLegacyJSONFiles(t *testing.T) {
 		t.Context(), &legacyTableCount, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='legacy_imports'",
 	))
 	assert.Zero(t, legacyTableCount)
+}
+
+func TestRAGMetadataMigrationPreservesLegacyCache(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 14)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO assistant_rag_embeddings
+  (stack,service,embedding_model,endpoint_hash,document_version,document_hash,dimensions,embedding,updated_at)
+  VALUES ('app','api','model','endpoint',1,'hash',2,'[1,0]',0)`)
+	require.NoError(t, err)
+	_, err = provider.UpTo(t.Context(), 15)
+	require.NoError(t, err)
+	var count int
+	require.NoError(t, db.Get(t.Context(), &count, "SELECT count(*) FROM assistant_rag_metadata"))
+	assert.Zero(t, count, "migration must not guess the embedding space")
+	_, err = provider.Down(t.Context())
+	require.NoError(t, err)
+	var embedding string
+	require.NoError(t, db.Get(t.Context(), &embedding,
+		"SELECT embedding FROM assistant_rag_embeddings WHERE stack='app' AND service='api'"))
+	assert.Equal(t, "[1,0]", embedding)
+}
+
+func TestServiceCatalogOwnershipMigrationBackfillsEveryLegacyRow(t *testing.T) {
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(t.Context(), 19)
+	require.NoError(t, err)
+	for _, payload := range []string{
+		`{}`, `{"managed":false,"spec":{"labels":{}}}`,
+		`{"managed":false,"spec":{"labels":{"org.swarm-deploy.service.managed":"false"}}}`,
+		`{"managed":true,"spec":{"labels":{"org.swarm-deploy.service.managed":"true"}}}`,
+	} {
+		_, err = db.Exec(t.Context(), "INSERT INTO services(stack,name,payload) VALUES(?,?,?)", "app", payload, payload)
+		require.NoError(t, err)
+	}
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+	var owners []string
+	require.NoError(t, db.Select(t.Context(), &owners, "SELECT managed_by FROM services"))
+	assert.Equal(t, []string{"gitops", "gitops", "gitops", "gitops"}, owners)
+	_, err = db.Exec(t.Context(), "INSERT INTO services(stack,name,payload) VALUES('','new','{}')")
+	require.NoError(t, err)
+	var unowned int
+	require.NoError(t, db.Get(t.Context(), &unowned, "SELECT count(*) FROM services WHERE managed_by IS NULL"))
+	assert.Equal(t, 1, unowned)
 }

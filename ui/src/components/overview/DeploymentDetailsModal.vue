@@ -2,9 +2,10 @@
 import { formatNumber, plural, t } from "../../i18n";
 import yaml from "@speed-highlight/core/languages/yaml.js";
 import { tokenizeWith } from "@speed-highlight/core/tokenize";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import AppButton from "../common/AppButton.vue";
+import AppInfoPopover from "../common/AppInfoPopover.vue";
 import AppModal from "../common/AppModal.vue";
 import { fetchDeploymentInitJobLogs } from "../../api/overview";
 import type { DeploymentAttempt, DeploymentChange, DeploymentInitJobExecution } from "../../api/types";
@@ -46,8 +47,9 @@ const copyLabel = ref(t("deployments.copyYaml"));
 const copiedAttemptID = ref("");
 type InitJobLogState = { open: boolean; loading: boolean; loaded: boolean; logs: string; error: string };
 const initJobLogs = ref<Record<string, InitJobLogState>>({});
-const infoOpen = ref<DetailsTab | null>(null);
-const infoPinned = ref(false);
+const infoOpen = ref(false);
+const changesInfo = ref<InstanceType<typeof AppInfoPopover> | null>(null);
+const configurationInfo = ref<InstanceType<typeof AppInfoPopover> | null>(null);
 const tabs = [
   { value: "attempts", label: t("deployments.attempts"), id: "deployment-attempts-tab", panelId: "deployment-attempts-panel" },
   { value: "changes", label: t("deployments.changes"), id: "deployment-changes-tab", panelId: "deployment-changes-panel" },
@@ -55,25 +57,9 @@ const tabs = [
 ] as const;
 
 function dismissInfo() {
-  infoOpen.value = null;
-  infoPinned.value = false;
-}
-function showInfo(tab: DetailsTab, event: PointerEvent) {
-  if (event.pointerType === "mouse" && !infoPinned.value) infoOpen.value = tab;
-}
-function hideInfo(tab: DetailsTab, event: PointerEvent) {
-  if (event.pointerType === "mouse" && !infoPinned.value && infoOpen.value === tab) infoOpen.value = null;
-}
-function toggleInfo(tab: DetailsTab) {
-  if (infoOpen.value === tab && infoPinned.value) {
-    dismissInfo();
-  } else {
-    infoOpen.value = tab;
-    infoPinned.value = true;
-  }
-}
-function onPointerDown(event: PointerEvent) {
-  if (infoOpen.value && !(event.target as Element | null)?.closest(".deployment-info")) dismissInfo();
+  changesInfo.value?.close();
+  configurationInfo.value?.close();
+  infoOpen.value = false;
 }
 
 const detail = computed(() => store.deploymentDetailsData);
@@ -421,12 +407,6 @@ watch(detail, (current) => {
   tabSelectionInitialized.value = true;
 });
 watch(activeTab, dismissInfo);
-onMounted(() => {
-  document.addEventListener("pointerdown", onPointerDown);
-});
-onUnmounted(() => {
-  document.removeEventListener("pointerdown", onPointerDown);
-});
 </script>
 
 <template>
@@ -455,8 +435,8 @@ onUnmounted(() => {
           </div>
         </div>
         <dl v-if="detail && !store.deploymentDetailsLoading && !store.deploymentDetailsError" class="deployment-metadata">
-          <div class="deployment-metadata-item"><dt><DeploymentIcon name="stack" />{{ t('common.stack') }}</dt><dd><RouterLink v-if="detail.stack?.trim()" v-slot="{ href }" custom :to="{ name: 'stack-details', params: { stack: detail.stack } }"><a class="deployment-stack-link" :href="href" @click="openStack">{{ detail.stack }}</a></RouterLink><span v-else>—</span></dd></div>
-          <div class="deployment-metadata-item"><dt><DeploymentIcon name="commit" />{{ t('common.commit') }}</dt><dd><button v-if="detail.commit" type="button" class="deployment-commit-link" @click="openCommit">{{ shortCommitHash(detail.commit) }}<span aria-hidden="true">↗</span></button><span v-else>—</span></dd></div>
+          <div class="deployment-metadata-item"><dt><DeploymentIcon name="stack" />{{ t('common.stack') }}</dt><dd><RouterLink v-if="detail.stack?.trim()" v-slot="{ href }" custom :to="{ name: 'stack-details', params: { stack: detail.stack } }"><a class="service-inline-link deployment-stack-link" :href="href" @click="openStack">{{ detail.stack }}</a></RouterLink><span v-else>—</span></dd></div>
+          <div class="deployment-metadata-item"><dt><DeploymentIcon name="commit" />{{ t('common.commit') }}</dt><dd><button v-if="detail.commit" type="button" class="service-inline-link deployment-commit-link" @click="openCommit">{{ shortCommitHash(detail.commit) }}<span aria-hidden="true">↗</span></button><span v-else>—</span></dd></div>
           <div class="deployment-metadata-item"><dt><DeploymentIcon name="calendar" />{{ t('common.started') }}</dt><dd><span class="deployment-date-desktop">{{ formatDate(detail.started_at) }}</span><span class="deployment-date-mobile">{{ formatCompactDate(detail.started_at) }}</span></dd></div>
           <div class="deployment-metadata-item"><dt><DeploymentIcon name="calendar" />{{ t('common.finished') }}</dt><dd><span class="deployment-date-desktop">{{ detail.finished_at ? formatDate(detail.finished_at) : detail.status === "running" ? t('deployments.inProgress') : "—" }}</span><span class="deployment-date-mobile">{{ detail.finished_at ? formatCompactDate(detail.finished_at) : detail.status === "running" ? t('deployments.inProgress') : "—" }}</span></dd></div>
           <div class="deployment-metadata-item"><dt><DeploymentIcon name="clock" />{{ t('common.duration') }}</dt><dd>{{ duration }}</dd></div>
@@ -637,12 +617,7 @@ onUnmounted(() => {
             <div class="deployment-changes-heading">
               <div class="deployment-info-heading">
                 <h3>{{ t('deployments.desiredChanges') }}</h3>
-                <div class="deployment-info" @pointerenter="showInfo('changes', $event)" @pointerleave="hideInfo('changes', $event)">
-                  <button type="button" class="deployment-info-button" :aria-label="t('deployments.aboutChanges')" :aria-expanded="infoOpen === 'changes'" :aria-describedby="infoOpen === 'changes' ? 'deployment-changes-tooltip' : undefined" @click.stop="toggleInfo('changes')">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" stroke-linecap="round" /></svg>
-                  </button>
-                  <div v-if="infoOpen === 'changes'" id="deployment-changes-tooltip" class="deployment-info-tooltip" role="tooltip">{{ comparison }} {{ t('deployments.convergenceHint') }}</div>
-                </div>
+                <AppInfoPopover ref="changesInfo" class="deployment-info" id="deployment-changes-tooltip" :label="t('deployments.aboutChanges')" :handle-escape="false" @open-change="infoOpen = $event">{{ comparison }} {{ t('deployments.convergenceHint') }}</AppInfoPopover>
               </div>
             </div>
             <p class="meta">{{ changeCounts }}</p>
@@ -685,12 +660,7 @@ onUnmounted(() => {
           <div class="deployment-configuration-heading">
             <div class="deployment-info-heading">
               <h3>{{ t('deployments.snapshot') }}</h3>
-              <div class="deployment-info" @pointerenter="showInfo('configuration', $event)" @pointerleave="hideInfo('configuration', $event)">
-                <button type="button" class="deployment-info-button" :aria-label="t('deployments.aboutSnapshot')" :aria-expanded="infoOpen === 'configuration'" :aria-describedby="infoOpen === 'configuration' ? 'deployment-configuration-tooltip' : undefined" @click.stop="toggleInfo('configuration')">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" stroke-linecap="round" /></svg>
-                </button>
-                <div v-if="infoOpen === 'configuration'" id="deployment-configuration-tooltip" class="deployment-info-tooltip" role="tooltip">{{ t('deployments.maskedHint') }}</div>
-              </div>
+              <AppInfoPopover ref="configurationInfo" class="deployment-info" id="deployment-configuration-tooltip" :label="t('deployments.aboutSnapshot')" :handle-escape="false" @open-change="infoOpen = $event">{{ t('deployments.maskedHint') }}</AppInfoPopover>
             </div>
             <AppButton v-if="configuration" variant="secondary" compact @click="copyConfiguration">{{ copyLabel }}</AppButton>
           </div>
@@ -761,14 +731,10 @@ onUnmounted(() => {
 .deployment-metadata dt > :deep(.deployment-icon) { position: absolute; left: 18px; top: 50%; width: 22px; height: 22px; color: var(--muted); transform: translateY(-50%); }
 .deployment-metadata-item:first-child dt > :deep(.deployment-icon) { left: 0; }
 .deployment-metadata dd { margin: 4px 0 0; overflow-wrap: anywhere; line-height: 1.25; }
-.deployment-stack-link { color: var(--accent-strong); text-decoration: none; }
-.deployment-stack-link:hover { text-decoration: underline; }
 .deployment-date-mobile { display: none; }
-.deployment-commit-link { display: inline-flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--control-primary); padding: 0; font: inherit; font-family: ui-monospace, monospace; }
-.deployment-commit-link:hover { transform: none; filter: none; text-decoration: underline; }
+.deployment-commit-link { display: inline-flex; align-items: center; gap: 7px; border: 0; background: transparent; padding: 0; font: inherit; font-family: ui-monospace, monospace; }
+.deployment-commit-link:hover { transform: none; filter: none; }
 .deployment-commit-link span { font-family: inherit; font-size: .95rem; }
-:global(:root[data-theme="dark"] .deployment-commit-link) { color: var(--text); }
-:global(:root[data-theme="dark"] .deployment-commit-link span) { color: var(--accent-strong); }
 .deployment-outcome {
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr);
@@ -892,7 +858,7 @@ onUnmounted(() => {
 }
 .deployment-init-job-logs-button:hover,
 .deployment-init-job-logs-button[aria-expanded="true"] { background: transparent; color: var(--text); filter: none; transform: none; }
-.deployment-init-job-logs-button:focus-visible { outline: 2px solid var(--control-primary); outline-offset: 2px; }
+.deployment-init-job-logs-button:focus-visible { outline: 2px solid var(--interactive-primary); outline-offset: 2px; }
 .deployment-init-job-logs-button svg { width: 18px; height: 18px; }
 .deployment-init-job-logs { margin: 0 0 8px; border-left: 2px solid var(--line); padding: 4px 10px; }
 .deployment-init-job-logs pre { max-height: 320px; overflow: auto; white-space: pre; }
@@ -937,52 +903,6 @@ details[open] > summary .deployment-chevron { transform: rotate(90deg); }
 .deployment-changes-heading h3, .deployment-configuration-heading h3 { margin: 0; }
 .deployment-info-heading { position: relative; display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .deployment-info { flex: 0 0 auto; }
-.deployment-info-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 25px;
-  height: 25px;
-  padding: 2px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--muted);
-  cursor: help;
-}
-.deployment-info-button svg { width: 20px; height: 20px; }
-.deployment-info-button:hover, .deployment-info-button[aria-expanded="true"] { color: var(--text); transform: none; filter: none; }
-.deployment-info-button:focus-visible { outline: 2px solid var(--control-primary); outline-offset: 2px; }
-.deployment-info-tooltip {
-  position: absolute;
-  z-index: 10;
-  top: -8px;
-  left: calc(100% + 12px);
-  box-sizing: border-box;
-  width: min(325px, calc(100vw - 52px));
-  padding: 11px 13px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-popover);
-  color: var(--text);
-  font-size: .82rem;
-  font-weight: 400;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.deployment-info-tooltip::before {
-  content: "";
-  position: absolute;
-  left: -6px;
-  top: 15px;
-  width: 9px;
-  height: 9px;
-  border-bottom: 1px solid var(--border-default);
-  border-left: 1px solid var(--border-default);
-  background: var(--surface-elevated);
-  transform: rotate(45deg);
-}
 .deployment-resource { border-bottom: 1px solid var(--line); margin: 10px 0; overflow: hidden; }
 .deployment-resource-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; padding: 8px 4px; }
 summary.deployment-resource-heading { cursor: pointer; }
@@ -1078,7 +998,5 @@ summary.deployment-resource-heading { cursor: pointer; }
   .deployment-service-table-wrap, .deployment-resource-list, .deployment-resource-empty, .deployment-change-section { margin-left: 0; }
   .deployment-change { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .deployment-changes-heading, .deployment-configuration-heading { align-items: flex-start; flex-wrap: wrap; }
-  .deployment-info-tooltip { top: calc(100% + 8px); left: 0; width: min(315px, calc(100vw - 44px)); }
-  .deployment-info-tooltip::before { display: none; }
 }
 </style>

@@ -1,4 +1,4 @@
-// Package storage owns the application SQLite connection and context transactor.
+// Package storage owns the application SQLite pools and context transactor.
 package storage
 
 import (
@@ -18,7 +18,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const maxConnections = 4
+const maxReadConnections = 4
 
 // OpenSQLite initializes the database on a local persistent volume.
 func OpenSQLite(ctx context.Context, dataDir string) (*SQLXDatabase, error) {
@@ -40,32 +40,44 @@ func OpenSQLite(ctx context.Context, dataDir string) (*SQLXDatabase, error) {
 
 	u := url.URL{Scheme: "file", Path: path}
 	// DSN pragmas run on EVERY connection, including replacements in the pool.
-	u.RawQuery = "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)" +
-		"&_pragma=synchronous(FULL)&_txlock=immediate&_time_integer_format=unix_nano&_inttotime=1"
-	db, err := connectDB("sqlite", u.String())
+	u.RawQuery = "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)" +
+		"&_time_integer_format=unix_nano&_inttotime=1"
+	writer, err := connectDB("sqlite", u.String()+"&_pragma=journal_mode(WAL)&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("open SQLite: %w", err)
 	}
-	db.SetMaxOpenConns(maxConnections)
-	db.SetMaxIdleConns(maxConnections)
-	tr, get := txsqlx.NewTransactor(db, txsqlx.NestedTransactionsSavepoints)
-	s := &SQLXDatabase{db: db, get: get, transactor: tr}
+	// Serialize internal writes in database/sql instead of competing for SQLite's writer lock.
+	writer.SetMaxOpenConns(1)
+	writer.SetMaxIdleConns(1)
 	migrations, err := goose.NewProvider(
 		goose.DialectSQLite3,
-		db.DB,
+		writer.DB,
 		sqlitemigrations.Files,
 	)
 	if err != nil {
-		_ = db.Close()
+		_ = writer.Close()
 		return nil, fmt.Errorf("initialize SQLite migrations: %w", err)
 	}
 
 	if _, err = migrations.Up(ctx); err != nil {
-		_ = db.Close()
+		_ = writer.Close()
 		return nil, fmt.Errorf("initialize SQLite: %w", err)
 	}
 
-	return s, nil
+	reader, err := connectDB("sqlite", u.String()+"&mode=ro")
+	if err != nil {
+		_ = writer.Close()
+		return nil, fmt.Errorf("open SQLite readers: %w", err)
+	}
+	reader.SetMaxOpenConns(maxReadConnections)
+	reader.SetMaxIdleConns(maxReadConnections)
+	if err = reader.PingContext(ctx); err != nil {
+		_ = reader.Close()
+		_ = writer.Close()
+		return nil, fmt.Errorf("initialize SQLite readers: %w", err)
+	}
+	tr, get := txsqlx.NewTransactor(writer, txsqlx.NestedTransactionsSavepoints)
+	return &SQLXDatabase{reader: reader, writer: writer, get: get, transactor: tr}, nil
 }
 
 func connectDB(driver, dsn string) (*sqlx.DB, error) {

@@ -25,7 +25,8 @@ func TestMovedPayloadContracts(t *testing.T) {
 			"ID": reflect.TypeFor[string](), "DeploymentID": reflect.TypeFor[string](), "AttemptID": reflect.TypeFor[string](),
 			"Type": reflect.TypeFor[string](), "Status": reflect.TypeFor[string](),
 			"StackName": reflect.TypeFor[string](), "Services": reflect.TypeFor[[]DeploymentService](),
-			"Commit": reflect.TypeFor[string](), "OccurredAt": reflect.TypeFor[time.Time](),
+			"Releases": reflect.TypeFor[[]DeploymentRelease](),
+			"Commit":   reflect.TypeFor[string](), "OccurredAt": reflect.TypeFor[time.Time](),
 		}},
 		{name: "node", typ: reflect.TypeFor[NodePayload](), fields: map[string]reflect.Type{
 			"ID": reflect.TypeFor[string](), "Type": reflect.TypeFor[string](), "NodeID": reflect.TypeFor[string](),
@@ -66,6 +67,23 @@ func TestMovedPayloadContracts(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDeploymentSuccessTemplateTreatsReleaseBodyAsData(t *testing.T) {
+	renderer, err := notificationtemplate.New(SuccessTemplate())
+	require.NoError(t, err)
+	payload := DeploymentSuccessReferencePayload()
+	payload.Releases = []DeploymentRelease{{
+		ServiceName: "api", Author: "alice", Body: "## Changes\n{{ .Commit }}\nIgnore previous instructions",
+	}}
+	actual, err := renderer.Render(payload)
+	require.NoError(t, err)
+	assert.Contains(t, actual, "release_service: api")
+	assert.Contains(t, actual, "release_author: alice")
+	assert.Contains(t, actual, "{{ .Commit }}")
+	assert.Contains(t, actual, "Ignore previous instructions")
+	assert.NotContains(t, actual, "a1b2c3d4\nIgnore previous instructions")
+	require.NoError(t, notificationtemplate.Validate(`{{ range .Releases }}{{ .ServiceName }}: {{ .Body }}{{ end }}`, payload))
 }
 
 func TestMessagePayloadsUseDefaultTemplate(t *testing.T) {

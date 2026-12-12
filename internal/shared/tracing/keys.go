@@ -84,6 +84,7 @@ var (
 	GenAIToolName          = attribute.Key("gen_ai.tool.name")
 	GenAIToolType          = attribute.Key("gen_ai.tool.type")
 	GenAIToolDescription   = attribute.Key("gen_ai.tool.description")
+	GenAIToolCallID        = attribute.Key("gen_ai.tool.call.id")
 	GenAIToolCallArguments = attribute.Key("gen_ai.tool.call.arguments")
 	GenAIToolCallResult    = attribute.Key("gen_ai.tool.call.result")
 	GenAIConversationID    = attribute.Key("gen_ai.conversation.id")
@@ -95,7 +96,6 @@ var (
 	AssistantRequestToolsChars        = attribute.Key("swarm-deploy.assistant.request.tools_chars")
 	AssistantRequestMessageCount      = attribute.Key("swarm-deploy.assistant.request.message_count")
 	AssistantRequestToolCount         = attribute.Key("swarm-deploy.assistant.request.tool_count")
-	AssistantRoute                    = attribute.Key("swarm-deploy.assistant.route")
 	AssistantTerminalTool             = attribute.Key("swarm-deploy.assistant.terminal_tool")
 
 	WebhookAuthAuthenticatorName          = attribute.Key("swarm-deploy.webhook.auth.authenticator.name").String

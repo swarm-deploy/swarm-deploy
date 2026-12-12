@@ -18,17 +18,20 @@ import (
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/middlewares"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
-	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"github.com/swarm-deploy/swarm-deploy/ui"
 )
 
@@ -40,13 +43,17 @@ type Application struct {
 
 const indexHtml = "index.html"
 
-func buildSPAFallbackHandler(uiFS fs.FS, basePath, locale string) http.Handler {
+func buildSPAFallbackHandler(uiFS fs.FS, basePath, locale string, pwaConfig config.WebPWASpec) http.Handler {
 	fileServer := http.FileServer(http.FS(uiFS))
 	indexBytes, indexErr := fs.ReadFile(uiFS, indexHtml)
 	if indexErr != nil {
 		panic(fmt.Errorf("read embedded index.html: %w", indexErr))
 	}
 	indexBytes = injectRuntimeConfig(indexBytes, basePath, locale)
+	manifestBytes, manifestErr := pwa.Prepare(uiFS, locale, pwaConfig)
+	if manifestErr != nil {
+		panic(manifestErr)
+	}
 
 	serveIndex := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -68,21 +75,26 @@ func buildSPAFallbackHandler(uiFS fs.FS, basePath, locale string) http.Handler {
 			serveIndex(w, r)
 			return
 		}
-
-		if cleanPath != indexHtml {
-			file, err := uiFS.Open(cleanPath)
-			if err == nil {
-				defer file.Close()
-
-				info, statErr := file.Stat()
-				if statErr == nil && !info.IsDir() {
-					fileServer.ServeHTTP(w, r)
-					return
-				}
-			}
+		if cleanPath == pwa.ManifestFile && manifestBytes != nil {
+			w.Header().Set("Content-Type", "application/manifest+json")
+			http.ServeContent(w, r, pwa.ManifestFile, time.Time{}, bytes.NewReader(manifestBytes))
+			return
 		}
 
-		serveIndex(w, r)
+		file, err := uiFS.Open(cleanPath)
+		if err != nil {
+			serveIndex(w, r)
+			return
+		}
+		defer file.Close()
+
+		info, err := file.Stat()
+		if err != nil || info.IsDir() {
+			serveIndex(w, r)
+			return
+		}
+
+		fileServer.ServeHTTP(w, r)
 	})
 }
 
@@ -110,11 +122,16 @@ func injectRuntimeConfig(indexBytes []byte, basePath, locale string) []byte {
 	return bytes.Replace(indexBytes, []byte("<head>"), []byte("<head>"+injection), 1)
 }
 
-func buildRouter(basePath, locale string, apiHandler http.Handler, uiFS fs.FS) http.Handler {
+func buildRouter(
+	basePath, locale string,
+	pwaConfig config.WebPWASpec,
+	apiHandler http.Handler,
+	uiFS fs.FS,
+) http.Handler {
 	mux := http.NewServeMux()
 
 	mountedAPIHandler := apiHandler
-	mountedUIHandler := buildSPAFallbackHandler(uiFS, basePath, locale)
+	mountedUIHandler := buildSPAFallbackHandler(uiFS, basePath, locale, pwaConfig)
 	if basePath != "/" {
 		mountedAPIHandler = http.StripPrefix(basePath, mountedAPIHandler)
 		mountedUIHandler = http.StripPrefix(basePath, mountedUIHandler)
@@ -176,11 +193,13 @@ func NewApplication(
 	swarmService *swarm.Swarm,
 	eventModule *event.Module,
 	resourcesModule *resources.Module,
+	clusterModule *cluster.Module,
 	recommendations recommendationstore.Store,
-	alerts alertstore.Store,
+	alerts alertdomain.Store,
 	assistantService assistant.Assistant,
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,
+	profiles *usecase.ResourceProfiles,
 ) (*Application, error) {
 	h := handlers.New(
 		webConfig.UI,
@@ -192,7 +211,9 @@ func NewApplication(
 		swarmService,
 		eventModule.History,
 		resourcesModule.ServiceStore,
-		resourcesModule.NodeStore,
+		clusterModule.NodeStore,
+		clusterModule.Journal,
+		resourcesModule.NetworkStore,
 		resourcesModule.Secrets.Store,
 		resourcesModule.SecretManagers,
 		recommendations,
@@ -202,6 +223,7 @@ func NewApplication(
 		deploymentsModule.Store,
 		taskLogs,
 		eventModule.Dispatcher,
+		profiles,
 	)
 
 	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(handlers.HandleHTTPError))
@@ -209,7 +231,7 @@ func NewApplication(
 		return nil, fmt.Errorf("build ogen api server: %w", err)
 	}
 
-	handler := buildRouter(webConfig.BasePath, string(language), apiHandler, ui.FS)
+	handler := buildRouter(webConfig.BasePath, string(language), webConfig.PWA, apiHandler, ui.FS)
 	auth, err := authenticator.Create(webConfig.Security.Authentication)
 	if err != nil {
 		return nil, fmt.Errorf("build authenticator: %w", err)

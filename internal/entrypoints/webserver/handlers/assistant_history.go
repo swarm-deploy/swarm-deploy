@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
@@ -42,22 +43,27 @@ func (h *handler) GetAssistantChat(
 	messages := make([]generated.AssistantChatMessage, 0, len(chat.Messages))
 	for _, message := range chat.Messages {
 		messages = append(messages, generated.AssistantChatMessage{
-			Sequence: message.Sequence,
-			Role:     toGeneratedAssistantChatMessageRole(message.Role),
-			Content:  message.Content,
-			Activity: append([]string(nil), message.Activity...),
+			Sequence:  message.Sequence,
+			CreatedAt: toOptDateTime(message.CreatedAt),
+			Role:      toGeneratedAssistantChatMessageRole(message.Role),
+			Content:   message.Content,
+			Activity:  append([]string(nil), message.Activity...),
+			Selection: toGeneratedAssistantSelection(message.Selection),
+			Artifacts: toGeneratedAssistantArtifacts(message.Artifacts),
 		})
 	}
 
 	return &generated.AssistantChatHistory{
-		ID:            chat.ID,
-		Title:         chat.Title,
-		CreatedAt:     chat.CreatedAt,
-		UpdatedAt:     chat.UpdatedAt,
-		Unread:        chat.Unread,
-		TokenUsage:    toGeneratedAssistantTokenUsage(chat.Usage),
-		Messages:      messages,
-		ActiveRequest: toGeneratedAssistantActiveChatRequest(chat.ActiveRequest),
+		ID:                    chat.ID,
+		Title:                 chat.Title,
+		CreatedAt:             chat.CreatedAt,
+		UpdatedAt:             chat.UpdatedAt,
+		Unread:                chat.Unread,
+		ReadOnly:              chat.ReadOnly,
+		IncidentInvestigation: chat.IncidentInvestigation,
+		TokenUsage:            toGeneratedAssistantTokenUsage(chat.Usage),
+		Messages:              messages,
+		ActiveRequest:         toGeneratedAssistantActiveChatRequest(chat.ActiveRequest),
 	}, nil
 }
 
@@ -70,6 +76,49 @@ func (h *handler) MarkAssistantChatRead(
 		return fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_mark_read_failed"), err)
 	}
 	return nil
+}
+
+func (h *handler) RenameAssistantChat(
+	ctx context.Context,
+	request *generated.AssistantChatTitleRequest,
+	params generated.RenameAssistantChatParams,
+) (generated.RenameAssistantChatRes, error) {
+	title, found, err := h.assistant.RenameChat(ctx, params.ConversationID, request.Title)
+	switch {
+	case errors.Is(err, assistant.ErrConversationIDRequired):
+		return nil, withStatusError(
+			http.StatusBadRequest,
+			errors.New(h.assistantTexts.Text("http.chat_id_required")),
+		)
+	case errors.Is(err, assistant.ErrChatTitleRequired):
+		return nil, withStatusError(
+			http.StatusBadRequest,
+			errors.New(h.assistantTexts.Text("http.chat_title_required")),
+		)
+	case errors.Is(err, assistant.ErrChatTitleTooLong):
+		return nil, withStatusError(
+			http.StatusBadRequest,
+			errors.New(h.assistantTexts.Text("http.chat_title_too_long")),
+		)
+	case err != nil:
+		slog.ErrorContext(
+			ctx,
+			"[assistant] failed to rename chat",
+			slog.String("conversation_id", params.ConversationID),
+			slog.Any("err", err),
+		)
+		return nil, withStatusError(
+			http.StatusInternalServerError,
+			errors.New(h.assistantTexts.Text("http.chat_rename_failed")),
+		)
+	case !found:
+		return nil, withStatusError(
+			http.StatusNotFound,
+			errors.New(h.assistantTexts.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID})),
+		)
+	default:
+		return &generated.AssistantChatTitleResponse{Title: title}, nil
+	}
 }
 
 func toGeneratedAssistantActiveChatRequest(
@@ -111,12 +160,15 @@ func (h *handler) GetAssistantUsage(
 
 func toGeneratedAssistantChatSummary(chat assistant.ChatSummary) generated.AssistantChatSummary {
 	return generated.AssistantChatSummary{
-		ID:         chat.ID,
-		Title:      chat.Title,
-		CreatedAt:  chat.CreatedAt,
-		UpdatedAt:  chat.UpdatedAt,
-		Unread:     chat.Unread,
-		TokenUsage: toGeneratedAssistantTokenUsage(chat.Usage),
+		ID:                    chat.ID,
+		Title:                 chat.Title,
+		CreatedAt:             chat.CreatedAt,
+		UpdatedAt:             chat.UpdatedAt,
+		Unread:                chat.Unread,
+		ReadOnly:              chat.ReadOnly,
+		IncidentInvestigation: chat.IncidentInvestigation,
+		TokenUsage:            toGeneratedAssistantTokenUsage(chat.Usage),
+		PrimaryArtifact:       toGeneratedAssistantArtifact(chat.PrimaryArtifact),
 	}
 }
 

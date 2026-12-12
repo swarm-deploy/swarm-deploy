@@ -3,11 +3,12 @@ package deployments
 
 import (
 	"context"
+	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -17,9 +18,21 @@ import (
 // Module contains deployment lifecycle and execution services exposed to consumers.
 type Module struct {
 	// Controller owns synchronous deployment execution, completion, and recovery.
-	Controller *Controller
+	Controller *deploymentcontroller.Controller
 	// Store persists and queries deployment lifecycle and sanitized desired state.
 	Store *deploymentstore.Store
+}
+
+// ModuleConfig contains deployment-owned runtime settings and explicit wiring inputs.
+type ModuleConfig struct {
+	// PollInterval controls polling for Init Jobs and service convergence.
+	PollInterval time.Duration
+	// InitJobMaxDuration limits one Init Job execution.
+	InitJobMaxDuration time.Duration
+	// AgeIdentity contains the mounted age identities used to decrypt deployment secrets.
+	AgeIdentity []byte
+	// GlobalPruneEnabled is the fallback prune policy when service and stack overrides are absent.
+	GlobalPruneEnabled bool
 }
 
 // Container supplies dependencies required by the Deployments module.
@@ -35,27 +48,27 @@ type Container interface {
 }
 
 // InitModule initializes deployment execution infrastructure.
-func InitModule(_ context.Context, cfg *config.Config, cnt Container) (*Module, error) {
+func InitModule(_ context.Context, cfg ModuleConfig, cnt Container) (*Module, error) {
 	stackDeployer := deployer.NewDeployer(
-		cfg.Spec.Deployments.PollInterval.Value,
-		cfg.Spec.Deployments.InitJobs.MaxDuration.Value,
+		cfg.PollInterval,
+		cfg.InitJobMaxDuration,
 		cnt.GetSwarm(),
 		cnt.GetMetrics().Deploys,
 		deployer.NewSecretResolver(
-			deployer.NewAgeDecoder(cfg.Spec.GitOps.Secrets.Age.IdentityFile.Content),
+			deployer.NewAgeDecoder(cfg.AgeIdentity),
 			deployer.PlaintextDecoder{},
 		),
 	)
 
-	lifecycle := NewService(cnt.GetStorage(), cnt.GetEventModule().Dispatcher)
-	controller := NewController(
+	lifecycle := deploymentcontroller.NewService(cnt.GetStorage(), cnt.GetEventModule().Dispatcher)
+	controller := deploymentcontroller.NewController(
 		lifecycle,
 		stackDeployer,
 		cnt.GetSwarm().Services,
 		pruner.NewServicePruner(
-			cnt.GetSwarm().Services, cnt.GetEventModule().Dispatcher, cfg.Spec.GitOps.Sync.Policy,
+			cnt.GetSwarm().Services, cnt.GetEventModule().Dispatcher, cfg.GlobalPruneEnabled,
 		),
 		cnt.GetMetrics().Deploys,
 	)
-	return &Module{Controller: controller, Store: lifecycle.store}, nil
+	return &Module{Controller: controller, Store: lifecycle.Store()}, nil
 }

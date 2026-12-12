@@ -1,7 +1,9 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import RealtimeView from "./RealtimeView.vue";
+import { usePageStore } from "../stores/page";
 
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }));
 vi.mock("vue-router", () => ({ useRoute: () => route }));
@@ -55,7 +57,11 @@ function taskDetails(id: string) {
 }
 
 async function mountView() {
-  const wrapper = mount(RealtimeView, { global: { stubs: { Teleport: true, RouterLink: true } } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const wrapper = mount(RealtimeView, {
+    global: { plugins: [pinia], stubs: { Teleport: true, RouterLink: true } },
+  });
   await flushPromises();
   return wrapper;
 }
@@ -66,8 +72,24 @@ describe("RealtimeView", () => {
     const wrapper = await mountView();
     expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
     expect(wrapper.get(".realtime-service-row").text()).toContain("infra_api");
+    expect(wrapper.get(".realtime-stack-filter summary").text()).toContain("infra");
+    expect(wrapper.get(".realtime-service-filter summary").text()).toContain("api");
+    expect(wrapper.find(".meta").exists()).toBe(false);
     expect(wrapper.get('[aria-label="Collapse api"]').attributes("aria-expanded")).toBe("true");
     expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledExactlyOnceWith("one");
+    wrapper.unmount();
+  });
+
+  it("filters a standalone link separately from a stack service with the same name", async () => {
+    route.query = { service: "proxy" };
+    apiMocks.fetchSwarmServices.mockResolvedValue({ services: [
+      ...services,
+      { ...services[0], id: "stack-proxy", name: "proxy", full_name: "infra_proxy" },
+    ] });
+    const wrapper = await mountView();
+    expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
+    expect(wrapper.get(".realtime-service-row").text()).toContain("Standalone");
+    expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledExactlyOnceWith("four");
     wrapper.unmount();
   });
 
@@ -100,6 +122,7 @@ describe("RealtimeView", () => {
     expect(wrapper.find(".realtime-auto-refresh").exists()).toBe(false);
     expect(wrapper.find(".realtime-refresh-status").exists()).toBe(false);
     expect(wrapper.get(".realtime-live-indicator").text()).toBe("Live");
+    expect(usePageStore().status).toEqual({ label: "Live", tone: "success" });
     expect(wrapper.findAll(".realtime-refresh-option").map((option) => option.text())).toEqual([
       "Off", "5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h",
     ]);
@@ -113,6 +136,7 @@ describe("RealtimeView", () => {
     await wrapper.findAll(".realtime-refresh-option")[0].trigger("click");
     expect(wrapper.get(".realtime-refresh-dropdown > summary").text()).toBe("Off");
     expect(wrapper.get(".realtime-live-indicator").text()).toBe("Paused");
+    expect(usePageStore().status).toEqual({ label: "Paused", tone: "muted" });
     expect(window.localStorage.getItem("realtime.refreshInterval")).toBe("0");
 
     await vi.advanceTimersByTimeAsync(60_000);
@@ -172,21 +196,21 @@ describe("RealtimeView", () => {
     fallback.unmount();
   });
 
-  it("renders all live services, standalone rows, replica counts, and runtime states", async () => {
+  it("shows replica counts as the status for every live service", async () => {
     const wrapper = await mountView();
 
     expect(wrapper.findAll(".realtime-service-row")).toHaveLength(4);
     expect(wrapper.text()).toContain("Standalone");
-    expect(wrapper.text()).toContain("2/2");
-    expect(wrapper.text()).toContain("Running");
-    expect(wrapper.text()).toContain("Degraded");
-    expect(wrapper.text()).toContain("Scaled down");
-    expect(wrapper.text()).toContain("Unknown");
-    expect(wrapper.get(".realtime-replicas-running--degraded").text()).toBe("1");
+    const badges = wrapper.findAll(".realtime-state-cell .app-status-badge");
+    expect(badges.map((badge) => badge.text())).toEqual(["2/2", "1/2", "0/0", "3/2"]);
+    expect(badges.every((badge) => badge.classes().includes("app-status-badge--filled"))).toBe(true);
+    expect(badges[0].classes()).toContain("app-status-badge--success");
+    expect(badges[1].classes()).toContain("app-status-badge--warning");
+    expect(badges[2].classes()).toContain("app-status-badge--success");
+    expect(badges[3].classes()).toContain("app-status-badge--warning");
     expect(wrapper.findAll(".realtime-services-table > thead th").map((header) => header.text())).toEqual([
       "Service",
       "Stack",
-      "Replicas",
       "State",
       "Updated",
       "Actions",
@@ -201,8 +225,9 @@ describe("RealtimeView", () => {
 
     const filters = wrapper.get(".realtime-filters");
     const stateFilter = filters.get(".realtime-state-filter");
-    expect(filters.findAll(".realtime-filter-icon")).toHaveLength(3);
+    expect(filters.findAll(".realtime-filter-icon")).toHaveLength(4);
     expect(filters.get(".realtime-stack-filter summary").text()).toContain("All stacks");
+    expect(filters.get(".realtime-service-filter summary").text()).toContain("All services");
     expect(stateFilter.get("summary").text()).toContain("All states");
     expect(filters.find(".realtime-result-count").exists()).toBe(false);
     expect(stateFilter.get(".app-select-icon").attributes("aria-hidden")).toBe("true");
@@ -212,6 +237,12 @@ describe("RealtimeView", () => {
     expect(wrapper.text()).toContain("infra_worker");
 
     await wrapper.get<HTMLInputElement>('.realtime-search input').setValue("");
+    const serviceOptions = wrapper.findAll<HTMLInputElement>('.realtime-service-filter .app-select-option input');
+    await serviceOptions.find((option) => option.element.value === "worker")!.setValue(true);
+    expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
+    expect(wrapper.text()).toContain("infra_worker");
+
+    await wrapper.get(".realtime-service-filter .app-select-header button").trigger("click");
     const stackOptions = wrapper.findAll<HTMLInputElement>('.realtime-stack-filter .app-select-option input');
     await stackOptions.find((option) => option.element.value === "")!.setValue(true);
     expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
@@ -319,12 +350,19 @@ describe("RealtimeView", () => {
     await taskButtons[0].trigger("click");
     await taskButtons[1].trigger("click");
     await flushPromises();
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-history");
+    const drawer = wrapper.get('[aria-labelledby="realtime-task-drawer-title"]');
+    expect(drawer.classes()).toContain("realtime-task-drawer");
+    expect(drawer.attributes("aria-modal")).toBe("true");
+    expect(drawer.get("#realtime-task-drawer-title").text()).toBe("Slot 1");
+    expect(drawer.get(".realtime-task-details").text()).toContain("task-history");
 
     resolveFirst(taskDetails("task-current"));
     await flushPromises();
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-history");
-    expect(wrapper.get(".realtime-task-panel").text()).not.toContain("task-current");
+    expect(drawer.get(".realtime-task-details").text()).toContain("task-history");
+    expect(drawer.get(".realtime-task-details").text()).not.toContain("task-current");
+
+    await drawer.get('[aria-label="Close task details"]').trigger("click");
+    expect(wrapper.find('[aria-labelledby="realtime-task-drawer-title"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -393,16 +431,18 @@ describe("Realtime service scaling", () => {
   it("shows Scale only for replicated services, including standalone services", async () => {
     apiMocks.fetchSwarmServices.mockResolvedValueOnce({ services: [
       ...services,
-      ...["global", "replicated-job", "global-job"].map((mode) => ({ ...services[0], id: mode, full_name: mode, mode })),
+      ...["global", "replicated-job", "global-job"].map((mode) => ({ ...services[0], id: mode, name: mode, full_name: mode, mode })),
     ] });
     const wrapper = await mountView();
-    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(4);
-    expect(wrapper.findAll(".realtime-replicas button")).toHaveLength(0);
+    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(5);
+    expect(wrapper.findAll(".realtime-state-cell button")).toHaveLength(0);
     await wrapper.get('[aria-label="Actions for proxy"]').trigger("click");
     expect(wrapper.get('[aria-label="Scale proxy"]').text()).toContain("Scale replicas");
+    await wrapper.get('[aria-label="Actions for replicated-job"]').trigger("click");
+    expect(wrapper.get(".realtime-actions-menu").text()).not.toContain("Scale replicas");
     for (const row of wrapper.findAll(".realtime-service-row")) {
-      if (["global", "replicated-job", "global-job"].some((mode) => row.text().includes(mode))) {
-        expect(row.find(".realtime-scale-button").exists()).toBe(false);
+      if (["global", "global-job"].some((mode) => row.text().includes(mode))) {
+        expect(row.find(".realtime-actions-button").exists()).toBe(false);
       }
     }
     wrapper.unmount();
@@ -503,14 +543,15 @@ describe("Realtime service scaling", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(apiMocks.scaleSwarmService).toHaveBeenCalledExactlyOnceWith("one", 0);
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(wrapper.find('form[role="dialog"]').exists()).toBe(false);
+    expect(wrapper.get('[aria-labelledby="realtime-task-drawer-title"]').attributes("aria-modal")).toBe("true");
     expect(apiMocks.fetchSwarmServices).toHaveBeenCalledTimes(2);
     expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledTimes(2);
     expect(wrapper.get<HTMLInputElement>('input[type="search"]').element.value).toBe("infra_api");
     expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
     expect(wrapper.findAll(".realtime-task-row")).toHaveLength(2);
-    expect(wrapper.get(".realtime-replicas").text()).toBe("2/0");
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-current");
+    expect(wrapper.get(".realtime-state-cell").text()).toBe("2/0");
+    expect(wrapper.get(".realtime-task-details").text()).toContain("task-current");
     wrapper.unmount();
   });
 
@@ -641,7 +682,7 @@ describe("Realtime service scaling", () => {
     await flushPromises();
     resolveOldServices({ services });
     await flushPromises();
-    expect(wrapper.findAll(".realtime-replicas")[0].text()).toBe("2/6");
+    expect(wrapper.get(".realtime-state-cell").text()).toBe("2/6");
     await wrapper.get('[aria-label="Actions for api"]').trigger("click");
     await wrapper.get('[aria-label="Scale api"]').trigger("click");
     expect(wrapper.get<HTMLInputElement>("#realtime-scale-replicas").element.value).toBe("6");
@@ -732,20 +773,39 @@ describe("Realtime service restart", () => {
     }
   });
 
-  it("offers restart only for replicated services with nonzero desired and configured counts", async () => {
+  it("offers the supported action for replicated services and jobs", async () => {
     apiMocks.fetchSwarmServices.mockResolvedValue({ services: [
       ...services,
       { ...services[0], id: "zero", name: "zero", full_name: "zero", configured_replicas: 0 },
       ...["global", "replicated-job", "global-job"].map((mode) => ({ ...services[0], id: mode, name: mode, full_name: mode, mode })),
     ] });
     const wrapper = await mountView();
-    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(5);
+    expect(wrapper.findAll(".realtime-actions-button")).toHaveLength(6);
     for (const name of ["api", "proxy", "reports", "zero"]) {
       await wrapper.get(`[aria-label="Actions for ${name}"]`).trigger("click");
       expect(wrapper.get(".realtime-actions-menu").text().includes("Restart service")).toBe(["api", "proxy"].includes(name));
       expect(wrapper.get(".realtime-actions-menu").text()).toContain("Scale replicas");
     }
+    await wrapper.get('[aria-label="Actions for replicated-job"]').trigger("click");
+    expect(wrapper.get(".realtime-actions-menu").text()).toContain("Run again");
+    expect(wrapper.get(".realtime-actions-menu").text()).not.toContain("Scale replicas");
     expect(apiMocks.fetchSwarmServiceTasks).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("runs a replicated job again after confirmation", async () => {
+    const job = { ...services[0], id: "job", name: "report", full_name: "infra_report", mode: "replicated-job" };
+    apiMocks.fetchSwarmServices.mockResolvedValue({ services: [job] });
+    const wrapper = await mountView();
+    await wrapper.get('[aria-label="Actions for report"]').trigger("click");
+    await wrapper.get(".realtime-actions-menu button").trigger("click");
+    expect(wrapper.get('[role="dialog"]').text()).toContain("Run job again");
+    expect(wrapper.get('[role="dialog"]').text()).toContain("completion progress will reset");
+    const submit = wrapper.findAll('[role="dialog"] button').find((button) => button.text() === "Run again")!;
+    await submit.trigger("click");
+    await flushPromises();
+    expect(apiMocks.restartSwarmService).toHaveBeenCalledExactlyOnceWith("job");
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -768,7 +828,9 @@ describe("Realtime service restart", () => {
     finish();
     await flushPromises();
     expect(apiMocks.fetchSwarmServices).toHaveBeenCalledTimes(2);
-    expect(wrapper.findAll(".realtime-replicas")[0].text()).toBe(failure ? "0/0" : "0/4");
+    const badge = wrapper.get(".realtime-state-cell .app-status-badge");
+    expect(badge.text()).toBe(failure ? "0/0" : "0/4");
+    expect(badge.classes()).toContain(failure ? "app-status-badge--success" : "app-status-badge--error");
     if (failure) {
       expect(wrapper.get('[role="alert"]').text()).toContain(failure);
       expect(wrapper.get('[role="alert"]').text()).toContain("Replica state may have changed");

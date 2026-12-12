@@ -18,9 +18,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -32,6 +33,7 @@ import (
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.uber.org/mock/gomock"
 )
 
 const (
@@ -56,9 +58,9 @@ func TestConfigurationThroughChat(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(oldLogger) })
 
 	tests := []struct {
-		name, userMessage, arguments, answer, wantResult string
-		diagnostic, forbidden, concept, providerError    bool
-		allowedTools                                     []string
+		name, userMessage, arguments, answer, wantResult              string
+		diagnostic, forbidden, concept, providerError, journalEnabled bool
+		allowedTools                                                  []string
 	}{
 		{name: "overview", userMessage: "Что включено в моём swarm-deploy?", arguments: `{}`,
 			answer: "Telegram настроен. Self-heal включён глобально.", wantResult: `"historyCapacity":500`},
@@ -67,6 +69,9 @@ func TestConfigurationThroughChat(t *testing.T) {
 		{name: "configured tool allowlist", userMessage: "Какие инструменты разрешены?", arguments: `{"section":"assistant"}`,
 			allowedTools: []string{configurationToolName}, wantResult: `"allowedTools":["swarm_deploy_config_get"]`,
 			answer: "В глобальном списке разрешён инструмент чтения конфигурации. Защитный инструмент доступен отдельно."},
+		{name: "cluster journal disabled", userMessage: "Включён ли Node Journal?", arguments: `{"section":"cluster"}`, answer: "Node Journal disabled.", wantResult: `"journalEnabled":false`},
+		{name: "cluster journal enabled", userMessage: "Включён ли Node Journal?", arguments: `{"section":"cluster"}`, answer: "Node Journal enabled.", wantResult: `"journalEnabled":true`, journalEnabled: true},
+		{name: "journal tool allowlist", userMessage: "Какие инструменты разрешены?", arguments: `{"section":"assistant"}`, answer: "Docker event tools enabled.", wantResult: `"allowedTools":["docker_event_get","docker_event_list","swarm_deploy_config_get"]`, journalEnabled: true, allowedTools: []string{"docker_event_list", "docker_event_get", configurationToolName}},
 		{name: "init job timeout", userMessage: "Сколько времени отведено init job?", arguments: `{"section":"deployments"}`,
 			answer: "По умолчанию на init job отведено 17 минут.", wantResult: `"initJobDefaultTimeout":"17m"`},
 		{name: "self-heal diagnosis", userMessage: "Почему у payments не сработал self-heal?", arguments: `{"section":"gitops"}`,
@@ -78,7 +83,7 @@ func TestConfigurationThroughChat(t *testing.T) {
 			answer: "Не удалось прочитать настройки уведомлений.", wantResult: "expected a JSON object"},
 		{name: "forbidden call", userMessage: "Как у меня настроены уведомления?", arguments: configChatInvalid,
 			forbidden: true, allowedTools: []string{"date"},
-			answer: "Инструмент чтения конфигурации недоступен.", wantResult: "tool is not allowed"},
+			answer: "Инструмент чтения конфигурации недоступен.", wantResult: "tool schema is not loaded"},
 		{name: "provider error", userMessage: "Сколько времени отведено init job?", arguments: `{"section":"deployments"}`,
 			providerError: true, wantResult: `"initJobDefaultTimeout":"17m"`},
 	}
@@ -86,28 +91,34 @@ func TestConfigurationThroughChat(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			spec := configurationChatSpec()
 			spec.Assistant.Tools = tt.allowedTools
-			route := `{"route":"platform","capabilities":["configuration"],"operation":null}`
-			if tt.diagnostic {
-				route = `{"route":"diagnostics","capabilities":["configuration","alert_management","pause_sync"],"operation":null}`
-			}
-			if tt.concept {
-				route = `{"route":"platform","capabilities":[],"operation":null}`
-			}
 			spanOffset := len(recorder.Ended())
 			loggerOffset := logs.Len()
-			captures := make(chan capturedChatRequest, 3)
+			captures := make(chan capturedChatRequest, 4)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				request := decodeCapturedChatRequest(t, req)
 				captures <- request
 				w.Header().Set("Content-Type", "application/json")
-				switch len(captures) {
-				case 1:
-					writeChatResponse(t, w, route, nil)
-				case 2:
-					if tt.concept {
-						writeChatResponse(t, w, tt.answer, nil)
+				callIdx := len(captures)
+				if tt.concept {
+					writeChatResponse(t, w, tt.answer, nil)
+					return
+				}
+				if tt.forbidden {
+					if callIdx == 1 {
+						writeChatResponse(t, w, "", []map[string]any{
+							configurationChatCall("call-config", configurationToolName, tt.arguments),
+						})
 						return
 					}
+					writeChatResponse(t, w, tt.answer, nil)
+					return
+				}
+				switch callIdx {
+				case 1:
+					writeChatResponse(t, w, "", []map[string]any{
+						configurationChatCall("load-config", toolLoadName, `{"names":["`+configurationToolName+`"]}`),
+					})
+				case 2:
 					calls := []map[string]any{configurationChatCall("call-config", configurationToolName, tt.arguments)}
 					if tt.diagnostic {
 						calls = append(calls,
@@ -128,7 +139,12 @@ func TestConfigurationThroughChat(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 
-			service := newConfigurationChatService(t, server.URL, spec)
+			var journal tools.DockerEventReader
+			if tt.journalEnabled {
+				spec.Cluster.Journal.Endpoint = "node-journal-canary.invalid:8090"
+				journal = journalmock.NewMockJournalReader(gomock.NewController(t))
+			}
+			service := newConfigurationChatService(t, server.URL, spec, journal)
 			response := service.Chat(t.Context(), ChatRequest{Message: tt.userMessage, WaitTimeoutMS: 5000})
 			if tt.providerError {
 				require.Equal(t, StatusFailed, response.Status, response)
@@ -146,21 +162,23 @@ func TestConfigurationThroughChat(t *testing.T) {
 
 			expectedCalls := 3
 			if tt.concept {
+				expectedCalls = 1
+			} else if tt.forbidden {
 				expectedCalls = 2
 			}
 			require.Len(t, captures, expectedCalls)
-			router, generation := <-captures, <-captures
-			assert.True(t, requestContains(router, tt.userMessage))
-			assert.True(t, requestContains(router, "configuration: read actual global"))
-			assert.False(t, requestContains(router, configChatPrompt))
-			assert.True(t, requestContains(generation, "\n\nProject-specific instructions:\n"+configChatPrompt))
-			assert.False(t, requestContains(generation, "initJobDefaultTimeout"))
+			initial := <-captures
+			assert.True(t, requestContains(initial, tt.userMessage))
+			assert.True(t, requestContains(initial, "\n\nProject-specific instructions:\n"+configChatPrompt))
+			assert.False(t, requestContains(initial, "initJobDefaultTimeout"))
+			generation := initial
+			if !tt.concept && !tt.forbidden {
+				generation = <-captures
+			}
 			assert.Equal(t, !tt.concept && !tt.forbidden,
 				slices.Contains(capturedToolNames(generation), configurationToolName))
 			if len(tt.allowedTools) != 0 && !tt.forbidden {
 				assert.Contains(t, capturedToolNames(generation), assistantPromptInjectionReportTool)
-				assert.True(t, requestContains(generation, "the recognized tools in the configured global allowlist"))
-				assert.True(t, requestContains(generation, "report tool is available regardless of"))
 			}
 
 			if !tt.concept {
@@ -172,7 +190,6 @@ func TestConfigurationThroughChat(t *testing.T) {
 				assert.NotContains(t, fmt.Sprint(followup.Messages[1:]), "canary")
 				if tt.diagnostic {
 					assert.Equal(t, `{"alerts":[]}`, messageForToolCall(followup, "call-alert"))
-					assert.True(t, requestContains(generation, "has not checked the stack override"))
 				}
 				wantArguments := tt.arguments
 				if wantArguments == configChatInvalid {
@@ -191,10 +208,24 @@ func TestConfigurationThroughChat(t *testing.T) {
 			}
 
 			var traceText strings.Builder
+			toolCallIDs := make(map[string]string)
 			for _, span := range recorder.Ended()[spanOffset:] {
+				if strings.HasPrefix(span.Name(), "tool ") {
+					for _, attr := range span.Attributes() {
+						if attr.Key == tracing.GenAIToolCallID {
+							toolCallIDs[span.Name()] = attr.Value.AsString()
+						}
+					}
+				}
 				if strings.HasPrefix(span.Name(), "chat.") || strings.HasPrefix(span.Name(), "tool ") {
 					fmt.Fprintln(&traceText, span.Name(), span.Attributes(), span.Status(), span.Events())
 				}
+			}
+			if !tt.concept && !tt.forbidden {
+				assert.Equal(t, "call-config", toolCallIDs["tool "+configurationToolName])
+			}
+			if tt.diagnostic {
+				assert.Equal(t, "call-alert", toolCallIDs["tool alert_list"])
 			}
 			traces := traceText.String()
 			assert.Contains(t, traces, tt.userMessage)
@@ -220,18 +251,21 @@ func TestConfigurationThroughChat(t *testing.T) {
 	}
 }
 
-func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec) *Service {
+func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec, journal tools.DockerEventReader) *Service {
 	t.Helper()
 	db := testutil.OpenSQLite(t)
-	executor := tools.NewExecutor(&resources.Module{}, &gitops.Module{}, nil,
-		&alertmanagement.Module{Store: alertstore.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{},
-		nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec)
-	service, err := NewService(Config{
-		Localizer: testAssistantTexts(t, "en"),
-		Enabled:   true, ModelName: "test-model", BaseURL: baseURL, APIToken: "test-token",
+	executor := tools.NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil,
+		&alertmanagement.Module{Store: alertrepository.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{},
+		nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, journal, nil)
+	service, err := NewService(t.Context(), Config{
+		Localizer:      testAssistantTexts(t, "en"),
+		SystemTimezone: time.UTC,
+		Enabled:        true, ModelName: "test-model", BaseURL: baseURL,
 		MaxTokens: 200, AllowedTools: spec.Assistant.Tools, SystemPrompt: spec.Assistant.SystemPrompt,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: conversation.NewSQLHistoryStorage(db),
-	}, nil, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}, serviceStore(t, nil), newRAGRepository(t), newTestModelProvider(baseURL, "", spec.Assistant.SystemPrompt),
+		newTestModelProvider(baseURL, "", spec.Assistant.SystemPrompt), executor,
+		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	require.NoError(t, err)
 	return service
 }

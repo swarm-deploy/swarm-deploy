@@ -3,21 +3,22 @@ package handlers
 import (
 	"context"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	resourcegraph "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/graph"
+	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretservice"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -32,21 +33,35 @@ func (h *handler) listStacks(ctx context.Context, snapshot model.Runtime) ([]gen
 	stacks := h.stackProvider.Stacks()
 	mapped := make([]generated.StackView, 0, len(stacks))
 	for _, stackCfg := range stacks {
-		stackSnapshot, exists := snapshot.Stacks[stackCfg.Name]
-		item := toGeneratedStack(stackCfg, stackSnapshot, exists)
-		paused := 0
-		if h.syncPauses != nil {
-			pauseState, err := h.syncPauses.GetStack(ctx, stackCfg.Name)
-			if err != nil {
-				return nil, err
-			}
-			paused = len(pauseState.EffectivelyPausedServices)
+		item, err := h.stackView(ctx, stackCfg, snapshot)
+		if err != nil {
+			return nil, err
 		}
-		item.EffectivelyPausedServices = generated.NewOptInt(paused)
 		mapped = append(mapped, item)
 	}
 
 	return mapped, nil
+}
+
+// stackView applies the same runtime and pause projection to list and detail reads.
+func (h *handler) stackView(
+	ctx context.Context, stackCfg config.StackSpec, snapshot model.Runtime,
+) (generated.StackView, error) {
+	stackSnapshot, exists := snapshot.Stacks[stackCfg.Name]
+	item := toGeneratedStack(stackCfg, stackSnapshot, exists)
+	paused := 0
+	stackPauseActive := false
+	if h.syncPauses != nil {
+		pauseState, err := h.syncPauses.GetStack(ctx, stackCfg.Name)
+		if err != nil {
+			return generated.StackView{}, err
+		}
+		paused = len(pauseState.EffectivelyPausedServices)
+		stackPauseActive = pauseState.StackPause != nil
+	}
+	item.EffectivelyPausedServices = generated.NewOptInt(paused)
+	item.StackPauseActive = generated.NewOptBool(stackPauseActive)
+	return item, nil
 }
 
 func toGeneratedStack(stackCfg config.StackSpec, stack model.Stack, exists bool) generated.StackView {
@@ -111,7 +126,7 @@ func toGeneratedServiceStatusFromInfo(
 	}
 }
 
-func toGeneratedServiceLinks(links []metadata.Link) []generated.ServiceLink {
+func toGeneratedServiceLinks(links []servicemodel.Link) []generated.ServiceLink {
 	mapped := make([]generated.ServiceLink, 0, len(links))
 	for _, link := range links {
 		mapped = append(mapped, generated.ServiceLink{
@@ -125,7 +140,7 @@ func toGeneratedServiceLinks(links []metadata.Link) []generated.ServiceLink {
 
 func toGeneratedServiceRealtimeTasks(
 	tasks []swarm.ServiceTask,
-	nodeMap map[string]swarm.Node,
+	nodeMap map[string]clusterdomain.Node,
 ) []generated.ServiceRealtimeTask {
 	mapped := make([]generated.ServiceRealtimeTask, 0, len(tasks))
 	for _, task := range tasks {
@@ -379,6 +394,7 @@ func toGeneratedServiceInfos(services []servicemodel.Info, runtime model.Runtime
 
 func toGeneratedServiceInfo(serviceInfo servicemodel.Info, runtime model.Runtime) generated.ServiceInfo {
 	return generated.ServiceInfo{
+		DockerID: serviceInfo.DockerID, FullName: serviceInfo.FullName, Managed: serviceInfo.Managed,
 		Name:          serviceInfo.Name,
 		Stack:         serviceInfo.Stack,
 		SyncStatus:    toGeneratedServiceSyncStatus(serviceInfo, runtime),
@@ -450,19 +466,21 @@ func toGeneratedWebRoutes(routes []webroute.WebRoute) []generated.WebRoute {
 	return mapped
 }
 
-func toGeneratedNodes(nodes []swarm.Node) []generated.NodeInfo {
+func toGeneratedNodes(nodes []clusterdomain.Node) []generated.NodeInfo {
 	mapped := make([]generated.NodeInfo, 0, len(nodes))
 	for _, node := range nodes {
 		mapped = append(mapped, generated.NodeInfo{
-			ID:            node.ID,
-			Hostname:      node.Hostname,
-			Status:        node.Status,
-			Availability:  node.Availability,
-			ManagerStatus: string(node.ManagerStatus),
-			EngineVersion: node.EngineVersion,
-			Addr:          node.Addr,
-			CPUNano:       node.CPUNano,
-			MemoryBytes:   node.MemoryBytes,
+			ID:                   node.ID,
+			Hostname:             node.Hostname,
+			Status:               node.Status,
+			Availability:         node.Availability,
+			ManagerStatus:        string(node.ManagerStatus),
+			EngineVersion:        node.EngineVersion,
+			PlatformOs:           node.PlatformOS,
+			PlatformArchitecture: node.PlatformArchitecture,
+			Addr:                 node.Addr,
+			CPUNano:              node.CPUNano,
+			MemoryBytes:          node.MemoryBytes,
 		})
 		last := &mapped[len(mapped)-1]
 		if len(node.Labels) > 0 {
@@ -473,45 +491,70 @@ func toGeneratedNodes(nodes []swarm.Node) []generated.NodeInfo {
 	return mapped
 }
 
-func toGeneratedNetworks(networks []swarm.Network) []generated.NetworkInfo {
+func toGeneratedNetworks(networks []resourcenetwork.Info) []generated.NetworkInfo {
 	mapped := make([]generated.NetworkInfo, 0, len(networks))
 	for _, network := range networks {
-		item := generated.NetworkInfo{
-			ID:         network.ID,
-			Name:       network.Name,
-			Scope:      network.Scope,
-			Driver:     network.Driver,
-			Internal:   network.Internal,
-			Attachable: network.Attachable,
-			Ingress:    network.Ingress,
-		}
-		if len(network.Labels) > 0 {
-			labels := network.Labels
-
-			if stackName := labelsdict.GetStackName(labels); stackName != "" {
-				item.SetStackName(generated.NewOptString(stackName))
-			}
-
-			item.Managed = labelsdict.NetworkManaged(labels)
-
-			delete(labels, labelsdict.NetworkManagedKey)
-			delete(labels, labelsdict.StackNamespace)
-
-			item.Labels = generated.NewOptNetworkInfoLabels(labels)
-		}
-		if len(network.Options) > 0 {
-			item.Options = generated.NewOptNetworkInfoOptions(cloneStringMap(network.Options))
-		}
-		for _, pool := range network.IPAM {
-			item.Ipam = append(item.Ipam, generated.NetworkInfoIpamItem{
-				Subnet: toOptString(pool.Subnet), Gateway: toOptString(pool.Gateway),
-			})
-		}
-
-		mapped = append(mapped, item)
+		mapped = append(mapped, toGeneratedNetwork(network))
 	}
 
 	return mapped
+}
+
+func toGeneratedNetwork(network resourcenetwork.Info) generated.NetworkInfo {
+	item := generated.NetworkInfo{
+		ID:         network.ID,
+		Name:       network.Name,
+		Scope:      network.Scope,
+		Driver:     network.Driver,
+		Internal:   network.Internal,
+		Attachable: network.Attachable,
+		Ingress:    network.Ingress,
+		CreatedAt:  toOptDateTime(network.CreatedAt),
+		EnableIpv4: generated.NewOptBool(network.EnableIPv4),
+		EnableIpv6: generated.NewOptBool(network.EnableIPv6),
+		ConfigOnly: generated.NewOptBool(network.ConfigOnly),
+		ConfigFrom: toOptString(network.ConfigFrom),
+		IpamDriver: toOptString(network.IPAMDriver),
+	}
+	if network.Stack != "" {
+		item.SetStackName(generated.NewOptString(network.Stack))
+	}
+	item.Managed = network.Managed
+	if network.Labels != nil {
+		item.Labels = generated.NewOptNetworkInfoLabels(cloneStringMap(network.Labels))
+	}
+	if len(network.Options) > 0 {
+		item.Options = generated.NewOptNetworkInfoOptions(cloneStringMap(network.Options))
+	}
+	for _, pool := range network.IPAM {
+		mappedPool := generated.NetworkInfoIpamItem{
+			Subnet: toOptString(pool.Subnet), Gateway: toOptString(pool.Gateway), IPRange: toOptString(pool.IPRange),
+		}
+		if len(pool.AuxAddresses) > 0 {
+			mappedPool.AuxAddresses = generated.NewOptNetworkInfoIpamItemAuxAddresses(cloneStringMap(pool.AuxAddresses))
+		}
+		item.Ipam = append(item.Ipam, mappedPool)
+	}
+
+	for _, service := range network.Services {
+		item.Services = append(item.Services, generated.NetworkServiceInfo{
+			Name: service.Name,
+			Vip:  toOptString(service.VIP),
+		})
+	}
+
+	peers := append([]resourcenetwork.Peer(nil), network.Peers...)
+	sort.Slice(peers, func(i, j int) bool {
+		if peers[i].Name == peers[j].Name {
+			return peers[i].IP < peers[j].IP
+		}
+		return peers[i].Name < peers[j].Name
+	})
+	for _, peer := range peers {
+		item.Peers = append(item.Peers, generated.NetworkPeerInfo{Name: peer.Name, IP: peer.IP})
+	}
+
+	return item
 }
 
 func toGeneratedSecrets(secrets []secretservice.SecretWithUsage) []generated.SecretInfo {

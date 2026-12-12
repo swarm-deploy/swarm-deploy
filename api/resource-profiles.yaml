@@ -1,0 +1,477 @@
+paths:
+  /api/v1/swarm/services/{service}/resource-profile:
+    get:
+      operationId: getServiceResourceProfile
+      parameters:
+      - name: service
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: window
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 1h
+          - 24h
+          - 7d
+          default: 24h
+      responses:
+        '200':
+          description: Historical resource usage and current placement headroom for a full Swarm service
+            name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrichedResourceProfile'
+        '400':
+          description: Invalid resource query.
+        '404':
+          description: Node Journal is disabled, the service is missing or no timeline is retained.
+        '502':
+          description: Resource profile service is unavailable.
+  /api/v1/swarm/tasks/{taskId}/resource-timeline:
+    get:
+      operationId: getTaskResourceTimeline
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: window
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 1h
+          - 24h
+          - 7d
+          default: 24h
+      responses:
+        '200':
+          description: Retained five-minute resource timeline for a Swarm task.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerTimeline'
+        '400':
+          description: Invalid resource query.
+        '404':
+          description: Node Journal is disabled, the service is missing or no timeline is retained.
+        '502':
+          description: Resource profile service is unavailable.
+  /api/v1/nodes/{nodeId}/top-consumers:
+    get:
+      operationId: getNodeTopConsumers
+      parameters:
+      - name: nodeId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: window
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 1h
+          - 24h
+          - 7d
+          default: 1h
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1000
+          default: 10
+      - name: sortBy
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - mem_max
+          - cpu_max
+          - oom_kills
+          default: mem_max
+      responses:
+        '200':
+          description: Ranked node consumers, including Swarm, Compose and standalone containers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeTopConsumers'
+        '400':
+          description: Invalid resource query.
+        '404':
+          description: Node Journal is disabled, the service is missing or no timeline is retained.
+        '502':
+          description: Resource profile service is unavailable.
+components:
+  schemas:
+    ResourceUsage:
+      type: object
+      required:
+      - cpu_avg
+      - cpu_p95
+      - cpu_max
+      - cpu_throttled_ratio
+      - mem_avg_mb
+      - mem_p95_mb
+      - mem_max_mb
+      properties:
+        cpu_avg:
+          type: number
+          format: double
+          description: Average CPU in cores.
+        cpu_p95:
+          type: number
+          format: double
+          description: 95th percentile CPU in cores.
+        cpu_max:
+          type: number
+          format: double
+          description: Maximum CPU in cores.
+        cpu_throttled_ratio:
+          type: number
+          format: double
+          description: CPU throttling ratio (0–1).
+        mem_avg_mb:
+          type: number
+          format: double
+          description: Average memory in MiB.
+        mem_p95_mb:
+          type: number
+          format: double
+          description: 95th percentile memory in MiB.
+        mem_max_mb:
+          type: number
+          format: double
+          description: Maximum memory in MiB.
+    LeakingContainer:
+      type: object
+      required:
+      - container_id
+      - task_id
+      - node_id
+      - slope_mb_per_hour
+      - r_squared
+      properties:
+        container_id:
+          type: string
+          description: Observed container identifier.
+        task_id:
+          type: string
+          description: Swarm task identifier.
+        node_id:
+          type: string
+          description: Swarm node identifier.
+        slope_mb_per_hour:
+          type: number
+          format: double
+          description: Estimated growth in MiB per hour.
+        r_squared:
+          type: number
+          format: double
+          description: Regression coefficient of determination.
+    ResourceSignals:
+      type: object
+      required:
+      - oom_kills_total
+      - mem_trend
+      - mem_skew_ratio
+      - cpu_skew_ratio
+      - leaking_containers
+      properties:
+        oom_kills_total:
+          type: integer
+          format: int64
+          description: Total observed OOM kills.
+        mem_trend:
+          type: string
+          description: Node Journal memory trend classification.
+        mem_skew_ratio:
+          type: number
+          format: double
+          description: Memory skew across replicas.
+        cpu_skew_ratio:
+          type: number
+          format: double
+          description: CPU skew across replicas.
+        leaking_containers:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeakingContainer'
+          description: Containers with monotonic memory growth.
+    NodeHeadroom:
+      type: object
+      required:
+      - total_cpu
+      - free_cpu
+      - total_mem_mb
+      - free_mem_mb
+      properties:
+        total_cpu:
+          type: number
+          format: double
+          description: Node CPU capacity in cores.
+        free_cpu:
+          type: number
+          format: double
+          description: Free CPU in cores.
+        total_mem_mb:
+          type: number
+          format: double
+          description: Memory capacity in MiB.
+        free_mem_mb:
+          type: number
+          format: double
+          description: Available memory in MiB.
+    LiveNodeHeadroom:
+      type: object
+      required:
+      - node_id
+      - collected_at
+      - headroom
+      properties:
+        node_id:
+          type: string
+          description: Swarm node identifier.
+        collected_at:
+          type: string
+          format: date-time
+          description: Timestamp of the live observation.
+        headroom:
+          $ref: '#/components/schemas/NodeHeadroom'
+    ContainerMetadata:
+      type: object
+      required:
+      - container_id
+      - kind
+      - workload_name
+      - task_id
+      - slot
+      - node_id
+      properties:
+        container_id:
+          type: string
+          description: Container identifier.
+        kind:
+          type: string
+          description: Workload kind (swarm_task, compose, standalone).
+        workload_name:
+          type: string
+          description: Observed workload name.
+        task_id:
+          type: string
+          description: Swarm task identifier if applicable.
+        slot:
+          type: integer
+          format: int64
+          description: Swarm replica slot if applicable.
+        node_id:
+          type: string
+          description: Swarm node identifier.
+    TimelinePoint:
+      type: object
+      required:
+      - bucket_ts
+      - cpu_avg
+      - cpu_max
+      - cpu_throttled_ratio
+      - mem_avg_mb
+      - mem_max_mb
+      - oom_kills
+      properties:
+        bucket_ts:
+          type: string
+          format: date-time
+          description: Start of the observation bucket.
+        cpu_avg:
+          type: number
+          format: double
+          description: Average CPU in cores.
+        cpu_max:
+          type: number
+          format: double
+          description: Maximum CPU in cores.
+        cpu_throttled_ratio:
+          type: number
+          format: double
+          description: CPU throttling ratio.
+        mem_avg_mb:
+          type: number
+          format: double
+          description: Average memory in MiB.
+        mem_max_mb:
+          type: number
+          format: double
+          description: Maximum memory in MiB.
+        oom_kills:
+          type: integer
+          format: int64
+          description: OOM kills in the bucket.
+    ContainerTimeline:
+      type: object
+      required:
+      - container
+      - points
+      properties:
+        container:
+          $ref: '#/components/schemas/ContainerMetadata'
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelinePoint'
+          description: Time-ordered five-minute observations.
+    TopConsumer:
+      type: object
+      required:
+      - container
+      - mem_max_mb
+      - cpu_max
+      - oom_kills
+      properties:
+        container:
+          $ref: '#/components/schemas/ContainerMetadata'
+        mem_max_mb:
+          type: number
+          format: double
+          description: Maximum memory in MiB.
+        cpu_max:
+          type: number
+          format: double
+          description: Maximum CPU in cores.
+        oom_kills:
+          type: integer
+          format: int64
+          description: OOM kills in the requested window.
+    NodeTopConsumers:
+      type: object
+      required:
+      - containers
+      properties:
+        headroom:
+          $ref: '#/components/schemas/NodeHeadroom'
+        containers:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopConsumer'
+          description: Ranked containers of all workload kinds.
+    ConfiguredResources:
+      type: object
+      required:
+      - cpu_limit
+      - cpu_reservation
+      - mem_limit_mb
+      - mem_reservation_mb
+      - replicas
+      - mode
+      properties:
+        cpu_limit:
+          type: number
+          format: double
+          description: CPULimit is the configured limit in cores.
+        cpu_reservation:
+          type: number
+          format: double
+          description: CPUReservation is the configured reservation in cores.
+        mem_limit_mb:
+          type: number
+          format: double
+          description: MemLimitMB is the configured memory limit in MiB.
+        mem_reservation_mb:
+          type: number
+          format: double
+          description: MemReservationMB is the configured memory reservation in MiB.
+        replicas:
+          type: integer
+          format: int64
+          description: Replicas is the configured replica count (zero for global services).
+        mode:
+          type: string
+          description: Mode identifies replicated, global or job scheduling.
+    PlacementHeadroom:
+      type: object
+      required:
+      - eligible_nodes_count
+      - min_free_mem_mb
+      - max_free_mem_mb
+      - min_free_cpu
+      - max_free_cpu
+      properties:
+        eligible_nodes_count:
+          type: integer
+          format: int32
+          description: EligibleNodesCount counts matching nodes with current headroom observations.
+        min_free_mem_mb:
+          type: number
+          format: double
+          description: MinFreeMemMB is the smallest observed available memory in MiB.
+        max_free_mem_mb:
+          type: number
+          format: double
+          description: MaxFreeMemMB is the largest observed available memory in MiB.
+        min_free_cpu:
+          type: number
+          format: double
+          description: MinFreeCPU is the smallest observed free CPU in cores.
+        max_free_cpu:
+          type: number
+          format: double
+          description: MaxFreeCPU is the largest observed free CPU in cores.
+    EnrichedResourceProfile:
+      type: object
+      required:
+      - service_name
+      - configured
+      - placement_headroom
+      - usage
+      - signals
+      - observed_containers
+      - active_tasks_max
+      - nodes_headroom
+      properties:
+        service_name:
+          type: string
+          description: ServiceName is the exact full Swarm service name.
+        configured:
+          $ref: '#/components/schemas/ConfiguredResources'
+        placement_headroom:
+          $ref: '#/components/schemas/PlacementHeadroom'
+        usage:
+          $ref: '#/components/schemas/ResourceUsage'
+        signals:
+          $ref: '#/components/schemas/ResourceSignals'
+        observed_containers:
+          type: integer
+          format: int64
+          description: Number of containers observed in detail coverage.
+        active_tasks_max:
+          type: integer
+          format: int64
+          description: Maximum simultaneous active tasks.
+        container_detail_from:
+          type: string
+          format: date-time
+          description: Start of available five-minute detail.
+        container_detail_through:
+          type: string
+          format: date-time
+          description: End of available five-minute detail.
+        nodes_headroom:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveNodeHeadroom'
+          description: Latest headroom observations.

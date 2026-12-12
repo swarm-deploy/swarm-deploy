@@ -6,13 +6,30 @@ import (
 	"encoding/json/v2"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/cappuccinotm/slogx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	sharedtracing "github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel/trace"
 )
+
+func TestDeploymentModuleConfigMapsExplicitInputs(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Spec.Deployments.PollInterval.Value = 3 * time.Second
+	cfg.Spec.Deployments.InitJobs.MaxDuration.Value = 4 * time.Minute
+	cfg.Spec.GitOps.Secrets.Age.IdentityFile.Content = []byte("age-identity")
+	cfg.Spec.GitOps.Sync.Policy.Prune = true
+
+	actual := deploymentModuleConfig(cfg)
+
+	assert.Equal(t, 3*time.Second, actual.PollInterval)
+	assert.Equal(t, 4*time.Minute, actual.InitJobMaxDuration)
+	assert.Equal(t, []byte("age-identity"), actual.AgeIdentity)
+	assert.True(t, actual.GlobalPruneEnabled)
+}
 
 func TestLoggingMiddlewaresExcludeTraceIDWhenTracingDisabled(t *testing.T) {
 	require.False(t, sharedtracing.Enabled())

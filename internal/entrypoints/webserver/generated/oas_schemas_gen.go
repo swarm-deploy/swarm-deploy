@@ -569,16 +569,242 @@ func (s *AssistantActiveChatRequest) SetActivity(val []string) {
 	s.Activity = val
 }
 
+// Ref: #/components/schemas/AssistantArtifact
+type AssistantArtifact struct {
+	// Durable artifact identifier. Omitted for legacy artifacts that only exist in chat history.
+	ID OptString `json:"id"`
+	// Extensible artifact kind. Initial values are pull_request, git_branch, and postmortem.
+	Type      string      `json:"type"`
+	Label     string      `json:"label"`
+	URL       OptString   `json:"url"`
+	Summary   OptString   `json:"summary"`
+	CreatedAt OptDateTime `json:"created_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantArtifact) GetID() OptString {
+	return s.ID
+}
+
+// GetType returns the value of Type.
+func (s *AssistantArtifact) GetType() string {
+	return s.Type
+}
+
+// GetLabel returns the value of Label.
+func (s *AssistantArtifact) GetLabel() string {
+	return s.Label
+}
+
+// GetURL returns the value of URL.
+func (s *AssistantArtifact) GetURL() OptString {
+	return s.URL
+}
+
+// GetSummary returns the value of Summary.
+func (s *AssistantArtifact) GetSummary() OptString {
+	return s.Summary
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantArtifact) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantArtifact) SetID(val OptString) {
+	s.ID = val
+}
+
+// SetType sets the value of Type.
+func (s *AssistantArtifact) SetType(val string) {
+	s.Type = val
+}
+
+// SetLabel sets the value of Label.
+func (s *AssistantArtifact) SetLabel(val string) {
+	s.Label = val
+}
+
+// SetURL sets the value of URL.
+func (s *AssistantArtifact) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AssistantArtifact) SetSummary(val OptString) {
+	s.Summary = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantArtifact) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantArtifactCatalogItem
+type AssistantArtifactCatalogItem struct {
+	ID string `json:"id"`
+	// Extensible artifact kind. Clients must preserve and display unknown values.
+	Type            string      `json:"type"`
+	Label           string      `json:"label"`
+	Summary         string      `json:"summary"`
+	URL             string      `json:"url"`
+	SourceChatID    string      `json:"source_chat_id"`
+	SourceChatTitle string      `json:"source_chat_title"`
+	TurnSequence    OptInt      `json:"turn_sequence"`
+	OccurredAt      OptDateTime `json:"occurred_at"`
+	CreatedAt       OptDateTime `json:"created_at"`
+	UpdatedAt       OptDateTime `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantArtifactCatalogItem) GetID() string {
+	return s.ID
+}
+
+// GetType returns the value of Type.
+func (s *AssistantArtifactCatalogItem) GetType() string {
+	return s.Type
+}
+
+// GetLabel returns the value of Label.
+func (s *AssistantArtifactCatalogItem) GetLabel() string {
+	return s.Label
+}
+
+// GetSummary returns the value of Summary.
+func (s *AssistantArtifactCatalogItem) GetSummary() string {
+	return s.Summary
+}
+
+// GetURL returns the value of URL.
+func (s *AssistantArtifactCatalogItem) GetURL() string {
+	return s.URL
+}
+
+// GetSourceChatID returns the value of SourceChatID.
+func (s *AssistantArtifactCatalogItem) GetSourceChatID() string {
+	return s.SourceChatID
+}
+
+// GetSourceChatTitle returns the value of SourceChatTitle.
+func (s *AssistantArtifactCatalogItem) GetSourceChatTitle() string {
+	return s.SourceChatTitle
+}
+
+// GetTurnSequence returns the value of TurnSequence.
+func (s *AssistantArtifactCatalogItem) GetTurnSequence() OptInt {
+	return s.TurnSequence
+}
+
+// GetOccurredAt returns the value of OccurredAt.
+func (s *AssistantArtifactCatalogItem) GetOccurredAt() OptDateTime {
+	return s.OccurredAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantArtifactCatalogItem) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AssistantArtifactCatalogItem) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantArtifactCatalogItem) SetID(val string) {
+	s.ID = val
+}
+
+// SetType sets the value of Type.
+func (s *AssistantArtifactCatalogItem) SetType(val string) {
+	s.Type = val
+}
+
+// SetLabel sets the value of Label.
+func (s *AssistantArtifactCatalogItem) SetLabel(val string) {
+	s.Label = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AssistantArtifactCatalogItem) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetURL sets the value of URL.
+func (s *AssistantArtifactCatalogItem) SetURL(val string) {
+	s.URL = val
+}
+
+// SetSourceChatID sets the value of SourceChatID.
+func (s *AssistantArtifactCatalogItem) SetSourceChatID(val string) {
+	s.SourceChatID = val
+}
+
+// SetSourceChatTitle sets the value of SourceChatTitle.
+func (s *AssistantArtifactCatalogItem) SetSourceChatTitle(val string) {
+	s.SourceChatTitle = val
+}
+
+// SetTurnSequence sets the value of TurnSequence.
+func (s *AssistantArtifactCatalogItem) SetTurnSequence(val OptInt) {
+	s.TurnSequence = val
+}
+
+// SetOccurredAt sets the value of OccurredAt.
+func (s *AssistantArtifactCatalogItem) SetOccurredAt(val OptDateTime) {
+	s.OccurredAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantArtifactCatalogItem) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AssistantArtifactCatalogItem) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantArtifactsResponse
+type AssistantArtifactsResponse struct {
+	Artifacts  []AssistantArtifactCatalogItem `json:"artifacts"`
+	NextCursor OptString                      `json:"next_cursor"`
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *AssistantArtifactsResponse) GetArtifacts() []AssistantArtifactCatalogItem {
+	return s.Artifacts
+}
+
+// GetNextCursor returns the value of NextCursor.
+func (s *AssistantArtifactsResponse) GetNextCursor() OptString {
+	return s.NextCursor
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *AssistantArtifactsResponse) SetArtifacts(val []AssistantArtifactCatalogItem) {
+	s.Artifacts = val
+}
+
+// SetNextCursor sets the value of NextCursor.
+func (s *AssistantArtifactsResponse) SetNextCursor(val OptString) {
+	s.NextCursor = val
+}
+
 // Ref: #/components/schemas/AssistantChatHistory
 type AssistantChatHistory struct {
-	ID            string                        `json:"id"`
-	Title         string                        `json:"title"`
-	CreatedAt     time.Time                     `json:"created_at"`
-	UpdatedAt     time.Time                     `json:"updated_at"`
-	Unread        bool                          `json:"unread"`
-	TokenUsage    OptAssistantTokenUsage        `json:"token_usage"`
-	Messages      []AssistantChatMessage        `json:"messages"`
-	ActiveRequest OptAssistantActiveChatRequest `json:"active_request"`
+	ID                    string                        `json:"id"`
+	Title                 string                        `json:"title"`
+	CreatedAt             time.Time                     `json:"created_at"`
+	UpdatedAt             time.Time                     `json:"updated_at"`
+	Unread                bool                          `json:"unread"`
+	ReadOnly              bool                          `json:"read_only"`
+	IncidentInvestigation bool                          `json:"incident_investigation"`
+	TokenUsage            OptAssistantTokenUsage        `json:"token_usage"`
+	Messages              []AssistantChatMessage        `json:"messages"`
+	ActiveRequest         OptAssistantActiveChatRequest `json:"active_request"`
 }
 
 // GetID returns the value of ID.
@@ -604,6 +830,16 @@ func (s *AssistantChatHistory) GetUpdatedAt() time.Time {
 // GetUnread returns the value of Unread.
 func (s *AssistantChatHistory) GetUnread() bool {
 	return s.Unread
+}
+
+// GetReadOnly returns the value of ReadOnly.
+func (s *AssistantChatHistory) GetReadOnly() bool {
+	return s.ReadOnly
+}
+
+// GetIncidentInvestigation returns the value of IncidentInvestigation.
+func (s *AssistantChatHistory) GetIncidentInvestigation() bool {
+	return s.IncidentInvestigation
 }
 
 // GetTokenUsage returns the value of TokenUsage.
@@ -646,6 +882,16 @@ func (s *AssistantChatHistory) SetUnread(val bool) {
 	s.Unread = val
 }
 
+// SetReadOnly sets the value of ReadOnly.
+func (s *AssistantChatHistory) SetReadOnly(val bool) {
+	s.ReadOnly = val
+}
+
+// SetIncidentInvestigation sets the value of IncidentInvestigation.
+func (s *AssistantChatHistory) SetIncidentInvestigation(val bool) {
+	s.IncidentInvestigation = val
+}
+
 // SetTokenUsage sets the value of TokenUsage.
 func (s *AssistantChatHistory) SetTokenUsage(val OptAssistantTokenUsage) {
 	s.TokenUsage = val
@@ -663,15 +909,25 @@ func (s *AssistantChatHistory) SetActiveRequest(val OptAssistantActiveChatReques
 
 // Ref: #/components/schemas/AssistantChatMessage
 type AssistantChatMessage struct {
-	Sequence int                      `json:"sequence"`
-	Role     AssistantChatMessageRole `json:"role"`
-	Content  string                   `json:"content"`
-	Activity []string                 `json:"activity"`
+	Sequence int `json:"sequence"`
+	// Message creation timestamp. Omitted for messages persisted before timestamp tracking was
+	// introduced.
+	CreatedAt OptDateTime              `json:"created_at"`
+	Role      AssistantChatMessageRole `json:"role"`
+	Content   string                   `json:"content"`
+	Activity  []string                 `json:"activity"`
+	Selection OptAssistantSelection    `json:"selection"`
+	Artifacts []AssistantArtifact      `json:"artifacts"`
 }
 
 // GetSequence returns the value of Sequence.
 func (s *AssistantChatMessage) GetSequence() int {
 	return s.Sequence
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantChatMessage) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
 }
 
 // GetRole returns the value of Role.
@@ -689,9 +945,24 @@ func (s *AssistantChatMessage) GetActivity() []string {
 	return s.Activity
 }
 
+// GetSelection returns the value of Selection.
+func (s *AssistantChatMessage) GetSelection() OptAssistantSelection {
+	return s.Selection
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *AssistantChatMessage) GetArtifacts() []AssistantArtifact {
+	return s.Artifacts
+}
+
 // SetSequence sets the value of Sequence.
 func (s *AssistantChatMessage) SetSequence(val int) {
 	s.Sequence = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantChatMessage) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
 }
 
 // SetRole sets the value of Role.
@@ -707,6 +978,16 @@ func (s *AssistantChatMessage) SetContent(val string) {
 // SetActivity sets the value of Activity.
 func (s *AssistantChatMessage) SetActivity(val []string) {
 	s.Activity = val
+}
+
+// SetSelection sets the value of Selection.
+func (s *AssistantChatMessage) SetSelection(val OptAssistantSelection) {
+	s.Selection = val
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *AssistantChatMessage) SetArtifacts(val []AssistantArtifact) {
+	s.Artifacts = val
 }
 
 type AssistantChatMessageRole string
@@ -778,7 +1059,12 @@ type AssistantChatRequest struct {
 	ConversationID OptString `json:"conversation_id"`
 	RequestID      OptString `json:"request_id"`
 	Message        OptString `json:"message"`
-	WaitTimeoutMs  OptInt32  `json:"wait_timeout_ms"`
+	// Optional initial chat title. Surrounding whitespace is trimmed. If empty, the title is derived
+	// from the first user message. Existing chats and polling requests are unchanged.
+	Title OptString `json:"title"`
+	// Creates a chat where writable assistant tools are disabled.
+	ReadOnly      OptBool  `json:"read_only"`
+	WaitTimeoutMs OptInt32 `json:"wait_timeout_ms"`
 }
 
 // GetConversationID returns the value of ConversationID.
@@ -794,6 +1080,16 @@ func (s *AssistantChatRequest) GetRequestID() OptString {
 // GetMessage returns the value of Message.
 func (s *AssistantChatRequest) GetMessage() OptString {
 	return s.Message
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantChatRequest) GetTitle() OptString {
+	return s.Title
+}
+
+// GetReadOnly returns the value of ReadOnly.
+func (s *AssistantChatRequest) GetReadOnly() OptBool {
+	return s.ReadOnly
 }
 
 // GetWaitTimeoutMs returns the value of WaitTimeoutMs.
@@ -816,6 +1112,16 @@ func (s *AssistantChatRequest) SetMessage(val OptString) {
 	s.Message = val
 }
 
+// SetTitle sets the value of Title.
+func (s *AssistantChatRequest) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetReadOnly sets the value of ReadOnly.
+func (s *AssistantChatRequest) SetReadOnly(val OptBool) {
+	s.ReadOnly = val
+}
+
 // SetWaitTimeoutMs sets the value of WaitTimeoutMs.
 func (s *AssistantChatRequest) SetWaitTimeoutMs(val OptInt32) {
 	s.WaitTimeoutMs = val
@@ -826,12 +1132,23 @@ type AssistantChatResponse struct {
 	Status         AssistantChatResponseStatus `json:"status"`
 	RequestID      string                      `json:"request_id"`
 	ConversationID string                      `json:"conversation_id"`
-	Answer         OptString                   `json:"answer"`
+	// Whether writable assistant tools are disabled for the chat. Omitted when the chat mode is unknown.
+	ReadOnly OptBool `json:"read_only"`
+	// Machine-readable result of the request. Currently operation_blocked when a requested operation was
+	// not started.
+	Outcome OptString `json:"outcome"`
+	// Restriction that produced the outcome. Currently read_only.
+	Restriction OptString `json:"restriction"`
+	// Name of the requested operation associated with the outcome.
+	Operation OptString `json:"operation"`
+	Answer    OptString `json:"answer"`
 	// Persisted sequence of the completed answer, when available.
-	AnswerSequence OptInt    `json:"answer_sequence"`
-	ErrorMessage   OptString `json:"error_message"`
-	PollAfterMs    OptInt32  `json:"poll_after_ms"`
-	Activity       []string  `json:"activity"`
+	AnswerSequence OptInt                `json:"answer_sequence"`
+	ErrorMessage   OptString             `json:"error_message"`
+	PollAfterMs    OptInt32              `json:"poll_after_ms"`
+	Activity       []string              `json:"activity"`
+	Selection      OptAssistantSelection `json:"selection"`
+	Artifacts      []AssistantArtifact   `json:"artifacts"`
 }
 
 // GetStatus returns the value of Status.
@@ -847,6 +1164,26 @@ func (s *AssistantChatResponse) GetRequestID() string {
 // GetConversationID returns the value of ConversationID.
 func (s *AssistantChatResponse) GetConversationID() string {
 	return s.ConversationID
+}
+
+// GetReadOnly returns the value of ReadOnly.
+func (s *AssistantChatResponse) GetReadOnly() OptBool {
+	return s.ReadOnly
+}
+
+// GetOutcome returns the value of Outcome.
+func (s *AssistantChatResponse) GetOutcome() OptString {
+	return s.Outcome
+}
+
+// GetRestriction returns the value of Restriction.
+func (s *AssistantChatResponse) GetRestriction() OptString {
+	return s.Restriction
+}
+
+// GetOperation returns the value of Operation.
+func (s *AssistantChatResponse) GetOperation() OptString {
+	return s.Operation
 }
 
 // GetAnswer returns the value of Answer.
@@ -874,6 +1211,16 @@ func (s *AssistantChatResponse) GetActivity() []string {
 	return s.Activity
 }
 
+// GetSelection returns the value of Selection.
+func (s *AssistantChatResponse) GetSelection() OptAssistantSelection {
+	return s.Selection
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *AssistantChatResponse) GetArtifacts() []AssistantArtifact {
+	return s.Artifacts
+}
+
 // SetStatus sets the value of Status.
 func (s *AssistantChatResponse) SetStatus(val AssistantChatResponseStatus) {
 	s.Status = val
@@ -887,6 +1234,26 @@ func (s *AssistantChatResponse) SetRequestID(val string) {
 // SetConversationID sets the value of ConversationID.
 func (s *AssistantChatResponse) SetConversationID(val string) {
 	s.ConversationID = val
+}
+
+// SetReadOnly sets the value of ReadOnly.
+func (s *AssistantChatResponse) SetReadOnly(val OptBool) {
+	s.ReadOnly = val
+}
+
+// SetOutcome sets the value of Outcome.
+func (s *AssistantChatResponse) SetOutcome(val OptString) {
+	s.Outcome = val
+}
+
+// SetRestriction sets the value of Restriction.
+func (s *AssistantChatResponse) SetRestriction(val OptString) {
+	s.Restriction = val
+}
+
+// SetOperation sets the value of Operation.
+func (s *AssistantChatResponse) SetOperation(val OptString) {
+	s.Operation = val
 }
 
 // SetAnswer sets the value of Answer.
@@ -912,6 +1279,16 @@ func (s *AssistantChatResponse) SetPollAfterMs(val OptInt32) {
 // SetActivity sets the value of Activity.
 func (s *AssistantChatResponse) SetActivity(val []string) {
 	s.Activity = val
+}
+
+// SetSelection sets the value of Selection.
+func (s *AssistantChatResponse) SetSelection(val OptAssistantSelection) {
+	s.Selection = val
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *AssistantChatResponse) SetArtifacts(val []AssistantArtifact) {
+	s.Artifacts = val
 }
 
 type AssistantChatResponseStatus string
@@ -978,12 +1355,15 @@ func (s *AssistantChatResponseStatus) UnmarshalText(data []byte) error {
 
 // Ref: #/components/schemas/AssistantChatSummary
 type AssistantChatSummary struct {
-	ID         string                 `json:"id"`
-	Title      string                 `json:"title"`
-	CreatedAt  time.Time              `json:"created_at"`
-	UpdatedAt  time.Time              `json:"updated_at"`
-	Unread     bool                   `json:"unread"`
-	TokenUsage OptAssistantTokenUsage `json:"token_usage"`
+	ID                    string                 `json:"id"`
+	Title                 string                 `json:"title"`
+	CreatedAt             time.Time              `json:"created_at"`
+	UpdatedAt             time.Time              `json:"updated_at"`
+	Unread                bool                   `json:"unread"`
+	ReadOnly              bool                   `json:"read_only"`
+	IncidentInvestigation bool                   `json:"incident_investigation"`
+	TokenUsage            OptAssistantTokenUsage `json:"token_usage"`
+	PrimaryArtifact       OptAssistantArtifact   `json:"primary_artifact"`
 }
 
 // GetID returns the value of ID.
@@ -1011,9 +1391,24 @@ func (s *AssistantChatSummary) GetUnread() bool {
 	return s.Unread
 }
 
+// GetReadOnly returns the value of ReadOnly.
+func (s *AssistantChatSummary) GetReadOnly() bool {
+	return s.ReadOnly
+}
+
+// GetIncidentInvestigation returns the value of IncidentInvestigation.
+func (s *AssistantChatSummary) GetIncidentInvestigation() bool {
+	return s.IncidentInvestigation
+}
+
 // GetTokenUsage returns the value of TokenUsage.
 func (s *AssistantChatSummary) GetTokenUsage() OptAssistantTokenUsage {
 	return s.TokenUsage
+}
+
+// GetPrimaryArtifact returns the value of PrimaryArtifact.
+func (s *AssistantChatSummary) GetPrimaryArtifact() OptAssistantArtifact {
+	return s.PrimaryArtifact
 }
 
 // SetID sets the value of ID.
@@ -1041,10 +1436,59 @@ func (s *AssistantChatSummary) SetUnread(val bool) {
 	s.Unread = val
 }
 
+// SetReadOnly sets the value of ReadOnly.
+func (s *AssistantChatSummary) SetReadOnly(val bool) {
+	s.ReadOnly = val
+}
+
+// SetIncidentInvestigation sets the value of IncidentInvestigation.
+func (s *AssistantChatSummary) SetIncidentInvestigation(val bool) {
+	s.IncidentInvestigation = val
+}
+
 // SetTokenUsage sets the value of TokenUsage.
 func (s *AssistantChatSummary) SetTokenUsage(val OptAssistantTokenUsage) {
 	s.TokenUsage = val
 }
+
+// SetPrimaryArtifact sets the value of PrimaryArtifact.
+func (s *AssistantChatSummary) SetPrimaryArtifact(val OptAssistantArtifact) {
+	s.PrimaryArtifact = val
+}
+
+// Ref: #/components/schemas/AssistantChatTitleRequest
+type AssistantChatTitleRequest struct {
+	// Chat title. The server trims surrounding whitespace and preserves internal whitespace.
+	Title string `json:"title"`
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantChatTitleRequest) GetTitle() string {
+	return s.Title
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantChatTitleRequest) SetTitle(val string) {
+	s.Title = val
+}
+
+// Ref: #/components/schemas/AssistantChatTitleResponse
+type AssistantChatTitleResponse struct {
+	// Normalized title persisted by the server.
+	Title string `json:"title"`
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantChatTitleResponse) GetTitle() string {
+	return s.Title
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantChatTitleResponse) SetTitle(val string) {
+	s.Title = val
+}
+
+func (*AssistantChatTitleResponse) renameAssistantChatRes() {}
 
 // Ref: #/components/schemas/AssistantChatsResponse
 type AssistantChatsResponse struct {
@@ -1059,6 +1503,537 @@ func (s *AssistantChatsResponse) GetChats() []AssistantChatSummary {
 // SetChats sets the value of Chats.
 func (s *AssistantChatsResponse) SetChats(val []AssistantChatSummary) {
 	s.Chats = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortem
+type AssistantPostmortem struct {
+	ID                string                                `json:"id"`
+	SourceChatID      string                                `json:"source_chat_id"`
+	Title             string                                `json:"title"`
+	Summary           string                                `json:"summary"`
+	Resources         []AssistantPostmortemResource         `json:"resources"`
+	Impact            string                                `json:"impact"`
+	Timeline          []AssistantPostmortemTimelineEntry    `json:"timeline"`
+	RootCause         string                                `json:"root_cause"`
+	Resolution        string                                `json:"resolution"`
+	CorrectiveActions []AssistantPostmortemCorrectiveAction `json:"corrective_actions"`
+	References        AssistantPostmortemReferences         `json:"references"`
+	Markdown          string                                `json:"markdown"`
+	IncidentStartedAt OptDateTime                           `json:"incident_started_at"`
+	IncidentEndedAt   OptDateTime                           `json:"incident_ended_at"`
+	CreatedAt         time.Time                             `json:"created_at"`
+	UpdatedAt         time.Time                             `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantPostmortem) GetID() string {
+	return s.ID
+}
+
+// GetSourceChatID returns the value of SourceChatID.
+func (s *AssistantPostmortem) GetSourceChatID() string {
+	return s.SourceChatID
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantPostmortem) GetTitle() string {
+	return s.Title
+}
+
+// GetSummary returns the value of Summary.
+func (s *AssistantPostmortem) GetSummary() string {
+	return s.Summary
+}
+
+// GetResources returns the value of Resources.
+func (s *AssistantPostmortem) GetResources() []AssistantPostmortemResource {
+	return s.Resources
+}
+
+// GetImpact returns the value of Impact.
+func (s *AssistantPostmortem) GetImpact() string {
+	return s.Impact
+}
+
+// GetTimeline returns the value of Timeline.
+func (s *AssistantPostmortem) GetTimeline() []AssistantPostmortemTimelineEntry {
+	return s.Timeline
+}
+
+// GetRootCause returns the value of RootCause.
+func (s *AssistantPostmortem) GetRootCause() string {
+	return s.RootCause
+}
+
+// GetResolution returns the value of Resolution.
+func (s *AssistantPostmortem) GetResolution() string {
+	return s.Resolution
+}
+
+// GetCorrectiveActions returns the value of CorrectiveActions.
+func (s *AssistantPostmortem) GetCorrectiveActions() []AssistantPostmortemCorrectiveAction {
+	return s.CorrectiveActions
+}
+
+// GetReferences returns the value of References.
+func (s *AssistantPostmortem) GetReferences() AssistantPostmortemReferences {
+	return s.References
+}
+
+// GetMarkdown returns the value of Markdown.
+func (s *AssistantPostmortem) GetMarkdown() string {
+	return s.Markdown
+}
+
+// GetIncidentStartedAt returns the value of IncidentStartedAt.
+func (s *AssistantPostmortem) GetIncidentStartedAt() OptDateTime {
+	return s.IncidentStartedAt
+}
+
+// GetIncidentEndedAt returns the value of IncidentEndedAt.
+func (s *AssistantPostmortem) GetIncidentEndedAt() OptDateTime {
+	return s.IncidentEndedAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantPostmortem) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AssistantPostmortem) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantPostmortem) SetID(val string) {
+	s.ID = val
+}
+
+// SetSourceChatID sets the value of SourceChatID.
+func (s *AssistantPostmortem) SetSourceChatID(val string) {
+	s.SourceChatID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantPostmortem) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AssistantPostmortem) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetResources sets the value of Resources.
+func (s *AssistantPostmortem) SetResources(val []AssistantPostmortemResource) {
+	s.Resources = val
+}
+
+// SetImpact sets the value of Impact.
+func (s *AssistantPostmortem) SetImpact(val string) {
+	s.Impact = val
+}
+
+// SetTimeline sets the value of Timeline.
+func (s *AssistantPostmortem) SetTimeline(val []AssistantPostmortemTimelineEntry) {
+	s.Timeline = val
+}
+
+// SetRootCause sets the value of RootCause.
+func (s *AssistantPostmortem) SetRootCause(val string) {
+	s.RootCause = val
+}
+
+// SetResolution sets the value of Resolution.
+func (s *AssistantPostmortem) SetResolution(val string) {
+	s.Resolution = val
+}
+
+// SetCorrectiveActions sets the value of CorrectiveActions.
+func (s *AssistantPostmortem) SetCorrectiveActions(val []AssistantPostmortemCorrectiveAction) {
+	s.CorrectiveActions = val
+}
+
+// SetReferences sets the value of References.
+func (s *AssistantPostmortem) SetReferences(val AssistantPostmortemReferences) {
+	s.References = val
+}
+
+// SetMarkdown sets the value of Markdown.
+func (s *AssistantPostmortem) SetMarkdown(val string) {
+	s.Markdown = val
+}
+
+// SetIncidentStartedAt sets the value of IncidentStartedAt.
+func (s *AssistantPostmortem) SetIncidentStartedAt(val OptDateTime) {
+	s.IncidentStartedAt = val
+}
+
+// SetIncidentEndedAt sets the value of IncidentEndedAt.
+func (s *AssistantPostmortem) SetIncidentEndedAt(val OptDateTime) {
+	s.IncidentEndedAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantPostmortem) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AssistantPostmortem) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemCorrectiveAction
+type AssistantPostmortemCorrectiveAction struct {
+	Description string                                    `json:"description"`
+	Status      AssistantPostmortemCorrectiveActionStatus `json:"status"`
+	Owner       OptString                                 `json:"owner"`
+	DueAt       OptDateTime                               `json:"due_at"`
+}
+
+// GetDescription returns the value of Description.
+func (s *AssistantPostmortemCorrectiveAction) GetDescription() string {
+	return s.Description
+}
+
+// GetStatus returns the value of Status.
+func (s *AssistantPostmortemCorrectiveAction) GetStatus() AssistantPostmortemCorrectiveActionStatus {
+	return s.Status
+}
+
+// GetOwner returns the value of Owner.
+func (s *AssistantPostmortemCorrectiveAction) GetOwner() OptString {
+	return s.Owner
+}
+
+// GetDueAt returns the value of DueAt.
+func (s *AssistantPostmortemCorrectiveAction) GetDueAt() OptDateTime {
+	return s.DueAt
+}
+
+// SetDescription sets the value of Description.
+func (s *AssistantPostmortemCorrectiveAction) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetStatus sets the value of Status.
+func (s *AssistantPostmortemCorrectiveAction) SetStatus(val AssistantPostmortemCorrectiveActionStatus) {
+	s.Status = val
+}
+
+// SetOwner sets the value of Owner.
+func (s *AssistantPostmortemCorrectiveAction) SetOwner(val OptString) {
+	s.Owner = val
+}
+
+// SetDueAt sets the value of DueAt.
+func (s *AssistantPostmortemCorrectiveAction) SetDueAt(val OptDateTime) {
+	s.DueAt = val
+}
+
+type AssistantPostmortemCorrectiveActionStatus string
+
+const (
+	AssistantPostmortemCorrectiveActionStatusUnknown    AssistantPostmortemCorrectiveActionStatus = "unknown"
+	AssistantPostmortemCorrectiveActionStatusPlanned    AssistantPostmortemCorrectiveActionStatus = "planned"
+	AssistantPostmortemCorrectiveActionStatusInProgress AssistantPostmortemCorrectiveActionStatus = "in_progress"
+	AssistantPostmortemCorrectiveActionStatusCompleted  AssistantPostmortemCorrectiveActionStatus = "completed"
+)
+
+// AllValues returns all AssistantPostmortemCorrectiveActionStatus values.
+func (AssistantPostmortemCorrectiveActionStatus) AllValues() []AssistantPostmortemCorrectiveActionStatus {
+	return []AssistantPostmortemCorrectiveActionStatus{
+		AssistantPostmortemCorrectiveActionStatusUnknown,
+		AssistantPostmortemCorrectiveActionStatusPlanned,
+		AssistantPostmortemCorrectiveActionStatusInProgress,
+		AssistantPostmortemCorrectiveActionStatusCompleted,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantPostmortemCorrectiveActionStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantPostmortemCorrectiveActionStatusUnknown:
+		return []byte(s), nil
+	case AssistantPostmortemCorrectiveActionStatusPlanned:
+		return []byte(s), nil
+	case AssistantPostmortemCorrectiveActionStatusInProgress:
+		return []byte(s), nil
+	case AssistantPostmortemCorrectiveActionStatusCompleted:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantPostmortemCorrectiveActionStatus) UnmarshalText(data []byte) error {
+	switch AssistantPostmortemCorrectiveActionStatus(data) {
+	case AssistantPostmortemCorrectiveActionStatusUnknown:
+		*s = AssistantPostmortemCorrectiveActionStatusUnknown
+		return nil
+	case AssistantPostmortemCorrectiveActionStatusPlanned:
+		*s = AssistantPostmortemCorrectiveActionStatusPlanned
+		return nil
+	case AssistantPostmortemCorrectiveActionStatusInProgress:
+		*s = AssistantPostmortemCorrectiveActionStatusInProgress
+		return nil
+	case AssistantPostmortemCorrectiveActionStatusCompleted:
+		*s = AssistantPostmortemCorrectiveActionStatusCompleted
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantPostmortemReferences
+type AssistantPostmortemReferences struct {
+	AlertIds      []string `json:"alert_ids"`
+	DeploymentIds []string `json:"deployment_ids"`
+}
+
+// GetAlertIds returns the value of AlertIds.
+func (s *AssistantPostmortemReferences) GetAlertIds() []string {
+	return s.AlertIds
+}
+
+// GetDeploymentIds returns the value of DeploymentIds.
+func (s *AssistantPostmortemReferences) GetDeploymentIds() []string {
+	return s.DeploymentIds
+}
+
+// SetAlertIds sets the value of AlertIds.
+func (s *AssistantPostmortemReferences) SetAlertIds(val []string) {
+	s.AlertIds = val
+}
+
+// SetDeploymentIds sets the value of DeploymentIds.
+func (s *AssistantPostmortemReferences) SetDeploymentIds(val []string) {
+	s.DeploymentIds = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemResource
+type AssistantPostmortemResource struct {
+	Stack   string `json:"stack"`
+	Service string `json:"service"`
+}
+
+// GetStack returns the value of Stack.
+func (s *AssistantPostmortemResource) GetStack() string {
+	return s.Stack
+}
+
+// GetService returns the value of Service.
+func (s *AssistantPostmortemResource) GetService() string {
+	return s.Service
+}
+
+// SetStack sets the value of Stack.
+func (s *AssistantPostmortemResource) SetStack(val string) {
+	s.Stack = val
+}
+
+// SetService sets the value of Service.
+func (s *AssistantPostmortemResource) SetService(val string) {
+	s.Service = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemSummary
+type AssistantPostmortemSummary struct {
+	ID                string                        `json:"id"`
+	SourceChatID      string                        `json:"source_chat_id"`
+	Title             string                        `json:"title"`
+	Summary           string                        `json:"summary"`
+	Resources         []AssistantPostmortemResource `json:"resources"`
+	IncidentStartedAt OptDateTime                   `json:"incident_started_at"`
+	CreatedAt         time.Time                     `json:"created_at"`
+	UpdatedAt         time.Time                     `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantPostmortemSummary) GetID() string {
+	return s.ID
+}
+
+// GetSourceChatID returns the value of SourceChatID.
+func (s *AssistantPostmortemSummary) GetSourceChatID() string {
+	return s.SourceChatID
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantPostmortemSummary) GetTitle() string {
+	return s.Title
+}
+
+// GetSummary returns the value of Summary.
+func (s *AssistantPostmortemSummary) GetSummary() string {
+	return s.Summary
+}
+
+// GetResources returns the value of Resources.
+func (s *AssistantPostmortemSummary) GetResources() []AssistantPostmortemResource {
+	return s.Resources
+}
+
+// GetIncidentStartedAt returns the value of IncidentStartedAt.
+func (s *AssistantPostmortemSummary) GetIncidentStartedAt() OptDateTime {
+	return s.IncidentStartedAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AssistantPostmortemSummary) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AssistantPostmortemSummary) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AssistantPostmortemSummary) SetID(val string) {
+	s.ID = val
+}
+
+// SetSourceChatID sets the value of SourceChatID.
+func (s *AssistantPostmortemSummary) SetSourceChatID(val string) {
+	s.SourceChatID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantPostmortemSummary) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AssistantPostmortemSummary) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetResources sets the value of Resources.
+func (s *AssistantPostmortemSummary) SetResources(val []AssistantPostmortemResource) {
+	s.Resources = val
+}
+
+// SetIncidentStartedAt sets the value of IncidentStartedAt.
+func (s *AssistantPostmortemSummary) SetIncidentStartedAt(val OptDateTime) {
+	s.IncidentStartedAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AssistantPostmortemSummary) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AssistantPostmortemSummary) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemTimelineEntry
+type AssistantPostmortemTimelineEntry struct {
+	At          OptDateTime `json:"at"`
+	Description string      `json:"description"`
+	Assumption  bool        `json:"assumption"`
+}
+
+// GetAt returns the value of At.
+func (s *AssistantPostmortemTimelineEntry) GetAt() OptDateTime {
+	return s.At
+}
+
+// GetDescription returns the value of Description.
+func (s *AssistantPostmortemTimelineEntry) GetDescription() string {
+	return s.Description
+}
+
+// GetAssumption returns the value of Assumption.
+func (s *AssistantPostmortemTimelineEntry) GetAssumption() bool {
+	return s.Assumption
+}
+
+// SetAt sets the value of At.
+func (s *AssistantPostmortemTimelineEntry) SetAt(val OptDateTime) {
+	s.At = val
+}
+
+// SetDescription sets the value of Description.
+func (s *AssistantPostmortemTimelineEntry) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetAssumption sets the value of Assumption.
+func (s *AssistantPostmortemTimelineEntry) SetAssumption(val bool) {
+	s.Assumption = val
+}
+
+// Ref: #/components/schemas/AssistantPostmortemsResponse
+type AssistantPostmortemsResponse struct {
+	Postmortems []AssistantPostmortemSummary `json:"postmortems"`
+}
+
+// GetPostmortems returns the value of Postmortems.
+func (s *AssistantPostmortemsResponse) GetPostmortems() []AssistantPostmortemSummary {
+	return s.Postmortems
+}
+
+// SetPostmortems sets the value of Postmortems.
+func (s *AssistantPostmortemsResponse) SetPostmortems(val []AssistantPostmortemSummary) {
+	s.Postmortems = val
+}
+
+// Ref: #/components/schemas/AssistantSelection
+type AssistantSelection struct {
+	Options []AssistantSelectionOption `json:"options"`
+}
+
+// GetOptions returns the value of Options.
+func (s *AssistantSelection) GetOptions() []AssistantSelectionOption {
+	return s.Options
+}
+
+// SetOptions sets the value of Options.
+func (s *AssistantSelection) SetOptions(val []AssistantSelectionOption) {
+	s.Options = val
+}
+
+// Ref: #/components/schemas/AssistantSelectionOption
+type AssistantSelectionOption struct {
+	Label       string    `json:"label"`
+	Description OptString `json:"description"`
+	Value       string    `json:"value"`
+}
+
+// GetLabel returns the value of Label.
+func (s *AssistantSelectionOption) GetLabel() string {
+	return s.Label
+}
+
+// GetDescription returns the value of Description.
+func (s *AssistantSelectionOption) GetDescription() OptString {
+	return s.Description
+}
+
+// GetValue returns the value of Value.
+func (s *AssistantSelectionOption) GetValue() string {
+	return s.Value
+}
+
+// SetLabel sets the value of Label.
+func (s *AssistantSelectionOption) SetLabel(val string) {
+	s.Label = val
+}
+
+// SetDescription sets the value of Description.
+func (s *AssistantSelectionOption) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetValue sets the value of Value.
+func (s *AssistantSelectionOption) SetValue(val string) {
+	s.Value = val
 }
 
 // Ref: #/components/schemas/AssistantSuggestion
@@ -1265,6 +2240,557 @@ func (s *AssistantUsageResponse) GetBuckets() []AssistantUsageBucket {
 func (s *AssistantUsageResponse) SetBuckets(val []AssistantUsageBucket) {
 	s.Buckets = val
 }
+
+// Ref: #/components/schemas/ClusterInfo
+type ClusterInfo struct {
+	JournalEnabled bool `json:"journal_enabled"`
+}
+
+// GetJournalEnabled returns the value of JournalEnabled.
+func (s *ClusterInfo) GetJournalEnabled() bool {
+	return s.JournalEnabled
+}
+
+// SetJournalEnabled sets the value of JournalEnabled.
+func (s *ClusterInfo) SetJournalEnabled(val bool) {
+	s.JournalEnabled = val
+}
+
+// Ref: #/components/schemas/ClusterJournalEvent
+type ClusterJournalEvent struct {
+	ID             string                        `json:"id"`
+	ProducerID     string                        `json:"producer_id"`
+	NodeID         string                        `json:"node_id"`
+	Sequence       int64                         `json:"sequence"`
+	OccurredAt     time.Time                     `json:"occurred_at"`
+	ReceivedAt     time.Time                     `json:"received_at"`
+	Source         string                        `json:"source"`
+	Scope          string                        `json:"scope"`
+	ObjectType     string                        `json:"object_type"`
+	Action         string                        `json:"action"`
+	ActorID        string                        `json:"actor_id"`
+	ActorName      string                        `json:"actor_name"`
+	StackName      string                        `json:"stack_name"`
+	ServiceName    string                        `json:"service_name"`
+	TaskID         string                        `json:"task_id"`
+	TaskName       string                        `json:"task_name"`
+	ContainerID    string                        `json:"container_id"`
+	Image          string                        `json:"image"`
+	ExitCode       OptInt32                      `json:"exit_code"`
+	Attributes     ClusterJournalEventAttributes `json:"attributes"`
+	Severity       ClusterJournalSeverity        `json:"severity"`
+	SeverityReason string                        `json:"severity_reason"`
+	Classifier     string                        `json:"classifier"`
+}
+
+// GetID returns the value of ID.
+func (s *ClusterJournalEvent) GetID() string {
+	return s.ID
+}
+
+// GetProducerID returns the value of ProducerID.
+func (s *ClusterJournalEvent) GetProducerID() string {
+	return s.ProducerID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *ClusterJournalEvent) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetSequence returns the value of Sequence.
+func (s *ClusterJournalEvent) GetSequence() int64 {
+	return s.Sequence
+}
+
+// GetOccurredAt returns the value of OccurredAt.
+func (s *ClusterJournalEvent) GetOccurredAt() time.Time {
+	return s.OccurredAt
+}
+
+// GetReceivedAt returns the value of ReceivedAt.
+func (s *ClusterJournalEvent) GetReceivedAt() time.Time {
+	return s.ReceivedAt
+}
+
+// GetSource returns the value of Source.
+func (s *ClusterJournalEvent) GetSource() string {
+	return s.Source
+}
+
+// GetScope returns the value of Scope.
+func (s *ClusterJournalEvent) GetScope() string {
+	return s.Scope
+}
+
+// GetObjectType returns the value of ObjectType.
+func (s *ClusterJournalEvent) GetObjectType() string {
+	return s.ObjectType
+}
+
+// GetAction returns the value of Action.
+func (s *ClusterJournalEvent) GetAction() string {
+	return s.Action
+}
+
+// GetActorID returns the value of ActorID.
+func (s *ClusterJournalEvent) GetActorID() string {
+	return s.ActorID
+}
+
+// GetActorName returns the value of ActorName.
+func (s *ClusterJournalEvent) GetActorName() string {
+	return s.ActorName
+}
+
+// GetStackName returns the value of StackName.
+func (s *ClusterJournalEvent) GetStackName() string {
+	return s.StackName
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *ClusterJournalEvent) GetServiceName() string {
+	return s.ServiceName
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *ClusterJournalEvent) GetTaskID() string {
+	return s.TaskID
+}
+
+// GetTaskName returns the value of TaskName.
+func (s *ClusterJournalEvent) GetTaskName() string {
+	return s.TaskName
+}
+
+// GetContainerID returns the value of ContainerID.
+func (s *ClusterJournalEvent) GetContainerID() string {
+	return s.ContainerID
+}
+
+// GetImage returns the value of Image.
+func (s *ClusterJournalEvent) GetImage() string {
+	return s.Image
+}
+
+// GetExitCode returns the value of ExitCode.
+func (s *ClusterJournalEvent) GetExitCode() OptInt32 {
+	return s.ExitCode
+}
+
+// GetAttributes returns the value of Attributes.
+func (s *ClusterJournalEvent) GetAttributes() ClusterJournalEventAttributes {
+	return s.Attributes
+}
+
+// GetSeverity returns the value of Severity.
+func (s *ClusterJournalEvent) GetSeverity() ClusterJournalSeverity {
+	return s.Severity
+}
+
+// GetSeverityReason returns the value of SeverityReason.
+func (s *ClusterJournalEvent) GetSeverityReason() string {
+	return s.SeverityReason
+}
+
+// GetClassifier returns the value of Classifier.
+func (s *ClusterJournalEvent) GetClassifier() string {
+	return s.Classifier
+}
+
+// SetID sets the value of ID.
+func (s *ClusterJournalEvent) SetID(val string) {
+	s.ID = val
+}
+
+// SetProducerID sets the value of ProducerID.
+func (s *ClusterJournalEvent) SetProducerID(val string) {
+	s.ProducerID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *ClusterJournalEvent) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetSequence sets the value of Sequence.
+func (s *ClusterJournalEvent) SetSequence(val int64) {
+	s.Sequence = val
+}
+
+// SetOccurredAt sets the value of OccurredAt.
+func (s *ClusterJournalEvent) SetOccurredAt(val time.Time) {
+	s.OccurredAt = val
+}
+
+// SetReceivedAt sets the value of ReceivedAt.
+func (s *ClusterJournalEvent) SetReceivedAt(val time.Time) {
+	s.ReceivedAt = val
+}
+
+// SetSource sets the value of Source.
+func (s *ClusterJournalEvent) SetSource(val string) {
+	s.Source = val
+}
+
+// SetScope sets the value of Scope.
+func (s *ClusterJournalEvent) SetScope(val string) {
+	s.Scope = val
+}
+
+// SetObjectType sets the value of ObjectType.
+func (s *ClusterJournalEvent) SetObjectType(val string) {
+	s.ObjectType = val
+}
+
+// SetAction sets the value of Action.
+func (s *ClusterJournalEvent) SetAction(val string) {
+	s.Action = val
+}
+
+// SetActorID sets the value of ActorID.
+func (s *ClusterJournalEvent) SetActorID(val string) {
+	s.ActorID = val
+}
+
+// SetActorName sets the value of ActorName.
+func (s *ClusterJournalEvent) SetActorName(val string) {
+	s.ActorName = val
+}
+
+// SetStackName sets the value of StackName.
+func (s *ClusterJournalEvent) SetStackName(val string) {
+	s.StackName = val
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *ClusterJournalEvent) SetServiceName(val string) {
+	s.ServiceName = val
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *ClusterJournalEvent) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+// SetTaskName sets the value of TaskName.
+func (s *ClusterJournalEvent) SetTaskName(val string) {
+	s.TaskName = val
+}
+
+// SetContainerID sets the value of ContainerID.
+func (s *ClusterJournalEvent) SetContainerID(val string) {
+	s.ContainerID = val
+}
+
+// SetImage sets the value of Image.
+func (s *ClusterJournalEvent) SetImage(val string) {
+	s.Image = val
+}
+
+// SetExitCode sets the value of ExitCode.
+func (s *ClusterJournalEvent) SetExitCode(val OptInt32) {
+	s.ExitCode = val
+}
+
+// SetAttributes sets the value of Attributes.
+func (s *ClusterJournalEvent) SetAttributes(val ClusterJournalEventAttributes) {
+	s.Attributes = val
+}
+
+// SetSeverity sets the value of Severity.
+func (s *ClusterJournalEvent) SetSeverity(val ClusterJournalSeverity) {
+	s.Severity = val
+}
+
+// SetSeverityReason sets the value of SeverityReason.
+func (s *ClusterJournalEvent) SetSeverityReason(val string) {
+	s.SeverityReason = val
+}
+
+// SetClassifier sets the value of Classifier.
+func (s *ClusterJournalEvent) SetClassifier(val string) {
+	s.Classifier = val
+}
+
+func (*ClusterJournalEvent) getClusterJournalEventRes() {}
+
+type ClusterJournalEventAttributes map[string]string
+
+func (s *ClusterJournalEventAttributes) init() ClusterJournalEventAttributes {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/ClusterJournalEventsResponse
+type ClusterJournalEventsResponse struct {
+	Events []ClusterJournalEvent `json:"events"`
+	// Opaque cursor for the following page.
+	NextCursor OptString `json:"nextCursor"`
+}
+
+// GetEvents returns the value of Events.
+func (s *ClusterJournalEventsResponse) GetEvents() []ClusterJournalEvent {
+	return s.Events
+}
+
+// GetNextCursor returns the value of NextCursor.
+func (s *ClusterJournalEventsResponse) GetNextCursor() OptString {
+	return s.NextCursor
+}
+
+// SetEvents sets the value of Events.
+func (s *ClusterJournalEventsResponse) SetEvents(val []ClusterJournalEvent) {
+	s.Events = val
+}
+
+// SetNextCursor sets the value of NextCursor.
+func (s *ClusterJournalEventsResponse) SetNextCursor(val OptString) {
+	s.NextCursor = val
+}
+
+func (*ClusterJournalEventsResponse) listClusterJournalEventsRes() {}
+
+// Ref: #/components/schemas/ClusterJournalSeverity
+type ClusterJournalSeverity string
+
+const (
+	ClusterJournalSeverityInfo     ClusterJournalSeverity = "info"
+	ClusterJournalSeverityWarning  ClusterJournalSeverity = "warning"
+	ClusterJournalSeverityError    ClusterJournalSeverity = "error"
+	ClusterJournalSeverityCritical ClusterJournalSeverity = "critical"
+)
+
+// AllValues returns all ClusterJournalSeverity values.
+func (ClusterJournalSeverity) AllValues() []ClusterJournalSeverity {
+	return []ClusterJournalSeverity{
+		ClusterJournalSeverityInfo,
+		ClusterJournalSeverityWarning,
+		ClusterJournalSeverityError,
+		ClusterJournalSeverityCritical,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ClusterJournalSeverity) MarshalText() ([]byte, error) {
+	switch s {
+	case ClusterJournalSeverityInfo:
+		return []byte(s), nil
+	case ClusterJournalSeverityWarning:
+		return []byte(s), nil
+	case ClusterJournalSeverityError:
+		return []byte(s), nil
+	case ClusterJournalSeverityCritical:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ClusterJournalSeverity) UnmarshalText(data []byte) error {
+	switch ClusterJournalSeverity(data) {
+	case ClusterJournalSeverityInfo:
+		*s = ClusterJournalSeverityInfo
+		return nil
+	case ClusterJournalSeverityWarning:
+		*s = ClusterJournalSeverityWarning
+		return nil
+	case ClusterJournalSeverityError:
+		*s = ClusterJournalSeverityError
+		return nil
+	case ClusterJournalSeverityCritical:
+		*s = ClusterJournalSeverityCritical
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/ConfiguredResources
+type ConfiguredResources struct {
+	// CPULimit is the configured limit in cores.
+	CPULimit float64 `json:"cpu_limit"`
+	// CPUReservation is the configured reservation in cores.
+	CPUReservation float64 `json:"cpu_reservation"`
+	// MemLimitMB is the configured memory limit in MiB.
+	MemLimitMB float64 `json:"mem_limit_mb"`
+	// MemReservationMB is the configured memory reservation in MiB.
+	MemReservationMB float64 `json:"mem_reservation_mb"`
+	// Replicas is the configured replica count (zero for global services).
+	Replicas int64 `json:"replicas"`
+	// Mode identifies replicated, global or job scheduling.
+	Mode string `json:"mode"`
+}
+
+// GetCPULimit returns the value of CPULimit.
+func (s *ConfiguredResources) GetCPULimit() float64 {
+	return s.CPULimit
+}
+
+// GetCPUReservation returns the value of CPUReservation.
+func (s *ConfiguredResources) GetCPUReservation() float64 {
+	return s.CPUReservation
+}
+
+// GetMemLimitMB returns the value of MemLimitMB.
+func (s *ConfiguredResources) GetMemLimitMB() float64 {
+	return s.MemLimitMB
+}
+
+// GetMemReservationMB returns the value of MemReservationMB.
+func (s *ConfiguredResources) GetMemReservationMB() float64 {
+	return s.MemReservationMB
+}
+
+// GetReplicas returns the value of Replicas.
+func (s *ConfiguredResources) GetReplicas() int64 {
+	return s.Replicas
+}
+
+// GetMode returns the value of Mode.
+func (s *ConfiguredResources) GetMode() string {
+	return s.Mode
+}
+
+// SetCPULimit sets the value of CPULimit.
+func (s *ConfiguredResources) SetCPULimit(val float64) {
+	s.CPULimit = val
+}
+
+// SetCPUReservation sets the value of CPUReservation.
+func (s *ConfiguredResources) SetCPUReservation(val float64) {
+	s.CPUReservation = val
+}
+
+// SetMemLimitMB sets the value of MemLimitMB.
+func (s *ConfiguredResources) SetMemLimitMB(val float64) {
+	s.MemLimitMB = val
+}
+
+// SetMemReservationMB sets the value of MemReservationMB.
+func (s *ConfiguredResources) SetMemReservationMB(val float64) {
+	s.MemReservationMB = val
+}
+
+// SetReplicas sets the value of Replicas.
+func (s *ConfiguredResources) SetReplicas(val int64) {
+	s.Replicas = val
+}
+
+// SetMode sets the value of Mode.
+func (s *ConfiguredResources) SetMode(val string) {
+	s.Mode = val
+}
+
+// Ref: #/components/schemas/ContainerMetadata
+type ContainerMetadata struct {
+	// Container identifier.
+	ContainerID string `json:"container_id"`
+	// Workload kind (swarm_task, compose, standalone).
+	Kind string `json:"kind"`
+	// Observed workload name.
+	WorkloadName string `json:"workload_name"`
+	// Swarm task identifier if applicable.
+	TaskID string `json:"task_id"`
+	// Swarm replica slot if applicable.
+	Slot int64 `json:"slot"`
+	// Swarm node identifier.
+	NodeID string `json:"node_id"`
+}
+
+// GetContainerID returns the value of ContainerID.
+func (s *ContainerMetadata) GetContainerID() string {
+	return s.ContainerID
+}
+
+// GetKind returns the value of Kind.
+func (s *ContainerMetadata) GetKind() string {
+	return s.Kind
+}
+
+// GetWorkloadName returns the value of WorkloadName.
+func (s *ContainerMetadata) GetWorkloadName() string {
+	return s.WorkloadName
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *ContainerMetadata) GetTaskID() string {
+	return s.TaskID
+}
+
+// GetSlot returns the value of Slot.
+func (s *ContainerMetadata) GetSlot() int64 {
+	return s.Slot
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *ContainerMetadata) GetNodeID() string {
+	return s.NodeID
+}
+
+// SetContainerID sets the value of ContainerID.
+func (s *ContainerMetadata) SetContainerID(val string) {
+	s.ContainerID = val
+}
+
+// SetKind sets the value of Kind.
+func (s *ContainerMetadata) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetWorkloadName sets the value of WorkloadName.
+func (s *ContainerMetadata) SetWorkloadName(val string) {
+	s.WorkloadName = val
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *ContainerMetadata) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+// SetSlot sets the value of Slot.
+func (s *ContainerMetadata) SetSlot(val int64) {
+	s.Slot = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *ContainerMetadata) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// Ref: #/components/schemas/ContainerTimeline
+type ContainerTimeline struct {
+	Container ContainerMetadata `json:"container"`
+	// Time-ordered five-minute observations.
+	Points []TimelinePoint `json:"points"`
+}
+
+// GetContainer returns the value of Container.
+func (s *ContainerTimeline) GetContainer() ContainerMetadata {
+	return s.Container
+}
+
+// GetPoints returns the value of Points.
+func (s *ContainerTimeline) GetPoints() []TimelinePoint {
+	return s.Points
+}
+
+// SetContainer sets the value of Container.
+func (s *ContainerTimeline) SetContainer(val ContainerMetadata) {
+	s.Container = val
+}
+
+// SetPoints sets the value of Points.
+func (s *ContainerTimeline) SetPoints(val []TimelinePoint) {
+	s.Points = val
+}
+
+func (*ContainerTimeline) getTaskResourceTimelineRes() {}
 
 // Ref: #/components/schemas/CreateExternalSecretRequest
 type CreateExternalSecretRequest struct {
@@ -3363,6 +4889,128 @@ func (s *EffectiveSyncPauseSource) UnmarshalText(data []byte) error {
 	}
 }
 
+// Ref: #/components/schemas/EnrichedResourceProfile
+type EnrichedResourceProfile struct {
+	// ServiceName is the exact full Swarm service name.
+	ServiceName       string              `json:"service_name"`
+	Configured        ConfiguredResources `json:"configured"`
+	PlacementHeadroom PlacementHeadroom   `json:"placement_headroom"`
+	Usage             ResourceUsage       `json:"usage"`
+	Signals           ResourceSignals     `json:"signals"`
+	// Number of containers observed in detail coverage.
+	ObservedContainers int64 `json:"observed_containers"`
+	// Maximum simultaneous active tasks.
+	ActiveTasksMax int64 `json:"active_tasks_max"`
+	// Start of available five-minute detail.
+	ContainerDetailFrom OptDateTime `json:"container_detail_from"`
+	// End of available five-minute detail.
+	ContainerDetailThrough OptDateTime `json:"container_detail_through"`
+	// Latest headroom observations.
+	NodesHeadroom []LiveNodeHeadroom `json:"nodes_headroom"`
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *EnrichedResourceProfile) GetServiceName() string {
+	return s.ServiceName
+}
+
+// GetConfigured returns the value of Configured.
+func (s *EnrichedResourceProfile) GetConfigured() ConfiguredResources {
+	return s.Configured
+}
+
+// GetPlacementHeadroom returns the value of PlacementHeadroom.
+func (s *EnrichedResourceProfile) GetPlacementHeadroom() PlacementHeadroom {
+	return s.PlacementHeadroom
+}
+
+// GetUsage returns the value of Usage.
+func (s *EnrichedResourceProfile) GetUsage() ResourceUsage {
+	return s.Usage
+}
+
+// GetSignals returns the value of Signals.
+func (s *EnrichedResourceProfile) GetSignals() ResourceSignals {
+	return s.Signals
+}
+
+// GetObservedContainers returns the value of ObservedContainers.
+func (s *EnrichedResourceProfile) GetObservedContainers() int64 {
+	return s.ObservedContainers
+}
+
+// GetActiveTasksMax returns the value of ActiveTasksMax.
+func (s *EnrichedResourceProfile) GetActiveTasksMax() int64 {
+	return s.ActiveTasksMax
+}
+
+// GetContainerDetailFrom returns the value of ContainerDetailFrom.
+func (s *EnrichedResourceProfile) GetContainerDetailFrom() OptDateTime {
+	return s.ContainerDetailFrom
+}
+
+// GetContainerDetailThrough returns the value of ContainerDetailThrough.
+func (s *EnrichedResourceProfile) GetContainerDetailThrough() OptDateTime {
+	return s.ContainerDetailThrough
+}
+
+// GetNodesHeadroom returns the value of NodesHeadroom.
+func (s *EnrichedResourceProfile) GetNodesHeadroom() []LiveNodeHeadroom {
+	return s.NodesHeadroom
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *EnrichedResourceProfile) SetServiceName(val string) {
+	s.ServiceName = val
+}
+
+// SetConfigured sets the value of Configured.
+func (s *EnrichedResourceProfile) SetConfigured(val ConfiguredResources) {
+	s.Configured = val
+}
+
+// SetPlacementHeadroom sets the value of PlacementHeadroom.
+func (s *EnrichedResourceProfile) SetPlacementHeadroom(val PlacementHeadroom) {
+	s.PlacementHeadroom = val
+}
+
+// SetUsage sets the value of Usage.
+func (s *EnrichedResourceProfile) SetUsage(val ResourceUsage) {
+	s.Usage = val
+}
+
+// SetSignals sets the value of Signals.
+func (s *EnrichedResourceProfile) SetSignals(val ResourceSignals) {
+	s.Signals = val
+}
+
+// SetObservedContainers sets the value of ObservedContainers.
+func (s *EnrichedResourceProfile) SetObservedContainers(val int64) {
+	s.ObservedContainers = val
+}
+
+// SetActiveTasksMax sets the value of ActiveTasksMax.
+func (s *EnrichedResourceProfile) SetActiveTasksMax(val int64) {
+	s.ActiveTasksMax = val
+}
+
+// SetContainerDetailFrom sets the value of ContainerDetailFrom.
+func (s *EnrichedResourceProfile) SetContainerDetailFrom(val OptDateTime) {
+	s.ContainerDetailFrom = val
+}
+
+// SetContainerDetailThrough sets the value of ContainerDetailThrough.
+func (s *EnrichedResourceProfile) SetContainerDetailThrough(val OptDateTime) {
+	s.ContainerDetailThrough = val
+}
+
+// SetNodesHeadroom sets the value of NodesHeadroom.
+func (s *EnrichedResourceProfile) SetNodesHeadroom(val []LiveNodeHeadroom) {
+	s.NodesHeadroom = val
+}
+
+func (*EnrichedResourceProfile) getServiceResourceProfileRes() {}
+
 // Ref: #/components/schemas/EnvironmentVariable
 type EnvironmentVariable struct {
 	Name  string `json:"name"`
@@ -3680,6 +5328,16 @@ func (s *EventSeverity) UnmarshalText(data []byte) error {
 	}
 }
 
+// GetClusterJournalEventBadGateway is response for GetClusterJournalEvent operation.
+type GetClusterJournalEventBadGateway struct{}
+
+func (*GetClusterJournalEventBadGateway) getClusterJournalEventRes() {}
+
+// GetClusterJournalEventNotFound is response for GetClusterJournalEvent operation.
+type GetClusterJournalEventNotFound struct{}
+
+func (*GetClusterJournalEventNotFound) getClusterJournalEventRes() {}
+
 // GetDeploymentInitJobLogsNotFound is response for GetDeploymentInitJobLogs operation.
 type GetDeploymentInitJobLogsNotFound struct{}
 
@@ -3721,6 +5379,200 @@ type GetEventNotFound struct{}
 
 func (*GetEventNotFound) getEventRes() {}
 
+// GetNetworkNotFound is response for GetNetwork operation.
+type GetNetworkNotFound struct{}
+
+func (*GetNetworkNotFound) getNetworkRes() {}
+
+// GetNodeNotFound is response for GetNode operation.
+type GetNodeNotFound struct{}
+
+func (*GetNodeNotFound) getNodeRes() {}
+
+// GetNodeTopConsumersBadGateway is response for GetNodeTopConsumers operation.
+type GetNodeTopConsumersBadGateway struct{}
+
+func (*GetNodeTopConsumersBadGateway) getNodeTopConsumersRes() {}
+
+// GetNodeTopConsumersBadRequest is response for GetNodeTopConsumers operation.
+type GetNodeTopConsumersBadRequest struct{}
+
+func (*GetNodeTopConsumersBadRequest) getNodeTopConsumersRes() {}
+
+// GetNodeTopConsumersNotFound is response for GetNodeTopConsumers operation.
+type GetNodeTopConsumersNotFound struct{}
+
+func (*GetNodeTopConsumersNotFound) getNodeTopConsumersRes() {}
+
+type GetNodeTopConsumersSortBy string
+
+const (
+	GetNodeTopConsumersSortByMemMax   GetNodeTopConsumersSortBy = "mem_max"
+	GetNodeTopConsumersSortByCPUMax   GetNodeTopConsumersSortBy = "cpu_max"
+	GetNodeTopConsumersSortByOomKills GetNodeTopConsumersSortBy = "oom_kills"
+)
+
+// AllValues returns all GetNodeTopConsumersSortBy values.
+func (GetNodeTopConsumersSortBy) AllValues() []GetNodeTopConsumersSortBy {
+	return []GetNodeTopConsumersSortBy{
+		GetNodeTopConsumersSortByMemMax,
+		GetNodeTopConsumersSortByCPUMax,
+		GetNodeTopConsumersSortByOomKills,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetNodeTopConsumersSortBy) MarshalText() ([]byte, error) {
+	switch s {
+	case GetNodeTopConsumersSortByMemMax:
+		return []byte(s), nil
+	case GetNodeTopConsumersSortByCPUMax:
+		return []byte(s), nil
+	case GetNodeTopConsumersSortByOomKills:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetNodeTopConsumersSortBy) UnmarshalText(data []byte) error {
+	switch GetNodeTopConsumersSortBy(data) {
+	case GetNodeTopConsumersSortByMemMax:
+		*s = GetNodeTopConsumersSortByMemMax
+		return nil
+	case GetNodeTopConsumersSortByCPUMax:
+		*s = GetNodeTopConsumersSortByCPUMax
+		return nil
+	case GetNodeTopConsumersSortByOomKills:
+		*s = GetNodeTopConsumersSortByOomKills
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type GetNodeTopConsumersWindow string
+
+const (
+	GetNodeTopConsumersWindow1h  GetNodeTopConsumersWindow = "1h"
+	GetNodeTopConsumersWindow24h GetNodeTopConsumersWindow = "24h"
+	GetNodeTopConsumersWindow7d  GetNodeTopConsumersWindow = "7d"
+)
+
+// AllValues returns all GetNodeTopConsumersWindow values.
+func (GetNodeTopConsumersWindow) AllValues() []GetNodeTopConsumersWindow {
+	return []GetNodeTopConsumersWindow{
+		GetNodeTopConsumersWindow1h,
+		GetNodeTopConsumersWindow24h,
+		GetNodeTopConsumersWindow7d,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetNodeTopConsumersWindow) MarshalText() ([]byte, error) {
+	switch s {
+	case GetNodeTopConsumersWindow1h:
+		return []byte(s), nil
+	case GetNodeTopConsumersWindow24h:
+		return []byte(s), nil
+	case GetNodeTopConsumersWindow7d:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetNodeTopConsumersWindow) UnmarshalText(data []byte) error {
+	switch GetNodeTopConsumersWindow(data) {
+	case GetNodeTopConsumersWindow1h:
+		*s = GetNodeTopConsumersWindow1h
+		return nil
+	case GetNodeTopConsumersWindow24h:
+		*s = GetNodeTopConsumersWindow24h
+		return nil
+	case GetNodeTopConsumersWindow7d:
+		*s = GetNodeTopConsumersWindow7d
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// GetServiceResourceProfileBadGateway is response for GetServiceResourceProfile operation.
+type GetServiceResourceProfileBadGateway struct{}
+
+func (*GetServiceResourceProfileBadGateway) getServiceResourceProfileRes() {}
+
+// GetServiceResourceProfileBadRequest is response for GetServiceResourceProfile operation.
+type GetServiceResourceProfileBadRequest struct{}
+
+func (*GetServiceResourceProfileBadRequest) getServiceResourceProfileRes() {}
+
+// GetServiceResourceProfileNotFound is response for GetServiceResourceProfile operation.
+type GetServiceResourceProfileNotFound struct{}
+
+func (*GetServiceResourceProfileNotFound) getServiceResourceProfileRes() {}
+
+type GetServiceResourceProfileWindow string
+
+const (
+	GetServiceResourceProfileWindow1h  GetServiceResourceProfileWindow = "1h"
+	GetServiceResourceProfileWindow24h GetServiceResourceProfileWindow = "24h"
+	GetServiceResourceProfileWindow7d  GetServiceResourceProfileWindow = "7d"
+)
+
+// AllValues returns all GetServiceResourceProfileWindow values.
+func (GetServiceResourceProfileWindow) AllValues() []GetServiceResourceProfileWindow {
+	return []GetServiceResourceProfileWindow{
+		GetServiceResourceProfileWindow1h,
+		GetServiceResourceProfileWindow24h,
+		GetServiceResourceProfileWindow7d,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetServiceResourceProfileWindow) MarshalText() ([]byte, error) {
+	switch s {
+	case GetServiceResourceProfileWindow1h:
+		return []byte(s), nil
+	case GetServiceResourceProfileWindow24h:
+		return []byte(s), nil
+	case GetServiceResourceProfileWindow7d:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetServiceResourceProfileWindow) UnmarshalText(data []byte) error {
+	switch GetServiceResourceProfileWindow(data) {
+	case GetServiceResourceProfileWindow1h:
+		*s = GetServiceResourceProfileWindow1h
+		return nil
+	case GetServiceResourceProfileWindow24h:
+		*s = GetServiceResourceProfileWindow24h
+		return nil
+	case GetServiceResourceProfileWindow7d:
+		*s = GetServiceResourceProfileWindow7d
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// GetStackNotFound is response for GetStack operation.
+type GetStackNotFound struct{}
+
+func (*GetStackNotFound) getStackRes() {}
+
+// GetStackResourcesNotFound is response for GetStackResources operation.
+type GetStackResourcesNotFound struct{}
+
+func (*GetStackResourcesNotFound) getStackResourcesRes() {}
+
 // GetStackSyncPausesNotFound is response for GetStackSyncPauses operation.
 type GetStackSyncPausesNotFound struct{}
 
@@ -3756,6 +5608,69 @@ func (s *GetTaskLogsOKRawTextEventStream) SetResponse(val *http.Response) {
 }
 
 func (*GetTaskLogsOKRawTextEventStream) getTaskLogsRes() {}
+
+// GetTaskResourceTimelineBadGateway is response for GetTaskResourceTimeline operation.
+type GetTaskResourceTimelineBadGateway struct{}
+
+func (*GetTaskResourceTimelineBadGateway) getTaskResourceTimelineRes() {}
+
+// GetTaskResourceTimelineBadRequest is response for GetTaskResourceTimeline operation.
+type GetTaskResourceTimelineBadRequest struct{}
+
+func (*GetTaskResourceTimelineBadRequest) getTaskResourceTimelineRes() {}
+
+// GetTaskResourceTimelineNotFound is response for GetTaskResourceTimeline operation.
+type GetTaskResourceTimelineNotFound struct{}
+
+func (*GetTaskResourceTimelineNotFound) getTaskResourceTimelineRes() {}
+
+type GetTaskResourceTimelineWindow string
+
+const (
+	GetTaskResourceTimelineWindow1h  GetTaskResourceTimelineWindow = "1h"
+	GetTaskResourceTimelineWindow24h GetTaskResourceTimelineWindow = "24h"
+	GetTaskResourceTimelineWindow7d  GetTaskResourceTimelineWindow = "7d"
+)
+
+// AllValues returns all GetTaskResourceTimelineWindow values.
+func (GetTaskResourceTimelineWindow) AllValues() []GetTaskResourceTimelineWindow {
+	return []GetTaskResourceTimelineWindow{
+		GetTaskResourceTimelineWindow1h,
+		GetTaskResourceTimelineWindow24h,
+		GetTaskResourceTimelineWindow7d,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetTaskResourceTimelineWindow) MarshalText() ([]byte, error) {
+	switch s {
+	case GetTaskResourceTimelineWindow1h:
+		return []byte(s), nil
+	case GetTaskResourceTimelineWindow24h:
+		return []byte(s), nil
+	case GetTaskResourceTimelineWindow7d:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetTaskResourceTimelineWindow) UnmarshalText(data []byte) error {
+	switch GetTaskResourceTimelineWindow(data) {
+	case GetTaskResourceTimelineWindow1h:
+		*s = GetTaskResourceTimelineWindow1h
+		return nil
+	case GetTaskResourceTimelineWindow24h:
+		*s = GetTaskResourceTimelineWindow24h
+		return nil
+	case GetTaskResourceTimelineWindow7d:
+		*s = GetTaskResourceTimelineWindow7d
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // Ref: #/components/schemas/GitCommitDetailsResponse
 type GitCommitDetailsResponse struct {
@@ -3814,6 +5729,99 @@ func (s *GitCommitDetailsResponse) SetDate(val time.Time) {
 // SetChangedFiles sets the value of ChangedFiles.
 func (s *GitCommitDetailsResponse) SetChangedFiles(val []string) {
 	s.ChangedFiles = val
+}
+
+// Ref: #/components/schemas/GitOpsStackProjection
+type GitOpsStackProjection struct {
+	ComposeFile               string      `json:"compose_file"`
+	Status                    StackStatus `json:"status"`
+	LastError                 OptString   `json:"last_error"`
+	LastCommit                OptString   `json:"last_commit"`
+	LastDeployAt              OptDateTime `json:"last_deploy_at"`
+	SourceDigest              OptString   `json:"source_digest"`
+	EffectivelyPausedServices OptInt      `json:"effectively_paused_services"`
+	// Whether synchronization is paused for the entire stack.
+	StackPauseActive OptBool `json:"stack_pause_active"`
+}
+
+// GetComposeFile returns the value of ComposeFile.
+func (s *GitOpsStackProjection) GetComposeFile() string {
+	return s.ComposeFile
+}
+
+// GetStatus returns the value of Status.
+func (s *GitOpsStackProjection) GetStatus() StackStatus {
+	return s.Status
+}
+
+// GetLastError returns the value of LastError.
+func (s *GitOpsStackProjection) GetLastError() OptString {
+	return s.LastError
+}
+
+// GetLastCommit returns the value of LastCommit.
+func (s *GitOpsStackProjection) GetLastCommit() OptString {
+	return s.LastCommit
+}
+
+// GetLastDeployAt returns the value of LastDeployAt.
+func (s *GitOpsStackProjection) GetLastDeployAt() OptDateTime {
+	return s.LastDeployAt
+}
+
+// GetSourceDigest returns the value of SourceDigest.
+func (s *GitOpsStackProjection) GetSourceDigest() OptString {
+	return s.SourceDigest
+}
+
+// GetEffectivelyPausedServices returns the value of EffectivelyPausedServices.
+func (s *GitOpsStackProjection) GetEffectivelyPausedServices() OptInt {
+	return s.EffectivelyPausedServices
+}
+
+// GetStackPauseActive returns the value of StackPauseActive.
+func (s *GitOpsStackProjection) GetStackPauseActive() OptBool {
+	return s.StackPauseActive
+}
+
+// SetComposeFile sets the value of ComposeFile.
+func (s *GitOpsStackProjection) SetComposeFile(val string) {
+	s.ComposeFile = val
+}
+
+// SetStatus sets the value of Status.
+func (s *GitOpsStackProjection) SetStatus(val StackStatus) {
+	s.Status = val
+}
+
+// SetLastError sets the value of LastError.
+func (s *GitOpsStackProjection) SetLastError(val OptString) {
+	s.LastError = val
+}
+
+// SetLastCommit sets the value of LastCommit.
+func (s *GitOpsStackProjection) SetLastCommit(val OptString) {
+	s.LastCommit = val
+}
+
+// SetLastDeployAt sets the value of LastDeployAt.
+func (s *GitOpsStackProjection) SetLastDeployAt(val OptDateTime) {
+	s.LastDeployAt = val
+}
+
+// SetSourceDigest sets the value of SourceDigest.
+func (s *GitOpsStackProjection) SetSourceDigest(val OptString) {
+	s.SourceDigest = val
+}
+
+// SetEffectivelyPausedServices sets the value of EffectivelyPausedServices.
+func (s *GitOpsStackProjection) SetEffectivelyPausedServices(val OptInt) {
+	s.EffectivelyPausedServices = val
+}
+
+// SetStackPauseActive sets the value of StackPauseActive.
+func (s *GitOpsStackProjection) SetStackPauseActive(val OptBool) {
+	s.StackPauseActive = val
 }
 
 // Ref: #/components/schemas/GraphNode
@@ -4095,6 +6103,124 @@ func (s *LastWebhookStatus) SetQueued(val OptBool) {
 	s.Queued = val
 }
 
+// Ref: #/components/schemas/LeakingContainer
+type LeakingContainer struct {
+	// Observed container identifier.
+	ContainerID string `json:"container_id"`
+	// Swarm task identifier.
+	TaskID string `json:"task_id"`
+	// Swarm node identifier.
+	NodeID string `json:"node_id"`
+	// Estimated growth in MiB per hour.
+	SlopeMBPerHour float64 `json:"slope_mb_per_hour"`
+	// Regression coefficient of determination.
+	RSquared float64 `json:"r_squared"`
+}
+
+// GetContainerID returns the value of ContainerID.
+func (s *LeakingContainer) GetContainerID() string {
+	return s.ContainerID
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *LeakingContainer) GetTaskID() string {
+	return s.TaskID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *LeakingContainer) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetSlopeMBPerHour returns the value of SlopeMBPerHour.
+func (s *LeakingContainer) GetSlopeMBPerHour() float64 {
+	return s.SlopeMBPerHour
+}
+
+// GetRSquared returns the value of RSquared.
+func (s *LeakingContainer) GetRSquared() float64 {
+	return s.RSquared
+}
+
+// SetContainerID sets the value of ContainerID.
+func (s *LeakingContainer) SetContainerID(val string) {
+	s.ContainerID = val
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *LeakingContainer) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *LeakingContainer) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetSlopeMBPerHour sets the value of SlopeMBPerHour.
+func (s *LeakingContainer) SetSlopeMBPerHour(val float64) {
+	s.SlopeMBPerHour = val
+}
+
+// SetRSquared sets the value of RSquared.
+func (s *LeakingContainer) SetRSquared(val float64) {
+	s.RSquared = val
+}
+
+// ListClusterJournalEventsBadGateway is response for ListClusterJournalEvents operation.
+type ListClusterJournalEventsBadGateway struct{}
+
+func (*ListClusterJournalEventsBadGateway) listClusterJournalEventsRes() {}
+
+// ListClusterJournalEventsBadRequest is response for ListClusterJournalEvents operation.
+type ListClusterJournalEventsBadRequest struct{}
+
+func (*ListClusterJournalEventsBadRequest) listClusterJournalEventsRes() {}
+
+// ListClusterJournalEventsNotFound is response for ListClusterJournalEvents operation.
+type ListClusterJournalEventsNotFound struct{}
+
+func (*ListClusterJournalEventsNotFound) listClusterJournalEventsRes() {}
+
+// Ref: #/components/schemas/LiveNodeHeadroom
+type LiveNodeHeadroom struct {
+	// Swarm node identifier.
+	NodeID string `json:"node_id"`
+	// Timestamp of the live observation.
+	CollectedAt time.Time    `json:"collected_at"`
+	Headroom    NodeHeadroom `json:"headroom"`
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *LiveNodeHeadroom) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetCollectedAt returns the value of CollectedAt.
+func (s *LiveNodeHeadroom) GetCollectedAt() time.Time {
+	return s.CollectedAt
+}
+
+// GetHeadroom returns the value of Headroom.
+func (s *LiveNodeHeadroom) GetHeadroom() NodeHeadroom {
+	return s.Headroom
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *LiveNodeHeadroom) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetCollectedAt sets the value of CollectedAt.
+func (s *LiveNodeHeadroom) SetCollectedAt(val time.Time) {
+	s.CollectedAt = val
+}
+
+// SetHeadroom sets the value of Headroom.
+func (s *LiveNodeHeadroom) SetHeadroom(val NodeHeadroom) {
+	s.Headroom = val
+}
+
 // MarkAssistantChatReadNoContent is response for MarkAssistantChatRead operation.
 type MarkAssistantChatReadNoContent struct{}
 
@@ -4112,6 +6238,14 @@ type NetworkInfo struct {
 	StackName  OptString             `json:"stack_name"`
 	Managed    bool                  `json:"managed"`
 	Ipam       []NetworkInfoIpamItem `json:"ipam"`
+	CreatedAt  OptDateTime           `json:"created_at"`
+	EnableIpv4 OptBool               `json:"enable_ipv4"`
+	EnableIpv6 OptBool               `json:"enable_ipv6"`
+	ConfigOnly OptBool               `json:"config_only"`
+	ConfigFrom OptString             `json:"config_from"`
+	IpamDriver OptString             `json:"ipam_driver"`
+	Services   []NetworkServiceInfo  `json:"services"`
+	Peers      []NetworkPeerInfo     `json:"peers"`
 }
 
 // GetID returns the value of ID.
@@ -4174,6 +6308,46 @@ func (s *NetworkInfo) GetIpam() []NetworkInfoIpamItem {
 	return s.Ipam
 }
 
+// GetCreatedAt returns the value of CreatedAt.
+func (s *NetworkInfo) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetEnableIpv4 returns the value of EnableIpv4.
+func (s *NetworkInfo) GetEnableIpv4() OptBool {
+	return s.EnableIpv4
+}
+
+// GetEnableIpv6 returns the value of EnableIpv6.
+func (s *NetworkInfo) GetEnableIpv6() OptBool {
+	return s.EnableIpv6
+}
+
+// GetConfigOnly returns the value of ConfigOnly.
+func (s *NetworkInfo) GetConfigOnly() OptBool {
+	return s.ConfigOnly
+}
+
+// GetConfigFrom returns the value of ConfigFrom.
+func (s *NetworkInfo) GetConfigFrom() OptString {
+	return s.ConfigFrom
+}
+
+// GetIpamDriver returns the value of IpamDriver.
+func (s *NetworkInfo) GetIpamDriver() OptString {
+	return s.IpamDriver
+}
+
+// GetServices returns the value of Services.
+func (s *NetworkInfo) GetServices() []NetworkServiceInfo {
+	return s.Services
+}
+
+// GetPeers returns the value of Peers.
+func (s *NetworkInfo) GetPeers() []NetworkPeerInfo {
+	return s.Peers
+}
+
 // SetID sets the value of ID.
 func (s *NetworkInfo) SetID(val string) {
 	s.ID = val
@@ -4234,9 +6408,53 @@ func (s *NetworkInfo) SetIpam(val []NetworkInfoIpamItem) {
 	s.Ipam = val
 }
 
+// SetCreatedAt sets the value of CreatedAt.
+func (s *NetworkInfo) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetEnableIpv4 sets the value of EnableIpv4.
+func (s *NetworkInfo) SetEnableIpv4(val OptBool) {
+	s.EnableIpv4 = val
+}
+
+// SetEnableIpv6 sets the value of EnableIpv6.
+func (s *NetworkInfo) SetEnableIpv6(val OptBool) {
+	s.EnableIpv6 = val
+}
+
+// SetConfigOnly sets the value of ConfigOnly.
+func (s *NetworkInfo) SetConfigOnly(val OptBool) {
+	s.ConfigOnly = val
+}
+
+// SetConfigFrom sets the value of ConfigFrom.
+func (s *NetworkInfo) SetConfigFrom(val OptString) {
+	s.ConfigFrom = val
+}
+
+// SetIpamDriver sets the value of IpamDriver.
+func (s *NetworkInfo) SetIpamDriver(val OptString) {
+	s.IpamDriver = val
+}
+
+// SetServices sets the value of Services.
+func (s *NetworkInfo) SetServices(val []NetworkServiceInfo) {
+	s.Services = val
+}
+
+// SetPeers sets the value of Peers.
+func (s *NetworkInfo) SetPeers(val []NetworkPeerInfo) {
+	s.Peers = val
+}
+
+func (*NetworkInfo) getNetworkRes() {}
+
 type NetworkInfoIpamItem struct {
-	Subnet  OptString `json:"subnet"`
-	Gateway OptString `json:"gateway"`
+	Subnet       OptString                          `json:"subnet"`
+	Gateway      OptString                          `json:"gateway"`
+	IPRange      OptString                          `json:"ip_range"`
+	AuxAddresses OptNetworkInfoIpamItemAuxAddresses `json:"aux_addresses"`
 }
 
 // GetSubnet returns the value of Subnet.
@@ -4249,6 +6467,16 @@ func (s *NetworkInfoIpamItem) GetGateway() OptString {
 	return s.Gateway
 }
 
+// GetIPRange returns the value of IPRange.
+func (s *NetworkInfoIpamItem) GetIPRange() OptString {
+	return s.IPRange
+}
+
+// GetAuxAddresses returns the value of AuxAddresses.
+func (s *NetworkInfoIpamItem) GetAuxAddresses() OptNetworkInfoIpamItemAuxAddresses {
+	return s.AuxAddresses
+}
+
 // SetSubnet sets the value of Subnet.
 func (s *NetworkInfoIpamItem) SetSubnet(val OptString) {
 	s.Subnet = val
@@ -4257,6 +6485,27 @@ func (s *NetworkInfoIpamItem) SetSubnet(val OptString) {
 // SetGateway sets the value of Gateway.
 func (s *NetworkInfoIpamItem) SetGateway(val OptString) {
 	s.Gateway = val
+}
+
+// SetIPRange sets the value of IPRange.
+func (s *NetworkInfoIpamItem) SetIPRange(val OptString) {
+	s.IPRange = val
+}
+
+// SetAuxAddresses sets the value of AuxAddresses.
+func (s *NetworkInfoIpamItem) SetAuxAddresses(val OptNetworkInfoIpamItemAuxAddresses) {
+	s.AuxAddresses = val
+}
+
+type NetworkInfoIpamItemAuxAddresses map[string]string
+
+func (s *NetworkInfoIpamItemAuxAddresses) init() NetworkInfoIpamItemAuxAddresses {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
 }
 
 type NetworkInfoLabels map[string]string
@@ -4279,6 +6528,58 @@ func (s *NetworkInfoOptions) init() NetworkInfoOptions {
 		*s = m
 	}
 	return m
+}
+
+// Ref: #/components/schemas/NetworkPeerInfo
+type NetworkPeerInfo struct {
+	Name string `json:"name"`
+	IP   string `json:"ip"`
+}
+
+// GetName returns the value of Name.
+func (s *NetworkPeerInfo) GetName() string {
+	return s.Name
+}
+
+// GetIP returns the value of IP.
+func (s *NetworkPeerInfo) GetIP() string {
+	return s.IP
+}
+
+// SetName sets the value of Name.
+func (s *NetworkPeerInfo) SetName(val string) {
+	s.Name = val
+}
+
+// SetIP sets the value of IP.
+func (s *NetworkPeerInfo) SetIP(val string) {
+	s.IP = val
+}
+
+// Ref: #/components/schemas/NetworkServiceInfo
+type NetworkServiceInfo struct {
+	Name string    `json:"name"`
+	Vip  OptString `json:"vip"`
+}
+
+// GetName returns the value of Name.
+func (s *NetworkServiceInfo) GetName() string {
+	return s.Name
+}
+
+// GetVip returns the value of Vip.
+func (s *NetworkServiceInfo) GetVip() OptString {
+	return s.Vip
+}
+
+// SetName sets the value of Name.
+func (s *NetworkServiceInfo) SetName(val string) {
+	s.Name = val
+}
+
+// SetVip sets the value of Vip.
+func (s *NetworkServiceInfo) SetVip(val OptString) {
+	s.Vip = val
 }
 
 // Ref: #/components/schemas/NetworksResponse
@@ -4386,6 +6687,51 @@ func (o NilDateTime) Or(d time.Time) time.Time {
 	return d
 }
 
+// NewNilGitOpsStackProjection returns new NilGitOpsStackProjection with value set to v.
+func NewNilGitOpsStackProjection(v GitOpsStackProjection) NilGitOpsStackProjection {
+	return NilGitOpsStackProjection{
+		Value: v,
+	}
+}
+
+// NilGitOpsStackProjection is nullable GitOpsStackProjection.
+type NilGitOpsStackProjection struct {
+	Value GitOpsStackProjection
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilGitOpsStackProjection) SetTo(v GitOpsStackProjection) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilGitOpsStackProjection) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilGitOpsStackProjection) SetToNull() {
+	o.Null = true
+	var v GitOpsStackProjection
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilGitOpsStackProjection) Get() (v GitOpsStackProjection, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilGitOpsStackProjection) Or(d GitOpsStackProjection) GitOpsStackProjection {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewNilInt returns new NilInt with value set to v.
 func NewNilInt(v int) NilInt {
 	return NilInt{
@@ -4431,18 +6777,74 @@ func (o NilInt) Or(d int) int {
 	return d
 }
 
+// Ref: #/components/schemas/NodeHeadroom
+type NodeHeadroom struct {
+	// Node CPU capacity in cores.
+	TotalCPU float64 `json:"total_cpu"`
+	// Free CPU in cores.
+	FreeCPU float64 `json:"free_cpu"`
+	// Memory capacity in MiB.
+	TotalMemMB float64 `json:"total_mem_mb"`
+	// Available memory in MiB.
+	FreeMemMB float64 `json:"free_mem_mb"`
+}
+
+// GetTotalCPU returns the value of TotalCPU.
+func (s *NodeHeadroom) GetTotalCPU() float64 {
+	return s.TotalCPU
+}
+
+// GetFreeCPU returns the value of FreeCPU.
+func (s *NodeHeadroom) GetFreeCPU() float64 {
+	return s.FreeCPU
+}
+
+// GetTotalMemMB returns the value of TotalMemMB.
+func (s *NodeHeadroom) GetTotalMemMB() float64 {
+	return s.TotalMemMB
+}
+
+// GetFreeMemMB returns the value of FreeMemMB.
+func (s *NodeHeadroom) GetFreeMemMB() float64 {
+	return s.FreeMemMB
+}
+
+// SetTotalCPU sets the value of TotalCPU.
+func (s *NodeHeadroom) SetTotalCPU(val float64) {
+	s.TotalCPU = val
+}
+
+// SetFreeCPU sets the value of FreeCPU.
+func (s *NodeHeadroom) SetFreeCPU(val float64) {
+	s.FreeCPU = val
+}
+
+// SetTotalMemMB sets the value of TotalMemMB.
+func (s *NodeHeadroom) SetTotalMemMB(val float64) {
+	s.TotalMemMB = val
+}
+
+// SetFreeMemMB sets the value of FreeMemMB.
+func (s *NodeHeadroom) SetFreeMemMB(val float64) {
+	s.FreeMemMB = val
+}
+
 // Ref: #/components/schemas/NodeInfo
 type NodeInfo struct {
-	ID            string            `json:"id"`
-	Hostname      string            `json:"hostname"`
-	Status        string            `json:"status"`
-	Availability  string            `json:"availability"`
-	ManagerStatus string            `json:"manager_status"`
-	EngineVersion string            `json:"engine_version"`
-	Addr          string            `json:"addr"`
-	CPUNano       int64             `json:"cpu_nano"`
-	MemoryBytes   int64             `json:"memory_bytes"`
-	Labels        OptNodeInfoLabels `json:"labels"`
+	ID            string `json:"id"`
+	Hostname      string `json:"hostname"`
+	Status        string `json:"status"`
+	Availability  string `json:"availability"`
+	ManagerStatus string `json:"manager_status"`
+	EngineVersion string `json:"engine_version"`
+	// Operating system reported by Docker; empty when unknown.
+	PlatformOs string `json:"platform_os"`
+	// Architecture reported by Docker; empty when unknown.
+	PlatformArchitecture string            `json:"platform_architecture"`
+	Addr                 string            `json:"addr"`
+	CPUNano              int64             `json:"cpu_nano"`
+	MemoryBytes          int64             `json:"memory_bytes"`
+	Labels               OptNodeInfoLabels `json:"labels"`
 }
 
 // GetID returns the value of ID.
@@ -4473,6 +6875,16 @@ func (s *NodeInfo) GetManagerStatus() string {
 // GetEngineVersion returns the value of EngineVersion.
 func (s *NodeInfo) GetEngineVersion() string {
 	return s.EngineVersion
+}
+
+// GetPlatformOs returns the value of PlatformOs.
+func (s *NodeInfo) GetPlatformOs() string {
+	return s.PlatformOs
+}
+
+// GetPlatformArchitecture returns the value of PlatformArchitecture.
+func (s *NodeInfo) GetPlatformArchitecture() string {
+	return s.PlatformArchitecture
 }
 
 // GetAddr returns the value of Addr.
@@ -4525,6 +6937,16 @@ func (s *NodeInfo) SetEngineVersion(val string) {
 	s.EngineVersion = val
 }
 
+// SetPlatformOs sets the value of PlatformOs.
+func (s *NodeInfo) SetPlatformOs(val string) {
+	s.PlatformOs = val
+}
+
+// SetPlatformArchitecture sets the value of PlatformArchitecture.
+func (s *NodeInfo) SetPlatformArchitecture(val string) {
+	s.PlatformArchitecture = val
+}
+
 // SetAddr sets the value of Addr.
 func (s *NodeInfo) SetAddr(val string) {
 	s.Addr = val
@@ -4544,6 +6966,8 @@ func (s *NodeInfo) SetMemoryBytes(val int64) {
 func (s *NodeInfo) SetLabels(val OptNodeInfoLabels) {
 	s.Labels = val
 }
+
+func (*NodeInfo) getNodeRes() {}
 
 type NodeInfoLabels map[string]string
 
@@ -4596,6 +7020,35 @@ func (s *NodeLabelUpdateRequest) GetValue() string {
 func (s *NodeLabelUpdateRequest) SetValue(val string) {
 	s.Value = val
 }
+
+// Ref: #/components/schemas/NodeTopConsumers
+type NodeTopConsumers struct {
+	Headroom OptNodeHeadroom `json:"headroom"`
+	// Ranked containers of all workload kinds.
+	Containers []TopConsumer `json:"containers"`
+}
+
+// GetHeadroom returns the value of Headroom.
+func (s *NodeTopConsumers) GetHeadroom() OptNodeHeadroom {
+	return s.Headroom
+}
+
+// GetContainers returns the value of Containers.
+func (s *NodeTopConsumers) GetContainers() []TopConsumer {
+	return s.Containers
+}
+
+// SetHeadroom sets the value of Headroom.
+func (s *NodeTopConsumers) SetHeadroom(val OptNodeHeadroom) {
+	s.Headroom = val
+}
+
+// SetContainers sets the value of Containers.
+func (s *NodeTopConsumers) SetContainers(val []TopConsumer) {
+	s.Containers = val
+}
+
+func (*NodeTopConsumers) getNodeTopConsumersRes() {}
 
 // Ref: #/components/schemas/NodesResponse
 type NodesResponse struct {
@@ -4750,6 +7203,98 @@ func (o OptAssistantActiveChatRequest) Or(d AssistantActiveChatRequest) Assistan
 	return d
 }
 
+// NewOptAssistantArtifact returns new OptAssistantArtifact with value set to v.
+func NewOptAssistantArtifact(v AssistantArtifact) OptAssistantArtifact {
+	return OptAssistantArtifact{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAssistantArtifact is optional AssistantArtifact.
+type OptAssistantArtifact struct {
+	Value AssistantArtifact
+	Set   bool
+}
+
+// IsSet returns true if OptAssistantArtifact was set.
+func (o OptAssistantArtifact) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAssistantArtifact) Reset() {
+	var v AssistantArtifact
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAssistantArtifact) SetTo(v AssistantArtifact) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAssistantArtifact) Get() (v AssistantArtifact, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAssistantArtifact) Or(d AssistantArtifact) AssistantArtifact {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptAssistantSelection returns new OptAssistantSelection with value set to v.
+func NewOptAssistantSelection(v AssistantSelection) OptAssistantSelection {
+	return OptAssistantSelection{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAssistantSelection is optional AssistantSelection.
+type OptAssistantSelection struct {
+	Value AssistantSelection
+	Set   bool
+}
+
+// IsSet returns true if OptAssistantSelection was set.
+func (o OptAssistantSelection) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAssistantSelection) Reset() {
+	var v AssistantSelection
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAssistantSelection) SetTo(v AssistantSelection) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAssistantSelection) Get() (v AssistantSelection, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAssistantSelection) Or(d AssistantSelection) AssistantSelection {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptAssistantTokenUsage returns new OptAssistantTokenUsage with value set to v.
 func NewOptAssistantTokenUsage(v AssistantTokenUsage) OptAssistantTokenUsage {
 	return OptAssistantTokenUsage{
@@ -4836,6 +7381,52 @@ func (o OptBool) Get() (v bool, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptBool) Or(d bool) bool {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptClusterJournalSeverity returns new OptClusterJournalSeverity with value set to v.
+func NewOptClusterJournalSeverity(v ClusterJournalSeverity) OptClusterJournalSeverity {
+	return OptClusterJournalSeverity{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptClusterJournalSeverity is optional ClusterJournalSeverity.
+type OptClusterJournalSeverity struct {
+	Value ClusterJournalSeverity
+	Set   bool
+}
+
+// IsSet returns true if OptClusterJournalSeverity was set.
+func (o OptClusterJournalSeverity) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptClusterJournalSeverity) Reset() {
+	var v ClusterJournalSeverity
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptClusterJournalSeverity) SetTo(v ClusterJournalSeverity) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptClusterJournalSeverity) Get() (v ClusterJournalSeverity, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptClusterJournalSeverity) Or(d ClusterJournalSeverity) ClusterJournalSeverity {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -5020,6 +7611,190 @@ func (o OptEventHistoryItemDetails) Get() (v EventHistoryItemDetails, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptEventHistoryItemDetails) Or(d EventHistoryItemDetails) EventHistoryItemDetails {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGetNodeTopConsumersSortBy returns new OptGetNodeTopConsumersSortBy with value set to v.
+func NewOptGetNodeTopConsumersSortBy(v GetNodeTopConsumersSortBy) OptGetNodeTopConsumersSortBy {
+	return OptGetNodeTopConsumersSortBy{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetNodeTopConsumersSortBy is optional GetNodeTopConsumersSortBy.
+type OptGetNodeTopConsumersSortBy struct {
+	Value GetNodeTopConsumersSortBy
+	Set   bool
+}
+
+// IsSet returns true if OptGetNodeTopConsumersSortBy was set.
+func (o OptGetNodeTopConsumersSortBy) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetNodeTopConsumersSortBy) Reset() {
+	var v GetNodeTopConsumersSortBy
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetNodeTopConsumersSortBy) SetTo(v GetNodeTopConsumersSortBy) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetNodeTopConsumersSortBy) Get() (v GetNodeTopConsumersSortBy, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetNodeTopConsumersSortBy) Or(d GetNodeTopConsumersSortBy) GetNodeTopConsumersSortBy {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGetNodeTopConsumersWindow returns new OptGetNodeTopConsumersWindow with value set to v.
+func NewOptGetNodeTopConsumersWindow(v GetNodeTopConsumersWindow) OptGetNodeTopConsumersWindow {
+	return OptGetNodeTopConsumersWindow{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetNodeTopConsumersWindow is optional GetNodeTopConsumersWindow.
+type OptGetNodeTopConsumersWindow struct {
+	Value GetNodeTopConsumersWindow
+	Set   bool
+}
+
+// IsSet returns true if OptGetNodeTopConsumersWindow was set.
+func (o OptGetNodeTopConsumersWindow) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetNodeTopConsumersWindow) Reset() {
+	var v GetNodeTopConsumersWindow
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetNodeTopConsumersWindow) SetTo(v GetNodeTopConsumersWindow) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetNodeTopConsumersWindow) Get() (v GetNodeTopConsumersWindow, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetNodeTopConsumersWindow) Or(d GetNodeTopConsumersWindow) GetNodeTopConsumersWindow {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGetServiceResourceProfileWindow returns new OptGetServiceResourceProfileWindow with value set to v.
+func NewOptGetServiceResourceProfileWindow(v GetServiceResourceProfileWindow) OptGetServiceResourceProfileWindow {
+	return OptGetServiceResourceProfileWindow{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetServiceResourceProfileWindow is optional GetServiceResourceProfileWindow.
+type OptGetServiceResourceProfileWindow struct {
+	Value GetServiceResourceProfileWindow
+	Set   bool
+}
+
+// IsSet returns true if OptGetServiceResourceProfileWindow was set.
+func (o OptGetServiceResourceProfileWindow) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetServiceResourceProfileWindow) Reset() {
+	var v GetServiceResourceProfileWindow
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetServiceResourceProfileWindow) SetTo(v GetServiceResourceProfileWindow) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetServiceResourceProfileWindow) Get() (v GetServiceResourceProfileWindow, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetServiceResourceProfileWindow) Or(d GetServiceResourceProfileWindow) GetServiceResourceProfileWindow {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGetTaskResourceTimelineWindow returns new OptGetTaskResourceTimelineWindow with value set to v.
+func NewOptGetTaskResourceTimelineWindow(v GetTaskResourceTimelineWindow) OptGetTaskResourceTimelineWindow {
+	return OptGetTaskResourceTimelineWindow{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetTaskResourceTimelineWindow is optional GetTaskResourceTimelineWindow.
+type OptGetTaskResourceTimelineWindow struct {
+	Value GetTaskResourceTimelineWindow
+	Set   bool
+}
+
+// IsSet returns true if OptGetTaskResourceTimelineWindow was set.
+func (o OptGetTaskResourceTimelineWindow) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetTaskResourceTimelineWindow) Reset() {
+	var v GetTaskResourceTimelineWindow
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetTaskResourceTimelineWindow) SetTo(v GetTaskResourceTimelineWindow) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetTaskResourceTimelineWindow) Get() (v GetTaskResourceTimelineWindow, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetTaskResourceTimelineWindow) Or(d GetTaskResourceTimelineWindow) GetTaskResourceTimelineWindow {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -5302,6 +8077,52 @@ func (o OptLastWebhookStatus) Or(d LastWebhookStatus) LastWebhookStatus {
 	return d
 }
 
+// NewOptNetworkInfoIpamItemAuxAddresses returns new OptNetworkInfoIpamItemAuxAddresses with value set to v.
+func NewOptNetworkInfoIpamItemAuxAddresses(v NetworkInfoIpamItemAuxAddresses) OptNetworkInfoIpamItemAuxAddresses {
+	return OptNetworkInfoIpamItemAuxAddresses{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNetworkInfoIpamItemAuxAddresses is optional NetworkInfoIpamItemAuxAddresses.
+type OptNetworkInfoIpamItemAuxAddresses struct {
+	Value NetworkInfoIpamItemAuxAddresses
+	Set   bool
+}
+
+// IsSet returns true if OptNetworkInfoIpamItemAuxAddresses was set.
+func (o OptNetworkInfoIpamItemAuxAddresses) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNetworkInfoIpamItemAuxAddresses) Reset() {
+	var v NetworkInfoIpamItemAuxAddresses
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptNetworkInfoIpamItemAuxAddresses) SetTo(v NetworkInfoIpamItemAuxAddresses) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNetworkInfoIpamItemAuxAddresses) Get() (v NetworkInfoIpamItemAuxAddresses, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNetworkInfoIpamItemAuxAddresses) Or(d NetworkInfoIpamItemAuxAddresses) NetworkInfoIpamItemAuxAddresses {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNetworkInfoLabels returns new OptNetworkInfoLabels with value set to v.
 func NewOptNetworkInfoLabels(v NetworkInfoLabels) OptNetworkInfoLabels {
 	return OptNetworkInfoLabels{
@@ -5388,6 +8209,52 @@ func (o OptNetworkInfoOptions) Get() (v NetworkInfoOptions, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNetworkInfoOptions) Or(d NetworkInfoOptions) NetworkInfoOptions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNodeHeadroom returns new OptNodeHeadroom with value set to v.
+func NewOptNodeHeadroom(v NodeHeadroom) OptNodeHeadroom {
+	return OptNodeHeadroom{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNodeHeadroom is optional NodeHeadroom.
+type OptNodeHeadroom struct {
+	Value NodeHeadroom
+	Set   bool
+}
+
+// IsSet returns true if OptNodeHeadroom was set.
+func (o OptNodeHeadroom) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNodeHeadroom) Reset() {
+	var v NodeHeadroom
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptNodeHeadroom) SetTo(v NodeHeadroom) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNodeHeadroom) Get() (v NodeHeadroom, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNodeHeadroom) Or(d NodeHeadroom) NodeHeadroom {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -5946,6 +8813,70 @@ func (o OptSynchronizedSecretIdentity) Or(d SynchronizedSecretIdentity) Synchron
 	return d
 }
 
+// Ref: #/components/schemas/PlacementHeadroom
+type PlacementHeadroom struct {
+	// EligibleNodesCount counts matching nodes with current headroom observations.
+	EligibleNodesCount int32 `json:"eligible_nodes_count"`
+	// MinFreeMemMB is the smallest observed available memory in MiB.
+	MinFreeMemMB float64 `json:"min_free_mem_mb"`
+	// MaxFreeMemMB is the largest observed available memory in MiB.
+	MaxFreeMemMB float64 `json:"max_free_mem_mb"`
+	// MinFreeCPU is the smallest observed free CPU in cores.
+	MinFreeCPU float64 `json:"min_free_cpu"`
+	// MaxFreeCPU is the largest observed free CPU in cores.
+	MaxFreeCPU float64 `json:"max_free_cpu"`
+}
+
+// GetEligibleNodesCount returns the value of EligibleNodesCount.
+func (s *PlacementHeadroom) GetEligibleNodesCount() int32 {
+	return s.EligibleNodesCount
+}
+
+// GetMinFreeMemMB returns the value of MinFreeMemMB.
+func (s *PlacementHeadroom) GetMinFreeMemMB() float64 {
+	return s.MinFreeMemMB
+}
+
+// GetMaxFreeMemMB returns the value of MaxFreeMemMB.
+func (s *PlacementHeadroom) GetMaxFreeMemMB() float64 {
+	return s.MaxFreeMemMB
+}
+
+// GetMinFreeCPU returns the value of MinFreeCPU.
+func (s *PlacementHeadroom) GetMinFreeCPU() float64 {
+	return s.MinFreeCPU
+}
+
+// GetMaxFreeCPU returns the value of MaxFreeCPU.
+func (s *PlacementHeadroom) GetMaxFreeCPU() float64 {
+	return s.MaxFreeCPU
+}
+
+// SetEligibleNodesCount sets the value of EligibleNodesCount.
+func (s *PlacementHeadroom) SetEligibleNodesCount(val int32) {
+	s.EligibleNodesCount = val
+}
+
+// SetMinFreeMemMB sets the value of MinFreeMemMB.
+func (s *PlacementHeadroom) SetMinFreeMemMB(val float64) {
+	s.MinFreeMemMB = val
+}
+
+// SetMaxFreeMemMB sets the value of MaxFreeMemMB.
+func (s *PlacementHeadroom) SetMaxFreeMemMB(val float64) {
+	s.MaxFreeMemMB = val
+}
+
+// SetMinFreeCPU sets the value of MinFreeCPU.
+func (s *PlacementHeadroom) SetMinFreeCPU(val float64) {
+	s.MinFreeCPU = val
+}
+
+// SetMaxFreeCPU sets the value of MaxFreeCPU.
+func (s *PlacementHeadroom) SetMaxFreeCPU(val float64) {
+	s.MaxFreeCPU = val
+}
+
 // Ref: #/components/schemas/QueueResponse
 type QueueResponse struct {
 	Queued bool `json:"queued"`
@@ -6118,6 +9049,173 @@ func (s *RecommendationsResponse) GetRecommendations() []Recommendation {
 // SetRecommendations sets the value of Recommendations.
 func (s *RecommendationsResponse) SetRecommendations(val []Recommendation) {
 	s.Recommendations = val
+}
+
+// RenameAssistantChatBadRequest is response for RenameAssistantChat operation.
+type RenameAssistantChatBadRequest struct{}
+
+func (*RenameAssistantChatBadRequest) renameAssistantChatRes() {}
+
+// RenameAssistantChatInternalServerError is response for RenameAssistantChat operation.
+type RenameAssistantChatInternalServerError struct{}
+
+func (*RenameAssistantChatInternalServerError) renameAssistantChatRes() {}
+
+// RenameAssistantChatNotFound is response for RenameAssistantChat operation.
+type RenameAssistantChatNotFound struct{}
+
+func (*RenameAssistantChatNotFound) renameAssistantChatRes() {}
+
+// Ref: #/components/schemas/ResourceSignals
+type ResourceSignals struct {
+	// Total observed OOM kills.
+	OomKillsTotal int64 `json:"oom_kills_total"`
+	// Node Journal memory trend classification.
+	MemTrend string `json:"mem_trend"`
+	// Memory skew across replicas.
+	MemSkewRatio float64 `json:"mem_skew_ratio"`
+	// CPU skew across replicas.
+	CPUSkewRatio float64 `json:"cpu_skew_ratio"`
+	// Containers with monotonic memory growth.
+	LeakingContainers []LeakingContainer `json:"leaking_containers"`
+}
+
+// GetOomKillsTotal returns the value of OomKillsTotal.
+func (s *ResourceSignals) GetOomKillsTotal() int64 {
+	return s.OomKillsTotal
+}
+
+// GetMemTrend returns the value of MemTrend.
+func (s *ResourceSignals) GetMemTrend() string {
+	return s.MemTrend
+}
+
+// GetMemSkewRatio returns the value of MemSkewRatio.
+func (s *ResourceSignals) GetMemSkewRatio() float64 {
+	return s.MemSkewRatio
+}
+
+// GetCPUSkewRatio returns the value of CPUSkewRatio.
+func (s *ResourceSignals) GetCPUSkewRatio() float64 {
+	return s.CPUSkewRatio
+}
+
+// GetLeakingContainers returns the value of LeakingContainers.
+func (s *ResourceSignals) GetLeakingContainers() []LeakingContainer {
+	return s.LeakingContainers
+}
+
+// SetOomKillsTotal sets the value of OomKillsTotal.
+func (s *ResourceSignals) SetOomKillsTotal(val int64) {
+	s.OomKillsTotal = val
+}
+
+// SetMemTrend sets the value of MemTrend.
+func (s *ResourceSignals) SetMemTrend(val string) {
+	s.MemTrend = val
+}
+
+// SetMemSkewRatio sets the value of MemSkewRatio.
+func (s *ResourceSignals) SetMemSkewRatio(val float64) {
+	s.MemSkewRatio = val
+}
+
+// SetCPUSkewRatio sets the value of CPUSkewRatio.
+func (s *ResourceSignals) SetCPUSkewRatio(val float64) {
+	s.CPUSkewRatio = val
+}
+
+// SetLeakingContainers sets the value of LeakingContainers.
+func (s *ResourceSignals) SetLeakingContainers(val []LeakingContainer) {
+	s.LeakingContainers = val
+}
+
+// Ref: #/components/schemas/ResourceUsage
+type ResourceUsage struct {
+	// Average CPU in cores.
+	CPUAvg float64 `json:"cpu_avg"`
+	// 95th percentile CPU in cores.
+	CPUP95 float64 `json:"cpu_p95"`
+	// Maximum CPU in cores.
+	CPUMax float64 `json:"cpu_max"`
+	// CPU throttling ratio (0–1).
+	CPUThrottledRatio float64 `json:"cpu_throttled_ratio"`
+	// Average memory in MiB.
+	MemAvgMB float64 `json:"mem_avg_mb"`
+	// 95th percentile memory in MiB.
+	MemP95MB float64 `json:"mem_p95_mb"`
+	// Maximum memory in MiB.
+	MemMaxMB float64 `json:"mem_max_mb"`
+}
+
+// GetCPUAvg returns the value of CPUAvg.
+func (s *ResourceUsage) GetCPUAvg() float64 {
+	return s.CPUAvg
+}
+
+// GetCPUP95 returns the value of CPUP95.
+func (s *ResourceUsage) GetCPUP95() float64 {
+	return s.CPUP95
+}
+
+// GetCPUMax returns the value of CPUMax.
+func (s *ResourceUsage) GetCPUMax() float64 {
+	return s.CPUMax
+}
+
+// GetCPUThrottledRatio returns the value of CPUThrottledRatio.
+func (s *ResourceUsage) GetCPUThrottledRatio() float64 {
+	return s.CPUThrottledRatio
+}
+
+// GetMemAvgMB returns the value of MemAvgMB.
+func (s *ResourceUsage) GetMemAvgMB() float64 {
+	return s.MemAvgMB
+}
+
+// GetMemP95MB returns the value of MemP95MB.
+func (s *ResourceUsage) GetMemP95MB() float64 {
+	return s.MemP95MB
+}
+
+// GetMemMaxMB returns the value of MemMaxMB.
+func (s *ResourceUsage) GetMemMaxMB() float64 {
+	return s.MemMaxMB
+}
+
+// SetCPUAvg sets the value of CPUAvg.
+func (s *ResourceUsage) SetCPUAvg(val float64) {
+	s.CPUAvg = val
+}
+
+// SetCPUP95 sets the value of CPUP95.
+func (s *ResourceUsage) SetCPUP95(val float64) {
+	s.CPUP95 = val
+}
+
+// SetCPUMax sets the value of CPUMax.
+func (s *ResourceUsage) SetCPUMax(val float64) {
+	s.CPUMax = val
+}
+
+// SetCPUThrottledRatio sets the value of CPUThrottledRatio.
+func (s *ResourceUsage) SetCPUThrottledRatio(val float64) {
+	s.CPUThrottledRatio = val
+}
+
+// SetMemAvgMB sets the value of MemAvgMB.
+func (s *ResourceUsage) SetMemAvgMB(val float64) {
+	s.MemAvgMB = val
+}
+
+// SetMemP95MB sets the value of MemP95MB.
+func (s *ResourceUsage) SetMemP95MB(val float64) {
+	s.MemP95MB = val
+}
+
+// SetMemMaxMB sets the value of MemMaxMB.
+func (s *ResourceUsage) SetMemMaxMB(val float64) {
+	s.MemMaxMB = val
 }
 
 // RestartSwarmServiceNoContent is response for RestartSwarmService operation.
@@ -7004,6 +10102,12 @@ func (s *ServiceDeploymentsResponse) SetDeployments(val []ServiceDeploymentRespo
 
 // Ref: #/components/schemas/ServiceInfo
 type ServiceInfo struct {
+	// Stable Docker service ID; empty for a legacy entry without live inspection.
+	DockerID string `json:"docker_id"`
+	// Full Docker service name, including any stack prefix.
+	FullName string `json:"full_name"`
+	// True when GitOps owns the catalog entry.
+	Managed     bool              `json:"managed"`
 	Name        string            `json:"name"`
 	Stack       string            `json:"stack"`
 	SyncStatus  ServiceSyncStatus `json:"sync_status"`
@@ -7017,6 +10121,21 @@ type ServiceInfo struct {
 	ImageVersion  string     `json:"image_version"`
 	RepositoryURL OptString  `json:"repository_url"`
 	WebRoutes     []WebRoute `json:"web_routes"`
+}
+
+// GetDockerID returns the value of DockerID.
+func (s *ServiceInfo) GetDockerID() string {
+	return s.DockerID
+}
+
+// GetFullName returns the value of FullName.
+func (s *ServiceInfo) GetFullName() string {
+	return s.FullName
+}
+
+// GetManaged returns the value of Managed.
+func (s *ServiceInfo) GetManaged() bool {
+	return s.Managed
 }
 
 // GetName returns the value of Name.
@@ -7072,6 +10191,21 @@ func (s *ServiceInfo) GetRepositoryURL() OptString {
 // GetWebRoutes returns the value of WebRoutes.
 func (s *ServiceInfo) GetWebRoutes() []WebRoute {
 	return s.WebRoutes
+}
+
+// SetDockerID sets the value of DockerID.
+func (s *ServiceInfo) SetDockerID(val string) {
+	s.DockerID = val
+}
+
+// SetFullName sets the value of FullName.
+func (s *ServiceInfo) SetFullName(val string) {
+	s.FullName = val
+}
+
+// SetManaged sets the value of Managed.
+func (s *ServiceInfo) SetManaged(val bool) {
+	s.Managed = val
 }
 
 // SetName sets the value of Name.
@@ -7829,6 +10963,34 @@ func (s *ServicesResponse) SetServices(val []ServiceInfo) {
 	s.Services = val
 }
 
+// Ref: #/components/schemas/StackDetailsResponse
+type StackDetailsResponse struct {
+	Name   string                   `json:"name"`
+	Gitops NilGitOpsStackProjection `json:"gitops"`
+}
+
+// GetName returns the value of Name.
+func (s *StackDetailsResponse) GetName() string {
+	return s.Name
+}
+
+// GetGitops returns the value of Gitops.
+func (s *StackDetailsResponse) GetGitops() NilGitOpsStackProjection {
+	return s.Gitops
+}
+
+// SetName sets the value of Name.
+func (s *StackDetailsResponse) SetName(val string) {
+	s.Name = val
+}
+
+// SetGitops sets the value of Gitops.
+func (s *StackDetailsResponse) SetGitops(val NilGitOpsStackProjection) {
+	s.Gitops = val
+}
+
+func (*StackDetailsResponse) getStackRes() {}
+
 // Ref: #/components/schemas/StackManifestosResponse
 type StackManifestosResponse struct {
 	Desired string `json:"desired"`
@@ -7919,6 +11081,8 @@ func (s *StackResourcesResponse) SetConfigs(val []StackResourceInfo) {
 	s.Configs = val
 }
 
+func (*StackResourcesResponse) getStackResourcesRes() {}
+
 // Ref: #/components/schemas/StackStatus
 type StackStatus struct {
 	Synced      int64 `json:"synced"`
@@ -8006,6 +11170,8 @@ type StackView struct {
 	LastDeployAt              OptDateTime `json:"last_deploy_at"`
 	SourceDigest              OptString   `json:"source_digest"`
 	EffectivelyPausedServices OptInt      `json:"effectively_paused_services"`
+	// Whether synchronization is paused for the entire stack.
+	StackPauseActive OptBool `json:"stack_pause_active"`
 }
 
 // GetName returns the value of Name.
@@ -8048,6 +11214,11 @@ func (s *StackView) GetEffectivelyPausedServices() OptInt {
 	return s.EffectivelyPausedServices
 }
 
+// GetStackPauseActive returns the value of StackPauseActive.
+func (s *StackView) GetStackPauseActive() OptBool {
+	return s.StackPauseActive
+}
+
 // SetName sets the value of Name.
 func (s *StackView) SetName(val string) {
 	s.Name = val
@@ -8086,6 +11257,11 @@ func (s *StackView) SetSourceDigest(val OptString) {
 // SetEffectivelyPausedServices sets the value of EffectivelyPausedServices.
 func (s *StackView) SetEffectivelyPausedServices(val OptInt) {
 	s.EffectivelyPausedServices = val
+}
+
+// SetStackPauseActive sets the value of StackPauseActive.
+func (s *StackView) SetStackPauseActive(val OptBool) {
+	s.StackPauseActive = val
 }
 
 // Ref: #/components/schemas/StacksResponse
@@ -8742,6 +11918,145 @@ func (s *SynchronizedSecretIdentity) SetID(val string) {
 // SetName sets the value of Name.
 func (s *SynchronizedSecretIdentity) SetName(val string) {
 	s.Name = val
+}
+
+// Ref: #/components/schemas/TimelinePoint
+type TimelinePoint struct {
+	// Start of the observation bucket.
+	BucketTs time.Time `json:"bucket_ts"`
+	// Average CPU in cores.
+	CPUAvg float64 `json:"cpu_avg"`
+	// Maximum CPU in cores.
+	CPUMax float64 `json:"cpu_max"`
+	// CPU throttling ratio.
+	CPUThrottledRatio float64 `json:"cpu_throttled_ratio"`
+	// Average memory in MiB.
+	MemAvgMB float64 `json:"mem_avg_mb"`
+	// Maximum memory in MiB.
+	MemMaxMB float64 `json:"mem_max_mb"`
+	// OOM kills in the bucket.
+	OomKills int64 `json:"oom_kills"`
+}
+
+// GetBucketTs returns the value of BucketTs.
+func (s *TimelinePoint) GetBucketTs() time.Time {
+	return s.BucketTs
+}
+
+// GetCPUAvg returns the value of CPUAvg.
+func (s *TimelinePoint) GetCPUAvg() float64 {
+	return s.CPUAvg
+}
+
+// GetCPUMax returns the value of CPUMax.
+func (s *TimelinePoint) GetCPUMax() float64 {
+	return s.CPUMax
+}
+
+// GetCPUThrottledRatio returns the value of CPUThrottledRatio.
+func (s *TimelinePoint) GetCPUThrottledRatio() float64 {
+	return s.CPUThrottledRatio
+}
+
+// GetMemAvgMB returns the value of MemAvgMB.
+func (s *TimelinePoint) GetMemAvgMB() float64 {
+	return s.MemAvgMB
+}
+
+// GetMemMaxMB returns the value of MemMaxMB.
+func (s *TimelinePoint) GetMemMaxMB() float64 {
+	return s.MemMaxMB
+}
+
+// GetOomKills returns the value of OomKills.
+func (s *TimelinePoint) GetOomKills() int64 {
+	return s.OomKills
+}
+
+// SetBucketTs sets the value of BucketTs.
+func (s *TimelinePoint) SetBucketTs(val time.Time) {
+	s.BucketTs = val
+}
+
+// SetCPUAvg sets the value of CPUAvg.
+func (s *TimelinePoint) SetCPUAvg(val float64) {
+	s.CPUAvg = val
+}
+
+// SetCPUMax sets the value of CPUMax.
+func (s *TimelinePoint) SetCPUMax(val float64) {
+	s.CPUMax = val
+}
+
+// SetCPUThrottledRatio sets the value of CPUThrottledRatio.
+func (s *TimelinePoint) SetCPUThrottledRatio(val float64) {
+	s.CPUThrottledRatio = val
+}
+
+// SetMemAvgMB sets the value of MemAvgMB.
+func (s *TimelinePoint) SetMemAvgMB(val float64) {
+	s.MemAvgMB = val
+}
+
+// SetMemMaxMB sets the value of MemMaxMB.
+func (s *TimelinePoint) SetMemMaxMB(val float64) {
+	s.MemMaxMB = val
+}
+
+// SetOomKills sets the value of OomKills.
+func (s *TimelinePoint) SetOomKills(val int64) {
+	s.OomKills = val
+}
+
+// Ref: #/components/schemas/TopConsumer
+type TopConsumer struct {
+	Container ContainerMetadata `json:"container"`
+	// Maximum memory in MiB.
+	MemMaxMB float64 `json:"mem_max_mb"`
+	// Maximum CPU in cores.
+	CPUMax float64 `json:"cpu_max"`
+	// OOM kills in the requested window.
+	OomKills int64 `json:"oom_kills"`
+}
+
+// GetContainer returns the value of Container.
+func (s *TopConsumer) GetContainer() ContainerMetadata {
+	return s.Container
+}
+
+// GetMemMaxMB returns the value of MemMaxMB.
+func (s *TopConsumer) GetMemMaxMB() float64 {
+	return s.MemMaxMB
+}
+
+// GetCPUMax returns the value of CPUMax.
+func (s *TopConsumer) GetCPUMax() float64 {
+	return s.CPUMax
+}
+
+// GetOomKills returns the value of OomKills.
+func (s *TopConsumer) GetOomKills() int64 {
+	return s.OomKills
+}
+
+// SetContainer sets the value of Container.
+func (s *TopConsumer) SetContainer(val ContainerMetadata) {
+	s.Container = val
+}
+
+// SetMemMaxMB sets the value of MemMaxMB.
+func (s *TopConsumer) SetMemMaxMB(val float64) {
+	s.MemMaxMB = val
+}
+
+// SetCPUMax sets the value of CPUMax.
+func (s *TopConsumer) SetCPUMax(val float64) {
+	s.CPUMax = val
+}
+
+// SetOomKills sets the value of OomKills.
+func (s *TopConsumer) SetOomKills(val int64) {
+	s.OomKills = val
 }
 
 // Ref: #/components/schemas/UIConfigResponse

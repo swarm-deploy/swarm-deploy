@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { enumLabel, formatNumber, plural, t } from "../../i18n";
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 
+import { fetchClusterInfo } from "../../api/cluster";
 import type { EnvironmentVariable, SwarmTaskDetails, SwarmTaskResources } from "../../api/types";
 import { formatBytes, formatDate, formatNanoCPU } from "../../utils/format";
 import { decodeBase64Utf8 } from "../../utils/realtime";
 import AppCopyButton from "../common/AppCopyButton.vue";
-import AppPanel from "../common/AppPanel.vue";
 import TaskStatusBadge from "./TaskStatusBadge.vue";
 import AppTabs from "../common/AppTabs.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
+import TaskEventsPanel from "./TaskEventsPanel.vue";
+import TaskResourceTimeline from "./TaskResourceTimeline.vue";
 
 const props = defineProps<{
   task: SwarmTaskDetails | null;
@@ -17,18 +19,19 @@ const props = defineProps<{
   error: string;
 }>();
 
-const emit = defineEmits<{
-  close: [];
-}>();
-
 const environmentSearch = ref("");
 const revealed = ref(new Set<string>());
 const activeTab = ref("overview");
+const usageEnabled = ref(false);
 
-const tabs = [
+const tabs = computed(() => [
   { value: "overview", label: t("common.overview"), id: "task-overview-tab", panelId: "task-overview-panel" },
+  ...(usageEnabled.value ? [{
+    value: "usage", label: t("resourceProfiles.usageTab"), id: "task-usage-tab", panelId: "task-usage-panel",
+  }] : []),
   { value: "environment", label: t("realtime.environment"), id: "task-environment-tab", panelId: "task-environment-panel" },
-] as const;
+  { value: "events", label: t("realtime.events"), id: "task-events-tab", panelId: "task-events-panel" },
+]);
 
 interface ImageReferenceParts {
   name: string;
@@ -49,6 +52,15 @@ const filteredEnvironment = computed(() => {
   const environment = props.task?.environment ?? [];
   if (!query) return environment;
   return environment.filter((variable) => variable.name.toLocaleLowerCase().includes(query));
+});
+
+onMounted(async () => {
+  try {
+    const info = await fetchClusterInfo();
+    usageEnabled.value = info.journal_enabled === true;
+  } catch {
+    usageEnabled.value = false;
+  }
 });
 
 watch(
@@ -117,19 +129,7 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
 </script>
 
 <template>
-  <AppPanel class="realtime-task-panel" :aria-label="t('realtime.taskDetails')">
-    <template #header>
-      <div class="realtime-task-panel-header">
-        <div>
-          <span class="realtime-task-panel-eyebrow">{{ t('realtime.taskDetails') }}</span>
-          <h3>{{ task ? t('realtime.slotNumber', { slot: formatNumber(task.slot) }) : t('realtime.task') }}</h3>
-        </div>
-        <button type="button" class="realtime-icon-button" :aria-label="t('realtime.closeTaskDetails')" @click="emit('close')">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
-        </button>
-      </div>
-    </template>
-
+  <div class="realtime-task-details">
     <AppTabs v-model="activeTab" class="realtime-task-tabs" :tabs="tabs" :label="t('realtime.taskSections')" density="compact">
       <template #tab="{ tab }">
         <span>{{ tab.label }}</span>
@@ -139,7 +139,7 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
       </template>
     </AppTabs>
 
-    <div class="realtime-task-panel-scroll">
+    <div class="realtime-task-content">
       <AppTableEmpty v-if="loading && !task" :message="t('realtime.loadingTaskDetails')" />
       <AppTableEmpty v-else-if="error && !task" role="alert">{{ t('realtime.loadTaskError', { error }) }}</AppTableEmpty>
 
@@ -234,8 +234,18 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
         </section>
         </div>
 
+        <div
+          v-else-if="activeTab === 'usage'"
+          id="task-usage-panel"
+          class="realtime-task-tab-panel"
+          role="tabpanel"
+          aria-labelledby="task-usage-tab"
+        >
+          <TaskResourceTimeline :task-id="task.id" :enabled="usageEnabled" />
+        </div>
+
         <section
-          v-else
+          v-else-if="activeTab === 'environment'"
           id="task-environment-panel"
           class="realtime-task-section"
           role="tabpanel"
@@ -280,27 +290,20 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
             </li>
           </ul>
         </section>
+
+        <TaskEventsPanel v-else :task="task" />
       </template>
     </div>
-  </AppPanel>
+  </div>
 </template>
 
 <style scoped>
-.realtime-task-panel { min-width: 0; }
-.realtime-task-panel :deep(.app-panel-content) { min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; }
-.realtime-task-panel-header { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--border-subtle); background: var(--surface-card-soft); }
-.realtime-task-panel-header > div { min-width: 0; }
-.realtime-task-panel-header h3 { margin: 2px 0 0; font-size: 1rem; }
-.realtime-task-panel-eyebrow { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; }
-.realtime-icon-button { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); padding: 0; transform: none; filter: none; transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease; }
-.realtime-icon-button:hover { background: var(--surface-hover-strong); color: var(--text); transform: none; filter: none; }
-.realtime-icon-button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
-.realtime-icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
-.realtime-task-tabs { flex: 0 0 auto; padding: 0 6px; background: var(--surface-card-soft); }
+.realtime-task-details { min-width: 0; }
+.realtime-task-tabs { position: sticky; z-index: 2; top: 0; padding: 0 6px; border-bottom: 1px solid var(--border-subtle); background: var(--surface-modal); }
 .realtime-task-tabs :deep(.app-tabs-tab) { display: inline-flex; align-items: center; gap: 6px; font-size: .76rem; font-weight: 600; }
 .realtime-task-tab-count { min-width: 20px; height: 18px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--surface-muted-strong); color: var(--muted); padding: 0 5px; font-size: .65rem; font-variant-numeric: tabular-nums; }
 .realtime-task-tabs :deep(.app-tabs-tab--active) .realtime-task-tab-count { color: inherit; }
-.realtime-task-panel-scroll { min-height: 0; flex: 1 1 auto; overflow: auto; }
+.realtime-task-content { min-width: 0; }
 .realtime-task-tab-panel { min-width: 0; }
 .realtime-task-section { min-width: 0; display: grid; gap: 10px; padding: 14px; border-bottom: 1px solid var(--border-subtle); }
 .realtime-task-section:last-child { border-bottom: 0; }
@@ -335,7 +338,7 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
 .realtime-env-search svg { position: absolute; top: 50%; left: 9px; width: 14px; height: 14px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; transform: translateY(-50%); pointer-events: none; }
 .realtime-env-search input { width: 100%; height: 32px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-input); color: var(--text); padding: 5px 9px 5px 29px; font: inherit; font-size: .72rem; }
 .realtime-env-search input::placeholder { color: var(--muted); }
-.realtime-env-search input:focus-visible, .realtime-task-panel button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
+.realtime-env-search input:focus-visible, .realtime-task-details button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
 .realtime-environment-list { margin: 0; padding: 0; list-style: none; }
 .realtime-environment-row { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--border-subtle); }
 .realtime-environment-row:first-child { padding-top: 4px; }
@@ -351,10 +354,6 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
 .realtime-environment-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .realtime-inline-error { margin: 10px 14px 0; border: 1px solid var(--warning-border); border-radius: 7px; background: var(--warning-muted); color: var(--warning); padding: 8px 10px; font-size: .76rem; }
 
-@media (max-width: 900px) {
-  .realtime-task-panel { border-radius: 10px; background: var(--surface-modal); box-shadow: var(--shadow-popover); }
-  .realtime-task-panel-scroll { max-height: calc(100dvh - 76px); }
-}
 
 @media (max-width: 460px) {
   .realtime-task-timestamps, .realtime-task-resources { grid-template-columns: minmax(0, 1fr); }

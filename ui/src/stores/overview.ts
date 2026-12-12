@@ -6,8 +6,6 @@ import {
   fetchAlert,
   fetchGitCommit,
   fetchDeployment,
-  fetchServiceDeployments,
-  fetchServiceStatus,
   fetchStackManifestos,
   fetchStacks,
   triggerSync,
@@ -18,7 +16,6 @@ import type {
   Deployment,
   GitCommitDetailsResponse,
   ServiceInfo,
-  ServiceStatusResponse,
   StackView,
   SyncInfo,
 } from "../api/types";
@@ -30,13 +27,6 @@ interface OverviewState {
   loading: boolean;
   loadingError: string;
   syncPending: boolean;
-  serviceStatusData: ServiceStatusResponse | null;
-  serviceStatusLoading: boolean;
-  serviceStatusError: string;
-  serviceStatusModalOpen: boolean;
-  serviceStatusStack: string;
-  serviceStatusService: string;
-  serviceStatusLatestDeploymentAt: string;
   commitDetailsData: GitCommitDetailsResponse | null;
   commitDetailsLoading: boolean;
   commitDetailsError: string;
@@ -46,6 +36,7 @@ interface OverviewState {
   stackManifestLoading: boolean;
   stackManifestError: string;
   stackManifestStack: string;
+  stackManifestComposeFile: string;
   stackManifestDesired: string;
   stackManifestLive: string;
   deploymentDetailsModalOpen: boolean;
@@ -70,13 +61,6 @@ export const useOverviewStore = defineStore("overview", {
     loading: false,
     loadingError: "",
     syncPending: false,
-    serviceStatusData: null,
-    serviceStatusLoading: false,
-    serviceStatusError: "",
-    serviceStatusModalOpen: false,
-    serviceStatusStack: "",
-    serviceStatusService: "",
-    serviceStatusLatestDeploymentAt: "",
     commitDetailsData: null,
     commitDetailsLoading: false,
     commitDetailsError: "",
@@ -86,6 +70,7 @@ export const useOverviewStore = defineStore("overview", {
     stackManifestLoading: false,
     stackManifestError: "",
     stackManifestStack: "",
+    stackManifestComposeFile: "",
     stackManifestDesired: "",
     stackManifestLive: "",
     deploymentDetailsModalOpen: false,
@@ -150,45 +135,6 @@ export const useOverviewStore = defineStore("overview", {
         this.syncPending = false;
       }
     },
-    async openServiceStatusModal(stackName: string, serviceName: string) {
-      this.serviceStatusModalOpen = true;
-      this.serviceStatusLoading = true;
-      this.serviceStatusError = "";
-      this.serviceStatusData = null;
-      this.serviceStatusStack = stackName;
-      this.serviceStatusService = serviceName;
-      this.serviceStatusLatestDeploymentAt = "";
-
-      try {
-        const [statusResult, deploymentsResult] = await Promise.allSettled([
-          fetchServiceStatus(stackName, serviceName),
-          fetchServiceDeployments(stackName, serviceName, 1),
-        ]);
-
-        if (statusResult.status === "fulfilled") {
-          this.serviceStatusData = statusResult.value;
-        } else {
-          throw statusResult.reason;
-        }
-
-        if (deploymentsResult.status === "fulfilled") {
-          this.serviceStatusLatestDeploymentAt = deploymentsResult.value.deployments.at(0)?.created_at ?? "";
-        }
-      } catch (error) {
-        this.serviceStatusError = error instanceof Error ? error.message : t("service.loadStatusFailedFallback");
-      } finally {
-        this.serviceStatusLoading = false;
-      }
-    },
-    closeServiceStatusModal() {
-      this.serviceStatusModalOpen = false;
-      this.serviceStatusData = null;
-      this.serviceStatusError = "";
-      this.serviceStatusLoading = false;
-      this.serviceStatusStack = "";
-      this.serviceStatusService = "";
-      this.serviceStatusLatestDeploymentAt = "";
-    },
     async openCommitDetailsModal(commitHash: string) {
       this.commitDetailsModalOpen = true;
       this.commitDetailsLoading = true;
@@ -211,7 +157,7 @@ export const useOverviewStore = defineStore("overview", {
       this.commitDetailsError = "";
       this.commitDetailsHash = "";
     },
-    async openStackManifestModal(stackName: string) {
+    async openStackManifestModal(stackName: string, composeFile?: string) {
       const stack = String(stackName || "").trim();
       if (!stack) {
         return;
@@ -221,6 +167,7 @@ export const useOverviewStore = defineStore("overview", {
       this.stackManifestLoading = true;
       this.stackManifestError = "";
       this.stackManifestStack = stack;
+      this.stackManifestComposeFile = String(composeFile || "").trim();
       this.stackManifestDesired = "";
       this.stackManifestLive = "";
 
@@ -239,6 +186,7 @@ export const useOverviewStore = defineStore("overview", {
       this.stackManifestLoading = false;
       this.stackManifestError = "";
       this.stackManifestStack = "";
+      this.stackManifestComposeFile = "";
       this.stackManifestDesired = "";
       this.stackManifestLive = "";
     },

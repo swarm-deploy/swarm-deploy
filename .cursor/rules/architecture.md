@@ -12,12 +12,11 @@ This describes the current architecture, not a redesign or a future deployment m
 
 Responsibilities and interactions below describe **current implementation**. Invariants
 preserve **established decisions** from repository instructions, documented contracts,
-and their implementation. **Known issues** explicitly identify violations or boundaries
-requiring maintainer clarification; their presence is not permission to copy or expand them.
+and their implementation.
 Changes to ownership, dependency direction, or architectural contracts require explicit
 maintainer approval. Approval of a task does not imply approval of architectural changes.
 
-All eight directories under `internal/modules` are covered below. Supporting boundaries
+All eleven directories under `internal/modules` are covered below. Supporting boundaries
 are documented separately. `cmd/swarm-deploy/main.go` and each module's `module.go`
 assemble dependencies through module-specific inputs. An exported Go package or a shared
 database does not by itself authorize a new cross-module dependency.
@@ -29,6 +28,7 @@ Path: `internal/modules/gitops`.
 ### Responsibilities
 
 - Own Git access, revision-pinned source reads, sync scheduling, stack queue admission, reconciliation, drift detection, and self-heal decisions.
+- Own Compose self-heal policy proposals and publish their branches from isolated write checkouts.
 - Prepare effective desired state: image policy, env files, bind paths, Downward injection, managed labels, and config/secret name rotation.
 - Own GitOps runtime/sync state, configured-network reconciliation, and rotated-resource cleanup scheduling.
 
@@ -39,7 +39,7 @@ Path: `internal/modules/gitops`.
 
 ### Dependencies and Interactions
 
-- `controller/stackloop/reconciler.go` uses `deployments.Executor.Execute` and `ExecuteService`; the public execution call is synchronous even though sync runs dispatch stacks asynchronously.
+- `controller/stackloop/reconciler.go` uses `deployments/controller.Executor.Execute` and `ExecuteService`; the public execution call is synchronous even though sync runs dispatch stacks asynchronously.
 - `controller/controller.go` acquires process ownership before calling `Executor.Recover` and starting reconciliation. GitOps coordinates when recovery runs; Deployments performs it.
 - `deployment/projection.go` consumes completion events and reads through the Store exposed by the Deployments module. Reconciliation also updates GitOps runtime state directly for preparation failures, drift, and no-Attempt results.
 - Uses `git.Repository`, `compose.FileLoader`, `configstore.ConfigStore`, Swarm managers, Event publication, shared storage, and metrics. `networkloop` handles networks from runtime configuration; Deployments handles Compose networks. No-Attempt pruning reuses `deployments/pruner.ServicePruner`.
@@ -67,9 +67,10 @@ Path: `internal/modules/deployments`.
 
 ### Dependencies and Interactions
 
-- `module.go` exposes the Deployment Store alongside `Controller`. `controller.go` exposes `Executor` (`Execute`, `ExecuteService`, `Recover`); `service.go` and `completion.go` persist lifecycle state and publish Event contracts through shared storage transactions.
+- `domain` owns deployment models and desired-state snapshots; `infrastructure/repository` implements the Deployment Store. `module.go` exposes the Store alongside `controller.Controller`. `controller/controller.go` exposes `Executor` (`Execute`, `ExecuteService`, `Recover`); `controller/service.go` and `controller/completion.go` persist lifecycle state and publish Event contracts through shared storage transactions.
 - `deployer/pipeline.go` consumes prepared in-memory Compose and Swarm manager interfaces; registry auth comes from `registry.AuthManager`. Single-service remediation does not create a stack Deployment or run Init Jobs.
-- Module wiring still reads GitOps configuration fields; see known issues. Docker operations use Swarm managers. It does not import the GitOps module.
+- For successful unchanged executions, `Controller` shares one live-service observation between registry credential maintenance and the GitOps pruning/drift pipeline through `ExecuteResult`; GitOps reads services itself only when no observation was returned.
+- Module wiring receives deployment-owned settings and explicit composition inputs. Docker operations use Swarm managers. It does not import the GitOps module.
 
 ### Architectural Invariants
 
@@ -77,6 +78,35 @@ Path: `internal/modules/deployments`.
 - Persist an Attempt before external apply; commit terminal state, successful baseline when applicable, and completion publication atomically. Do not derive completion from Event History or catalog freshness.
 - Preserve converter ownership and the native pipeline contract in `docs/compose-converter.md`; convergence semantics include specification-only verification for externally managed replicas, not a universal health check.
 - Keep secret payloads transient and snapshots/diagnostics/events sanitized. The existing maintainer-approved exception is original Init Job logs stored only in `deployment_init_jobs`; it does not extend to other persistence or telemetry.
+
+## Release Management
+
+Path: `internal/modules/releasemanagement`.
+
+### Responsibilities
+
+- Own service-scoped Release identity, descriptions, Release-to-Deployment links, persistence, pagination, and read-only queries.
+- Project release metadata from existing Deployment lifecycle events when enabled.
+- Keep Release models in `domain`, the SQL repository in `infrastructure/repository`, and the lifecycle event projection in `application/subscriber`.
+
+### Non-responsibilities
+
+- Deployment/Attempt status, commits, diagnostics, execution, or lifecycle event publication remain owned by Deployments.
+- Release body acquisition from GitHub or other providers, UI, and user-facing HTTP endpoints are outside this module.
+- Notification delivery and assistant orchestration remain owned by their modules.
+
+### Dependencies and Interactions
+
+- `module.go` wires the SQL repository and registers the transactional durable DB subscriber from `application/subscriber` for `DeploySuccess`, `DeployFailed`, and `DeployInterrupted` only when `releaseManagement.enabled` is true. It is external to Deployments, but is not a `dispatcher.External` network-I/O consumer.
+- The subscriber uses the public Deployments Store to load service-scoped metadata from the persisted desired snapshot by `deployment_id`; it does not rely on in-memory `StackDefinition`.
+- Notifications independently read the same Deployments snapshot for `DeploySuccess` presentation and never read Release Management tables. Assistant tools use the read-only Release Management Reader.
+
+### Architectural Invariants
+
+- One Release identity belongs to exactly one `stack_name + service_name`; one Release can link to multiple Deployments, and one Deployment can link to multiple Releases.
+- Release metadata stays outside effective Compose and every deployment/service digest identity, while remaining in the persisted desired snapshot for durable replay.
+- The module owns only `releases` and `release_deployments`. `deployment_id` is a logical cross-module reference without a foreign key, and no Deployment status is duplicated.
+- Deployments never imports or invokes Release Management. Projection follows lifecycle events and target services only.
 
 ## Event
 
@@ -120,9 +150,10 @@ Path: `internal/modules/alertmanagement`.
 
 ### Dependencies and Interactions
 
-- `module.go` registers the Event subscription. `SQLSubscriber` orders and deduplicates source events through the alert store's `ConsumeLatest`.
-- `Subscriber` routes each accepted event to an evaluator and applies its ordered actions through `Lifecycle` in the same transaction. Evaluators own domain rules and can read configuration and the alert store.
-- `Lifecycle` uses `modelstore.Store` to maintain streaks, occurrences, incident state, and Findings. It selects recipients and publishes `AlertOpened` and `AlertResolved` snapshots for Notifications. The API and Assistant query the same alert store.
+- `domain` owns alert models and the Store contract; `infrastructure/repository` implements persistence and source projection receipts. `module.go` assembles the components and registers the Event subscription.
+- `application/subscriber.TransactionalSubscriber` orders and deduplicates source events through its narrow `LatestConsumer.ConsumeLatest` contract.
+- `application/subscriber.Subscriber` routes each accepted event to an evaluator in `application/evaluators` and applies its ordered actions through `Lifecycle` in the same transaction. Evaluators own domain rules and can read configuration and the alert store.
+- `application/lifecycle.Lifecycle` uses `domain.Store` to maintain streaks, occurrences, incident state, and Findings. It selects recipients and publishes `AlertOpened` and `AlertResolved` snapshots for Notifications. The API and Assistant query the same alert store.
 
 ### Architectural Invariants
 
@@ -146,12 +177,41 @@ Path: `internal/modules/notifications`.
 
 - The composition root initializes Notifications after Event and before the worker starts. Notifications registers event and alert deliveries as external subscribers through Event's dispatcher.
 - `notifications/eventnotify` owns the mapping from events to notification payloads and the standard templates. Configuration validation uses its reference payloads.
-- Alert notifications consume `AlertOpened` and `AlertResolved` and use Alert Management kind constants to choose message formatting. Notifications uses Event's Outbox inspection to recover subscriptions and shared storage for `notification_messages`. `alerts/store.go` also reads Outbox tables directly; see known issues.
+- Alert notifications consume `AlertOpened` and `AlertResolved` and use Alert Management kind constants to choose message formatting. Notifications uses Event's typed Outbox inspection contract to recover subscriptions, read retained opening recipients, and protect replayable lifecycles during cleanup. Its Store uses shared storage only for `notification_messages`.
 
 ### Architectural Invariants
 
 - External sends run outside publisher/subscriber DB transactions. Preserve at-least-once delivery and receipt-based replay protection; do not claim exactly-once transport delivery.
 - Preserve physical recipient identity and stored message links across configuration alias changes. Notification transport state does not own alert state.
+
+## Cluster
+
+Path: `internal/modules/cluster`.
+
+### Responsibilities
+
+- Own the persisted node read model and repository contract in `domain`, the SQL implementation and identity tracking in `infrastructure/repository`, and the node collector in `infrastructure/collector`.
+- Observe live Swarm node state and publish node join and connectivity facts through Event.
+- Expose the optional Node Journal read integration through a Cluster-owned port and gRPC adapter.
+
+### Non-responsibilities
+
+- Live Docker node operations, label mutations, and placement observations belong to `internal/swarm`.
+- Alert lifecycle and notification decisions belong to their respective modules.
+
+### Dependencies and Interactions
+
+- The collector uses Swarm managers and the shared Docker event stream, converting live observations to its own node model before persistence.
+- HTTP and Assistant read the persisted node snapshot through Cluster's repository. Resources does not depend on Cluster.
+- HTTP and Assistant read retained Docker events through Cluster's Node Journal port when `cluster.journal.endpoint` is configured; an empty endpoint disables the integration.
+- The composition root initializes Cluster after Event and runs its collector as a separate entrypoint.
+
+### Architectural Invariants
+
+- Keep the `nodes` and `node_identities` tables and existing payload format compatible.
+- Replace snapshots, record identities, and publish node facts in one shared storage transaction.
+- Preserve bounded subscription, retry and resync semantics. The snapshot is an eventually consistent observation, not a live placement guarantee.
+- Keep Node Journal optional and read-only; it does not add cluster migrations or direct Docker access.
 
 ## Resources
 
@@ -159,7 +219,7 @@ Path: `internal/modules/resources`.
 
 ### Responsibilities
 
-- Own persisted node/secret observations, service metadata enrichment, known-app/type discovery, web routes, resource relations, and inferred service dependency graphs.
+- Own persisted network/secret observations, service metadata enrichment, known-app/type discovery, web routes, resource relations, and inferred service dependency graphs.
 - Own discovery and supported controller calls for external Secret Managers (`secretmanager.Domain.List`, `Create`, `Sync`). External providers/controllers own their reconciliation.
 
 ### Non-responsibilities
@@ -169,15 +229,19 @@ Path: `internal/modules/resources`.
 
 ### Dependencies and Interactions
 
-- Node/secret collectors use Swarm managers and the shared Docker event stream. Node facts are published through Event.
-- `module.go` subscribes service metadata to `DeploySuccess`; `service/subscriber.go` explicitly loads sanitized desired state through the Store exposed by Deployments. It inspects Docker outside a transaction, then persists the catalog and publishes `ServiceCatalogUpdated` atomically with its receipt.
+- Network/secret collectors use Swarm managers and the shared Docker event stream.
+- `module.go` wires `service/application.Catalog` and subscribes service metadata to `DeploySuccess`. `service/application/subscriber/subscriber.go` is an event adapter that passes the source event ID and `DeploySuccess` to `Catalog.ApplyDeployment`.
+- `service/bootstrapper.go` is a lifecycle adapter that calls `Catalog.ReplaceUnmanagedSnapshot`. The composition root runs it once as a concurrent lifecycle entrypoint after consumers register; HTTP, the Event worker and `DeploySuccess` do not wait. One lifecycle-derived 30-second deadline covers discovery, enrichment and persistence; cancellation discards incomplete results without retries.
+- `service/application` owns both catalog use cases: `ReplaceUnmanagedSnapshot` and `ApplyDeployment`. Catalog owns Docker discovery/inspection, Init Job exclusion, sanitized desired-snapshot reads through the public Deployments Store, and the shared service enrichment path (environment, image labels, config payloads, metadata and web routes). It collects data outside write transactions, then coordinates repository writes and `ServiceCatalogUpdated` publication through the existing Outbox in one shared storage transaction. Deployment application also preserves the current-baseline guard and source receipt; unchanged catalog data can commit a new receipt without a child event.
 - API/assistant use resource repositories and `graph.Builder`; Assistant RAG consumes catalog updates. Secret Manager calls use the discovered cloud-secrets gRPC adapter.
 
 ### Architectural Invariants
 
 - Catalog projections are eventually consistent, not authoritative deployment completion or continuous live health. Preserve source receipts/current-baseline checks during replay.
 - Use Swarm managers for Docker operations. Keep external secret creation and synchronization separate; `Create` does not imply `Sync`.
-- Subscriber-owned SQL is a known issue, not a pattern for new consumers.
+- `service/infrastructure/repository` owns catalog/receipt SQL, database-enforced ownership conditions and actual change detection; it never publishes events. `service/application` contains no SQL; bootstrap and subscribers do not collect/enrich metadata or duplicate its transaction/publication orchestration.
+- `services.managed_by='gitops'` denotes GitOps ownership; `NULL` denotes external ownership. Migration backfills every legacy row to GitOps independently of labels. Bootstrap inserts external rows and only updates/deletes external rows, preserving GitOps conflicts at write time. Deployments adopt matching external rows and prune only stale GitOps rows within their stack. The API/UI managed flag is derived solely from catalog ownership, not the Docker managed label or a JSON payload field.
+- Both application operations publish only for actual catalog changes. Empty `ServiceCatalogUpdated.StackName` requests a full refresh reading the final combined catalog; non-empty scope refreshes the stack. Assistant remains an event consumer.
 
 ## Recommendations
 
@@ -195,12 +259,34 @@ Path: `internal/modules/recommendations`.
 ### Dependencies and Interactions
 
 - `module.go` subscribes to `DeploySuccess`/`DeployFailed`; the subscriber explicitly loads sanitized desired state through the Store exposed by Deployments.
-- `analyzer.StackAnalyzer` works on Compose-backed models; the scheduled-service analyzer consults configuration. `Recommender` writes through `modelstore.Store`; API/assistant read it.
+- `domain` owns recommendation models; `infrastructure/repository` contains the Store contract and SQL implementation. `application/analyzer.StackAnalyzer` works on Compose-backed models; the scheduled-service analyzer consults configuration. `application/recommender.Recommender` writes through the Store; API/assistant read it. The deploy event projection lives in `application/subscriber`.
 
 ### Architectural Invariants
 
-- Analysis produces advice without mutating desired or live state. Preserve `sqlite_subscriber.go` ordering guards so delayed events cannot overwrite newer results.
+- Analysis produces advice without mutating desired or live state. Preserve `application/subscriber/sqlite_subscriber.go` ordering guards so delayed events cannot overwrite newer results.
 - Recommendation analysis depends on the Deployments-owned Store, not on GitOps.
+
+## Aggregation
+
+Path: `internal/modules/aggregation`.
+
+### Responsibilities
+
+- Build read-only projections across existing source modules for multiple consumers.
+- `application/deploymenttimeline.Builder` combines pinned Git metadata, persisted Deployment/Attempt and Init Job lifecycle facts, and scoped Node Journal evidence into one chronological stream.
+- `application/incidentdossier.Builder` builds a bounded, correlated incident dossier (alerts, recent deployments, diagnostics, optional deployment timelines, and explicit source completeness) from authoritative stores for reuse by Assistant tools and postmortem generation.
+
+### Dependencies and Interactions
+
+- Builder-owned ports consume the Deployments domain model, Alert Management domain Store, and Cluster journal domain contract. `module.go` adapts Git's `Repository.Show` to metadata without exposing diffs.
+- The composition root initializes Aggregation after Deployments, Alert Management, GitOps and Cluster. Assistant receives both shared builders; future HTTP consumers can reuse them directly.
+- Source modules do not import Aggregation. Builders own correlation, normalization, deterministic ordering, reduction and completeness; consumers own transport and model guidance.
+
+### Architectural Invariants
+
+- No persistence, reconciliation decisions, source mutation, Docker operations, or Assistant/HTTP-specific DTOs.
+- Use only source timestamps; persisted stage statuses do not imply transition times. Missing Git/Journal evidence yields explicit partial completeness.
+- Journal reads require attempt windows, exact stack and explicit target service scope; skipped targets and ambiguous overlapping attempts are excluded.
 
 ## Assistant
 
@@ -208,8 +294,8 @@ Path: `internal/modules/assistant`.
 
 ### Responsibilities
 
-- Own chat/request lifecycle, conversation history, model clients, routing/capabilities, RAG retrieval/indexing, prompt-injection checks, and built-in tool orchestration.
-- Own deterministic pending-operation target resolution and confirmation for supported mutations.
+- Own chat/request lifecycle, conversation history, model clients, self-describing Core/Extended tool loading (`tool_load`), RAG retrieval/indexing, prompt-injection checks, built-in tool orchestration, and 2-phase incident postmortem generation.
+- Own user clarification and confirmation for supported mutations via `operation_prepare` / `operation_blocked` and `pending_operation.go`. For self-heal, present catalog choices and the plan returned by the application use case.
 
 ### Non-responsibilities
 
@@ -219,12 +305,17 @@ Path: `internal/modules/assistant`.
 ### Dependencies and Interactions
 
 - `module.go` assembles the `Assistant` service and tools; `internal/modules/assistant/tools/types.go` defines narrow consumer interfaces for readers, sync triggering, Git, registry, and hosting capabilities.
+- `infrastructure/llmprovider` implements the LLM ports owned by `llm` and the provider-neutral conversation contracts.
+- `infrastructure/repository` contains the concrete database repositories for artifacts, RAG embeddings, and postmortems. Their repository interfaces remain in the corresponding functional packages (`artifact`, `rag`, and `postmortem`).
 - Tools query module repositories, trigger GitOps `Manual`, or use Swarm managers for scale/restart/inspection. These runtime operations are distinct from Git-driven deployments and do not edit Git.
-- `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Conversation history uses shared SQLite; active requests, pending operations, and the index also have process-local state.
+- `target_resolve` grounds fuzzy service/stack names deterministically across Services, GitOps runtime/configured stacks, and open Alerts before falling back to Assistant's semantic RAG index (`RAGSemanticFinder`).
+- `incident_context_get` and `postmortem.Service` reuse `aggregation/application/incidentdossier.Builder` so incident investigations and 2-phase postmortems read the same authoritative dossier projection.
+- `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Conversation history uses shared SQLite; active requests, pending operations, per-conversation loaded extended tool cache, and the index also have process-local state.
+- Conversation persistence remains in `conversation`; moving it into infrastructure is intentionally deferred to a separate refactoring stage.
 
 ### Architectural Invariants
 
-- Preserve capability/tool allowlists and `graph_tool.go`'s rejection of model-initiated mutations. Mutations go through `pending_operation.go` confirmation and target revalidation.
+- Preserve `assistant.tools` allowlists (enforced on Core tools, Extended catalog/loading, and execution) and `graph_tool.go`'s rejection of model-initiated mutations. Mutations go through `operation_prepare` -> `pending_operation.go` confirmation and target revalidation.
 - Tools use existing module interfaces/managers and authoritative results; do not bypass them with SDK calls, SQL, or model-invented outcomes.
 - Deployment tools read through the Store exposed by the Deployments module.
 
@@ -236,12 +327,13 @@ below describe their current role and the established constraints to preserve.
 | Area | Responsibilities and dependencies | Outside its responsibility / invariants |
 | --- | --- | --- |
 | `cmd/swarm-deploy/main.go` | Composition root: shared SQLite, Docker client/Swarm managers, module initialization, worker/server lifecycle. | Wire existing components; do not place reconciliation or domain transitions here. Module containers expose dependencies; runtime components use their injected contracts. |
+| `internal/usecase` | Application workflows across modules. `ServiceSelfHealChanger` prepares an exact service target and revalidates it against the Resources catalog before publishing a GitOps self-heal proposal for the requested value. The composition root wires it independently of Assistant. | Natural-language target resolution, chat state, and confirmation belong to Assistant. GitOps owns policy precedence, Compose edits and Git publication. |
 | `internal/swarm` | Docker SDK adapter: service/task, image, config, secret, node, network, plugin operations and shared Docker event stream (`interfaces.go`, `swarm.go`, `events.go`). Uses shared faults/tracing. | All new Docker Engine/Swarm operations go through these managers, per `go.md`. No GitOps or deployment orchestration. SDK data types may cross the boundary; duplicate DTOs/parallel clients are not required. |
-| `internal/compose` | Compose models, parsing, validation, normalization, referenced-file loading and digests; injectable file reader (`file.go`). Uses shared helpers. | No Docker operations or final application ServiceSpec conversion. Repository values stay literal; do not read controller environment variables for interpolation (`interpolation.go`, `docs/reconciler.md`). GitOps supplies revision-pinned reads and preparation policy. |
+| `internal/compose` | Compose models, parsing, validation, normalization, referenced-file loading and digests; injectable file reader (`file.go`). `compose.File` also carries service-scoped release descriptors outside effective Compose identity. Uses shared helpers. | No Docker operations or final application ServiceSpec conversion. Repository values stay literal; do not read controller environment variables for interpolation (`interpolation.go`, `docs/reconciler.md`). Release descriptors must not enter `compose.Service`, canonical Compose, or service digests. GitOps supplies revision-pinned reads and preparation policy. |
 | `internal/config`, `internal/configstore` | YAML types/loading/defaults/validation and accepted stack/network snapshots; ConfigStore coordinates reload and emits `ConfigurationChanged`. Config references hosting, alert, event and notification contract types. | Configuration does not execute synchronization/deployment. Preserve `StackProvider` and snapshot/readiness semantics; this is not a module-independent leaf package. Keep config docs/examples aligned with changes. |
 | `internal/storage`, `migrations/sqlite` | Shared SQLite connection, embedded Goose schema, context-aware transactions and projection helpers (`db.go`, `projection.go`). | Domain repositories own domain queries; services/handlers must not implement SQL. Reuse `storage.Database`, goqu and bound parameters. No parallel transaction infrastructure or sharing a transaction context across concurrent goroutines. Nested `WithinTransaction` calls join the active transaction without savepoints or independent rollback. |
 | `internal/registry` | `AuthManager` resolves Docker registry credentials; `ImageVersionResolver` resolves image digests and uses `swarm.ImageManager` for Docker Engine distribution inspection. Used by Deployments and Assistant. | No GitOps scheduling or deployment lifecycle. Keep credentials out of specs, events and logs. |
-| `internal/githosting` | `ProviderManager` resolves repository URLs to provider adapters; `Provider` currently exposes latest-release reads for Assistant. | Does not own Git checkout or reconciliation; Git repository reads/pulls belong to `gitops/git`. Git write/PR capabilities are not implemented here today; ownership for future workflows requires a separate decision. |
+| `internal/githosting` | `ProviderManager` resolves repository URLs to latest-release adapters. The GitHub adapter also opens pull requests for GitOps proposals. | Git checkouts, reads, pulls, and proposal-branch pushes belong to `gitops/git`. |
 | `internal/security` | User context, logging and Event user enrichment; web entrypoints implement authentication/authorization. | Not deployment policy or a separate identity service. Preserve authenticated user propagation through existing request/event contracts. |
 | `internal/metrics`, `internal/shared` | Prometheus groups, tracing, build info, filesystem helpers, labels, typed faults, dotenv/image utilities and shared log parsing. Metrics uses Event types; `shared/logparser.Service` uses `swarm.ServiceManager`. | Not a place to relocate business ownership. Shared packages are not all dependency-free. Preserve `faults.Coded` (`Error`, `FaultCode`, `FaultSummary`), sanitization boundaries, and centrally defined tracing keys. |
 | `internal/entrypoints/webserver`, `api` | Authenticated REST/SSE/UI serving, request validation, response mapping and query aggregation over module repositories/services and Swarm managers (`handlers/handler.go`). `api/api-server.yaml` is the ogen contract. | No direct SQL/SDK calls or deployment lifecycle implementation. Current handlers also perform standalone scale, node-label and secret operations through managers; not every mutation is a Deployment. Regenerate contracts with `make gen` when editing OpenAPI, per `openapi.md`. |
@@ -249,23 +341,3 @@ below describe their current role and the established constraints to preserve.
 | `cmd/sd`, `internal/entrypoints/cli` | CLI config/Compose linting through existing config/Compose loaders. | No independent deployment engine or parsing rules. |
 | `ui` | Vue views/domain components, API clients, stores, routing and reusable presentation components (`ui/src/api`, `ui/src/components`, `ui/src/stores`). | Backend owns durable lifecycle; UI tolerates projection lag. Per `ui.md`, domain components own API calls/status interpretation/actions; common components accept presentation props/slots. Reuse UI Kit and existing API contracts. |
 | `internal/testutil`, `e2e`, `tools/compatibility` | Shared test database setup, Swarm end-to-end tests and Docker CLI comparison harness. | Test-only infrastructure is not a runtime dependency or permission to reintroduce Docker CLI into deployment execution. |
-
-## Known issues and maintainer clarification
-
-These observations do not authorize refactoring. Preserve behavior within task scope;
-do not expand a violation or choose a new owner without explicit approval.
-
-1. **Existing persistence-boundary violation/coupling:** `resources/service/subscriber.go`
-   constructs receipt SQL and directly reads Deployments' `desired_snapshots`, contrary
-   to `go.md`'s repository rule. `notifications/alerts/store.go` reads Event's
-   `outbox_events` payload/schema for routing and cleanup, and uses raw cleanup SQL.
-   **Clarification:** what repository contracts should expose these cross-module checks?
-   Do not treat access to the shared database as ownership of another module's tables.
-3. **Resolved: Event/Notifications assembly boundary.** See [Event](#event) and
-   [Notifications](#notifications) for the supported ownership boundary.
-4. **Residual Deployments wiring coupling:** `deployments/module.go` reads
-   `cfg.Spec.GitOps.Secrets.Age` and `cfg.Spec.GitOps.Sync.Policy`.
-   **Clarification:** is this configuration shape intentional or compatibility residue?
-   It does not permit a GitOps module dependency or direct SDK operations.
-5. **Resolved: transaction documentation mismatch.** Nested `WithinTransaction` calls
-   join the active transaction without savepoints or independent rollback.

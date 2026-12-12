@@ -9,6 +9,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NodesResponse'
+  /api/v1/nodes/{id}:
+    get:
+      operationId: getNode
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: One node from the latest observed Swarm snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeInfo'
+        '404':
+          description: Node not found in the latest observed snapshot.
   /api/v1/nodes/{id}/labels:
     post:
       operationId: addNodeLabel
@@ -78,7 +97,7 @@ components:
             $ref: '#/components/schemas/NodeInfo'
     NodeInfo:
       type: object
-      required: [id, hostname, status, availability, manager_status, engine_version, addr, cpu_nano, memory_bytes]
+      required: [id, hostname, status, availability, manager_status, engine_version, platform_os, platform_architecture, addr, cpu_nano, memory_bytes]
       properties:
         id:
           type: string
@@ -92,6 +111,12 @@ components:
           type: string
         engine_version:
           type: string
+        platform_os:
+          type: string
+          description: Operating system reported by Docker; empty when unknown.
+        platform_architecture:
+          type: string
+          description: Architecture reported by Docker; empty when unknown.
         addr:
           type: string
         cpu_nano:

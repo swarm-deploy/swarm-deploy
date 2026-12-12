@@ -7,7 +7,7 @@ import OverviewView from "./OverviewView.vue";
 import { fetchDeployments, fetchEvent, fetchEvents } from "../api/overview";
 
 const store = vi.hoisted(() => ({
-  syncInfo: null as SyncInfo | null, services: [], stacks: [] as StackView[], loading: false, loadingError: "",
+  syncInfo: null as SyncInfo | null, services: [] as Array<{ stack: string }>, stacks: [] as StackView[], loading: false, loadingError: "",
   loadOverview: vi.fn().mockResolvedValue(undefined),
   syncPending: false, triggerManualSync: vi.fn().mockResolvedValue(undefined),
   openCommitDetailsModal: vi.fn(), openDeploymentDetailsModal: vi.fn(), openStackManifestModal: vi.fn(), openAlertDetailsModal: vi.fn(),
@@ -70,7 +70,9 @@ describe("Latest deployments", () => {
 
 describe("Overview stack navigation", () => {
   it("uses a full-card native link and keeps Compare and Commit independent", async () => {
-    store.stacks = [{ name: "app", compose_file: "app.yaml", status: { synced: 1, out_of_synced: 0 }, last_commit: "abcdef123" }];
+    const stackName = "infra-production-long-monitoring-stack";
+    store.stacks = [{ name: stackName, compose_file: "app.yaml", status: { synced: 1, out_of_synced: 0 }, last_commit: "abcdef123" }];
+    store.services = [{ stack: stackName }, { stack: stackName }];
     vi.mocked(fetchDeployments).mockResolvedValue({ deployments: [] });
     const router = createRouter({ history: createMemoryHistory(), routes: [
       { path: "/overview", component: OverviewView },
@@ -84,17 +86,53 @@ describe("Overview stack navigation", () => {
     await flushPromises();
     const card = wrapper.get(".overview-stack-card");
     const link = card.get("a.stack-card-link");
-    expect(link.attributes("href")).toBe("/stacks/app");
+    expect(link.attributes("href")).toBe(`/stacks/${stackName}`);
     expect(link.attributes("tabindex")).not.toBe("-1");
-    await card.get(".overview-stack-card-action").trigger("click");
+    expect(card.get(".overview-stack-card-title").attributes("title")).toBe(stackName);
+    expect(card.get(".overview-stack-card-summary").text()).toContain("Synced");
+    expect(card.get(".overview-stack-services-count").text()).toBe("2 services");
+    const actions = card.findAll(".overview-stack-card-action");
+    expect(actions).toHaveLength(2);
+    expect(actions[0].attributes("aria-label")).toBe("Compare state");
+    expect(actions[0].attributes("data-tooltip")).toBe("Compare state");
+    expect(actions[1].attributes("aria-label")).toBe("Pause sync");
+    expect(actions[1].attributes("data-tooltip")).toBe("Pause sync");
+    expect(actions.every((action) => action.find("svg[aria-hidden='true']").exists())).toBe(true);
+    expect(actions[0].text()).toBe("Compare");
+    expect(actions[1].text()).toBe("Pause");
+    await actions[0].trigger("click");
     await card.get(".overview-stack-commit-badge").trigger("click");
     await flushPromises();
-    expect(store.openStackManifestModal).toHaveBeenCalledWith("app");
+    expect(store.openStackManifestModal).toHaveBeenCalledWith(stackName, "app.yaml");
     expect(store.openCommitDetailsModal).toHaveBeenCalledWith("abcdef123");
     expect(router.currentRoute.value.path).toBe("/overview");
     await link.trigger("click");
     await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/stacks/app");
+    expect(router.currentRoute.value.path).toBe(`/stacks/${stackName}`);
+    wrapper.unmount();
+    store.stacks = [];
+    store.services = [];
+  });
+
+  it("shows the resume action for a stack-level sync pause", async () => {
+    store.stacks = [{ name: "app", compose_file: "app.yaml", status: { synced: 1, out_of_synced: 0 }, stack_pause_active: true }];
+    vi.mocked(fetchDeployments).mockResolvedValue({ deployments: [] });
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: "/overview", component: OverviewView },
+      { path: "/stacks/:stack", name: "stack-details", component: { template: "<div />" } },
+      { path: "/deployments", component: { template: "<div />" } },
+      { path: "/events", component: { template: "<div />" } },
+      { path: "/recommendations", component: { template: "<div />" } },
+    ] });
+    await router.push("/overview");
+    const wrapper = mount(OverviewView, { global: { plugins: [router] } });
+    await flushPromises();
+
+    const syncAction = wrapper.get(".overview-stack-card-action:last-child");
+    expect(syncAction.attributes("aria-label")).toBe("Resume stack sync");
+    expect(syncAction.attributes("data-tooltip")).toBe("Resume stack sync");
+    expect(syncAction.text()).toBe("Resume");
+    expect(syncAction.get("path").attributes("d")).toBe("m10 8 6 4-6 4Z");
     wrapper.unmount();
     store.stacks = [];
   });

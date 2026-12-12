@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
@@ -17,19 +17,19 @@ func TestHandlerListRecommendations(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	store := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+	store := repository.NewSQLStore(testutil.OpenSQLite(t))
 	createdAt := time.Date(2026, 9, 18, 10, 11, 12, 0, time.UTC)
 
-	require.NoError(t, store.UpdateStack(ctx, "api", []model.Recommendation{
+	require.NoError(t, store.UpdateStack(ctx, "api", []domain.Recommendation{
 		{
-			Severity: model.SeverityHigh,
-			Type:     model.TypeServiceResourcesUnspecified,
-			Source: model.Source{
+			Severity: domain.SeverityHigh,
+			Type:     domain.TypeServiceResourcesUnspecified,
+			Source: domain.Source{
 				File:   "compose.yaml",
 				Digest: "sha256:api",
 				Commit: "abc123",
 			},
-			Subject: model.Subject{
+			Subject: domain.Subject{
 				Service: "web",
 			},
 			Title:          "Missing resources",
@@ -37,16 +37,16 @@ func TestHandlerListRecommendations(t *testing.T) {
 			CreatedAt:      createdAt,
 		},
 	}), "store api recommendations")
-	require.NoError(t, store.UpdateStack(ctx, "worker", []model.Recommendation{
+	require.NoError(t, store.UpdateStack(ctx, "worker", []domain.Recommendation{
 		{
-			Severity: model.SeverityMedium,
-			Type:     model.TypeServiceResourcesLimitsUnspecified,
-			Source: model.Source{
+			Severity: domain.SeverityMedium,
+			Type:     domain.TypeServiceResourcesLimitsUnspecified,
+			Source: domain.Source{
 				File:   "worker.yaml",
 				Digest: "sha256:worker",
 				Commit: "def456",
 			},
-			Subject: model.Subject{
+			Subject: domain.Subject{
 				Service: "jobs",
 			},
 			Title:          "Missing resource limits",

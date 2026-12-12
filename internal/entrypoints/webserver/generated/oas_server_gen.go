@@ -37,6 +37,10 @@ type Handler interface {
 	//
 	// DELETE /api/v1/stacks/{stack}/sync-pause
 	DeleteStackSyncPause(ctx context.Context, params DeleteStackSyncPauseParams) error
+	// GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
+	//
+	// POST /api/v1/assistant/chats/{conversationID}/postmortem
+	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (*AssistantPostmortem, error)
 	// GetAlert implements getAlert operation.
 	//
 	// GET /api/v1/alerts/{id}
@@ -45,6 +49,10 @@ type Handler interface {
 	//
 	// GET /api/v1/assistant/chats/{conversationID}
 	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (*AssistantChatHistory, error)
+	// GetAssistantPostmortem implements getAssistantPostmortem operation.
+	//
+	// GET /api/v1/assistant/postmortems/{postmortemID}
+	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (*AssistantPostmortem, error)
 	// GetAssistantSuggestions implements getAssistantSuggestions operation.
 	//
 	// GET /api/assistant/suggestions
@@ -55,6 +63,14 @@ type Handler interface {
 	//
 	// GET /api/v1/assistant/usage
 	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (*AssistantUsageResponse, error)
+	// GetClusterInfo implements getClusterInfo operation.
+	//
+	// GET /api/v1/cluster
+	GetClusterInfo(ctx context.Context) (*ClusterInfo, error)
+	// GetClusterJournalEvent implements getClusterJournalEvent operation.
+	//
+	// GET /api/v1/cluster/events/{id}
+	GetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (GetClusterJournalEventRes, error)
 	// GetConfig implements getConfig operation.
 	//
 	// GET /api/v1/config
@@ -87,6 +103,18 @@ type Handler interface {
 	//
 	// GET /api/v1/graph
 	GetGraph(ctx context.Context) (*GraphResponse, error)
+	// GetNetwork implements getNetwork operation.
+	//
+	// GET /api/v1/networks/{network_id}
+	GetNetwork(ctx context.Context, params GetNetworkParams) (GetNetworkRes, error)
+	// GetNode implements getNode operation.
+	//
+	// GET /api/v1/nodes/{id}
+	GetNode(ctx context.Context, params GetNodeParams) (GetNodeRes, error)
+	// GetNodeTopConsumers implements getNodeTopConsumers operation.
+	//
+	// GET /api/v1/nodes/{nodeId}/top-consumers
+	GetNodeTopConsumers(ctx context.Context, params GetNodeTopConsumersParams) (GetNodeTopConsumersRes, error)
 	// GetSecretByName implements getSecretByName operation.
 	//
 	// GET /api/v1/secrets/{name}
@@ -95,10 +123,23 @@ type Handler interface {
 	//
 	// GET /api/v1/stacks/{stack}/services/{service}
 	GetService(ctx context.Context, params GetServiceParams) (*ServiceStatusResponse, error)
+	// GetServiceResourceProfile implements getServiceResourceProfile operation.
+	//
+	// GET /api/v1/swarm/services/{service}/resource-profile
+	GetServiceResourceProfile(ctx context.Context, params GetServiceResourceProfileParams) (GetServiceResourceProfileRes, error)
 	// GetServiceSyncPause implements getServiceSyncPause operation.
 	//
 	// GET /api/v1/stacks/{stack}/services/{service}/sync-pause
 	GetServiceSyncPause(ctx context.Context, params GetServiceSyncPauseParams) (*ServiceSyncPauseResponse, error)
+	// GetStack implements getStack operation.
+	//
+	// Exact page identity for a configured GitOps stack or a stack referenced by
+	// persisted catalog services. GitOps fields are null for catalog-only stacks.
+	// Contains no services. Empty names are invalid (400). Read failures return
+	// 500 with error_message, never a false 404.
+	//
+	// GET /api/v1/stacks/{stack}
+	GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error)
 	// GetStackDeploymentActivity implements getStackDeploymentActivity operation.
 	//
 	// Aggregated deployment operations for a configured stack, grouped by UTC start time.
@@ -111,12 +152,13 @@ type Handler interface {
 	GetStackManifestos(ctx context.Context, params GetStackManifestosParams) (*StackManifestosResponse, error)
 	// GetStackResources implements getStackResources operation.
 	//
-	// Current Docker resources owned by a configured stack, selected by the exact
+	// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 	// com.docker.stack.namespace label. Unlabelled external resources are excluded.
-	// Returns metadata only, never secret values or config payloads.
+	// Returns metadata only, never secret values or config payloads. Invalid names
+	// return 400; catalog/resource read failures return 500 with error_message.
 	//
 	// GET /api/v1/stacks/{stack}/resources
-	GetStackResources(ctx context.Context, params GetStackResourcesParams) (*StackResourcesResponse, error)
+	GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error)
 	// GetStackSyncPauses implements getStackSyncPauses operation.
 	//
 	// GET /api/v1/stacks/{stack}/sync-pauses
@@ -125,14 +167,26 @@ type Handler interface {
 	//
 	// GET /api/v1/swarm/tasks/{taskID}
 	GetSwarmTask(ctx context.Context, params GetSwarmTaskParams) (*SwarmTaskDetailsHeaders, error)
+	// GetTaskResourceTimeline implements getTaskResourceTimeline operation.
+	//
+	// GET /api/v1/swarm/tasks/{taskId}/resource-timeline
+	GetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (GetTaskResourceTimelineRes, error)
 	// ListAlerts implements listAlerts operation.
 	//
 	// GET /api/v1/alerts
 	ListAlerts(ctx context.Context, params ListAlertsParams) (*AlertsResponse, error)
+	// ListAssistantArtifacts implements listAssistantArtifacts operation.
+	//
+	// GET /api/v1/assistant/artifacts
+	ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (*AssistantArtifactsResponse, error)
 	// ListAssistantChats implements listAssistantChats operation.
 	//
 	// GET /api/v1/assistant/chats
 	ListAssistantChats(ctx context.Context) (*AssistantChatsResponse, error)
+	// ListClusterJournalEvents implements listClusterJournalEvents operation.
+	//
+	// GET /api/v1/cluster/events
+	ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error)
 	// ListDSNSuggestions implements listDSNSuggestions operation.
 	//
 	// GET /api/v1/secrets/suggestions/dsn
@@ -171,8 +225,12 @@ type Handler interface {
 	ListServiceDeployments(ctx context.Context, params ListServiceDeploymentsParams) (*ServiceDeploymentsResponse, error)
 	// ListServices implements listServices operation.
 	//
+	// Returns the existing service projection, optionally scoped to an exact persisted
+	// stack name. No matches return an empty services array. Empty stack filters
+	// return 400; catalog/runtime read failures return 500 with error_message.
+	//
 	// GET /api/v1/services
-	ListServices(ctx context.Context) (*ServicesResponse, error)
+	ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error)
 	// ListStacks implements listStacks operation.
 	//
 	// GET /api/v1/stacks
@@ -184,7 +242,7 @@ type Handler interface {
 	// ListSwarmServices implements listSwarmServices operation.
 	//
 	// GET /api/v1/swarm/services
-	ListSwarmServices(ctx context.Context) (*SwarmServicesResponse, error)
+	ListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (*SwarmServicesResponse, error)
 	// MarkAssistantChatRead implements markAssistantChatRead operation.
 	//
 	// PUT /api/v1/assistant/chats/{conversationID}/read
@@ -197,14 +255,19 @@ type Handler interface {
 	//
 	// PUT /api/v1/stacks/{stack}/sync-pause
 	PutStackSyncPause(ctx context.Context, req *SyncPauseRequest, params PutStackSyncPauseParams) (*StackSyncPausesResponse, error)
+	// RenameAssistantChat implements renameAssistantChat operation.
+	//
+	// PUT /api/v1/assistant/chats/{conversationID}/title
+	RenameAssistantChat(ctx context.Context, req *AssistantChatTitleRequest, params RenameAssistantChatParams) (RenameAssistantChatRes, error)
 	// RestartSwarmService implements restartSwarmService operation.
 	//
-	// Restarts a live replicated service, including standalone services, by scaling N to 0 to N. 204
-	// means Docker accepted restoration, not that tasks are Running. Unsupported global/job modes return
-	// 400, missing services 404, zero configured replicas or concurrent changes 409, and internal/Docker
-	// failures 500. Failure after scaling to zero may leave replicas at zero; refresh live state and
-	// check replicas before retrying. Errors use error_message and hide Docker diagnostics. Event
-	// publication failure after restoration does not change success.
+	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
+	// incrementing ForceUpdate. 204 means Docker accepted the operation, not that tasks are Running or
+	// Complete. Unsupported global and global-job modes return 400, missing services 404, zero
+	// configured replicas for regular services or concurrent changes 409, and internal/Docker failures
+	// 500. Failure after scaling to zero may leave regular service replicas at zero; refresh live state
+	// before retrying. Errors use error_message and hide Docker diagnostics. Event publication failure
+	// after the operation does not change success.
 	//
 	// POST /api/v1/swarm/services/{serviceID}/restart
 	RestartSwarmService(ctx context.Context, params RestartSwarmServiceParams) error
@@ -220,6 +283,10 @@ type Handler interface {
 	//
 	// GET /api/v1/search
 	Search(ctx context.Context, params SearchParams) (*SearchResponse, error)
+	// SearchAssistantPostmortems implements searchAssistantPostmortems operation.
+	//
+	// GET /api/v1/assistant/postmortems
+	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error)
 	// SyncSecretManager implements syncSecretManager operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/sync

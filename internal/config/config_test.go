@@ -454,6 +454,9 @@ gitops:
 web:
   address: ":18080"
   basePath: /infrastructure/swarm/
+  pwa:
+    name: "My Cluster"
+    shortName: "mc"
   ui:
     logViewer:
       linkFields:
@@ -467,8 +470,30 @@ web:
 	require.NoError(t, err, "load config")
 	assert.Equal(t, ":18080", cfg.Spec.Web.Address, "expected web.address")
 	assert.Equal(t, "/infrastructure/swarm", cfg.Spec.Web.BasePath, "expected normalized web.basePath")
+	assert.Equal(t, "My Cluster", cfg.Spec.Web.PWA.Name, "expected web.pwa.name")
+	assert.Equal(t, "mc", cfg.Spec.Web.PWA.ShortName, "expected web.pwa.shortName")
 	assert.Equal(t, map[string]string{"trace-id": "http://tracer.example/{value}"}, cfg.Spec.Web.UI.LogViewer.LinkFields)
 	assert.Equal(t, defaultWebhookAddress, cfg.Spec.GitOps.Sync.Webhook.Address, "expected gitops.sync.webhook.address")
+}
+
+func TestLoadOptionalClusterJournalEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "stacks.yaml"), []byte("stacks: []\n"), 0o600))
+	configPath := filepath.Join(dir, "swarm-deploy.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte(`
+gitops:
+  git:
+    repository: https://example.com/repo.git
+  stacks:
+    file: ./stacks.yaml
+cluster:
+  journal:
+    endpoint: "  node-journal:9090  "
+`), 0o600))
+
+	cfg, err := Load(configPath)
+	require.NoError(t, err)
+	assert.Equal(t, "node-journal:9090", cfg.Spec.Cluster.Journal.Endpoint)
 }
 
 func TestLoadWebAddressDefaults(t *testing.T) {
@@ -499,7 +524,10 @@ gitops:
 	cfg, err := Load(configPath)
 	require.NoError(t, err, "load config")
 	assert.Equal(t, defaultWebAddress, cfg.Spec.Web.Address, "expected web.address")
+	assert.Empty(t, cfg.Spec.Web.Origin, "expected web.origin")
 	assert.Equal(t, defaultWebBasePath, cfg.Spec.Web.BasePath, "expected web.basePath")
+	assert.Equal(t, defaultPWAName, cfg.Spec.Web.PWA.Name, "expected web.pwa.name")
+	assert.Equal(t, defaultPWAName, cfg.Spec.Web.PWA.ShortName, "expected web.pwa.shortName")
 	assert.Equal(t, defaultWebhookAddress, cfg.Spec.GitOps.Sync.Webhook.Address, "expected gitops.sync.webhook.address")
 }
 
@@ -542,6 +570,47 @@ func TestValidateWebBasePath(t *testing.T) {
 
 			require.Error(t, err, "expected validation error")
 			assert.Contains(t, err.Error(), testCase.wantErr, "unexpected validation error")
+		})
+	}
+}
+
+func TestValidateWebOrigin(t *testing.T) {
+	testCases := []struct {
+		name, origin, wantErr string
+	}{
+		{name: "absent"},
+		{name: "https", origin: "https://swarm.example"},
+		{name: "http with port", origin: "http://swarm.example:8080"},
+		{name: "missing scheme", origin: "swarm.example", wantErr: "absolute HTTP or HTTPS origin"},
+		{name: "missing host", origin: "https://", wantErr: "absolute HTTP or HTTPS origin"},
+		{name: "unsupported scheme", origin: "ftp://swarm.example", wantErr: "must use http or https"},
+		{name: "user info", origin: "https://user@swarm.example", wantErr: "must not contain"},
+		{name: "path", origin: "https://swarm.example/swarm", wantErr: "must not contain"},
+		{name: "query", origin: "https://swarm.example?cluster=prod", wantErr: "must not contain"},
+		{name: "fragment", origin: "https://swarm.example#status", wantErr: "must not contain"},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			err := errors.Join((&Config{Spec: Spec{Web: WebSpec{Origin: testCase.origin, BasePath: "/"}}}).validateWeb()...)
+			if testCase.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, testCase.wantErr)
+		})
+	}
+}
+
+func TestNormalizeWebOrigin(t *testing.T) {
+	for _, testCase := range []struct{ input, want string }{
+		{input: "", want: ""},
+		{input: " https://swarm.example/ ", want: "https://swarm.example"},
+		{input: "https://swarm.example", want: "https://swarm.example"},
+		{input: "https://swarm.example//", want: "https://swarm.example//"},
+	} {
+		t.Run(fmt.Sprintf("%q", testCase.input), func(t *testing.T) {
+			assert.Equal(t, testCase.want, normalizeWebOrigin(testCase.input))
 		})
 	}
 }
@@ -1065,12 +1134,7 @@ assistant:
 		cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value,
 		"expected default assistant conversation storage ttl",
 	)
-	assert.Equal(
-		t,
-		cfg.Spec.Assistant.Model.Name,
-		cfg.Spec.Assistant.Model.EmbeddingName,
-		"expected assistant embedding model name fallback to assistant.model.name",
-	)
+	assert.Empty(t, cfg.Spec.Assistant.Model.EmbeddingName, "omitted embeddingName disables embeddings")
 }
 
 func TestLoadUsesAssistantConversationInMemoryTTLSpecifiedInConfig(t *testing.T) {

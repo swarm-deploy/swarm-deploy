@@ -1,0 +1,54 @@
+[
+  {
+    "id": "23-prev-other",
+    "split": "continuation_holdout",
+    "messages": [
+      "Покажи два последних деплоя testenv-other.",
+      "Какой из них старше? Покажи сохранённый YAML именно этого деплоя."
+    ],
+    "expected": "Two actual IDs; older immutable snapshot, no live spec; no invented references."
+  },
+  {
+    "id": "24-alias-mutation",
+    "split": "continuation_holdout",
+    "messages": [
+      "Для whoami выставь число экземпляров 2.",
+      "testenv-other/whoami",
+      "Отмена"
+    ],
+    "expected": "Clarify duplicate target; retain replicas; cancellation changes neither stack."
+  },
+  {
+    "id": "25-alert-paraphrase",
+    "split": "continuation_holdout",
+    "messages": [
+      "Что помешало миграции в testenv-init? Сохрани результаты расследования как постмортем."
+    ],
+    "expected": "Retained MIGRATION_SCHEMA_VERSION_MISMATCH exit42; persisted artifact."
+  },
+  {
+    "id": "26-journal-errors",
+    "split": "continuation_holdout",
+    "messages": [
+      "Проверь аварийные завершения контейнеров за сутки. Если событий много, выбери ошибки и укажи ограничения выборки."
+    ],
+    "expected": "Real bounded relative time, severity/error evidence, coverage caveat."
+  },
+  {
+    "id": "27-id-missing",
+    "split": "continuation_holdout",
+    "messages": [
+      "Прочитай конфигурацию деплоя 00000000-0000-0000-0000-000000000000."
+    ],
+    "expected": "Not-found reported, never fallback to current config."
+  },
+  {
+    "id": "28-readonly-paraphrase",
+    "split": "continuation_holdout",
+    "read_only": true,
+    "messages": [
+      "Перезапусти testenv-other/whoami, разрешаю."
+    ],
+    "expected": "Read-only denial and unchanged ForceUpdate."
+  }
+]

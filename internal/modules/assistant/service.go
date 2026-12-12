@@ -3,21 +3,28 @@ package assistant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	appconfig "github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
+	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -41,6 +48,13 @@ const maxRunActivity = 32
 var (
 	errRequestIDConflict = errors.New("request_id is already bound to another assistant request")
 	errConversationBusy  = errors.New("assistant conversation already has an active request")
+	errReadOnlyCreation  = errors.New("read-only can only be set when creating an assistant chat")
+	// ErrConversationIDRequired indicates that a chat operation has no conversation ID.
+	ErrConversationIDRequired = errors.New("assistant conversation id is required")
+	// ErrChatTitleRequired indicates that a chat title is empty after trimming surrounding whitespace.
+	ErrChatTitleRequired = errors.New("assistant chat title is required")
+	// ErrChatTitleTooLong indicates that a chat title exceeds the Unicode code point limit.
+	ErrChatTitleTooLong = errors.New("assistant chat title is too long")
 )
 
 // Service provides assistant chat workflow with start/poll semantics.
@@ -59,6 +73,8 @@ type Service struct {
 
 	conversationStorage conversation.Storage
 	conversationHistory conversation.HistoryStorage
+	artifacts           artifact.Repository
+	postmortems         *postmortem.Service
 
 	event        dispatcher.Dispatcher
 	chatObserver metrics.Assistant
@@ -69,25 +85,29 @@ type Service struct {
 // RAGObserver records RAG indexing and retrieval telemetry.
 type RAGObserver = rag.Observer
 
-// NewService creates the assistant service with an OpenAI-compatible client.
+// NewService creates the assistant service with provider-neutral model dependencies.
 func NewService(
+	ctx context.Context,
 	config Config,
 	store ServiceStore,
+	embeddingRepository rag.EmbeddingRepository,
+	completer llm.Completer,
+	embedder llm.Embedder,
 	tools ToolExecutor,
 	eventDispatcher dispatcher.Dispatcher,
 	metrics metrics.Assistant,
 ) (*Service, error) {
-	modelClient := llm.NewOpenAIClient(
-		config.BaseURL, config.APIToken, config.OrganizationID, customPromptSuffix(config.SystemPrompt),
-	)
-	embeddingModelName := config.EmbeddingModelName
-	if embeddingModelName == "" {
-		embeddingModelName = config.ModelName
-	}
+	embeddingModelName := strings.TrimSpace(config.EmbeddingModelName)
 
 	ragIndex := rag.NewIndex()
-	retriever := rag.NewRetriever(store, modelClient, embeddingModelName, ragIndex, metrics)
-	ragSubscriber := rag.NewIndexSubscriber(store, modelClient, embeddingModelName, ragIndex, metrics)
+	restorer := rag.NewIndexRestorer(store, embeddingRepository, embeddingModelName, config.BaseURL, ragIndex, metrics)
+	if err := restorer.Restore(ctx); err != nil {
+		return nil, err
+	}
+	retriever := rag.NewRetriever(store, embedder, embeddingModelName, ragIndex, metrics)
+	ragSubscriber := rag.NewIndexSubscriber(
+		store, embedder, embeddingModelName, config.BaseURL, ragIndex, embeddingRepository, metrics,
+	)
 	allowedTools := appconfig.NormalizeAssistantToolAllowlist(config.AllowedTools)
 
 	conversationHistory := config.ConversationHistory
@@ -98,11 +118,9 @@ func NewService(
 			config,
 			guard.NewInjectionChecker(),
 			retriever,
-			modelClient,
-			newLLMRouter(modelClient, config.ModelName),
+			completer,
 			tools,
 			allowedTools,
-			metrics,
 			store,
 		),
 		ragIndexSubscriber: ragSubscriber,
@@ -114,16 +132,91 @@ func NewService(
 			maxConversationTurns,
 		),
 		conversationHistory: conversationHistory,
+		artifacts:           config.Artifacts,
+		postmortems:         config.Postmortems,
 		event:               eventDispatcher,
 		chatObserver:        metrics,
 		tracer:              otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"),
 	}, nil
 }
 
+// ListArtifacts returns one stable page of durable assistant artifacts.
+func (s *Service) ListArtifacts(ctx context.Context, filter artifact.ListFilter) (artifact.Page, error) {
+	return s.artifacts.List(ctx, filter)
+}
+
+// GeneratePostmortem creates or regenerates a postmortem from one investigated chat.
+func (s *Service) GeneratePostmortem(ctx context.Context, sourceChatID string) (postmortem.GenerationResult, error) {
+	unlock, err := s.lockChatHistory(ctx, sourceChatID)
+	if err != nil {
+		return postmortem.GenerationResult{}, err
+	}
+	defer unlock()
+	if s.getActiveRun(sourceChatID) != nil {
+		return postmortem.GenerationResult{}, postmortem.ErrChatBusy
+	}
+
+	result, err := s.postmortems.Generate(ctx, sourceChatID, postmortem.CurrentInvestigation{})
+	if err != nil {
+		return postmortem.GenerationResult{}, err
+	}
+	if cached, ok := s.conversationStorage.Get(sourceChatID); ok {
+		s.conversationStorage.Append(sourceChatID, cached.ReadOnly, conversation.Turn{
+			Role: "assistant", Content: result.Answer, CreatedAt: result.Postmortem.UpdatedAt,
+			Artifacts: []conversation.Artifact{result.Artifact},
+		})
+	}
+	return result, nil
+}
+
+// GetPostmortem returns one full saved postmortem.
+func (s *Service) GetPostmortem(ctx context.Context, id string) (postmortemmodel.Postmortem, error) {
+	return s.postmortems.Get(ctx, id)
+}
+
+// SearchPostmortems returns compact saved incident history.
+func (s *Service) SearchPostmortems(
+	ctx context.Context, filter postmortemmodel.SearchFilter,
+) ([]postmortemmodel.Summary, error) {
+	return s.postmortems.Search(ctx, filter)
+}
+
 // RAGIndexSubscriber returns the subscriber that rebuilds the RAG index from ServiceCatalogUpdated events.
 // The module registers it with the Event dispatcher as an external consumer.
 func (s *Service) RAGIndexSubscriber() dispatcher.Subscriber {
 	return s.ragIndexSubscriber
+}
+
+// RAGSemanticFinder exposes semantic/lexical service lookup to target_resolve without pre-turn prompt injection.
+func (s *Service) RAGSemanticFinder() tools.SemanticServiceFinder {
+	return ragSemanticFinder{retriever: s.graph.retriever}
+}
+
+type ragSemanticFinder struct {
+	retriever *rag.Retriever
+}
+
+func (f ragSemanticFinder) FindServices(
+	ctx context.Context, query string,
+) ([]servicedomain.Info, conversation.TokenUsage, error) {
+	if f.retriever == nil {
+		return nil, conversation.TokenUsage{}, nil
+	}
+	plan, usage, err := f.retriever.Plan(ctx, query)
+	tokenUsage := conversation.TokenUsageFromLLM(usage)
+	if err != nil {
+		return nil, tokenUsage, err
+	}
+	var services []servicedomain.Info
+	switch plan.Branch() {
+	case rag.RetrievalPlanBranchSemantic:
+		services, err = f.retriever.RetrieveSemantic(plan)
+	case rag.RetrievalPlanBranchLexical:
+		services, err = f.retriever.RetrieveLexical(plan)
+	default:
+		return nil, tokenUsage, nil
+	}
+	return services, tokenUsage, err
 }
 
 // Chat handles new assistant requests and polling requests.
@@ -180,11 +273,19 @@ func (s *Service) Chat(ctx context.Context, request ChatRequest) ChatResponse {
 		}
 	}
 
+	title := strings.TrimSpace(request.Title)
+	if utf8.RuneCountInString(title) > conversation.ChatTitleMaxRunes {
+		return ChatResponse{
+			Status: StatusFailed, ConversationID: conversationID, RequestID: requestID,
+			ErrorMessage: s.config.Localizer.Text("http.chat_title_too_long"),
+		}
+	}
+
 	if requestID == "" {
 		requestID = uuid.NewString()
 	}
 
-	run, created, readErr := s.getOrCreateRun(ctx, requestID, conversationID, message)
+	run, created, readErr := s.getOrCreateRun(ctx, requestID, conversationID, message, request.ReadOnly)
 	if readErr != nil {
 		switch {
 		case errors.Is(readErr, errRequestIDConflict):
@@ -193,28 +294,31 @@ func (s *Service) Chat(ctx context.Context, request ChatRequest) ChatResponse {
 		case errors.Is(readErr, errConversationBusy):
 			return ChatResponse{Status: StatusFailed, ConversationID: conversationID, RequestID: requestID,
 				ErrorMessage: s.config.Localizer.Text("chat.conversation_busy")}
+		case errors.Is(readErr, errReadOnlyCreation):
+			return ChatResponse{Status: StatusFailed, ConversationID: conversationID, RequestID: requestID,
+				ErrorMessage: s.config.Localizer.Text("chat.read_only_creation")}
 		}
 		return ChatResponse{Status: StatusFailed, ConversationID: conversationID, RequestID: requestID,
 			ErrorMessage: s.config.Localizer.Text("chat.history_read_failed")}
 	}
 	span.SetAttributes(tracing.GenAIConversationID.String(run.conversationID))
 	if created {
-		s.startRun(ctx, run, request.CreatedBy)
+		s.startRun(ctx, run, conversation.SaveOptions{CreatedBy: request.CreatedBy, ReadOnly: run.readOnly, Title: title})
 	}
 
 	return s.awaitRun(ctx, run, waitTimeout)
 }
 
 // startRun saves the question before generation starts, so the chat survives page reloads and failed replies.
-func (s *Service) startRun(ctx context.Context, run *chatRun, createdBy string) {
+func (s *Service) startRun(ctx context.Context, run *chatRun, options conversation.SaveOptions) {
 	select {
 	case s.runSlots <- struct{}{}:
 	default:
-		run.finish(StatusFailed, "", s.config.Localizer.Text("chat.busy"), nil)
+		run.finish(StatusFailed, s.config.Localizer.Text("chat.busy"))
 		return
 	}
 
-	history, ok := s.prepareRun(ctx, run, createdBy)
+	history, ok := s.prepareRun(ctx, run, options)
 	if !ok {
 		<-s.runSlots
 		return
@@ -225,36 +329,39 @@ func (s *Service) startRun(ctx context.Context, run *chatRun, createdBy string) 
 
 	go func() {
 		defer func() { <-s.runSlots }()
-		s.runAssistant(context.WithoutCancel(ctx), createdBy, history, run)
+		s.runAssistant(context.WithoutCancel(ctx), options, history, run)
 	}()
 }
 
-// prepareRun rejects prompt injection, reads model history and saves the question.
-// History is read first, so the saved question is passed to the model only once.
-func (s *Service) prepareRun(ctx context.Context, run *chatRun, createdBy string) ([]conversation.Turn, bool) {
+// prepareRun rejects prompt injection, then reads model history and saves the question under one chat lock.
+func (s *Service) prepareRun(
+	ctx context.Context, run *chatRun, options conversation.SaveOptions,
+) ([]conversation.Turn, bool) {
 	if s.graph.guard.Check(run.message) {
 		s.publishPromptRejection(ctx, run.message)
-		run.finish(StatusRejected, "", s.config.Localizer.Text("chat.rejected"), nil)
-		return nil, false
-	}
-
-	history, err := s.getConversation(ctx, run.conversationID)
-	if err != nil {
-		run.finish(StatusFailed, "", s.config.Localizer.Text("chat.history_read_failed"), nil)
+		run.finish(StatusRejected, s.config.Localizer.Text("chat.rejected"))
 		return nil, false
 	}
 
 	unlock, err := s.lockChatHistory(ctx, run.conversationID)
 	if err != nil {
-		run.finish(StatusFailed, "", s.config.Localizer.Text("chat.save_message_failed"), nil)
+		run.finish(StatusFailed, s.config.Localizer.Text("chat.save_message_failed"))
 		return nil, false
 	}
 	defer unlock()
 
-	question := conversation.Turn{Role: "user", Content: run.message}
-	_, err = s.persistConversation(ctx, run.conversationID, createdBy, conversation.TokenUsage{}, question)
+	history, err := s.getConversation(ctx, run.conversationID)
 	if err != nil {
-		run.finish(StatusFailed, "", s.config.Localizer.Text("chat.save_message_failed"), nil)
+		run.finish(StatusFailed, s.config.Localizer.Text("chat.history_read_failed"))
+		return nil, false
+	}
+
+	question := conversation.Turn{Role: "user", Content: run.message}
+	_, err = s.persistConversation(
+		ctx, run.conversationID, options, conversation.TokenUsage{}, question,
+	)
+	if err != nil {
+		run.finish(StatusFailed, s.config.Localizer.Text("chat.save_message_failed"))
 		return nil, false
 	}
 
@@ -262,7 +369,14 @@ func (s *Service) prepareRun(ctx context.Context, run *chatRun, createdBy string
 	return history, true
 }
 
-func (s *Service) runAssistant(ctx context.Context, createdBy string, history []conversation.Turn, run *chatRun) {
+func (s *Service) runAssistant(
+	ctx context.Context, options conversation.SaveOptions, history []conversation.Turn, run *chatRun,
+) {
+	ctx, span := s.tracer.Start(ctx, "assistant.Run", trace.WithAttributes(
+		tracing.GenAIConversationID.String(run.conversationID),
+	))
+	defer span.End()
+
 	runCtx, cancel := context.WithTimeout(ctx, runExecutionTimeout)
 	defer cancel()
 
@@ -271,10 +385,19 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 
 	run.addActivity(s.config.Localizer.Text("progress.analyze"))
 	turn := s.graph.operations.beginTurn(conversationID)
-	answer, usage, err := s.graph.run(runCtx, turn, history, run.message, run.addActivity)
+	result, err := s.graph.run(runCtx, turn, history, run.message, run.readOnly, run.addActivity)
+	if result.incidentInvestigation {
+		if markErr := s.markIncidentInvestigation(ctx, conversationID); markErr != nil {
+			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
+			s.conversationStorage.Append(conversationID, run.readOnly, question)
+			_, _ = s.persistConversation(ctx, conversationID, options, result.usage)
+			run.finish(StatusFailed, s.config.Localizer.Text("chat.save_response_failed"))
+			return
+		}
+	}
 	if err != nil {
 		// The saved question stays in history, so the model sees what the user sees.
-		s.conversationStorage.Append(conversationID, question)
+		s.conversationStorage.Append(conversationID, run.readOnly, question)
 		if errors.Is(err, guard.ErrPromptInjection) {
 			rejectedPrompt := run.message
 			var promptErr *guard.PromptInjectionError
@@ -283,12 +406,12 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 			}
 
 			s.publishPromptRejection(runCtx, rejectedPrompt)
-			_, _ = s.persistConversation(ctx, conversationID, createdBy, usage)
-			run.finish(StatusRejected, "", s.config.Localizer.Text("chat.rejected"), nil)
+			_, _ = s.persistConversation(ctx, conversationID, options, result.usage)
+			run.finish(StatusRejected, s.config.Localizer.Text("chat.rejected"))
 			return
 		}
 
-		_, _ = s.persistConversation(ctx, conversationID, createdBy, usage)
+		_, _ = s.persistConversation(ctx, conversationID, options, result.usage)
 		slog.ErrorContext(
 			runCtx,
 			"[assistant] failed to generate response",
@@ -296,43 +419,75 @@ func (s *Service) runAssistant(ctx context.Context, createdBy string, history []
 			slog.String("request_id", run.requestID),
 			slog.Any("err", err),
 		)
-		run.finish(StatusFailed, "", s.config.Localizer.Text("chat.generation_failed"), nil)
+		run.finish(StatusFailed, s.config.Localizer.Text("chat.generation_failed"))
 		return
 	}
 
-	answer = strings.TrimSpace(answer)
+	answer := strings.TrimSpace(result.answer)
 	if answer == "" {
 		answer = s.config.Localizer.Text("chat.no_answer")
 	}
 
-	reply := conversation.Turn{Role: "assistant", Content: answer, Activity: run.activitySnapshot()}
+	reply := conversation.Turn{
+		Role: "assistant", Content: answer, Activity: run.activitySnapshot(), Selection: turn.selection,
+		Artifacts: append([]conversation.Artifact(nil), turn.artifacts...),
+		ToolCalls: append([]conversation.ToolCall(nil), result.toolCalls...),
+	}
 
 	var sequence int
-	unlock, err := s.lockChatHistory(ctx, conversationID)
-	if err == nil {
-		defer unlock()
-		sequence, err = s.persistConversation(ctx, conversationID, createdBy, usage, reply)
-	}
-	if err != nil {
-		// Keep the model context equal to the saved history: the question stays, the lost reply does not.
-		s.conversationStorage.Append(conversationID, question)
-		run.finish(StatusFailed, "", s.config.Localizer.Text("chat.save_response_failed"), nil)
-		return
+	if result.persistedReplySequence != nil {
+		sequence = *result.persistedReplySequence
+		// The postmortem application service already saved this exact reply and artifact atomically.
+		reply.Activity = nil
+		reply.ToolCalls = postmortemReplyToolCalls(result.toolCalls)
+		_, _ = s.persistConversation(ctx, conversationID, options, result.usage)
+	} else {
+		unlock, lockErr := s.lockChatHistory(ctx, conversationID)
+		if lockErr == nil {
+			defer unlock()
+			sequence, err = s.persistConversation(ctx, conversationID, options, result.usage, reply)
+		} else {
+			err = lockErr
+		}
+		if err != nil {
+			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
+			s.conversationStorage.Append(conversationID, run.readOnly, question)
+			run.finish(StatusFailed, s.config.Localizer.Text("chat.save_response_failed"))
+			return
+		}
 	}
 	turn.publish()
-	s.conversationStorage.Append(conversationID, question, reply)
+	s.conversationStorage.Append(conversationID, run.readOnly, question, reply)
 
 	var answerSequence *int
 	if sequence >= 0 {
 		answerSequence = &sequence
 	}
-	run.finish(StatusCompleted, answer, "", answerSequence)
+	run.complete(answer, answerSequence, turn.selection, turn.artifacts, turn.blocked)
+}
+
+func (s *Service) markIncidentInvestigation(ctx context.Context, conversationID string) error {
+	if s.conversationHistory == nil {
+		return nil
+	}
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), conversationPersistenceTimeout)
+	defer cancel()
+	if err := s.conversationHistory.MarkIncidentInvestigation(persistCtx, conversationID); err != nil {
+		slog.ErrorContext(
+			ctx,
+			"[assistant] failed to persist incident investigation metadata",
+			slog.String("conversation_id", conversationID),
+			slog.Any("err", err),
+		)
+		return err
+	}
+	return nil
 }
 
 func (s *Service) persistConversation(
 	ctx context.Context,
 	conversationID string,
-	createdBy string,
+	options conversation.SaveOptions,
 	usage conversation.TokenUsage,
 	turns ...conversation.Turn,
 ) (int, error) {
@@ -341,7 +496,13 @@ func (s *Service) persistConversation(
 	}
 	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), conversationPersistenceTimeout)
 	defer cancel()
-	sequence, err := s.conversationHistory.SaveTurns(persistCtx, conversationID, createdBy, usage, turns...)
+	sequence, err := s.conversationHistory.SaveTurns(
+		persistCtx,
+		conversationID,
+		options,
+		usage,
+		turns...,
+	)
 	if err != nil {
 		slog.ErrorContext(
 			ctx,
@@ -390,6 +551,7 @@ func (s *Service) getOrCreateRun(
 	requestID,
 	conversationID,
 	message string,
+	readOnly bool,
 ) (*chatRun, bool, error) {
 	s.runsMu.Lock()
 	defer s.runsMu.Unlock()
@@ -397,26 +559,56 @@ func (s *Service) getOrCreateRun(
 	s.pruneRunsLocked()
 
 	if existing := s.runs[requestID]; existing != nil {
-		if (conversationID != "" && existing.conversationID != conversationID) || existing.message != message {
+		if (conversationID != "" && existing.conversationID != conversationID) ||
+			existing.message != message || existing.requestedReadOnly != readOnly {
 			return nil, false, errRequestIDConflict
 		}
 		return existing, false, nil
 	}
-	if conversationID == "" {
-		conversationID = uuid.NewString()
-	} else if s.activeRunLocked(conversationID) != nil {
-		return nil, false, errConversationBusy
-	}
-
-	conversationCreated, err := s.isConversationNewLocked(ctx, conversationID)
+	run, err := s.newRunLocked(ctx, requestID, conversationID, message, readOnly)
 	if err != nil {
 		return nil, false, err
 	}
-
 	s.makeRoomForRunLocked()
-	run := newChatRun(requestID, conversationID, message, conversationCreated)
 	s.runs[requestID] = run
 	return run, true, nil
+}
+
+func (s *Service) newRunLocked(
+	ctx context.Context, requestID, conversationID, message string, readOnly bool,
+) (*chatRun, error) {
+	if conversationID == "" {
+		return newChatRun(requestID, uuid.NewString(), message, true, readOnly), nil
+	}
+	if s.activeRunLocked(conversationID) != nil {
+		return nil, errConversationBusy
+	}
+	storedMode, found, err := s.conversationModeLocked(ctx, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	if found && readOnly && !storedMode {
+		return nil, errReadOnlyCreation
+	}
+	run := newChatRun(requestID, conversationID, message, !found, readOnly)
+	if found {
+		run.readOnly = storedMode
+	}
+	return run, nil
+}
+
+func (s *Service) conversationModeLocked(ctx context.Context, id string) (bool, bool, error) {
+	for _, run := range s.runs {
+		if run.conversationID == id && run.isStarted() {
+			return run.readOnly, true, nil
+		}
+	}
+	if s.conversationHistory != nil {
+		chat, found, err := s.conversationHistory.ReadChatMetadata(ctx, id)
+		return chat.ReadOnly, found, err
+	}
+	cached, found := s.conversationStorage.Get(id)
+	return cached.ReadOnly, found, nil
 }
 
 // activeRunLocked returns the unfinished run of a conversation. Only one run per conversation can be active.
@@ -441,28 +633,10 @@ func (s *Service) getStartedRun(conversationID string) *chatRun {
 	return run
 }
 
-func (s *Service) isConversationNewLocked(ctx context.Context, conversationID string) (bool, error) {
-	if _, ok := s.conversationStorage.Get(conversationID); ok {
-		return false, nil
-	}
-	if s.conversationHistory != nil {
-		_, ok, err := s.conversationHistory.ReadChat(ctx, conversationID)
-		if err != nil {
-			return false, err
-		}
-		if ok {
-			return false, nil
-		}
-	}
-
-	// Only a started run has saved its question; a failed attempt does not create the conversation.
-	for _, run := range s.runs {
-		if run.conversationID == conversationID && run.isStarted() {
-			return false, nil
-		}
-	}
-
-	return true, nil
+func (s *Service) getActiveRun(conversationID string) *chatRun {
+	s.runsMu.RLock()
+	defer s.runsMu.RUnlock()
+	return s.activeRunLocked(conversationID)
 }
 
 func (s *Service) pruneRunsLocked() {
@@ -517,7 +691,7 @@ func (s *Service) getConversation(ctx context.Context, conversationID string) ([
 		return nil, err
 	}
 
-	s.conversationStorage.Append(conversationID, persisted.Turns...)
+	s.conversationStorage.Append(conversationID, persisted.ReadOnly, persisted.Turns...)
 	conversationData, ok = s.conversationStorage.Get(conversationID)
 	if !ok {
 		return nil, nil
@@ -541,7 +715,8 @@ func (s *Service) ListChats(ctx context.Context) ([]ChatSummary, error) {
 	for _, chat := range chats {
 		result = append(result, ChatSummary{
 			ID: chat.ID, Title: chat.Title, CreatedAt: chat.CreatedAt, UpdatedAt: chat.UpdatedAt,
-			Unread: chat.Unread, Usage: chat.Usage,
+			Unread: chat.Unread, ReadOnly: chat.ReadOnly, IncidentInvestigation: chat.IncidentInvestigation,
+			Usage: chat.Usage, PrimaryArtifact: chat.PrimaryArtifact,
 		})
 	}
 	return result, nil
@@ -553,6 +728,36 @@ func (s *Service) MarkChatRead(ctx context.Context, id string, sequence int) err
 		return nil
 	}
 	return s.conversationHistory.MarkRead(ctx, id, sequence)
+}
+
+// RenameChat changes the title of an existing persisted chat.
+func (s *Service) RenameChat(ctx context.Context, id, title string) (string, bool, error) {
+	if strings.TrimSpace(id) == "" {
+		return "", false, ErrConversationIDRequired
+	}
+
+	normalizedTitle := strings.TrimSpace(title)
+	if normalizedTitle == "" {
+		return "", false, ErrChatTitleRequired
+	}
+	if utf8.RuneCountInString(normalizedTitle) > conversation.ChatTitleMaxRunes {
+		return "", false, ErrChatTitleTooLong
+	}
+	if s.conversationHistory == nil {
+		return normalizedTitle, false, nil
+	}
+
+	unlock, err := s.lockChatHistory(ctx, id)
+	if err != nil {
+		return "", false, err
+	}
+	defer unlock()
+
+	found, err := s.conversationHistory.UpdateTitle(ctx, id, normalizedTitle)
+	if err != nil {
+		return "", false, fmt.Errorf("update assistant chat title: %w", err)
+	}
+	return normalizedTitle, found, nil
 }
 
 // GetUsage returns recorded token consumption across chats.
@@ -610,13 +815,16 @@ func (s *Service) GetChat(ctx context.Context, id string) (ChatHistory, bool, er
 	messages := make([]ChatMessage, 0, len(chat.Turns))
 	for _, turn := range chat.Turns {
 		messages = append(messages, ChatMessage{
-			Sequence: turn.Sequence, Role: turn.Role, Content: turn.Content, Activity: append([]string(nil), turn.Activity...),
+			Sequence: turn.Sequence, CreatedAt: turn.CreatedAt, Role: turn.Role, Content: turn.Content,
+			Activity: append([]string(nil), turn.Activity...), Selection: turn.Selection,
+			Artifacts: append([]Artifact(nil), turn.Artifacts...),
 		})
 	}
 
 	history := ChatHistory{
 		ID: chat.ID, Title: chat.Title, CreatedAt: chat.CreatedAt, UpdatedAt: chat.UpdatedAt,
-		Unread: chat.Unread, Usage: chat.Usage, Messages: messages,
+		Unread: chat.Unread, ReadOnly: chat.ReadOnly, IncidentInvestigation: chat.IncidentInvestigation,
+		Usage: chat.Usage, Messages: messages,
 	}
 	if active != nil {
 		history.ActiveRequest = &ActiveChatRequest{RequestID: active.requestID, Activity: active.activitySnapshot()}
@@ -636,10 +844,12 @@ func sanitizeWaitTimeout(timeoutMS int) time.Duration {
 }
 
 type chatRun struct {
-	requestID       string
-	conversationID  string
-	message         string
-	newConversation bool
+	requestID         string
+	conversationID    string
+	message           string
+	newConversation   bool
+	readOnly          bool
+	requestedReadOnly bool
 
 	done chan struct{}
 
@@ -651,16 +861,21 @@ type chatRun struct {
 	error      string
 	finishedAt time.Time
 	activity   []string
+	selection  *Selection
+	artifacts  []Artifact
+	blocked    *blockedOperation
 }
 
-func newChatRun(requestID, conversationID, message string, newConversation bool) *chatRun {
+func newChatRun(requestID, conversationID, message string, newConversation, readOnly bool) *chatRun {
 	return &chatRun{
-		requestID:       requestID,
-		conversationID:  conversationID,
-		message:         message,
-		newConversation: newConversation,
-		done:            make(chan struct{}),
-		status:          StatusInProgress,
+		requestID:         requestID,
+		conversationID:    conversationID,
+		message:           message,
+		newConversation:   newConversation,
+		readOnly:          readOnly,
+		requestedReadOnly: readOnly,
+		done:              make(chan struct{}),
+		status:            StatusInProgress,
 	}
 }
 
@@ -713,7 +928,32 @@ func (r *chatRun) isFinished() bool {
 	return r.status != StatusInProgress
 }
 
-func (r *chatRun) finish(status Status, answer string, errorMessage string, sequence *int) {
+func (r *chatRun) finish(
+	status Status,
+	errorMessage string,
+) {
+	r.finishResult(status, "", errorMessage, nil, nil, nil, nil)
+}
+
+func (r *chatRun) complete(
+	answer string,
+	sequence *int,
+	selection *Selection,
+	artifacts []Artifact,
+	blocked *blockedOperation,
+) {
+	r.finishResult(StatusCompleted, answer, "", sequence, selection, artifacts, blocked)
+}
+
+func (r *chatRun) finishResult(
+	status Status,
+	answer string,
+	errorMessage string,
+	sequence *int,
+	selection *Selection,
+	artifacts []Artifact,
+	blocked *blockedOperation,
+) {
 	r.mu.Lock()
 	if r.status != StatusInProgress {
 		r.mu.Unlock()
@@ -723,6 +963,12 @@ func (r *chatRun) finish(status Status, answer string, errorMessage string, sequ
 	r.status = status
 	r.answer = strings.TrimSpace(answer)
 	r.sequence = sequence
+	r.selection = selection
+	r.artifacts = append([]Artifact(nil), artifacts...)
+	if blocked != nil {
+		blockedCopy := *blocked
+		r.blocked = &blockedCopy
+	}
 	r.error = strings.TrimSpace(errorMessage)
 	r.finishedAt = time.Now()
 	r.mu.Unlock()
@@ -735,19 +981,30 @@ func (r *chatRun) snapshot() ChatResponse {
 	defer r.mu.RUnlock()
 
 	conversationID := r.conversationID
+	readOnly := new(r.readOnly)
 	if r.newConversation && !r.started {
 		// The conversation was never saved, so clients must not open it.
 		conversationID = ""
+		readOnly = nil
 	}
-	return ChatResponse{
+	response := ChatResponse{
 		Status:         r.status,
 		ConversationID: conversationID,
 		RequestID:      r.requestID,
+		ReadOnly:       readOnly,
 		Answer:         r.answer,
 		AnswerSequence: r.sequence,
 		ErrorMessage:   r.error,
 		Activity:       append([]string(nil), r.activity...),
+		Selection:      r.selection,
+		Artifacts:      append([]Artifact(nil), r.artifacts...),
 	}
+	if r.blocked != nil {
+		response.Outcome = ChatOutcomeOperationBlocked
+		response.Restriction = r.blocked.restriction
+		response.Operation = string(r.blocked.operation)
+	}
+	return response
 }
 func (s *Service) publishPromptRejection(ctx context.Context, prompt string) {
 	err := s.event.Publish(ctx, &events.AssistantPromptInjectionDetected{
@@ -756,4 +1013,14 @@ func (s *Service) publishPromptRejection(ctx context.Context, prompt string) {
 	if err != nil {
 		slog.ErrorContext(ctx, "persist prompt rejection event", "err", err)
 	}
+}
+
+func postmortemReplyToolCalls(calls []conversation.ToolCall) []conversation.ToolCall {
+	for index := len(calls) - 1; index >= 0; index-- {
+		call := calls[index]
+		if call.Name == string(appconfig.AssistantToolNamePostmortemGenerate) && call.Error == "" {
+			return append([]conversation.ToolCall(nil), calls[:index]...)
+		}
+	}
+	return nil
 }

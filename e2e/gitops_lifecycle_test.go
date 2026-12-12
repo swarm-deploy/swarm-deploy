@@ -21,7 +21,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/configstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	eventhistory "github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -45,13 +45,13 @@ func TestRealSwarmGitOpsLifecycle(t *testing.T) {
 	var worker, scheduler dockertester.ServiceSnapshot
 	var originalResources, rotatedResources gitOpsResourceRefs
 	var composeBeforeRotation string
-	var failed model.Deployment
+	var failed deploymentmodel.Deployment
 
 	if !t.Run("initial_deployment", func(t *testing.T) {
 		sha, content := f.pushRevision(t, "Initial deployment", desired)
 		f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerStartup})
 		latest := f.assertRevision(t, sha, content, desired)
-		f.assertSuccessfulDeployment(t, latest)
+		f.assertSuccessfulDeployment(t, latest, deploymentmodel.StageSucceeded)
 
 		api = f.runningAPI(t, desired)
 		originalResources = f.mountedResources(t, 1)
@@ -114,7 +114,7 @@ func TestRealSwarmGitOpsLifecycle(t *testing.T) {
 		sha, content := f.pushRevision(t, "Update API command and environment", desired)
 		f.pollGit(t)
 		latest := f.assertRevision(t, sha, content, desired)
-		f.assertSuccessfulDeployment(t, latest)
+		f.assertSuccessfulDeployment(t, latest, deploymentmodel.StageSucceeded)
 		require.Equal(t, []string{"api"}, latest.Attempts[0].TargetServices)
 
 		api = f.updatedAPI(t, api, desired)
@@ -130,7 +130,7 @@ func TestRealSwarmGitOpsLifecycle(t *testing.T) {
 		sha, content := f.pushRevision(t, "Add scheduler service", desired)
 		f.pollGit(t)
 		latest := f.assertRevision(t, sha, content, desired)
-		f.assertSuccessfulDeployment(t, latest)
+		f.assertSuccessfulDeployment(t, latest, deploymentmodel.StageSucceeded)
 		require.Equal(t, []string{"scheduler"}, latest.Attempts[0].TargetServices)
 
 		// Retain the API baseline: the bounded idle check also proves isolation
@@ -150,7 +150,7 @@ func TestRealSwarmGitOpsLifecycle(t *testing.T) {
 		require.Equal(t, composeBeforeRotation, content, "rotation changes resource files only")
 		f.pollGit(t)
 		latest := f.assertRevision(t, sha, content, desired)
-		f.assertSuccessfulDeployment(t, latest)
+		f.assertSuccessfulDeployment(t, latest, deploymentmodel.StageSucceeded)
 
 		api = f.updatedAPI(t, api, desired)
 		rotatedResources = f.mountedResources(t, 2)
@@ -183,7 +183,7 @@ func TestRealSwarmGitOpsLifecycle(t *testing.T) {
 		sha, content := f.pushRevision(t, "Recover API", desired)
 		f.pollGit(t)
 		latest := f.assertRevision(t, sha, content, desired)
-		f.assertSuccessfulDeployment(t, latest)
+		f.assertSuccessfulDeployment(t, latest, deploymentmodel.StageSucceeded)
 
 		// Recovery keeps scheduler and compares API against the last healthy generation.
 		api = f.updatedAPI(t, api, desired)
@@ -210,7 +210,7 @@ func TestRealSwarmGitOpsLifecycle(t *testing.T) {
 			"pruning must not change any remaining service spec")
 		f.pollGit(t)
 		latest := f.assertRevision(t, sha, content, desired)
-		f.assertSuccessfulDeployment(t, latest)
+		f.assertSuccessfulDeployment(t, latest, deploymentmodel.StageSkipped)
 
 		require.Equal(t, rotatedResources, f.mountedResources(t, 2))
 		f.assertSchedulerPruned(t, scheduler, sha)
@@ -356,7 +356,7 @@ func (f *gitOpsLifecycleFixture) pollGit(t *testing.T) {
 	require.Equal(t, "updated", f.runtime(t).LastPollResult)
 }
 
-func (f *gitOpsLifecycleFixture) assertRevision(t *testing.T, sha, content string, desired gitOpsManifest) model.Deployment {
+func (f *gitOpsLifecycleFixture) assertRevision(t *testing.T, sha, content string, desired gitOpsManifest) deploymentmodel.Deployment {
 	t.Helper()
 	head, err := f.repository.Head(f.ctx)
 	require.NoError(t, err)
@@ -372,7 +372,7 @@ func (f *gitOpsLifecycleFixture) assertRevision(t *testing.T, sha, content strin
 	require.Equal(t, 1, latest.AttemptCount)
 	require.Len(t, latest.Attempts, 1)
 	require.NotNil(t, latest.Attempts[0].FinishedAt)
-	require.Equal(t, model.StageSucceeded, latest.ApplyStatus)
+	require.Equal(t, deploymentmodel.StageSucceeded, latest.ApplyStatus)
 	require.Equal(t, latest.Status, latest.Attempts[0].Status)
 	require.Equal(t, latest.Phase, latest.Attempts[0].Phase)
 	require.Equal(t, latest.ApplyStatus, latest.Attempts[0].ApplyStatus)
@@ -385,14 +385,18 @@ func (f *gitOpsLifecycleFixture) assertRevision(t *testing.T, sha, content strin
 	return latest
 }
 
-func (f *gitOpsLifecycleFixture) assertSuccessfulDeployment(t *testing.T, latest model.Deployment) {
+func (f *gitOpsLifecycleFixture) assertSuccessfulDeployment(
+	t *testing.T,
+	latest deploymentmodel.Deployment,
+	wantVerification deploymentmodel.StageStatus,
+) {
 	t.Helper()
 	assertSuccessfulHistory(t, latest)
 	runtime := f.runtime(t)
 	require.Equal(t, "success", runtime.LastSyncResult)
 	require.Empty(t, runtime.LastSyncError)
-	require.Equal(t, model.StageSkipped, latest.VerificationStatus)
-	require.Equal(t, model.StageSucceeded, latest.CleanupStatus)
+	require.Equal(t, wantVerification, latest.VerificationStatus)
+	require.Equal(t, deploymentmodel.StageSucceeded, latest.CleanupStatus)
 	require.Len(t, f.publications(t, events.TypeNameDeploySuccess), 1)
 	require.Empty(t, f.publications(t, events.TypeNameDeployFailed))
 }
@@ -441,19 +445,19 @@ func (f *gitOpsLifecycleFixture) mountedResources(t *testing.T, count int) gitOp
 	return refs
 }
 
-func (f *gitOpsLifecycleFixture) assertPausedAPIRollout(t *testing.T, latest model.Deployment, previous gitOpsAPIObservation) {
+func (f *gitOpsLifecycleFixture) assertPausedAPIRollout(t *testing.T, latest deploymentmodel.Deployment, previous gitOpsAPIObservation) {
 	t.Helper()
 	runtime := f.runtime(t)
 	// Sync runs only dispatch stacks; the failed rollout is reported on the stack itself.
 	require.Equal(t, "success", runtime.LastSyncResult)
 	require.Empty(t, runtime.LastSyncError)
 	require.Equal(t, "convergence_failed", runtime.Stacks[f.stack].LastError)
-	require.Equal(t, model.Failed, latest.Status)
+	require.Equal(t, deploymentmodel.Failed, latest.Status)
 	require.False(t, latest.Retryable)
 	require.Equal(t, "convergence_failed", latest.ErrorCode)
-	require.Equal(t, model.PhaseVerification, latest.Phase)
-	require.Equal(t, model.StageFailed, latest.VerificationStatus)
-	require.Equal(t, model.StageSkipped, latest.CleanupStatus)
+	require.Equal(t, deploymentmodel.PhaseVerification, latest.Phase)
+	require.Equal(t, deploymentmodel.StageFailed, latest.VerificationStatus)
+	require.Equal(t, deploymentmodel.StageSkipped, latest.CleanupStatus)
 	require.True(t, latest.Verification.Known)
 	require.Equal(t, []string{"api"}, latest.Verification.UnresolvedServices)
 	require.Equal(t, latest.ErrorDiagnostic, latest.Attempts[0].ErrorDiagnostic)
@@ -500,18 +504,18 @@ func (f *gitOpsLifecycleFixture) assertSchedulerPruned(t *testing.T, scheduler d
 	require.Equal(t, sha, removed[0].Envelope.Event.Details()[events.AttributeCommit])
 }
 
-func (f *gitOpsLifecycleFixture) assertFailedDeploymentSuperseded(t *testing.T, failed model.Deployment) {
+func (f *gitOpsLifecycleFixture) assertFailedDeploymentSuperseded(t *testing.T, failed deploymentmodel.Deployment) {
 	t.Helper()
 	prior, err := f.store.Get(f.ctx, failed.ID)
 	require.NoError(t, err)
 	// History projects the older failure as Superseded; its immutable failed
 	// Attempt and all failure diagnostics must survive recovery unchanged.
-	require.Equal(t, model.Superseded, prior.Status)
+	require.Equal(t, deploymentmodel.Superseded, prior.Status)
 	require.Equal(t, failed.Commit, prior.Commit)
 	require.Equal(t, failed.LatestAttemptID, prior.LatestAttemptID)
 	require.Equal(t, 1, prior.AttemptCount)
 	require.Equal(t, failed.Attempts, prior.Attempts)
-	require.Equal(t, model.Failed, prior.Attempts[0].Status)
+	require.Equal(t, deploymentmodel.Failed, prior.Attempts[0].Status)
 	require.Equal(t, failed.ErrorCode, prior.ErrorCode)
 	require.Equal(t, failed.ErrorDiagnostic, prior.ErrorDiagnostic)
 	require.Equal(t, failed.Phase, prior.Phase)
@@ -519,7 +523,7 @@ func (f *gitOpsLifecycleFixture) assertFailedDeploymentSuperseded(t *testing.T, 
 	require.Equal(t, failed.Verification, prior.Verification)
 }
 
-func (f *gitOpsLifecycleFixture) assertCompletionDelivered(t *testing.T, latest model.Deployment, eventType events.TypeName, serviceCount int) {
+func (f *gitOpsLifecycleFixture) assertCompletionDelivered(t *testing.T, latest deploymentmodel.Deployment, eventType events.TypeName, serviceCount int) {
 	t.Helper()
 	completion := f.publications(t, eventType)[0].Envelope.Event.Details()
 	require.Equal(t, latest.Commit, completion[events.AttributeCommit])
@@ -539,7 +543,7 @@ func (f *gitOpsLifecycleFixture) assertCompletionDelivered(t *testing.T, latest 
 	require.NotEmpty(t, runtime.Stacks[f.stack].SourceDigest)
 }
 
-func (f *gitOpsLifecycleFixture) assertNoOpGitPoll(t *testing.T) []model.DeploymentSummary {
+func (f *gitOpsLifecycleFixture) assertNoOpGitPoll(t *testing.T) []deploymentmodel.DeploymentSummary {
 	t.Helper()
 	beforeState, beforeHistory := f.runtime(t), f.deploymentHistory(t)
 	f.runner.Poll(f.ctx)
@@ -551,7 +555,7 @@ func (f *gitOpsLifecycleFixture) assertNoOpGitPoll(t *testing.T) []model.Deploym
 	return beforeHistory
 }
 
-func (f *gitOpsLifecycleFixture) assertNoOpInterval(t *testing.T, sha string, beforeHistory []model.DeploymentSummary) gitmodel.Runtime {
+func (f *gitOpsLifecycleFixture) assertNoOpInterval(t *testing.T, sha string, beforeHistory []deploymentmodel.DeploymentSummary) gitmodel.Runtime {
 	t.Helper()
 	afterPoll := f.runtime(t)
 	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerInterval})
@@ -575,7 +579,7 @@ func (f *gitOpsLifecycleFixture) assertHealthyReconciliationIsIdle(t *testing.T,
 	f.assertServicesUnchanged(t, append([]dockertester.ServiceSnapshot{apiBaseline}, unaffected...)...)
 }
 
-func (f *gitOpsLifecycleFixture) assertFailedReconciliationIsIdle(t *testing.T, failed model.Deployment, unaffected ...dockertester.ServiceSnapshot) {
+func (f *gitOpsLifecycleFixture) assertFailedReconciliationIsIdle(t *testing.T, failed deploymentmodel.Deployment, unaffected ...dockertester.ServiceSnapshot) {
 	t.Helper()
 	// Exit status was verified before delivery. Capture the terminal paused state
 	// explicitly rather than accepting it as a healthy WaitStable baseline.
@@ -596,7 +600,7 @@ func (f *gitOpsLifecycleFixture) assertFailedReconciliationIsIdle(t *testing.T, 
 	require.Empty(t, f.allPublications(t), "unchanged reconciliation must not duplicate domain events")
 	f.assertServicesUnchanged(t, append([]dockertester.ServiceSnapshot{apiBaseline}, unaffected...)...)
 	require.Equal(t, failed.ID, f.latest(t).ID)
-	require.Equal(t, model.Failed, f.latest(t).Status)
+	require.Equal(t, deploymentmodel.Failed, f.latest(t).Status)
 	require.NotEmpty(t, afterInterval.Stacks[f.stack].LastError)
 	require.Equal(t, gitmodel.SyncStatus(gitmodel.SyncStatusOutOfSync), afterInterval.Stacks[f.stack].Services["api"].SyncStatus)
 }
@@ -622,9 +626,9 @@ func (f *gitOpsLifecycleFixture) runtime(t *testing.T) gitmodel.Runtime {
 	return state
 }
 
-func (f *gitOpsLifecycleFixture) deploymentHistory(t *testing.T) []model.DeploymentSummary {
+func (f *gitOpsLifecycleFixture) deploymentHistory(t *testing.T) []deploymentmodel.DeploymentSummary {
 	t.Helper()
-	page, err := f.store.List(f.ctx, model.ListFilter{Stacks: []string{f.stack}})
+	page, err := f.store.List(f.ctx, deploymentmodel.ListFilter{Stacks: []string{f.stack}})
 	require.NoError(t, err)
 	return page.Deployments
 }

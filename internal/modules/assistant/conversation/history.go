@@ -10,7 +10,8 @@ import (
 )
 
 const (
-	chatTitleMaxRunes = 60
+	// ChatTitleMaxRunes is the maximum persisted assistant chat title length.
+	ChatTitleMaxRunes = 60
 	defaultChatTitle  = "New chat"
 )
 
@@ -43,7 +44,7 @@ func (u TokenUsage) IsZero() bool {
 type Chat struct {
 	// ID identifies the conversation.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the timestamp when the chat was first persisted.
 	CreatedAt time.Time `json:"created_at"`
@@ -55,8 +56,14 @@ type Chat struct {
 	Turns []Turn `json:"messages"`
 	// Unread indicates that the latest persisted assistant reply is unread.
 	Unread bool `json:"unread"`
+	// ReadOnly disables writable assistant tools for the chat.
+	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption for chat requests.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
+	// PrimaryArtifact is the latest pull request, or the latest other artifact when no pull request exists.
+	PrimaryArtifact *Artifact `json:"primary_artifact,omitempty"`
 }
 
 // addUsage leaves usage absent until a provider supplies a sample.
@@ -74,7 +81,7 @@ func (c *Chat) addUsage(usage TokenUsage) {
 type ChatSummary struct {
 	// ID identifies the conversation.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the timestamp when the chat was first persisted.
 	CreatedAt time.Time `json:"created_at"`
@@ -82,8 +89,14 @@ type ChatSummary struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// Unread indicates that the latest persisted assistant reply is unread.
 	Unread bool `json:"unread"`
+	// ReadOnly indicates that writable assistant tools are disabled for the chat.
+	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption for the chat.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
+	// PrimaryArtifact is the latest pull request, or the latest other artifact when no pull request exists.
+	PrimaryArtifact *Artifact `json:"primary_artifact,omitempty"`
 }
 
 // HistoryStorage persists complete assistant chats independently from the in-memory context cache.
@@ -92,14 +105,41 @@ type HistoryStorage interface {
 	ReadUsage(ctx context.Context, from, to time.Time, interval UsageInterval) ([]UsageBucket, error)
 	// ReadChats returns persisted chat metadata ordered by latest update first.
 	ReadChats(ctx context.Context) ([]ChatSummary, error)
+	// ReadChatMetadata reads a single chat without loading its turns.
+	ReadChatMetadata(ctx context.Context, id string) (Chat, bool, error)
 	// ReadChat returns a persisted chat by conversation ID.
 	ReadChat(ctx context.Context, id string) (Chat, bool, error)
 	// MarkRead clears unread if sequence identifies the latest assistant reply.
 	MarkRead(ctx context.Context, id string, sequence int) error
+	// MarkIncidentInvestigation marks an existing chat as containing an incident investigation.
+	MarkIncidentInvestigation(ctx context.Context, id string) error
+	// UpdateTitle changes only the title of an existing chat and reports whether it exists.
+	UpdateTitle(ctx context.Context, id, title string) (bool, error)
 	// SaveTurns appends turns and accumulates model token usage atomically. Turns may be omitted.
-	// A nonempty createdBy is recorded when the chat is first inserted.
+	// Creation options are recorded only when the chat is first inserted.
 	// On success it returns the last appended turn sequence, or -1 when no turns were appended.
-	SaveTurns(ctx context.Context, id, createdBy string, usage TokenUsage, turns ...Turn) (int, error)
+	SaveTurns(ctx context.Context, id string, options SaveOptions, usage TokenUsage, turns ...Turn) (int, error)
+}
+
+// SaveOptions contains chat metadata used only when SaveTurns creates a chat.
+type SaveOptions struct {
+	// Title overrides the automatic title on creation when non-empty.
+	Title string
+	// CreatedBy is the authenticated username that created the chat.
+	CreatedBy string
+	// ReadOnly disables writable assistant tools for the created chat.
+	ReadOnly bool
+}
+
+// resolveSavedChatTitle applies an explicit title only on creation and preserves existing titles.
+func resolveSavedChatTitle(currentTitle, initialTitle string, exists bool, next int, turns []Turn) string {
+	if !exists && initialTitle != "" {
+		return initialTitle
+	}
+	if next == 0 && currentTitle == defaultChatTitle {
+		return buildChatTitle(turns)
+	}
+	return currentTitle
 }
 
 func buildChatTitle(turns []Turn) string {
@@ -111,11 +151,11 @@ func buildChatTitle(turns []Turn) string {
 		if title == "" {
 			continue
 		}
-		if utf8.RuneCountInString(title) <= chatTitleMaxRunes {
+		if utf8.RuneCountInString(title) <= ChatTitleMaxRunes {
 			return title
 		}
 		runes := []rune(title)
-		return strings.TrimSpace(string(runes[:chatTitleMaxRunes])) + "…"
+		return strings.TrimSpace(string(runes[:ChatTitleMaxRunes])) + "…"
 	}
 	return defaultChatTitle
 }

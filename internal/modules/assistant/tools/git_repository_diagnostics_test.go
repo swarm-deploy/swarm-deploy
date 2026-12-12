@@ -13,8 +13,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
@@ -54,10 +54,10 @@ func TestDiagnosticsJSONAndExecutorRegistration(t *testing.T) {
 		runtime.GitAccess = &model.GitAccess{Repository: diagnosticIdentity, Available: true}
 	}))
 	repository := expectLocalDiagnostics(t, nil, nil, nil)
-	executor := NewExecutor(&resources.Module{}, &gitops.Module{GitRepository: repository, Store: state}, nil,
-		&alertmanagement.Module{Store: alertstore.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
+	executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{GitRepository: repository, Store: state}, nil, nil, nil,
+		&alertmanagement.Module{Store: alertrepository.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
 		metrics.NewGroup(metrics.CreateGroupParams{Namespace: "test_repository_diagnostics"}).MCP,
-		config.Spec{GitOps: config.GitOpsSpec{Git: config.GitSpec{Repository: diagnosticRemote}}})
+		config.Spec{GitOps: config.GitOpsSpec{Git: config.GitSpec{Repository: diagnosticRemote}}}, nil, nil)
 	var definition *routing.ToolDefinition
 	for _, item := range executor.Definitions() {
 		if item.Name == config.AssistantToolNameGitRepositoryDiagnostics {
@@ -97,19 +97,20 @@ func TestDiagnosticsAvailabilityAndAlertMatching(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := testutil.OpenSQLite(t)
 			store := modelstore.NewSQLStore(db)
-			alerts := alertstore.NewSQLStore(db)
+			alerts := alertrepository.NewSQLStore(db)
 			require.NoError(t, store.Update(t.Context(), func(runtime *model.Runtime) { runtime.GitAccess = tc.access; runtime.GitPullFailure = tc.failure }))
 			now := time.Now()
 			// A newer incident for another repository must never leak into the response.
 			for _, identity := range []string{diagnosticIdentity, "git.example.com/other"} {
-				status := alertmodel.AlertStatusOpen
+				status := alertdomain.AlertStatusOpen
 				if identity == diagnosticIdentity && !tc.open {
-					status = alertmodel.AlertStatusResolved
+					status = alertdomain.AlertStatusResolved
 				}
-				alert := alertmodel.Alert{ID: identity, Fingerprint: alertmodel.GitRepositoryUnavailableFingerprint(identity),
-					Kind: alertmodel.AlertKindGitRepositoryUnavailable, ResourceType: alertmodel.ResourceTypeRepository, ResourceID: identity,
-					Status: status, Title: "Git unavailable", OpenedAt: now, UpdatedAt: now, Occurrences: 1}
-				if status == alertmodel.AlertStatusResolved {
+				alert := alertdomain.Alert{ID: identity, Fingerprint: alertdomain.GitRepositoryUnavailableFingerprint(identity),
+					Kind: alertdomain.AlertKindGitRepositoryUnavailable, ResourceType: alertdomain.ResourceTypeRepository, ResourceID: identity,
+					Status: status, Title: "Git unavailable", Message: "connection refused", ErrorCode: "git_remote_unavailable",
+					OpenedAt: now, UpdatedAt: now, Occurrences: 3}
+				if status == alertdomain.AlertStatusResolved {
 					alert.ResolvedAt = &now
 				}
 				require.NoError(t, alerts.Create(t.Context(), alert))
@@ -122,8 +123,15 @@ func TestDiagnosticsAvailabilityAndAlertMatching(t *testing.T) {
 			if tc.wantAlert {
 				require.NotNil(t, result.AlertID)
 				assert.Equal(t, diagnosticIdentity, *result.AlertID)
+				require.NotNil(t, result.Alert)
+				assert.Equal(t, diagnosticIdentity, result.Alert.ID)
+				assert.Equal(t, "Git unavailable", result.Alert.Title)
+				assert.Equal(t, "connection refused", result.Alert.Message)
+				assert.Equal(t, "git_remote_unavailable", result.Alert.ErrorCode)
+				assert.EqualValues(t, 3, result.Alert.Occurrences)
 			} else {
 				assert.Nil(t, result.AlertID)
+				assert.Nil(t, result.Alert)
 			}
 			assert.Empty(t, result.Errors)
 		})
@@ -142,7 +150,7 @@ func TestDiagnosticsPartialResults(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := testutil.OpenSQLite(t)
 			tool := NewGitRepositoryDiagnostics(expectLocalDiagnostics(t, tc.headErr, tc.sizeErr, tc.statusErr),
-				modelstore.NewSQLStore(db), alertstore.NewSQLStore(db), diagnosticRemote)
+				modelstore.NewSQLStore(db), alertrepository.NewSQLStore(db), diagnosticRemote)
 			response, err := tool.Execute(t.Context(), routing.Request{})
 			require.NoError(t, err)
 			result := response.Payload.(repositoryDiagnosticsResponse)
@@ -175,7 +183,7 @@ func TestDiagnosticsStateFailureDoesNotHideLocalMetrics(t *testing.T) {
 	// Cancellation is honored by SQL reads. Local mock observations remain independently available.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	tool := NewGitRepositoryDiagnostics(expectLocalDiagnostics(t, nil, nil, nil), modelstore.NewSQLStore(db), alertstore.NewSQLStore(db), diagnosticRemote)
+	tool := NewGitRepositoryDiagnostics(expectLocalDiagnostics(t, nil, nil, nil), modelstore.NewSQLStore(db), alertrepository.NewSQLStore(db), diagnosticRemote)
 	response, err := tool.Execute(ctx, routing.Request{})
 	require.NoError(t, err)
 	result := response.Payload.(repositoryDiagnosticsResponse)

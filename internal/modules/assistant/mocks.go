@@ -14,7 +14,7 @@ import (
 	reflect "reflect"
 
 	routing "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	model "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	model "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	gomock "go.uber.org/mock/gomock"
 )
 

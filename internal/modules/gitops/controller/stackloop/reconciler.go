@@ -12,7 +12,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -29,7 +29,7 @@ import (
 // Reconciler applies a desired stack state to swarm.
 type Reconciler struct {
 	db              storage.Database
-	executor        deployments.Executor
+	executor        deploymentcontroller.Executor
 	cfg             *config.Config
 	event           dispatcher.Dispatcher
 	deployMetrics   metrics.Deploys
@@ -49,7 +49,7 @@ type Reconciler struct {
 // New builds a stack reconciler loop.
 func New(
 	cfg *config.Config,
-	executor deployments.Executor,
+	executor deploymentcontroller.Executor,
 	swarmService *swarm.Swarm,
 	eventDispatcher dispatcher.Dispatcher,
 	deployMetrics metrics.Deploys,
@@ -66,7 +66,7 @@ func New(
 		stateStore:     stateStore,
 		preparer:       preparer,
 		composeRotator: composeRotator,
-		pruner:         pruner.NewServicePruner(swarmService.Services, eventDispatcher, cfg.Spec.GitOps.Sync.Policy),
+		pruner:         pruner.NewServicePruner(swarmService.Services, eventDispatcher, cfg.Spec.GitOps.Sync.Policy.Prune),
 		driftAnalyzer:  drift.NewAnalyzer(),
 		serviceManager: swarmService.Services,
 		secretManager:  swarmService.Secrets,

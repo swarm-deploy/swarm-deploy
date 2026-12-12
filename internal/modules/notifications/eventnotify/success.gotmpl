@@ -4,6 +4,12 @@ stack_name: {{ .StackName }}
 service: {{ .Name }}
 image: {{ .Image }}
 {{- end }}
+{{- range .Releases }}
+release_service: {{ .ServiceName }}
+release_author: {{ .Author }}
+release_description:
+{{ .Body }}
+{{- end }}
 {{- if .Commit }}
 commit: {{ .Commit }}
 {{- end }}

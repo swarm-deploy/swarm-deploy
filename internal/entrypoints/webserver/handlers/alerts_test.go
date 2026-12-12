@@ -12,27 +12,27 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
 func TestAlertsAPIReadsPersistedAlerts(t *testing.T) {
 	ctx := context.Background()
-	store := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+	store := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
 	now := time.Date(2026, 9, 22, 10, 0, 0, 0, time.UTC)
-	open := alertmodel.Alert{ID: "open-id", Fingerprint: "open", Status: alertmodel.AlertStatusOpen, Kind: alertmodel.AlertKindSyncFailed, ResourceType: alertmodel.ResourceTypeStack, ResourceID: "api", Title: "Synchronization failed", Message: "image missing", FailureStage: "apply", ErrorCode: "apply_failed", DeploymentID: "deployment", Commit: "sha", Occurrences: 1, OpenedAt: now, UpdatedAt: now, OpenEventID: "event", LatestEventID: "event"}
-	open.Findings = []alertmodel.Finding{{
+	open := alertdomain.Alert{ID: "open-id", Fingerprint: "open", Status: alertdomain.AlertStatusOpen, Kind: alertdomain.AlertKindSyncFailed, ResourceType: alertdomain.ResourceTypeStack, ResourceID: "api", Title: "Synchronization failed", Message: "image missing", FailureStage: "apply", ErrorCode: "apply_failed", DeploymentID: "deployment", Commit: "sha", Occurrences: 1, OpenedAt: now, UpdatedAt: now, OpenEventID: "event", LatestEventID: "event"}
+	open.Findings = []alertdomain.Finding{{
 		Code: faults.CodeImageNotFound, Summary: "image api:1 missing", DetectedAt: now,
 	}}
 	resolvedAt := now.Add(time.Minute)
 	resolved := open
 	resolved.ID = "resolved-id"
 	resolved.Fingerprint = "resolved"
-	resolved.Status = alertmodel.AlertStatusResolved
+	resolved.Status = alertdomain.AlertStatusResolved
 	resolved.ResolvedAt = &resolvedAt
-	resolved.Resolution = &alertmodel.AlertResolution{Reason: alertmodel.ResolutionReasonResourceRemoved, Message: "Stack removed from desired configuration", EventID: "configuration"}
+	resolved.Resolution = &alertdomain.AlertResolution{Reason: alertdomain.ResolutionReasonResourceRemoved, Message: "Stack removed from desired configuration", EventID: "configuration"}
 	require.NoError(t, store.Create(ctx, open), "persist open alert")
 	require.NoError(t, store.Create(ctx, resolved), "persist resolved alert")
 	h := &handler{alerts: store}
@@ -63,43 +63,43 @@ func TestAlertsAPIReadsPersistedAlerts(t *testing.T) {
 }
 
 func TestAlertFindingCodeContract(t *testing.T) {
-	alert := toGeneratedAlert(alertmodel.Alert{
-		Kind: alertmodel.AlertKindSyncFailed, ResourceType: alertmodel.ResourceTypeStack,
-		Status: alertmodel.AlertStatusOpen, Occurrences: 1,
-		Findings: []alertmodel.Finding{{Code: faults.CodeImageExtractionFailed}},
+	alert := toGeneratedAlert(alertdomain.Alert{
+		Kind: alertdomain.AlertKindSyncFailed, ResourceType: alertdomain.ResourceTypeStack,
+		Status: alertdomain.AlertStatusOpen, Occurrences: 1,
+		Findings: []alertdomain.Finding{{Code: faults.CodeImageExtractionFailed}},
 	})
 	require.Equal(t, string(faults.CodeImageExtractionFailed), alert.Findings[0].Code)
 	require.NoError(t, alert.Validate())
 }
 
 func TestMessengerAlertResponseContract(t *testing.T) {
-	response := generated.AlertsResponse{Alerts: toGeneratedAlerts([]alertmodel.Alert{
-		{Kind: alertmodel.AlertKindSyncFailed, ResourceType: alertmodel.ResourceTypeStack,
-			Status: alertmodel.AlertStatusOpen, Occurrences: 1},
-		{Kind: alertmodel.AlertKindMessengerUnavailable, ResourceType: alertmodel.ResourceTypeMessenger,
-			Status: alertmodel.AlertStatusOpen, Occurrences: 1},
-		{Kind: alertmodel.AlertKindMessengerMisconfigured, ResourceType: alertmodel.ResourceTypeMessenger,
-			Status: alertmodel.AlertStatusOpen, Occurrences: 1},
+	response := generated.AlertsResponse{Alerts: toGeneratedAlerts([]alertdomain.Alert{
+		{Kind: alertdomain.AlertKindSyncFailed, ResourceType: alertdomain.ResourceTypeStack,
+			Status: alertdomain.AlertStatusOpen, Occurrences: 1},
+		{Kind: alertdomain.AlertKindMessengerUnavailable, ResourceType: alertdomain.ResourceTypeMessenger,
+			Status: alertdomain.AlertStatusOpen, Occurrences: 1},
+		{Kind: alertdomain.AlertKindMessengerMisconfigured, ResourceType: alertdomain.ResourceTypeMessenger,
+			Status: alertdomain.AlertStatusOpen, Occurrences: 1},
 	})}
 	require.NoError(t, response.Validate())
 }
 
 func TestAlertsAPIStackFilter(t *testing.T) {
 	ctx := context.Background()
-	store := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+	store := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
 	now := time.Date(2026, 10, 16, 10, 0, 0, 0, time.UTC)
 	for index, resource := range []struct {
 		name string
-		kind alertmodel.ResourceType
+		kind alertdomain.ResourceType
 	}{
-		{name: "app", kind: alertmodel.ResourceTypeStack},
-		{name: "other", kind: alertmodel.ResourceTypeStack},
-		{name: "app", kind: alertmodel.ResourceTypeNode},
+		{name: "app", kind: alertdomain.ResourceTypeStack},
+		{name: "other", kind: alertdomain.ResourceTypeStack},
+		{name: "app", kind: alertdomain.ResourceTypeNode},
 	} {
 		id := fmt.Sprint(index)
-		require.NoError(t, store.Create(ctx, alertmodel.Alert{
-			ID: id, Fingerprint: id, Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: resource.kind, ResourceID: resource.name, Status: alertmodel.AlertStatusOpen,
+		require.NoError(t, store.Create(ctx, alertdomain.Alert{
+			ID: id, Fingerprint: id, Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: resource.kind, ResourceID: resource.name, Status: alertdomain.AlertStatusOpen,
 			Title: "Failure", Message: "Unavailable", Occurrences: 1,
 			OpenedAt: now, UpdatedAt: now.Add(time.Duration(index) * time.Minute), OpenEventID: id, LatestEventID: id,
 		}))

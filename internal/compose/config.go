@@ -16,7 +16,9 @@ type Config struct {
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
 	// File is the source file for the config.
 	File string `yaml:"file,omitempty" json:"file,omitempty"`
-	// Data contains the loaded config file content. Nil means the config has no local file.
+	// Content is the optional inline config source, excluded from persisted snapshots.
+	Content *string `yaml:"content,omitempty" json:"-"`
+	// Data contains the loaded config content from a file or inline source. Nil means no content was loaded.
 	Data []byte `yaml:"-" json:"-"`
 	// TemplateDriver controls resource data templating.
 	TemplateDriver string `yaml:"template_driver,omitempty" json:"template_driver,omitempty"`

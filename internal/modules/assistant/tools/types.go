@@ -5,16 +5,17 @@ import (
 	"net"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ/diff"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
-	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
+	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
+	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -43,9 +44,9 @@ type HistoryReader interface {
 // AlertReader reads persisted user-facing alert incidents.
 type AlertReader interface {
 	// List returns alerts matching the repository-level filter.
-	List(ctx context.Context, filter alertstore.ListFilter) ([]alertmodel.Alert, error)
+	List(ctx context.Context, filter alertdomain.ListFilter) ([]alertdomain.Alert, error)
 	// Get returns one alert incident by ID.
-	Get(ctx context.Context, id string) (alertmodel.Alert, error)
+	Get(ctx context.Context, id string) (alertdomain.Alert, error)
 }
 
 // DeploymentReader reads persisted desired-state deployments, attempts and safe diagnostics.
@@ -54,6 +55,16 @@ type DeploymentReader interface {
 	List(ctx context.Context, filter deploymentmodel.ListFilter) (deploymentmodel.Page, error)
 	// Get returns one desired-state deployment by ID, including its attempts.
 	Get(ctx context.Context, id string) (deploymentmodel.Deployment, error)
+}
+
+// ReleaseReader reads persisted service-scoped release descriptions and their Deployment links.
+type ReleaseReader interface {
+	// Get returns one Release by internal ID.
+	Get(ctx context.Context, id string) (releasemodel.Release, error)
+	// List returns a stable cursor page matching release filters.
+	List(ctx context.Context, filter releasemodel.ListFilter) (releasemodel.Page, error)
+	// DeploymentIDs returns newest links first when limit is positive, or the full oldest-first history otherwise.
+	DeploymentIDs(ctx context.Context, releaseID string, limit int) ([]string, error)
 }
 
 // ServiceDeploymentReader reads persisted desired-state deployments that contain one service.
@@ -77,8 +88,16 @@ type SyncTrigger interface {
 
 // NodesReader reads current Swarm nodes snapshot.
 type NodesReader interface {
-	// List returns current nodes snapshot.
-	ReadAll(ctx context.Context) ([]swarm.Node, error)
+	// ReadAll returns the persisted nodes snapshot.
+	ReadAll(ctx context.Context) ([]clusterdomain.Node, error)
+}
+
+// DockerEventReader reads retained Docker Engine events through the Cluster port.
+type DockerEventReader interface {
+	// SearchEvents reads one filtered timeline page.
+	SearchEvents(ctx context.Context, query clusterdomain.JournalQuery) (clusterdomain.JournalEventPage, error)
+	// GetEvent reads one complete event.
+	GetEvent(ctx context.Context, id string) (clusterdomain.JournalEvent, error)
 }
 
 // PluginReader reads current Docker plugins snapshot.
@@ -96,7 +115,7 @@ type ServicesReader interface {
 // RecommendationsReader reads stored recommendations.
 type RecommendationsReader interface {
 	// List returns recommendations matching filter.
-	List(ctx context.Context, filter modelstore.ListFilter) ([]model.Recommendation, error)
+	List(ctx context.Context, filter repository.ListFilter) ([]domain.Recommendation, error)
 }
 
 // DNSResolver resolves DNS names to IP addresses.

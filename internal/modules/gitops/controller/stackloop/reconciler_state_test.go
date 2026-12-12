@@ -18,10 +18,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -77,13 +77,13 @@ services:
 		}, event: eventDispatcher,
 		deployMetrics:  deployMetrics,
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()
@@ -143,12 +143,12 @@ func TestReconcileUpdatesStateOnFailure(t *testing.T) {
 		}, event: eventDispatcher,
 		deployMetrics:  &metrics.NopDeploys{},
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()
@@ -282,7 +282,7 @@ func TestReconcileSeparatesPostApplyOutcomes(t *testing.T) {
 				manager.EXPECT().Remove(gomock.Any(), "old-id").Return(assert.AnError)
 			},
 			status: deploymentmodel.Failed, phase: deploymentmodel.PhaseCleanup,
-			verification: deploymentmodel.StageSkipped, cleanup: deploymentmodel.StageFailed,
+			verification: deploymentmodel.StageSucceeded, cleanup: deploymentmodel.StageFailed,
 			actual: deploymentmodel.ActualStateObserved, expectedObservedTime: true, expectedError: true,
 		},
 	}
@@ -296,18 +296,20 @@ func TestReconcileSeparatesPostApplyOutcomes(t *testing.T) {
 			repoDir := t.TempDir()
 			require.NoError(t, writeComposeFile(repoDir))
 			mockRepositoryFiles(repository, repoDir)
-			stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool { return req.StackName == "app" })).Return(deployer.Result{}, nil)
+			stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
+				return req.StackName == "app"
+			})).Return(deployer.Result{VerificationPerformed: true}, nil)
 			tt.setupServices(serviceManager)
 			cfg := &config.Config{Spec: config.Spec{DataDir: filepath.Join(repoDir, ".data"),
 				GitOps: config.GitOpsSpec{Sync: config.SyncSpec{Policy: config.SyncPolicySpec{Prune: true}}}}}
 			eventDispatcher := &dispatcher.NopDispatcher{}
 			reconciler := &Reconciler{
 				cfg: cfg, event: eventDispatcher,
-				deployMetrics: &metrics.NopDeploys{}, stateStore: stateStore, pruner: pruner.NewServicePruner(serviceManager, eventDispatcher, cfg.Spec.GitOps.Sync.Policy),
+				deployMetrics: &metrics.NopDeploys{}, stateStore: stateStore, pruner: pruner.NewServicePruner(serviceManager, eventDispatcher, cfg.Spec.GitOps.Sync.Policy.Prune),
 			}
 			reconciler.db = db
-			reconciler.executor = deployments.NewController(
-				deployments.NewService(db, reconciler.event), stackDeployer,
+			reconciler.executor = deploymentcontroller.NewController(
+				deploymentcontroller.NewService(db, reconciler.event), stackDeployer,
 				serviceManager, reconciler.pruner, reconciler.deployMetrics,
 			)
 			reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
@@ -404,7 +406,7 @@ secrets:
 		cfg: cfg, event: &dispatcher.NopDispatcher{},
 		deployMetrics:   &metrics.NopDeploys{},
 		stateStore:      stateStore,
-		pruner:          pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, config.SyncPolicySpec{}),
+		pruner:          pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, false),
 		composeRotator:  NewRotator(),
 		driftAnalyzer:   drift.NewAnalyzer(),
 		serviceManager:  serviceManager,
@@ -413,8 +415,8 @@ secrets:
 		resourceCleaner: cleaner,
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()
@@ -473,15 +475,15 @@ func TestReconcileReadsPreviousDigestFromStateStore(t *testing.T) {
 		}, event: eventDispatcher,
 		deployMetrics:  deployMetrics,
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 		secretManager:  secretManager,
 		configManager:  configManager,
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()
@@ -581,13 +583,13 @@ configs:
 		}, event: eventDispatcher,
 		deployMetrics:  deployMetrics,
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()
@@ -678,13 +680,13 @@ secrets:
 		}, event: eventDispatcher,
 		deployMetrics:  &metrics.NopDeploys{},
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()
@@ -763,13 +765,13 @@ services:
 		}, event: &dispatcher.NopDispatcher{},
 		deployMetrics:  &metrics.NopDeploys{},
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, false),
 		composeRotator: NewRotator(),
 		serviceManager: serviceManager,
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()
@@ -849,13 +851,13 @@ services:
 				event:          &dispatcher.NopDispatcher{},
 				deployMetrics:  &metrics.NopDeploys{},
 				stateStore:     stateStore,
-				pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, config.SyncPolicySpec{}),
+				pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, false),
 				composeRotator: NewRotator(),
 				serviceManager: serviceManager,
 			}
 			reconciler.db = db
-			reconciler.executor = deployments.NewController(
-				deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+			reconciler.executor = deploymentcontroller.NewController(
+				deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 			)
 			reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 			reconciler.attachPipeline()
@@ -932,14 +934,14 @@ services:
 		}, event: &dispatcher.NopDispatcher{},
 		deployMetrics:  &metrics.NopDeploys{},
 		stateStore:     stateStore,
-		pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, config.SyncPolicySpec{}),
+		pruner:         pruner.NewServicePruner(serviceManager, &dispatcher.NopDispatcher{}, false),
 		composeRotator: NewRotator(),
 		driftAnalyzer:  drift.NewAnalyzer(),
 		serviceManager: serviceManager,
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()
@@ -953,7 +955,8 @@ services:
 	})
 	require.NoError(t, reconcileErr, "first reconcile")
 	stackDeployer.EXPECT().RefreshRegistryAuth(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
-		return req.StackName == "app" && req.SourceComposePath == filepath.Join(repoDir, "app.yaml")
+		return req.StackName == "app" && req.SourceComposePath == filepath.Join(repoDir, "app.yaml") &&
+			len(req.LiveServices) == 1 && req.LiveServices[0].Name == "api"
 	})).Return(nil)
 
 	reconcileErr = reconciler.Reconcile(context.Background(), ReconciliationRequest{
@@ -1031,13 +1034,13 @@ func TestReconcilePrunesServicesWithoutNewDeployment(t *testing.T) {
 				}, event: eventDispatcher,
 				deployMetrics:  deployMetrics,
 				stateStore:     stateStore,
-				pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{Prune: tc.globalPrune}),
+				pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, tc.globalPrune),
 				composeRotator: NewRotator(),
 				serviceManager: serviceManager,
 			}
 			reconciler.db = db
-			reconciler.executor = deployments.NewController(
-				deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+			reconciler.executor = deploymentcontroller.NewController(
+				deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 			)
 			reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 			reconciler.attachPipeline()
@@ -1128,14 +1131,14 @@ func TestReconcileServiceMissedEventOnDrift(t *testing.T) {
 				}, event: eventDispatcher,
 				deployMetrics:  &metrics.NopDeploys{},
 				stateStore:     stateStore,
-				pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+				pruner:         pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 				composeRotator: NewRotator(),
 				driftAnalyzer:  drift.NewAnalyzer(),
 				serviceManager: serviceManager,
 			}
 			reconciler.db = db
-			reconciler.executor = deployments.NewController(
-				deployments.NewService(db, reconciler.event), deployer.NewMockStackDeployer(ctrl),
+			reconciler.executor = deploymentcontroller.NewController(
+				deploymentcontroller.NewService(db, reconciler.event), deployer.NewMockStackDeployer(ctrl),
 				serviceManager, reconciler.pruner, reconciler.deployMetrics,
 			)
 			reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
@@ -1198,7 +1201,7 @@ func TestReconcileSelfHealsMissingService(t *testing.T) {
 			wantEventTypes: []events.TypeName{events.TypeNameServiceMissed}, wantMetric: "failed",
 		},
 		{
-			name: "confirmed convergence failure despite accepted specification", deployErr: deployments.ErrConvergenceFailed,
+			name: "confirmed convergence failure despite accepted specification", deployErr: deploymentcontroller.ErrConvergenceFailed,
 			verifiedLive: []swarm.StackService{{Name: "api"}}, wantErr: true,
 			wantStatus: model.SyncStatusOutOfSync, wantSyncError: "Self Heal Convergence Failed",
 			wantEventTypes: []events.TypeName{events.TypeNameServiceMissed}, wantMetric: "failed",
@@ -1217,7 +1220,7 @@ func TestReconcileSelfHealsMissingService(t *testing.T) {
 		},
 		{
 			name:      "verification read cannot hide confirmed convergence failure",
-			deployErr: deployments.ErrConvergenceFailed, verificationErr: errors.New("swarm unavailable"), wantErr: true,
+			deployErr: deploymentcontroller.ErrConvergenceFailed, verificationErr: errors.New("swarm unavailable"), wantErr: true,
 			wantStatus: model.SyncStatusOutOfSync, wantSyncError: "Self Heal Convergence Failed",
 			wantEventTypes: []events.TypeName{events.TypeNameServiceMissed}, wantMetric: "failed",
 		},
@@ -1273,12 +1276,12 @@ func TestReconcileSelfHealsMissingService(t *testing.T) {
 					GitOps:  config.GitOpsSpec{Sync: config.SyncSpec{Policy: config.SyncPolicySpec{SelfHeal: true}}},
 				}}, event: eventDispatcher,
 				deployMetrics: metricGroup.Deploys, stateStore: stateStore,
-				pruner:        pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+				pruner:        pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 				driftAnalyzer: drift.NewAnalyzer(), serviceManager: serviceManager,
 			}
 			reconciler.db = db
-			reconciler.executor = deployments.NewController(
-				deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+			reconciler.executor = deploymentcontroller.NewController(
+				deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 			)
 			reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 			reconciler.attachPipeline()
@@ -1375,12 +1378,12 @@ func TestReconcileSelfHealsReplicaDriftAfterVerification(t *testing.T) {
 			GitOps:  config.GitOpsSpec{Sync: config.SyncSpec{Policy: config.SyncPolicySpec{SelfHeal: true}}},
 		}}, event: eventDispatcher,
 		deployMetrics: &metrics.NopDeploys{}, stateStore: stateStore,
-		pruner:        pruner.NewServicePruner(serviceManager, eventDispatcher, config.SyncPolicySpec{}),
+		pruner:        pruner.NewServicePruner(serviceManager, eventDispatcher, false),
 		driftAnalyzer: drift.NewAnalyzer(), serviceManager: serviceManager,
 	}
 	reconciler.db = db
-	reconciler.executor = deployments.NewController(
-		deployments.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
+	reconciler.executor = deploymentcontroller.NewController(
+		deploymentcontroller.NewService(db, reconciler.event), stackDeployer, serviceManager, reconciler.pruner, reconciler.deployMetrics,
 	)
 	reconciler.preparer = preparation.New(reconciler.cfg, repository, reconciler.composeRotator)
 	reconciler.attachPipeline()

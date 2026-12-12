@@ -43,6 +43,9 @@ type ServiceManager interface {
 	// Restart restarts a referenced service by scaling replicas to zero and restoring previous count.
 	Restart(ctx context.Context, serviceRef ServiceReference) (uint64, error)
 
+	// RerunJob starts a new iteration of a replicated job.
+	RerunJob(ctx context.Context, serviceRef ServiceReference) error
+
 	// GetStatus returns compact status snapshot for a stack service.
 	GetStatus(ctx context.Context, serviceRef ServiceReference) (ServiceStatus, error)
 
@@ -56,7 +59,7 @@ type ServiceManager interface {
 	Get(ctx context.Context, serviceRef ServiceReference) (Service, error)
 
 	// Logs returns recent logs for a stack service.
-	Logs(ctx context.Context, serviceRef ServiceReference, options ServiceLogsOptions) ([]string, error)
+	Logs(ctx context.Context, serviceRef ServiceReference, options ServiceLogsOptions) (ServiceLogsResult, error)
 
 	// LogTail returns the last byteLimit bytes of original service output and whether output was truncated.
 	LogTail(ctx context.Context, serviceID string, byteLimit int) ([]byte, bool, error)

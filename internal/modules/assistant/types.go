@@ -4,10 +4,13 @@ import (
 	"context"
 	"time"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
 // Status is an assistant chat run state.
@@ -46,8 +49,12 @@ type ChatRequest struct {
 	RequestID string
 	// Message is a user message for a new run.
 	Message string
+	// Title is the optional initial title used only when the chat is first persisted.
+	Title string
 	// CreatedBy is the authenticated username to use if the chat is first persisted by this run.
 	CreatedBy string
+	// ReadOnly creates a chat where writable assistant tools are disabled.
+	ReadOnly bool
 	// WaitTimeoutMS is a server-side long-poll wait timeout in milliseconds.
 	WaitTimeoutMS int
 }
@@ -60,6 +67,14 @@ type ChatResponse struct {
 	ConversationID string
 	// RequestID identifies a run.
 	RequestID string
+	// ReadOnly reports the mode when the chat has been identified.
+	ReadOnly *bool
+	// Outcome is a machine-readable result when the request completed without performing the requested action.
+	Outcome string
+	// Restriction identifies the policy that produced Outcome.
+	Restriction string
+	// Operation identifies the requested operation associated with Outcome.
+	Operation string
 	// Answer is a final assistant answer for completed runs.
 	Answer string
 	// AnswerSequence identifies the stored reply when a completed run has persistent history.
@@ -70,19 +85,45 @@ type ChatResponse struct {
 	PollAfterMS int
 	// Activity contains safe user-visible execution progress for the current run.
 	Activity []string
+	// Selection contains structured reply options for completed runs.
+	Selection *Selection
+	// Artifacts contains structured outputs produced by a completed run.
+	Artifacts []Artifact
 }
+
+const (
+	// ChatOutcomeOperationBlocked means a requested operation was not started.
+	ChatOutcomeOperationBlocked = "operation_blocked"
+	// ChatRestrictionReadOnly means the chat does not permit state-changing operations.
+	ChatRestrictionReadOnly = "read_only"
+)
+
+// Artifact describes a durable output produced by an assistant operation.
+type Artifact = conversation.Artifact
 
 // ChatMessage is a user-visible persisted chat message.
 type ChatMessage struct {
 	// Sequence identifies this persisted turn within its chat.
 	Sequence int `json:"sequence"`
+	// CreatedAt is the message timestamp, or zero for legacy messages without one.
+	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Role is a participant role.
 	Role string `json:"role"`
 	// Content is the message text.
 	Content string `json:"content"`
 	// Activity contains persisted execution trace metadata for assistant messages.
 	Activity []string `json:"activity,omitempty"`
+	// Selection contains structured reply options for assistant messages.
+	Selection *Selection `json:"selection,omitempty"`
+	// Artifacts contains structured outputs produced by an assistant operation.
+	Artifacts []Artifact `json:"artifacts,omitempty"`
 }
+
+// Selection contains structured single-choice reply options.
+type Selection = conversation.Selection
+
+// SelectionOption describes one selectable reply value.
+type SelectionOption = conversation.SelectionOption
 
 // TokenUsage contains aggregate model token consumption for a chat.
 type TokenUsage = conversation.TokenUsage
@@ -97,7 +138,7 @@ type UsageBucket = conversation.UsageBucket
 type ChatSummary struct {
 	// ID identifies the chat.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the chat creation timestamp.
 	CreatedAt time.Time `json:"created_at"`
@@ -105,15 +146,21 @@ type ChatSummary struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// Unread indicates that the latest persisted assistant reply is unread.
 	Unread bool `json:"unread"`
+	// ReadOnly indicates that writable assistant tools are disabled for the chat.
+	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption when reported by the model provider.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
+	// PrimaryArtifact is the latest pull request, or the latest other artifact when no pull request exists.
+	PrimaryArtifact *Artifact `json:"primary_artifact,omitempty"`
 }
 
 // ChatHistory contains a persisted assistant chat and its messages.
 type ChatHistory struct {
 	// ID identifies the chat.
 	ID string `json:"id"`
-	// Title is derived from the first user message.
+	// Title is derived from the first user message or set manually by a user.
 	Title string `json:"title"`
 	// CreatedAt is the chat creation timestamp.
 	CreatedAt time.Time `json:"created_at"`
@@ -121,6 +168,10 @@ type ChatHistory struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// Unread indicates that the latest persisted assistant reply is unread.
 	Unread bool `json:"unread"`
+	// ReadOnly indicates that writable assistant tools are disabled for the chat.
+	ReadOnly bool `json:"read_only"`
+	// IncidentInvestigation indicates that the chat contains an incident investigation.
+	IncidentInvestigation bool `json:"incident_investigation"`
 	// Usage contains aggregate token consumption when reported by the model provider.
 	Usage *TokenUsage `json:"token_usage,omitempty"`
 	// Messages contains the full persisted user-visible history.
@@ -141,22 +192,22 @@ type ActiveChatRequest struct {
 type Config struct {
 	// Localizer renders new assistant responses in the installation language.
 	Localizer *texts.Localizer
+	// SystemTimezone is the validated installation-wide calendar timezone.
+	SystemTimezone *time.Location
 	// Enabled toggles assistant execution.
 	Enabled bool
 	// ModelName is the model identifier used for chat completion.
 	ModelName string
-	// EmbeddingModelName is the model identifier used for embeddings generation.
+	// EmbeddingModelName selects the embedding model; empty disables embeddings and uses lexical retrieval.
 	EmbeddingModelName string
-	// BaseURL is an OpenAI-compatible API base URL.
+	// BaseURL identifies the embedding endpoint for persisted RAG cache compatibility.
 	BaseURL string
-	// APIToken is an OpenAI-compatible bearer token.
-	APIToken string `json:"-"`
-	// OrganizationID is an optional OpenAI organization identifier.
-	OrganizationID string
 	// Temperature controls model sampling temperature.
 	Temperature float64
 	// MaxTokens limits model output size.
 	MaxTokens int
+	// ReasoningEffort requests provider-supported reasoning effort; empty leaves the provider default.
+	ReasoningEffort string
 	// SystemPrompt appends project-specific guidance to the built-in safety prompt.
 	SystemPrompt string
 	// AllowedTools restricts available tool names. Empty means all tools.
@@ -165,15 +216,27 @@ type Config struct {
 	ConversationInMemoryTTL time.Duration
 	// ConversationHistory optionally supplies persistent chat storage; production uses SQLite.
 	ConversationHistory conversation.HistoryStorage
+	// Artifacts supplies the neutral durable artifact catalog.
+	Artifacts artifact.Repository
+	// Postmortems supplies the shared postmortem application service.
+	Postmortems *postmortem.Service
 	// SyncPauses optionally supplies GitOps Pause Sync state for pending operation target validation.
 	// Pause Sync operations are unavailable when it is nil.
 	SyncPauses SyncPauseTargetResolver
+	// PrepareSelfHeal prepares a GitOps proposal for an exact catalog service when available.
+	PrepareSelfHeal func(
+		ctx context.Context, stack, service string, desiredEnabled bool,
+	) (usecase.ServiceSelfHealPlan, error)
+	// PrepareImagePin assesses the running task images against Git for an exact service.
+	PrepareImagePin func(
+		ctx context.Context, stack, service string,
+	) (usecase.ServiceImagePinAssessment, error)
 }
 
 // ServiceStore reads current service metadata used by RAG retrieval.
 type ServiceStore interface {
 	// List returns collected service metadata records.
-	ReadAll(ctx context.Context) ([]model.Info, error)
+	ReadAll(ctx context.Context) ([]servicedomain.Info, error)
 }
 
 // ToolExecutor executes assistant tools.

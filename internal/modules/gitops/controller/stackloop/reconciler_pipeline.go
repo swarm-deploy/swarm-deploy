@@ -10,8 +10,8 @@ import (
 	pipe "github.com/artarts36/gopipe"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop/drift"
@@ -73,8 +73,10 @@ func (r *Reconciler) attachPipeline() {
 
 	r.pipeline.Add(pipe.Step[*pipelinePayload]{
 		Name: "load live state",
-		When: pipe.When(func(payload *pipelinePayload) bool { return payload.Attempt == nil }),
-		Run:  r.loadLiveState,
+		When: pipe.When(func(payload *pipelinePayload) bool {
+			return payload.Attempt == nil && payload.ObservedAt.IsZero()
+		}),
+		Run: r.loadLiveState,
 	})
 
 	r.pipeline.Add(pipe.Step[*pipelinePayload]{
@@ -124,7 +126,7 @@ func postDeploymentFailureCode(step string) string {
 }
 
 func (r *Reconciler) executeDeployment(ctx context.Context, payload *pipelinePayload) error {
-	result, err := r.executor.Execute(ctx, deployments.ExecuteRequest{
+	result, err := r.executor.Execute(ctx, deploymentcontroller.ExecuteRequest{
 		TargetServices: payload.TargetServices, ServiceCommits: payload.ServiceCommits,
 		Stack: payload.Stack, Commit: payload.Commit, Desired: *payload.Desired,
 		SourceChanged: payload.IsNewDigest, ManualRetry: payload.IsManualSync,
@@ -139,7 +141,7 @@ func (r *Reconciler) executeDeployment(ctx context.Context, payload *pipelinePay
 	payload.ExecutionSucceeded = err == nil && result.Attempt != nil && result.Status == deploymentmodel.Succeeded
 	payload.RetryDeferred = result.RetryDeferred
 	payload.ProtectedServices = result.UnresolvedServices
-	if errors.Is(err, deployments.ErrRegistryAuthRefresh) {
+	if errors.Is(err, deploymentcontroller.ErrRegistryAuthRefresh) {
 		payload.RegistryAuthError = err
 		return nil // Maintenance must not block normal drift observation or remediation.
 	}

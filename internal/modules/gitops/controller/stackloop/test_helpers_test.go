@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -25,7 +25,7 @@ import (
 func newTestReconciler(
 	cfg *config.Config,
 	gitSync gitx.Repository,
-	lifecycle *deployments.Service,
+	lifecycle *deploymentcontroller.Service,
 	stackDeployer deployer.StackDeployer,
 	swarmService *swarm.Swarm,
 	eventDispatcher dispatcher.Dispatcher,
@@ -33,9 +33,9 @@ func newTestReconciler(
 	stateStore modelstore.Store,
 	db storage.Database,
 ) *Reconciler {
-	executor := deployments.NewController(
+	executor := deploymentcontroller.NewController(
 		lifecycle, stackDeployer, swarmService.Services,
-		pruner.NewServicePruner(swarmService.Services, eventDispatcher, cfg.Spec.GitOps.Sync.Policy),
+		pruner.NewServicePruner(swarmService.Services, eventDispatcher, cfg.Spec.GitOps.Sync.Policy.Prune),
 		deployMetrics,
 	)
 	rotator := NewRotator()

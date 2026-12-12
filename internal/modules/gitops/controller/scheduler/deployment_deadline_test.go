@@ -17,10 +17,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/configstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/pruner"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -49,9 +49,9 @@ func TestDeploymentDeadlinePreservesGitOpsProgress(t *testing.T) {
 				manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 				stackDeployer := deployer.NewMockStackDeployer(ctrl)
 				stackDeployer.EXPECT().RefreshRegistryAuth(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-				lifecycle := deployments.NewService(db, bus)
-				executor := deployments.NewController(lifecycle, stackDeployer, manager,
-					pruner.NewServicePruner(manager, bus, config.SyncPolicySpec{}), &metrics.NopDeploys{})
+				lifecycle := deploymentcontroller.NewService(db, bus)
+				executor := deploymentcontroller.NewController(lifecycle, stackDeployer, manager,
+					pruner.NewServicePruner(manager, bus, false), &metrics.NopDeploys{})
 				slowStarted := make(chan struct{})
 				stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
 					return req.StackName == "slow"
@@ -70,7 +70,7 @@ func TestDeploymentDeadlinePreservesGitOpsProgress(t *testing.T) {
 				var fastCompleted time.Time
 				reconciler.EXPECT().Reconcile(gomock.Any(), gomock.Any()).DoAndReturn(
 					func(ctx context.Context, req stackloop.ReconciliationRequest) error {
-						result, executeErr := executor.Execute(ctx, deployments.ExecuteRequest{
+						result, executeErr := executor.Execute(ctx, deploymentcontroller.ExecuteRequest{
 							Stack: req.Stack, Commit: req.Commit, SourceChanged: true,
 							Desired: compose.File{Path: req.Stack.ComposeFile, Compose: compose.Compose{
 								Services: compose.Services{{Name: "api", Image: "example/api:1"}},

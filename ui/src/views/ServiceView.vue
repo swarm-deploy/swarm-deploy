@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { enumLabel, formatNumber, plural, t } from "../i18n";
+import { enumLabel, plural, t } from "../i18n";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
@@ -7,6 +7,7 @@ import { fetchNetworks } from "../api/cluster";
 import { fetchServiceDeployments, fetchServiceStatus } from "../api/overview";
 import { fetchServices, fetchSwarmServices } from "../api/services";
 import type { NetworkInfo, ServiceDeploymentStatus, ServiceDeploymentResponse, ServiceInfo, ServiceStatusResponse, SwarmService } from "../api/types";
+import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
 import AppModal from "../components/common/AppModal.vue";
@@ -16,11 +17,11 @@ import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
-import NetworkDetailsModal from "../components/services/NetworkDetailsModal.vue";
+import ServiceResourceProfile from "../components/services/ServiceResourceProfile.vue";
+import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import ServiceSyncPauseModal from "../components/services/ServiceSyncPauseModal.vue";
 import { useOverviewStore } from "../stores/overview";
-import { useSecretDetailsStore } from "../stores/secretDetails";
-import { formatBytes, formatDate, formatNanoCPU } from "../utils/format";
+import { formatDate } from "../utils/format";
 
 const repositoryIcons = new Map([
   ["github.com", "M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.88c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.64-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02A9.58 9.58 0 0 1 12 6.52c.85 0 1.69.11 2.48.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v3.08c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"],
@@ -31,7 +32,6 @@ const repositoryIcons = new Map([
 
 const route = useRoute();
 const overviewStore = useOverviewStore();
-const secretDetailsStore = useSecretDetailsStore();
 
 const stackName = computed(() => String(route.params.stack ?? ""));
 const serviceName = computed(() => String(route.params.service ?? ""));
@@ -45,32 +45,16 @@ const serviceInfo = ref<ServiceInfo | null>(null);
 const serviceStatus = ref<ServiceStatusResponse | null>(null);
 const swarmServices = ref<SwarmService[] | null>(null);
 const networks = ref<NetworkInfo[]>([]);
-const networksLoading = ref(false);
-const networksError = ref("");
 const deployments = ref<ServiceDeploymentResponse[]>([]);
 const deploymentsLoading = ref(true);
 const deploymentsError = ref("");
-const menu = ref<HTMLDetailsElement | null>(null);
 const labelsModalOpen = ref(false);
 const syncPauseOpen = ref(false);
-const selectedNetworkTarget = ref("");
 
 const spec = computed(() => serviceStatus.value?.spec);
 const liveService = computed(() => swarmServices.value?.find((service) =>
   service.stack === stackName.value && service.name === serviceName.value));
 const replicaCounts = computed(() => liveService.value?.replicas);
-const replicaBadgeText = computed(() => {
-  if (!replicaCounts.value) return swarmServices.value ? t("common.unavailable") : t("common.unknown");
-  const { running, desired } = replicaCounts.value;
-  return t("service.replicaCount", { running: formatNumber(running), desired: formatNumber(desired) });
-});
-const replicaBadgeVariant = computed(() => {
-  if (!replicaCounts.value) return swarmServices.value ? "error" : "neutral";
-  const { running, desired } = replicaCounts.value;
-  if (running === desired) return "success";
-  if (desired > 0 && running === 0) return "error";
-  return "warning";
-});
 const image = computed(() => serviceInfo.value?.image || spec.value?.image);
 const repository = computed(() => {
   const href = serviceInfo.value?.repository_url;
@@ -145,12 +129,11 @@ const attachedNetworks = computed(() => networkTargets.value.map((target) => ({
   target,
   info: networks.value.find((network) => network.id === target || network.name === target),
 })));
-const selectedNetwork = computed(() => attachedNetworks.value.find(({ target }) => target === selectedNetworkTarget.value));
 const configs = computed(() => spec.value?.configs ?? []);
 const secrets = computed(() => spec.value?.secrets ?? []);
 
-function openPause() {
-  if (menu.value) menu.value.open = false;
+function openPause(closeMenu: () => void) {
+  closeMenu();
   syncPauseOpen.value = true;
 }
 
@@ -169,15 +152,11 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   serviceInfo.value = null;
   swarmServices.value = null;
   networks.value = [];
-  networksError.value = "";
-  networksLoading.value = true;
   deployments.value = [];
   deploymentsLoading.value = true;
   deploymentsError.value = "";
   labelsModalOpen.value = false;
   syncPauseOpen.value = false;
-  selectedNetworkTarget.value = "";
-  if (menu.value) menu.value.open = false;
 
   void fetchServiceStatus(stack, service).then((status) => {
     if (current) serviceStatus.value = status;
@@ -198,11 +177,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   });
   void fetchNetworks().then((response) => {
     if (current) networks.value = response.networks;
-  }).catch((error) => {
-    if (current) networksError.value = errorMessage(error, t("service.loadNetworkFailed"));
-  }).finally(() => {
-    if (current) networksLoading.value = false;
-  });
+  }).catch(() => undefined);
   void fetchServiceDeployments(stack, service, 4).then((response) => {
     if (current) deployments.value = response.deployments;
   }).catch((error) => {
@@ -221,27 +196,24 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
         <RouterLink :to="stackRoute" class="service-inline-link">{{ stackName }}</RouterLink>
         <div class="service-heading-summary">
           <h2>{{ serviceName }}</h2>
-          <AppStatusBadge
+          <ServiceReplicasBadge
             v-if="!loading || replicaCounts"
             class="service-replica-badge"
             :class="{ 'service-replica-badge--desktop': !loading && serviceStatus }"
-            :variant="replicaBadgeVariant"
-            filled
-          >
-            {{ replicaBadgeText }}
-          </AppStatusBadge>
+            :replicas="replicaCounts"
+            :unavailable="swarmServices !== null"
+          />
         </div>
       </div>
       <div class="service-heading-actions">
         <AppButton :to="realtimeRoute" variant="secondary" compact class="service-realtime-link" :aria-label="t('service.openRealtime', { service: serviceName })" :title="t('common.realtime')">
           <SidebarIcon name="realtime" /><span>{{ t('common.realtime') }}</span>
         </AppButton>
-        <details v-if="serviceStatus" ref="menu" class="service-actions" @keydown.esc="menu && (menu.open = false)">
-          <summary :aria-label="t('service.actions')" :title="t('service.actions')">⋯</summary>
-          <div class="service-actions-items">
-            <button type="button" @click="openPause">{{ t('common.pauseSync') }}</button>
-          </div>
-        </details>
+        <AppActionMenu v-if="serviceStatus" :label="t('service.actions')">
+          <template #default="{ close }">
+            <button type="button" @click="openPause(close)">{{ t('common.pauseSync') }}</button>
+          </template>
+        </AppActionMenu>
       </div>
     </header>
 
@@ -252,12 +224,14 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
       <p v-if="loadingError || runtimeError" class="meta" role="status">{{ loadingError || runtimeError }}</p>
       <div class="service-dossier">
         <div class="service-primary">
-          <AppPanel tag="section" class="service-section service-metadata" header-class="service-metadata-header" aria-labelledby="service-metadata-title">
+          <AppPanel tag="section" class="service-section detail-section service-metadata" header-class="service-metadata-header" aria-labelledby="service-metadata-title">
             <template #header>
               <h3 id="service-metadata-title">{{ t('common.service') }}</h3>
-              <AppStatusBadge class="service-replica-badge service-replica-badge--mobile" :variant="replicaBadgeVariant" filled>
-                {{ replicaBadgeText }}
-              </AppStatusBadge>
+              <ServiceReplicasBadge
+                class="service-replica-badge service-replica-badge--mobile"
+                :replicas="replicaCounts"
+                :unavailable="swarmServices !== null"
+              />
             </template>
             <AppTable summary fixed :aria-label="t('common.service')">
               <template #colgroup><colgroup><col class="service-metadata-label" /><col /></colgroup></template>
@@ -332,28 +306,25 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             </AppTable>
           </AppPanel>
 
-          <AppPanel v-if="spec" tag="section" class="service-section" aria-labelledby="service-resources-title">
-            <template #header><h3 id="service-resources-title">{{ t('common.resources') }}</h3></template>
-            <AppTable summary fixed :aria-label="t('service.resources')">
-              <tr><th scope="row">{{ t('service.memory') }}</th><td>{{ spec.requested_ram_bytes ? formatBytes(spec.requested_ram_bytes) : 0 }} / {{ spec.limit_ram_bytes ? formatBytes(spec.limit_ram_bytes) : "∞" }}</td></tr>
-              <tr><th scope="row">{{ t('service.cpu') }}</th><td>{{ spec.requested_cpu_nano ? formatNanoCPU(spec.requested_cpu_nano) : 0 }} / {{ spec.limit_cpu_nano ? formatNanoCPU(spec.limit_cpu_nano) : "∞" }}</td></tr>
-            </AppTable>
-          </AppPanel>
+          <ServiceResourceProfile
+            :service="liveService?.full_name || (stackName ? stackName + '_' + serviceName : serviceName)"
+            :spec="spec"
+          />
         </div>
 
         <div class="service-related">
-          <AppPanel tag="section" class="service-section" aria-labelledby="service-related-title">
+          <AppPanel tag="section" class="service-section detail-section" aria-labelledby="service-related-title">
             <template #header><h3 id="service-related-title">{{ t('service.related') }}</h3></template>
             <ul v-if="attachedNetworks.length || secrets.length || configs.length" class="service-entities">
               <li v-for="{ target, info } in attachedNetworks" :key="`network-${target}`">
-                <button class="service-entity" type="button" aria-haspopup="dialog" @click="selectedNetworkTarget = target">
+                <RouterLink class="service-entity" :to="{ name: 'network-details', params: { network: info?.id || target } }">
                   <DeploymentIcon name="network" /><span>{{ t('common.network') }}</span><strong>{{ info?.name || target }}</strong><span aria-hidden="true">›</span>
-                </button>
+                </RouterLink>
               </li>
               <li v-for="secret in secrets" :key="`secret-${secret.secret_id || secret.secret_name}-${secret.target}`">
-                <button class="service-entity" type="button" aria-haspopup="dialog" @click="secretDetailsStore.openSecretDetails(secret.secret?.name || secret.secret_name)">
+                <RouterLink class="service-entity" :to="{ name: 'secret-details', params: { secret: secret.secret?.name || secret.secret_name } }">
                   <DeploymentIcon name="secret" /><span>{{ t('common.secret') }}</span><strong>{{ secret.secret?.name || secret.secret_name }}</strong><span aria-hidden="true">›</span>
-                </button>
+                </RouterLink>
               </li>
               <li v-for="config in configs" :key="`config-${config.config_id || config.config_name}-${config.target}`">
                 <RouterLink class="service-entity" :to="{ name: 'service-config', params: { stack: stackName, service: serviceName, config: config.config_id || config.config_name }, query: config.target ? { target: config.target } : undefined }">
@@ -364,7 +335,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             <AppTableEmpty v-else :message="t('service.noRelated')" />
           </AppPanel>
 
-          <AppPanel tag="section" class="service-section service-deployments" aria-labelledby="service-deployments-title">
+          <AppPanel tag="section" class="service-section detail-section service-deployments" aria-labelledby="service-deployments-title">
             <template #header>
               <h3 id="service-deployments-title"><RouterLink :to="{ name: 'deployments', query: { stack_name: stackName, service_name: serviceName } }">{{ t('service.deployments') }}</RouterLink></h3>
             </template>
@@ -372,7 +343,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             <AppTableEmpty v-else-if="deploymentsError" role="alert">{{ deploymentsError }}</AppTableEmpty>
             <AppTableEmpty v-else-if="!deployments.length" :message="t('service.noDeployments')" />
             <AppTable v-else fixed :aria-label="t('service.deploymentHistory')">
-              <template #head><tr><th scope="col">{{ t('common.version') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('common.started') }}</th><th scope="col"><span class="sr-only">{{ t('common.details') }}</span></th></tr></template>
+              <template #head><tr><th scope="col">{{ t('common.version') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('common.date') }}</th><th scope="col"><span class="sr-only">{{ t('common.details') }}</span></th></tr></template>
               <tr v-for="deployment in deployments" :key="deployment.id" class="app-table-row--clickable" @click="overviewStore.openDeploymentDetailsModal(deployment.id)">
                 <td><strong :title="deployment.image">{{ deployment.image_version || t('common.notApplicable') }}</strong></td>
                 <td><AppStatusBadge :variant="deploymentBadge(deployment.status).variant" filled>{{ deploymentBadge(deployment.status).label }}</AppStatusBadge></td>
@@ -399,7 +370,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
         <section v-for="group in labelGroups" :key="group.name" class="service-labels-group">
           <header class="service-labels-group-header">
             <h3>{{ group.label }}</h3>
-            <span :aria-label="plural('service.labelCount', group.labels.length)">{{ formatNumber(group.labels.length) }}</span>
           </header>
           <dl class="service-labels-list">
             <div v-for="[key, value] in group.labels" :key="key" class="service-labels-list-item">
@@ -419,7 +389,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
       </div>
     </AppModal>
 
-    <NetworkDetailsModal v-if="selectedNetwork" :target="selectedNetwork.target" :network="selectedNetwork.info" :services="swarmServices" :loading="networksLoading" :error="networksError" @close="selectedNetworkTarget = ''" />
     <ServiceSyncPauseModal v-if="syncPauseOpen" :stack="stackName" :service="serviceName" @close="syncPauseOpen = false" />
   </section>
 </template>
@@ -465,10 +434,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   overflow-wrap: anywhere;
 }
 
-.service-replica-badge {
-  white-space: nowrap;
-}
-
 .service-replica-badge--mobile {
   display: none;
 }
@@ -509,71 +474,15 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   align-self: center;
 }
 
+.service-realtime-link {
+  font-weight: 400;
+}
+
 .service-realtime-link :deep(svg) {
   width: 17px;
   height: 17px;
   stroke: currentColor;
   stroke-width: 1.7;
-}
-
-.service-actions {
-  position: relative;
-}
-
-.service-actions > summary {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--surface-control);
-  cursor: pointer;
-  list-style: none;
-}
-
-.service-actions > summary::-webkit-details-marker {
-  display: none;
-}
-
-.service-actions-items {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 6px);
-  right: 0;
-  display: grid;
-  width: max-content;
-  min-width: 150px;
-  padding: 4px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--shell-chrome-bg);
-}
-
-.service-actions-items > button {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text);
-  font: inherit;
-  font-size: .8rem;
-  text-align: left;
-}
-
-.service-actions-items > button:hover {
-  background: var(--surface-hover);
-  transform: none;
-  filter: none;
-}
-
-.service-actions-items > button:focus-visible {
-  outline: 2px solid var(--accent-focus);
-  outline-offset: -2px;
 }
 
 .service-dossier {
@@ -595,31 +504,9 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   padding-inline-start: 24px;
 }
 
-.service-section {
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.service-section h3 {
-  margin: 0 0 8px;
-  color: var(--text);
-  font-size: 1rem;
-}
-
 .service-section h3 a {
   color: inherit;
   text-decoration: none;
-}
-
-.service-inline-link {
-  color: var(--control-primary);
-  text-decoration: none;
-}
-
-.service-inline-link:hover {
-  text-decoration: underline;
 }
 
 .service-repository-link {
@@ -637,29 +524,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
 
 .service-section h3 a:hover {
   color: var(--accent-strong);
-}
-
-.service-section :deep(.app-table-wrap) {
-  border-radius: 0;
-  border: 0;
-  border-block-start: 1px solid var(--border-subtle);
-  background: transparent;
-}
-
-.service-section :deep(.app-table--summary tbody th),
-.service-section :deep(.app-table--summary tbody td) {
-  padding: 8px 0;
-  vertical-align: middle;
-  font-size: .84rem;
-}
-
-.service-section :deep(.app-table--summary tbody th) {
-  padding-inline-end: 8px;
-  overflow-wrap: anywhere;
-}
-
-.service-section :deep(.app-table tr:last-child > *) {
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .service-metadata-label {

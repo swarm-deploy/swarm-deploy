@@ -3,8 +3,8 @@ package assistant
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"slices"
 	"strconv"
@@ -18,13 +18,13 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
 const defaultPendingOperationTTL = 15 * time.Minute
-
-const targetResolverMaxTokens = 96
 
 // SyncPauseTargetResolver reads GitOps-owned Pause Sync state to validate pending operation targets.
 type SyncPauseTargetResolver interface {
@@ -36,81 +36,51 @@ type SyncPauseTargetResolver interface {
 
 // operationFlow runs the deterministic collect, confirm, and execute workflow for supported mutations.
 type operationFlow struct {
-	texts          *texts.Localizer
-	modelName      string
-	chat           modelCompleter
-	store          ServiceStore
-	tools          ToolExecutor
-	guard          *guard.InjectionChecker
-	allowedToolSet map[string]struct{}
-	pauseTargets   SyncPauseTargetResolver
-	pending        *pendingOperationStore
+	texts           *texts.Localizer
+	systemTimezone  *time.Location
+	now             func() time.Time
+	serviceTargets  *serviceTargetResolver
+	tools           ToolExecutor
+	guard           *guard.InjectionChecker
+	allowedToolSet  map[string]struct{}
+	prepareSelfHeal func(context.Context, string, string, bool) (usecase.ServiceSelfHealPlan, error)
+	prepareImagePin func(context.Context, string, string) (usecase.ServiceImagePinAssessment, error)
+	pauseTargets    SyncPauseTargetResolver
+	pending         *pendingOperationStore
 }
 
 func newOperationFlow(
 	config Config,
-	chat modelCompleter,
+	chat llm.Completer,
 	store ServiceStore,
 	tools ToolExecutor,
 	injectionGuard *guard.InjectionChecker,
 	allowedToolSet map[string]struct{},
 ) *operationFlow {
 	return &operationFlow{
-		texts:          config.Localizer,
-		modelName:      config.ModelName,
-		chat:           chat,
-		store:          store,
-		tools:          tools,
-		guard:          injectionGuard,
-		allowedToolSet: allowedToolSet,
-		pauseTargets:   config.SyncPauses,
-		pending:        newPendingOperationStore(config.ConversationInMemoryTTL),
+		texts:           config.Localizer,
+		systemTimezone:  config.SystemTimezone,
+		now:             time.Now,
+		serviceTargets:  newServiceTargetResolver(config.Localizer, config.ModelName, config.ReasoningEffort, chat, store),
+		tools:           tools,
+		guard:           injectionGuard,
+		allowedToolSet:  allowedToolSet,
+		pauseTargets:    config.SyncPauses,
+		prepareSelfHeal: config.PrepareSelfHeal,
+		prepareImagePin: config.PrepareImagePin,
+		pending:         newPendingOperationStore(config.ConversationInMemoryTTL),
 	}
 }
-
-func (f *operationFlow) toolSet(capabilities []Capability) map[string]struct{} {
-	return capabilityToolSet(f.allowedToolSet, capabilities)
-}
-
-// OperationType identifies a mutating operation handled by the deterministic backend flow.
-type OperationType string
-
-const (
-	// OperationServiceRestart restarts a service.
-	OperationServiceRestart OperationType = serviceRestartTriggerTool
-	// OperationServiceReplicasSet changes a service replica count.
-	OperationServiceReplicasSet OperationType = serviceReplicasSetTool
-	// OperationDeploySync triggers a GitOps synchronization.
-	OperationDeploySync OperationType = deploySyncTriggerTool
-	// OperationSyncPauseSet creates or changes a direct GitOps pause.
-	OperationSyncPauseSet OperationType = syncPauseSetTool
-	// OperationSyncPauseResume removes one direct GitOps pause.
-	OperationSyncPauseResume OperationType = syncPauseResumeTool
-)
 
 // PendingOperationStage identifies the next input required for an operation.
 type PendingOperationStage string
 
 const (
-	// PendingOperationCollecting waits for missing target or replica data.
+	// PendingOperationCollecting waits for a target or another required argument.
 	PendingOperationCollecting PendingOperationStage = "collecting"
 	// PendingOperationConfirmation waits for explicit user confirmation.
 	PendingOperationConfirmation PendingOperationStage = "confirmation"
 )
-
-// OperationIntent is a supported operation candidate extracted by the router.
-type OperationIntent struct {
-	// Type is the requested operation.
-	Type OperationType `json:"type"`
-	// Target is the literal operation target from the user message.
-	Target string `json:"target,omitempty"`
-	// Replicas is the requested replica count, when present.
-	Replicas *uint64 `json:"replicas,omitempty"`
-	// Scope is stack or service for Pause Sync operations.
-	Scope string `json:"scope,omitempty"`
-	// ExpiresAt is the absolute pause expiration; nil means no expiration.
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-}
 
 // PendingOperation is conversation-scoped transient state for a mutating action.
 type PendingOperation struct {
@@ -126,6 +96,10 @@ type PendingOperation struct {
 	Service string
 	// Replicas is the desired count for a replica change.
 	Replicas *uint64
+	// SelfHealPlan is the complete plan shown for confirmation.
+	SelfHealPlan usecase.ServiceSelfHealPlan
+	// ImagePinPlan is the complete image pin plan shown for confirmation.
+	ImagePinPlan usecase.ServiceImagePinPlan
 	// Scope is stack or service for Pause Sync operations.
 	Scope string
 	// PauseExpiresAt is nil for a pause without expiration.
@@ -188,6 +162,8 @@ func (s *pendingOperationStore) claim(conversationID string, expected PendingOpe
 	if current.Type != expected.Type || current.Stage != expected.Stage ||
 		current.Target != expected.Target || current.Stack != expected.Stack ||
 		current.Service != expected.Service || !current.ExpiresAt.Equal(expected.ExpiresAt) ||
+		current.SelfHealPlan != expected.SelfHealPlan ||
+		current.ImagePinPlan != expected.ImagePinPlan ||
 		!equalOptionalUint64(current.Replicas, expected.Replicas) {
 		return false
 	}
@@ -218,6 +194,14 @@ type operationTurn struct {
 	*operationFlow
 	conversationID string
 	next           *PendingOperation
+	blocked        *blockedOperation
+	selection      *conversation.Selection
+	artifacts      []conversation.Artifact
+}
+
+type blockedOperation struct {
+	restriction string
+	operation   OperationType
 }
 
 func (f *operationFlow) beginTurn(conversationID string) *operationTurn {
@@ -234,44 +218,46 @@ func (t *operationTurn) startPendingOperation(
 	ctx context.Context,
 	intent OperationIntent,
 ) (string, conversation.TokenUsage) {
+	if intent.Type == OperationSyncPauseSet && intent.ExpiresAt != nil && !intent.ExpiresAt.After(t.now()) {
+		return t.texts.Text("operation.pause_expiration_future"), conversation.TokenUsage{}
+	}
 	op := PendingOperation{
 		Type:           intent.Type,
 		Stage:          PendingOperationCollecting,
-		Target:         strings.TrimSpace(intent.Target),
+		Target:         intent.EffectiveTarget(),
 		Replicas:       intent.Replicas,
 		Scope:          strings.TrimSpace(intent.Scope),
 		PauseExpiresAt: intent.ExpiresAt,
 	}
+	if isSelfHealOperation(op.Type) {
+		return t.collectSelfHeal(ctx, op, op.Target)
+	}
+	if op.Type == OperationServiceImagePin {
+		return t.collectImagePin(ctx, op, op.Target)
+	}
 	if op.Type == OperationDeploySync {
-		op.Stage = PendingOperationConfirmation
-		t.next = &op
-		return t.confirmationMessage(op), conversation.TokenUsage{}
+		return t.confirmOperation(op), conversation.TokenUsage{}
 	}
 	if op.Type == OperationSyncPauseSet || op.Type == OperationSyncPauseResume {
 		return t.startPauseOperation(ctx, op)
 	}
-	services, err := t.store.ReadAll(ctx)
+	resolution, usage, err := t.serviceTargets.resolve(ctx, op.Target)
 	if err != nil {
-		return t.texts.Text("operation.catalog_failed"), conversation.TokenUsage{}
-	}
-	resolution, usage := t.resolveOperationTarget(ctx, services, op.Target)
-	if resolution.ok {
-		op.Stack, op.Service = resolution.stack, resolution.service
+		return t.texts.Text("operation.catalog_failed"), usage
 	}
 	if !resolution.ok {
 		t.next = &op
+		t.selection = resolution.selection
 		return resolution.message, usage
 	}
+	op.Stack, op.Service = resolution.stack, resolution.service
 	if op.Type == OperationServiceReplicasSet && op.Replicas == nil {
 		t.next = &op
 		return t.texts.Format("operation.ask_replicas", operationTargetData(op)), usage
 	}
-	op.Stage = PendingOperationConfirmation
-	t.next = &op
-	return t.confirmationMessage(op), usage
+	return t.confirmOperation(op), usage
 }
 
-//nolint:nestif // Scope-specific target revalidation keeps stack and service warnings explicit.
 func (t *operationTurn) startPauseOperation(
 	ctx context.Context,
 	op PendingOperation,
@@ -280,38 +266,64 @@ func (t *operationTurn) startPauseOperation(
 		return t.texts.Text("operation.pause_unavailable"), conversation.TokenUsage{}
 	}
 	target := strings.Trim(strings.TrimSpace(op.Target), "/")
-	if op.Scope == "" {
-		if strings.Contains(target, "/") {
-			op.Scope = string(syncpause.ScopeService)
-		} else {
-			op.Scope = string(syncpause.ScopeStack)
-		}
-	}
+	op.Scope = resolvePauseScope(op.Scope, target)
 	if op.Scope != string(syncpause.ScopeStack) && op.Scope != string(syncpause.ScopeService) {
+		t.next = &op
 		return t.texts.Text("operation.ask_scope"), conversation.TokenUsage{}
 	}
 	if op.Scope == string(syncpause.ScopeStack) {
-		op.Stack = target
-		state, err := t.pauseTargets.GetStack(ctx, op.Stack)
-		if err != nil {
-			return t.texts.Text("operation.stack_not_found"), conversation.TokenUsage{}
-		}
-		if op.Type == OperationSyncPauseResume {
-			op.RemainingServicePauses = len(state.ServicePauses)
-		}
-	} else {
-		stack, service, ok := strings.Cut(target, "/")
-		if !ok || strings.TrimSpace(stack) == "" || strings.TrimSpace(service) == "" {
-			return t.texts.Text("operation.ask_gitops_service"), conversation.TokenUsage{}
-		}
-		op.Stack, op.Service = strings.TrimSpace(stack), strings.TrimSpace(service)
-		if _, err := t.pauseTargets.GetService(ctx, op.Stack, op.Service); err != nil {
-			return t.texts.Text("operation.gitops_service_not_found"), conversation.TokenUsage{}
-		}
+		return t.startStackPauseOperation(ctx, op, target), conversation.TokenUsage{}
 	}
-	op.Stage = PendingOperationConfirmation
-	t.next = &op
-	return t.confirmationMessage(op), conversation.TokenUsage{}
+	return t.startServicePauseOperation(ctx, op, target)
+}
+
+func resolvePauseScope(scope, target string) string {
+	if scope != "" {
+		return scope
+	}
+	if strings.Contains(target, "/") {
+		return string(syncpause.ScopeService)
+	}
+	return string(syncpause.ScopeStack)
+}
+
+func (t *operationTurn) startStackPauseOperation(ctx context.Context, op PendingOperation, target string) string {
+	op.Stack = target
+	state, err := t.pauseTargets.GetStack(ctx, op.Stack)
+	if err != nil {
+		t.next = &op
+		return t.texts.Text("operation.stack_not_found")
+	}
+	if op.Type == OperationSyncPauseResume {
+		op.RemainingServicePauses = len(state.ServicePauses)
+	}
+	return t.confirmOperation(op)
+}
+
+func (t *operationTurn) startServicePauseOperation(
+	ctx context.Context, op PendingOperation, target string,
+) (string, conversation.TokenUsage) {
+	var usage conversation.TokenUsage
+	stack, service, ok := strings.Cut(target, "/")
+	if !ok || strings.TrimSpace(stack) == "" || strings.TrimSpace(service) == "" {
+		resolution, resolveUsage, err := t.serviceTargets.resolve(ctx, target)
+		usage.Add(resolveUsage)
+		if err != nil || !resolution.ok {
+			t.next = &op
+			t.selection = resolution.selection
+			if resolution.ambiguous && resolution.message != "" {
+				return resolution.message, usage
+			}
+			return t.texts.Text("operation.ask_gitops_service"), usage
+		}
+		stack, service = resolution.stack, resolution.service
+	}
+	op.Stack, op.Service = strings.TrimSpace(stack), strings.TrimSpace(service)
+	if _, err := t.pauseTargets.GetService(ctx, op.Stack, op.Service); err != nil {
+		t.next = &op
+		return t.texts.Text("operation.gitops_service_not_found"), usage
+	}
+	return t.confirmOperation(op), usage
 }
 
 func (t *operationTurn) handlePendingOperation(
@@ -347,10 +359,11 @@ func (t *operationTurn) handlePendingConfirmation(
 		t.pending.delete(t.conversationID)
 		return true, t.texts.Text("operation.cancelled"), conversation.TokenUsage{}, nil
 	case confirmationUnknown:
-		if isUnrelatedPendingMessage(message) {
+		if isUnrelatedPendingMessage(message) || len(strings.Fields(message)) > 1 {
 			t.pending.delete(t.conversationID)
 			return false, "", conversation.TokenUsage{}, nil
 		}
+		t.selection = t.confirmationSelection()
 		return true, t.texts.Text("operation.ask_confirmation"), conversation.TokenUsage{}, nil
 	default:
 		t.pending.delete(t.conversationID)
@@ -363,17 +376,60 @@ func (t *operationTurn) handlePendingCollection(
 	message string,
 	op PendingOperation,
 ) (bool, string, conversation.TokenUsage, error) {
-	if isUnrelatedPendingMessage(message) {
+	if parseConfirmation(message) == confirmationNegative {
+		t.pending.delete(t.conversationID)
+		return true, t.texts.Text("operation.cancelled"), conversation.TokenUsage{}, nil
+	}
+	if shouldCancelPendingCollection(op, message) {
 		t.pending.delete(t.conversationID)
 		return false, "", conversation.TokenUsage{}, nil
 	}
+	if answer, usage, handled := t.handleSpecializedPendingCollection(ctx, message, op); handled {
+		return true, answer, usage, nil
+	}
+	return t.collectRuntimeServiceOperation(ctx, message, op)
+}
 
+func shouldCancelPendingCollection(op PendingOperation, message string) bool {
+	expectsCount := op.Type == OperationServiceReplicasSet && op.Stack != "" && op.Service != "" && op.Replicas == nil
+	if expectsCount && len(strings.Fields(message)) > 1 {
+		return true
+	}
+	return isUnrelatedPendingMessage(message) && (op.Service != "" || !isServiceTargetReply(message))
+}
+
+func (t *operationTurn) handleSpecializedPendingCollection(
+	ctx context.Context, message string, op PendingOperation,
+) (string, conversation.TokenUsage, bool) {
+	if isSelfHealOperation(op.Type) {
+		answer, usage := t.collectSelfHeal(ctx, op, op.replyTarget(message))
+		return answer, usage, true
+	}
+	if op.Type == OperationServiceImagePin {
+		answer, usage := t.collectImagePin(ctx, op, op.replyTarget(message))
+		return answer, usage, true
+	}
+	if op.Type == OperationSyncPauseSet || op.Type == OperationSyncPauseResume {
+		op.Target = op.replyTarget(message)
+		answer, usage := t.startPauseOperation(ctx, op)
+		return answer, usage, true
+	}
+	return "", conversation.TokenUsage{}, false
+}
+
+func (t *operationTurn) collectRuntimeServiceOperation(
+	ctx context.Context, message string, op PendingOperation,
+) (bool, string, conversation.TokenUsage, error) {
 	var usage conversation.TokenUsage
 	if op.Stack == "" || op.Service == "" {
-		resolution, resolutionUsage := t.resolvePendingTarget(ctx, message, &op)
+		resolution, resolutionUsage, err := t.serviceTargets.resolve(ctx, op.replyTarget(message))
 		usage.Add(resolutionUsage)
+		if err != nil {
+			resolution.message = t.texts.Text("operation.catalog_failed")
+		}
 		if !resolution.ok {
 			t.next = &op
+			t.selection = resolution.selection
 			return true, resolution.message, usage, nil
 		}
 		op.Stack, op.Service = resolution.stack, resolution.service
@@ -387,29 +443,18 @@ func (t *operationTurn) handlePendingCollection(
 		}
 		op.Replicas = &replicas
 	}
-	op.Stage = PendingOperationConfirmation
-	t.next = &op
-	return true, t.confirmationMessage(op), usage, nil
+	return true, t.confirmOperation(op), usage, nil
 }
 
-func (f *operationFlow) resolvePendingTarget(
-	ctx context.Context,
-	message string,
-	op *PendingOperation,
-) (serviceResolution, conversation.TokenUsage) {
+func (op *PendingOperation) replyTarget(message string) string {
 	target := strings.TrimSpace(message)
 	if isSelfResolveRequest(target) {
-		target = op.Target
-	} else if op.Target == "" {
+		return op.Target
+	}
+	if op.Target == "" {
 		op.Target = target
 	}
-	services, err := f.store.ReadAll(ctx)
-	if err != nil {
-		return serviceResolution{
-			message: f.texts.Text("operation.catalog_failed"),
-		}, conversation.TokenUsage{}
-	}
-	return f.resolveOperationTarget(ctx, services, target)
+	return target
 }
 
 func (t *operationTurn) executePendingOperation(
@@ -419,7 +464,7 @@ func (t *operationTurn) executePendingOperation(
 	if !t.pending.claim(t.conversationID, op) {
 		return t.texts.Text("operation.no_longer_pending"), nil
 	}
-	capability, arguments, aborted, err := t.pendingOperationArguments(ctx, op)
+	arguments, aborted, err := t.pendingOperationArguments(ctx, op)
 	if err != nil {
 		return "", err
 	}
@@ -427,18 +472,29 @@ func (t *operationTurn) executePendingOperation(
 		return aborted, nil
 	}
 
-	effectiveTools := t.toolSet([]Capability{capability})
-	if _, ok := effectiveTools[string(op.Type)]; !ok {
+	if !t.operationAllowed(op.Type) {
 		return t.texts.Text("operation.forbidden"), nil
-	}
-	if op.Type == OperationServiceReplicasSet {
-		arguments["replicas"] = op.Replicas
 	}
 	payload, err := json.Marshal(arguments)
 	if err != nil {
 		return "", fmt.Errorf("encode pending operation arguments: %w", err)
 	}
 	result, err := t.tools.Execute(ctx, routing.Request{ToolName: string(op.Type), Payload: string(payload)})
+	if op.Type == OperationServiceSelfHealDisable && errors.Is(err, selfheal.ErrPolicyChanged) {
+		return t.prepareSelfHealOperation(ctx, op, op.SelfHealPlan.Stack, op.SelfHealPlan.Service), nil
+	}
+	if op.Type == OperationServiceImagePin && errors.Is(err, usecase.ErrImagePinPlanChanged) {
+		return t.prepareImagePinOperation(ctx, op, op.ImagePinPlan.Stack, op.ImagePinPlan.Service), nil
+	}
+	if errors.Is(err, swarm.ErrServiceReplicaRestore) {
+		return t.texts.Format("operation.restart_restore_failed", map[string]any{"Error": err.Error()}), nil
+	}
+	if errors.Is(err, usecase.ErrServiceNotFound) || errors.Is(err, swarm.ErrServiceNotFound) {
+		return t.texts.Text("operation.service_changed"), nil
+	}
+	if errors.Is(err, usecase.ErrServiceCatalogUnavailable) {
+		return t.texts.Text("operation.catalog_failed"), nil
+	}
 	if err != nil {
 		return t.texts.Format("operation.failed", map[string]any{"Error": strings.TrimSpace(err.Error())}), nil
 	}
@@ -455,43 +511,83 @@ func (t *operationTurn) executePendingOperation(
 		return "", err
 	}
 	recordTerminalTool(ctx, string(op.Type))
-	return answer, nil
+	t.artifacts = append([]conversation.Artifact(nil), answer.artifacts...)
+	return answer.text, nil
 }
 
 func (f *operationFlow) pendingOperationArguments(
 	ctx context.Context,
 	op PendingOperation,
-) (Capability, map[string]any, string, error) {
+) (any, string, error) {
 	switch op.Type {
 	case OperationSyncPauseSet, OperationSyncPauseResume:
-		return f.pauseOperationArguments(ctx, op)
+		args, aborted := f.pauseOperationArguments(ctx, op)
+		return args, aborted, nil
 	case OperationDeploySync:
-		return CapabilityDeploymentSync, map[string]any{}, "", nil
+		return map[string]any{}, "", nil
+	case OperationServiceSelfHealEnable, OperationServiceSelfHealDisable:
+		return op.SelfHealPlan, "", nil
+	case OperationServiceImagePin:
+		return op.ImagePinPlan, "", nil
 	case OperationServiceRestart, OperationServiceReplicasSet:
-		services, err := f.store.ReadAll(ctx)
-		if err != nil {
-			return "", nil, "", err
+		args := map[string]any{"stack": op.Stack, "service": op.Service}
+		if op.Type == OperationServiceReplicasSet {
+			args["replicas"] = op.Replicas
 		}
-		resolution := f.resolveServiceTarget(services, op.Stack+"/"+op.Service)
-		if !resolution.ok || !strings.EqualFold(resolution.stack, op.Stack) ||
-			!strings.EqualFold(resolution.service, op.Service) {
-			return CapabilityServiceOperations, nil,
-				f.texts.Text("operation.service_changed"), nil
-		}
-		return CapabilityServiceOperations, map[string]any{
-			"stack": resolution.stack, "service": resolution.service,
-		}, "", nil
+		return args, "", nil
 	default:
-		return "", nil, "", fmt.Errorf("unsupported pending operation %q", op.Type)
+		return nil, "", fmt.Errorf("unsupported pending operation %q", op.Type)
 	}
+}
+
+func (t *operationTurn) confirmOperation(op PendingOperation) string {
+	op.Stage = PendingOperationConfirmation
+	t.stageConfirmation(op)
+	return t.confirmationMessage(op)
+}
+
+func (t *operationTurn) stageConfirmation(op PendingOperation) {
+	t.next = &op
+	t.selection = t.confirmationSelection()
+}
+
+func (t *operationTurn) confirmationSelection() *conversation.Selection {
+	yes := t.texts.Text("operation.confirm_yes")
+	no := t.texts.Text("operation.confirm_no")
+	return &conversation.Selection{Options: []conversation.SelectionOption{
+		{Label: yes, Value: yes},
+		{Label: no, Value: no},
+	}}
+}
+
+func (f *operationFlow) operationAllowed(operation OperationType) bool {
+	if _, ok := f.allowedToolSet[string(operation)]; len(f.allowedToolSet) > 0 && !ok {
+		return false
+	}
+	if !isSelfHealOperation(operation) && operation != OperationServiceImagePin {
+		return true
+	}
+	switch {
+	case isSelfHealOperation(operation):
+		if f.prepareSelfHeal == nil {
+			return false
+		}
+	case operation == OperationServiceImagePin:
+		if f.prepareImagePin == nil {
+			return false
+		}
+	}
+	return slices.ContainsFunc(f.tools.Definitions(), func(tool routing.ToolDefinition) bool {
+		return string(tool.Name) == string(operation) && tool.Writable && tool.Terminal
+	})
 }
 
 func (f *operationFlow) pauseOperationArguments(
 	ctx context.Context,
 	op PendingOperation,
-) (Capability, map[string]any, string, error) {
+) (map[string]any, string) {
 	if f.pauseTargets == nil {
-		return CapabilityPauseSync, nil, f.texts.Text("operation.pause_unavailable"), nil
+		return nil, f.texts.Text("operation.pause_unavailable")
 	}
 	arguments := map[string]any{"scope": op.Scope, "stack": op.Stack}
 	if op.Scope == string(syncpause.ScopeService) {
@@ -502,16 +598,14 @@ func (f *operationFlow) pauseOperationArguments(
 	}
 	if op.Scope == string(syncpause.ScopeStack) {
 		if !f.stackPauseTargetValid(ctx, op.Stack) {
-			return CapabilityPauseSync, nil,
-				f.texts.Text("operation.gitops_stack_changed"), nil
+			return nil, f.texts.Text("operation.gitops_stack_changed")
 		}
-		return CapabilityPauseSync, arguments, "", nil
+		return arguments, ""
 	}
 	if !f.servicePauseTargetValid(ctx, op.Stack, op.Service) {
-		return CapabilityPauseSync, nil,
-			f.texts.Text("operation.gitops_service_changed"), nil
+		return nil, f.texts.Text("operation.gitops_service_changed")
 	}
-	return CapabilityPauseSync, arguments, "", nil
+	return arguments, ""
 }
 
 func (f *operationFlow) stackPauseTargetValid(ctx context.Context, stack string) bool {
@@ -534,14 +628,13 @@ func (t *operationTurn) executeConfirmedPauseScale(
 		return "", err
 	}
 	if op.Scope != string(syncpause.ScopeService) {
-		return t.texts.Format("operation.scale_scope_required", map[string]any{"PauseResult": pauseAnswer}), nil
+		return t.texts.Format("operation.scale_scope_required", map[string]any{"PauseResult": pauseAnswer.text}), nil
 	}
 	retry := PendingOperation{Type: OperationServiceReplicasSet, Stage: PendingOperationConfirmation,
 		Target: op.Stack + "/" + op.Service, Stack: op.Stack, Service: op.Service, Replicas: op.Replicas}
-	serviceTools := t.toolSet([]Capability{CapabilityServiceOperations})
-	if _, ok := serviceTools[serviceReplicasSetTool]; !ok {
-		t.next = &retry
-		return t.texts.Format("operation.scale_forbidden", map[string]any{"PauseResult": pauseAnswer}), nil
+	if !t.operationAllowed(OperationServiceReplicasSet) {
+		t.stageConfirmation(retry)
+		return t.texts.Format("operation.scale_forbidden", map[string]any{"PauseResult": pauseAnswer.text}), nil
 	}
 	scalePayload, err := json.Marshal(map[string]any{
 		"stack": op.Stack, "service": op.Service, "replicas": op.Replicas,
@@ -553,9 +646,9 @@ func (t *operationTurn) executeConfirmedPauseScale(
 		ToolName: serviceReplicasSetTool, Payload: string(scalePayload),
 	})
 	if scaleErr != nil {
-		t.next = &retry
+		t.stageConfirmation(retry)
 		return t.texts.Format("operation.scale_failed", map[string]any{
-			"PauseResult": pauseAnswer, "Error": strings.TrimSpace(scaleErr.Error()),
+			"PauseResult": pauseAnswer.text, "Error": strings.TrimSpace(scaleErr.Error()),
 		}), nil
 	}
 	if t.guard.Check(scaleResult) {
@@ -567,197 +660,8 @@ func (t *operationTurn) executeConfirmedPauseScale(
 	}
 	recordTerminalTool(ctx, string(op.Type))
 	recordTerminalTool(ctx, serviceReplicasSetTool)
-	return pauseAnswer + " " + scaleAnswer, nil
+	return pauseAnswer.text + " " + scaleAnswer.text, nil
 }
-
-type serviceResolution struct {
-	stack     string
-	service   string
-	message   string
-	ambiguous bool
-	ok        bool
-}
-
-func (f *operationFlow) resolveServiceTarget(services []model.Info, target string) serviceResolution {
-	target = strings.TrimSpace(target)
-	if target == "" {
-		return serviceResolution{message: f.texts.Text("operation.ask_target")}
-	}
-
-	for _, item := range services {
-		if strings.EqualFold(serviceTarget(item), target) {
-			return resolvedService(item)
-		}
-	}
-
-	matches := matchingServices(services, func(item model.Info) bool {
-		return strings.EqualFold(item.Name, target)
-	})
-	if len(matches) == 1 {
-		return resolvedService(matches[0])
-	}
-	if len(matches) > 1 {
-		return f.ambiguousServiceResolution(matches)
-	}
-
-	matches = matchingServices(services, func(item model.Info) bool {
-		return strings.EqualFold(item.Stack, target)
-	})
-	if len(matches) == 1 {
-		return resolvedService(matches[0])
-	}
-	if len(matches) > 1 {
-		return f.ambiguousServiceResolution(matches)
-	}
-
-	normalizedTarget := strings.ToLower(target)
-	matches = matchingServices(services, func(item model.Info) bool {
-		return strings.Contains(strings.ToLower(serviceTarget(item)), normalizedTarget) ||
-			strings.Contains(strings.ToLower(item.Name), normalizedTarget) ||
-			strings.Contains(strings.ToLower(item.Stack), normalizedTarget)
-	})
-	if len(matches) == 1 {
-		return resolvedService(matches[0])
-	}
-	if len(matches) > 1 {
-		return f.ambiguousServiceResolution(matches)
-	}
-
-	return serviceResolution{
-		message: f.texts.Format("operation.target_not_found", map[string]any{"Target": target}),
-	}
-}
-
-func matchingServices(services []model.Info, matches func(model.Info) bool) []model.Info {
-	result := make([]model.Info, 0)
-	for _, item := range services {
-		if matches(item) {
-			result = append(result, item)
-		}
-	}
-	return result
-}
-
-func resolvedService(item model.Info) serviceResolution {
-	return serviceResolution{stack: item.Stack, service: item.Name, ok: true}
-}
-
-func (f *operationFlow) ambiguousServiceResolution(services []model.Info) serviceResolution {
-	targets := make([]string, 0, len(services))
-	seen := make(map[string]struct{}, len(services))
-	for _, item := range services {
-		target := serviceTarget(item)
-		if _, ok := seen[target]; ok {
-			continue
-		}
-		seen[target] = struct{}{}
-		targets = append(targets, target)
-	}
-	slices.Sort(targets)
-	quoted := make([]string, 0, len(targets))
-	for _, target := range targets {
-		quoted = append(quoted, "`"+target+"`")
-	}
-	return serviceResolution{
-		message:   f.texts.Format("operation.ambiguous_target", map[string]any{"Targets": strings.Join(quoted, ", ")}),
-		ambiguous: true,
-	}
-}
-
-func serviceTarget(item model.Info) string {
-	return strings.TrimSpace(item.Stack) + "/" + strings.TrimSpace(item.Name)
-}
-
-type targetResolverDecision struct {
-	Status     string   `json:"status"`
-	Candidate  string   `json:"candidate,omitempty"`
-	Candidates []string `json:"candidates,omitempty"`
-}
-
-func (f *operationFlow) resolveOperationTarget(
-	ctx context.Context,
-	services []model.Info,
-	target string,
-) (serviceResolution, conversation.TokenUsage) {
-	deterministic := f.resolveServiceTarget(services, target)
-	if deterministic.ok || deterministic.ambiguous || strings.TrimSpace(target) == "" || len(services) == 0 {
-		return deterministic, conversation.TokenUsage{}
-	}
-
-	candidates := make([]string, 0, len(services))
-	for _, item := range services {
-		candidates = append(candidates, serviceTarget(item))
-	}
-	slices.Sort(candidates)
-	completion, err := f.chat.Complete(ctx, llm.Request{
-		Model:       f.modelName,
-		Temperature: 0,
-		MaxTokens:   targetResolverMaxTokens,
-		Messages: []llm.Message{
-			{Role: "system", Content: targetResolverSystemPrompt},
-			{Role: "user", Content: "Target: " + strings.TrimSpace(target) + "\nCandidates:\n" + strings.Join(candidates, "\n")},
-		},
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "[assistant] service target resolver fallback failed", slog.Any("err", err))
-		return deterministic, completion.Usage
-	}
-
-	resolution := f.validateTargetResolverDecision(services, completion.Content)
-	if resolution.ok || resolution.message != "" {
-		return resolution, completion.Usage
-	}
-	return deterministic, completion.Usage
-}
-
-func (f *operationFlow) validateTargetResolverDecision(services []model.Info, content string) serviceResolution {
-	var decision targetResolverDecision
-	if err := json.Unmarshal([]byte(strings.TrimSpace(content)), &decision); err != nil {
-		return serviceResolution{}
-	}
-	switch strings.ToLower(strings.TrimSpace(decision.Status)) {
-	case "exact":
-		for _, item := range services {
-			if strings.EqualFold(serviceTarget(item), strings.TrimSpace(decision.Candidate)) {
-				return resolvedService(item)
-			}
-		}
-	case "ambiguous":
-		matches := targetResolverMatches(services, decision.Candidates)
-		if len(matches) > 1 {
-			return f.ambiguousServiceResolution(matches)
-		}
-	case "not_found":
-		return serviceResolution{}
-	}
-	return serviceResolution{}
-}
-
-func targetResolverMatches(services []model.Info, candidates []string) []model.Info {
-	matches := make([]model.Info, 0, len(candidates))
-	seen := make(map[string]struct{}, len(candidates))
-	for _, candidate := range candidates {
-		for _, item := range services {
-			canonical := serviceTarget(item)
-			if !strings.EqualFold(canonical, strings.TrimSpace(candidate)) {
-				continue
-			}
-			if _, ok := seen[canonical]; ok {
-				continue
-			}
-			seen[canonical] = struct{}{}
-			matches = append(matches, item)
-		}
-	}
-	return matches
-}
-
-const targetResolverSystemPrompt = `Resolve one Docker Swarm service target against the provided candidates.
-Return compact JSON only, using one form:
-{"status":"exact","candidate":"stack/service"}
-{"status":"ambiguous","candidates":["stack/service"]}
-{"status":"not_found"}
-Candidate values must be copied exactly from the provided list. Do not use tools or outside knowledge.`
 
 func isSelfResolveRequest(message string) bool {
 	switch strings.ToLower(strings.TrimSpace(message)) {
@@ -788,6 +692,12 @@ func (f *operationFlow) confirmationMessage(op PendingOperation) string {
 		return question
 	case OperationServiceRestart:
 		return f.texts.Format("operation.confirm_restart", data)
+	case OperationServiceSelfHealEnable:
+		return f.texts.Format("operation.confirm_self_heal", f.selfHealMessageData(op.SelfHealPlan))
+	case OperationServiceSelfHealDisable:
+		return f.texts.Format("operation.confirm_self_heal_disable", f.selfHealMessageData(op.SelfHealPlan))
+	case OperationServiceImagePin:
+		return f.texts.Format("operation.confirm_image_pin", imagePinMessageData(op.ImagePinPlan))
 	default:
 		return ""
 	}
@@ -800,7 +710,11 @@ func (f *operationFlow) confirmPause(op PendingOperation, data map[string]any) s
 	}
 	suffix := ""
 	if op.PauseExpiresAt != nil {
-		data["Until"] = op.PauseExpiresAt.UTC().Format(time.RFC3339)
+		data["Until"] = fmt.Sprintf(
+			"%s (%s)",
+			op.PauseExpiresAt.In(f.systemTimezone).Format(time.RFC3339),
+			f.systemTimezone.String(),
+		)
 		suffix = "_until"
 	}
 	if op.Replicas != nil {
@@ -849,8 +763,33 @@ func parseReplicas(message string) (uint64, bool) {
 	return value, err == nil && value > 0
 }
 
+func isServiceReferenceReply(message string) bool {
+	stack, service, ok := strings.Cut(strings.TrimSpace(message), "/")
+	return ok && stack != "" && service != "" && !strings.Contains(service, "/") &&
+		!strings.ContainsFunc(message, unicode.IsSpace)
+}
+
+func isServiceTargetReply(message string) bool {
+	if isServiceReferenceReply(message) {
+		return true
+	}
+	value := strings.TrimSpace(message)
+	if value == "" {
+		return false
+	}
+	for _, ch := range value {
+		if !unicode.IsLetter(ch) && !unicode.IsDigit(ch) && ch != '-' && ch != '_' && ch != '.' {
+			return false
+		}
+	}
+	return true
+}
+
 func isUnrelatedPendingMessage(message string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(message))
+	if strings.ContainsAny(normalized, "?？") {
+		return true
+	}
 	prefixes := []string{
 		"покажи ", "расскажи ", "почему ", "как ", "что ",
 		"show ", "list ", "why ", "how ", "what ",
@@ -865,5 +804,5 @@ func isUnrelatedPendingMessage(message string) bool {
 			return true
 		}
 	}
-	return strings.ContainsFunc(normalized, unicode.IsPunct) && len([]rune(normalized)) > 12
+	return false
 }

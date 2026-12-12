@@ -5,14 +5,14 @@ import (
 	"fmt"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 )
 
 func (h *handler) ListNetworks(
 	ctx context.Context,
 	params generated.ListNetworksParams,
 ) (*generated.NetworksResponse, error) {
-	networks, err := h.networks.List(ctx, swarm.ListNetworksFilter{Stacks: params.Stack})
+	networks, err := h.networks.ReadAll(ctx, resourcenetwork.Filter{Stacks: params.Stack})
 	if err != nil {
 		return nil, fmt.Errorf("list docker networks: %w", err)
 	}

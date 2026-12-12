@@ -19,7 +19,7 @@ Validate config file:
 
 ```bash
 sd lint
-sd lint ./example/04-assistant/swarm-deploy.yaml
+sd lint ./testenv/swarm-deploy.assistant.yaml
 ```
 
 If `configPath` is omitted, `lint` uses `./swarm-deploy.yaml`.

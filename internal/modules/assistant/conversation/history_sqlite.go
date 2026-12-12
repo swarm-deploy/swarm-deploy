@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/google/uuid"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -33,36 +34,81 @@ func (s *SQLHistoryStorage) ReadChats(ctx context.Context) ([]ChatSummary, error
 	}
 	result := make([]ChatSummary, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, row.summary())
+		summary, summaryErr := row.summary()
+		if summaryErr != nil {
+			return nil, summaryErr
+		}
+		result = append(result, summary)
 	}
 	return result, nil
 }
 
-// Get reads metadata and turns from a consistent transaction snapshot.
+// ReadChat reads metadata and turns from one consistent query snapshot.
 func (s *SQLHistoryStorage) ReadChat(ctx context.Context, id string) (Chat, bool, error) {
-	var chat Chat
-	found := false
-	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		var err error
-		chat, found, err = s.readChatMetadata(ctx, id)
-		if err != nil || !found {
-			return err
-		}
-		turnsQuery, turnsArgs, buildErr := s.db.Dialect().From("assistant_turns").Prepared(true).
-			Select("sequence", "payload").Where(goqu.Ex{"chat_id": id}).Order(goqu.I("sequence").Asc()).ToSQL()
-		if buildErr != nil {
-			return buildErr
-		}
-		chat.Turns, err = s.queryTurns(ctx, turnsQuery, turnsArgs...)
-		return err
-	})
+	query, args, err := s.db.Dialect().From(goqu.T("assistant_chats").As("chat")).Prepared(true).
+		LeftJoin(
+			goqu.T("assistant_turns").As("turn"),
+			goqu.On(goqu.I("turn.chat_id").Eq(goqu.I("chat.id"))),
+		).
+		Select(
+			goqu.I("chat.id").As("id"),
+			goqu.I("chat.title").As("title"),
+			goqu.I("chat.created_at").As("created_at"),
+			goqu.I("chat.created_by").As("created_by"),
+			goqu.I("chat.updated_at").As("updated_at"),
+			goqu.I("chat.unread").As("unread"),
+			goqu.I("chat.input_tokens").As("input_tokens"),
+			goqu.I("chat.output_tokens").As("output_tokens"),
+			goqu.I("chat.total_tokens").As("total_tokens"),
+			goqu.I("chat.primary_artifact").As("primary_artifact"),
+			goqu.I("chat.read_only").As("read_only"),
+			goqu.I("chat.incident_investigation").As("incident_investigation"),
+			goqu.I("turn.sequence").As("turn_sequence"),
+			goqu.I("turn.created_at").As("turn_created_at"),
+			goqu.I("turn.payload").As("turn_payload"),
+		).
+		Where(goqu.I("chat.id").Eq(id)).
+		Order(goqu.I("turn.sequence").Asc()).
+		ToSQL()
 	if err != nil {
 		return Chat{}, false, err
 	}
-	return chat, found, nil
+	var rows []chatTurnRow
+	if err = s.db.Select(ctx, &rows, query, args...); err != nil {
+		return Chat{}, false, err
+	}
+	if len(rows) == 0 {
+		return Chat{}, false, nil
+	}
+	meta, err := rows[0].summary()
+	if err != nil {
+		return Chat{}, false, err
+	}
+	chat := Chat{
+		ID: meta.ID, Title: meta.Title, CreatedAt: meta.CreatedAt, CreatedBy: rows[0].CreatedBy.String,
+		UpdatedAt: meta.UpdatedAt, Unread: meta.Unread, ReadOnly: meta.ReadOnly, Usage: meta.Usage,
+		IncidentInvestigation: meta.IncidentInvestigation, PrimaryArtifact: meta.PrimaryArtifact,
+		Turns: make([]Turn, 0, len(rows)),
+	}
+	for _, row := range rows {
+		if !row.TurnSequence.Valid {
+			continue
+		}
+		var turn Turn
+		if err = json.Unmarshal(row.TurnPayload, &turn); err != nil {
+			return Chat{}, false, err
+		}
+		turn.Sequence = int(row.TurnSequence.Int64)
+		if row.TurnCreatedAt.Valid {
+			turn.CreatedAt = row.TurnCreatedAt.Time.UTC()
+		}
+		chat.Turns = append(chat.Turns, turn)
+	}
+	return chat, true, nil
 }
 
-func (s *SQLHistoryStorage) readChatMetadata(ctx context.Context, id string) (Chat, bool, error) {
+// ReadChatMetadata reads a single chat without loading its turns.
+func (s *SQLHistoryStorage) ReadChatMetadata(ctx context.Context, id string) (Chat, bool, error) {
 	query, args, err := s.db.Dialect().From("assistant_chats").Prepared(true).
 		Select(chatColumns...).SelectAppend("created_by").Where(goqu.Ex{"id": id}).ToSQL()
 	if err != nil {
@@ -76,9 +122,13 @@ func (s *SQLHistoryStorage) readChatMetadata(ctx context.Context, id string) (Ch
 	if err != nil {
 		return Chat{}, false, err
 	}
-	meta := row.summary()
+	meta, err := row.summary()
+	if err != nil {
+		return Chat{}, false, err
+	}
 	return Chat{ID: meta.ID, Title: meta.Title, CreatedAt: meta.CreatedAt, CreatedBy: row.CreatedBy.String,
-		UpdatedAt: meta.UpdatedAt, Unread: meta.Unread, Usage: meta.Usage}, true, nil
+		UpdatedAt: meta.UpdatedAt, Unread: meta.Unread, ReadOnly: meta.ReadOnly, Usage: meta.Usage,
+		IncidentInvestigation: meta.IncidentInvestigation, PrimaryArtifact: meta.PrimaryArtifact}, true, nil
 }
 
 // MarkRead clears unread only when sequence still identifies the latest assistant reply.
@@ -96,11 +146,90 @@ func (s *SQLHistoryStorage) MarkRead(ctx context.Context, id string, sequence in
 	return err
 }
 
+func (s *SQLHistoryStorage) saveArtifacts(
+	ctx context.Context,
+	chatID string,
+	sequence int,
+	turnCreatedAt time.Time,
+	artifacts []Artifact,
+) error {
+	for index, artifact := range artifacts {
+		artifactID := strings.TrimSpace(artifact.ID)
+		if artifactID == "" {
+			artifactID = uuid.NewSHA1(
+				uuid.NameSpaceOID,
+				[]byte(fmt.Sprintf("%s\x00%d\x00%d", chatID, sequence, index)),
+			).String()
+		}
+		createdAt := turnCreatedAt
+		if artifact.CreatedAt != nil {
+			createdAt = artifact.CreatedAt.UTC()
+		}
+		record := goqu.Record{
+			"id": artifactID, "chat_id": chatID, "turn_sequence": sequence,
+			"type": string(artifact.Type), "label": artifact.Label, "summary": artifact.Summary,
+			"url": artifact.URL, "created_at": optionalArtifactTime(createdAt),
+			"updated_at": optionalArtifactTime(createdAt),
+		}
+		query, args, err := s.db.Dialect().Insert("assistant_artifacts").Prepared(true).
+			Rows(record).OnConflict(goqu.DoUpdate("id", goqu.Record{
+			"chat_id": goqu.I("excluded.chat_id"), "turn_sequence": goqu.I("excluded.turn_sequence"),
+			"type": goqu.I("excluded.type"), "label": goqu.I("excluded.label"),
+			"summary": goqu.I("excluded.summary"), "url": goqu.I("excluded.url"),
+		})).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = s.db.Exec(ctx, query, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func optionalArtifactTime(value time.Time) any {
+	if value.IsZero() {
+		return nil
+	}
+	return value.UTC()
+}
+
+// MarkIncidentInvestigation atomically marks an existing chat as containing an incident investigation.
+func (s *SQLHistoryStorage) MarkIncidentInvestigation(ctx context.Context, id string) error {
+	query, args, err := s.db.Dialect().Update("assistant_chats").Prepared(true).
+		Set(goqu.Record{"incident_investigation": true}).
+		Where(goqu.Ex{"id": id, "incident_investigation": false}).ToSQL()
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, query, args...)
+	return err
+}
+
+// UpdateTitle changes only the title of an existing chat and reports whether it exists.
+func (s *SQLHistoryStorage) UpdateTitle(ctx context.Context, id, title string) (bool, error) {
+	query, args, err := s.db.Dialect().Update("assistant_chats").Prepared(true).
+		Set(goqu.Record{"title": title}).Where(goqu.Ex{"id": id}).ToSQL()
+	if err != nil {
+		return false, err
+	}
+	result, err := s.db.Exec(ctx, query, args...)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
 // SaveTurns appends turns and usage atomically, creating metadata lazily.
 // The creator is recorded only on the first insert.
 func (s *SQLHistoryStorage) SaveTurns(
 	ctx context.Context,
-	id, createdBy string,
+	id string,
+	options SaveOptions,
 	usage TokenUsage,
 	turns ...Turn,
 ) (int, error) {
@@ -113,50 +242,54 @@ func (s *SQLHistoryStorage) SaveTurns(
 	}
 	sequence := -1
 	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		chat, exists, err := s.readChatMetadata(ctx, id)
+		chat, exists, err := s.ReadChatMetadata(ctx, id)
 		if err != nil {
 			return err
 		}
 		now := time.Now().UTC()
 		if !exists {
-			chat = Chat{ID: id, Title: defaultChatTitle, CreatedAt: now, CreatedBy: createdBy, UpdatedAt: now}
+			chat = Chat{
+				ID: id, Title: defaultChatTitle, CreatedAt: now, CreatedBy: options.CreatedBy,
+				UpdatedAt: now, ReadOnly: options.ReadOnly,
+			}
 		}
 		chat.addUsage(usage)
-		if len(turns) == 0 {
-			return s.saveChatSummary(ctx, chat)
-		}
 		next := 0
-		if exists {
+		if exists && len(turns) > 0 {
 			next, err = s.nextTurnSequence(ctx, id)
 			if err != nil {
 				return err
 			}
 		}
-		if next == 0 && chat.Title == defaultChatTitle {
-			chat.Title = buildChatTitle(turns)
+		chat.Title = resolveSavedChatTitle(chat.Title, options.Title, exists, next, turns)
+		if len(turns) == 0 {
+			return s.saveChatSummary(ctx, chat)
 		}
 		chat.UpdatedAt = now
-		chat.Unread = chat.Unread || slices.ContainsFunc(turns, func(turn Turn) bool {
+		persistedTurns := turnsCreatedAt(turns, now)
+		chat.Unread = chat.Unread || slices.ContainsFunc(persistedTurns, func(turn Turn) bool {
 			return turn.Role == "assistant"
 		})
+		chat.PrimaryArtifact = selectPrimaryArtifact(chat.PrimaryArtifact, persistedTurns)
 		if err = s.saveChatSummary(ctx, chat); err != nil {
 			return err
 		}
-		sequence = next + len(turns) - 1
-		return s.insertTurns(ctx, id, next, turns)
+		sequence = next + len(persistedTurns) - 1
+		return s.insertTurns(ctx, id, next, persistedTurns)
 	})
 	return sequence, err
 }
 
 // Append appends turns without a usage sample.
 func (s *SQLHistoryStorage) Append(ctx context.Context, id string, turns ...Turn) error {
-	_, err := s.SaveTurns(ctx, id, "", TokenUsage{}, turns...)
+	_, err := s.SaveTurns(ctx, id, SaveOptions{}, TokenUsage{}, turns...)
 	return err
 }
 
 // Save atomically persists an entire chat, preserving timestamps during import.
 func (s *SQLHistoryStorage) Save(ctx context.Context, chat Chat) error {
 	return s.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		chat.PrimaryArtifact = selectPrimaryArtifact(nil, chat.Turns)
 		if err := s.saveChatSummary(ctx, chat); err != nil {
 			return err
 		}
@@ -166,6 +299,23 @@ func (s *SQLHistoryStorage) Save(ctx context.Context, chat Chat) error {
 			return err
 		}
 		if _, err = s.db.Exec(ctx, deleteQuery, deleteArgs...); err != nil {
+			return err
+		}
+		deleteQuery, deleteArgs, err = s.db.Dialect().Delete("assistant_artifacts").Prepared(true).
+			Where(goqu.Ex{"chat_id": chat.ID, "logical_key": nil}).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = s.db.Exec(ctx, deleteQuery, deleteArgs...); err != nil {
+			return err
+		}
+		resetQuery, resetArgs, err := s.db.Dialect().Update("assistant_artifacts").Prepared(true).
+			Set(goqu.Record{"turn_sequence": nil}).
+			Where(goqu.Ex{"chat_id": chat.ID}, goqu.I("logical_key").IsNotNull()).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = s.db.Exec(ctx, resetQuery, resetArgs...); err != nil {
 			return err
 		}
 		return s.insertTurns(ctx, chat.ID, 0, chat.Turns)
@@ -181,17 +331,32 @@ func (s *SQLHistoryStorage) saveChatSummary(ctx context.Context, chat Chat) erro
 	if chat.CreatedBy != "" {
 		createdBy = chat.CreatedBy
 	}
+	var primaryArtifact any
+	if chat.PrimaryArtifact != nil {
+		encoded, err := json.Marshal(chat.PrimaryArtifact)
+		if err != nil {
+			return err
+		}
+		primaryArtifact = string(encoded)
+	}
 	query, args, err := s.db.Dialect().Insert("assistant_chats").Prepared(true).
 		Rows(goqu.Record{
 			"id": chat.ID, "title": chat.Title, "created_at": chat.CreatedAt.UTC(), "created_by": createdBy,
 			"updated_at": chat.UpdatedAt.UTC(), "input_tokens": input,
 			"output_tokens": output, "total_tokens": total, "unread": chat.Unread,
+			"primary_artifact": primaryArtifact, "read_only": chat.ReadOnly,
+			"incident_investigation": chat.IncidentInvestigation,
 		}).
 		OnConflict(goqu.DoUpdate("id", goqu.Record{
 			"title": goqu.I("excluded.title"), "created_at": goqu.I("excluded.created_at"),
 			"updated_at": goqu.I("excluded.updated_at"), "input_tokens": goqu.I("excluded.input_tokens"),
 			"output_tokens": goqu.I("excluded.output_tokens"), "total_tokens": goqu.I("excluded.total_tokens"),
-			"unread": goqu.I("excluded.unread"),
+			"unread":           goqu.I("excluded.unread"),
+			"primary_artifact": goqu.I("excluded.primary_artifact"),
+			"incident_investigation": goqu.Or(
+				goqu.I("assistant_chats.incident_investigation"),
+				goqu.I("excluded.incident_investigation"),
+			),
 		})).ToSQL()
 	if err != nil {
 		return err
@@ -222,66 +387,106 @@ func (s *SQLHistoryStorage) insertTurns(ctx context.Context, chatID string, next
 	return nil
 }
 
+func turnsCreatedAt(turns []Turn, createdAt time.Time) []Turn {
+	result := slices.Clone(turns)
+	for i := range result {
+		result[i].CreatedAt = createdAt
+	}
+	return result
+}
+
 func (s *SQLHistoryStorage) saveTurn(ctx context.Context, chatID string, sequence int, turn Turn) error {
 	payload, err := json.Marshal(turn)
 	if err != nil {
 		return err
 	}
+	var createdAt any
+	if !turn.CreatedAt.IsZero() {
+		createdAt = turn.CreatedAt.UTC()
+	}
 	query, args, err := s.db.Dialect().Insert("assistant_turns").Prepared(true).
-		Rows(goqu.Record{"chat_id": chatID, "sequence": sequence, "payload": string(payload)}).ToSQL()
+		Rows(goqu.Record{
+			"chat_id": chatID, "sequence": sequence, "created_at": createdAt, "payload": string(payload),
+		}).ToSQL()
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, query, args...)
-	return err
-}
-
-func (s *SQLHistoryStorage) queryTurns(ctx context.Context, query string, args ...any) ([]Turn, error) {
-	var rows []struct {
-		Sequence int    `db:"sequence"`
-		Payload  []byte `db:"payload"`
+	if _, err = s.db.Exec(ctx, query, args...); err != nil {
+		return err
 	}
-	if err := s.db.Select(ctx, &rows, query, args...); err != nil {
-		return nil, err
-	}
-	result := make([]Turn, 0, len(rows))
-	for _, row := range rows {
-		var value Turn
-		if err := json.Unmarshal(row.Payload, &value); err != nil {
-			return nil, err
-		}
-		value.Sequence = row.Sequence
-		result = append(result, value)
-	}
-	return result, nil
+	return s.saveArtifacts(ctx, chatID, sequence, turn.CreatedAt, turn.Artifacts)
 }
 
 var chatColumns = []any{
 	"id", "title", "created_at", "updated_at", "unread", "input_tokens", "output_tokens", "total_tokens",
+	"primary_artifact", "read_only", "incident_investigation",
 }
 
 type chatRow struct {
-	ID           string         `db:"id"`
-	Title        string         `db:"title"`
-	CreatedAt    time.Time      `db:"created_at"`
-	CreatedBy    sql.NullString `db:"created_by"`
-	UpdatedAt    time.Time      `db:"updated_at"`
-	Unread       bool           `db:"unread"`
-	InputTokens  sql.NullInt64  `db:"input_tokens"`
-	OutputTokens sql.NullInt64  `db:"output_tokens"`
-	TotalTokens  sql.NullInt64  `db:"total_tokens"`
+	ID                    string         `db:"id"`
+	Title                 string         `db:"title"`
+	CreatedAt             time.Time      `db:"created_at"`
+	CreatedBy             sql.NullString `db:"created_by"`
+	UpdatedAt             time.Time      `db:"updated_at"`
+	Unread                bool           `db:"unread"`
+	ReadOnly              bool           `db:"read_only"`
+	IncidentInvestigation bool           `db:"incident_investigation"`
+	InputTokens           sql.NullInt64  `db:"input_tokens"`
+	OutputTokens          sql.NullInt64  `db:"output_tokens"`
+	TotalTokens           sql.NullInt64  `db:"total_tokens"`
+	PrimaryArtifact       sql.NullString `db:"primary_artifact"`
 }
 
-func (r chatRow) summary() ChatSummary {
+type chatTurnRow struct {
+	chatRow
+	TurnSequence  sql.NullInt64 `db:"turn_sequence"`
+	TurnCreatedAt sql.NullTime  `db:"turn_created_at"`
+	TurnPayload   []byte        `db:"turn_payload"`
+}
+
+func (r chatRow) summary() (ChatSummary, error) {
 	result := ChatSummary{
-		ID: r.ID, Title: r.Title, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), Unread: r.Unread,
+		ID: r.ID, Title: r.Title, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		Unread: r.Unread, ReadOnly: r.ReadOnly, IncidentInvestigation: r.IncidentInvestigation,
 	}
 	if r.InputTokens.Valid || r.OutputTokens.Valid || r.TotalTokens.Valid {
 		result.Usage = &TokenUsage{
 			InputTokens: r.InputTokens.Int64, OutputTokens: r.OutputTokens.Int64, TotalTokens: r.TotalTokens.Int64,
 		}
 	}
-	return result
+	if r.PrimaryArtifact.Valid {
+		var artifact Artifact
+		if err := json.Unmarshal([]byte(r.PrimaryArtifact.String), &artifact); err != nil {
+			return ChatSummary{}, fmt.Errorf("decode assistant primary artifact: %w", err)
+		}
+		result.PrimaryArtifact = &artifact
+	}
+	return result, nil
+}
+
+func selectPrimaryArtifact(current *Artifact, turns []Turn) *Artifact {
+	var selected *Artifact
+	hasPullRequest := false
+	if current != nil {
+		selectedArtifact := *current
+		selected = &selectedArtifact
+		hasPullRequest = current.Type == ArtifactTypePullRequest
+	}
+	for _, turn := range turns {
+		for _, artifact := range turn.Artifacts {
+			if artifact.Type == ArtifactTypePullRequest {
+				selectedArtifact := artifact
+				selected = &selectedArtifact
+				hasPullRequest = true
+				continue
+			}
+			if !hasPullRequest {
+				selectedArtifact := artifact
+				selected = &selectedArtifact
+			}
+		}
+	}
+	return selected
 }
 
 func usageColumns(usage *TokenUsage) (any, any, any) {

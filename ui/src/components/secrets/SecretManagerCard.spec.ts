@@ -1,8 +1,10 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SecretManagerInfo } from "../../api/types";
 import SecretManagerCard from "./SecretManagerCard.vue";
+
+const wrappers: Array<{ unmount: () => void }> = [];
 
 function manager(overrides: Partial<SecretManagerInfo> = {}): SecretManagerInfo {
   return {
@@ -24,6 +26,25 @@ function manager(overrides: Partial<SecretManagerInfo> = {}): SecretManagerInfo 
   };
 }
 
+function mountCard(
+  props: {
+    manager: SecretManagerInfo;
+    managedCount: number;
+    syncing?: boolean;
+    syncError?: string;
+    feedback?: string;
+  },
+  attachTo?: HTMLElement,
+) {
+  const wrapper = mount(SecretManagerCard, {
+    props,
+    attachTo,
+    global: { stubs: { RouterLink: true } },
+  });
+  wrappers.push(wrapper);
+  return wrapper;
+}
+
 describe("SecretManagerCard", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -31,53 +52,55 @@ describe("SecretManagerCard", () => {
   });
 
   afterEach(() => {
+    wrappers.forEach((wrapper) => wrapper.unmount());
+    wrappers.length = 0;
     vi.useRealTimers();
+    document.body.innerHTML = "";
   });
 
-  it("renders the compact Healthy resource card", () => {
-    const wrapper = mount(SecretManagerCard, {
-      props: { manager: manager(), managedCount: 12 },
-    });
+  it("renders a compact operational row and opens details in a Drawer", async () => {
+    const wrapper = mountCard({ manager: manager(), managedCount: 12 }, document.body);
 
-    expect(wrapper.get(".secret-manager-card-title").text()).toBe("Cloud.ru Secret Manager");
-    expect(wrapper.text()).toContain("Provides externally managed secrets");
-    expect(wrapper.text()).toContain("12 secrets");
-    expect(wrapper.get(".secret-manager-sync-time-desktop").text()).toBe("Last synced 2 min ago");
-    expect(wrapper.get(".secret-manager-sync-time-mobile").text()).toBe("2 min ago");
-    expect(wrapper.get(".secret-manager-next-sync-time .secret-manager-sync-time-desktop").text()).toBe("Next sync in 3 min");
-    expect(wrapper.get(".secret-manager-next-sync-time .secret-manager-sync-time-mobile").text()).toBe("Next in 3 min");
+    expect(wrapper.get(".secret-manager-row-copy strong").text()).toBe("Cloud.ru Secret Manager");
+    expect(wrapper.get(".secret-manager-row-copy > span").text()).toBe("12 secrets · 2 min ago");
     expect(wrapper.get(".secret-manager-badge--healthy").text()).toBe("Healthy");
-    expect(wrapper.get(".secret-manager-docs").attributes()).toMatchObject({
-      href: "https://cloud.ru/docs/secret-manager/",
-      target: "_blank",
-      rel: "noopener noreferrer",
-    });
+    expect(wrapper.find(".app-drawer-layer").exists()).toBe(false);
+
+    await wrapper.get(".secret-manager-row").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get(".app-drawer-panel").attributes("aria-labelledby")).toBe("secret-manager-infra-cloud-secrets-title");
+    expect(wrapper.get(".secret-manager-drawer-heading h2").text()).toBe("Cloud.ru Secret Manager");
+    expect(wrapper.text()).toContain("Provides externally managed secrets");
+    expect(wrapper.findAll(".secret-manager-details dd").map((item) => item.text())).toEqual(["12", "2 min ago", "in 3 min"]);
     expect(wrapper.get(".secret-manager-manage").attributes()).toMatchObject({
       href: "https://console.cloud.ru/spa/secret-manager/list?projectId=project-id",
       target: "_blank",
       rel: "noopener noreferrer",
     });
-    expect(wrapper.get(".secret-manager-manage").text()).toBe("Manage");
-    expect(wrapper.find(".secret-manager-manage .secret-manager-external-link").exists()).toBe(true);
-    expect(wrapper.text()).not.toContain("Some secrets are managed by");
+    expect(wrapper.get(".secret-manager-docs").attributes()).toMatchObject({
+      href: "https://cloud.ru/docs/secret-manager/",
+      target: "_blank",
+      rel: "noopener noreferrer",
+    });
+    expect(wrapper.get(".secret-manager-sync").text()).toBe("Sync");
+    expect(wrapper.find(".secret-manager-sync svg").exists()).toBe(false);
   });
 
-  it("omits missing optional metadata without rendering undefined", () => {
-    const wrapper = mount(SecretManagerCard, {
-      props: {
-        manager: manager({ provider: undefined, last_sync_at: undefined, next_sync_at: undefined, version: undefined }),
-        managedCount: 0,
-      },
+  it("omits missing optional links and sync metadata", async () => {
+    const wrapper = mountCard({
+      manager: manager({ provider: undefined, last_sync_at: undefined, next_sync_at: undefined, version: undefined }),
+      managedCount: 0,
     });
 
-    expect(wrapper.get(".secret-manager-card-title").text()).toBe("cloud-secrets Secret Manager");
-    expect(wrapper.text()).toContain("Never synced");
-    expect(wrapper.text()).toContain("0 secrets");
-    expect(wrapper.text()).not.toContain("undefined");
+    expect(wrapper.get(".secret-manager-row-copy strong").text()).toBe("cloud-secrets Secret Manager");
+    expect(wrapper.get(".secret-manager-row-copy > span").text()).toBe("0 secrets · Never synced");
+    await wrapper.get(".secret-manager-row").trigger("click");
+
     expect(wrapper.find(".secret-manager-docs").exists()).toBe(false);
     expect(wrapper.find(".secret-manager-manage").exists()).toBe(false);
-    expect(wrapper.find(".secret-manager-message").exists()).toBe(false);
-    expect(wrapper.find(".secret-manager-next-sync-time").exists()).toBe(false);
+    expect(wrapper.findAll(".secret-manager-details dd").map((item) => item.text())).toEqual(["0", "Never synced", "n/a"]);
+    expect(wrapper.text()).not.toContain("undefined");
   });
 
   it.each([
@@ -96,27 +119,35 @@ describe("SecretManagerCard", () => {
       hasDocs: false,
       hasManage: false,
     },
-  ])("renders only available provider links", ({ links, hasDocs, hasManage }) => {
-    const wrapper = mount(SecretManagerCard, {
-      props: {
-        manager: manager({ provider: { name: "Cloud.ru Secret Manager", links } }),
-        managedCount: 12,
-      },
+  ])("renders only available provider links in the Drawer", async ({ links, hasDocs, hasManage }) => {
+    const wrapper = mountCard({
+      manager: manager({ provider: { name: "Cloud.ru Secret Manager", links } }),
+      managedCount: 12,
     });
 
+    await wrapper.get(".secret-manager-row").trigger("click");
     expect(wrapper.find(".secret-manager-docs").exists()).toBe(hasDocs);
     expect(wrapper.find(".secret-manager-manage").exists()).toBe(hasManage);
   });
 
-  it("renders and disables the Syncing state", () => {
-    const wrapper = mount(SecretManagerCard, {
-      props: { manager: manager(), managedCount: 12, syncing: true },
-    });
+  it("renders and disables the Syncing state without a synchronization icon", async () => {
+    const wrapper = mountCard({ manager: manager(), managedCount: 12, syncing: true });
 
     expect(wrapper.get(".secret-manager-badge--syncing").text()).toBe("Syncing…");
-    expect(wrapper.get<HTMLButtonElement>(".secret-manager-sync").element.disabled).toBe(true);
-    expect(wrapper.get(".secret-manager-sync").text()).toBe("Syncing…");
-    expect(wrapper.findAll(".secret-manager-spinner")).toHaveLength(2);
+    await wrapper.get(".secret-manager-row").trigger("click");
+    const sync = wrapper.get<HTMLButtonElement>(".secret-manager-sync");
+    expect(sync.element.disabled).toBe(true);
+    expect(sync.text()).toBe("Syncing…");
+    expect(sync.find("svg").exists()).toBe(false);
+    expect(wrapper.findAll(".secret-manager-spinner")).toHaveLength(3);
+  });
+
+  it("emits synchronization from the Drawer", async () => {
+    const wrapper = mountCard({ manager: manager(), managedCount: 12 });
+
+    await wrapper.get(".secret-manager-row").trigger("click");
+    await wrapper.get(".secret-manager-sync").trigger("click");
+    expect(wrapper.emitted("sync")).toHaveLength(1);
   });
 
   it.each([
@@ -138,23 +169,13 @@ describe("SecretManagerCard", () => {
       message: "Controller is unavailable",
       disabled: true,
     },
-  ])("renders the $label state", ({ label, props, badgeClass, message, disabled }) => {
-    const wrapper = mount(SecretManagerCard, { props });
+  ])("renders the $label state in the row and Drawer", async ({ label, props, badgeClass, message, disabled }) => {
+    const wrapper = mountCard(props);
 
     expect(wrapper.get(badgeClass).text()).toBe(label);
+    expect(wrapper.get(".secret-manager-row-copy > span").text()).toBe(message);
+    await wrapper.get(".secret-manager-row").trigger("click");
     expect(wrapper.get(".secret-manager-message").text()).toBe(message);
     expect(wrapper.get<HTMLButtonElement>(".secret-manager-sync").element.disabled).toBe(disabled);
-  });
-
-  it("provides separate compact mobile metadata without changing the content hierarchy", () => {
-    const wrapper = mount(SecretManagerCard, {
-      props: { manager: manager(), managedCount: 1 },
-    });
-
-    expect(wrapper.find(".secret-manager-card-header").exists()).toBe(true);
-    expect(wrapper.find(".secret-manager-card-footer").exists()).toBe(true);
-    expect(wrapper.get(".secret-manager-sync-time-desktop").text()).toBe("Last synced 2 min ago");
-    expect(wrapper.get(".secret-manager-sync-time-mobile").text()).toBe("2 min ago");
-    expect(wrapper.text()).toContain("1 secret");
   });
 });

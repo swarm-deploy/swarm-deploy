@@ -12,11 +12,16 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
-// RestartSwarmService restarts a live service without waiting for task convergence.
+// RestartSwarmService restarts a replicated service or reruns a replicated job.
 func (h *handler) RestartSwarmService(ctx context.Context, params generated.RestartSwarmServiceParams) error {
 	service, err := h.serviceInspector.Inspect(ctx, params.ServiceID)
 	if err == nil {
-		_, err = h.serviceInspector.Restart(ctx, swarm.NewServiceIDReference(service.ID))
+		serviceRef := swarm.NewServiceIDReference(service.ID)
+		if service.Spec.Mode.ReplicatedJob != nil {
+			err = h.serviceInspector.RerunJob(ctx, serviceRef)
+		} else {
+			_, err = h.serviceInspector.Restart(ctx, serviceRef)
+		}
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to restart service", "service_id", params.ServiceID, "err", err)
@@ -25,7 +30,7 @@ func (h *handler) RestartSwarmService(ctx context.Context, params generated.Rest
 		case errors.Is(err, swarm.ErrServiceNotFound):
 			status, message = http.StatusNotFound, "service not found"
 		case errors.Is(err, swarm.ErrServiceModeUnsupported):
-			status, message = http.StatusBadRequest, "only replicated services can be restarted"
+			status, message = http.StatusBadRequest, "only replicated services and replicated jobs can be restarted"
 		case errors.Is(err, swarm.ErrServiceZeroReplicas):
 			status, message = http.StatusConflict, "cannot restart a service with zero configured replicas"
 		case errors.Is(err, swarm.ErrServiceUpdateConflict), errors.Is(err, swarm.ErrServiceConflict):

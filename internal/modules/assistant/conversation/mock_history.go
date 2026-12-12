@@ -41,6 +41,20 @@ func (m *MockHistoryStorage) EXPECT() *MockHistoryStorageMockRecorder {
 	return m.recorder
 }
 
+// MarkIncidentInvestigation mocks base method.
+func (m *MockHistoryStorage) MarkIncidentInvestigation(ctx context.Context, id string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkIncidentInvestigation", ctx, id)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// MarkIncidentInvestigation indicates an expected call of MarkIncidentInvestigation.
+func (mr *MockHistoryStorageMockRecorder) MarkIncidentInvestigation(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkIncidentInvestigation", reflect.TypeOf((*MockHistoryStorage)(nil).MarkIncidentInvestigation), ctx, id)
+}
+
 // MarkRead mocks base method.
 func (m *MockHistoryStorage) MarkRead(ctx context.Context, id string, sequence int) error {
 	m.ctrl.T.Helper()
@@ -69,6 +83,22 @@ func (m *MockHistoryStorage) ReadChat(ctx context.Context, id string) (Chat, boo
 func (mr *MockHistoryStorageMockRecorder) ReadChat(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadChat", reflect.TypeOf((*MockHistoryStorage)(nil).ReadChat), ctx, id)
+}
+
+// ReadChatMetadata mocks base method.
+func (m *MockHistoryStorage) ReadChatMetadata(ctx context.Context, id string) (Chat, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReadChatMetadata", ctx, id)
+	ret0, _ := ret[0].(Chat)
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// ReadChatMetadata indicates an expected call of ReadChatMetadata.
+func (mr *MockHistoryStorageMockRecorder) ReadChatMetadata(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadChatMetadata", reflect.TypeOf((*MockHistoryStorage)(nil).ReadChatMetadata), ctx, id)
 }
 
 // ReadChats mocks base method.
@@ -102,9 +132,9 @@ func (mr *MockHistoryStorageMockRecorder) ReadUsage(ctx, from, to, interval any)
 }
 
 // SaveTurns mocks base method.
-func (m *MockHistoryStorage) SaveTurns(ctx context.Context, id, createdBy string, usage TokenUsage, turns ...Turn) (int, error) {
+func (m *MockHistoryStorage) SaveTurns(ctx context.Context, id string, options SaveOptions, usage TokenUsage, turns ...Turn) (int, error) {
 	m.ctrl.T.Helper()
-	varargs := []any{ctx, id, createdBy, usage}
+	varargs := []any{ctx, id, options, usage}
 	for _, a := range turns {
 		varargs = append(varargs, a)
 	}
@@ -115,8 +145,23 @@ func (m *MockHistoryStorage) SaveTurns(ctx context.Context, id, createdBy string
 }
 
 // SaveTurns indicates an expected call of SaveTurns.
-func (mr *MockHistoryStorageMockRecorder) SaveTurns(ctx, id, createdBy, usage any, turns ...any) *gomock.Call {
+func (mr *MockHistoryStorageMockRecorder) SaveTurns(ctx, id, options, usage any, turns ...any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	varargs := append([]any{ctx, id, createdBy, usage}, turns...)
+	varargs := append([]any{ctx, id, options, usage}, turns...)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveTurns", reflect.TypeOf((*MockHistoryStorage)(nil).SaveTurns), varargs...)
+}
+
+// UpdateTitle mocks base method.
+func (m *MockHistoryStorage) UpdateTitle(ctx context.Context, id, title string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateTitle", ctx, id, title)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateTitle indicates an expected call of UpdateTitle.
+func (mr *MockHistoryStorageMockRecorder) UpdateTitle(ctx, id, title any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateTitle", reflect.TypeOf((*MockHistoryStorage)(nil).UpdateTitle), ctx, id, title)
 }

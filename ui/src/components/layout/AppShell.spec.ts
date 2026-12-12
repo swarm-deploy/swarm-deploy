@@ -40,6 +40,7 @@ describe("assistant launcher", () => {
   afterEach(() => {
     assistantStore.enabled = false;
     assistantStore.conversationID = "";
+    uiStore.assistantDrawerOpen = false;
   });
 
   it.each([
@@ -61,6 +62,73 @@ describe("assistant launcher", () => {
     expect(router.currentRoute.value.query).toEqual({ tab: "alerts", assistant: destination });
     expect(router.currentRoute.value.hash).toBe("#active");
     expect(push).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it("uses the same launcher from mobile navigation", async () => {
+    setActivePinia(createPinia());
+    assistantStore.enabled = true;
+    const router = testRouter();
+    await router.push("/events?tab=alerts");
+    const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
+
+    wrapper.getComponent({ name: "MobileNavigation" }).vm.$emit("toggle-assistant");
+    await flushPromises();
+
+    expect(router.currentRoute.value.query).toEqual({ tab: "alerts", assistant: "new" });
+    wrapper.unmount();
+  });
+
+  it("clears the reply and conversation when closing from the launcher", async () => {
+    setActivePinia(createPinia());
+    assistantStore.enabled = true;
+    uiStore.assistantDrawerOpen = true;
+    const router = testRouter();
+    await router.push("/events?tab=alerts&assistant=chat-1&reply=1#active");
+    const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
+
+    wrapper.getComponent({ name: "TopBar" }).vm.$emit("toggle-assistant");
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe("/events?tab=alerts#active");
+    wrapper.unmount();
+  });
+});
+
+describe("global modal navigation", () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  it("closes every global modal when the page changes", async () => {
+    const router = testRouter();
+    await router.push("/deployments");
+    const overviewStore = useOverviewStore();
+    overviewStore.alertDetailsModalOpen = true;
+    overviewStore.deploymentDetailsModalOpen = true;
+    overviewStore.commitDetailsModalOpen = true;
+    overviewStore.stackManifestModalOpen = true;
+    const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
+
+    await router.push("/events?tab=alerts");
+    await flushPromises();
+
+    expect(overviewStore.alertDetailsModalOpen).toBe(false);
+    expect(overviewStore.deploymentDetailsModalOpen).toBe(false);
+    expect(overviewStore.commitDetailsModalOpen).toBe(false);
+    expect(overviewStore.stackManifestModalOpen).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("keeps global modals open when only the page query changes", async () => {
+    const router = testRouter();
+    await router.push("/events?tab=alerts");
+    const overviewStore = useOverviewStore();
+    overviewStore.commitDetailsModalOpen = true;
+    const wrapper = shallowMount(AppShell, { global: { plugins: [router] } });
+
+    await router.push("/events?tab=events");
+    await flushPromises();
+
+    expect(overviewStore.commitDetailsModalOpen).toBe(true);
     wrapper.unmount();
   });
 });

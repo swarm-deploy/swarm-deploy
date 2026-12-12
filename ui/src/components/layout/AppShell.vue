@@ -3,19 +3,19 @@ import { t } from "../../i18n";
 import { computed, onMounted, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
+import { assistantQuery } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import { useCurrentUserStore } from "../../stores/currentUser";
 import { useOverviewStore } from "../../stores/overview";
 import { useUIStore } from "../../stores/ui";
 import AssistantDrawer from "../assistant/AssistantDrawer.vue";
+import MobileNavigation from "./MobileNavigation.vue";
 import SidebarNav from "./SidebarNav.vue";
 import TopBar from "./TopBar.vue";
-import ServiceStatusModal from "../overview/ServiceStatusModal.vue";
 import AlertDetailsModal from "../overview/AlertDetailsModal.vue";
 import CommitDetailsModal from "../overview/CommitDetailsModal.vue";
 import DeploymentDetailsModal from "../overview/DeploymentDetailsModal.vue";
 import StackManifestModal from "../overview/StackManifestModal.vue";
-import SecretDetailsModal from "../secrets/SecretDetailsModal.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -29,6 +29,15 @@ const currentUserLabel = computed(() => currentUserStore.displayName.trim() || t
 const assistantPinnedActive = computed(
   () => assistantStore.enabled && uiStore.assistantDrawerOpen && uiStore.assistantPinned,
 );
+
+watch(() => route.path, (path, previousPath) => {
+  if (!previousPath || path === previousPath) return;
+  if (overviewStore.alertDetailsModalOpen) overviewStore.closeAlertDetailsModal();
+  if (overviewStore.deploymentDetailsModalOpen) overviewStore.closeDeploymentDetailsModal();
+  if (overviewStore.commitDetailsModalOpen) overviewStore.closeCommitDetailsModal();
+  if (overviewStore.stackManifestModalOpen) overviewStore.closeStackManifestModal();
+}, { flush: "sync" });
+
 const linkedDeploymentID = computed(() => {
   const value = route.query.deployment_id;
   if (typeof value === "string") return value.trim();
@@ -81,14 +90,8 @@ async function handleAssistantToggle() {
     return;
   }
 
-  const query = { ...route.query };
-  if (uiStore.assistantDrawerOpen) {
-    delete query.assistant;
-  } else {
-    query.assistant = assistantStore.conversationID || "new";
-  }
-
-  await router.push({ query, hash: route.hash });
+  const assistant = uiStore.assistantDrawerOpen ? undefined : assistantStore.conversationID || "new";
+  await router.push({ query: assistantQuery(route.query, assistant), hash: route.hash });
 }
 
 onMounted(() => {
@@ -115,12 +118,14 @@ onMounted(() => {
         </div>
       </main>
     </div>
-    <ServiceStatusModal />
+    <MobileNavigation
+      :assistant-enabled="assistantStore.enabled"
+      @toggle-assistant="handleAssistantToggle"
+    />
     <AlertDetailsModal :linked="Boolean(linkedAlertID)" />
     <DeploymentDetailsModal />
     <CommitDetailsModal />
     <StackManifestModal />
-    <SecretDetailsModal />
     <AssistantDrawer />
   </div>
 </template>

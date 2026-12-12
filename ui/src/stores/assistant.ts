@@ -1,10 +1,18 @@
 import { defineStore } from "pinia";
 
-import { getAssistantChat, listAssistantChats, markAssistantChatRead, sendAssistantChat } from "../api/assistant";
+import {
+  getAssistantChat,
+  listAssistantChats,
+  markAssistantChatRead,
+  renameAssistantChat,
+  sendAssistantChat,
+} from "../api/assistant";
 import type {
   AssistantChatRequest,
   AssistantChatResponse,
   AssistantChatSummary,
+  AssistantArtifact,
+  AssistantSelection,
 } from "../api/types";
 import { t } from "../i18n";
 import { useUIStore } from "./ui";
@@ -21,13 +29,18 @@ export interface AssistantMessage {
   role: AssistantMessageRole;
   text: string;
   activity?: string[];
+  selection?: AssistantSelection;
   sequence?: number;
+  artifacts?: AssistantArtifact[];
 }
 
 interface AssistantState {
   enabled: boolean;
+  prefilledPrompt: string;
   pending: boolean;
   conversationID: string;
+  readOnly: boolean;
+  conversationTitle: string;
   activeRequestID: string;
   activity: string[];
   messages: AssistantMessage[];
@@ -44,8 +57,11 @@ interface AssistantState {
 export const useAssistantStore = defineStore("assistant", {
   state: (): AssistantState => ({
     enabled: true,
+    prefilledPrompt: "",
     pending: false,
     conversationID: "",
+    readOnly: false,
+    conversationTitle: "",
     activeRequestID: "",
     activity: [],
     messages: [],
@@ -66,8 +82,15 @@ export const useAssistantStore = defineStore("assistant", {
         uiStore.closeAssistantDrawer();
       }
     },
-    pushMessage(role: AssistantMessageRole, text: string, activity?: string[], sequence?: number) {
-      this.messages.push({ role, text, activity, sequence });
+    pushMessage(
+      role: AssistantMessageRole,
+      text: string,
+      activity?: string[],
+      sequence?: number,
+      selection?: AssistantSelection,
+      artifacts?: AssistantArtifact[],
+    ) {
+      this.messages.push({ role, text, activity, sequence, selection, artifacts });
     },
     async requestAssistant(payload: AssistantChatRequest): Promise<AssistantChatResponse> {
       return sendAssistantChat(payload);
@@ -103,6 +126,13 @@ export const useAssistantStore = defineStore("assistant", {
         this.readRequests.delete(key);
       }
     },
+    async renameChat(conversationID: string, title: string): Promise<string> {
+      const response = await renameAssistantChat(conversationID, title);
+      const chat = this.chats.find((item) => item.id === conversationID);
+      if (chat) chat.title = response.title;
+      if (this.conversationID === conversationID) this.conversationTitle = response.title;
+      return response.title;
+    },
     async toggleHistory() {
       this.historyOpen = !this.historyOpen;
       if (this.historyOpen) {
@@ -122,6 +152,8 @@ export const useAssistantStore = defineStore("assistant", {
       this.pending = false;
       this.chatHistoryStale = false;
       this.conversationID = "";
+      this.readOnly = false;
+      this.conversationTitle = "";
       this.activeRequestID = "";
       this.activity = [];
       this.messages = [];
@@ -151,13 +183,17 @@ export const useAssistantStore = defineStore("assistant", {
       this.pending = Boolean(active);
       this.chatHistoryStale = false;
       this.conversationID = chat.id;
+      this.readOnly = chat.read_only;
+      this.conversationTitle = chat.title;
       this.activeRequestID = active?.request_id || "";
       this.activity = active?.activity || [];
       this.messages = chat.messages.map((message) => ({
         role: message.role,
         text: message.content,
         activity: message.activity,
+        selection: message.selection,
         sequence: message.sequence,
+        artifacts: message.artifacts,
       }));
       this.unreadReplySequence = chat.unread
         ? chat.messages.filter((message) => message.role === "assistant").at(-1)?.sequence
@@ -224,6 +260,7 @@ export const useAssistantStore = defineStore("assistant", {
     },
     updateAssistantProgress(response: AssistantChatResponse) {
       this.conversationID = response.conversation_id || this.conversationID;
+      this.readOnly = response.read_only ?? this.readOnly;
       this.activeRequestID = response.request_id || this.activeRequestID;
       this.activity = response.activity || this.activity;
     },
@@ -235,6 +272,8 @@ export const useAssistantStore = defineStore("assistant", {
           response.answer || t("assistant.emptyAnswer"),
           this.activity.length > 0 ? [...this.activity] : undefined,
           response.answer_sequence,
+          response.selection,
+          response.artifacts,
         );
         this.unreadReplySequence = response.answer_sequence;
         this.activity = [];

@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	notificationtemplate "github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/template"
+	notificationactions "github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/actions"
 	"go.uber.org/mock/gomock"
 )
 
@@ -256,7 +256,7 @@ func TestTelegramLifecycleOperations(t *testing.T) {
 	}
 }
 
-func TestTelegramRendersURLButtonsBeforeSending(t *testing.T) {
+func TestTelegramSendsActions(t *testing.T) {
 	requests := make(chan map[string]jsontext.Value, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]jsontext.Value
@@ -268,28 +268,21 @@ func TestTelegramRendersURLButtonsBeforeSending(t *testing.T) {
 	t.Cleanup(server.Close)
 	notifier, err := newTelegramNotifier("ops", "123:token", "-100", &dispatcher.NopDispatcher{}, TelegramOptions{
 		Message: "{{ .StackName }} deployed", Retries: 1, APIBaseURL: server.URL,
-		Buttons: []notificationtemplate.ButtonSpec{
-			{Text: "Open {{ .StackName }}", URL: "https://example.com/deployments?deployment_id={{ .DeploymentID }}"},
-			{Text: "Optional", URL: "{{ .OptionalURL }}"},
-			{Text: "Telegram", URL: "tg://resolve?domain=deployments"},
-		},
 	})
 	require.NoError(t, err)
-	payload := map[string]string{"StackName": "web", "DeploymentID": "dep-1", "OptionalURL": "  "}
-	_, err = notifier.Notify(t.Context(), Message{Payload: payload})
+	payload := map[string]string{"StackName": "web"}
+	_, err = notifier.Notify(t.Context(), Message{Payload: payload, Actions: []notificationactions.Action{
+		{Text: "Open deployment", URL: "https://example.com/deployments?deployment_id=dep-1"},
+		{Text: "Open alert", URL: "https://example.com/events?alert_id=alert-1"},
+	}})
 	require.NoError(t, err)
 	require.Len(t, requests, 1)
 	body := <-requests
 	assert.JSONEq(t, `"web deployed"`, string(body["text"]))
 	assert.JSONEq(t, `{"inline_keyboard":[
-		[{"text":"Open web","url":"https://example.com/deployments?deployment_id=dep-1"}],
-		[{"text":"Telegram","url":"tg://resolve?domain=deployments"}]
+		[{"text":"Open deployment","url":"https://example.com/deployments?deployment_id=dep-1"}],
+		[{"text":"Open alert","url":"https://example.com/events?alert_id=alert-1"}]
 	]}`, string(body["reply_markup"]))
-
-	payload["OptionalURL"] = "javascript:alert(1)"
-	_, err = notifier.Notify(t.Context(), Message{Payload: payload})
-	require.ErrorContains(t, err, "buttons[1].url")
-	assert.Empty(t, requests)
 }
 
 func TestTelegramUsesSourceDefaultTemplate(t *testing.T) {
@@ -305,6 +298,26 @@ func TestTelegramUsesSourceDefaultTemplate(t *testing.T) {
 	actual, err := notifier.renderMessage(Message{Payload: map[string]any{"message": "source default"}})
 	require.NoError(t, err)
 	assert.Equal(t, "source default", actual)
+}
+
+func TestTelegramBoundsRenderedMessageWithoutChangingPayload(t *testing.T) {
+	notifier, err := newTelegramNotifier(
+		"ops",
+		"12345:ABCDEF",
+		"-1001234567890",
+		&dispatcher.NopDispatcher{},
+		TelegramOptions{DefaultMessage: "{{ .message }}"},
+	)
+	require.NoError(t, err)
+	original := strings.Repeat("界", telegramMessageLimit) + "🙂tail"
+	payload := map[string]any{"message": original}
+
+	actual, err := notifier.renderMessage(Message{Payload: payload})
+	require.NoError(t, err)
+	assert.LessOrEqual(t, telegramMessageLength(actual), telegramMessageLimit)
+	assert.Equal(t, telegramMessageLimit, telegramMessageLength(actual))
+	assert.True(t, strings.HasSuffix(actual, telegramTruncatedMessage))
+	assert.Equal(t, original, payload["message"], "presentation truncation must not alter structured payload data")
 }
 
 type roundTripperFunc func(*http.Request) (*http.Response, error)

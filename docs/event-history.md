@@ -54,9 +54,7 @@ Known terminal service convergence failures publish internal `DeployFailed` with
 `error_code=convergence_failed` and `stage=verification`; observation failures and
 verification interruptions publish `DeployInterrupted` with `verification_unknown`.
 Both events can carry an `image_pull_failed` finding and a masked registry
-diagnostic. Confirmed convergence failures open a sync alert immediately.
-A verification interruption with only temporary typed causes uses the
-three-failure threshold. Any permanent typed cause opens the alert immediately.
+diagnostic. These findings use the existing sync alert evaluation rules.
 A reconciliation step can fail after a successful Attempt. GitOps publishes internal
 `DeployPreparationFailed` with the failed stage and safe diagnostic. Alert Management
 opens or updates `sync_failed`, while the Attempt keeps its successful outcome.
@@ -81,7 +79,12 @@ Startup does not read, import, update or delete `event-history.json`. The file m
 remain as an operator-owned archive, but SQLite is the only active Event History store.
 The Outbox uses a bounded worker pool after publication commits and preserves ordering
 within each subscription. Failed projections retry independently. The internal `ServiceCatalogUpdated` event updates
-RAG after service metadata is committed and is excluded from user history.
+RAG after service metadata is committed and is excluded from user history. An empty stack
+means a full-catalog refresh after startup discovery, including external and standalone
+services and removal of stale embeddings. DeploySuccess still emits a stack-scoped refresh.
+Unchanged documents reuse cached embeddings. When
+`assistant.model.embeddingName` is empty, the Assistant acknowledges these events without
+embedding-provider requests or embedding-cache changes; lexical retrieval reads the catalog directly.
 
 History can be viewed via API:
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -19,18 +20,24 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webhookserver"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/logx"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/imagepin"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/buildinfo"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/fs"
@@ -38,6 +45,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
@@ -63,12 +71,6 @@ var modules = []module{
 		},
 	},
 	{
-		Name: "notifications",
-		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
-			return notifications.InitModule(ctx, cfg.Spec.Notifications, cnt.Event.Dispatcher, cnt.GetStorage())
-		},
-	},
-	{
 		Name: "alert-management",
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
 			mod, err := alertmanagement.InitModule(ctx, cfg, cnt)
@@ -79,8 +81,35 @@ var modules = []module{
 	{
 		Name: "deployments",
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
-			mod, err := deployments.InitModule(ctx, cfg, cnt)
+			mod, err := deployments.InitModule(ctx, deploymentModuleConfig(cfg), cnt)
 			cnt.Deployments = mod
+			return err
+		},
+	},
+	{
+		Name: "release-management",
+		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
+			mod, err := releasemanagement.InitModule(ctx, cfg, cnt)
+			cnt.ReleaseManagement = mod
+			return err
+		},
+	},
+	{
+		Name: "notifications",
+		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
+			return notifications.InitModule(
+				ctx, cfg.Spec.Notifications, cfg.Spec.Web.Origin, cfg.Spec.Web.BasePath, cfg.Spec.System.Language,
+				cnt.Event.Dispatcher, cnt.Event.Outbox, cnt.GetStorage(), notifications.ReleaseEnrichment{
+					Enabled: cfg.Spec.ReleaseManagement.Enabled, Deployments: cnt.Deployments.Store,
+				},
+			)
+		},
+	},
+	{
+		Name: "cluster",
+		Initialize: func(_ context.Context, cfg *config.Config, cnt *container) error {
+			mod, err := cluster.InitModule(cfg.Spec.Cluster, cnt)
+			cnt.Cluster = mod
 			return err
 		},
 	},
@@ -109,13 +138,61 @@ var modules = []module{
 		},
 	},
 	{
+		Name: "aggregation",
+		Initialize: func(_ context.Context, _ *config.Config, cnt *container) error {
+			cnt.Aggregation = aggregation.NewModule(
+				cnt.Deployments.Store, cnt.AlertManagement.Store, cnt.GitOps.GitRepository, cnt.Cluster.Journal,
+			)
+			return nil
+		},
+	},
+	{
+		Name:       "usecases",
+		Initialize: initializeUseCases,
+	},
+	{
 		Name: "assistant",
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
-			mod, err := assistant.InitModule(ctx, cfg, cnt, cnt.AssistantTexts)
+			mod, err := assistant.InitModule(
+				ctx, cfg, cnt, cnt.AssistantTexts, cnt.ServiceSelfHealChanger, cnt.ServiceImagePinner,
+				cnt.ReleaseManagement.Store, cnt.ResourceProfiles,
+			)
 			cnt.Assistant = mod
 			return err
 		},
 	},
+}
+
+func deploymentModuleConfig(cfg *config.Config) deployments.ModuleConfig {
+	return deployments.ModuleConfig{
+		PollInterval:       cfg.Spec.Deployments.PollInterval.Value,
+		InitJobMaxDuration: cfg.Spec.Deployments.InitJobs.MaxDuration.Value,
+		AgeIdentity:        cfg.Spec.GitOps.Secrets.Age.IdentityFile.Content,
+		GlobalPruneEnabled: cfg.Spec.GitOps.Sync.Policy.Prune,
+	}
+}
+
+func initializeUseCases(_ context.Context, cfg *config.Config, cnt *container) error {
+	if cnt.Cluster.ResourceProfiles != nil {
+		cnt.ResourceProfiles = usecase.NewResourceProfiles(
+			cnt.Cluster.ResourceProfiles, cnt.Resources.ServiceStore, cnt.Swarm.Services, cnt.Swarm.Nodes,
+		)
+	}
+	proposals, err := selfheal.New(
+		cnt.ConfigStore, cfg.Spec.GitOps.Sync.Policy.SelfHeal, cfg.Spec.GitOps.Git, cfg.Spec.DataDir,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize GitOps self-heal proposals: %w", err)
+	}
+	cnt.ServiceSelfHealChanger = usecase.NewServiceSelfHealChanger(cnt.Resources.ServiceStore, proposals)
+	imageProposals, err := imagepin.New(cnt.ConfigStore, cfg.Spec.GitOps.Git, cfg.Spec.DataDir)
+	if err != nil {
+		return fmt.Errorf("initialize GitOps image pin proposals: %w", err)
+	}
+	cnt.ServiceImagePinner = usecase.NewServiceImagePinner(
+		cnt.Resources.ServiceStore, cnt.Swarm.Services, imageProposals,
+	)
+	return nil
 }
 
 //nolint:funlen//not need
@@ -222,11 +299,13 @@ func main() {
 		cnt.Swarm,
 		cnt.Event,
 		cnt.Resources,
+		cnt.Cluster,
 		cnt.Recommendations.Store,
 		cnt.AlertManagement.Store,
 		cnt.Assistant.Service,
 		assistantTexts,
 		cnt.TaskLogs,
+		cnt.ResourceProfiles,
 	)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to init web server", slog.Any("err", err))
@@ -237,6 +316,7 @@ func main() {
 	syncControllerDone := make(chan struct{})
 
 	entrypoints := []entrypoint.Entrypoint{
+		serviceBootstrapEntrypoint(cnt.Resources.ServiceBootstrapper),
 		{
 			Name: "sync-controller",
 			Run: func(ctx context.Context) error {
@@ -263,9 +343,15 @@ func main() {
 			},
 		},
 		{
+			Name: "networks-collector",
+			Run: func(ctx context.Context) error {
+				return cnt.Resources.NetworkCollector.Run(ctx)
+			},
+		},
+		{
 			Name: "nodes-collector",
 			Run: func(ctx context.Context) error {
-				return cnt.Resources.NodeCollector.Run(ctx)
+				return cnt.Cluster.NodeCollector.Run(ctx)
 			},
 		},
 		{
@@ -305,6 +391,7 @@ func main() {
 		slog.Bool("assistant.enabled", cfg.Spec.Assistant.Enabled),
 	)
 	err = runner.Run()
+	err = closeClusterModule(ctx, cnt.Cluster, err)
 	if closeErr := db.Close(); closeErr != nil {
 		slog.ErrorContext(ctx, "failed to close database", slog.Any("err", closeErr))
 		if err == nil {
@@ -318,6 +405,29 @@ func main() {
 	}
 
 	shutdownTracing(tracerProvider)
+}
+
+// serviceBootstrapEntrypoint runs once after consumers register, in the runner's lifecycle goroutine.
+func serviceBootstrapEntrypoint(bootstrap *service.Bootstrapper) entrypoint.Entrypoint {
+	return entrypoint.Entrypoint{
+		Name: "service-bootstrap",
+		Run: func(ctx context.Context) error {
+			bootstrap.Run(ctx)
+			return nil
+		},
+	}
+}
+
+func closeClusterModule(ctx context.Context, module *cluster.Module, runErr error) error {
+	closeErr := module.Close()
+	if closeErr == nil {
+		return runErr
+	}
+	slog.ErrorContext(ctx, "failed to close cluster module", slog.Any("err", closeErr))
+	if runErr != nil {
+		return runErr
+	}
+	return closeErr
 }
 
 func loggingMiddlewares() []slogx.Middleware {
@@ -366,13 +476,24 @@ type container struct {
 
 	Event *event.Module
 	// Deployments owns deployment execution infrastructure.
-	Deployments     *deployments.Module
-	Resources       *resources.Module
+	Deployments *deployments.Module
+	// Aggregation provides shared read-only projections.
+	Aggregation       *aggregation.Module
+	ReleaseManagement *releasemanagement.Module
+	Resources         *resources.Module
+	// Cluster owns persisted node observations.
+	Cluster         *cluster.Module
 	GitOps          *gitops.Module
 	Recommendations *recommendations.Module
 	AlertManagement *alertmanagement.Module
 	Assistant       *assistant.Module
 	AssistantTexts  *texts.Localizer
+	// ServiceSelfHealChanger coordinates catalog and GitOps policy proposals.
+	ServiceSelfHealChanger *usecase.ServiceSelfHealChanger
+	// ServiceImagePinner coordinates runtime task evidence and GitOps image proposals.
+	ServiceImagePinner *usecase.ServiceImagePinner
+	// ResourceProfiles provides optional enriched Node Journal metrics.
+	ResourceProfiles *usecase.ResourceProfiles
 }
 
 // GetStorage returns the shared application database.
@@ -405,6 +526,11 @@ func (c *container) GetEventModule() *event.Module {
 // GetConfigStore returns the shared runtime configuration store.
 func (c *container) GetConfigStore() *configstore.ConfigStore { return c.ConfigStore }
 
+// GetClusterModule returns the initialized cluster module.
+func (c *container) GetClusterModule() *cluster.Module {
+	return c.Cluster
+}
+
 func (c *container) GetResourcesModule() *resources.Module {
 	return c.Resources
 }
@@ -412,6 +538,11 @@ func (c *container) GetResourcesModule() *resources.Module {
 // GetDeploymentsModule returns the initialized Deployments module.
 func (c *container) GetDeploymentsModule() *deployments.Module {
 	return c.Deployments
+}
+
+// GetReleaseManagementModule returns the Release Management read model.
+func (c *container) GetReleaseManagementModule() *releasemanagement.Module {
+	return c.ReleaseManagement
 }
 
 func (c *container) GetGitOpsModule() *gitops.Module {
@@ -426,3 +557,6 @@ func (c *container) GetRecommendationsModule() *recommendations.Module {
 func (c *container) GetAlertManagementModule() *alertmanagement.Module {
 	return c.AlertManagement
 }
+
+// GetAggregationModule returns initialized shared read projections.
+func (c *container) GetAggregationModule() *aggregation.Module { return c.Aggregation }

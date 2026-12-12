@@ -1,0 +1,151 @@
+package handlers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
+	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
+)
+
+// GenerateAssistantPostmortem creates or regenerates a postmortem from an investigated chat.
+func (h *handler) GenerateAssistantPostmortem(
+	ctx context.Context, params generated.GenerateAssistantPostmortemParams,
+) (*generated.AssistantPostmortem, error) {
+	result, err := h.assistant.GeneratePostmortem(ctx, params.ConversationID)
+	switch {
+	case postmortem.IsDomainError(err, postmortem.ErrorCodeChatNotFound):
+		return nil, withStatusError(http.StatusNotFound, errors.New(h.assistantTexts.Format(
+			"http.chat_not_found", map[string]any{"ID": params.ConversationID},
+		)))
+	case postmortem.IsDomainError(err, postmortem.ErrorCodeInvestigationRequired):
+		return nil, withStatusError(
+			http.StatusConflict,
+			errors.New(h.assistantTexts.Text("http.postmortem_investigation_required")),
+		)
+	case postmortem.IsDomainError(err, postmortem.ErrorCodeChatBusy):
+		return nil, withStatusError(
+			http.StatusConflict,
+			errors.New(h.assistantTexts.Text("http.postmortem_chat_busy")),
+		)
+	case err != nil:
+		slog.ErrorContext(ctx, "[assistant] failed to generate postmortem",
+			slog.String("conversation_id", params.ConversationID), slog.Any("err", err))
+		return nil, withStatusError(
+			http.StatusInternalServerError,
+			errors.New(h.assistantTexts.Text("http.postmortem_generation_failed")),
+		)
+	default:
+		return toGeneratedAssistantPostmortem(result.Postmortem), nil
+	}
+}
+
+// GetAssistantPostmortem returns one full postmortem by ID.
+func (h *handler) GetAssistantPostmortem(
+	ctx context.Context, params generated.GetAssistantPostmortemParams,
+) (*generated.AssistantPostmortem, error) {
+	item, err := h.assistant.GetPostmortem(ctx, params.PostmortemID)
+	if postmortem.IsDomainError(err, postmortem.ErrorCodePostmortemNotFound) {
+		return nil, withStatusError(http.StatusNotFound, errors.New(h.assistantTexts.Format(
+			"http.postmortem_not_found", map[string]any{"ID": params.PostmortemID},
+		)))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.postmortem_read_failed"), err)
+	}
+	return toGeneratedAssistantPostmortem(item), nil
+}
+
+// SearchAssistantPostmortems returns compact saved incident history.
+func (h *handler) SearchAssistantPostmortems(
+	ctx context.Context, params generated.SearchAssistantPostmortemsParams,
+) (*generated.AssistantPostmortemsResponse, error) {
+	from, to := optionalTimeParam(params.From), optionalTimeParam(params.To)
+	limit := 0
+	if params.Limit.Set {
+		limit = params.Limit.Value
+	}
+	items, err := h.assistant.SearchPostmortems(ctx, postmortemmodel.SearchFilter{
+		Query: params.Query.Value, Stack: params.Stack.Value, Service: params.Service.Value,
+		From: from, To: to, Limit: limit,
+	})
+	if postmortem.IsDomainError(err, postmortem.ErrorCodeInvalidTimeRange) {
+		return nil, withStatusError(http.StatusBadRequest, errors.New(h.assistantTexts.Text("http.usage_invalid_range")))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.postmortem_search_failed"), err)
+	}
+	result := make([]generated.AssistantPostmortemSummary, 0, len(items))
+	for _, item := range items {
+		result = append(result, toGeneratedAssistantPostmortemSummary(item))
+	}
+	return &generated.AssistantPostmortemsResponse{Postmortems: result}, nil
+}
+
+func toGeneratedAssistantPostmortem(item postmortemmodel.Postmortem) *generated.AssistantPostmortem {
+	timeline := make([]generated.AssistantPostmortemTimelineEntry, 0, len(item.Timeline))
+	for _, entry := range item.Timeline {
+		timeline = append(timeline, generated.AssistantPostmortemTimelineEntry{
+			At: optionalGeneratedTime(entry.At), Description: entry.Description, Assumption: entry.Assumption,
+		})
+	}
+	actions := make([]generated.AssistantPostmortemCorrectiveAction, 0, len(item.CorrectiveActions))
+	for _, action := range item.CorrectiveActions {
+		actions = append(actions, generated.AssistantPostmortemCorrectiveAction{
+			Description: action.Description,
+			Status:      generated.AssistantPostmortemCorrectiveActionStatus(action.Status),
+			Owner:       toOptString(action.Owner),
+			DueAt:       optionalGeneratedTime(action.DueAt),
+		})
+	}
+	return &generated.AssistantPostmortem{
+		ID: item.ID, SourceChatID: item.SourceChatID, Title: item.Title, Summary: item.Summary,
+		Resources: toGeneratedAssistantPostmortemResources(item.Resources), Impact: item.Impact, Timeline: timeline,
+		RootCause: item.RootCause, Resolution: item.Resolution, CorrectiveActions: actions,
+		References: generated.AssistantPostmortemReferences{
+			AlertIds:      append([]string(nil), item.References.AlertIDs...),
+			DeploymentIds: append([]string(nil), item.References.DeploymentIDs...),
+		},
+		Markdown: item.Markdown, IncidentStartedAt: optionalGeneratedTime(item.IncidentStartedAt),
+		IncidentEndedAt: optionalGeneratedTime(item.IncidentEndedAt), CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
+	}
+}
+
+func toGeneratedAssistantPostmortemSummary(item postmortemmodel.Summary) generated.AssistantPostmortemSummary {
+	return generated.AssistantPostmortemSummary{
+		ID: item.ID, SourceChatID: item.SourceChatID, Title: item.Title, Summary: item.Summary,
+		Resources:         toGeneratedAssistantPostmortemResources(item.Resources),
+		IncidentStartedAt: optionalGeneratedTime(item.IncidentStartedAt),
+		CreatedAt:         item.CreatedAt, UpdatedAt: item.UpdatedAt,
+	}
+}
+
+func toGeneratedAssistantPostmortemResources(
+	resources []postmortemmodel.Resource,
+) []generated.AssistantPostmortemResource {
+	result := make([]generated.AssistantPostmortemResource, 0, len(resources))
+	for _, resource := range resources {
+		result = append(result, generated.AssistantPostmortemResource{Stack: resource.Stack, Service: resource.Service})
+	}
+	return result
+}
+
+func optionalGeneratedTime(value *time.Time) generated.OptDateTime {
+	if value == nil {
+		return generated.OptDateTime{}
+	}
+	return generated.NewOptDateTime(*value)
+}
+
+func optionalTimeParam(value generated.OptDateTime) *time.Time {
+	if !value.Set {
+		return nil
+	}
+	result := value.Value
+	return &result
+}

@@ -6,7 +6,7 @@
 
 swarm-deploy is a Swarm-native GitOps controller inspired by Argo CD. It keeps stacks and networks aligned with Git, provides a service catalog and cluster UI, and adds audit events, notifications, observability, runtime automation, and an optional AI assistant.
 
-[Configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/) · [Basic example](./example/01-basic) · [Monitoring examples](./monitoring)
+[Configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/) · [Deployment examples](https://github.com/swarm-deploy/deploy-examples) · [Monitoring examples](./monitoring)
 
 ## Features
 
@@ -101,7 +101,7 @@ For local testing with Docker Swarm, GitOps, the assistant, and Jaeger MCP, use 
 
 ## Quick start
 
-Start with the [basic example](./example/01-basic) or generate a configuration with the [configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/).
+Deploy [one public `whoami` service](https://github.com/swarm-deploy/deploy-examples/tree/main/01-basic) on a dedicated Swarm manager, or use the [local test environment](./testenv) to try Git changes without an API key. For your own Git repository, generate a configuration with the [configuration wizard](https://swarm-deploy.github.io/swarm-deploy/docs/configurator/).
 
 A minimal configuration looks like this:
 
@@ -133,11 +133,28 @@ gitops:
 
 system:
   language: ru
+  # IANA timezone used by the assistant date tool. Defaults to UTC.
+  timezone: Europe/Moscow
+
+releaseManagement:
+  # Disabled by default. Enable release projection, notification enrichment, and assistant tools.
+  enabled: false
+
+cluster:
+  journal:
+    # Optional Node Journal gRPC endpoint. Omit or leave empty to keep node events disabled.
+    endpoint: node-journal:9090
 
 web:
   address: ":8080"
+  # Optional public origin used for notification links. Omit it to send notifications without actions.
+  origin: https://swarm-deploy.example
   # Optional URL prefix for both UI and API. Defaults to /.
   basePath: /swarm-deploy
+  # Optional names for the installed PWA. Both default to Swarm Deploy.
+  pwa:
+    name: "My Cluster"
+    shortName: "mc"
 
 healthServer:
   address: ":8082"
@@ -153,7 +170,17 @@ The 0.15.0 runtime configuration uses module sections. Update older configuratio
 
 `web.basePath` defaults to `/`. A trailing slash is normalized, so `/infrastructure/swarm/` serves the UI at `/infrastructure/swarm/` and the API below `/infrastructure/swarm/api/`. Path segments must use URL-unreserved ASCII characters (letters, digits, `-`, `_`, `.`, `~`); percent-encoding and ServeMux wildcard syntax are not accepted. The configured value is authoritative; `X-Forwarded-Prefix` is not used. Health, metrics, and webhook endpoints keep their independently configured paths.
 
-`system.language` sets the web interface language for the entire installation. Use `en` for English (the default) or `ru` for Russian. After editing the setting, restart swarm-deploy and refresh the page. The installation setting takes precedence over browser language preferences.
+`web.origin` is an optional public HTTP(S) origin such as `https://swarm-deploy.example`. When configured, swarm-deploy combines it with `web.basePath` to add localized deployment and alert actions to notifications. It must not contain credentials, a path, query, or fragment. Without it, notifications are sent without actions.
+
+`web.pwa.name` and `web.pwa.shortName` set the full and compact names shown for an installed PWA. Both default to `Swarm Deploy`. Restart swarm-deploy and reinstall the PWA after changing them so the browser picks up the updated manifest.
+
+`system.language` sets the UI and generated notification-action language for the entire installation. Use `en` for English (the default) or `ru` for Russian. After editing the setting, restart swarm-deploy and refresh the page. The installation setting takes precedence over browser language preferences.
+
+`system.timezone` sets the installation-wide calendar timezone using an IANA name such as `Europe/Moscow`, `Europe/Amsterdam`, or `Asia/Yekaterinburg`. It defaults to `UTC` and takes effect after swarm-deploy restarts. The assistant's `date` tool uses this timezone unless the user explicitly asks for another one. This setting does not change timestamp storage, API timestamp formats, or the browser timezone used by the UI.
+
+`assistant.model.embeddingName` enables embeddings when set to an explicit model identifier. Omit it or set it to `""` to use lexical service retrieval without embedding-provider requests. It no longer falls back to `assistant.model.name`; deployments relying on that fallback must set the embedding model explicitly. See [Assistant RAG configuration](docs/assistant.md#service-rag-index).
+
+`cluster.journal.endpoint` enables the optional Node Journal integration. When configured, the Cluster page adds an Events tab backed by the Node Journal gRPC read API. With a Node Journal server exposing `swarm_deploy.nodejournal.metrics.v1.ResourceProfileService` (gRPC API v0.2.0), Service Details shows historical resource profiles and Cluster node cards expose Top Consumers. The optional assistant can diagnose resource usage using the same connection; no extra endpoint is needed. Keep both services on a trusted network; this integration does not add a separate token. Omit the endpoint to keep the module disabled.
 
 Stacks are declared separately:
 
@@ -163,7 +190,9 @@ stacks:
     composeFile: myapp.yaml
 ```
 
-For a fuller setup with notifications, secret rotation, Downward metadata, tracing, and runtime options, see [`example/01-basic/swarm-deploy.yaml`](./example/01-basic/swarm-deploy.yaml).
+For a fuller setup with notifications, secret rotation, Downward metadata, tracing, and runtime options, see [`04-assistant/swarm-deploy.yaml`](https://github.com/swarm-deploy/deploy-examples/blob/main/04-assistant/swarm-deploy.yaml).
+
+Service-scoped release descriptions can be carried in Compose without changing deployment digest identity. See [Release Management](./docs/release-management.md).
 
 ### Recommended Swarm update configuration
 
@@ -234,8 +263,8 @@ supported alternatives, and security considerations.
 
 ## Examples
 
-- [Basic deployment](./example/01-basic)
-- [AI Assistant](./example/04-assistant)
+- [Basic deployment](https://github.com/swarm-deploy/deploy-examples/tree/main/01-basic)
+- [AI Assistant](https://github.com/swarm-deploy/deploy-examples/tree/main/04-assistant)
 - [Grafana and Prometheus monitoring](./monitoring)
 
 ## Ecosystem

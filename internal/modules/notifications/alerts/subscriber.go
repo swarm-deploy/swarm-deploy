@@ -7,16 +7,18 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/actions"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/notifiers"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
@@ -51,10 +53,11 @@ func parseSubscriptionID(id string) (events.AlertRecipient, error) {
 
 // Register subscribes all configured and persisted physical destinations to both transitions.
 func Register(
-	ctx context.Context, bus dispatcher.Dispatcher, db storage.Database, spec config.NotificationSpec,
+	ctx context.Context, bus dispatcher.Dispatcher, outboxRepository *outbox.Repository,
+	db storage.Database, spec config.NotificationSpec, actionBuilder actions.Builder,
 ) error {
 	store := NewStore(db)
-	if err := store.PruneCompleted(ctx); err != nil {
+	if err := pruneCompleted(ctx, db, store, outboxRepository); err != nil {
 		return err
 	}
 	recipients := make(map[events.AlertRecipient]bool)
@@ -76,7 +79,7 @@ func Register(
 	for _, recipient := range known {
 		recipients[recipient] = true
 	}
-	pending, err := outbox.New(db).ListDeliveries(ctx, outbox.ListDeliveriesFilter{
+	pending, err := outboxRepository.ListDeliveries(ctx, outbox.ListDeliveriesFilter{
 		SubscriptionIDPrefix: "alert:telegram:",
 		Statuses: []outbox.DeliveryStatus{
 			outbox.DeliveryStatusPending,
@@ -96,7 +99,9 @@ func Register(
 	}
 	for recipient := range recipients {
 		handler := dispatcher.External(&Subscriber{
-			store: store, spec: spec, recipient: recipient, publisher: bus, now: time.Now,
+			store: store, outbox: outboxRepository, db: db,
+			spec: spec, recipient: recipient, publisher: bus, now: time.Now,
+			actionBuilder: actionBuilder,
 		})
 		id := SubscriptionID(recipient)
 		if err = bus.Subscribe(events.TypeNameAlertOpened, id, handler); err != nil {
@@ -109,19 +114,46 @@ func Register(
 	return nil
 }
 
+func pruneCompleted(
+	ctx context.Context, db storage.Database, store *Store, outboxRepository *outbox.Repository,
+) error {
+	return db.WithinTransaction(ctx, func(ctx context.Context) error {
+		alertIDs, err := store.CompletedAlertIDs(ctx)
+		if err != nil {
+			return err
+		}
+		// Bound the SQL parameters for both the retention lookup and the delete.
+		const batchSize = 500
+		for batch := range slices.Chunk(alertIDs, batchSize) {
+			retained, inspectErr := outboxRepository.RetainedAlertLifecycleIDs(ctx, batch)
+			if inspectErr != nil {
+				return inspectErr
+			}
+			deletable := slices.DeleteFunc(batch, func(id string) bool { return retained[id] })
+			if err = store.DeleteCompleted(ctx, deletable); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // Subscriber delivers both lifecycle phases for one physical Telegram recipient.
 type Subscriber struct {
-	store      *Store
-	spec       config.NotificationSpec
-	recipient  events.AlertRecipient
-	publisher  dispatcher.Dispatcher
-	now        func() time.Time
-	apiBaseURL string
+	store         *Store
+	outbox        *outbox.Repository
+	db            storage.Database
+	spec          config.NotificationSpec
+	recipient     events.AlertRecipient
+	publisher     dispatcher.Dispatcher
+	now           func() time.Time
+	apiBaseURL    string
+	actionBuilder actions.Builder
 }
 
 // Handle applies an alert transition, with durable per-recipient progress.
 func (s *Subscriber) Handle(ctx context.Context, envelope events.Envelope) error {
-	if err := s.store.PruneCompleted(ctx); err != nil {
+	if err := pruneCompleted(ctx, s.db, s.store, s.outbox); err != nil {
 		return err
 	}
 	switch event := envelope.Event.(type) {
@@ -155,23 +187,24 @@ func (s *Subscriber) opened(ctx context.Context, alert events.AlertSnapshot) err
 	rule, chatName := s.route(alert.Kind)
 	payload := alert
 	parseMode := ""
-	if alert.Kind == string(alertmodel.AlertKindGitRepositoryUnavailable) && strings.TrimSpace(rule.Opened.Message) == "" {
+	if alert.Kind == string(alertdomain.AlertKindGitRepositoryUnavailable) &&
+		strings.TrimSpace(rule.Opened.Message) == "" {
 		payload.ResourceID = html.EscapeString(alert.ResourceID)
 		payload.Title = html.EscapeString(alert.Title)
 		payload.Message = html.EscapeString(alert.Message)
 		parseMode = telegramHTMLParseMode
-	} else if alert.Kind == string(alertmodel.AlertKindSyncFailed) && strings.TrimSpace(rule.Opened.Message) == "" {
+	} else if alert.Kind == string(alertdomain.AlertKindSyncFailed) && strings.TrimSpace(rule.Opened.Message) == "" {
 		payload = defaultSyncFailedPayload(alert)
 		parseMode = telegramHTMLParseMode
 	}
 	notifier, err := s.notifier(alert.Kind, chatName, notifiers.TelegramOptions{
-		Message: rule.AlertOpenedTemplate(alert.Kind), ParseMode: parseMode, Buttons: rule.Opened.Buttons,
+		Message: rule.AlertOpenedTemplate(alert.Kind), ParseMode: parseMode,
 	})
 	if err != nil {
 		return err
 	}
 	receipt, err := notifier.Notify(ctx, notifiers.Message{
-		Payload: payload, ButtonPayload: alert, Action: notifiers.ActionSend,
+		Payload: payload, Actions: s.actionBuilder.Alert(alert.ID), Action: notifiers.ActionSend,
 	})
 	if err != nil {
 		return err
@@ -194,7 +227,7 @@ func (s *Subscriber) resolved(ctx context.Context, event *events.AlertResolved) 
 	rule, chatName := s.route(alert.Kind)
 	payload := alert
 	parseMode := ""
-	if alert.Kind == string(alertmodel.AlertKindGitRepositoryUnavailable) &&
+	if alert.Kind == string(alertdomain.AlertKindGitRepositoryUnavailable) &&
 		strings.TrimSpace(rule.Resolved.Message) == "" {
 		payload.ResourceID = html.EscapeString(alert.ResourceID)
 		parseMode = telegramHTMLParseMode
@@ -204,18 +237,15 @@ func (s *Subscriber) resolved(ctx context.Context, event *events.AlertResolved) 
 		action = notifiers.Action(rule.AlertResolvedAction())
 	}
 	options := notifiers.TelegramOptions{
-		Message: rule.AlertResolvedTemplate(alert.Kind), ParseMode: parseMode, Buttons: rule.Resolved.Buttons,
-	}
-	if action == notifiers.ActionEdit && rule.Resolved.Buttons == nil {
-		options.Buttons = rule.Opened.Buttons
-		options.EditOnlyButtons = true
+		Message: rule.AlertResolvedTemplate(alert.Kind), ParseMode: parseMode,
 	}
 	notifier, err := s.notifier(alert.Kind, chatName, options)
 	if err != nil {
 		return err
 	}
 	receipt, err := notifier.Notify(ctx, notifiers.Message{
-		Payload: payload, ButtonPayload: alert, Action: action, TargetMessageID: link.OpenedMessageID.Int64,
+		Payload: payload, Actions: s.actionBuilder.Alert(alert.ID),
+		Action: action, TargetMessageID: link.OpenedMessageID.Int64,
 	})
 	if err != nil {
 		return err
@@ -245,7 +275,7 @@ func (s *Subscriber) resolutionLink(
 }
 
 func (s *Subscriber) shouldResolveWithoutLink(ctx context.Context, event *events.AlertResolved) (bool, error) {
-	openingRecipients, openingPending, err := s.store.OpeningRecipients(ctx, event.Alert.ID)
+	openingRecipients, openingPending, err := s.outbox.AlertOpeningRecipients(ctx, event.Alert.ID)
 	if err != nil {
 		return false, err
 	}
@@ -303,8 +333,8 @@ func (s *Subscriber) notifier(kind, chatName string, options notifiers.TelegramO
 	options.SOCKS5Address = telegram.Proxy.SOCKS5.Address.Value
 	options.APIBaseURL = s.apiBaseURL
 	publisher := s.publisher
-	if kind == string(alertmodel.AlertKindMessengerUnavailable) ||
-		kind == string(alertmodel.AlertKindMessengerMisconfigured) {
+	if kind == string(alertdomain.AlertKindMessengerUnavailable) ||
+		kind == string(alertdomain.AlertKindMessengerMisconfigured) {
 		// Messenger health alerts cannot create or resolve other messenger health alerts.
 		publisher = &dispatcher.NopDispatcher{}
 	}

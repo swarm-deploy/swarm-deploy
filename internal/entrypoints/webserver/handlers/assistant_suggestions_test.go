@@ -15,11 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -29,12 +29,12 @@ import (
 func TestAssistantSuggestionsReturnsAllSourcesInDeterministicOrder(t *testing.T) {
 	deploymentDB := testutil.OpenSQLite(t)
 	createSuccessfulDeployment(t, deploymentDB, "monitoring", assistantCompose("ip-scanner"), "deploy-1")
-	alerts := alertstore.NewSQLStore(testutil.OpenSQLite(t))
+	alerts := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
 	openedAt := time.Date(2026, time.October, 21, 17, 30, 0, 0, time.FixedZone("offset", 2*60*60))
 	resolvedAt := openedAt.Add(time.Hour)
-	require.NoError(t, alerts.Create(t.Context(), alertmodel.Alert{
-		ID: "123", Fingerprint: "sync_failed:stack:auth", Kind: alertmodel.AlertKindSyncFailed,
-		ResourceType: alertmodel.ResourceTypeStack, ResourceID: "auth", Status: alertmodel.AlertStatusResolved,
+	require.NoError(t, alerts.Create(t.Context(), alertdomain.Alert{
+		ID: "123", Fingerprint: "sync_failed:stack:auth", Kind: alertdomain.AlertKindSyncFailed,
+		ResourceType: alertdomain.ResourceTypeStack, ResourceID: "auth", Status: alertdomain.AlertStatusResolved,
 		Title: "do not expose this title", Message: "password=do-not-expose", DeploymentID: "deployment-123",
 		FailureStage: "apply", ErrorCode: "apply_failed", Commit: "abc123", Occurrences: 1,
 		OpenedAt: openedAt, UpdatedAt: resolvedAt, ResolvedAt: &resolvedAt,
@@ -118,7 +118,7 @@ func TestAssistantSuggestionsUsesLatestActuallyChangedService(t *testing.T) {
 
 	response, _ := requestAssistantSuggestions(t, "en", &handler{
 		deployments: deploymentstore.NewStore(db),
-		alerts:      alertstore.NewSQLStore(testutil.OpenSQLite(t)),
+		alerts:      alertrepository.NewSQLStore(testutil.OpenSQLite(t)),
 	})
 
 	require.Len(t, response.Suggestions, 3)
@@ -128,17 +128,17 @@ func TestAssistantSuggestionsUsesLatestActuallyChangedService(t *testing.T) {
 }
 
 func TestAssistantSuggestionsSelectsLatestAlertByCreationTime(t *testing.T) {
-	alerts := alertstore.NewSQLStore(testutil.OpenSQLite(t))
+	alerts := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
 	base := time.Date(2026, time.October, 21, 10, 0, 0, 0, time.UTC)
-	require.NoError(t, alerts.Create(t.Context(), alertmodel.Alert{
-		ID: "older", Fingerprint: "older", Kind: alertmodel.AlertKindNodeDisconnected,
-		ResourceType: alertmodel.ResourceTypeNode, ResourceID: "worker-old", Status: alertmodel.AlertStatusOpen,
+	require.NoError(t, alerts.Create(t.Context(), alertdomain.Alert{
+		ID: "older", Fingerprint: "older", Kind: alertdomain.AlertKindNodeDisconnected,
+		ResourceType: alertdomain.ResourceTypeNode, ResourceID: "worker-old", Status: alertdomain.AlertStatusOpen,
 		OpenedAt: base, UpdatedAt: base.Add(3 * time.Hour),
 	}))
 	closedAt := base.Add(2 * time.Hour)
-	require.NoError(t, alerts.Create(t.Context(), alertmodel.Alert{
-		ID: "newer", Fingerprint: "newer", Kind: alertmodel.AlertKindNodeDisconnected,
-		ResourceType: alertmodel.ResourceTypeNode, ResourceID: "worker-2", Status: alertmodel.AlertStatusResolved,
+	require.NoError(t, alerts.Create(t.Context(), alertdomain.Alert{
+		ID: "newer", Fingerprint: "newer", Kind: alertdomain.AlertKindNodeDisconnected,
+		ResourceType: alertdomain.ResourceTypeNode, ResourceID: "worker-2", Status: alertdomain.AlertStatusResolved,
 		OpenedAt: base.Add(time.Hour), UpdatedAt: closedAt, ResolvedAt: &closedAt,
 	}))
 
@@ -157,25 +157,25 @@ func TestAlertSuggestionQuestionTemplates(t *testing.T) {
 	createdAt := time.Date(2026, time.October, 21, 12, 0, 0, 0, time.UTC)
 	testCases := []struct {
 		name         string
-		kind         alertmodel.AlertKind
-		resourceType alertmodel.ResourceType
+		kind         alertdomain.AlertKind
+		resourceType alertdomain.ResourceType
 		resourceID   string
 		want         string
 	}{
-		{name: "deployment", kind: alertmodel.AlertKindSyncFailed, resourceType: alertmodel.ResourceTypeStack,
+		{name: "deployment", kind: alertdomain.AlertKindSyncFailed, resourceType: alertdomain.ResourceTypeStack,
 			resourceID: "payments", want: "Why did the deployment of payments fail?"},
-		{name: "git", kind: alertmodel.AlertKindGitRepositoryUnavailable,
-			resourceType: alertmodel.ResourceTypeRepository, resourceID: "origin", want: "Why is Git connectivity unavailable?"},
-		{name: "node", kind: alertmodel.AlertKindNodeDisconnected, resourceType: alertmodel.ResourceTypeNode,
+		{name: "git", kind: alertdomain.AlertKindGitRepositoryUnavailable,
+			resourceType: alertdomain.ResourceTypeRepository, resourceID: "origin", want: "Why is Git connectivity unavailable?"},
+		{name: "node", kind: alertdomain.AlertKindNodeDisconnected, resourceType: alertdomain.ResourceTypeNode,
 			resourceID: "worker-2", want: "Why is node worker-2 unavailable?"},
-		{name: "unknown", kind: alertmodel.AlertKind("future_kind"), resourceType: alertmodel.ResourceType("service"),
+		{name: "unknown", kind: alertdomain.AlertKind("future_kind"), resourceType: alertdomain.ResourceType("service"),
 			resourceID: "nginx", want: "What caused the alert for service nginx?"},
-		{name: "unknown without resource", kind: alertmodel.AlertKind("future_kind"), want: "What caused this alert?"},
+		{name: "unknown without resource", kind: alertdomain.AlertKind("future_kind"), want: "What caused this alert?"},
 	}
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			suggestion, ok := assistantAlertSuggestion(newTestAssistantTexts(t, "en"), alertmodel.Alert{
+			suggestion, ok := assistantAlertSuggestion(newTestAssistantTexts(t, "en"), alertdomain.Alert{
 				ID: "alert-id", Kind: testCase.kind, ResourceType: testCase.resourceType,
 				ResourceID: testCase.resourceID, OpenedAt: createdAt,
 			})
@@ -187,12 +187,12 @@ func TestAlertSuggestionQuestionTemplates(t *testing.T) {
 }
 
 func TestAssistantSuggestionsUnknownAlertKindOmitsUnavailableContext(t *testing.T) {
-	alerts := alertstore.NewSQLStore(testutil.OpenSQLite(t))
+	alerts := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
 	openedAt := time.Date(2026, time.October, 21, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, alerts.Create(t.Context(), alertmodel.Alert{
-		ID: "alert-id", Fingerprint: "future", Kind: alertmodel.AlertKind("future_kind"),
-		ResourceType: alertmodel.ResourceType("service"), ResourceID: "nginx",
-		Status: alertmodel.AlertStatusOpen, OpenedAt: openedAt, UpdatedAt: openedAt,
+	require.NoError(t, alerts.Create(t.Context(), alertdomain.Alert{
+		ID: "alert-id", Fingerprint: "future", Kind: alertdomain.AlertKind("future_kind"),
+		ResourceType: alertdomain.ResourceType("service"), ResourceID: "nginx",
+		Status: alertdomain.AlertStatusOpen, OpenedAt: openedAt, UpdatedAt: openedAt,
 		ErrorCode: "apply_failed\nextra", FailureStage: "\t",
 		Title: "hidden title", Message: "raw stack trace must not be exposed",
 	}))
@@ -257,12 +257,12 @@ func TestAssistantSuggestionsDynamicFailuresRemainHTTP200(t *testing.T) {
 				createSuccessfulDeployment(t, deploymentDB, "app", assistantCompose("api"), "deploy")
 			}
 			alertDB := openSuggestionDatabase(t)
-			alerts := alertstore.NewSQLStore(alertDB)
+			alerts := alertrepository.NewSQLStore(alertDB)
 			if testCase.withAlert {
-				require.NoError(t, alerts.Create(t.Context(), alertmodel.Alert{
-					ID: "alert", Fingerprint: "alert", Kind: alertmodel.AlertKindGitRepositoryUnavailable,
-					ResourceType: alertmodel.ResourceTypeRepository, ResourceID: "origin",
-					Status: alertmodel.AlertStatusOpen, OpenedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+				require.NoError(t, alerts.Create(t.Context(), alertdomain.Alert{
+					ID: "alert", Fingerprint: "alert", Kind: alertdomain.AlertKindGitRepositoryUnavailable,
+					ResourceType: alertdomain.ResourceTypeRepository, ResourceID: "origin",
+					Status: alertdomain.AlertStatusOpen, OpenedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 				}))
 			}
 			if testCase.deploymentUnavailable {
@@ -316,14 +316,14 @@ func createSuccessfulDeployment(
 ) {
 	t.Helper()
 	publisher := eventbus.NewOutboxDispatcher(outbox.New(db))
-	service := deployments.NewService(db, publisher)
+	service := deploymentcontroller.NewService(db, publisher)
 	attempt, err := service.StartIfChanged(
-		t.Context(), stack, commit, file, true, deployments.StartOptions{TargetServices: file.Compose.Services.Names()},
+		t.Context(), stack, commit, file, true, deploymentcontroller.StartOptions{TargetServices: file.Compose.Services.Names()},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, attempt)
-	require.NoError(t, service.Complete(t.Context(), attempt.ID, deployments.Completion{
-		Outcome: deployments.CompletionSucceeded,
+	require.NoError(t, service.Complete(t.Context(), attempt.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionSucceeded,
 	}))
 }
 

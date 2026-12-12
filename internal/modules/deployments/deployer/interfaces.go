@@ -11,7 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/secrets"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -21,6 +21,8 @@ type Result struct {
 	SpecificationOnlyServices []string
 	// Verification contains the known rollout obligations produced by execution.
 	Verification deploymentmodel.Verification
+	// VerificationPerformed reports that convergence was checked for at least one service.
+	VerificationPerformed bool
 	// InitJobs contains completed Init Job executions in execution order.
 	InitJobs []InitJobResult
 }
@@ -102,6 +104,8 @@ type StackRequest struct {
 	Desired compose.Compose
 	// PreservedServices are omitted from registry authentication refresh.
 	PreservedServices []string
+	// LiveServices is the current stack observation used only for registry authentication maintenance.
+	LiveServices []swarm.StackService
 	// Options controls recovery of previous failed updates.
 	Options StackOptions
 	// BeforeUpdate optionally records a service generation durably before Docker apply.

@@ -6,7 +6,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 )
 
 // ListNodes returns current Docker Swarm nodes snapshot.
@@ -23,6 +23,7 @@ func NewListNodes(nodesStore NodesReader) *ListNodes {
 func (l *ListNodes) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
 		Name:        config.AssistantToolNameSwarmNodeList,
+		Category:    "cluster",
 		Description: "Returns current Docker Swarm nodes snapshot.",
 		ParametersJSONSchema: map[string]any{
 			"type":       "object",
@@ -43,7 +44,7 @@ func (l *ListNodes) Execute(ctx context.Context, _ routing.Request) (routing.Res
 		return routing.Response{}, err
 	}
 	payload := struct {
-		Nodes []swarm.Node `json:"nodes"`
+		Nodes []clusterdomain.Node `json:"nodes"`
 	}{
 		Nodes: nodes,
 	}

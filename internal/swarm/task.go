@@ -31,13 +31,7 @@ func (t ServiceTask) Fault() faults.Coded {
 		if message, found := strings.CutPrefix(t.Error, registryErrorPrefix); found {
 			return registryPullFault(t.Error, strings.TrimSpace(message))
 		}
-		// The classic image store can surface a Registry error code without the prefix.
-		switch t.Error {
-		case "unsupported", "unsupported: The operation is unsupported.":
-			return newRegistryPullError(t.Error, false)
-		case "denied", "unauthorized":
-			return &dockerFaultError{cause: errors.New(t.Error), code: faults.CodeImagePullDenied, summary: t.Error}
-		}
+
 	}
 	if code == "" {
 		return nil
@@ -58,44 +52,23 @@ func registryPullFault(diagnostic, message string) faults.Coded {
 	if message == "" {
 		return nil
 	}
-	first, rest, _ := strings.Cut(message, "\n")
-	code, summary := registryResponseCode(first)
-	// Moby can join several Registry responses with independent detail strings.
-	if rest != "" {
-		for line := range strings.SplitSeq(rest, "\n") {
-			line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), registryErrorPrefix))
-			if next, _ := registryResponseCode(line); next != code {
-				return newRegistryPullError(diagnostic, true)
-			}
-		}
+	// Combined responses are useful diagnostics, not proof of a permanent cause.
+	if strings.ContainsAny(message, "\r\n") {
+		return newRegistryPullError(diagnostic, true)
 	}
-	if code == faults.CodeImagePullDenied {
-		return &dockerFaultError{cause: errors.New(diagnostic), code: code, summary: summary}
-	}
-	return newRegistryPullError(diagnostic, code == "")
-}
-
-// registryResponseCode recognizes explicit permanent responses. Other responses may be retried.
-func registryResponseCode(line string) (faults.Code, string) {
-	line = strings.TrimSpace(line)
-	// Docker can also repeat the diagnostic in a colon-separated error chain.
-	if head, tail, ok := strings.Cut(line, ": "); ok &&
-		head == strings.TrimSpace(strings.TrimPrefix(tail, registryErrorPrefix)) {
-		line = head
-	}
-	base, _, _ := strings.Cut(line, " - ")
+	base, _, _ := strings.Cut(message, " - ")
 	for _, pattern := range dockerFaultPatterns {
 		if pattern.code == faults.CodeImagePullDenied && strings.EqualFold(base, pattern.text) {
-			return faults.CodeImagePullDenied, base
+			return &dockerFaultError{cause: errors.New(diagnostic), code: faults.CodeImagePullDenied, summary: base}
 		}
 	}
 	switch strings.ToLower(base) {
 	case "unauthorized", "denied", "authentication required", "requested access to the resource is denied":
-		return faults.CodeImagePullDenied, base
+		return &dockerFaultError{cause: errors.New(diagnostic), code: faults.CodeImagePullDenied, summary: base}
 	case "unsupported", "the operation is unsupported.":
-		return faults.CodeImagePullFailed, base
+		return newRegistryPullError(diagnostic, false)
 	default:
-		return "", ""
+		return newRegistryPullError(diagnostic, true)
 	}
 }
 

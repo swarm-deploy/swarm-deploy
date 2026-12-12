@@ -6,7 +6,8 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 )
@@ -20,15 +21,21 @@ type globalConfiguration struct {
 }
 
 type configOverview struct {
-	GitOps        gitOpsSettings       `json:"gitops"`
-	Deployments   deploymentSettings   `json:"deployments"`
-	Event         eventSettings        `json:"event"`
-	System        systemSettings       `json:"system"`
-	Notifications notificationSettings `json:"notifications"`
-	Web           webSettings          `json:"web"`
-	HealthServer  healthServerSettings `json:"healthServer"`
-	Assistant     assistantSettings    `json:"assistant"`
-	Hostings      hostingSettings      `json:"hostings"`
+	Cluster           clusterSettings           `json:"cluster"`
+	GitOps            gitOpsSettings            `json:"gitops"`
+	Deployments       deploymentSettings        `json:"deployments"`
+	ReleaseManagement releaseManagementSettings `json:"releaseManagement"`
+	Event             eventSettings             `json:"event"`
+	System            systemSettings            `json:"system"`
+	Notifications     notificationSettings      `json:"notifications"`
+	Web               webSettings               `json:"web"`
+	HealthServer      healthServerSettings      `json:"healthServer"`
+	Assistant         assistantSettings         `json:"assistant"`
+	Hostings          hostingSettings           `json:"hostings"`
+}
+
+type clusterSettings struct {
+	JournalEnabled bool `json:"journalEnabled"`
 }
 
 type gitOpsSettings struct {
@@ -38,6 +45,12 @@ type gitOpsSettings struct {
 	GitPollInterval   string       `json:"gitPollInterval,omitempty"`
 	WebhookEnabled    bool         `json:"webhookEnabled"`
 	GlobalPolicy      gitOpsPolicy `json:"globalPolicy"`
+	// SyncAuthType is the configured authentication type for Git synchronization.
+	SyncAuthType config.GitAuthType `json:"syncAuthType"`
+	// PushAuthType is the effective authentication type for publishing proposal branches.
+	PushAuthType config.GitAuthType `json:"pushAuthType"`
+	// GitHubPullRequestsConfigured indicates that the write remote and API token are configured for PR creation.
+	GitHubPullRequestsConfigured bool `json:"githubPullRequestsConfigured"`
 }
 
 type gitOpsPolicy struct {
@@ -57,12 +70,17 @@ type deploymentSettings struct {
 	InitJobDefaultTimeout string `json:"initJobDefaultTimeout"`
 }
 
+type releaseManagementSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
 type eventSettings struct {
 	HistoryCapacity int `json:"historyCapacity"`
 }
 
 type systemSettings struct {
 	Language config.Language `json:"language"`
+	Timezone string          `json:"timezone"`
 	LogLevel string          `json:"logLevel"`
 	Tracing  tracingSettings `json:"tracing"`
 }
@@ -97,8 +115,15 @@ type alertRouteSettings struct {
 }
 
 type webSettings struct {
-	BasePath       string `json:"basePath"`
-	Authentication string `json:"authentication"`
+	Origin         string      `json:"origin,omitempty"`
+	BasePath       string      `json:"basePath"`
+	Authentication string      `json:"authentication"`
+	PWA            pwaSettings `json:"pwa"`
+}
+
+type pwaSettings struct {
+	Name      string `json:"name"`
+	ShortName string `json:"shortName"`
 }
 
 type healthServerSettings struct {
@@ -123,8 +148,9 @@ type hostingSettings struct {
 }
 
 type hostingIntegration struct {
-	Type     string `json:"type"`
-	AuthMode string `json:"authMode"`
+	Type string `json:"type"`
+	// ReleaseLookupTokenConfigured indicates whether the release lookup client has an API token.
+	ReleaseLookupTokenConfigured bool `json:"releaseLookupTokenConfigured"`
 }
 
 func projectGlobalConfiguration(
@@ -135,28 +161,33 @@ func projectGlobalConfiguration(
 	notifications, configuredEvents := projectEventNotifications(spec.Notifications)
 	assistant, allowedNames := projectAssistant(spec.Assistant, allowed, builtins)
 
-	authMode := "anonymous"
-	if spec.Hostings.GitHub.Token != "" {
-		authMode = "authenticated"
-	}
-
 	return globalConfiguration{
 		overview: configOverview{
-			GitOps: gitOps,
+			Cluster: clusterSettings{JournalEnabled: strings.TrimSpace(spec.Cluster.Journal.Endpoint) != ""},
+			GitOps:  gitOps,
 			Deployments: deploymentSettings{
 				PollInterval:          configDuration(spec.Deployments.PollInterval.Value),
 				InitJobDefaultTimeout: configDuration(spec.Deployments.InitJobs.MaxDuration.Value),
 			},
-			Event:         eventSettings{HistoryCapacity: spec.Event.History.Capacity},
-			System:        projectSystem(spec.System),
-			Notifications: notifications,
-			Web:           webSettings{BasePath: spec.Web.BasePath, Authentication: spec.Web.Security.Authentication.Strategy()},
+			ReleaseManagement: releaseManagementSettings{Enabled: spec.ReleaseManagement.Enabled},
+			Event:             eventSettings{HistoryCapacity: spec.Event.History.Capacity},
+			System:            projectSystem(spec.System),
+			Notifications:     notifications,
+			Web: webSettings{
+				Origin:         spec.Web.Origin,
+				BasePath:       spec.Web.BasePath,
+				Authentication: spec.Web.Security.Authentication.Strategy(),
+				PWA:            pwaSettings{Name: spec.Web.PWA.Name, ShortName: spec.Web.PWA.ShortName},
+			},
 			HealthServer: healthServerSettings{
 				HealthcheckPath: httpRoutePath(spec.HealthServer.Healthz.Path),
 				MetricsPath:     httpRoutePath(spec.HealthServer.Metrics.Path),
 			},
 			Assistant: assistant,
-			Hostings:  hostingSettings{Integrations: []hostingIntegration{{Type: "github", AuthMode: authMode}}},
+			Hostings: hostingSettings{Integrations: []hostingIntegration{{
+				Type:                         "github",
+				ReleaseLookupTokenConfigured: spec.Hostings.GitHub.Token != "",
+			}}},
 		},
 		imageTag:     imageTagSettings{Required: imageTag.Required, NoLatest: imageTag.NoLatest, OnlySHA: imageTag.OnlySHA},
 		events:       configuredEvents,
@@ -167,12 +198,16 @@ func projectGlobalConfiguration(
 
 func (c *globalConfiguration) section(section string) any {
 	switch section {
+	case "cluster":
+		return c.overview.Cluster
 	case "gitops":
 		settings := c.overview.GitOps
 		settings.GlobalPolicy.ImageTag = &c.imageTag
 		return settings
 	case "deployments":
 		return c.overview.Deployments
+	case "releaseManagement":
+		return c.overview.ReleaseManagement
 	case "event":
 		return c.overview.Event
 	case "system":
@@ -199,12 +234,16 @@ func (c *globalConfiguration) section(section string) any {
 }
 
 func projectGitOps(spec config.GitOpsSpec) gitOpsSettings {
+	push, apiToken := spec.Git.ForPush()
 	settings := gitOpsSettings{
-		SyncMode:          spec.Sync.Mode,
-		ReconcileInterval: configDuration(spec.Sync.Interval.Value),
-		GitPollingEnabled: spec.Sync.GitPollingEnabled(),
-		WebhookEnabled:    spec.Sync.Webhook.Enabled,
-		GlobalPolicy:      gitOpsPolicy{SelfHeal: spec.Sync.Policy.SelfHeal, Prune: spec.Sync.Policy.Prune},
+		SyncMode:                     spec.Sync.Mode,
+		SyncAuthType:                 gitAuthType(spec.Git.Auth.Type),
+		PushAuthType:                 gitAuthType(push.Auth.Type),
+		GitHubPullRequestsConfigured: apiToken != "" && githosting.SupportsGitHubPullRequests(push.Repository),
+		ReconcileInterval:            configDuration(spec.Sync.Interval.Value),
+		GitPollingEnabled:            spec.Sync.GitPollingEnabled(),
+		WebhookEnabled:               spec.Sync.Webhook.Enabled,
+		GlobalPolicy:                 gitOpsPolicy{SelfHeal: spec.Sync.Policy.SelfHeal, Prune: spec.Sync.Policy.Prune},
 	}
 	if settings.GitPollingEnabled {
 		settings.GitPollInterval = configDuration(spec.Git.Pull.Interval.Value)
@@ -212,8 +251,23 @@ func projectGitOps(spec config.GitOpsSpec) gitOpsSettings {
 	return settings
 }
 
+func gitAuthType(authType config.GitAuthType) config.GitAuthType {
+	switch authType {
+	case config.GitAuthTypeHTTP, config.GitAuthTypeSSH:
+		return authType
+	case "", config.GitAuthTypeNone:
+		return config.GitAuthTypeNone
+	default:
+		return "unknown"
+	}
+}
+
 func projectSystem(spec config.SystemSpec) systemSettings {
-	settings := systemSettings{Language: spec.Language.Effective(), LogLevel: spec.Log.Level.Level().String()}
+	settings := systemSettings{
+		Language: spec.Language.Effective(),
+		Timezone: spec.Timezone.Name(),
+		LogLevel: spec.Log.Level.Level().String(),
+	}
 	if spec.Tracing == nil {
 		return settings
 	}
@@ -258,10 +312,10 @@ func projectEventNotifications(spec config.NotificationSpec) (notificationSettin
 }
 
 func projectAlertRouting(spec config.NotificationSpec, telegramConfigured bool) []alertRouteSettings {
-	kinds := [...]alertmodel.AlertKind{
-		alertmodel.AlertKindSyncFailed, alertmodel.AlertKindNodeDisconnected, alertmodel.AlertKindGitRepositoryUnavailable,
-		alertmodel.AlertKindServiceDrift, alertmodel.AlertKindMessengerUnavailable,
-		alertmodel.AlertKindMessengerMisconfigured,
+	kinds := [...]alertdomain.AlertKind{
+		alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected, alertdomain.AlertKindGitRepositoryUnavailable,
+		alertdomain.AlertKindServiceDrift, alertdomain.AlertKindMessengerUnavailable,
+		alertdomain.AlertKindMessengerMisconfigured,
 	}
 	routingSettings := make([]alertRouteSettings, 0, len(kinds))
 	for _, kind := range kinds {
@@ -270,13 +324,13 @@ func projectAlertRouting(spec config.NotificationSpec, telegramConfigured bool) 
 		if telegramConfigured {
 			settings.ConfiguredRecipients = len(spec.AlertRecipients(string(kind)))
 			switch kind {
-			case alertmodel.AlertKindMessengerUnavailable:
+			case alertdomain.AlertKindMessengerUnavailable:
 				settings.ConfiguredRecipients = 0
 				settings.RecipientPolicy = "disabledForMessengerUnavailable"
-			case alertmodel.AlertKindMessengerMisconfigured:
+			case alertdomain.AlertKindMessengerMisconfigured:
 				settings.RecipientPolicy = "excludeFailingDestination"
-			case alertmodel.AlertKindSyncFailed, alertmodel.AlertKindNodeDisconnected,
-				alertmodel.AlertKindGitRepositoryUnavailable, alertmodel.AlertKindServiceDrift:
+			case alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected,
+				alertdomain.AlertKindGitRepositoryUnavailable, alertdomain.AlertKindServiceDrift:
 			}
 		}
 		if settings.ConfiguredRecipients > 0 {

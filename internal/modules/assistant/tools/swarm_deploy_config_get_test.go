@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,10 +16,14 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
+	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
+	"go.uber.org/mock/gomock"
 )
 
 const defaultConfigFixture = `gitops:
@@ -41,6 +48,12 @@ func loadConfigForTool(t *testing.T, custom bool) config.Spec {
     auth:
       type: http
       http: {username: git-user-canary, passwordPath: %[1]s}
+    push:
+      repository: git@github.com:owner-canary/repo-canary.git
+      auth:
+        type: ssh
+        ssh: {privateKeyPath: %[1]s}
+      apiTokenPath: %[1]s
   sync:
     mode: webhook
     interval: 13s
@@ -50,9 +63,12 @@ func loadConfigForTool(t *testing.T, custom bool) config.Spec {
   stacks: {file: stacks.yaml}
   secrets: {age: {identityFile: %[1]s}}
 deployments: {pollInterval: 4s, initJobs: {maxDuration: 7m}}
+releaseManagement: {enabled: true}
+cluster: {journal: {endpoint: journal-canary.invalid:8090}}
 event: {history: {capacity: 17}}
 system:
   language: ru
+  timezone: Europe/Moscow
   log: {level: DEBUG}
   tracing:
     transport: http
@@ -83,7 +99,9 @@ notifications:
     SyncFailed:
       telegram: [{chats: [default, chat-alias-canary], resolved: {action: edit}}]
 web:
+  origin: https://swarm.example
   basePath: /swarm/
+  pwa: {name: "My Cluster", shortName: "mc"}
   security: {authentication: {authProxy: {loginHeader: X-Login-Canary}}}
 healthServer:
   address: health-bind-canary:8081
@@ -111,10 +129,43 @@ hostings: {github: {token: github-token-canary}}
 	return cfg.Spec
 }
 
-func configToolExecutor(spec config.Spec) *Executor {
-	return NewExecutor(&resources.Module{}, &gitops.Module{}, nil, &alertmanagement.Module{},
+func configToolExecutor(spec config.Spec, releaseReaders ...ReleaseReader) *Executor {
+	return NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec)
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, nil, nil, releaseReaders...)
+}
+
+func TestReleaseToolsAreRegisteredOnlyWithReleaseReader(t *testing.T) {
+	spec := loadConfigForTool(t, false)
+	disabled := configToolExecutor(spec)
+	enabled := configToolExecutor(spec, releasestore.NewSQLStore(testutil.OpenSQLite(t)))
+	definitionNames := func(executor *Executor) map[string]bool {
+		names := make(map[string]bool)
+		for _, definition := range executor.Definitions() {
+			names[string(definition.Name)] = true
+		}
+		return names
+	}
+	assert.False(t, definitionNames(disabled)["release_list"])
+	assert.False(t, definitionNames(disabled)["release_get"])
+	assert.True(t, definitionNames(enabled)["release_list"])
+	assert.True(t, definitionNames(enabled)["release_get"])
+	_, err := disabled.Execute(t.Context(), routing.Request{ToolName: "release_get", Payload: `{"id":"release"}`})
+	assert.ErrorContains(t, err, "unknown tool")
+}
+
+func TestExecutorWiresConfiguredTimezoneIntoDate(t *testing.T) {
+	executor := configToolExecutor(loadConfigForTool(t, true))
+	dateTool, ok := executor.tools[string(config.AssistantToolNameDate)].(*Date)
+	require.True(t, ok)
+	source := time.Date(2026, time.November, 29, 21, 30, 0, 0, time.UTC)
+	dateTool.now = func() time.Time { return source }
+
+	payload := executeDate(t, dateTool, dateRequest{})
+
+	assert.Equal(t, "2026-11-30T00:30:00+03:00", payload.Time)
+	assert.Equal(t, source.Unix(), payload.Unix)
+	assert.Equal(t, "Europe/Moscow", payload.Timezone)
 }
 
 func TestSwarmDeployConfigGet(t *testing.T) {
@@ -127,39 +178,50 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 	}{
 		{"", `{
   "gitops":{"syncMode":"hybrid","reconcileInterval":"1m","gitPollingEnabled":true,"gitPollInterval":"30s","webhookEnabled":false,
-    "globalPolicy":{"selfHeal":false,"prune":false}},
-  "deployments":{"pollInterval":"2s","initJobDefaultTimeout":"10m"},"event":{"historyCapacity":500},
-  "system":{"language":"en","logLevel":"INFO","tracing":{"enabled":false}},
+    "globalPolicy":{"selfHeal":false,"prune":false},"syncAuthType":"none","pushAuthType":"none","githubPullRequestsConfigured":false},
+  "deployments":{"pollInterval":"2s","initJobDefaultTimeout":"10m"},"releaseManagement":{"enabled":false},"cluster":{"journalEnabled":false},"event":{"historyCapacity":500},
+  "system":{"language":"en","timezone":"UTC","logLevel":"INFO","tracing":{"enabled":false}},
   "notifications":{"telegramConfigured":false,"eventTypes":[]},
-  "web":{"basePath":"/","authentication":"none"},"healthServer":{"healthcheckPath":"/healthz","metricsPath":"/metrics"},
+  "web":{"basePath":"/","authentication":"none","pwa":{"name":"Swarm Deploy","shortName":"Swarm Deploy"}},
+  "healthServer":{"healthcheckPath":"/healthz","metricsPath":"/metrics"},
   "assistant":{"enabled":false,"toolAccess":{"mode":"unrestricted"},"maxOutputTokens":800,"conversationInMemoryTTL":"1h"},
-  "hostings":{"integrations":[{"type":"github","authMode":"anonymous"}]}
+  "hostings":{"integrations":[{"type":"github","releaseLookupTokenConfigured":false}]}
 }`, `{
   "gitops":{"syncMode":"webhook","reconcileInterval":"13s","gitPollingEnabled":false,"webhookEnabled":true,
-    "globalPolicy":{"selfHeal":true,"prune":true}},
-  "deployments":{"pollInterval":"4s","initJobDefaultTimeout":"7m"},"event":{"historyCapacity":17},
-  "system":{"language":"ru","logLevel":"DEBUG","tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}},
+    "globalPolicy":{"selfHeal":true,"prune":true},"syncAuthType":"http","pushAuthType":"ssh","githubPullRequestsConfigured":true},
+  "deployments":{"pollInterval":"4s","initJobDefaultTimeout":"7m"},"releaseManagement":{"enabled":true},"cluster":{"journalEnabled":true},"event":{"historyCapacity":17},
+  "system":{"language":"ru","timezone":"Europe/Moscow","logLevel":"DEBUG",
+    "tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}},
   "notifications":{"telegramConfigured":true,"telegramMaxAttemptsPerAction":7,"eventTypes":["DeploySuccess"]},
-  "web":{"basePath":"/swarm","authentication":"auth_proxy"},"healthServer":{"healthcheckPath":"/live","metricsPath":"/prometheus"},
+  "web":{"origin":"https://swarm.example","basePath":"/swarm","authentication":"auth_proxy","pwa":{"name":"My Cluster","shortName":"mc"}},
+  "healthServer":{"healthcheckPath":"/live","metricsPath":"/prometheus"},
   "assistant":{"enabled":true,"toolAccess":{"mode":"allowlist"},"maxOutputTokens":1200,"conversationInMemoryTTL":"30m"},
-  "hostings":{"integrations":[{"type":"github","authMode":"authenticated"}]}
+  "hostings":{"integrations":[{"type":"github","releaseLookupTokenConfigured":true}]}
 }`},
 		{"gitops",
 			`{"syncMode":"hybrid","reconcileInterval":"1m","gitPollingEnabled":true,"gitPollInterval":"30s","webhookEnabled":false,
+			  "syncAuthType":"none","pushAuthType":"none","githubPullRequestsConfigured":false,
 			  "globalPolicy":{"selfHeal":false,"prune":false,"imageTag":{"required":false,"noLatest":false,"onlySHA":false}}}`,
 			`{"syncMode":"webhook","reconcileInterval":"13s","gitPollingEnabled":false,"webhookEnabled":true,
+			  "syncAuthType":"http","pushAuthType":"ssh","githubPullRequestsConfigured":true,
 			  "globalPolicy":{"selfHeal":true,"prune":true,"imageTag":{"required":true,"noLatest":true,"onlySHA":true}}}`},
 		{"deployments", `{"pollInterval":"2s","initJobDefaultTimeout":"10m"}`, `{"pollInterval":"4s","initJobDefaultTimeout":"7m"}`},
+		{"releaseManagement", `{"enabled":false}`, `{"enabled":true}`},
+		{"cluster", `{"journalEnabled":false}`, `{"journalEnabled":true}`},
 		{"event", `{"historyCapacity":500}`, `{"historyCapacity":17}`},
-		{"system", `{"language":"en","logLevel":"INFO","tracing":{"enabled":false}}`,
-			`{"language":"ru","logLevel":"DEBUG","tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}}`},
-		{"web", `{"basePath":"/","authentication":"none"}`, `{"basePath":"/swarm","authentication":"auth_proxy"}`},
+		{"system", `{"language":"en","timezone":"UTC","logLevel":"INFO","tracing":{"enabled":false}}`,
+			`{"language":"ru","timezone":"Europe/Moscow","logLevel":"DEBUG",
+			  "tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}}`},
+		{"web", `{"basePath":"/","authentication":"none","pwa":{"name":"Swarm Deploy","shortName":"Swarm Deploy"}}`,
+			`{"origin":"https://swarm.example","basePath":"/swarm","authentication":"auth_proxy","pwa":{"name":"My Cluster","shortName":"mc"}}`},
 		{"healthServer", `{"healthcheckPath":"/healthz","metricsPath":"/metrics"}`, `{"healthcheckPath":"/live","metricsPath":"/prometheus"}`},
 		{"assistant",
 			`{"enabled":false,"toolAccess":{"mode":"unrestricted"},"maxOutputTokens":800,"conversationInMemoryTTL":"1h"}`,
 			`{"enabled":true,"toolAccess":{"mode":"allowlist","allowedTools":["date","swarm_deploy_config_get"]},
 			  "maxOutputTokens":1200,"conversationInMemoryTTL":"30m"}`},
-		{"hostings", `{"integrations":[{"type":"github","authMode":"anonymous"}]}`, `{"integrations":[{"type":"github","authMode":"authenticated"}]}`},
+		{"hostings",
+			`{"integrations":[{"type":"github","releaseLookupTokenConfigured":false}]}`,
+			`{"integrations":[{"type":"github","releaseLookupTokenConfigured":true}]}`},
 		{"notifications", `{"telegramConfigured":false,"eventTypes":[],"events":[],"alertRouting":[
 		  {"kind":"sync_failed","source":"builtInDefault","configuredRecipients":0},
 		  {"kind":"node_disconnected","source":"builtInDefault","configuredRecipients":0},
@@ -204,6 +266,45 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 	}
 }
 
+func TestSwarmDeployConfigGetGitAuthentication(t *testing.T) {
+	spec := loadConfigForTool(t, true)
+	spec.GitOps.Git.Repository = "https://github.com/owner-canary/repo-canary.git"
+	spec.Hostings.GitHub.Token = ""
+
+	for _, tc := range []struct {
+		name                  string
+		pushRepository        string
+		configurePullRequests bool
+		wantPushAuthType      string
+		wantPullRequests      bool
+	}{
+		{"inherit sync credentials", "", false, "http", false},
+		{"create PR without release lookup token", "", true, "http", true},
+		{"different host clears inherited credentials", "git@gitlab.com:owner-canary/repo-canary.git", true, "none", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configured := spec
+			configured.GitOps.Git.Push = nil
+			if tc.configurePullRequests {
+				configured.GitOps.Git.Push = &config.GitPushSpec{
+					Repository: tc.pushRepository,
+					APIToken:   spec.GitOps.Git.Push.APIToken,
+				}
+			}
+			result, err := configToolExecutor(configured).Execute(t.Context(), routing.Request{
+				ToolName: configGetToolName, Payload: `{}`,
+			})
+			require.NoError(t, err)
+			assert.Contains(t, result, `"syncAuthType":"http"`)
+			assert.Contains(t, result, fmt.Sprintf(`"pushAuthType":%q`, tc.wantPushAuthType))
+			assert.Contains(t, result, fmt.Sprintf(`"githubPullRequestsConfigured":%t`, tc.wantPullRequests))
+			assert.Contains(t, result, `"releaseLookupTokenConfigured":false`)
+			assert.NotContains(t, result, "anonymous")
+			assert.NotContains(t, result, "-canary")
+		})
+	}
+}
+
 func TestSwarmDeployConfigGetArgumentsAndAllowlist(t *testing.T) {
 	spec := loadConfigForTool(t, false)
 	executor := configToolExecutor(spec)
@@ -218,7 +319,7 @@ func TestSwarmDeployConfigGetArgumentsAndAllowlist(t *testing.T) {
 	schema, err := json.Marshal(definition.ParametersJSONSchema)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"type":"object","additionalProperties":false,"properties":{"section":{"type":"string",
- "enum":["gitops","deployments","event","system","notifications","web","healthServer","assistant","hostings"]}}}`, string(schema))
+ "enum":["gitops","deployments","releaseManagement","event","system","notifications","web","healthServer","assistant","hostings","cluster"]}}}`, string(schema))
 
 	cases := []any{`{"section":"unknown-canary"}`, `{"section":""}`, `{"section":null}`, `{"section":3}`,
 		`{"section":"gitops","stack":"unexpected-stack-canary"}`, `{"section":"gitops","section":"gitops"}`,
@@ -252,4 +353,35 @@ func TestSwarmDeployConfigGetTelegramFallback(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Contains(t, result, `"telegramMaxAttemptsPerAction":3`)
+}
+
+func TestDockerEventToolsAreRegisteredOnlyWithJournalReader(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
+			spec := loadConfigForTool(t, false)
+			spec.Assistant.Tools = []string{"swarm_deploy_config_get", "docker_event_list", "docker_event_get"}
+			var reader DockerEventReader
+			if enabled {
+				spec.Cluster.Journal.Endpoint = "journal-canary.invalid:9000"
+				reader = journalmock.NewMockJournalReader(gomock.NewController(t))
+			}
+			executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
+				&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, reader, nil)
+			response, err := executor.Execute(t.Context(), routing.Request{ToolName: configGetToolName, Payload: `{"section":"assistant"}`})
+			require.NoError(t, err)
+			for _, name := range []string{"docker_event_list", "docker_event_get"} {
+				exists := slices.ContainsFunc(executor.Definitions(), func(def routing.ToolDefinition) bool { return string(def.Name) == name })
+				assert.Equal(t, enabled, exists)
+				assert.Equal(t, enabled, strings.Contains(response, name))
+				if !enabled {
+					_, err = executor.Execute(t.Context(), routing.Request{ToolName: name, Payload: `{}`})
+					assert.ErrorContains(t, err, "unknown tool")
+				}
+			}
+			overview, err := executor.Execute(t.Context(), routing.Request{ToolName: configGetToolName, Payload: `{}`})
+			require.NoError(t, err)
+			assert.Contains(t, overview, fmt.Sprintf(`"journalEnabled":%t`, enabled))
+			assert.NotContains(t, overview, "journal-canary")
+		})
+	}
 }
