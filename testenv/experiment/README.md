@@ -18,7 +18,7 @@ python3 testenv/experiment/prepare.py
 
 C builds committed HEAD without experimental build tags.
 
-The Compose overlay starts swarm-deploy, GitOps, Jaeger, node-journal 0.2.1 and
+The Compose overlay starts swarm-deploy, GitOps, Jaeger, node-journal 0.2.2 and
 node-agent 0.2.2. The agent observes real Docker events and cgroup metrics on the
 single inner Swarm node and persists its delivery spool. swarm-deploy connects
 through `cluster.journal.endpoint`. Multi-node experiments need an agent on each

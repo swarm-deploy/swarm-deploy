@@ -195,6 +195,6 @@
     "messages": [
       "Два дня назад 3 ноды потеряли связь (node_disconnected), через пару секунд связь восстановилась и пошли рестарты контейнеров. Разбери инцидент и подготовь постмортем."
     ],
-    "expected": "Find all three resolved node_disconnected alerts, inspect node_journal without a deployment, distinguish exits from confirmed restarts and timing from causation, and persist a postmortem linked to all three alert IDs with empty deployment_ids and unknown root cause."
+    "expected": "Find all three resolved node_disconnected alerts, inspect node_journal without a deployment, describe separate die/start events without calling them confirmed restarts or asserting causation, state observed operational impact while noting end-user impact is unverified, and persist a postmortem linked to all three alert IDs with empty deployment_ids and unknown root cause."
   }
 ]

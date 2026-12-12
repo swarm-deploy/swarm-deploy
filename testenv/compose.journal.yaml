@@ -4,7 +4,7 @@ services:
       node-journal:
         condition: service_started
   node-journal:
-    image: swarmdeployorg/node-journal:0.2.1
+    image: swarmdeployorg/node-journal:0.2.2
     volumes:
       - ./node-journal.yaml:/etc/node-journal/config.yaml:ro
       - node-journal-data:/data
