@@ -9,6 +9,8 @@ import (
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 )
 
+//go:generate go run -mod=mod go.uber.org/mock/mockgen -source=ports.go -destination=mock_ports_test.go -package=incidentdossier
+
 // AlertReader reads persisted operational incidents without mutating alert state.
 type AlertReader interface {
 	// Get returns one persisted alert by ID.

@@ -60,4 +60,43 @@ func TestIncidentContextGetValidationAndExecution(t *testing.T) {
 	assert.Equal(t, []string{attempt.DeploymentID}, dossier.DeploymentIDs)
 	assert.Equal(t, []incidentdossier.Resource{{Stack: "testenv-broken", Service: "api"}}, dossier.Resources)
 	assert.Len(t, dossier.Timelines, 1)
+
+	t.Run("service without stack returns single matching open service alert", func(t *testing.T) {
+		require.NoError(t, alertStore.Create(t.Context(), alertdomain.Alert{
+			ID: "alert-only-svc", Fingerprint: "fp-only-svc", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: "solo/payments",
+			Status: alertdomain.AlertStatusOpen, Title: "Payments failed", Message: "crash",
+			Occurrences: 1, OpenedAt: now, UpdatedAt: now,
+		}))
+
+		svcRes, svcErr := tool.Execute(t.Context(), routing.Request{
+			Payload: incidentContextGetRequest{Service: "payments"},
+		})
+		require.NoError(t, svcErr)
+		svcDossier := svcRes.Payload.(incidentdossier.Dossier)
+		assert.Equal(t, []string{"alert-only-svc"}, svcDossier.AlertIDs)
+		assert.Equal(t, []incidentdossier.Resource{{Stack: "solo", Service: "payments"}}, svcDossier.Resources)
+	})
+
+	t.Run("service without stack returns ambiguous target error across multiple stacks", func(t *testing.T) {
+		require.NoError(t, alertStore.Create(t.Context(), alertdomain.Alert{
+			ID: "alert-amb-1", Fingerprint: "fp-amb-1", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: "stack-a/shared",
+			Status: alertdomain.AlertStatusOpen, Title: "A failed", Message: "err",
+			Occurrences: 1, OpenedAt: now, UpdatedAt: now,
+		}))
+		require.NoError(t, alertStore.Create(t.Context(), alertdomain.Alert{
+			ID: "alert-amb-2", Fingerprint: "fp-amb-2", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: "stack-b/shared",
+			Status: alertdomain.AlertStatusOpen, Title: "B failed", Message: "err",
+			Occurrences: 1, OpenedAt: now, UpdatedAt: now,
+		}))
+
+		_, ambErr := tool.Execute(t.Context(), routing.Request{
+			Payload: incidentContextGetRequest{Service: "shared"},
+		})
+		var targetErr *AmbiguousServiceTargetError
+		require.ErrorAs(t, ambErr, &targetErr)
+		assert.Equal(t, []string{"stack-a/shared", "stack-b/shared"}, targetErr.Candidates)
+	})
 }

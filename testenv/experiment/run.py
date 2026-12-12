@@ -43,7 +43,19 @@ def request(path, data=None, base=API):
         return json.load(response)
 
 
+def configured_reasoning_effort():
+    config_file = Path(__file__).parent / "swarm-deploy.yaml"
+    if not config_file.exists():
+        return ""
+    for line in config_file.read_text().splitlines():
+        stripped = line.strip()
+        if stripped.startswith("reasoningEffort:"):
+            return stripped.split(":", 1)[1].strip().strip('"').strip("'")
+    return ""
+
+
 def run(scenario, variant, stage):
+    budget.validate_reasoning_compatibility(configured_reasoning_effort())
     run_id = variant + "-" + scenario["id"] + "-" + uuid.uuid4().hex[:8]
     with budget.connect() as db:
         budget.ensure_budget(db, stage)  # Stop before touching fixtures when exhausted.

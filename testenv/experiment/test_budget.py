@@ -100,6 +100,42 @@ class BudgetTests(unittest.TestCase):
                     self.assertNotIn(secret.read_text(), recorded)
                     self.assertNotIn('private-model-id', recorded)
 
+    def test_reasoning_postmortem_4096_tokens_accepted_for_compatible_profile(self):
+        settings = dict(base_url="https://example.invalid/v1", model="private-model-id",
+                        price_verified_at="2026-12-09 test region",
+                        max_billable_input_tokens=32768, max_billable_output_tokens=8192)
+        secret = Path(self.temp.name) / "secret"
+        secret.write_text("test-secret")
+        budget.start("postmortem-reasoning", "smoke", "C", max_calls=1)
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = json.dumps({
+            "model": "private-model-id",
+            "usage": {"prompt_tokens": 200, "completion_tokens": 500},
+        }).encode()
+        opener = MagicMock()
+        manager = MagicMock()
+        manager.__enter__.return_value = response
+        opener.open.return_value = manager
+        with patch.object(budget, "SETTINGS", settings), patch.object(budget.urllib.request, "build_opener", return_value=opener):
+            budget.validate_reasoning_compatibility("medium")
+            status, _, _ = budget.invoke(
+                dict(model=budget.MODEL_ALIAS, max_tokens=4096, messages=[dict(role="user", content="postmortem")]),
+                secret,
+            )
+        self.assertEqual(status, 200)
+        opener.open.assert_called_once()
+
+    def test_reasoning_compatibility_fails_early_for_low_output_cap(self):
+        settings = dict(base_url="https://example.invalid/v1", model="private-model-id",
+                        price_verified_at="2026-12-09 test region",
+                        max_billable_input_tokens=32768, max_billable_output_tokens=2048)
+        with patch.object(budget, "SETTINGS", settings):
+            with self.assertRaisesRegex(ValueError, "4096"):
+                budget.validate_reasoning_compatibility("medium")
+            # Empty reasoningEffort remains compatible with 2048 cap.
+            budget.validate_reasoning_compatibility("")
+
 
 if __name__ == "__main__":
     unittest.main()

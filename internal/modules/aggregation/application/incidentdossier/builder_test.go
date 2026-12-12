@@ -97,3 +97,116 @@ func TestBuilderCorrelatesAlertDeploymentAndResources(t *testing.T) {
 		assert.Equal(t, []incidentdossier.Resource{{Stack: "testenv-init", Service: "api"}}, dossier.Resources)
 	})
 }
+
+func TestBuilderServiceScopeExcludesNeighborServiceDeploymentsAndSupportsPreTargetFailure(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	depStore := deploymentstore.NewStore(db)
+	alertStore := alertrepository.NewSQLStore(db)
+	depSvc := deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{})
+
+	// Stack "prod" contains both "api" and "worker".
+	// First deploy touches "api", then three subsequent deploys touch only "worker".
+	apiFile := compose.File{Path: "prod.yaml", Compose: compose.Compose{Services: compose.Services{
+		{Name: "api", Image: "api:v1"},
+		{Name: "worker", Image: "worker:v1"},
+	}}}
+	apiAttempt, err := depSvc.StartIfChanged(t.Context(), "prod", "c001", apiFile, true,
+		deploymentcontroller.StartOptions{TargetServices: []string{"api"}})
+	require.NoError(t, err)
+	require.NotNil(t, apiAttempt)
+	require.NoError(t, depSvc.Complete(t.Context(), apiAttempt.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionSucceeded,
+	}))
+
+	workerDeployIDs := make([]string, 0, 3)
+	for i, tag := range []string{"v2", "v3", "v4"} {
+		workerFile := compose.File{Path: "prod.yaml", Compose: compose.Compose{Services: compose.Services{
+			{Name: "api", Image: "api:v1"},
+			{Name: "worker", Image: "worker:" + tag},
+		}}}
+		workerAttempt, startErr := depSvc.StartIfChanged(t.Context(), "prod", "c00"+string(rune('2'+i)), workerFile, true,
+			deploymentcontroller.StartOptions{TargetServices: []string{"worker"}})
+		require.NoError(t, startErr)
+		require.NotNil(t, workerAttempt)
+		require.NoError(t, depSvc.Complete(t.Context(), workerAttempt.ID, deploymentcontroller.Completion{
+			Outcome: deploymentcontroller.CompletionSucceeded,
+		}))
+		workerDeployIDs = append(workerDeployIDs, workerAttempt.DeploymentID)
+	}
+
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	repo := git.NewMockRepository(gomock.NewController(t))
+	repo.EXPECT().Show(gomock.Any(), gomock.Any()).Return(git.Commit{
+		Time: now.Add(-time.Minute), Author: "Dev", Message: "Deploy",
+	}, nil).AnyTimes()
+	builder := aggregation.NewModule(depStore, alertStore, repo, nil).IncidentDossier
+
+	t.Run("prod/api selects only api deployment and never pulls worker", func(t *testing.T) {
+		dossier, buildErr := builder.Build(t.Context(), incidentdossier.Request{
+			Stack:           "prod",
+			Service:         "api",
+			IncludeTimeline: true,
+		})
+		require.NoError(t, buildErr)
+		assert.Equal(t, []string{apiAttempt.DeploymentID}, dossier.DeploymentIDs)
+		for _, workerDepID := range workerDeployIDs {
+			assert.NotContains(t, dossier.DeploymentIDs, workerDepID)
+		}
+		assert.Equal(t, []incidentdossier.Resource{{Stack: "prod", Service: "api"}}, dossier.Resources)
+		require.Len(t, dossier.Timelines, 1)
+		assert.Equal(t, apiAttempt.DeploymentID, dossier.Timelines[0].DeploymentID)
+	})
+
+	t.Run("pre-target failure with direct alert link is included for service", func(t *testing.T) {
+		preTargetFile := compose.File{Path: "pre.yaml", Compose: compose.Compose{Services: compose.Services{
+			{Name: "api", Image: "api:v2"},
+			{Name: "worker", Image: "worker:v1"},
+		}}}
+		preAttempt, startErr := depSvc.StartIfChanged(t.Context(), "prestack", "dead00", preTargetFile, true,
+			deploymentcontroller.StartOptions{TargetServices: []string{}})
+		require.NoError(t, startErr)
+		require.NotNil(t, preAttempt)
+		require.NoError(t, depSvc.Complete(t.Context(), preAttempt.ID, deploymentcontroller.Completion{
+			Outcome:    deploymentcontroller.CompletionApplyFailed,
+			Diagnostic: errors.New("failed before targeting services"),
+		}))
+		require.NoError(t, alertStore.Create(t.Context(), alertdomain.Alert{
+			ID: "alert-pretarget", Fingerprint: "fp-pre", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "prestack",
+			Status: alertdomain.AlertStatusOpen, Title: "Pre-target failure",
+			Message: "failed before start", DeploymentID: preAttempt.DeploymentID,
+			Occurrences: 1, OpenedAt: now, UpdatedAt: now,
+		}))
+
+		dossier, buildErr := builder.Build(t.Context(), incidentdossier.Request{
+			Stack:           "prestack",
+			Service:         "api",
+			IncludeTimeline: true,
+		})
+		require.NoError(t, buildErr)
+		assert.Equal(t, []string{"alert-pretarget"}, dossier.AlertIDs)
+		assert.Equal(t, []string{preAttempt.DeploymentID}, dossier.DeploymentIDs)
+		assert.Equal(t, []incidentdossier.Resource{{Stack: "prestack", Service: "api"}}, dossier.Resources)
+		require.Len(t, dossier.Timelines, 1)
+		assert.Equal(t, preAttempt.DeploymentID, dossier.Timelines[0].DeploymentID)
+	})
+
+	t.Run("service without stack finds open service alert when no deployments exist", func(t *testing.T) {
+		require.NoError(t, alertStore.Create(t.Context(), alertdomain.Alert{
+			ID: "alert-orphan-svc", Fingerprint: "fp-orphan", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: "solo-stack/payments",
+			Status: alertdomain.AlertStatusOpen, Title: "Payments alert",
+			Message: "failing health", Occurrences: 1, OpenedAt: now, UpdatedAt: now,
+		}))
+
+		dossier, buildErr := builder.Build(t.Context(), incidentdossier.Request{
+			Service: "payments",
+		})
+		require.NoError(t, buildErr)
+		assert.Equal(t, incidentdossier.SourceStatusOK, dossier.Completeness.AlertsStatus)
+		assert.Equal(t, incidentdossier.SourceStatusOK, dossier.Completeness.DeploymentsStatus)
+		assert.Equal(t, []string{"alert-orphan-svc"}, dossier.AlertIDs)
+		assert.Empty(t, dossier.DeploymentIDs)
+		assert.Equal(t, []incidentdossier.Resource{{Stack: "solo-stack", Service: "payments"}}, dossier.Resources)
+	})
+}

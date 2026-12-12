@@ -179,7 +179,9 @@ func NewProviderGenerator(
 func (g *ProviderGenerator) Generate(
 	ctx context.Context, evidence Evidence,
 ) (Generated, conversation.TokenUsage, error) {
-	payload, err := json.Marshal(evidence)
+	verified := collectVerifiedEvidence(evidence)
+	bounded := boundFinalEvidence(evidence)
+	payload, err := json.Marshal(bounded)
 	if err != nil {
 		return Generated{}, conversation.TokenUsage{}, fmt.Errorf("encode postmortem evidence: %w", err)
 	}
@@ -195,7 +197,7 @@ func (g *ProviderGenerator) Generate(
 	var lastErr error
 
 	for attempt := range postmortemMaxAttempts {
-		outcome := g.runGenerationAttempt(ctx, messages, maxTokens, evidence)
+		outcome := g.runGenerationAttempt(ctx, messages, maxTokens, evidence, verified)
 		totalUsage.Add(outcome.usage)
 		if outcome.fatalErr != nil {
 			return Generated{}, totalUsage, outcome.fatalErr
@@ -222,7 +224,7 @@ type generationAttemptOutcome struct {
 }
 
 func (g *ProviderGenerator) runGenerationAttempt(
-	ctx context.Context, messages []llm.Message, maxTokens int, evidence Evidence,
+	ctx context.Context, messages []llm.Message, maxTokens int, evidence Evidence, verified verifiedEvidence,
 ) generationAttemptOutcome {
 	response, reqErr := g.provider.Complete(ctx, llm.CompletionRequest{
 		Model:           g.modelName,
@@ -266,7 +268,7 @@ func (g *ProviderGenerator) runGenerationAttempt(
 		}
 	}
 
-	reconcileWithEvidence(&generated, evidence)
+	reconcileWithEvidence(&generated, evidence, verified)
 	if valErr := validateGenerated(generated); valErr != nil {
 		return generationAttemptOutcome{
 			rawContent:  response.Content,
@@ -425,9 +427,15 @@ func parseOptionalTimestamp(raw *string) *time.Time {
 	return nil
 }
 
-// reconcileWithEvidence deterministically merges authoritative references and resources
-// from the IncidentDossier and observed tool evidence so the model cannot drop or fabricate them.
-func reconcileWithEvidence(generated *Generated, evidence Evidence) {
+// reconcileWithEvidence deterministically filters model-supplied references and resources
+// against verified evidence and merges authoritative dossier facts so the model cannot drop or fabricate them.
+func reconcileWithEvidence(generated *Generated, evidence Evidence, verified verifiedEvidence) {
+	generated.References.AlertIDs = filterAllowedIDs(generated.References.AlertIDs, verified.allowAlert)
+	generated.References.DeploymentIDs = filterAllowedIDs(
+		generated.References.DeploymentIDs, verified.allowDeployment,
+	)
+	generated.Resources = filterAllowedResources(generated.Resources, verified.allowResource)
+
 	if evidence.Dossier != nil {
 		generated.References.AlertIDs = mergeSortedUnique(generated.References.AlertIDs, evidence.Dossier.AlertIDs)
 		generated.References.DeploymentIDs = mergeSortedUnique(
@@ -436,9 +444,34 @@ func reconcileWithEvidence(generated *Generated, evidence Evidence) {
 		if len(evidence.Dossier.Resources) > 0 {
 			generated.Resources = mergeResources(generated.Resources, evidence.Dossier.Resources)
 		}
+	} else {
+		generated.Resources = mergeResources(generated.Resources, nil)
 	}
-	generated.References.AlertIDs = linkedAlertReferences(evidence, generated.References)
+	generated.References.AlertIDs = filterAllowedIDs(
+		linkedAlertReferences(evidence, generated.References), verified.allowAlert,
+	)
 	generated.References.DeploymentIDs = cleanUniqueStrings(generated.References.DeploymentIDs)
+}
+
+func filterAllowedIDs(values []string, allow func(string) bool) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range cleanUniqueStrings(values) {
+		if allow(value) {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+func filterAllowedResources(values []model.Resource, allow func(model.Resource) bool) []model.Resource {
+	out := make([]model.Resource, 0, len(values))
+	for _, item := range values {
+		res := model.Resource{Stack: strings.TrimSpace(item.Stack), Service: strings.TrimSpace(item.Service)}
+		if allow(res) {
+			out = append(out, res)
+		}
+	}
+	return out
 }
 
 func mergeResources(existing []model.Resource, authoritative []incidentdossier.Resource) []model.Resource {
@@ -574,10 +607,8 @@ func evidenceFromChat(chat conversation.Chat) Evidence {
 			if call.Error != "" {
 				continue
 			}
-			allIdentifiers.collect(call.Name, call.Arguments)
 			allIdentifiers.collect(call.Name, call.Result)
 			if isFocusedInvestigationTool(call.Name) {
-				focusedIdentifiers.collect(call.Name, call.Arguments)
 				focusedIdentifiers.collect(call.Name, call.Result)
 			}
 		}
@@ -674,42 +705,7 @@ func (c *identifierCollector) collect(toolName, raw string) {
 }
 
 func (c *identifierCollector) collectToolEntityIDs(toolName string, value any) {
-	object, objectOK := value.(map[string]any)
-	if !objectOK {
-		return
-	}
-	if toolName == incidentContextToolName {
-		collectStringSlice(c.alerts, object["alert_ids"])
-		collectStringSlice(c.deployments, object["deployment_ids"])
-		return
-	}
-	var target map[string]struct{}
-	var singular, plural string
-	switch {
-	case strings.HasPrefix(toolName, "alert_"):
-		target, singular, plural = c.alerts, "alert", "alerts"
-	case strings.HasPrefix(toolName, "deployment_"):
-		target, singular, plural = c.deployments, "deployment", "deployments"
-	default:
-		return
-	}
-	if id, idOK := object["id"].(string); idOK {
-		addIdentifier(target, strings.TrimSpace(id))
-	}
-	if entity, entityOK := object[singular].(map[string]any); entityOK {
-		if id, idOK := entity["id"].(string); idOK {
-			addIdentifier(target, strings.TrimSpace(id))
-		}
-	}
-	if entities, entitiesOK := object[plural].([]any); entitiesOK {
-		for _, rawEntity := range entities {
-			entity, entityOK := rawEntity.(map[string]any)
-			id, idOK := entity["id"].(string)
-			if entityOK && idOK {
-				addIdentifier(target, strings.TrimSpace(id))
-			}
-		}
-	}
+	collectToolEntityIDsInto(toolName, value, c.alerts, c.deployments)
 }
 
 func collectStringSlice(target map[string]struct{}, raw any) {
@@ -729,6 +725,9 @@ func (c *identifierCollector) walk(value any) {
 	case map[string]any:
 		for key, item := range typed {
 			normalizedKey := strings.ToLower(strings.TrimSpace(key))
+			if isUnconfirmedIDField(normalizedKey) {
+				continue
+			}
 			if text, ok := item.(string); ok {
 				text = strings.TrimSpace(text)
 				switch normalizedKey {

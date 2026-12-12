@@ -82,6 +82,8 @@ type Request struct {
 type Response struct {
 	// Payload contains a JSON-serializable response object.
 	Payload any
+	// Usage reports auxiliary model or embedding token consumption incurred by the tool.
+	Usage conversation.TokenUsage
 }
 
 // Tool describes one callable tool implementation.

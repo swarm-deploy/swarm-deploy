@@ -9,10 +9,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"go.uber.org/mock/gomock"
 )
 
@@ -217,4 +219,152 @@ func TestEvidenceFromChatFallsBackToDiscoveryListWhenNoFocusedToolExists(t *test
 
 	assert.Equal(t, []string{"alert-only"}, evidence.KnownIdentifiers.AlertIDs)
 	assert.Equal(t, []string{"dep-only"}, evidence.KnownIdentifiers.DeploymentIDs)
+}
+
+func TestProviderGeneratorDropsFabricatedReferencesAndResources(t *testing.T) {
+	completer := llm.NewMockCompleter(gomock.NewController(t))
+	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Return(llm.CompletionResponse{
+		Content: `{
+			"title":"Init failure",
+			"summary":"Init job failed with exit 42.",
+			"resources":[
+				{"stack":"testenv-init","service":"api"},
+				{"stack":"ghost-stack","service":"fake-svc"}
+			],
+			"impact":"Service did not start",
+			"timeline":[],
+			"root_cause":"MIGRATION_SCHEMA_VERSION_MISMATCH",
+			"resolution":"",
+			"corrective_actions":[],
+			"references":{
+				"alert_ids":["alert-fabricated"],
+				"deployment_ids":["dep-999"]
+			},
+			"incident_started_at":null,
+			"incident_ended_at":null
+		}`,
+	}, nil)
+
+	generator := NewProviderGenerator(completer, "qwen", 800, "", "Reply in English.", newTestMarkdownRenderer(t))
+	evidence := Evidence{
+		Dossier: &incidentdossier.Dossier{
+			AlertIDs:      []string{"alert-42"},
+			DeploymentIDs: []string{"dep-42"},
+			Resources:     []incidentdossier.Resource{{Stack: "testenv-init", Service: "api"}},
+		},
+		Messages: []EvidenceMessage{{
+			Role: "assistant",
+			ToolCalls: []conversation.ToolCall{{
+				// Tool arguments mentioning unconfirmed IDs must NOT verify those entities.
+				Name:      "incident_context_get",
+				Arguments: `{"alert_id":"alert-fabricated","deployment_id":"dep-999","stack":"ghost-stack","service":"fake-svc"}`,
+				Result: `{"alert_ids":["alert-42"],"deployment_ids":["dep-42"],` +
+					`"resources":[{"stack":"testenv-init","service":"api"}],` +
+					`"completeness":{"missing_alert_ids":["alert-fabricated"],"missing_deployment_ids":["dep-999"]}}`,
+			}},
+		}},
+	}
+
+	generated, _, err := generator.Generate(t.Context(), evidence)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alert-42"}, generated.References.AlertIDs)
+	assert.Equal(t, []string{"dep-42"}, generated.References.DeploymentIDs)
+	assert.Equal(t, []model.Resource{{Stack: "testenv-init", Service: "api"}}, generated.Resources)
+}
+
+func TestProviderGeneratorBoundsEnrichedEvidenceTo96KiBIncludingRepairRetry(t *testing.T) {
+	completer := llm.NewMockCompleter(gomock.NewController(t))
+	attempt := 0
+	var sentPayloads []string
+
+	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Times(2).DoAndReturn(
+		func(_ context.Context, request llm.CompletionRequest) (llm.CompletionResponse, error) {
+			attempt++
+			payload := request.Messages[1].Content
+			sentPayloads = append(sentPayloads, payload)
+			assert.LessOrEqual(t, len(payload), maxEvidenceBytes, "attempt %d payload exceeded 96 KiB", attempt)
+
+			var decoded Evidence
+			require.NoError(t, json.Unmarshal([]byte(payload), &decoded), "payload must remain valid JSON")
+			assert.True(t, decoded.Truncated)
+			assert.Contains(t, payload, "MIGRATION_SCHEMA_VERSION_MISMATCH")
+			assert.Contains(t, payload, "dep-42")
+			assert.Contains(t, payload, "alert-42")
+
+			if attempt == 1 {
+				return llm.CompletionResponse{Content: `{"title":""}`}, nil
+			}
+			return llm.CompletionResponse{Content: `{
+				"title":"Init job failed","summary":"Schema mismatch","resources":[],
+				"impact":"","timeline":[],"root_cause":"MIGRATION_SCHEMA_VERSION_MISMATCH",
+				"resolution":"","corrective_actions":[],
+				"references":{"alert_ids":[],"deployment_ids":[]},
+				"incident_started_at":null,"incident_ended_at":null
+			}`}, nil
+		},
+	)
+
+	// Build history near the 96 KiB boundary plus a large enriched dossier.
+	messages := []EvidenceMessage{{Role: "user", Content: "Investigate init job failure"}}
+	for i := range 12 {
+		messages = append(messages, EvidenceMessage{
+			Role:    "assistant",
+			Content: strings.Repeat("h", 4096),
+			ToolCalls: []conversation.ToolCall{{
+				Name:   "incident_context_get",
+				Result: `{"note":"` + strings.Repeat("d", 4096) + `","index":` + string(rune('0'+i%10)) + `}`,
+			}},
+		})
+	}
+	beforeVal := strings.Repeat("a", 512)
+	afterVal := strings.Repeat("b", 512)
+	largeChanges := make([]deploymentmodel.Change, 0, 50)
+	for range 50 {
+		largeChanges = append(largeChanges, deploymentmodel.Change{
+			ResourceType: "service",
+			ResourceName: "api",
+			Field:        "environment.LARGE_KEY",
+			Before:       &beforeVal,
+			After:        &afterVal,
+		})
+	}
+	largeTimeline := make([]deploymenttimeline.TimelineEvent, 0, 24)
+	for range 24 {
+		largeTimeline = append(largeTimeline, deploymenttimeline.TimelineEvent{
+			ID:    "ev",
+			Title: "event " + strings.Repeat("t", 1024),
+		})
+	}
+	evidence := Evidence{
+		Messages: messages,
+		Dossier: &incidentdossier.Dossier{
+			AlertIDs:      []string{"alert-42"},
+			DeploymentIDs: []string{"dep-42"},
+			Resources:     []incidentdossier.Resource{{Stack: "testenv-init", Service: "api"}},
+			Alerts: []incidentdossier.AlertEntry{{
+				ID:      "alert-42",
+				Title:   "Init job failed",
+				Message: "MIGRATION_SCHEMA_VERSION_MISMATCH " + strings.Repeat("m", 4096),
+			}},
+			Deployments: []incidentdossier.DeploymentEntry{{
+				ID:              "dep-42",
+				Stack:           "testenv-init",
+				ErrorCode:       "init_job_failed",
+				ErrorDiagnostic: "MIGRATION_SCHEMA_VERSION_MISMATCH: exit 42",
+				SemanticChanges: largeChanges,
+			}},
+			Timelines: []incidentdossier.TimelineSummary{{
+				DeploymentID: "dep-42",
+				Events:       largeTimeline,
+			}},
+		},
+	}
+	require.Greater(t, evidenceJSONSize(evidence), maxEvidenceBytes, "precondition: input must exceed 96 KiB")
+
+	generator := NewProviderGenerator(completer, "qwen", 800, "", "Reply in English.", newTestMarkdownRenderer(t))
+	generated, _, err := generator.Generate(t.Context(), evidence)
+	require.NoError(t, err)
+	assert.Len(t, sentPayloads, 2)
+	assert.Equal(t, []string{"alert-42"}, generated.References.AlertIDs)
+	assert.Equal(t, []string{"dep-42"}, generated.References.DeploymentIDs)
 }

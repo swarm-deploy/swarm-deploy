@@ -18,6 +18,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
@@ -230,8 +231,17 @@ func (e *Executor) Definitions() []routing.ToolDefinition {
 
 // Execute runs a tool by name.
 func (e *Executor) Execute(ctx context.Context, req routing.Request) (string, error) {
+	encoded, _, err := e.ExecuteWithUsage(ctx, req)
+	return encoded, err
+}
+
+// ExecuteWithUsage runs a tool by name and returns any auxiliary token usage reported by the tool.
+func (e *Executor) ExecuteWithUsage(
+	ctx context.Context, req routing.Request,
+) (string, conversation.TokenUsage, error) {
 	if req.ToolName == configGetToolName {
-		return e.executeConfigGet(ctx, req)
+		encoded, err := e.executeConfigGet(ctx, req)
+		return encoded, conversation.TokenUsage{}, err
 	}
 
 	raw, _ := req.Payload.(string)
@@ -257,7 +267,7 @@ func (e *Executor) Execute(ctx context.Context, req routing.Request) (string, er
 		tracing.FailSpan(span, errors.New("tool not found"))
 		e.metrics.RecordUnknownTool(req.ToolName)
 
-		return "", fmt.Errorf("unknown tool %q", req.ToolName)
+		return "", conversation.TokenUsage{}, fmt.Errorf("unknown tool %q", req.ToolName)
 	}
 
 	span.SetAttributes(tracing.GenAIToolDescription.String(tool.Definition().Description))
@@ -266,7 +276,7 @@ func (e *Executor) Execute(ctx context.Context, req routing.Request) (string, er
 	if err != nil {
 		tracing.FailSpan(span, fmt.Errorf("failed to decode payload: %w", err))
 
-		return "", fmt.Errorf("decode %q request payload: %w", req.ToolName, err)
+		return "", conversation.TokenUsage{}, fmt.Errorf("decode %q request payload: %w", req.ToolName, err)
 	}
 	req.Payload = decodedPayload
 
@@ -279,14 +289,14 @@ func (e *Executor) Execute(ctx context.Context, req routing.Request) (string, er
 	if err != nil {
 		tracing.FailSpan(span, fmt.Errorf("failed to execute tool: %w", err))
 
-		return "", err
+		return "", result.Usage, err
 	}
 
 	encoded, err := json.Marshal(result.Payload, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		tracing.FailSpan(span, fmt.Errorf("failed to encode payload: %w", err))
 
-		return "", fmt.Errorf("encode %q tool response: %w", req.ToolName, err)
+		return "", result.Usage, fmt.Errorf("encode %q tool response: %w", req.ToolName, err)
 	}
 
 	if toolResultCanBeTraced(req.ToolName) {
@@ -297,7 +307,7 @@ func (e *Executor) Execute(ctx context.Context, req routing.Request) (string, er
 	span.SetStatus(codes.Ok, "success")
 
 	success = true
-	return string(encoded), nil
+	return string(encoded), result.Usage, nil
 }
 
 // The global configuration tool validates its own raw arguments and records only execution metadata.

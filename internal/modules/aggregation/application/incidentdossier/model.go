@@ -108,26 +108,56 @@ type DeploymentEntry struct {
 	Attempts []deploymentmodel.Attempt `json:"attempts,omitempty"`
 }
 
+// SourceStatus describes whether an authoritative store was checked, succeeded, or failed.
+type SourceStatus string
+
+const (
+	// SourceStatusOK means every query to the source succeeded (including confirmed not-found lookups).
+	SourceStatusOK SourceStatus = "ok"
+	// SourceStatusPartial means at least one query succeeded and at least one query failed.
+	SourceStatusPartial SourceStatus = "partial"
+	// SourceStatusError means every query to the source failed.
+	SourceStatusError SourceStatus = "error"
+	// SourceStatusUnchecked means the source was not queried for this request.
+	SourceStatusUnchecked SourceStatus = "unchecked"
+)
+
 // TimelineSummary contains a bounded chronological slice for one correlated deployment.
 type TimelineSummary struct {
 	// DeploymentID identifies the deployment covered by this timeline.
 	DeploymentID string `json:"deployment_id"`
 	// Completeness explicitly reports missing Git/Journal evidence or truncation.
 	Completeness deploymenttimeline.Completeness `json:"completeness"`
+	// TotalEvents is the number of timeline events before dossier reduction.
+	TotalEvents int `json:"total_events"`
+	// ContainerEventsFound counts correlated container events present before dossier reduction.
+	ContainerEventsFound int `json:"container_events_found"`
+	// ContainerEventsShown counts correlated container events retained in Events after reduction.
+	ContainerEventsShown int `json:"container_events_shown"`
 	// Events contains the bounded key chronological events.
 	Events []deploymenttimeline.TimelineEvent `json:"events"`
 }
 
 // Completeness explicitly documents partial or unavailable source reads.
 type Completeness struct {
+	// AlertsStatus reports whether the alert store was checked, succeeded, partially failed, or errored.
+	AlertsStatus SourceStatus `json:"alerts_status"`
+	// DeploymentsStatus reports whether the deployment store was checked, succeeded, partially failed, or errored.
+	DeploymentsStatus SourceStatus `json:"deployments_status"`
 	// AlertsResolved is the number of persisted alerts loaded into the dossier.
 	AlertsResolved int `json:"alerts_resolved"`
 	// DeploymentsResolved is the number of persisted deployments loaded into the dossier.
 	DeploymentsResolved int `json:"deployments_resolved"`
-	// MissingAlertIDs lists requested alert IDs that could not be loaded.
+	// MissingAlertIDs lists requested alert IDs confirmed absent from the alert store.
 	MissingAlertIDs []string `json:"missing_alert_ids,omitempty"`
-	// MissingDeploymentIDs lists requested or linked deployment IDs that could not be loaded.
+	// FailedAlertIDs lists requested alert IDs that failed to load due to store errors.
+	FailedAlertIDs []string `json:"failed_alert_ids,omitempty"`
+	// MissingDeploymentIDs lists requested or linked deployment IDs confirmed absent from the deployment store.
 	MissingDeploymentIDs []string `json:"missing_deployment_ids,omitempty"`
+	// FailedDeploymentIDs lists requested or linked deployment IDs that failed to load due to store errors.
+	FailedDeploymentIDs []string `json:"failed_deployment_ids,omitempty"`
+	// SourceErrors counts non-not-found store read failures encountered during assembly.
+	SourceErrors int `json:"source_errors,omitempty"`
 	// TimelineRequested reports whether deployment timeline assembly was requested.
 	TimelineRequested bool `json:"timeline_requested"`
 	// TimelineErrors counts timeline builds that failed or were skipped due to unavailability.

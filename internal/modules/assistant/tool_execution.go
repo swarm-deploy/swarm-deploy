@@ -76,18 +76,20 @@ func (g *graph) executeGraphToolCall(
 	executionState *graphExecutionState,
 	toolCall llm.ToolCall,
 	batchSize int,
-) (string, bool, error) {
+) (string, conversation.TokenUsage, bool, error) {
 	switch toolCall.Name {
 	case toolLoadName:
 		result, err := g.executeToolLoad(executionState, toolCall.Arguments)
-		return result, false, err
+		return result, conversation.TokenUsage{}, false, err
 	case operationPrepareName:
-		return g.prepareLoadedOperation(ctx, executionState, toolCall, batchSize)
+		result, investigated, err := g.prepareLoadedOperation(ctx, executionState, toolCall, batchSize)
+		return result, conversation.TokenUsage{}, investigated, err
 	case operationBlockedName:
-		return g.reportBlockedOperation(executionState, toolCall.Arguments, batchSize)
+		result, investigated, err := g.reportBlockedOperation(executionState, toolCall.Arguments, batchSize)
+		return result, conversation.TokenUsage{}, investigated, err
 	}
 	if toolCall.Name == string(config.AssistantToolNamePostmortemGenerate) && batchSize > 1 {
-		return "", false, errPostmortemMixedBatch
+		return "", conversation.TokenUsage{}, false, errPostmortemMixedBatch
 	}
 	return g.executeToolCall(ctx, toolCall, executionState.effectiveToolSet, executionState.toolExecutionContext())
 }

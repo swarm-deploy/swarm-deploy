@@ -59,7 +59,7 @@ python3 testenv/experiment/budget.py serve --bind 172.17.0.1 \
 The durable SQLite ledger reserves a conservative amount before every attempt,
 including failures. Missing usage keeps that reservation. No lease means no paid
 call. Limits: $20 total, no new calls after $18, stage caps 1/3/8/6/2 dollars,
-24 calls and 300 seconds per scenario, at most 2048 output tokens (app: 1600),
+24 calls and 300 seconds per scenario, up to 4096 output tokens when covered by `max_billable_output_tokens` and reservation (chat app default: 1600; reasoning postmortem minimum: 4096),
 160 KB request bound, no streaming, embeddings or multiple completions.
 Documented billable token bounds must fit the reservation, including reasoning
 if billed. The gateway makes one attempt, prevents redirects and maps retryable

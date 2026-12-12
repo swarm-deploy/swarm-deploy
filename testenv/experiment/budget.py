@@ -25,6 +25,31 @@ OUTPUT_PRICE = SETTINGS.get("output_usd_per_million", 0.60) / 1_000_000
 RESERVE = SETTINGS.get("attempt_reserve_usd", 0.05)
 STAGES = {"smoke": 1, "A": 3, "iterate": 8, "final": 6, "reserve": 2}
 MODEL_ALIAS = "experiment-model"
+DEFAULT_MAX_OUTPUT_TOKENS = 4096
+POSTMORTEM_REASONING_MIN_OUTPUT_TOKENS = 4096
+
+
+def max_output_tokens():
+    billable = SETTINGS.get("max_billable_output_tokens")
+    if type(billable) is not int or billable < 2048:
+        raise ValueError("documented billable token bounds are required")
+    configured = SETTINGS.get("max_output_tokens", min(DEFAULT_MAX_OUTPUT_TOKENS, billable))
+    if type(configured) is not int or not 1 <= configured <= billable:
+        raise ValueError("max_output_tokens must be between 1 and max_billable_output_tokens")
+    return configured
+
+
+def validate_reasoning_compatibility(reasoning_effort):
+    effort = str(reasoning_effort or "").strip()
+    if not effort:
+        return
+    validate_settings()
+    limit = max_output_tokens()
+    if limit < POSTMORTEM_REASONING_MIN_OUTPUT_TOKENS:
+        raise ValueError(
+            f"reasoningEffort={effort!r} requires at least {POSTMORTEM_REASONING_MIN_OUTPUT_TOKENS} "
+            f"output tokens for postmortem generation, but experiment gate allows at most {limit}"
+        )
 
 
 def validate_settings():
@@ -43,6 +68,7 @@ def validate_settings():
     for key in ("max_billable_input_tokens", "max_billable_output_tokens"):
         if type(SETTINGS.get(key)) is not int or SETTINGS[key] < 2048:
             raise ValueError("documented billable token bounds are required")
+    max_output_tokens()
     # Bytes conservatively cover accepted input and a possibly billable rejected
     # oversized prompt; do not assume rejection means zero input usage.
     ceiling = (max(160_000, SETTINGS["max_billable_input_tokens"]) * INPUT_PRICE +
@@ -130,9 +156,10 @@ def invoke(payload, key_path, traceparent=""):
     base, model = validate_settings()
     if payload.get("model") != MODEL_ALIAS or payload.get("stream") or payload.get("n", 1) != 1:
         raise ValueError("only selected model, nonstreaming single completion allowed")
+    output_limit = max_output_tokens()
     maximum = payload.get("max_tokens", payload.get("max_completion_tokens", 0))
-    if not isinstance(maximum, int) or not 1 <= maximum <= 2048:
-        raise ValueError("output limit must be explicit and <= 2048")
+    if not isinstance(maximum, int) or not 1 <= maximum <= output_limit:
+        raise ValueError(f"output limit must be explicit and <= {output_limit}")
     if payload.get("service_tier", "default") not in ("default", "standard"):
         raise ValueError("only standard tier allowed")
     recorded_payload = dict(payload)

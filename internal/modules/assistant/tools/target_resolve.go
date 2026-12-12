@@ -8,6 +8,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	gitopsmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
@@ -22,8 +23,8 @@ const (
 
 // SemanticServiceFinder provides optional semantic fallback when exact/lexical lookup finds no matches.
 type SemanticServiceFinder interface {
-	// FindServices returns services semantically related to query.
-	FindServices(ctx context.Context, query string) ([]servicedomain.Info, error)
+	// FindServices returns services semantically related to query along with any embedding token usage.
+	FindServices(ctx context.Context, query string) ([]servicedomain.Info, conversation.TokenUsage, error)
 }
 
 // TargetResolve deterministically resolves a short service name, stack, domain, or phrase
@@ -146,18 +147,21 @@ func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (r
 		relatedAlerts = t.correlateOpenAlerts(ctx, query, candidatesByKey)
 	}
 
-	t.matchSemanticTargets(ctx, query, candidatesByKey)
+	usage := t.matchSemanticTargets(ctx, query, candidatesByKey)
 
 	candidates := sortedCandidates(candidatesByKey, targetResolveMaxCandidates)
 	status, guidance := classifyTargetResolution(candidates, relatedAlerts)
 
-	return routing.Response{Payload: targetResolveResponse{
-		Query:         query,
-		Status:        status,
-		Candidates:    candidates,
-		RelatedAlerts: relatedAlerts,
-		Guidance:      guidance,
-	}}, nil
+	return routing.Response{
+		Payload: targetResolveResponse{
+			Query:         query,
+			Status:        status,
+			Candidates:    candidates,
+			RelatedAlerts: relatedAlerts,
+			Guidance:      guidance,
+		},
+		Usage: usage,
+	}, nil
 }
 
 func addCatalogCandidate(candidates map[string]*targetCandidate, svc servicedomain.Info, source string) {
@@ -258,13 +262,13 @@ func (t *TargetResolve) matchConfiguredStackTargets(query string, candidates map
 
 func (t *TargetResolve) matchSemanticTargets(
 	ctx context.Context, query string, candidates map[string]*targetCandidate,
-) {
+) conversation.TokenUsage {
 	if len(candidates) > 0 || t.semantic == nil {
-		return
+		return conversation.TokenUsage{}
 	}
-	semanticMatches, err := t.semantic.FindServices(ctx, query)
+	semanticMatches, usage, err := t.semantic.FindServices(ctx, query)
 	if err != nil {
-		return
+		return usage
 	}
 	for _, svc := range semanticMatches {
 		if len(candidates) >= targetResolveMaxCandidates {
@@ -272,6 +276,7 @@ func (t *TargetResolve) matchSemanticTargets(
 		}
 		addCatalogCandidate(candidates, svc, "semantic")
 	}
+	return usage
 }
 
 func (t *TargetResolve) correlateOpenAlerts(

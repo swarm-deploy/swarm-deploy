@@ -7,8 +7,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
@@ -182,6 +184,70 @@ func TestServiceSearchFiltersTextResourcesAndLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, limited, 2)
 	assert.Equal(t, []string{"one", "two"}, []string{limited[0].ID, limited[1].ID})
+}
+
+func TestServicePersistsOnlyVerifiedReferencesAndResourcesAndExcludesFabricatedSearchIndex(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	history := conversation.NewSQLHistoryStorage(db)
+	repo := assistantrepository.NewPostmortemRepository(db)
+
+	_, err := history.SaveTurns(t.Context(), "chat-verified", conversation.SaveOptions{}, conversation.TokenUsage{},
+		conversation.Turn{Role: "user", Content: "Investigate init job failure"},
+		conversation.Turn{Role: "assistant", Content: "Checked incident", ToolCalls: []conversation.ToolCall{{
+			Name: "incident_context_get",
+			Result: `{"alert_ids":["alert-42"],"deployment_ids":["dep-42"],` +
+				`"resources":[{"stack":"testenv-init","service":"api"}]}`,
+		}}},
+	)
+	require.NoError(t, err)
+	require.NoError(t, history.MarkIncidentInvestigation(t.Context(), "chat-verified"))
+
+	ctrl := gomock.NewController(t)
+	completer := llm.NewMockCompleter(ctrl)
+	completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Return(llm.CompletionResponse{
+		Content: `{
+			"title":"Init failure",
+			"summary":"Init job failed.",
+			"resources":[{"stack":"other-stack","service":"foreign-svc"}],
+			"impact":"",
+			"timeline":[],
+			"root_cause":"Schema mismatch",
+			"resolution":"",
+			"corrective_actions":[],
+			"references":{"alert_ids":["alert-999"],"deployment_ids":["dep-999"]},
+			"incident_started_at":null,
+			"incident_ended_at":null
+		}`,
+	}, nil)
+
+	renderer := postmortem.NewMarkdownRenderer(func(key string) string { return key })
+	generator := postmortem.NewProviderGenerator(completer, "qwen", 800, "", "Reply in English.", renderer)
+	dossierBuilder := postmortem.NewMockDossierBuilder(ctrl)
+	dossierBuilder.EXPECT().Build(gomock.Any(), gomock.Any()).Return(incidentdossier.Dossier{
+		AlertIDs:      []string{"alert-42"},
+		DeploymentIDs: []string{"dep-42"},
+		Resources:     []incidentdossier.Resource{{Stack: "testenv-init", Service: "api"}},
+		Alerts:        []incidentdossier.AlertEntry{{ID: "alert-42"}},
+	}, nil)
+
+	service := postmortem.NewService(repo, history, generator, db, "Postmortem created.", dossierBuilder)
+	res, err := service.Generate(t.Context(), "chat-verified", postmortem.CurrentInvestigation{})
+	require.NoError(t, err)
+
+	loaded, err := service.Get(t.Context(), res.Postmortem.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alert-42"}, loaded.References.AlertIDs)
+	assert.Equal(t, []string{"dep-42"}, loaded.References.DeploymentIDs)
+	assert.Equal(t, []model.Resource{{Stack: "testenv-init", Service: "api"}}, loaded.Resources)
+
+	foreignMatches, err := service.Search(t.Context(), model.SearchFilter{Stack: "other-stack", Service: "foreign-svc"})
+	require.NoError(t, err)
+	assert.Empty(t, foreignMatches, "fabricated service must not enter postmortem search index")
+
+	realMatches, err := service.Search(t.Context(), model.SearchFilter{Stack: "testenv-init", Service: "api"})
+	require.NoError(t, err)
+	require.Len(t, realMatches, 1)
+	assert.Equal(t, loaded.ID, realMatches[0].ID)
 }
 
 func saveInvestigatedChat(t *testing.T, history *conversation.SQLHistoryStorage, id string, investigated bool) {

@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
@@ -117,5 +118,35 @@ func (g *IncidentContextGet) Execute(ctx context.Context, request routing.Reques
 	if err != nil {
 		return routing.Response{}, fmt.Errorf("build incident context: %w", err)
 	}
+	if alertID == "" && deploymentID == "" && stack == "" && service != "" {
+		if candidates := ambiguousServiceCandidates(dossier.Resources, service); len(candidates) > 1 {
+			return routing.Response{}, &AmbiguousServiceTargetError{
+				Query:      service,
+				Candidates: candidates,
+			}
+		}
+	}
 	return routing.Response{Payload: dossier}, nil
+}
+
+func ambiguousServiceCandidates(resources []incidentdossier.Resource, service string) []string {
+	var candidates []string
+	for _, res := range resources {
+		if res.Stack == "" {
+			continue
+		}
+		svc := res.Service
+		if svc == "" {
+			svc = service
+		}
+		if svc != service {
+			continue
+		}
+		candidate := res.Stack + "/" + svc
+		if !slices.Contains(candidates, candidate) {
+			candidates = append(candidates, candidate)
+		}
+	}
+	slices.Sort(candidates)
+	return candidates
 }

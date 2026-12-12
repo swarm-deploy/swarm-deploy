@@ -22,7 +22,7 @@ import (
 )
 
 // ErrNotFound means the requested deployment, attempt or successful baseline does not exist.
-var ErrNotFound = errors.New("deployment not found")
+var ErrNotFound = deploymentmodel.ErrNotFound
 
 // ErrNotRunning prevents overwriting a terminal deployment outcome.
 var ErrNotRunning = errors.New("deployment is not running")

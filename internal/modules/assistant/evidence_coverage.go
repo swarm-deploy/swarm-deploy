@@ -51,14 +51,23 @@ func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolC
 			}
 			if json.Unmarshal([]byte(call.Result), &result) == nil && result.Completeness != nil {
 				_, containerEvents := tools.CountTimelineRuntimeEvents(result.Events)
-				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(*result.Completeness, containerEvents)
+				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(
+					*result.Completeness, containerEvents, containerEvents,
+				)
 			}
 		case incidentContextToolName:
 			var dossier incidentdossier.Dossier
 			if json.Unmarshal([]byte(call.Result), &dossier) == nil && len(dossier.Timelines) > 0 {
-				_, containerEvents := tools.CountTimelineRuntimeEvents(dossier.Timelines[0].Events)
+				tl := dossier.Timelines[0]
+				_, counted := tools.CountTimelineRuntimeEvents(tl.Events)
+				found := tl.ContainerEventsFound
+				shown := tl.ContainerEventsShown
+				if found == 0 && shown == 0 && counted > 0 {
+					found = counted
+					shown = counted
+				}
 				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(
-					dossier.Timelines[0].Completeness, containerEvents,
+					tl.Completeness, found, shown,
 				)
 			}
 		}
@@ -71,9 +80,12 @@ func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolC
 	return answer
 }
 
-func (g *graph) formatTimelineCoverage(c deploymenttimeline.Completeness, containerEvents int) string {
+func (g *graph) formatTimelineCoverage(
+	c deploymenttimeline.Completeness, containerEventsFound, containerEventsShown int,
+) string {
 	return g.config.Localizer.Format("chat.timeline_coverage", map[string]any{
-		"Commit": c.CommitResolved, "Journal": c.JournalAvailable, "ContainerEvents": containerEvents,
+		"Commit": c.CommitResolved, "Journal": c.JournalAvailable,
+		"ContainerEvents": containerEventsFound, "ContainerEventsShown": containerEventsShown,
 		"JournalTruncated": c.JournalTruncated, "CorrelationIncomplete": c.CorrelationIncomplete,
 		"Omitted": c.OmittedEvents, "Truncated": c.Truncated,
 	})

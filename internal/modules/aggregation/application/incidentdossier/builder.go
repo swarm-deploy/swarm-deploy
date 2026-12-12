@@ -2,6 +2,8 @@ package incidentdossier
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -18,6 +20,7 @@ const (
 	maxTimelineEvents       = 24
 	scopeDeploymentLimit    = 3
 	scopeAlertLimit         = 10
+	scopeServiceAlertLimit  = 50
 	scopeResourceIDCapacity = 2
 	timelineTailOffset      = 2
 )
@@ -29,6 +32,67 @@ type Builder struct {
 	timeline    TimelineBuilder // optional
 }
 
+type sourceCounter struct {
+	succeeded int
+	failed    int
+	errs      []error
+}
+
+func (c *sourceCounter) recordOK() {
+	c.succeeded++
+}
+
+func (c *sourceCounter) recordErr(err error) {
+	c.failed++
+	if err != nil {
+		c.errs = append(c.errs, err)
+	}
+}
+
+func (c *sourceCounter) status() SourceStatus {
+	switch {
+	case c.succeeded == 0 && c.failed == 0:
+		return SourceStatusUnchecked
+	case c.failed == 0:
+		return SourceStatusOK
+	case c.succeeded == 0:
+		return SourceStatusError
+	default:
+		return SourceStatusPartial
+	}
+}
+
+type buildState struct {
+	alertsByID         map[string]alertdomain.Alert
+	deploymentsByID    map[string]deploymentmodel.Deployment
+	missingAlerts      []string
+	failedAlerts       []string
+	missingDeployments []string
+	failedDeployments  []string
+	alertsSource       sourceCounter
+	deploymentsSource  sourceCounter
+}
+
+func newBuildState() *buildState {
+	return &buildState{
+		alertsByID:      make(map[string]alertdomain.Alert),
+		deploymentsByID: make(map[string]deploymentmodel.Deployment),
+	}
+}
+
+func (s *buildState) totalFailureErr() error {
+	if s.alertsSource.succeeded > 0 || s.deploymentsSource.succeeded > 0 {
+		return nil
+	}
+	if s.alertsSource.failed == 0 && s.deploymentsSource.failed == 0 {
+		return nil
+	}
+	allErrs := make([]error, 0, len(s.alertsSource.errs)+len(s.deploymentsSource.errs))
+	allErrs = append(allErrs, s.alertsSource.errs...)
+	allErrs = append(allErrs, s.deploymentsSource.errs...)
+	return fmt.Errorf("read incident sources: %w", errors.Join(allErrs...))
+}
+
 // NewBuilder creates a read-only incident dossier builder.
 func NewBuilder(alerts AlertReader, deployments DeploymentReader, timeline TimelineBuilder) *Builder {
 	return &Builder{alerts: alerts, deployments: deployments, timeline: timeline}
@@ -36,26 +100,36 @@ func NewBuilder(alerts AlertReader, deployments DeploymentReader, timeline Timel
 
 // Build assembles a deterministic, bounded dossier from authoritative module stores.
 func (b *Builder) Build(ctx context.Context, req Request) (Dossier, error) {
-	alertsByID, missingAlerts := b.loadAnchorAlerts(ctx, req.AlertIDs)
-	deploymentsByID, missingDeployments := b.loadAnchorDeployments(ctx, req.DeploymentIDs)
+	state := newBuildState()
+	b.loadAnchorAlerts(ctx, req.AlertIDs, state)
+	b.loadAnchorDeployments(ctx, req.DeploymentIDs, state)
 
 	stack := strings.TrimSpace(req.Stack)
 	service := strings.TrimSpace(req.Service)
-	if len(alertsByID) == 0 && len(deploymentsByID) == 0 && (stack != "" || service != "") {
-		b.discoverByScope(ctx, stack, service, alertsByID, deploymentsByID)
+	scopeDiscovery := len(req.AlertIDs) == 0 && len(req.DeploymentIDs) == 0 && (stack != "" || service != "")
+	if scopeDiscovery {
+		b.discoverAlertsByScope(ctx, stack, service, state)
+		b.correlateLinkedDeployments(ctx, state, scopeDiscovery, service)
+		b.discoverDeploymentsByScope(ctx, stack, service, state)
+	} else {
+		b.correlateLinkedDeployments(ctx, state, false, "")
+	}
+	b.correlateAlertsForDeployments(ctx, state)
+
+	if err := state.totalFailureErr(); err != nil {
+		return Dossier{}, err
 	}
 
-	missingDeployments = b.correlateLinkedDeployments(ctx, alertsByID, deploymentsByID, missingDeployments)
-	b.correlateAlertsForDeployments(ctx, deploymentsByID, alertsByID)
-
-	alerts := sortedAlerts(alertsByID)
-	deployments := sortedDeployments(deploymentsByID)
+	alerts := sortedAlerts(state.alertsByID)
+	deployments := sortedDeployments(state.deploymentsByID)
 	alertEntries, alertIDs := buildAlertEntries(alerts)
 	deploymentEntries, deploymentIDs := buildDeploymentEntries(deployments)
 	timelines, timelineErrors := b.buildTimelines(ctx, deployments, req.IncludeTimeline)
 
-	slices.Sort(missingAlerts)
-	slices.Sort(missingDeployments)
+	slices.Sort(state.missingAlerts)
+	slices.Sort(state.failedAlerts)
+	slices.Sort(state.missingDeployments)
+	slices.Sort(state.failedDeployments)
 
 	return Dossier{
 		Resources:     extractResources(alerts, deployments, stack, service),
@@ -65,70 +139,133 @@ func (b *Builder) Build(ctx context.Context, req Request) (Dossier, error) {
 		Deployments:   deploymentEntries,
 		Timelines:     timelines,
 		Completeness: Completeness{
+			AlertsStatus:         state.alertsSource.status(),
+			DeploymentsStatus:    state.deploymentsSource.status(),
 			AlertsResolved:       len(alertEntries),
 			DeploymentsResolved:  len(deploymentEntries),
-			MissingAlertIDs:      missingAlerts,
-			MissingDeploymentIDs: missingDeployments,
+			MissingAlertIDs:      state.missingAlerts,
+			FailedAlertIDs:       state.failedAlerts,
+			MissingDeploymentIDs: state.missingDeployments,
+			FailedDeploymentIDs:  state.failedDeployments,
+			SourceErrors:         state.alertsSource.failed + state.deploymentsSource.failed,
 			TimelineRequested:    req.IncludeTimeline,
 			TimelineErrors:       timelineErrors,
 		},
 	}, nil
 }
 
-func (b *Builder) loadAnchorAlerts(ctx context.Context, ids []string) (map[string]alertdomain.Alert, []string) {
-	alertsByID := make(map[string]alertdomain.Alert)
-	var missing []string
+func (b *Builder) loadAnchorAlerts(ctx context.Context, ids []string, state *buildState) {
 	for _, id := range cleanUniqueIDs(ids, maxDossierAlerts) {
 		item, err := b.alerts.Get(ctx, id)
 		if err != nil {
-			missing = append(missing, id)
+			if errors.Is(err, alertdomain.ErrAlertNotFound) {
+				state.alertsSource.recordOK()
+				state.missingAlerts = append(state.missingAlerts, id)
+			} else {
+				state.alertsSource.recordErr(err)
+				state.failedAlerts = append(state.failedAlerts, id)
+			}
 			continue
 		}
-		alertsByID[item.ID] = item
+		state.alertsSource.recordOK()
+		state.alertsByID[item.ID] = item
 	}
-	return alertsByID, missing
 }
 
-func (b *Builder) loadAnchorDeployments(
-	ctx context.Context, ids []string,
-) (map[string]deploymentmodel.Deployment, []string) {
-	deploymentsByID := make(map[string]deploymentmodel.Deployment)
-	var missing []string
+func (b *Builder) loadAnchorDeployments(ctx context.Context, ids []string, state *buildState) {
 	for _, id := range cleanUniqueIDs(ids, maxDossierDeployments) {
 		item, err := b.deployments.Get(ctx, id)
 		if err != nil {
-			missing = append(missing, id)
+			if errors.Is(err, deploymentmodel.ErrNotFound) {
+				state.deploymentsSource.recordOK()
+				state.missingDeployments = append(state.missingDeployments, id)
+			} else {
+				state.deploymentsSource.recordErr(err)
+				state.failedDeployments = append(state.failedDeployments, id)
+			}
 			continue
 		}
-		deploymentsByID[item.ID] = item
+		state.deploymentsSource.recordOK()
+		state.deploymentsByID[item.ID] = item
 	}
-	return deploymentsByID, missing
 }
 
 func (b *Builder) correlateLinkedDeployments(
 	ctx context.Context,
-	alertsByID map[string]alertdomain.Alert,
-	deploymentsByID map[string]deploymentmodel.Deployment,
-	missingDeployments []string,
-) []string {
-	for _, alert := range sortedAlerts(alertsByID) {
+	state *buildState,
+	scopeDiscovery bool,
+	requestedService string,
+) {
+	for _, alert := range sortedAlerts(state.alertsByID) {
 		depID := strings.TrimSpace(alert.DeploymentID)
-		if depID == "" || len(deploymentsByID) >= maxDossierDeployments {
+		if depID == "" || len(state.deploymentsByID) >= maxDossierDeployments {
 			continue
 		}
-		if _, exists := deploymentsByID[depID]; exists {
+		if existing, exists := state.deploymentsByID[depID]; exists {
+			if shouldSkipScopedStackAlert(scopeDiscovery, requestedService, alert, existing) {
+				delete(state.alertsByID, alert.ID)
+			}
 			continue
 		}
 		dep, err := b.deployments.Get(ctx, depID)
 		if err != nil {
-			if !slices.Contains(missingDeployments, depID) {
-				missingDeployments = append(missingDeployments, depID)
-			}
+			recordLinkedDeploymentError(state, depID, err)
 			continue
 		}
-		deploymentsByID[dep.ID] = dep
+		state.deploymentsSource.recordOK()
+		if shouldSkipScopedStackAlert(scopeDiscovery, requestedService, alert, dep) {
+			delete(state.alertsByID, alert.ID)
+			continue
+		}
+		state.deploymentsByID[dep.ID] = dep
 	}
-	return missingDeployments
+}
+
+func recordLinkedDeploymentError(state *buildState, depID string, err error) {
+	if errors.Is(err, deploymentmodel.ErrNotFound) {
+		state.deploymentsSource.recordOK()
+		if !slices.Contains(state.missingDeployments, depID) {
+			state.missingDeployments = append(state.missingDeployments, depID)
+		}
+		return
+	}
+	state.deploymentsSource.recordErr(err)
+	if !slices.Contains(state.failedDeployments, depID) {
+		state.failedDeployments = append(state.failedDeployments, depID)
+	}
+}
+
+func shouldSkipScopedStackAlert(
+	scopeDiscovery bool,
+	requestedService string,
+	alert alertdomain.Alert,
+	dep deploymentmodel.Deployment,
+) bool {
+	if !scopeDiscovery || requestedService == "" || alert.ResourceType != alertdomain.ResourceTypeStack {
+		return false
+	}
+	return deploymentTargetsOtherServiceOnly(dep, requestedService)
+}
+
+func deploymentTargetsOtherServiceOnly(dep deploymentmodel.Deployment, service string) bool {
+	hasAnyTarget := false
+	for _, attempt := range dep.Attempts {
+		for _, target := range attempt.TargetServices {
+			hasAnyTarget = true
+			if target == service {
+				return false
+			}
+		}
+		for _, job := range attempt.InitJobs {
+			if job.ServiceName != "" {
+				hasAnyTarget = true
+				if job.ServiceName == service {
+					return false
+				}
+			}
+		}
+	}
+	return hasAnyTarget
 }
 
 func (b *Builder) buildTimelines(
@@ -145,13 +282,36 @@ func (b *Builder) buildTimelines(
 			timelineErrors++
 			continue
 		}
+		foundContainers := countContainerTimelineEvents(tl.Events)
+		reduced := reduceTimelineEvents(tl.Events, maxTimelineEvents)
+		shownContainers := countContainerTimelineEvents(reduced)
+		completeness := tl.Completeness
+		if dropped := len(tl.Events) - len(reduced); dropped > 0 {
+			completeness.OmittedEvents += dropped
+			completeness.Truncated = true
+		}
 		timelines = append(timelines, TimelineSummary{
-			DeploymentID: dep.ID,
-			Completeness: tl.Completeness,
-			Events:       reduceTimelineEvents(tl.Events, maxTimelineEvents),
+			DeploymentID:         dep.ID,
+			Completeness:         completeness,
+			TotalEvents:          len(tl.Events),
+			ContainerEventsFound: foundContainers,
+			ContainerEventsShown: shownContainers,
+			Events:               reduced,
 		})
 	}
 	return timelines, timelineErrors
+}
+
+func countContainerTimelineEvents(events []deploymenttimeline.TimelineEvent) int {
+	count := 0
+	for _, ev := range events {
+		if ev.Kind == deploymenttimeline.ContainerStarted ||
+			ev.Kind == deploymenttimeline.ContainerExited ||
+			(ev.Runtime != nil && ev.Runtime.ObjectType == "container") {
+			count++
+		}
+	}
+	return count
 }
 
 func buildAlertEntries(alerts []alertdomain.Alert) ([]AlertEntry, []string) {
@@ -176,47 +336,100 @@ func buildDeploymentEntries(deployments []deploymentmodel.Deployment) ([]Deploym
 	return entries, ids
 }
 
-func (b *Builder) discoverByScope(
-	ctx context.Context,
-	stack, service string,
-	alertsByID map[string]alertdomain.Alert,
-	deploymentsByID map[string]deploymentmodel.Deployment,
-) {
-	b.discoverDeploymentsByScope(ctx, stack, service, deploymentsByID)
-	b.discoverAlertsByScope(ctx, stack, service, alertsByID)
-}
-
 func (b *Builder) discoverDeploymentsByScope(
 	ctx context.Context,
 	stack, service string,
-	deploymentsByID map[string]deploymentmodel.Deployment,
+	state *buildState,
 ) {
 	depFilter := deploymentmodel.ListFilter{Limit: scopeDeploymentLimit}
 	if stack != "" {
 		depFilter.Stacks = []string{stack}
 	}
 	if service != "" {
-		depFilter.DesiredServices = []string{service}
+		depFilter.Services = []string{service}
 	}
 	page, err := b.deployments.List(ctx, depFilter)
 	if err != nil {
+		state.deploymentsSource.recordErr(err)
 		return
 	}
-	for _, summary := range page.Deployments {
-		if len(deploymentsByID) >= maxDossierDeployments {
+	state.deploymentsSource.recordOK()
+	b.loadDeploymentSummaries(ctx, page.Deployments, state, nil)
+
+	if service == "" || len(state.deploymentsByID) > 0 {
+		return
+	}
+	// Pre-target failures can occur before an Attempt records TargetServices.
+	preTargetFilter := deploymentmodel.ListFilter{
+		Stacks:          depFilter.Stacks,
+		DesiredServices: []string{service},
+		Status:          deploymentmodel.Failed,
+		Limit:           scopeDeploymentLimit,
+	}
+	fallbackPage, fallbackErr := b.deployments.List(ctx, preTargetFilter)
+	if fallbackErr != nil {
+		state.deploymentsSource.recordErr(fallbackErr)
+		return
+	}
+	state.deploymentsSource.recordOK()
+	b.loadDeploymentSummaries(ctx, fallbackPage.Deployments, state, func(dep deploymentmodel.Deployment) bool {
+		return !deploymentTargetsOtherServiceOnly(dep, service)
+	})
+}
+
+func (b *Builder) loadDeploymentSummaries(
+	ctx context.Context,
+	summaries []deploymentmodel.DeploymentSummary,
+	state *buildState,
+	accept func(deploymentmodel.Deployment) bool,
+) {
+	for _, summary := range summaries {
+		if len(state.deploymentsByID) >= maxDossierDeployments {
 			break
 		}
-		if dep, getErr := b.deployments.Get(ctx, summary.ID); getErr == nil {
-			deploymentsByID[dep.ID] = dep
+		if _, exists := state.deploymentsByID[summary.ID]; exists {
+			continue
 		}
+		dep, getErr := b.deployments.Get(ctx, summary.ID)
+		if getErr != nil {
+			recordLinkedDeploymentError(state, summary.ID, getErr)
+			continue
+		}
+		state.deploymentsSource.recordOK()
+		if accept != nil && !accept(dep) {
+			continue
+		}
+		state.deploymentsByID[dep.ID] = dep
 	}
 }
 
 func (b *Builder) discoverAlertsByScope(
 	ctx context.Context,
 	stack, service string,
-	alertsByID map[string]alertdomain.Alert,
+	state *buildState,
 ) {
+	if stack == "" && service != "" {
+		found, err := b.alerts.List(ctx, alertdomain.ListFilter{
+			Status:       alertdomain.AlertStatusOpen,
+			ResourceType: alertdomain.ResourceTypeService,
+			Limit:        scopeServiceAlertLimit,
+		})
+		if err != nil {
+			state.alertsSource.recordErr(err)
+			return
+		}
+		state.alertsSource.recordOK()
+		for _, item := range found {
+			if len(state.alertsByID) >= maxDossierAlerts {
+				break
+			}
+			if alertMatchesServiceName(item.ResourceID, service) {
+				state.alertsByID[item.ID] = item
+			}
+		}
+		return
+	}
+
 	resourceIDs := make([]string, 0, scopeResourceIDCapacity)
 	if stack != "" && service != "" {
 		resourceIDs = append(resourceIDs, stack+"/"+service)
@@ -231,27 +444,33 @@ func (b *Builder) discoverAlertsByScope(
 			Limit:      scopeAlertLimit,
 		})
 		if err != nil {
+			state.alertsSource.recordErr(err)
 			continue
 		}
+		state.alertsSource.recordOK()
 		for _, item := range found {
-			if len(alertsByID) >= maxDossierAlerts {
+			if len(state.alertsByID) >= maxDossierAlerts {
 				break
 			}
-			alertsByID[item.ID] = item
+			state.alertsByID[item.ID] = item
 		}
 	}
 }
 
-func (b *Builder) correlateAlertsForDeployments(
-	ctx context.Context,
-	deploymentsByID map[string]deploymentmodel.Deployment,
-	alertsByID map[string]alertdomain.Alert,
-) {
-	if len(deploymentsByID) == 0 || len(alertsByID) >= maxDossierAlerts {
+func alertMatchesServiceName(resourceID, service string) bool {
+	if resourceID == service {
+		return true
+	}
+	_, svc, ok := strings.Cut(resourceID, "/")
+	return ok && svc == service
+}
+
+func (b *Builder) correlateAlertsForDeployments(ctx context.Context, state *buildState) {
+	if len(state.deploymentsByID) == 0 || len(state.alertsByID) >= maxDossierAlerts {
 		return
 	}
-	checkedStacks := make(map[string]struct{}, len(deploymentsByID))
-	for _, dep := range deploymentsByID {
+	checkedStacks := make(map[string]struct{}, len(state.deploymentsByID))
+	for _, dep := range state.deploymentsByID {
 		if dep.Stack == "" {
 			continue
 		}
@@ -264,17 +483,19 @@ func (b *Builder) correlateAlertsForDeployments(
 			Limit:      scopeAlertLimit,
 		})
 		if err != nil {
+			state.alertsSource.recordErr(err)
 			continue
 		}
+		state.alertsSource.recordOK()
 		for _, alert := range candidates {
-			if len(alertsByID) >= maxDossierAlerts {
+			if len(state.alertsByID) >= maxDossierAlerts {
 				break
 			}
 			if alert.DeploymentID == "" {
 				continue
 			}
-			if _, linked := deploymentsByID[alert.DeploymentID]; linked {
-				alertsByID[alert.ID] = alert
+			if _, linked := state.deploymentsByID[alert.DeploymentID]; linked {
+				state.alertsByID[alert.ID] = alert
 			}
 		}
 	}

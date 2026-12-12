@@ -264,7 +264,19 @@ func TestAppendEvidenceCoverageDeduplicatesExistingFooter(t *testing.T) {
 			`"completeness":{"commit_resolved":true,"journal_available":true}}`,
 	}}
 	withTimeline := g.appendEvidenceCoverage("Deployment succeeded.", timelineCalls)
-	assert.Contains(t, withTimeline, "container events in deployment window=0")
+	assert.Contains(t, withTimeline, "container events in deployment window=0 (shown=0)")
+
+	reducedDossierCalls := []conversation.ToolCall{{
+		Name: incidentContextToolName,
+		Result: `{"timelines":[{"deployment_id":"dep-1","total_events":60,` +
+			`"container_events_found":59,"container_events_shown":23,` +
+			`"completeness":{"commit_resolved":true,"journal_available":true,"omitted_events":43,"truncated":true},` +
+			`"events":[{"id":"ev-1","kind":"container_started"}]}]}`,
+	}}
+	withReduced := g.appendEvidenceCoverage("Incident investigated.", reducedDossierCalls)
+	assert.Contains(t, withReduced, "container events in deployment window=59 (shown=23)")
+	assert.Contains(t, withReduced, "omitted events=43")
+	assert.Contains(t, withReduced, "result truncated=true")
 }
 
 func TestReadOnlyAmbiguousTargetReturnsPersistedServiceSelection(t *testing.T) {

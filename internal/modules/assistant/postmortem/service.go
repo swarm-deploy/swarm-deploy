@@ -141,7 +141,7 @@ func (s *Service) Generate(
 		// No invented message timestamp: this evidence has not yet been persisted.
 		chat.Turns = append(chat.Turns, conversation.Turn{Role: "assistant", ToolCalls: current.ToolCalls})
 	}
-	evidence := s.enrichEvidenceWithDossier(ctx, evidenceFromChat(chat))
+	evidence := boundFinalEvidence(s.enrichEvidenceWithDossier(ctx, evidenceFromChat(chat)))
 	generated, usage, err := s.generator.Generate(ctx, evidence)
 	if err != nil {
 		return GenerationResult{}, err

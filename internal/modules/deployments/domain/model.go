@@ -2,10 +2,14 @@
 package domain
 
 import (
+	"errors"
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 )
+
+// ErrNotFound means the requested deployment, attempt, or successful baseline does not exist.
+var ErrNotFound = errors.New("deployment not found")
 
 // Status describes a deployment or attempt outcome, not Swarm service health.
 type Status string

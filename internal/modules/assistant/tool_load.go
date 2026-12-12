@@ -299,7 +299,12 @@ func (g *graph) operationPrepareDefinition() routing.ToolDefinition {
 
 func (g *graph) executeToolLoad(state *graphExecutionState, arguments string) (string, error) {
 	if state.toolLoadCalls >= maxToolLoadCallsPerTurn {
+		delete(state.effectiveToolSet, toolLoadName)
 		return "", errors.New("tool_load limit reached for this turn; proceed with currently attached tools")
+	}
+	state.toolLoadCalls++
+	if state.toolLoadCalls >= maxToolLoadCallsPerTurn {
+		delete(state.effectiveToolSet, toolLoadName)
 	}
 	var request struct {
 		Names []string `json:"names"`
@@ -316,7 +321,6 @@ func (g *graph) executeToolLoad(state *graphExecutionState, arguments string) (s
 		return "", err
 	}
 
-	state.toolLoadCalls++
 	for _, name := range resolved {
 		state.effectiveToolSet[name] = struct{}{}
 	}

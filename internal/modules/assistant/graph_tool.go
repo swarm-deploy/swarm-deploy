@@ -10,40 +10,55 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
+
+type usageReportingToolExecutor interface {
+	ExecuteWithUsage(ctx context.Context, req routing.Request) (string, conversation.TokenUsage, error)
+}
 
 func (g *graph) executeToolCall(
 	ctx context.Context,
 	toolCall llm.ToolCall,
 	effectiveToolSet map[string]struct{},
 	execution routing.ExecutionContext,
-) (string, bool, error) {
+) (string, conversation.TokenUsage, bool, error) {
 	definition, declared := g.toolDefinition(toolCall.Name)
 	if !declared {
-		return "", false, errors.New("tool is not available to the assistant")
+		return "", conversation.TokenUsage{}, false, errors.New("tool is not available to the assistant")
 	}
 	if definition.Writable {
-		return "", false, errors.New("mutating tools require deterministic confirmation")
+		return "", conversation.TokenUsage{}, false, errors.New("mutating tools require deterministic confirmation")
 	}
 	if _, ok := effectiveToolSet[toolCall.Name]; !ok {
-		return "", false, fmt.Errorf("%w: %q; call tool_load with this exact name first",
+		return "", conversation.TokenUsage{}, false, fmt.Errorf("%w: %q; call tool_load with this exact name first",
 			errToolSchemaNotLoaded, toolCall.Name)
 	}
 
 	ctx = routing.WithExecutionContext(ctx, execution)
-	result, runErr := g.tools.Execute(ctx, routing.Request{
+	req := routing.Request{
 		ToolName:   toolCall.Name,
 		ToolCallID: toolCall.ID,
 		Payload:    toolCall.Arguments,
-	})
+	}
+	var (
+		result string
+		usage  conversation.TokenUsage
+		runErr error
+	)
+	if executor, ok := g.tools.(usageReportingToolExecutor); ok {
+		result, usage, runErr = executor.ExecuteWithUsage(ctx, req)
+	} else {
+		result, runErr = g.tools.Execute(ctx, req)
+	}
 	if runErr != nil {
-		return "", definition.IncidentInvestigation, runErr
+		return "", usage, definition.IncidentInvestigation, runErr
 	}
 
-	return result, definition.IncidentInvestigation, nil
+	return result, usage, definition.IncidentInvestigation, nil
 }
 
 func (g *graph) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) []routing.ToolDefinition {

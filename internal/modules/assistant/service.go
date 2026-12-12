@@ -196,22 +196,27 @@ type ragSemanticFinder struct {
 	retriever *rag.Retriever
 }
 
-func (f ragSemanticFinder) FindServices(ctx context.Context, query string) ([]servicedomain.Info, error) {
+func (f ragSemanticFinder) FindServices(
+	ctx context.Context, query string,
+) ([]servicedomain.Info, conversation.TokenUsage, error) {
 	if f.retriever == nil {
-		return nil, nil
+		return nil, conversation.TokenUsage{}, nil
 	}
-	plan, _, err := f.retriever.Plan(ctx, query)
+	plan, usage, err := f.retriever.Plan(ctx, query)
+	tokenUsage := conversation.TokenUsageFromLLM(usage)
 	if err != nil {
-		return nil, err
+		return nil, tokenUsage, err
 	}
+	var services []servicedomain.Info
 	switch plan.Branch() {
 	case rag.RetrievalPlanBranchSemantic:
-		return f.retriever.RetrieveSemantic(plan)
+		services, err = f.retriever.RetrieveSemantic(plan)
 	case rag.RetrievalPlanBranchLexical:
-		return f.retriever.RetrieveLexical(plan)
+		services, err = f.retriever.RetrieveLexical(plan)
 	default:
-		return nil, nil
+		return nil, tokenUsage, nil
 	}
+	return services, tokenUsage, err
 }
 
 // Chat handles new assistant requests and polling requests.

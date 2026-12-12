@@ -383,7 +383,7 @@ func (g *graph) executeMCPNode(
 		executionState.lastToolResults = executionState.lastToolResults[:0]
 		toolCalls := executionState.pendingToolCalls
 		loaderOnly := len(toolCalls) > 0 && isLoaderOnlyBatch(toolCalls) &&
-			executionState.toolLoadCalls < maxToolLoadCallsPerTurn
+			executionState.toolLoadCalls+len(toolCalls) <= maxToolLoadCallsPerTurn
 		if !loaderOnly && executionState.toolIterations >= maxToolIterations {
 			executionState.pendingToolCalls = nil
 			return messages, nil
@@ -542,9 +542,10 @@ func (g *graph) runGraphToolCall(
 	executionState.report(g.config.Localizer.Format("progress.run_tool", map[string]any{"Tool": toolCall.Name}))
 	startedAt := time.Now()
 
-	toolResultMessage, incidentInvestigation, err := g.executeGraphToolCall(
+	toolResultMessage, toolUsage, incidentInvestigation, err := g.executeGraphToolCall(
 		ctx, executionState, toolCall, batchSize,
 	)
+	executionState.usage.Add(toolUsage)
 	executionState.recordIncidentInvestigation(incidentInvestigation)
 	if incidentInvestigation && err == nil {
 		executionState.successfulInvestigation = true

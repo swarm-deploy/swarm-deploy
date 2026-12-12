@@ -6,6 +6,35 @@ from pathlib import Path
 import budget
 
 
+CATALOG_MARKERS = (
+    "## Extended tools",
+    "Available capabilities (name: purpose).",
+)
+SYSTEM_TRAILING_MARKERS = (
+    "\n\nProject-specific instructions:\n",
+    "\n\n## Reference IDs from earlier turns",
+)
+
+
+def split_system_prompt(content):
+    """Split system prompt into (base, tool_catalog, trailing_sections)."""
+    start = -1
+    for marker in CATALOG_MARKERS:
+        pos = content.find(marker)
+        if pos != -1 and (start == -1 or pos < start):
+            start = pos
+    if start == -1:
+        return content, "", ""
+    base = content[:start]
+    rest = content[start:]
+    end = len(rest)
+    for trailing_marker in SYSTEM_TRAILING_MARKERS:
+        pos = rest.find(trailing_marker)
+        if pos != -1 and pos < end:
+            end = pos
+    return base, rest[:end], rest[end:]
+
+
 def spans(document):
     unique = {}
     for envelope in document.get("jaeger", []):
@@ -45,9 +74,11 @@ def measure(document):
             if not isinstance(content, str):
                 content = json.dumps(content, ensure_ascii=False)
             if message["role"] == "system":
-                base, marker, catalog = content.partition("Available capabilities (name: purpose).")
+                base, catalog, trailing = split_system_prompt(content)
                 components["system_base_chars"] += len(base)
-                components["catalog_chars"] += len(marker) + len(catalog)
+                components["catalog_chars"] += len(catalog)
+                if trailing:
+                    components["system_trailing_chars"] += len(trailing)
             elif "<service_context>" in content:
                 components["rag_chars"] += len(content)
             elif message["role"] == "tool":
