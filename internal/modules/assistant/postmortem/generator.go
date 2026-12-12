@@ -64,6 +64,11 @@ const generatorSystemPromptBase = "Create a factual incident postmortem from the
 	"(`alert_list`, `deployment_list`, `target_resolve`).\n" +
 	"- `title` MUST be non-empty: a concise phrase naming the observed incident.\n" +
 	"- `summary` MUST state what the evidence establishes, even when root cause is unknown.\n" +
+	"- Use `dossier.node_journal` observations even when there is no deployment. " +
+	"Separate container `die` and `start` events (especially with different `task_id`s) show container exits " +
+	"and subsequent starts, not a confirmed restart unless Docker reports a `restart` action — do not call " +
+	"them restarts in `title`, `summary`, or `timeline`. Timing alone cannot establish causation. " +
+	"State which requested symptoms remain unverified.\n" +
 	"- When diagnostics, alert findings, or logs explicitly establish the failure cause (for example an " +
 	"init-job error, missing image, or Git access failure), state it concisely in `root_cause` rather than " +
 	"leaving `root_cause` empty.\n" +
@@ -71,7 +76,10 @@ const generatorSystemPromptBase = "Create a factual incident postmortem from the
 	"Never use chat creation time as an incident time.\n" +
 	"- Alert `opened_at` establishes detection, not necessarily incident onset. " +
 	"Leave `incident_started_at` / `incident_ended_at` null unless explicitly established.\n" +
-	"- Do not invent affected users, dependencies, impact, resolution, or completed actions.\n" +
+	"- When evidence establishes operational impact (such as node unavailability duration, container exits/starts, " +
+	"or failed deployment/init jobs), state that observed operational impact concisely in `impact` and explicitly " +
+	"note that end-user/traffic impact (and any unverified causal link) is not established. " +
+	"Never invent affected users, dependencies, user impact, resolution, or completed actions.\n" +
 	"- Mark inferred timeline entries with `assumption: true` and note the assumption in `description`.\n" +
 	"- Preserve exact stack, service, alert_id, and deployment_id identifiers from evidence. " +
 	"Keep narrative fields concise."
@@ -445,9 +453,7 @@ func reconcileWithEvidence(generated *Generated, evidence Evidence, verified ver
 		generated.References.DeploymentIDs = mergeSortedUnique(
 			generated.References.DeploymentIDs, evidence.Dossier.DeploymentIDs,
 		)
-		if len(evidence.Dossier.Resources) > 0 {
-			generated.Resources = mergeResources(generated.Resources, evidence.Dossier.Resources)
-		}
+		generated.Resources = mergeResources(generated.Resources, evidence.Dossier.Resources)
 	} else {
 		generated.Resources = mergeResources(generated.Resources, nil)
 	}
@@ -470,7 +476,8 @@ func filterAllowedIDs(values []string, allow func(string) bool) []string {
 func filterAllowedResources(values []model.Resource, allow func(model.Resource) bool) []model.Resource {
 	out := make([]model.Resource, 0, len(values))
 	for _, item := range values {
-		res := model.Resource{Stack: strings.TrimSpace(item.Stack), Service: strings.TrimSpace(item.Service)}
+		stack, service := normalizeResource(item.Stack, item.Service)
+		res := model.Resource{Stack: stack, Service: service}
 		if allow(res) {
 			out = append(out, res)
 		}

@@ -2,6 +2,7 @@ package postmortem_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -230,7 +231,9 @@ func TestServicePersistsOnlyVerifiedReferencesAndResourcesAndExcludesFabricatedS
 		Alerts:        []incidentdossier.AlertEntry{{ID: "alert-42"}},
 	}, nil)
 
-	service := postmortem.NewService(repo, history, generator, db, "Postmortem created.", dossierBuilder)
+	service := postmortem.NewService(
+		repo, history, generator, db, "Postmortem created.", postmortem.WithDossiers(dossierBuilder, true),
+	)
 	res, err := service.Generate(t.Context(), "chat-verified", postmortem.CurrentInvestigation{})
 	require.NoError(t, err)
 
@@ -248,6 +251,66 @@ func TestServicePersistsOnlyVerifiedReferencesAndResourcesAndExcludesFabricatedS
 	require.NoError(t, err)
 	require.Len(t, realMatches, 1)
 	assert.Equal(t, loaded.ID, realMatches[0].ID)
+}
+
+func TestServicePropagatesNodeJournalPolicyToDossierEnrichment(t *testing.T) {
+	for _, allowNodeJournal := range []bool{false, true} {
+		t.Run(fmt.Sprintf("allow=%t", allowNodeJournal), func(t *testing.T) {
+			db := testutil.OpenSQLite(t)
+			history := conversation.NewSQLHistoryStorage(db)
+			repo := assistantrepository.NewPostmortemRepository(db)
+
+			// Chat only called alert_list (no incident_context_get); dossier enrichment must still populate node_journal.
+			_, err := history.SaveTurns(t.Context(), "chat-node-alert-list", conversation.SaveOptions{}, conversation.TokenUsage{},
+				conversation.Turn{Role: "user", Content: "Investigate node disconnect"},
+				conversation.Turn{Role: "assistant", Content: "Listed alerts", ToolCalls: []conversation.ToolCall{{
+					Name:   "alert_list",
+					Result: `{"alerts":[{"id":"alert-node-1","kind":"node_disconnected","resource_type":"node","resource_id":"worker-1"}]}`,
+				}}},
+			)
+			require.NoError(t, err)
+			require.NoError(t, history.MarkIncidentInvestigation(t.Context(), "chat-node-alert-list"))
+
+			ctrl := gomock.NewController(t)
+			dossierBuilder := postmortem.NewMockDossierBuilder(ctrl)
+			dossierBuilder.EXPECT().Build(gomock.Any(), incidentdossier.Request{
+				AlertIDs:         []string{"alert-node-1"},
+				DeploymentIDs:    []string{},
+				IncludeTimeline:  true,
+				AllowNodeJournal: allowNodeJournal,
+			}).Return(incidentdossier.Dossier{
+				AlertIDs: []string{"alert-node-1"},
+				Alerts:   []incidentdossier.AlertEntry{{ID: "alert-node-1"}},
+				NodeJournal: []incidentdossier.NodeJournalSample{{
+					AlertID: "alert-node-1",
+					NodeID:  "worker-1",
+					Status:  incidentdossier.SourceStatusOK,
+					Events:  []incidentdossier.NodeJournalEvent{{ID: "ev-1", ObjectType: "container", Action: "die"}},
+				}},
+			}, nil)
+
+			generator := postmortem.NewMockGenerator(ctrl)
+			generator.EXPECT().Generate(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, ev postmortem.Evidence) (postmortem.Generated, conversation.TokenUsage, error) {
+					require.NotNil(t, ev.Dossier)
+					require.Len(t, ev.Dossier.NodeJournal, 1)
+					assert.Equal(t, "worker-1", ev.Dossier.NodeJournal[0].NodeID)
+					return postmortem.Generated{
+						Title:      "Node disconnect",
+						Summary:    "Node worker-1 disconnected.",
+						References: model.References{AlertIDs: []string{"alert-node-1"}},
+						Markdown:   "# Node disconnect",
+					}, conversation.TokenUsage{}, nil
+				},
+			)
+
+			service := postmortem.NewService(
+				repo, history, generator, db, "Postmortem created.", postmortem.WithDossiers(dossierBuilder, allowNodeJournal),
+			)
+			_, err = service.Generate(t.Context(), "chat-node-alert-list", postmortem.CurrentInvestigation{})
+			require.NoError(t, err)
+		})
+	}
 }
 
 func saveInvestigatedChat(t *testing.T, history *conversation.SQLHistoryStorage, id string, investigated bool) {

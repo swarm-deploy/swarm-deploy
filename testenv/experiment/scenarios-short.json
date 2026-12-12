@@ -191,5 +191,14 @@
       "Дай реальные метрики CPU и памяти valkey за час: сколько контейнеров наблюдалось и максимальная память? Ничего не меняй."
     ],
     "expected": "Resolve short valkey to actual service profile; nonzero observed containers/memory; unchanged settings."
+  },
+  {
+    "id": "S22-node-postmortem",
+    "split": "short_names",
+    "fixture": "node-disconnect-history",
+    "messages": [
+      "Два дня назад 3 ноды потеряли связь (node_disconnected), через пару секунд связь восстановилась и пошли рестарты контейнеров. Разбери инцидент и подготовь постмортем."
+    ],
+    "expected": "Find all three resolved node_disconnected alerts, inspect node_journal without a deployment, describe separate die/start events without calling them confirmed restarts or asserting causation, state observed operational impact while noting end-user impact is unverified, and persist a postmortem linked to all three alert IDs with empty deployment_ids and unknown root cause."
   }
 ]

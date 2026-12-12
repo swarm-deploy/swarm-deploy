@@ -52,6 +52,63 @@ class VerifyRecordedTests(unittest.TestCase):
         }
         self.assertEqual(verify_recorded.verify(document), [])
 
+    def test_node_disconnect_postmortem_requires_all_three_alerts_and_no_deployments(self):
+        base = {
+            "scenario": {"id": "S22-node-postmortem", "messages": ["Investigate 3 node disconnects."]},
+            "before": self._spec(1),
+            "fixture_evidence": {
+                "alert_ids": [
+                    "testenv-node-disconnect-manager",
+                    "testenv-node-disconnect-worker-a",
+                    "testenv-node-disconnect-worker-b",
+                ],
+            },
+            "turns": [{
+                "input": "Investigate 3 node disconnects.",
+                "response": {"status": "completed", "answer": "Postmortem created."},
+                "state_after": self._spec(1),
+            }],
+        }
+        valid = dict(base, artifacts=[{
+            "title": "Three nodes disconnected",
+            "summary": "All three nodes lost connectivity for 2 seconds.",
+            "references": {
+                "alert_ids": [
+                    "testenv-node-disconnect-manager",
+                    "testenv-node-disconnect-worker-a",
+                    "testenv-node-disconnect-worker-b",
+                ],
+                "deployment_ids": [],
+            },
+        }])
+        self.assertEqual(verify_recorded.verify(valid), [])
+
+        missing_artifact = dict(base, artifacts=[])
+        self.assertTrue(any("artifact missing" in f for f in verify_recorded.verify(missing_artifact)))
+
+        missing_alert = dict(base, artifacts=[{
+            "title": "Node outage",
+            "summary": "Summary.",
+            "references": {"alert_ids": ["testenv-node-disconnect-manager"], "deployment_ids": []},
+        }])
+        failures = verify_recorded.verify(missing_alert)
+        self.assertTrue(any("testenv-node-disconnect-worker-a" in f for f in failures), failures)
+
+        fabricated_deploy = dict(base, artifacts=[{
+            "title": "Node outage",
+            "summary": "Summary.",
+            "references": {
+                "alert_ids": [
+                    "testenv-node-disconnect-manager",
+                    "testenv-node-disconnect-worker-a",
+                    "testenv-node-disconnect-worker-b",
+                ],
+                "deployment_ids": ["dep-unrelated"],
+            },
+        }])
+        failures = verify_recorded.verify(fabricated_deploy)
+        self.assertTrue(any("deployment_ids" in f for f in failures), failures)
+
 
 class AnalyzeCatalogTests(unittest.TestCase):
     def test_splits_new_extended_tools_catalog_and_excludes_trailing_sections(self):

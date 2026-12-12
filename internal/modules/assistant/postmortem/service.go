@@ -92,13 +92,25 @@ type CurrentInvestigation struct {
 
 // Service is the single postmortem application service used by HTTP and assistant tools.
 type Service struct {
-	repository Repository
-	history    conversation.HistoryStorage
-	generator  Generator
-	tx         Transactioner
-	dossiers   DossierBuilder // optional
-	now        func() time.Time
-	answer     string
+	repository       Repository
+	history          conversation.HistoryStorage
+	generator        Generator
+	tx               Transactioner
+	dossiers         DossierBuilder // optional
+	allowNodeJournal bool
+	now              func() time.Time
+	answer           string
+}
+
+// ServiceOption configures optional postmortem service behavior.
+type ServiceOption func(*Service)
+
+// WithDossiers enables canonical incident dossier enrichment with caller-controlled Node Journal access.
+func WithDossiers(builder DossierBuilder, allowNodeJournal bool) ServiceOption {
+	return func(s *Service) {
+		s.dossiers = builder
+		s.allowNodeJournal = allowNodeJournal
+	}
 }
 
 // NewService creates the postmortem application service.
@@ -108,16 +120,22 @@ func NewService(
 	generator Generator,
 	tx Transactioner,
 	answer string,
-	dossiers ...DossierBuilder,
+	options ...ServiceOption,
 ) *Service {
-	var dossier DossierBuilder
-	if len(dossiers) > 0 {
-		dossier = dossiers[0]
+	service := &Service{
+		repository: repository,
+		history:    history,
+		generator:  generator,
+		tx:         tx,
+		now:        time.Now,
+		answer:     strings.TrimSpace(answer),
 	}
-	return &Service{
-		repository: repository, history: history, generator: generator, tx: tx,
-		dossiers: dossier, now: time.Now, answer: strings.TrimSpace(answer),
+	for _, option := range options {
+		if option != nil {
+			option(service)
+		}
 	}
+	return service
 }
 
 // Generate validates the source chat, assembles canonical evidence, generates typed content,
@@ -157,9 +175,10 @@ func (s *Service) enrichEvidenceWithDossier(ctx context.Context, evidence Eviden
 		return evidence
 	}
 	dossier, err := s.dossiers.Build(ctx, incidentdossier.Request{
-		AlertIDs:        evidence.KnownIdentifiers.AlertIDs,
-		DeploymentIDs:   evidence.KnownIdentifiers.DeploymentIDs,
-		IncludeTimeline: true,
+		AlertIDs:         evidence.KnownIdentifiers.AlertIDs,
+		DeploymentIDs:    evidence.KnownIdentifiers.DeploymentIDs,
+		IncludeTimeline:  true,
+		AllowNodeJournal: s.allowNodeJournal,
 	})
 	if err != nil || (len(dossier.Alerts) == 0 && len(dossier.Deployments) == 0) {
 		return evidence

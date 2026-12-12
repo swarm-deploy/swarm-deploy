@@ -25,6 +25,8 @@ func onlyUnavailableJournalEvidence(state *graphExecutionState) bool {
 	return true
 }
 
+const nodeJournalCoverageKey = "node_journal"
+
 // Render source coverage from tool facts so the model cannot accidentally omit it.
 // Never interpolate external metadata, log text, or generated interpretations.
 func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolCall) string {
@@ -37,12 +39,56 @@ func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolC
 			notes[key] = note
 		}
 	}
-	for _, name := range []string{dockerEventListToolName, deploymentTimelineToolName} {
+	if note := g.nodeJournalCoverageNote(calls); note != "" {
+		notes[nodeJournalCoverageKey] = note
+	}
+	for _, name := range []string{dockerEventListToolName, deploymentTimelineToolName, nodeJournalCoverageKey} {
 		if note := notes[name]; note != "" && !strings.Contains(answer, note) {
 			answer = strings.TrimSpace(answer) + "\n\n" + note
 		}
 	}
 	return answer
+}
+
+func (g *graph) nodeJournalCoverageNote(calls []conversation.ToolCall) string {
+	byAlert := make(map[string]incidentdossier.NodeJournalSample)
+	for _, call := range calls {
+		if call.Error != "" || call.Name != incidentContextToolName {
+			continue
+		}
+		var dossier incidentdossier.Dossier
+		if json.Unmarshal([]byte(call.Result), &dossier) != nil {
+			continue
+		}
+		for _, sample := range dossier.NodeJournal {
+			key := sample.AlertID
+			if key == "" {
+				key = sample.NodeID
+			}
+			byAlert[key] = sample
+		}
+	}
+	if len(byAlert) == 0 {
+		return ""
+	}
+	var okCount, errCount, uncheckedCount, eventCount int
+	truncated := false
+	for _, sample := range byAlert {
+		eventCount += len(sample.Events)
+		truncated = truncated || sample.Truncated
+		switch sample.Status {
+		case incidentdossier.SourceStatusOK:
+			okCount++
+		case incidentdossier.SourceStatusError:
+			errCount++
+		case incidentdossier.SourceStatusUnchecked, incidentdossier.SourceStatusPartial:
+			uncheckedCount++
+		}
+	}
+	return g.config.Localizer.Format("chat.node_journal_coverage", map[string]any{
+		"Alerts": len(byAlert), "OK": okCount, "Errors": errCount,
+		"Unchecked": uncheckedCount, "Events": eventCount, "Truncated": truncated,
+	})
 }
 
 func (g *graph) coverageNoteForToolCall(call conversation.ToolCall) (string, string) {

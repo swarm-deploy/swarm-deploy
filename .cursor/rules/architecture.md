@@ -274,7 +274,7 @@ Path: `internal/modules/aggregation`.
 
 - Build read-only projections across existing source modules for multiple consumers.
 - `application/deploymenttimeline.Builder` combines pinned Git metadata, persisted Deployment/Attempt and Init Job lifecycle facts, and scoped Node Journal evidence into one chronological stream.
-- `application/incidentdossier.Builder` builds a bounded, correlated incident dossier (alerts, recent deployments, diagnostics, optional deployment timelines, and explicit source completeness) from authoritative stores for reuse by Assistant tools and postmortem generation.
+- `application/incidentdossier.Builder` builds a bounded, correlated incident dossier (alerts, recent deployments, diagnostics, optional deployment timelines, optional node-incident journal samples, and explicit source completeness) from authoritative stores for reuse by Assistant tools and postmortem generation.
 
 ### Dependencies and Interactions
 
@@ -286,7 +286,7 @@ Path: `internal/modules/aggregation`.
 
 - No persistence, reconciliation decisions, source mutation, Docker operations, or Assistant/HTTP-specific DTOs.
 - Use only source timestamps; persisted stage statuses do not imply transition times. Missing Git/Journal evidence yields explicit partial completeness.
-- Journal reads require attempt windows, exact stack and explicit target service scope; skipped targets and ambiguous overlapping attempts are excluded.
+- Deployment timeline journal reads require attempt windows, exact stack and explicit target service scope; skipped targets and ambiguous overlapping attempts are excluded. Node-incident journal reads in `incidentdossier` are opt-in per caller policy (`AllowNodeJournal`), bounded to each `node_disconnected` alert's window, affected `node_id`, and `node`/`container` lifecycle events, and omit raw event attributes.
 
 ## Assistant
 

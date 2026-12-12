@@ -95,7 +95,13 @@ func InitModule(
 		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
 	)
 	postmortemService := initPostmortems(
-		cfg.Spec.Assistant.Model, db, history, modelProvider, localizer, cnt.GetAggregationModule().IncidentDossier,
+		cfg.Spec.Assistant.Model,
+		db,
+		history,
+		modelProvider,
+		localizer,
+		cnt.GetAggregationModule().IncidentDossier,
+		nodeJournalAllowed(cfg.Spec.Assistant.Tools),
 	)
 
 	toolExecutor := initToolExecutor(
@@ -194,6 +200,7 @@ func initPostmortems(
 	provider llm.Completer,
 	localizer *texts.Localizer,
 	dossiers postmortem.DossierBuilder,
+	allowNodeJournal bool,
 ) *postmortem.Service {
 	return postmortem.NewService(
 		assistantrepository.NewPostmortemRepository(db),
@@ -208,8 +215,17 @@ func initPostmortems(
 		),
 		db,
 		localizer.Text("result.postmortem_created"),
-		dossiers,
+		postmortem.WithDossiers(dossiers, allowNodeJournal),
 	)
+}
+
+func nodeJournalAllowed(allowedTools []string) bool {
+	allowlist := config.NormalizeAssistantToolAllowlist(allowedTools)
+	if len(allowlist) == 0 {
+		return true
+	}
+	_, allowed := allowlist[string(config.AssistantToolNameDockerEventList)]
+	return allowed
 }
 
 // optionalResourceProfileReader preserves a nil interface when Node Journal is disabled.

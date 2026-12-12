@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"go.uber.org/mock/gomock"
 )
@@ -108,7 +109,7 @@ func TestBuildTimelineReductionUpdatesCompletenessAndContainerCounts(t *testing.
 				Events: makeEvents(tc.totalEvents),
 			}, nil)
 
-			builder := NewBuilder(alerts, deployments, timelines)
+			builder := NewBuilder(alerts, deployments, timelines, nil)
 			dossier, err := builder.Build(t.Context(), Request{
 				DeploymentIDs:   []string{"dep-1"},
 				IncludeTimeline: true,
@@ -145,7 +146,7 @@ func TestBuildDistinguishesEmptyNotFoundPartialAndTotalStoreFailures(t *testing.
 		alerts.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
 		deployments.EXPECT().List(gomock.Any(), gomock.Any()).Return(deploymentmodel.Page{}, nil)
 
-		dossier, err := NewBuilder(alerts, deployments, nil).Build(t.Context(), Request{Stack: "prod"})
+		dossier, err := NewBuilder(alerts, deployments, nil, nil).Build(t.Context(), Request{Stack: "prod"})
 		require.NoError(t, err)
 		assert.Equal(t, SourceStatusOK, dossier.Completeness.AlertsStatus)
 		assert.Equal(t, SourceStatusOK, dossier.Completeness.DeploymentsStatus)
@@ -162,7 +163,7 @@ func TestBuildDistinguishesEmptyNotFoundPartialAndTotalStoreFailures(t *testing.
 		alerts.EXPECT().Get(gomock.Any(), "alert-404").Return(alertdomain.Alert{}, alertdomain.ErrAlertNotFound)
 		deployments.EXPECT().Get(gomock.Any(), "dep-404").Return(deploymentmodel.Deployment{}, deploymentmodel.ErrNotFound)
 
-		dossier, err := NewBuilder(alerts, deployments, nil).Build(t.Context(), Request{
+		dossier, err := NewBuilder(alerts, deployments, nil, nil).Build(t.Context(), Request{
 			AlertIDs:      []string{"alert-404"},
 			DeploymentIDs: []string{"dep-404"},
 		})
@@ -184,7 +185,7 @@ func TestBuildDistinguishesEmptyNotFoundPartialAndTotalStoreFailures(t *testing.
 		alerts.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, dbErr)
 		deployments.EXPECT().List(gomock.Any(), gomock.Any()).Return(deploymentmodel.Page{}, nil)
 
-		dossier, err := NewBuilder(alerts, deployments, nil).Build(t.Context(), Request{Stack: "prod"})
+		dossier, err := NewBuilder(alerts, deployments, nil, nil).Build(t.Context(), Request{Stack: "prod"})
 		require.NoError(t, err)
 		assert.Equal(t, SourceStatusError, dossier.Completeness.AlertsStatus)
 		assert.Equal(t, SourceStatusOK, dossier.Completeness.DeploymentsStatus)
@@ -199,7 +200,7 @@ func TestBuildDistinguishesEmptyNotFoundPartialAndTotalStoreFailures(t *testing.
 		alerts.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
 		deployments.EXPECT().List(gomock.Any(), gomock.Any()).Return(deploymentmodel.Page{}, dbErr)
 
-		dossier, err := NewBuilder(alerts, deployments, nil).Build(t.Context(), Request{Stack: "prod"})
+		dossier, err := NewBuilder(alerts, deployments, nil, nil).Build(t.Context(), Request{Stack: "prod"})
 		require.NoError(t, err)
 		assert.Equal(t, SourceStatusOK, dossier.Completeness.AlertsStatus)
 		assert.Equal(t, SourceStatusError, dossier.Completeness.DeploymentsStatus)
@@ -214,7 +215,7 @@ func TestBuildDistinguishesEmptyNotFoundPartialAndTotalStoreFailures(t *testing.
 		alerts.EXPECT().Get(gomock.Any(), "alert-err").Return(alertdomain.Alert{}, dbErr)
 		deployments.EXPECT().Get(gomock.Any(), "dep-404").Return(deploymentmodel.Deployment{}, deploymentmodel.ErrNotFound)
 
-		dossier, err := NewBuilder(alerts, deployments, nil).Build(t.Context(), Request{
+		dossier, err := NewBuilder(alerts, deployments, nil, nil).Build(t.Context(), Request{
 			AlertIDs:      []string{"alert-err"},
 			DeploymentIDs: []string{"dep-404"},
 		})
@@ -235,8 +236,172 @@ func TestBuildDistinguishesEmptyNotFoundPartialAndTotalStoreFailures(t *testing.
 		alerts.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, dbErr)
 		deployments.EXPECT().List(gomock.Any(), gomock.Any()).Return(deploymentmodel.Page{}, dbErr)
 
-		_, err := NewBuilder(alerts, deployments, nil).Build(t.Context(), Request{Stack: "prod"})
+		_, err := NewBuilder(alerts, deployments, nil, nil).Build(t.Context(), Request{Stack: "prod"})
 		require.Error(t, err)
 		assert.ErrorIs(t, err, dbErr)
 	})
+}
+
+func TestBuildNodeJournalSampling(t *testing.T) {
+	opened := time.Date(2026, 12, 10, 6, 51, 59, 0, time.UTC)
+	recovered := opened.Add(2 * time.Second)
+	many := make([]clusterdomain.JournalEvent, 0, maxNodeJournalEvents+2)
+	many = append(many, clusterdomain.JournalEvent{
+		ID: "noise-health", NodeID: "node-1", OccurredAt: opened, ObjectType: "container", Action: "health_status",
+	})
+	for i := range maxNodeJournalEvents + 1 {
+		many = append(many, clusterdomain.JournalEvent{
+			ID: fmt.Sprintf("die-%d", i), NodeID: "node-1", OccurredAt: opened.Add(time.Duration(i) * time.Second),
+			ObjectType: "container", Action: "die", StackName: "prod", ServiceName: "prod_api",
+			ExitCode: new(int32(137)), Attributes: map[string]string{"secret": "do-not-copy"},
+		})
+	}
+
+	cases := []struct {
+		name             string
+		includeTimeline  bool
+		allowNodeJournal bool
+		nilJournal       bool
+		resolvedAt       *time.Time
+		page             clusterdomain.JournalEventPage
+		searchErr        error
+		wantSamples      int
+		wantStatus       SourceStatus
+		wantTruncated    bool
+		wantEvents       int
+		wantEnd          time.Time
+	}{
+		{
+			name:             "omitted when include timeline is false",
+			includeTimeline:  false,
+			allowNodeJournal: true,
+			wantSamples:      0,
+		},
+		{
+			name:             "unchecked when caller policy denies node journal",
+			includeTimeline:  true,
+			allowNodeJournal: false,
+			wantSamples:      1,
+			wantStatus:       SourceStatusUnchecked,
+			wantEnd:          opened.Add(nodeRecoveryWindow),
+		},
+		{
+			name:             "unchecked when journal reader is not configured",
+			includeTimeline:  true,
+			allowNodeJournal: true,
+			nilJournal:       true,
+			wantSamples:      1,
+			wantStatus:       SourceStatusUnchecked,
+			wantEnd:          opened.Add(nodeRecoveryWindow),
+		},
+		{
+			name:             "error status on journal failure",
+			includeTimeline:  true,
+			allowNodeJournal: true,
+			searchErr:        clusterdomain.ErrJournalUnavailable,
+			wantSamples:      1,
+			wantStatus:       SourceStatusError,
+			wantEnd:          opened.Add(nodeRecoveryWindow),
+		},
+		{
+			name:             "resolved alert extends window past recovery and preserves stack_name",
+			includeTimeline:  true,
+			allowNodeJournal: true,
+			resolvedAt:       &recovered,
+			page: clusterdomain.JournalEventPage{Events: []clusterdomain.JournalEvent{
+				{ID: "node-down", NodeID: "node-1", OccurredAt: opened, ObjectType: "node", Action: "disconnected"},
+				{ID: "noise", NodeID: "node-1", OccurredAt: opened, ObjectType: "container", Action: "exec_start"},
+				{ID: "exit-1", NodeID: "node-1", OccurredAt: recovered.Add(time.Second), ObjectType: "container",
+					Action: "die", StackName: "prod", ServiceName: "prod_api", TaskID: "t1", ExitCode: new(int32(137))},
+			}},
+			wantSamples: 1,
+			wantStatus:  SourceStatusOK,
+			wantEvents:  2,
+			wantEnd:     recovered.Add(nodeRecoveryWindow),
+		},
+		{
+			name:             "page cursor marks truncated",
+			includeTimeline:  true,
+			allowNodeJournal: true,
+			page:             clusterdomain.JournalEventPage{NextCursor: "next"},
+			wantSamples:      1,
+			wantStatus:       SourceStatusOK,
+			wantTruncated:    true,
+			wantEnd:          opened.Add(nodeRecoveryWindow),
+		},
+		{
+			name:             "sample cap marks truncated and filters non-lifecycle events",
+			includeTimeline:  true,
+			allowNodeJournal: true,
+			page:             clusterdomain.JournalEventPage{Events: many},
+			wantSamples:      1,
+			wantStatus:       SourceStatusOK,
+			wantTruncated:    true,
+			wantEvents:       maxNodeJournalEvents,
+			wantEnd:          opened.Add(nodeRecoveryWindow),
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			alerts := NewMockAlertReader(ctrl)
+			deployments := NewMockDeploymentReader(ctrl)
+			var journal NodeEventReader
+			var mockJournal *MockNodeEventReader
+			if !tc.nilJournal {
+				mockJournal = NewMockNodeEventReader(ctrl)
+				journal = mockJournal
+			}
+
+			alert := alertdomain.Alert{
+				ID:           "alert-node-1",
+				Fingerprint:  alertdomain.NodeDisconnectedFingerprint("node-1"),
+				Kind:         alertdomain.AlertKindNodeDisconnected,
+				Status:       alertdomain.AlertStatusOpen,
+				ResourceType: alertdomain.ResourceTypeNode,
+				ResourceID:   "node-1",
+				Title:        "Node disconnected",
+				Occurrences:  1,
+				OpenedAt:     opened,
+				UpdatedAt:    opened,
+				ResolvedAt:   tc.resolvedAt,
+			}
+			alerts.EXPECT().Get(gomock.Any(), "alert-node-1").Return(alert, nil)
+			if tc.includeTimeline && tc.allowNodeJournal && !tc.nilJournal {
+				expectedTo := tc.wantEnd
+				mockJournal.EXPECT().SearchEvents(gomock.Any(), clusterdomain.JournalQuery{
+					From:        opened.Add(-nodePreWindow),
+					To:          &expectedTo,
+					NodeIDs:     []string{"node-1"},
+					ObjectTypes: []string{nodeObjectTypeNode, nodeObjectTypeContainer},
+					Ascending:   true,
+					Limit:       nodeJournalScanLimit,
+				}).Return(tc.page, tc.searchErr)
+			}
+
+			dossier, err := NewBuilder(alerts, deployments, nil, journal).Build(t.Context(), Request{
+				AlertIDs:         []string{"alert-node-1"},
+				IncludeTimeline:  tc.includeTimeline,
+				AllowNodeJournal: tc.allowNodeJournal,
+			})
+			require.NoError(t, err)
+			require.Len(t, dossier.NodeJournal, tc.wantSamples)
+			if tc.wantSamples == 0 {
+				return
+			}
+			sample := dossier.NodeJournal[0]
+			assert.Equal(t, "alert-node-1", sample.AlertID)
+			assert.Equal(t, "node-1", sample.NodeID)
+			assert.Equal(t, opened.Add(-nodePreWindow), sample.From)
+			assert.Equal(t, tc.wantEnd, sample.To)
+			assert.Equal(t, tc.wantStatus, sample.Status)
+			assert.Equal(t, tc.wantTruncated, sample.Truncated)
+			assert.Len(t, sample.Events, tc.wantEvents)
+			if tc.name == "resolved alert extends window past recovery and preserves stack_name" {
+				assert.Equal(t, "prod", sample.Events[1].StackName)
+				assert.Equal(t, "prod_api", sample.Events[1].ServiceName)
+			}
+		})
+	}
 }

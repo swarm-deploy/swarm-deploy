@@ -277,6 +277,20 @@ func TestAppendEvidenceCoverageDeduplicatesExistingFooter(t *testing.T) {
 	assert.Contains(t, withReduced, "container events in deployment window=59 (shown=23)")
 	assert.Contains(t, withReduced, "omitted events=43")
 	assert.Contains(t, withReduced, "result truncated=true")
+
+	nodeJournalCalls := []conversation.ToolCall{
+		{
+			Name: incidentContextToolName,
+			Result: `{"node_journal":[{"alert_id":"a1","node_id":"n1","status":"ok","truncated":true,` +
+				`"events":[{"id":"e1","object_type":"container","action":"die"}]}]}`,
+		},
+		{
+			Name:   incidentContextToolName,
+			Result: `{"node_journal":[{"alert_id":"a2","node_id":"n2","status":"error","truncated":false,"events":[]}]}`,
+		},
+	}
+	withNodeJournal := g.appendEvidenceCoverage("Two nodes disconnected.", nodeJournalCalls)
+	assert.Contains(t, withNodeJournal, "alerts=2, ok=1, error=1, unchecked=0, events=1, truncated=true")
 }
 
 func TestReadOnlyAmbiguousTargetReturnsPersistedServiceSelection(t *testing.T) {

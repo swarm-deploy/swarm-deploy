@@ -30,10 +30,13 @@ import (
 )
 
 func TestDockerEventListFiltersAndPagination(t *testing.T) {
-	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
-	from := "2026-12-02T15:00:00+03:00"
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	from := "2026-12-10T09:51:00+03:00"
+	to := "2026-12-10T06:57:01Z"
+	parsedTo, err := time.Parse(time.RFC3339, to)
+	require.NoError(t, err)
 	explicit := dockerEventListRequest{
-		From: &from, NodeIDs: []string{"node"}, StackNames: []string{"prod"}, ServiceNames: []string{"prod_api"},
+		From: &from, To: &to, NodeIDs: []string{"node"}, StackNames: []string{"prod"}, ServiceNames: []string{"prod_api"},
 		TaskIDs: []string{"task"}, ObjectTypes: []string{"container", "network"}, MinimumSeverity: new(domain.JournalSeverityError),
 		Limit: new(100), Cursor: "opaque:cursor",
 	}
@@ -46,7 +49,8 @@ func TestDockerEventListFiltersAndPagination(t *testing.T) {
 	}{
 		{"defaults", dockerEventListRequest{}, domain.JournalQuery{From: now.Add(-24 * time.Hour), Limit: 20}},
 		{"relative hour", dockerEventListRequest{Window: "1h"}, domain.JournalQuery{From: now.Add(-time.Hour), Limit: 20}},
-		{"explicit", explicit, domain.JournalQuery{From: parsedFrom, NodeIDs: explicit.NodeIDs, StackNames: explicit.StackNames,
+		{"historical", dockerEventListRequest{From: &from, To: &to}, domain.JournalQuery{From: parsedFrom, To: &parsedTo, Limit: 20}},
+		{"explicit", explicit, domain.JournalQuery{From: parsedFrom, To: &parsedTo, NodeIDs: explicit.NodeIDs, StackNames: explicit.StackNames,
 			ServiceNames: explicit.ServiceNames, TaskIDs: explicit.TaskIDs, ObjectTypes: explicit.ObjectTypes,
 			MinimumSeverity: domain.JournalSeverityError, Limit: 100, Cursor: explicit.Cursor}},
 	} {
@@ -67,6 +71,7 @@ func TestDockerEventListFiltersAndPagination(t *testing.T) {
 			require.NoError(t, err)
 			response := result.Payload.(dockerEventListResponse)
 			assert.Equal(t, tc.query.From, response.From)
+			assert.Equal(t, tc.query.To, response.To)
 			assert.Equal(t, "next", response.NextCursor)
 			assert.True(t, response.HasMore)
 			assert.Contains(t, response.PaginationNote, "Partial page only")
@@ -117,6 +122,10 @@ func TestDockerEventValidation(t *testing.T) {
 		{dockerEventListRequest{Window: "-1h"}, "window"},
 		{dockerEventListRequest{Window: "721h"}, "window"},
 		{dockerEventListRequest{Window: "1h", From: new("2026-01-01T00:00:00Z")}, "not both"},
+		{dockerEventListRequest{Window: "1h", To: new("2026-01-01T00:00:00Z")}, "not both"},
+		{dockerEventListRequest{To: new("2026-01-01T00:00:00Z")}, "requires from"},
+		{dockerEventListRequest{From: new("2026-01-01T00:00:00Z"), To: new("today")}, "to must"},
+		{dockerEventListRequest{From: new("2026-01-01T00:00:00Z"), To: new("2025-12-31T23:59:59Z")}, "to must"},
 		{dockerEventListRequest{Limit: new(-1)}, "limit"},
 		{dockerEventListRequest{Limit: new(101)}, "limit"},
 		{dockerEventListRequest{From: new("yesterday")}, "from"},

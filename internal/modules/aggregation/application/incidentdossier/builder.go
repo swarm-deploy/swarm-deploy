@@ -25,11 +25,12 @@ const (
 	timelineTailOffset      = 2
 )
 
-// Builder correlates alerts, deployments, and optional timelines into one read-only dossier.
+// Builder correlates alerts, deployments, optional timelines, and optional node journal samples into one dossier.
 type Builder struct {
 	alerts      AlertReader
 	deployments DeploymentReader
 	timeline    TimelineBuilder // optional
+	nodeEvents  NodeEventReader // optional
 }
 
 type sourceCounter struct {
@@ -94,8 +95,13 @@ func (s *buildState) totalFailureErr() error {
 }
 
 // NewBuilder creates a read-only incident dossier builder.
-func NewBuilder(alerts AlertReader, deployments DeploymentReader, timeline TimelineBuilder) *Builder {
-	return &Builder{alerts: alerts, deployments: deployments, timeline: timeline}
+func NewBuilder(
+	alerts AlertReader,
+	deployments DeploymentReader,
+	timeline TimelineBuilder,
+	nodeEvents NodeEventReader,
+) *Builder {
+	return &Builder{alerts: alerts, deployments: deployments, timeline: timeline, nodeEvents: nodeEvents}
 }
 
 // Build assembles a deterministic, bounded dossier from authoritative module stores.
@@ -125,6 +131,7 @@ func (b *Builder) Build(ctx context.Context, req Request) (Dossier, error) {
 	alertEntries, alertIDs := buildAlertEntries(alerts)
 	deploymentEntries, deploymentIDs := buildDeploymentEntries(deployments)
 	timelines, timelineErrors := b.buildTimelines(ctx, deployments, req.IncludeTimeline)
+	nodeJournal := b.buildNodeJournal(ctx, alertEntries, req.IncludeTimeline, req.AllowNodeJournal)
 
 	slices.Sort(state.missingAlerts)
 	slices.Sort(state.failedAlerts)
@@ -138,6 +145,7 @@ func (b *Builder) Build(ctx context.Context, req Request) (Dossier, error) {
 		Alerts:        alertEntries,
 		Deployments:   deploymentEntries,
 		Timelines:     timelines,
+		NodeJournal:   nodeJournal,
 		Completeness: Completeness{
 			AlertsStatus:         state.alertsSource.status(),
 			DeploymentsStatus:    state.deploymentsSource.status(),
