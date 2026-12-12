@@ -7,9 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
-	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"go.uber.org/mock/gomock"
 )
@@ -17,16 +15,16 @@ import (
 func TestNewConversationCanSearchAndReadPostmortemWithoutRawChatHistory(t *testing.T) {
 	service := NewMockPostmortemService(gomock.NewController(t))
 	createdAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	summary := postmortemmodel.Summary{
+	summary := assistantdomain.PostmortemSummary{
 		ID: "postmortem-1", SourceChatID: "source-chat", Title: "API outage", Summary: "Network failure",
-		Resources: []postmortemmodel.Resource{{Stack: "prod", Service: "api"}}, CreatedAt: createdAt, UpdatedAt: createdAt,
+		Resources: []assistantdomain.Resource{{Stack: "prod", Service: "api"}}, CreatedAt: createdAt, UpdatedAt: createdAt,
 	}
-	full := postmortemmodel.Postmortem{
+	full := assistantdomain.Postmortem{
 		ID: summary.ID, SourceChatID: summary.SourceChatID, Title: summary.Title, Summary: summary.Summary,
 		Resources: summary.Resources, Markdown: "# API outage", CreatedAt: createdAt, UpdatedAt: createdAt,
 	}
-	service.EXPECT().Search(gomock.Any(), postmortemmodel.SearchFilter{Query: "outage", Limit: 5}).
-		Return([]postmortemmodel.Summary{summary}, nil)
+	service.EXPECT().Search(gomock.Any(), assistantdomain.PostmortemSearchFilter{Query: "outage", Limit: 5}).
+		Return([]assistantdomain.PostmortemSummary{summary}, nil)
 	service.EXPECT().Get(gomock.Any(), "postmortem-1").Return(full, nil)
 
 	ctx := routing.WithExecutionContext(t.Context(), routing.ExecutionContext{ConversationID: "new-chat"})
@@ -51,12 +49,12 @@ func TestNewConversationCanSearchAndReadPostmortemWithoutRawChatHistory(t *testi
 func TestPostmortemGenerateUsesTrustedCurrentConversation(t *testing.T) {
 	service := NewMockPostmortemService(gomock.NewController(t))
 	createdAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	artifact := conversation.Artifact{
-		ID: "postmortem-1", Type: conversation.ArtifactTypePostmortem, Label: "API outage",
+	artifact := assistantdomain.Artifact{
+		ID: "postmortem-1", Type: assistantdomain.ArtifactTypePostmortem, Label: "API outage",
 		Summary: "summary", CreatedAt: &createdAt,
 	}
-	service.EXPECT().Generate(gomock.Any(), "trusted-chat", postmortem.CurrentInvestigation{}).Return(postmortem.GenerationResult{
-		Postmortem: postmortemmodel.Postmortem{ID: "postmortem-1"}, Artifact: artifact,
+	service.EXPECT().Generate(gomock.Any(), "trusted-chat", assistantdomain.CurrentInvestigation{}).Return(assistantdomain.PostmortemGenerationResult{
+		Postmortem: assistantdomain.Postmortem{ID: "postmortem-1"}, Artifact: artifact,
 		Answer: "Postmortem created.", AnswerSequence: 4,
 	}, nil)
 	ctx := routing.WithExecutionContext(t.Context(), routing.ExecutionContext{ConversationID: "trusted-chat"})
@@ -65,7 +63,7 @@ func TestPostmortemGenerateUsesTrustedCurrentConversation(t *testing.T) {
 		"conversation_id": "model-selected-chat",
 	}})
 	require.NoError(t, err)
-	result, ok := response.Payload.(postmortem.GenerationResult)
+	result, ok := response.Payload.(assistantdomain.PostmortemGenerationResult)
 	require.True(t, ok)
 	assert.Equal(t, "postmortem-1", result.Artifact.ID)
 	encoded, err := json.Marshal(response.Payload)

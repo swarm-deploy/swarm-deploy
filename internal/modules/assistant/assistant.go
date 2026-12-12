@@ -4,34 +4,32 @@ import (
 	"context"
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
-	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 )
 
 // Assistant provides chat execution and persisted chat history.
 type Assistant interface {
 	// Chat starts or polls an assistant request.
-	Chat(ctx context.Context, request ChatRequest) ChatResponse
+	Chat(ctx context.Context, request domain.ChatRequest) domain.ChatResponse
 	// ListChats returns persisted chats ordered by latest activity.
-	ListChats(ctx context.Context) ([]ChatSummary, error)
+	ListChats(ctx context.Context) ([]domain.ChatSummary, error)
 	// GetChat returns one persisted chat with messages.
-	GetChat(ctx context.Context, id string) (ChatHistory, bool, error)
+	GetChat(ctx context.Context, id string) (domain.ChatHistory, bool, error)
 	// MarkChatRead clears unread if sequence identifies the latest assistant reply.
 	MarkChatRead(ctx context.Context, id string, sequence int) error
 	// RenameChat changes the title of an existing persisted chat.
 	RenameChat(ctx context.Context, id, title string) (normalizedTitle string, found bool, err error)
 	// GetUsage returns recorded token consumption across chats.
-	GetUsage(ctx context.Context, from, to time.Time, interval UsageInterval) ([]UsageBucket, error)
+	GetUsage(ctx context.Context, from, to time.Time, interval domain.UsageInterval) ([]domain.UsageBucket, error)
 	// ListArtifacts returns one stable page of durable assistant artifacts.
-	ListArtifacts(ctx context.Context, filter artifact.ListFilter) (artifact.Page, error)
+	ListArtifacts(ctx context.Context, filter domain.ArtifactListFilter) (domain.ArtifactPage, error)
 	// GeneratePostmortem creates or regenerates a postmortem from one investigated chat.
-	GeneratePostmortem(ctx context.Context, sourceChatID string) (postmortem.GenerationResult, error)
+	GeneratePostmortem(ctx context.Context, sourceChatID string) (domain.PostmortemGenerationResult, error)
 	// GetPostmortem returns one full saved postmortem.
-	GetPostmortem(ctx context.Context, id string) (postmortemmodel.Postmortem, error)
+	GetPostmortem(ctx context.Context, id string) (domain.Postmortem, error)
 	// SearchPostmortems returns compact saved incident history.
-	SearchPostmortems(ctx context.Context, filter postmortemmodel.SearchFilter) ([]postmortemmodel.Summary, error)
+	SearchPostmortems(ctx context.Context, filter domain.PostmortemSearchFilter) ([]domain.PostmortemSummary, error)
 }
 
 // DisabledAssistant is used when assistant support is disabled.
@@ -45,9 +43,9 @@ func NewDisabledAssistant(localizer *texts.Localizer) *DisabledAssistant {
 }
 
 // Chat returns a disabled response.
-func (a *DisabledAssistant) Chat(_ context.Context, req ChatRequest) ChatResponse {
-	return ChatResponse{
-		Status:         StatusDisabled,
+func (a *DisabledAssistant) Chat(_ context.Context, req domain.ChatRequest) domain.ChatResponse {
+	return domain.ChatResponse{
+		Status:         domain.StatusDisabled,
 		ConversationID: req.ConversationID,
 		RequestID:      req.RequestID,
 		ErrorMessage:   a.texts.Text("chat.disabled"),
@@ -55,13 +53,13 @@ func (a *DisabledAssistant) Chat(_ context.Context, req ChatRequest) ChatRespons
 }
 
 // ListChats returns no chats for a disabled assistant.
-func (*DisabledAssistant) ListChats(_ context.Context) ([]ChatSummary, error) {
-	return []ChatSummary{}, nil
+func (*DisabledAssistant) ListChats(_ context.Context) ([]domain.ChatSummary, error) {
+	return []domain.ChatSummary{}, nil
 }
 
 // GetChat returns no chat for a disabled assistant.
-func (*DisabledAssistant) GetChat(_ context.Context, _ string) (ChatHistory, bool, error) {
-	return ChatHistory{}, false, nil
+func (*DisabledAssistant) GetChat(_ context.Context, _ string) (domain.ChatHistory, bool, error) {
+	return domain.ChatHistory{}, false, nil
 }
 
 // MarkChatRead does nothing when the assistant is disabled.
@@ -75,30 +73,32 @@ func (*DisabledAssistant) RenameChat(_ context.Context, _, _ string) (string, bo
 }
 
 // GetUsage returns no usage for a disabled assistant.
-func (*DisabledAssistant) GetUsage(_ context.Context, _, _ time.Time, _ UsageInterval) ([]UsageBucket, error) {
-	return []UsageBucket{}, nil
+func (*DisabledAssistant) GetUsage(
+	_ context.Context, _, _ time.Time, _ domain.UsageInterval,
+) ([]domain.UsageBucket, error) {
+	return []domain.UsageBucket{}, nil
 }
 
 // ListArtifacts returns an empty artifact page when the assistant is disabled.
-func (*DisabledAssistant) ListArtifacts(_ context.Context, _ artifact.ListFilter) (artifact.Page, error) {
-	return artifact.Page{Artifacts: []artifact.Item{}}, nil
+func (*DisabledAssistant) ListArtifacts(_ context.Context, _ domain.ArtifactListFilter) (domain.ArtifactPage, error) {
+	return domain.ArtifactPage{Artifacts: []domain.ArtifactItem{}}, nil
 }
 
 // GeneratePostmortem reports that the source chat is unavailable when the assistant is disabled.
 func (*DisabledAssistant) GeneratePostmortem(
 	_ context.Context, _ string,
-) (postmortem.GenerationResult, error) {
-	return postmortem.GenerationResult{}, postmortem.ErrChatNotFound
+) (domain.PostmortemGenerationResult, error) {
+	return domain.PostmortemGenerationResult{}, domain.ErrChatNotFound
 }
 
 // GetPostmortem reports that no saved postmortem is available when the assistant is disabled.
-func (*DisabledAssistant) GetPostmortem(_ context.Context, _ string) (postmortemmodel.Postmortem, error) {
-	return postmortemmodel.Postmortem{}, postmortem.ErrPostmortemNotFound
+func (*DisabledAssistant) GetPostmortem(_ context.Context, _ string) (domain.Postmortem, error) {
+	return domain.Postmortem{}, domain.ErrPostmortemNotFound
 }
 
 // SearchPostmortems returns no saved postmortems when the assistant is disabled.
 func (*DisabledAssistant) SearchPostmortems(
-	_ context.Context, _ postmortemmodel.SearchFilter,
-) ([]postmortemmodel.Summary, error) {
-	return []postmortemmodel.Summary{}, nil
+	_ context.Context, _ domain.PostmortemSearchFilter,
+) ([]domain.PostmortemSummary, error) {
+	return []domain.PostmortemSummary{}, nil
 }

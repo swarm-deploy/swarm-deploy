@@ -10,21 +10,18 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"go.uber.org/mock/gomock"
 )
 
 func resourceToolExecutor(reader ResourceProfileQuery, spec config.Spec) *Executor {
-	return NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, nil, reader)
+	return NewExecutor(Dependencies{
+		Metrics:  metrics.NopMCP{},
+		Spec:     spec,
+		Profiles: reader,
+	})
 }
 
 func TestResourceProfileToolsRegistrationAndAllowlist(t *testing.T) {

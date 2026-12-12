@@ -13,8 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	postmortem "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
-	model "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
+	domain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -43,10 +42,10 @@ func (m *MockPostmortemService) EXPECT() *MockPostmortemServiceMockRecorder {
 }
 
 // Generate mocks base method.
-func (m *MockPostmortemService) Generate(ctx context.Context, sourceChatID string, current postmortem.CurrentInvestigation) (postmortem.GenerationResult, error) {
+func (m *MockPostmortemService) Generate(ctx context.Context, sourceChatID string, current domain.CurrentInvestigation) (domain.PostmortemGenerationResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Generate", ctx, sourceChatID, current)
-	ret0, _ := ret[0].(postmortem.GenerationResult)
+	ret0, _ := ret[0].(domain.PostmortemGenerationResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -58,10 +57,10 @@ func (mr *MockPostmortemServiceMockRecorder) Generate(ctx, sourceChatID, current
 }
 
 // Get mocks base method.
-func (m *MockPostmortemService) Get(ctx context.Context, id string) (model.Postmortem, error) {
+func (m *MockPostmortemService) Get(ctx context.Context, id string) (domain.Postmortem, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Get", ctx, id)
-	ret0, _ := ret[0].(model.Postmortem)
+	ret0, _ := ret[0].(domain.Postmortem)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -73,10 +72,10 @@ func (mr *MockPostmortemServiceMockRecorder) Get(ctx, id any) *gomock.Call {
 }
 
 // Search mocks base method.
-func (m *MockPostmortemService) Search(ctx context.Context, filter model.SearchFilter) ([]model.Summary, error) {
+func (m *MockPostmortemService) Search(ctx context.Context, filter domain.PostmortemSearchFilter) ([]domain.PostmortemSummary, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Search", ctx, filter)
-	ret0, _ := ret[0].([]model.Summary)
+	ret0, _ := ret[0].([]domain.PostmortemSummary)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

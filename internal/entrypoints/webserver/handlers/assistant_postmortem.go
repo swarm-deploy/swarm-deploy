@@ -9,8 +9,7 @@ import (
 	"time"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
-	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
 // GenerateAssistantPostmortem creates or regenerates a postmortem from an investigated chat.
@@ -19,16 +18,16 @@ func (h *handler) GenerateAssistantPostmortem(
 ) (*generated.AssistantPostmortem, error) {
 	result, err := h.assistant.GeneratePostmortem(ctx, params.ConversationID)
 	switch {
-	case postmortem.IsDomainError(err, postmortem.ErrorCodeChatNotFound):
+	case assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeChatNotFound):
 		return nil, withStatusError(http.StatusNotFound, errors.New(h.assistantTexts.Format(
 			"http.chat_not_found", map[string]any{"ID": params.ConversationID},
 		)))
-	case postmortem.IsDomainError(err, postmortem.ErrorCodeInvestigationRequired):
+	case assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeInvestigationRequired):
 		return nil, withStatusError(
 			http.StatusConflict,
 			errors.New(h.assistantTexts.Text("http.postmortem_investigation_required")),
 		)
-	case postmortem.IsDomainError(err, postmortem.ErrorCodeChatBusy):
+	case assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeChatBusy):
 		return nil, withStatusError(
 			http.StatusConflict,
 			errors.New(h.assistantTexts.Text("http.postmortem_chat_busy")),
@@ -50,7 +49,7 @@ func (h *handler) GetAssistantPostmortem(
 	ctx context.Context, params generated.GetAssistantPostmortemParams,
 ) (*generated.AssistantPostmortem, error) {
 	item, err := h.assistant.GetPostmortem(ctx, params.PostmortemID)
-	if postmortem.IsDomainError(err, postmortem.ErrorCodePostmortemNotFound) {
+	if assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodePostmortemNotFound) {
 		return nil, withStatusError(http.StatusNotFound, errors.New(h.assistantTexts.Format(
 			"http.postmortem_not_found", map[string]any{"ID": params.PostmortemID},
 		)))
@@ -70,11 +69,11 @@ func (h *handler) SearchAssistantPostmortems(
 	if params.Limit.Set {
 		limit = params.Limit.Value
 	}
-	items, err := h.assistant.SearchPostmortems(ctx, postmortemmodel.SearchFilter{
+	items, err := h.assistant.SearchPostmortems(ctx, assistantdomain.PostmortemSearchFilter{
 		Query: params.Query.Value, Stack: params.Stack.Value, Service: params.Service.Value,
 		From: from, To: to, Limit: limit,
 	})
-	if postmortem.IsDomainError(err, postmortem.ErrorCodeInvalidTimeRange) {
+	if assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeInvalidTimeRange) {
 		return nil, withStatusError(http.StatusBadRequest, errors.New(h.assistantTexts.Text("http.usage_invalid_range")))
 	}
 	if err != nil {
@@ -87,7 +86,7 @@ func (h *handler) SearchAssistantPostmortems(
 	return &generated.AssistantPostmortemsResponse{Postmortems: result}, nil
 }
 
-func toGeneratedAssistantPostmortem(item postmortemmodel.Postmortem) *generated.AssistantPostmortem {
+func toGeneratedAssistantPostmortem(item assistantdomain.Postmortem) *generated.AssistantPostmortem {
 	timeline := make([]generated.AssistantPostmortemTimelineEntry, 0, len(item.Timeline))
 	for _, entry := range item.Timeline {
 		timeline = append(timeline, generated.AssistantPostmortemTimelineEntry{
@@ -116,7 +115,9 @@ func toGeneratedAssistantPostmortem(item postmortemmodel.Postmortem) *generated.
 	}
 }
 
-func toGeneratedAssistantPostmortemSummary(item postmortemmodel.Summary) generated.AssistantPostmortemSummary {
+func toGeneratedAssistantPostmortemSummary(
+	item assistantdomain.PostmortemSummary,
+) generated.AssistantPostmortemSummary {
 	return generated.AssistantPostmortemSummary{
 		ID: item.ID, SourceChatID: item.SourceChatID, Title: item.Title, Summary: item.Summary,
 		Resources:         toGeneratedAssistantPostmortemResources(item.Resources),
@@ -126,7 +127,7 @@ func toGeneratedAssistantPostmortemSummary(item postmortemmodel.Summary) generat
 }
 
 func toGeneratedAssistantPostmortemResources(
-	resources []postmortemmodel.Resource,
+	resources []assistantdomain.Resource,
 ) []generated.AssistantPostmortemResource {
 	result := make([]generated.AssistantPostmortemResource, 0, len(resources))
 	for _, resource := range resources {

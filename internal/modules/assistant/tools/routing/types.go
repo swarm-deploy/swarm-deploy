@@ -1,10 +1,12 @@
+//go:generate go run -mod=mod go.uber.org/mock/mockgen -source=$GOFILE -destination=mocks.go -package=routing
+
 package routing
 
 import (
 	"context"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
 type executionContextKey struct{}
@@ -14,7 +16,7 @@ type ExecutionContext struct {
 	// ConversationID identifies the current assistant chat.
 	ConversationID string
 	// ToolCalls contains backend-observed results preceding this call in the current turn.
-	ToolCalls []conversation.ToolCall
+	ToolCalls []assistantdomain.ToolCall
 	// Investigated reports a successful incident-investigation tool in the current turn.
 	Investigated bool
 }
@@ -63,7 +65,7 @@ type ToolDefinition struct {
 	// deterministic tool-specific failure response instead.
 	TerminalOnError bool
 	// IncidentInvestigation indicates that executing this tool is evidence
-	// of an incident investigation in the current conversation.
+	// of an incident investigation in the current assistantdomain.
 	IncidentInvestigation bool
 }
 
@@ -83,7 +85,7 @@ type Response struct {
 	// Payload contains a JSON-serializable response object.
 	Payload any
 	// Usage reports auxiliary model or embedding token consumption incurred by the tool.
-	Usage conversation.TokenUsage
+	Usage assistantdomain.TokenUsage
 }
 
 // Tool describes one callable tool implementation.
@@ -92,4 +94,12 @@ type Tool interface {
 	Definition() ToolDefinition
 	// Execute runs tool logic for the given request payload.
 	Execute(ctx context.Context, request Request) (Response, error)
+}
+
+// Executor executes assistant tools and exposes their definitions.
+type Executor interface {
+	// Definitions returns all available tool definitions.
+	Definitions() []ToolDefinition
+	// Execute runs a tool by name with decoded JSON arguments.
+	Execute(ctx context.Context, req Request) (string, error)
 }

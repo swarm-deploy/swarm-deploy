@@ -7,8 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -39,7 +38,7 @@ func TestArtifactRepositoryListsAllTypesNewestFirstAndUndatedLast(t *testing.T) 
 		ID: "e-legacy", ChatID: "incident", Type: "git_branch", Label: "legacy/branch",
 	})
 
-	page, err := repository.List(t.Context(), artifact.ListFilter{Limit: 20})
+	page, err := repository.List(t.Context(), domain.ArtifactListFilter{Limit: 20})
 	require.NoError(t, err)
 	require.Len(t, page.Artifacts, 5)
 	assert.Equal(t, []string{
@@ -68,13 +67,13 @@ func TestArtifactRepositoryCursorPaginationIsStableAcrossDatedAndUndatedArtifact
 		insertArtifact(t, db, fixture)
 	}
 
-	first, err := repository.List(t.Context(), artifact.ListFilter{Limit: 2})
+	first, err := repository.List(t.Context(), domain.ArtifactListFilter{Limit: 2})
 	require.NoError(t, err)
 	require.NotEmpty(t, first.NextCursor)
-	second, err := repository.List(t.Context(), artifact.ListFilter{Limit: 2, Cursor: first.NextCursor})
+	second, err := repository.List(t.Context(), domain.ArtifactListFilter{Limit: 2, Cursor: first.NextCursor})
 	require.NoError(t, err)
 	require.NotEmpty(t, second.NextCursor)
-	third, err := repository.List(t.Context(), artifact.ListFilter{Limit: 2, Cursor: second.NextCursor})
+	third, err := repository.List(t.Context(), domain.ArtifactListFilter{Limit: 2, Cursor: second.NextCursor})
 	require.NoError(t, err)
 	assert.Empty(t, third.NextCursor)
 
@@ -95,7 +94,7 @@ func TestArtifactRepositoryLimitCursorAndEmptyBehavior(t *testing.T) {
 				ID: id, ChatID: "chat", Type: "git_branch", Label: id, CreatedAt: &at,
 			})
 		}
-		page, err := NewArtifactRepository(db).List(t.Context(), artifact.ListFilter{Limit: maxListLimit + 1})
+		page, err := NewArtifactRepository(db).List(t.Context(), domain.ArtifactListFilter{Limit: maxListLimit + 1})
 		require.NoError(t, err)
 		assert.Len(t, page.Artifacts, defaultListLimit)
 		assert.NotEmpty(t, page.NextCursor)
@@ -103,12 +102,12 @@ func TestArtifactRepositoryLimitCursorAndEmptyBehavior(t *testing.T) {
 
 	t.Run("invalid cursor", func(t *testing.T) {
 		db := testutil.OpenSQLite(t)
-		_, err := NewArtifactRepository(db).List(t.Context(), artifact.ListFilter{Cursor: "not-a-cursor"})
-		assert.ErrorIs(t, err, artifact.ErrInvalidCursor)
+		_, err := NewArtifactRepository(db).List(t.Context(), domain.ArtifactListFilter{Cursor: "not-a-cursor"})
+		assert.ErrorIs(t, err, domain.ErrInvalidArtifactCursor)
 	})
 
 	t.Run("empty list", func(t *testing.T) {
-		page, err := NewArtifactRepository(testutil.OpenSQLite(t)).List(t.Context(), artifact.ListFilter{})
+		page, err := NewArtifactRepository(testutil.OpenSQLite(t)).List(t.Context(), domain.ArtifactListFilter{})
 		require.NoError(t, err)
 		assert.Empty(t, page.Artifacts)
 		assert.Empty(t, page.NextCursor)
@@ -140,27 +139,27 @@ func TestArtifactRepositorySearchesArtifactMetadataAndResources(t *testing.T) {
 
 	testCases := []struct {
 		name     string
-		filter   artifact.SearchFilter
+		filter   domain.ArtifactSearchFilter
 		expected []string
 	}{
 		{
 			name:     "query and type use artifact and chat metadata",
-			filter:   artifact.SearchFilter{Query: "pause sync", Types: []string{" pull_request ", "pull_request"}},
+			filter:   domain.ArtifactSearchFilter{Query: "pause sync", Types: []string{" pull_request ", "pull_request"}},
 			expected: []string{"pull-request"},
 		},
 		{
 			name:     "query uses dedicated search text",
-			filter:   artifact.SearchFilter{Query: "image pull"},
+			filter:   domain.ArtifactSearchFilter{Query: "image pull"},
 			expected: []string{"postmortem"},
 		},
 		{
 			name:     "resource filters are exact",
-			filter:   artifact.SearchFilter{Stack: "prod", Service: "api"},
+			filter:   domain.ArtifactSearchFilter{Stack: "prod", Service: "api"},
 			expected: []string{"postmortem"},
 		},
 		{
 			name:     "time range is inclusive then exclusive",
-			filter:   artifact.SearchFilter{From: &newest, To: timePointer(newest.Add(time.Minute))},
+			filter:   domain.ArtifactSearchFilter{From: &newest, To: timePointer(newest.Add(time.Minute))},
 			expected: []string{"pull-request"},
 		},
 	}
@@ -172,12 +171,12 @@ func TestArtifactRepositorySearchesArtifactMetadataAndResources(t *testing.T) {
 		})
 	}
 
-	items, err := repository.Search(t.Context(), artifact.SearchFilter{Stack: "prod", Service: "api"})
+	items, err := repository.Search(t.Context(), domain.ArtifactSearchFilter{Stack: "prod", Service: "api"})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
-	assert.Equal(t, []artifact.Resource{{Stack: "prod", Service: "api"}}, items[0].Resources)
+	assert.Equal(t, []domain.Resource{{Stack: "prod", Service: "api"}}, items[0].Resources)
 
-	limited, err := repository.Search(t.Context(), artifact.SearchFilter{Limit: 1})
+	limited, err := repository.Search(t.Context(), domain.ArtifactSearchFilter{Limit: 1})
 	require.NoError(t, err)
 	require.Len(t, limited, 1)
 	assert.Equal(t, "pull-request", limited[0].ID)
@@ -199,9 +198,9 @@ type artifactFixture struct {
 
 func createArtifactChat(t *testing.T, db storage.Database, id, title string) {
 	t.Helper()
-	history := conversation.NewSQLHistoryStorage(db)
-	_, err := history.SaveTurns(t.Context(), id, conversation.SaveOptions{}, conversation.TokenUsage{},
-		conversation.Turn{Role: "user", Content: title})
+	history := NewConversationHistoryRepository(db)
+	_, err := history.SaveTurns(t.Context(), id, domain.SaveOptions{}, domain.TokenUsage{},
+		domain.Turn{Role: "user", Content: title})
 	require.NoError(t, err)
 	_, err = history.UpdateTitle(t.Context(), id, title)
 	require.NoError(t, err)
@@ -217,7 +216,7 @@ func insertArtifact(t *testing.T, db storage.Database, fixture artifactFixture) 
 	require.NoError(t, err)
 }
 
-func artifactIDs(items []artifact.Item) []string {
+func artifactIDs(items []domain.ArtifactItem) []string {
 	ids := make([]string, 0, len(items))
 	for _, item := range items {
 		ids = append(ids, item.ID)

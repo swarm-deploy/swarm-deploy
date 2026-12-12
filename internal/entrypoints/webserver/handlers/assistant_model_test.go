@@ -3,12 +3,11 @@ package handlers
 import (
 	"testing"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"go.uber.org/mock/gomock"
 )
 
-func newTestModelDependencies(t *testing.T) (llm.Completer, llm.Embedder) {
+func newTestModelCompleter(t *testing.T) assistantdomain.Completer {
 	t.Helper()
-	controller := gomock.NewController(t)
-	return llm.NewMockCompleter(controller), llm.NewMockEmbedder(controller)
+	return assistantdomain.NewMockCompleter(gomock.NewController(t))
 }

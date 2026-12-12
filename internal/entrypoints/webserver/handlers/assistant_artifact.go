@@ -6,17 +6,17 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
 // ListAssistantArtifacts returns one stable page from the durable artifact registry.
 func (h *handler) ListAssistantArtifacts(
 	ctx context.Context, params generated.ListAssistantArtifactsParams,
 ) (*generated.AssistantArtifactsResponse, error) {
-	page, err := h.assistant.ListArtifacts(ctx, artifact.ListFilter{
+	page, err := h.assistant.ListArtifacts(ctx, assistantdomain.ArtifactListFilter{
 		Limit: int(params.Limit.Or(0)), Cursor: params.Cursor.Or(""),
 	})
-	if errors.Is(err, artifact.ErrInvalidCursor) {
+	if errors.Is(err, assistantdomain.ErrInvalidArtifactCursor) {
 		return nil, withStatusError(http.StatusBadRequest, err)
 	}
 	if err != nil {
