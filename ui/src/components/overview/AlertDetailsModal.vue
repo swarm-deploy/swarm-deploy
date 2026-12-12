@@ -81,42 +81,17 @@ function assistantDestinationQuery() {
   return query;
 }
 
-function alertPromptContext() {
-  const currentAlert = alert.value;
-  if (!currentAlert) return "{}";
-  return JSON.stringify({
-    id: currentAlert.id,
-    kind: currentAlert.kind,
-    status: currentAlert.status,
-    resource_type: currentAlert.resourceType,
-    resource_id: currentAlert.resourceId,
-    title: currentAlert.title,
-    message: currentAlert.message,
-    error_code: currentAlert.errorCode,
-    occurrences: currentAlert.occurrences,
-    opened_at: currentAlert.openedAt,
-    updated_at: currentAlert.updatedAt,
-    resolved_at: currentAlert.resolvedAt,
-    resolution: currentAlert.resolution,
-    findings: currentAlert.findings,
-    deployment_id: currentAlert.deploymentId,
-    commit: currentAlert.commit,
-  }, null, 2);
-}
-
 async function handleAssistantAction() {
   const currentAlert = alert.value;
   if (!currentAlert || !assistantStore.enabled || assistantStore.pending) return;
   const promptKey = currentAlert.status === "resolved"
     ? "assistant.createAlertPostmortemPrompt"
     : "assistant.investigateAlertPrompt";
-  const prompt = t(promptKey, { alert: alertPromptContext() });
+  const prompt = t(promptKey, { id: currentAlert.id });
   modal.value?.forgetReturnFocus();
   if (!await openNewAssistantChat(router, assistantDestinationQuery())) return;
   closeAlertDetailsModal();
-  await assistantStore.sendMessage(prompt, {
-    incidentInvestigation: true,
-  });
+  await assistantStore.sendMessage(prompt);
 }
 </script>
 

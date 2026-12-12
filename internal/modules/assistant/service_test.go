@@ -792,32 +792,6 @@ func TestServiceChatRejectsOversizedMessage(t *testing.T) {
 	assert.Nil(t, response.ReadOnly)
 }
 
-func TestServiceCreatesIncidentInvestigationChat(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, "Postmortem created.", nil)
-	}))
-	defer server.Close()
-
-	history := newSQLHistory(t)
-	service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), &fakeTools{}, nil, history)
-	created := service.Chat(t.Context(), ChatRequest{
-		Message: "Create a postmortem", IncidentInvestigation: true,
-	})
-	require.Equal(t, StatusCompleted, created.Status)
-
-	chat, found, err := history.ReadChat(t.Context(), created.ConversationID)
-	require.NoError(t, err)
-	require.True(t, found)
-	assert.True(t, chat.IncidentInvestigation)
-
-	followup := service.Chat(t.Context(), ChatRequest{
-		ConversationID: created.ConversationID, Message: "Continue", IncidentInvestigation: true,
-	})
-	assert.Equal(t, StatusFailed, followup.Status)
-	assert.Contains(t, followup.ErrorMessage, "only be set when creating a chat")
-}
-
 func TestServiceChatPersistsInitialTitle(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

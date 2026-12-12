@@ -46,10 +46,9 @@ const (
 const maxRunActivity = 32
 
 var (
-	errRequestIDConflict             = errors.New("request_id is already bound to another assistant request")
-	errConversationBusy              = errors.New("assistant conversation already has an active request")
-	errReadOnlyCreation              = errors.New("read-only can only be set when creating an assistant chat")
-	errIncidentInvestigationCreation = errors.New("incident investigation can only be set when creating an assistant chat")
+	errRequestIDConflict = errors.New("request_id is already bound to another assistant request")
+	errConversationBusy  = errors.New("assistant conversation already has an active request")
+	errReadOnlyCreation  = errors.New("read-only can only be set when creating an assistant chat")
 	// ErrConversationIDRequired indicates that a chat operation has no conversation ID.
 	ErrConversationIDRequired = errors.New("assistant conversation id is required")
 	// ErrChatTitleRequired indicates that a chat title is empty after trimming surrounding whitespace.
@@ -286,9 +285,7 @@ func (s *Service) Chat(ctx context.Context, request ChatRequest) ChatResponse {
 		requestID = uuid.NewString()
 	}
 
-	run, created, readErr := s.getOrCreateRun(
-		ctx, requestID, conversationID, message, request.ReadOnly, request.IncidentInvestigation,
-	)
+	run, created, readErr := s.getOrCreateRun(ctx, requestID, conversationID, message, request.ReadOnly)
 	if readErr != nil {
 		switch {
 		case errors.Is(readErr, errRequestIDConflict):
@@ -300,9 +297,6 @@ func (s *Service) Chat(ctx context.Context, request ChatRequest) ChatResponse {
 		case errors.Is(readErr, errReadOnlyCreation):
 			return ChatResponse{Status: StatusFailed, ConversationID: conversationID, RequestID: requestID,
 				ErrorMessage: s.config.Localizer.Text("chat.read_only_creation")}
-		case errors.Is(readErr, errIncidentInvestigationCreation):
-			return ChatResponse{Status: StatusFailed, ConversationID: conversationID, RequestID: requestID,
-				ErrorMessage: s.config.Localizer.Text("chat.incident_investigation_creation")}
 		}
 		return ChatResponse{Status: StatusFailed, ConversationID: conversationID, RequestID: requestID,
 			ErrorMessage: s.config.Localizer.Text("chat.history_read_failed")}
@@ -369,12 +363,6 @@ func (s *Service) prepareRun(
 	if err != nil {
 		run.finish(StatusFailed, s.config.Localizer.Text("chat.save_message_failed"))
 		return nil, false
-	}
-	if run.incidentInvestigation {
-		if err = s.markIncidentInvestigation(ctx, run.conversationID); err != nil {
-			run.finish(StatusFailed, s.config.Localizer.Text("chat.save_message_failed"))
-			return nil, false
-		}
 	}
 
 	run.markStarted()
@@ -564,7 +552,6 @@ func (s *Service) getOrCreateRun(
 	conversationID,
 	message string,
 	readOnly bool,
-	incidentInvestigation bool,
 ) (*chatRun, bool, error) {
 	s.runsMu.Lock()
 	defer s.runsMu.Unlock()
@@ -573,13 +560,12 @@ func (s *Service) getOrCreateRun(
 
 	if existing := s.runs[requestID]; existing != nil {
 		if (conversationID != "" && existing.conversationID != conversationID) ||
-			existing.message != message || existing.requestedReadOnly != readOnly ||
-			existing.requestedIncidentInvestigation != incidentInvestigation {
+			existing.message != message || existing.requestedReadOnly != readOnly {
 			return nil, false, errRequestIDConflict
 		}
 		return existing, false, nil
 	}
-	run, err := s.newRunLocked(ctx, requestID, conversationID, message, readOnly, incidentInvestigation)
+	run, err := s.newRunLocked(ctx, requestID, conversationID, message, readOnly)
 	if err != nil {
 		return nil, false, err
 	}
@@ -589,13 +575,10 @@ func (s *Service) getOrCreateRun(
 }
 
 func (s *Service) newRunLocked(
-	ctx context.Context, requestID, conversationID, message string, readOnly, incidentInvestigation bool,
+	ctx context.Context, requestID, conversationID, message string, readOnly bool,
 ) (*chatRun, error) {
 	if conversationID == "" {
-		run := newChatRun(requestID, uuid.NewString(), message, true, readOnly)
-		run.incidentInvestigation = incidentInvestigation
-		run.requestedIncidentInvestigation = incidentInvestigation
-		return run, nil
+		return newChatRun(requestID, uuid.NewString(), message, true, readOnly), nil
 	}
 	if s.activeRunLocked(conversationID) != nil {
 		return nil, errConversationBusy
@@ -607,12 +590,7 @@ func (s *Service) newRunLocked(
 	if found && readOnly && !storedMode {
 		return nil, errReadOnlyCreation
 	}
-	if found && incidentInvestigation {
-		return nil, errIncidentInvestigationCreation
-	}
 	run := newChatRun(requestID, conversationID, message, !found, readOnly)
-	run.incidentInvestigation = incidentInvestigation
-	run.requestedIncidentInvestigation = incidentInvestigation
 	if found {
 		run.readOnly = storedMode
 	}
@@ -866,14 +844,12 @@ func sanitizeWaitTimeout(timeoutMS int) time.Duration {
 }
 
 type chatRun struct {
-	requestID                      string
-	conversationID                 string
-	message                        string
-	newConversation                bool
-	readOnly                       bool
-	requestedReadOnly              bool
-	incidentInvestigation          bool
-	requestedIncidentInvestigation bool
+	requestID         string
+	conversationID    string
+	message           string
+	newConversation   bool
+	readOnly          bool
+	requestedReadOnly bool
 
 	done chan struct{}
 

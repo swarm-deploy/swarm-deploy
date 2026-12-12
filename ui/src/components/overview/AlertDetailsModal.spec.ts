@@ -191,35 +191,24 @@ describe("Alert details modal", () => {
     wrapper.unmount();
   });
 
-  it("opens an incident chat and sends the active alert to the assistant", async () => {
-    const { store, wrapper } = mountAlert();
-    const assistantStore = useAssistantStore();
-    const send = vi.spyOn(assistantStore, "sendMessage").mockResolvedValue();
+  it.each([
+    ["en", "open", "Investigate with assistant", "Investigate alert ID alert-42."],
+    ["en", "resolved", "Create postmortem", "Investigate alert ID alert-42 and create a postmortem."],
+    ["ru", "open", "Расследовать с ассистентом", "Расследуй алерт с ID alert-42."],
+    ["ru", "resolved", "Создать postmortem", "Расследуй алерт с ID alert-42 и создай postmortem."],
+  ] as const)("opens a new chat with only the alert ID (%s, %s)", async (locale, status, label, prompt) => {
+    i18n.global.locale.value = locale;
+    const { router, store, wrapper } = mountAlert({ id: "alert-42", status });
+    const send = vi.spyOn(useAssistantStore(), "sendMessage").mockResolvedValue();
+    await router.push({ query: { alert_id: "alert-42", assistant: "previous" } });
 
-    await wrapper.get(".alert-details-actions button").trigger("click");
+    const action = wrapper.get(".alert-details-actions button");
+    expect(action.text()).toBe(label);
+    await action.trigger("click");
     await flushPromises();
 
-    expect(send).toHaveBeenCalledWith(
-      expect.stringMatching(new RegExp(`${alert.id}[\\s\\S]*${alert.message}`)),
-      { incidentInvestigation: true },
-    );
-    expect(store.alertDetailsModalOpen).toBe(false);
-    wrapper.unmount();
-  });
-
-  it("asks the assistant to create a postmortem in a new incident chat", async () => {
-    const { store, wrapper } = mountAlert({ status: "resolved", resolvedAt: updatedAt });
-    const assistantStore = useAssistantStore();
-    const send = vi.spyOn(assistantStore, "sendMessage").mockResolvedValue();
-
-    expect(wrapper.get(".alert-details-actions button").text()).toBe("Create postmortem");
-    await wrapper.get(".alert-details-actions button").trigger("click");
-    await flushPromises();
-
-    expect(send).toHaveBeenCalledWith(
-      expect.stringMatching(new RegExp(`Create a postmortem[\\s\\S]*${alert.id}`)),
-      { incidentInvestigation: true },
-    );
+    expect(router.currentRoute.value.query).toEqual({ assistant: "new" });
+    expect(send.mock.calls).toEqual([[prompt]]);
     expect(store.alertDetailsModalOpen).toBe(false);
     wrapper.unmount();
   });

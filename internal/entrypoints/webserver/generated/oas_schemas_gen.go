@@ -1063,10 +1063,8 @@ type AssistantChatRequest struct {
 	// from the first user message. Existing chats and polling requests are unchanged.
 	Title OptString `json:"title"`
 	// Creates a chat where writable assistant tools are disabled.
-	ReadOnly OptBool `json:"read_only"`
-	// Marks a newly created chat as an incident investigation.
-	IncidentInvestigation OptBool  `json:"incident_investigation"`
-	WaitTimeoutMs         OptInt32 `json:"wait_timeout_ms"`
+	ReadOnly      OptBool  `json:"read_only"`
+	WaitTimeoutMs OptInt32 `json:"wait_timeout_ms"`
 }
 
 // GetConversationID returns the value of ConversationID.
@@ -1092,11 +1090,6 @@ func (s *AssistantChatRequest) GetTitle() OptString {
 // GetReadOnly returns the value of ReadOnly.
 func (s *AssistantChatRequest) GetReadOnly() OptBool {
 	return s.ReadOnly
-}
-
-// GetIncidentInvestigation returns the value of IncidentInvestigation.
-func (s *AssistantChatRequest) GetIncidentInvestigation() OptBool {
-	return s.IncidentInvestigation
 }
 
 // GetWaitTimeoutMs returns the value of WaitTimeoutMs.
@@ -1127,11 +1120,6 @@ func (s *AssistantChatRequest) SetTitle(val OptString) {
 // SetReadOnly sets the value of ReadOnly.
 func (s *AssistantChatRequest) SetReadOnly(val OptBool) {
 	s.ReadOnly = val
-}
-
-// SetIncidentInvestigation sets the value of IncidentInvestigation.
-func (s *AssistantChatRequest) SetIncidentInvestigation(val OptBool) {
-	s.IncidentInvestigation = val
 }
 
 // SetWaitTimeoutMs sets the value of WaitTimeoutMs.
