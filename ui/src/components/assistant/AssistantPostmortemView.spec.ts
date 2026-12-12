@@ -173,7 +173,7 @@ describe("Assistant postmortem view", () => {
 
     await wrapper.get(".assistant-postmortem-error button").trigger("click");
     await flushPromises();
-    expect(wrapper.get("h2").text()).toBe("API outage");
+    expect(wrapper.get("article h2").text()).toBe("API outage");
     expect(getAssistantPostmortem).toHaveBeenCalledTimes(2);
   });
 });

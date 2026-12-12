@@ -83,18 +83,20 @@ function downloadMarkdown(report: AssistantPostmortem) {
 
 <template>
   <div class="assistant-postmortem" :aria-busy="loading">
-    <header class="assistant-postmortem-header">
-      <button
-        type="button"
-        class="assistant-postmortem-back"
-        :aria-label="t('assistant.backFromArtifact')"
-        :title="t('assistant.backFromArtifact')"
-        @click="emit('back')"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-      </button>
-      <div class="assistant-postmortem-heading">{{ t('assistant.artifactPostmortem') }}</div>
-      <slot name="drawerActions" />
+    <header class="assistant-drawer-header assistant-postmortem-header">
+      <div class="assistant-chat-heading">
+        <button
+          type="button"
+          class="assistant-icon-button"
+          :aria-label="t('assistant.backFromArtifact')"
+          :title="t('assistant.backFromArtifact')"
+          @click="emit('back')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        </button>
+        <h2 class="assistant-chat-title">{{ t('assistant.artifactPostmortem') }}</h2>
+      </div>
+      <div class="assistant-drawer-actions"><slot name="drawerActions" /></div>
     </header>
 
     <main class="assistant-postmortem-body">
@@ -253,33 +255,6 @@ function downloadMarkdown(report: AssistantPostmortem) {
   flex-direction: column;
 }
 
-.assistant-postmortem-header {
-  min-width: 0;
-  height: var(--shell-header-height);
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.assistant-postmortem-back {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-}
-
-.assistant-postmortem-back:hover {
-  background: var(--surface-hover);
-}
-
 .assistant-postmortem-header :focus-visible,
 .assistant-postmortem-actions :focus-visible,
 .links a:focus-visible,
@@ -287,27 +262,6 @@ function downloadMarkdown(report: AssistantPostmortem) {
 .assistant-postmortem-error button:focus-visible {
   outline: 2px solid var(--accent-focus);
   outline-offset: 2px;
-}
-
-.assistant-postmortem-back svg {
-  width: 19px;
-  height: 19px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-.assistant-postmortem-heading {
-  min-width: 0;
-  flex: 1;
-}
-
-.assistant-postmortem-heading {
-  color: var(--text);
-  font-size: 0.94rem;
-  font-weight: 600;
 }
 
 .assistant-postmortem-body {
@@ -483,12 +437,6 @@ function downloadMarkdown(report: AssistantPostmortem) {
   flex: none;
   align-items: center;
   gap: 4px;
-}
-
-@media (max-width: 900px) {
-  .assistant-postmortem-header {
-    padding-inline: 12px;
-  }
 }
 
 @container (max-width: 460px) {
