@@ -766,6 +766,52 @@ app.get("/api/v1/cluster/events/:id", (context) => {
   return event ? context.json(event) : context.json({ error_message: "Node Journal event not found" }, 404);
 });
 
+const mockPostmortems = [
+  {
+    id: "healthy-service", source_chat_id: "mock-healthy-chat", title: "web-gateway-http работает корректно",
+    summary: "При запросе состояния сервиса web-gateway-http выявлено, что сервис находится в состоянии healthy, запущена одна реплика из одной ожидаемой, последнее развёртывание завершилось успешно. Проблем и предупреждений не обнаружено.",
+    resources: [{ stack: "web", service: "web-gateway-http" }], impact: "", root_cause: "", resolution: "",
+    timeline: [], corrective_actions: [], references: { alert_ids: [], deployment_ids: [] },
+    created_at: "2026-12-05T13:01:17Z", updated_at: "2026-12-05T13:01:17Z",
+    markdown: "# web-gateway-http работает корректно\n\nСервис healthy, проблем не обнаружено.\n",
+  },
+  {
+    id: "payment-incident", source_chat_id: "mock-incident-chat", title: "Недоступность payment-api",
+    summary: "После развёртывания новой версии сервис перестал обрабатывать запросы из-за ошибки подключения к БД.",
+    resources: [{ stack: "production", service: "payment-api" }, { stack: "production", service: "postgres" }],
+    impact: "Ошибки HTTP 502 при проведении платежей.",
+    root_cause: "Некорректное значение `DATABASE_URL` после обновления конфигурации.",
+    resolution: "Выполнен откат к предыдущей версии.",
+    incident_started_at: "2026-12-05T11:32:00Z", incident_ended_at: "2026-12-05T11:47:00Z",
+    timeline: [
+      { at: "2026-12-05T11:32:00Z", description: "Начало развёртывания", assumption: false },
+      { at: "2026-12-05T11:34:00Z", description: "Обнаружена недоступность сервиса", assumption: true },
+      { at: "2026-12-05T11:41:00Z", description: "Запущен откат", assumption: false },
+      { at: "2026-12-05T11:47:00Z", description: "Работа восстановлена", assumption: false },
+    ],
+    corrective_actions: [
+      { description: "Проверка конфигурации перед деплоем", status: "planned", owner: "Алексей", due_at: "2026-12-09T15:00:00Z" },
+      { description: "Обновление документации", status: "completed" },
+    ],
+    references: { alert_ids: ["a1-23"], deployment_ids: ["e1-23", "e1-24"] },
+    created_at: "2026-12-05T13:01:17Z", updated_at: "2026-12-05T15:03:00Z",
+    markdown: "# Недоступность payment-api\n\nПосле развёртывания сервис перестал обрабатывать запросы из-за ошибки подключения к БД.\n\n## Влияние\n\nОшибки HTTP 502 при проведении платежей.\n\n## Корневая причина\n\nНекорректное значение `DATABASE_URL` после обновления конфигурации.\n\n## Устранение\n\nВыполнен откат к предыдущей версии.\n\n## Хронология\n\n- 14:32 Начало развёртывания\n- 14:34 Обнаружена недоступность сервиса (предположение)\n- 14:41 Запущен откат\n- 14:47 Работа восстановлена\n\n## Корректирующие действия\n\n- Запланировано: проверка конфигурации перед деплоем, ответственный Алексей, срок 09.12.2026\n- Выполнено: обновление документации\n\n## Связанные объекты\n\n- Алерт a1-23\n- Развёртывания e1-23, e1-24\n",
+  },
+];
+
+app.get("/api/v1/assistant/artifacts", (context) => context.json({
+  artifacts: mockPostmortems.map((item) => ({
+    id: item.id, type: "postmortem", label: item.title, summary: item.summary, url: "",
+    source_chat_id: item.source_chat_id, source_chat_title: item.title,
+    created_at: item.created_at, updated_at: item.updated_at,
+  })),
+}));
+
+app.get("/api/v1/assistant/postmortems/:id", (context) => {
+  const item = mockPostmortems.find((report) => report.id === context.req.param("id"));
+  return item ? context.json(item) : context.json({ message: "Postmortem not found" }, 404);
+});
+
 app.get("/api/v1/assistant/usage", (context) => {
   const { from, to, interval } = context.req.query();
   const dayMs = 86_400_000;
