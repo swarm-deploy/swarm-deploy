@@ -17,7 +17,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
-	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -29,7 +28,8 @@ import (
 )
 
 const (
-	maxConversationTurns           = 24
+	// MaxConversationTurns bounds the local conversation snapshot.
+	MaxConversationTurns           = 24
 	maxAssistantMessageBytes       = 16 * 1024
 	runExecutionTimeout            = 2 * time.Minute
 	conversationPersistenceTimeout = 5 * time.Second
@@ -100,6 +100,7 @@ type Service struct {
 // NewService creates the assistant chat service with provider-neutral model dependencies.
 func NewService(
 	cfg Config,
+	conversationStorage domain.ConversationStorage,
 	store operations.ServiceStore,
 	completer domain.Completer,
 	toolExecutor routing.Executor,
@@ -142,16 +143,13 @@ func NewService(
 	)
 
 	return &Service{
-		config:       cfg,
-		guard:        injectionGuard,
-		operations:   opFlow,
-		engine:       turnEngine,
-		runs:         newRunManager(),
-		historyLocks: newHistoryLocker(),
-		conversationStorage: assistantrepository.NewInMemoryConversationStorage(
-			cfg.ConversationInMemoryTTL,
-			maxConversationTurns,
-		),
+		config:              cfg,
+		guard:               injectionGuard,
+		operations:          opFlow,
+		engine:              turnEngine,
+		runs:                newRunManager(),
+		historyLocks:        newHistoryLocker(),
+		conversationStorage: conversationStorage,
 		conversationHistory: cfg.ConversationHistory,
 		artifacts:           cfg.Artifacts,
 		postmortems:         cfg.Postmortems,
@@ -186,10 +184,11 @@ func (s *Service) GeneratePostmortem(
 		return domain.PostmortemGenerationResult{}, err
 	}
 	if cached, ok := s.conversationStorage.Get(sourceChatID); ok {
-		s.conversationStorage.Append(sourceChatID, cached.ReadOnly, domain.Turn{
+		cached.Turns = append(cached.Turns, domain.Turn{
 			Role: "assistant", Content: result.Answer, CreatedAt: result.Postmortem.UpdatedAt,
 			Artifacts: []domain.Artifact{result.Artifact},
 		})
+		s.conversationStorage.Replace(sourceChatID, cached.ReadOnly, cached.Turns)
 	}
 	return result, nil
 }
@@ -388,10 +387,13 @@ func (s *Service) runAssistant(
 	run.addActivity(s.config.Localizer.Text("progress.analyze"))
 	turn := s.operations.BeginTurn(conversationID)
 	result, err := s.engine.Run(runCtx, turn, history, run.message, run.readOnly, run.addActivity)
+
+	// The cache can expire during generation. Rebuild from the snapshot read before saving the question.
+	history = append(history, question)
 	if result.IncidentInvestigation {
 		if markErr := s.markIncidentInvestigation(ctx, conversationID); markErr != nil {
 			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
-			s.conversationStorage.Append(conversationID, run.readOnly, question)
+			s.conversationStorage.Replace(conversationID, run.readOnly, history)
 			_, _ = s.persistConversation(ctx, conversationID, options, result.Usage)
 			run.finish(domain.StatusFailed, s.config.Localizer.Text("chat.save_response_failed"))
 			return
@@ -399,7 +401,7 @@ func (s *Service) runAssistant(
 	}
 	if err != nil {
 		// The saved question stays in history, so the model sees what the user sees.
-		s.conversationStorage.Append(conversationID, run.readOnly, question)
+		s.conversationStorage.Replace(conversationID, run.readOnly, history)
 		if errors.Is(err, guard.ErrPromptInjection) {
 			rejectedPrompt := run.message
 			var promptErr *guard.PromptInjectionError
@@ -453,13 +455,13 @@ func (s *Service) runAssistant(
 		}
 		if err != nil {
 			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
-			s.conversationStorage.Append(conversationID, run.readOnly, question)
+			s.conversationStorage.Replace(conversationID, run.readOnly, history)
 			run.finish(domain.StatusFailed, s.config.Localizer.Text("chat.save_response_failed"))
 			return
 		}
 	}
 	turn.Publish()
-	s.conversationStorage.Append(conversationID, run.readOnly, question, reply)
+	s.conversationStorage.Replace(conversationID, run.readOnly, append(history, reply))
 
 	var answerSequence *int
 	if sequence >= 0 {
@@ -531,7 +533,7 @@ func (s *Service) getConversation(ctx context.Context, conversationID string) ([
 		return nil, err
 	}
 
-	s.conversationStorage.Append(conversationID, persisted.ReadOnly, persisted.Turns...)
+	s.conversationStorage.Replace(conversationID, persisted.ReadOnly, persisted.Turns)
 	conversationData, ok = s.conversationStorage.Get(conversationID)
 	if !ok {
 		return nil, nil

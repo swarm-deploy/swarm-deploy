@@ -11,8 +11,8 @@ import (
 type ConversationStorage interface {
 	// Get returns conversation by conversation id.
 	Get(id string) (Conversation, bool)
-	// Append appends turns to conversation and updates LastMessageAt.
-	Append(id string, readOnly bool, turns ...Turn)
+	// Replace stores a snapshot of the latest turns and refreshes the cache TTL.
+	Replace(id string, readOnly bool, turns []Turn)
 }
 
 // ConversationHistoryRepository persists complete assistant chats independently from the in-memory context cache.

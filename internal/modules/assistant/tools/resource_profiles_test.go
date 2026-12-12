@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
@@ -17,6 +18,7 @@ import (
 
 func resourceToolExecutor(reader ResourceProfileQuery, spec config.Spec) *Executor {
 	return NewExecutor(Dependencies{
+		Metrics:  metrics.NopMCP{},
 		Spec:     spec,
 		Profiles: reader,
 	})

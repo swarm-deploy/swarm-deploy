@@ -124,6 +124,8 @@ func InitModule(
 		cfg, cnt, selfHeal, imagePinner, hostingProviders,
 		artifactRepository, postmortemService, releases, profiles, ragBundle.finder,
 	)
+	ttl := cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value
+	conversationStorage := assistantrepository.NewInMemoryConversationStorage(ttl, chat.MaxConversationTurns)
 	service := chat.NewService(chat.Config{
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
@@ -134,14 +136,14 @@ func InitModule(
 		ReasoningEffort:         cfg.Spec.Assistant.Model.OpenAI.ReasoningEffort,
 		SystemPrompt:            cfg.Spec.Assistant.SystemPrompt,
 		AllowedTools:            cfg.Spec.Assistant.Tools,
-		ConversationInMemoryTTL: cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value,
+		ConversationInMemoryTTL: ttl,
 		ConversationHistory:     history,
 		Artifacts:               artifactRepository,
 		Postmortems:             postmortemService,
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
-	}, resourcesModule.ServiceStore, modelProvider, toolExecutor,
+	}, conversationStorage, resourcesModule.ServiceStore, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 
 	err = eventModule.Dispatcher.Subscribe(

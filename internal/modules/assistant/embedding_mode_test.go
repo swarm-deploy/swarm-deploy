@@ -240,6 +240,7 @@ func TestTargetResolveSemanticLookupRecordsEmbeddingUsageInChat(t *testing.T) {
 			)
 			require.NoError(t, err)
 			executor := tools.NewExecutor(tools.Dependencies{
+				Metrics:               metrics.NopMCP{},
 				Services:              store,
 				SemanticServiceFinder: ragBundle.finder,
 			})
@@ -250,7 +251,8 @@ func TestTargetResolveSemanticLookupRecordsEmbeddingUsageInChat(t *testing.T) {
 				ModelName:               "chat-model",
 				ConversationInMemoryTTL: time.Hour,
 				ConversationHistory:     history,
-			}, store, completer, executor,
+			}, assistantrepository.NewInMemoryConversationStorage(time.Hour, chat.MaxConversationTurns),
+				store, completer, executor,
 				&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
 			if tc.embeddingModel != "" {

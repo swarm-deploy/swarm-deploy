@@ -14,9 +14,14 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
+	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 )
+
+func newTestConversationStorage() domain.ConversationStorage {
+	return assistantrepository.NewInMemoryConversationStorage(time.Hour, MaxConversationTurns)
+}
 
 type capturedChatRequest struct {
 	Messages []struct {
@@ -86,6 +91,7 @@ func newRoutingTestServiceWithLocale(
 			ConversationInMemoryTTL: time.Hour,
 			ConversationHistory:     history,
 		},
+		newTestConversationStorage(),
 		store,
 		newTestModelProvider(baseURL, "", ""),
 		tools,

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	domain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
@@ -215,7 +216,7 @@ func TestDockerEventExecutorTracesOnlyResultSize(t *testing.T) {
 	sample := domain.JournalEvent{ID: "event", ActorName: "actor-canary", Attributes: map[string]string{"secret": "attribute-canary"}}
 	reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{Events: []domain.JournalEvent{sample}}, nil).Times(2)
 	reader.EXPECT().GetEvent(gomock.Any(), "event").Return(sample, nil)
-	executor := NewExecutor(Dependencies{Journal: reader})
+	executor := NewExecutor(Dependencies{Metrics: metrics.NopMCP{}, Journal: reader})
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()), sdktrace.WithSpanProcessor(recorder))
 	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })

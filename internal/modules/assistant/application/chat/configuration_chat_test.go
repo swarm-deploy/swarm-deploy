@@ -255,6 +255,7 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec,
 	t.Helper()
 	db := testutil.OpenSQLite(t)
 	executor := tools.NewExecutor(tools.Dependencies{
+		Metrics: metrics.NopMCP{},
 		Alerts:  alertrepository.NewSQLStore(db),
 		Spec:    spec,
 		Journal: journal,
@@ -265,7 +266,8 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec,
 		Enabled:        true, ModelName: "test-model",
 		MaxTokens: 200, AllowedTools: spec.Assistant.Tools, SystemPrompt: spec.Assistant.SystemPrompt,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: assistantrepository.NewConversationHistoryRepository(db),
-	}, serviceStore(t, nil), newTestModelProvider(baseURL, "", spec.Assistant.SystemPrompt), executor,
+	}, newTestConversationStorage(), serviceStore(t, nil),
+		newTestModelProvider(baseURL, "", spec.Assistant.SystemPrompt), executor,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 }
 

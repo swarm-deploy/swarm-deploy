@@ -74,7 +74,7 @@ func TestReasoningEffortPropagationAndPostmortemBudget(t *testing.T) {
 			MaxTokens:               1024,
 			ReasoningEffort:         "low",
 			ConversationInMemoryTTL: time.Hour,
-		}, serviceStore(t, nil),
+		}, newTestConversationStorage(), serviceStore(t, nil),
 			newTestModelProvider(server.URL, "", ""),
 			&fakeTools{definitions: assistantTestToolDefinitions()}, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 

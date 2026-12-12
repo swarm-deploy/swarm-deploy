@@ -59,6 +59,7 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 	spec := config.Spec{}
 	spec.Cluster.Journal.Endpoint = "node-journal:9000"
 	executor := tools.NewExecutor(tools.Dependencies{
+		Metrics:     metrics.NopMCP{},
 		Spec:        spec,
 		Journal:     reader,
 		Postmortems: pm,
@@ -104,7 +105,7 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 	service := NewService(Config{
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, serviceStore(t, nil), completer, executor,
+	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	response := service.Chat(t.Context(), assistantdomain.ChatRequest{Message: "Investigate OOM for prod/api and produce a postmortem"})
 	require.Equal(t, assistantdomain.StatusCompleted, response.Status, response.ErrorMessage)
@@ -153,6 +154,7 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 		postmortem.WithDossiers(dossiers, true),
 	)
 	executor := tools.NewExecutor(tools.Dependencies{
+		Metrics:         metrics.NopMCP{},
 		Journal:         reader,
 		IncidentDossier: dossiers,
 		Postmortems:     pm,
@@ -192,7 +194,7 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 	service := NewService(Config{
 		Localizer: localizer, SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, serviceStore(t, nil), completer, executor,
+	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	response := service.Chat(t.Context(), assistantdomain.ChatRequest{Message: "Investigate node_disconnected and mass restarts two days ago. Create a postmortem."})
 	require.Equal(t, assistantdomain.StatusCompleted, response.Status, response.ErrorMessage)

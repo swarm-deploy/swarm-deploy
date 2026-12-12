@@ -158,11 +158,11 @@ func TestGeneratePostmortemUpdatesWarmConversationCache(t *testing.T) {
 	postmortemService := postmortem.NewService(
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.",
 	)
-	memory := assistantrepository.NewInMemoryConversationStorage(time.Hour, maxConversationTurns)
+	memory := assistantrepository.NewInMemoryConversationStorage(time.Hour, MaxConversationTurns)
 	chat, found, err := history.ReadChat(t.Context(), "incident-chat")
 	require.NoError(t, err)
 	require.True(t, found)
-	memory.Append(chat.ID, chat.ReadOnly, chat.Turns...)
+	memory.Replace(chat.ID, chat.ReadOnly, chat.Turns)
 	service := &Service{
 		conversationStorage: memory, postmortems: postmortemService,
 		runs: newRunManager(), historyLocks: newHistoryLocker(),
@@ -181,7 +181,7 @@ func TestGeneratePostmortemRejectsActiveChatRun(t *testing.T) {
 	runs := newRunManager()
 	runs.runs["request"] = newChatRun("request", "incident-chat", "continue", false, false)
 	service := &Service{
-		conversationStorage: assistantrepository.NewInMemoryConversationStorage(time.Hour, maxConversationTurns),
+		conversationStorage: assistantrepository.NewInMemoryConversationStorage(time.Hour, MaxConversationTurns),
 		runs:                runs,
 		historyLocks:        newHistoryLocker(),
 	}

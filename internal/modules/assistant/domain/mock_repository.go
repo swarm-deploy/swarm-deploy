@@ -41,23 +41,6 @@ func (m *MockConversationStorage) EXPECT() *MockConversationStorageMockRecorder 
 	return m.recorder
 }
 
-// Append mocks base method.
-func (m *MockConversationStorage) Append(id string, readOnly bool, turns ...Turn) {
-	m.ctrl.T.Helper()
-	varargs := []any{id, readOnly}
-	for _, a := range turns {
-		varargs = append(varargs, a)
-	}
-	m.ctrl.Call(m, "Append", varargs...)
-}
-
-// Append indicates an expected call of Append.
-func (mr *MockConversationStorageMockRecorder) Append(id, readOnly any, turns ...any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	varargs := append([]any{id, readOnly}, turns...)
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Append", reflect.TypeOf((*MockConversationStorage)(nil).Append), varargs...)
-}
-
 // Get mocks base method.
 func (m *MockConversationStorage) Get(id string) (Conversation, bool) {
 	m.ctrl.T.Helper()
@@ -71,6 +54,18 @@ func (m *MockConversationStorage) Get(id string) (Conversation, bool) {
 func (mr *MockConversationStorageMockRecorder) Get(id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockConversationStorage)(nil).Get), id)
+}
+
+// Replace mocks base method.
+func (m *MockConversationStorage) Replace(id string, readOnly bool, turns []Turn) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "Replace", id, readOnly, turns)
+}
+
+// Replace indicates an expected call of Replace.
+func (mr *MockConversationStorageMockRecorder) Replace(id, readOnly, turns any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Replace", reflect.TypeOf((*MockConversationStorage)(nil).Replace), id, readOnly, turns)
 }
 
 // MockConversationHistoryRepository is a mock of ConversationHistoryRepository interface.

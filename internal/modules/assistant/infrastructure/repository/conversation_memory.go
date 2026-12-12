@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -42,26 +43,25 @@ func (s *InMemoryConversationStorage) Get(conversationID string) (domain.Convers
 		return domain.Conversation{}, false
 	}
 
-	return copyConversation(conversationData), true
+	conversationData.Turns = slices.Clone(conversationData.Turns)
+	return conversationData, true
 }
 
-// Append appends turns to a conversation and updates last message timestamp.
-func (s *InMemoryConversationStorage) Append(conversationID string, readOnly bool, turns ...domain.Turn) {
+// Replace caches a bounded snapshot independently of any previous entry.
+func (s *InMemoryConversationStorage) Replace(conversationID string, readOnly bool, turns []domain.Turn) {
+	if s.maxTurns > 0 && len(turns) > s.maxTurns {
+		turns = turns[len(turns)-s.maxTurns:]
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	now := s.now()
 	s.pruneLocked(now)
-
-	conversationData := s.conversations[conversationID]
-	conversationData.ReadOnly = readOnly
-	conversationData.Turns = append(conversationData.Turns, turns...)
-	if s.maxTurns > 0 && len(conversationData.Turns) > s.maxTurns {
-		conversationData.Turns = conversationData.Turns[len(conversationData.Turns)-s.maxTurns:]
+	s.conversations[conversationID] = domain.Conversation{
+		ReadOnly:      readOnly,
+		Turns:         slices.Clone(turns),
+		LastMessageAt: now,
 	}
-	conversationData.LastMessageAt = now
-
-	s.conversations[conversationID] = conversationData
 }
 
 func (s *InMemoryConversationStorage) pruneLocked(now time.Time) {
@@ -81,11 +81,4 @@ func (s *InMemoryConversationStorage) isExpired(conversationData domain.Conversa
 	}
 	cutoff := now.Add(-s.ttl)
 	return conversationData.LastMessageAt.IsZero() || conversationData.LastMessageAt.Before(cutoff)
-}
-
-func copyConversation(conversationData domain.Conversation) domain.Conversation {
-	out := conversationData
-	out.Turns = make([]domain.Turn, len(conversationData.Turns))
-	copy(out.Turns, conversationData.Turns)
-	return out
 }

@@ -93,6 +93,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 	pinner := usecase.NewServiceImagePinner(catalog, manager, proposals)
 	eventDispatcher := &dispatcher.NopDispatcher{}
 	executor := tools.NewExecutor(tools.Dependencies{
+		Metrics:         metrics.NopMCP{},
 		Services:        catalog,
 		SwarmServices:   manager,
 		ImagePinner:     pinner,
@@ -105,7 +106,8 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 		ConversationInMemoryTTL: time.Hour,
 		ConversationHistory:     assistantrepository.NewConversationHistoryRepository(db),
 		PrepareImagePin:         pinner.Prepare,
-	}, catalog, newTestModelProvider(server.URL, "", ""), executor, eventDispatcher, metrics.NopAssistant{})
+	}, newTestConversationStorage(), catalog,
+		newTestModelProvider(server.URL, "", ""), executor, eventDispatcher, metrics.NopAssistant{})
 
 	first := service.Chat(t.Context(), domain.ChatRequest{Message: "Закрепи в Git образ, который сейчас запущен у prod/api"})
 	require.Equal(t, domain.StatusCompleted, first.Status, first.Answer)

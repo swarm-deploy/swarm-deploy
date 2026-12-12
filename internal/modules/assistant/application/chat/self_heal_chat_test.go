@@ -206,6 +206,7 @@ func newSelfHealChat(
 	require.NoError(t, catalog.ReplaceStack(t.Context(), "jobs", []servicedomain.Info{{Stack: "jobs", Name: "backup"}}))
 	selfHeal := usecase.NewServiceSelfHealChanger(catalog, proposals)
 	executor := tools.NewExecutor(tools.Dependencies{
+		Metrics:  metrics.NopMCP{},
 		Services: catalog,
 		SelfHeal: selfHeal,
 		Spec:     cfg.Spec,
@@ -216,6 +217,7 @@ func newSelfHealChat(
 		AllowedTools: allowed, ConversationInMemoryTTL: time.Hour,
 		ConversationHistory: assistantrepository.NewConversationHistoryRepository(db),
 		PrepareSelfHeal:     selfHeal.Prepare,
-	}, catalog, newTestModelProvider(baseURL, "", ""), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	}, newTestConversationStorage(), catalog,
+		newTestModelProvider(baseURL, "", ""), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	return service, repo, commit
 }

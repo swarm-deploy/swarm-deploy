@@ -82,7 +82,7 @@ type Dependencies struct {
 	HostingProviders GitHostingProviderManager
 	// Stacks returns configured GitOps stack definitions.
 	Stacks func() []config.StackSpec
-	// Metrics records tool execution metrics; defaults to a no-op recorder when nil.
+	// Metrics records tool execution metrics.
 	Metrics metrics.MCP
 	// Spec provides running swarm-deploy configuration for date, diagnostics, and config inspection tools.
 	Spec config.Spec
@@ -165,11 +165,6 @@ func NewExecutor(deps Dependencies) *Executor {
 	toolComponents = appendOptionalTools(toolComponents, deps, allowed)
 	toolComponents = append(toolComponents, newSwarmDeployConfigGet(deps.Spec, allowed, toolComponents))
 
-	mcpMetrics := deps.Metrics
-	if mcpMetrics == nil {
-		mcpMetrics = metrics.NewGroup(metrics.CreateGroupParams{}).MCP
-	}
-
 	toolsMap := make(map[string]routing.Tool, len(toolComponents))
 	requests := make(map[string]any, len(toolComponents))
 	definitions := make([]routing.ToolDefinition, 0, len(toolComponents))
@@ -186,7 +181,7 @@ func NewExecutor(deps Dependencies) *Executor {
 		tools:               toolsMap,
 		definitions:         definitions,
 		requests:            requests,
-		metrics:             mcpMetrics,
+		metrics:             deps.Metrics,
 		tracer:              otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"),
 		configToolAllowlist: allowed,
 	}

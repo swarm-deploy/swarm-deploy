@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
 	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/infrastructure/repository"
@@ -129,6 +130,7 @@ func configToolExecutor(spec config.Spec, releaseReaders ...ReleaseReader) *Exec
 		releases = releaseReaders[0]
 	}
 	return NewExecutor(Dependencies{
+		Metrics:  metrics.NopMCP{},
 		Spec:     spec,
 		Releases: releases,
 	})
@@ -365,6 +367,7 @@ func TestDockerEventToolsAreRegisteredOnlyWithJournalReader(t *testing.T) {
 				reader = journalmock.NewMockJournalReader(gomock.NewController(t))
 			}
 			executor := NewExecutor(Dependencies{
+				Metrics: metrics.NopMCP{},
 				Spec:    spec,
 				Journal: reader,
 			})

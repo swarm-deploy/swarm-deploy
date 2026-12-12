@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
@@ -148,6 +149,7 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 				}).Return(tc.page, tc.err)
 			}
 			executor := NewExecutor(Dependencies{
+				Metrics:         metrics.NopMCP{},
 				Spec:            config.Spec{Assistant: config.AssistantSpec{Tools: allowed}},
 				IncidentDossier: builder,
 			})

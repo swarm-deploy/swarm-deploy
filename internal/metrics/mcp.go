@@ -20,21 +20,24 @@ type prometheusMCP struct {
 	unknownToolTotal   *prometheus.CounterVec
 }
 
-type nopMCP struct{}
+// NopMCP discards tool execution metrics.
+type NopMCP struct{}
 
-func (nopMCP) collectors() []prometheus.Collector {
+func (NopMCP) collectors() []prometheus.Collector {
 	return []prometheus.Collector{}
 }
 
-func (n nopMCP) RecordToolExecution(string, bool, time.Duration) {}
+// RecordToolExecution ignores the completed tool call.
+func (NopMCP) RecordToolExecution(string, bool, time.Duration) {}
 
-func (n nopMCP) RecordUnknownTool(string) {}
+// RecordUnknownTool ignores the unknown tool name.
+func (NopMCP) RecordUnknownTool(string) {}
 
 func newMCP(namespace string, enabled bool) MCP {
 	if enabled {
 		return newPrometheusMCP(namespace)
 	}
-	return &nopMCP{}
+	return &NopMCP{}
 }
 
 func newPrometheusMCP(namespace string) MCP {

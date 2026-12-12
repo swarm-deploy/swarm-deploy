@@ -44,7 +44,7 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 		SystemTimezone: time.UTC,
 		Enabled:        true, ModelName: "test-model", MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
-	}, serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}}),
+	}, newTestConversationStorage(), serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}}),
 		newTestModelProvider(server.URL, "", ""), tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
@@ -103,7 +103,7 @@ func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testin
 		SystemTimezone: time.UTC,
 		Enabled:        true, ModelName: "test-model", MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
-	}, serviceStore(t, []servicedomain.Info{{Stack: "prod", Name: "api"}}),
+	}, newTestConversationStorage(), serviceStore(t, []servicedomain.Info{{Stack: "prod", Name: "api"}}),
 		newTestModelProvider(server.URL, "", ""), tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
@@ -157,7 +157,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens:               64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, serviceStore(t, []servicedomain.Info{
+	}, newTestConversationStorage(), serviceStore(t, []servicedomain.Info{
 		{Stack: "infra-monitoring", Name: "infra-prometheus"},
 		{Stack: "infra-monitoring", Name: "infra-prometheus-pushgateway"},
 	}), newTestModelProvider(server.URL, "", ""),

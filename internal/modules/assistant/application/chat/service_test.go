@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
@@ -149,6 +150,7 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 			ConversationInMemoryTTL: time.Hour,
 			ConversationHistory:     history,
 		},
+		newTestConversationStorage(),
 		store,
 		provider,
 		&fakeTools{},
@@ -228,6 +230,7 @@ func TestServiceChatRejectsPromptInjection(t *testing.T) {
 					ConversationInMemoryTTL: time.Hour,
 					ConversationHistory:     newSQLHistory(t),
 				},
+				newTestConversationStorage(),
 				serviceStore(t, nil),
 				newTestModelProvider("http://127.0.0.1:1", "", "debug helper"),
 				tools,
@@ -328,6 +331,7 @@ func TestServiceChatHandlesToolCalls(t *testing.T) {
 			ConversationInMemoryTTL: time.Hour,
 			ConversationHistory:     newSQLHistory(t),
 		},
+		newTestConversationStorage(),
 		serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}}),
 		newTestModelProvider(server.URL, "", "debug helper"),
 		tools,
@@ -491,6 +495,7 @@ func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 			SystemPrompt:            "debug helper",
 			ConversationInMemoryTTL: time.Hour,
 		},
+		newTestConversationStorage(),
 		store,
 		completer,
 		&fakeTools{},
@@ -518,6 +523,7 @@ func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 			SystemPrompt:            "debug helper",
 			ConversationInMemoryTTL: time.Hour,
 		},
+		newTestConversationStorage(),
 		serviceStore(t, nil),
 		newTestModelProvider("http://127.0.0.1:1", "", "debug helper"),
 		&fakeTools{},
@@ -535,6 +541,7 @@ func TestServiceChatFailsOnUnknownPollRequestID(t *testing.T) {
 func TestServiceChatBindsRequestIDToConversationAndMessage(t *testing.T) {
 	serviceInstance := NewService(
 		Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
+		newTestConversationStorage(),
 		serviceStore(t, nil),
 		newTestModelProvider("", "", ""),
 		&fakeTools{},
@@ -569,6 +576,7 @@ func TestServiceChatBindsRequestIDToConversationAndMessage(t *testing.T) {
 func TestServiceChatRetriesStartWithoutConversationID(t *testing.T) {
 	serviceInstance := NewService(
 		Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
+		newTestConversationStorage(),
 		serviceStore(t, nil),
 		newTestModelProvider("", "", ""),
 		routing.NewMockExecutor(gomock.NewController(t)),
@@ -625,6 +633,7 @@ func TestServiceChatDeduplicatesAtRunCapacity(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			serviceInstance := NewService(
 				Config{Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ConversationInMemoryTTL: time.Hour},
+				newTestConversationStorage(),
 				serviceStore(t, nil),
 				newTestModelProvider("", "", ""),
 				routing.NewMockExecutor(gomock.NewController(t)),
@@ -779,7 +788,7 @@ func TestServiceChatFailsWhenModeCannotBeRead(t *testing.T) {
 	tools := routing.NewMockExecutor(gomock.NewController(t))
 	tools.EXPECT().Definitions().AnyTimes()
 	serviceInstance := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), tools, nil, history)
-	serviceInstance.conversationStorage.Append("conversation", true, domain.Turn{Role: "user", Content: "earlier"})
+	serviceInstance.conversationStorage.Replace("conversation", true, []domain.Turn{{Role: "user", Content: "earlier"}})
 	require.NoError(t, db.Close())
 
 	response := serviceInstance.Chat(context.Background(), domain.ChatRequest{
@@ -1149,6 +1158,63 @@ func newSQLHistory(t *testing.T) *assistantrepository.ConversationHistoryReposit
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	return assistantrepository.NewConversationHistoryRepository(db)
+}
+
+func TestChatKeepsHistoryWhenCacheExpiresDuringGeneration(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status domain.Status
+		want   []string
+	}{
+		{
+			name: "success", status: domain.StatusCompleted,
+			want: []string{"Check prod/api", "Healthy", "Check again", "Still healthy", "Which service?"},
+		},
+		{
+			name: "failure", err: context.DeadlineExceeded, status: domain.StatusFailed,
+			want: []string{"Check prod/api", "Healthy", "Check again", "Which service?"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				history := newSQLHistory(t)
+				_, err := history.SaveTurns(t.Context(), "chat", domain.SaveOptions{}, domain.TokenUsage{},
+					domain.Turn{Role: "user", Content: "Check prod/api"}, domain.Turn{Role: "assistant", Content: "Healthy"})
+				require.NoError(t, err)
+
+				ctrl := gomock.NewController(t)
+				executor := routing.NewMockExecutor(ctrl)
+				executor.EXPECT().Definitions().Return(nil).AnyTimes()
+				model := domain.NewMockCompleter(ctrl)
+				var messages []string
+				gomock.InOrder(
+					model.EXPECT().Complete(gomock.Any(), gomock.Any()).
+						Do(func(context.Context, domain.CompletionRequest) { time.Sleep(2 * time.Second) }).
+						Return(domain.CompletionResponse{Content: "Still healthy"}, tc.err),
+					model.EXPECT().Complete(gomock.Any(), gomock.Any()).
+						Do(func(_ context.Context, req domain.CompletionRequest) {
+							for _, msg := range req.Messages {
+								if msg.Role != "system" {
+									messages = append(messages, msg.Content)
+								}
+							}
+						}).Return(domain.CompletionResponse{Content: "prod/api"}, nil),
+				)
+				service := NewService(Config{
+					Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true,
+					ConversationInMemoryTTL: time.Second, ConversationHistory: history,
+				}, assistantrepository.NewInMemoryConversationStorage(time.Second, MaxConversationTurns),
+					serviceStore(t, nil), model, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+
+				response := service.Chat(t.Context(), domain.ChatRequest{ConversationID: "chat", Message: "Check again"})
+				require.Equal(t, tc.status, response.Status)
+				response = service.Chat(t.Context(), domain.ChatRequest{ConversationID: "chat", Message: "Which service?"})
+				require.Equal(t, domain.StatusCompleted, response.Status)
+				assert.Equal(t, tc.want, messages)
+			})
+		})
+	}
 }
 
 func TestServiceChatGenerationFailurePreservesUnread(t *testing.T) {
