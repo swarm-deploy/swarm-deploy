@@ -15,6 +15,7 @@ const (
 	compactAlertMessageBytes      = 1024
 	compactDiagnosticBytes        = 2048
 	compactTimelineEventLimit     = 6
+	compactNodeJournalEventLimit  = 4
 	dossierCompactTrimStepMinimum = 1
 )
 
@@ -51,8 +52,7 @@ func (v *verifiedEvidence) addDeployment(id string) {
 }
 
 func (v *verifiedEvidence) addResource(stack, service string) {
-	stack = strings.TrimSpace(stack)
-	service = strings.TrimSpace(service)
+	stack, service = normalizeResource(stack, service)
 	if stack == "" && service == "" {
 		return
 	}
@@ -60,6 +60,17 @@ func (v *verifiedEvidence) addResource(stack, service string) {
 	if stack != "" {
 		v.stacks[stack] = struct{}{}
 	}
+}
+
+func normalizeResource(stack, service string) (string, string) {
+	stack = strings.TrimSpace(stack)
+	service = strings.TrimSpace(service)
+	if stack != "" && service != "" {
+		if trimmed, ok := strings.CutPrefix(service, stack+"_"); ok && trimmed != "" {
+			service = trimmed
+		}
+	}
+	return stack, service
 }
 
 func (v *verifiedEvidence) allowAlert(id string) bool {
@@ -110,18 +121,28 @@ func collectVerifiedEvidence(evidence Evidence) verifiedEvidence {
 	if focused.hasAnchors() || evidence.Dossier != nil {
 		verified = focused
 	}
-	if evidence.Dossier != nil {
-		for _, id := range evidence.Dossier.AlertIDs {
-			verified.addAlert(id)
-		}
-		for _, id := range evidence.Dossier.DeploymentIDs {
-			verified.addDeployment(id)
-		}
-		for _, res := range evidence.Dossier.Resources {
-			verified.addResource(res.Stack, res.Service)
+	verified.addDossier(evidence.Dossier)
+	return verified
+}
+
+func (v *verifiedEvidence) addDossier(d *incidentdossier.Dossier) {
+	if d == nil {
+		return
+	}
+	for _, id := range d.AlertIDs {
+		v.addAlert(id)
+	}
+	for _, id := range d.DeploymentIDs {
+		v.addDeployment(id)
+	}
+	for _, res := range d.Resources {
+		v.addResource(res.Stack, res.Service)
+	}
+	for _, sample := range d.NodeJournal {
+		for _, ev := range sample.Events {
+			v.addResource(ev.StackName, ev.ServiceName)
 		}
 	}
-	return verified
 }
 
 func (v *verifiedEvidence) collectToolResult(toolName, raw string) {
@@ -284,7 +305,7 @@ func deduplicateMessagesAgainstDossier(messages []EvidenceMessage) []EvidenceMes
 		if len(msg.ToolCalls) > 0 {
 			calls := make([]conversation.ToolCall, len(msg.ToolCalls))
 			for j, call := range msg.ToolCalls {
-				if isDossierCoveredTool(call) && call.Error == "" &&
+				if isDossierCoveredTool(call.Name) && call.Error == "" &&
 					len(call.Result) > len(dossierCoveredPlaceholder) {
 					call.Result = dossierCoveredPlaceholder
 					copied.Truncated = true
@@ -298,12 +319,9 @@ func deduplicateMessagesAgainstDossier(messages []EvidenceMessage) []EvidenceMes
 	return out
 }
 
-func isDossierCoveredTool(call conversation.ToolCall) bool {
-	switch strings.ToLower(strings.TrimSpace(call.Name)) {
-	case incidentContextToolName:
-		// The rebuilt deployment dossier does not include node-scoped journal observations.
-		return !strings.Contains(call.Result, `"node_journal"`)
-	case alertGetToolName, alertListToolName,
+func isDossierCoveredTool(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case incidentContextToolName, alertGetToolName, alertListToolName,
 		deploymentGetToolName, deploymentListToolName, deployTimelineToolName:
 		return true
 	default:
@@ -361,17 +379,27 @@ func cloneDossier(d incidentdossier.Dossier) incidentdossier.Dossier {
 		}
 		copied.Deployments[i] = depCopy
 	}
-	copied.Timelines = make([]incidentdossier.TimelineSummary, len(d.Timelines))
-	for i, tl := range d.Timelines {
-		tlCopy := tl
-		tlCopy.Events = slices.Clone(tl.Events)
-		copied.Timelines[i] = tlCopy
+	if len(d.Timelines) > 0 {
+		copied.Timelines = make([]incidentdossier.TimelineSummary, len(d.Timelines))
+		for i, tl := range d.Timelines {
+			tlCopy := tl
+			tlCopy.Events = slices.Clone(tl.Events)
+			copied.Timelines[i] = tlCopy
+		}
+	}
+	if len(d.NodeJournal) > 0 {
+		copied.NodeJournal = make([]incidentdossier.NodeJournalSample, len(d.NodeJournal))
+		for i, sample := range d.NodeJournal {
+			sampleCopy := sample
+			sampleCopy.Events = slices.Clone(sample.Events)
+			copied.NodeJournal[i] = sampleCopy
+		}
 	}
 	return copied
 }
 
 func compactDossierToBudget(evidence Evidence) Evidence {
-	// Step 1: Drop verbose semantic diffs while keeping alerts, attempts, diagnostics, and timelines.
+	// Step 1: Drop verbose semantic diffs while keeping alerts, attempts, diagnostics, timelines, and node journal.
 	for i := range evidence.Dossier.Deployments {
 		evidence.Dossier.Deployments[i].SemanticChanges = nil
 	}
@@ -379,16 +407,9 @@ func compactDossierToBudget(evidence Evidence) Evidence {
 		return evidence
 	}
 
-	// Step 2: Shrink timeline events, then drop timelines if still over budget.
-	for i := range evidence.Dossier.Timelines {
-		tl := &evidence.Dossier.Timelines[i]
-		if len(tl.Events) > compactTimelineEventLimit {
-			dropped := len(tl.Events) - compactTimelineEventLimit
-			tl.Events = append(slices.Clone(tl.Events[:1]), tl.Events[len(tl.Events)-(compactTimelineEventLimit-1):]...)
-			tl.Completeness.OmittedEvents += dropped
-			tl.Completeness.Truncated = true
-		}
-	}
+	// Step 2: Shrink timeline and node journal events, then drop timelines if still over budget.
+	shrinkDossierTimelines(evidence.Dossier)
+	shrinkDossierNodeJournal(evidence.Dossier, compactNodeJournalEventLimit)
 	if evidenceJSONSize(evidence) <= maxEvidenceBytes {
 		return evidence
 	}
@@ -412,10 +433,48 @@ func compactDossierToBudget(evidence Evidence) Evidence {
 		}
 	}
 
-	// Step 5: Trim oldest dossier detail entries while preserving AlertIDs, DeploymentIDs, and Resources.
+	// Step 5: Trim remaining dossier detail entries while preserving AlertIDs, DeploymentIDs, and Resources.
+	return trimDossierTail(evidence)
+}
+
+func shrinkDossierTimelines(d *incidentdossier.Dossier) {
+	for i := range d.Timelines {
+		tl := &d.Timelines[i]
+		if len(tl.Events) > compactTimelineEventLimit {
+			dropped := len(tl.Events) - compactTimelineEventLimit
+			tl.Events = append(slices.Clone(tl.Events[:1]), tl.Events[len(tl.Events)-(compactTimelineEventLimit-1):]...)
+			tl.Completeness.OmittedEvents += dropped
+			tl.Completeness.Truncated = true
+		}
+	}
+}
+
+func shrinkDossierNodeJournal(d *incidentdossier.Dossier, limit int) {
+	for i := range d.NodeJournal {
+		sample := &d.NodeJournal[i]
+		if len(sample.Events) <= limit {
+			continue
+		}
+		if limit <= 0 {
+			sample.Events = []incidentdossier.NodeJournalEvent{}
+		} else {
+			sample.Events = append(slices.Clone(sample.Events[:1]), sample.Events[len(sample.Events)-(limit-1):]...)
+		}
+		sample.Truncated = true
+	}
+}
+
+func trimDossierTail(evidence Evidence) Evidence {
 	for evidenceJSONSize(evidence) > maxEvidenceBytes &&
 		len(evidence.Dossier.Deployments) > dossierCompactTrimStepMinimum {
 		evidence.Dossier.Deployments = evidence.Dossier.Deployments[:len(evidence.Dossier.Deployments)-1]
+	}
+	if evidenceJSONSize(evidence) > maxEvidenceBytes && len(evidence.Dossier.NodeJournal) > 0 {
+		shrinkDossierNodeJournal(evidence.Dossier, 0)
+	}
+	for evidenceJSONSize(evidence) > maxEvidenceBytes &&
+		len(evidence.Dossier.NodeJournal) > dossierCompactTrimStepMinimum {
+		evidence.Dossier.NodeJournal = evidence.Dossier.NodeJournal[:len(evidence.Dossier.NodeJournal)-1]
 	}
 	for evidenceJSONSize(evidence) > maxEvidenceBytes && len(evidence.Dossier.Alerts) > dossierCompactTrimStepMinimum {
 		evidence.Dossier.Alerts = evidence.Dossier.Alerts[:len(evidence.Dossier.Alerts)-1]

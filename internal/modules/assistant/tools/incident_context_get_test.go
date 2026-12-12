@@ -49,7 +49,7 @@ func TestIncidentContextGetValidationAndExecution(t *testing.T) {
 	repo := git.NewMockRepository(gomock.NewController(t))
 	repo.EXPECT().Show(gomock.Any(), "c0ffee").Return(git.Commit{Time: now, Message: "broken"}, nil).AnyTimes()
 	agg := aggregation.NewModule(depStore, alertStore, repo, nil)
-	tool := NewIncidentContextGet(agg.IncidentDossier, nil)
+	tool := NewIncidentContextGet(agg.IncidentDossier, false)
 
 	_, err = tool.Execute(t.Context(), routing.Request{Payload: incidentContextGetRequest{}})
 	require.ErrorContains(t, err, "at least one")
@@ -105,9 +105,9 @@ func TestIncidentContextGetValidationAndExecution(t *testing.T) {
 }
 
 func TestNodeIncidentJournalCoverage(t *testing.T) {
+	const maxNodeSampleEvents = 16
 	db := testutil.OpenSQLite(t)
 	alerts := alertrepository.NewSQLStore(db)
-	builder := incidentdossier.NewBuilder(alerts, deploymentstore.NewStore(db), nil)
 	at := time.Date(2026, 12, 10, 6, 52, 0, 0, time.UTC)
 	require.NoError(t, alerts.Create(t.Context(), alertdomain.Alert{
 		ID: "a", Fingerprint: alertdomain.NodeDisconnectedFingerprint("n"), Kind: alertdomain.AlertKindNodeDisconnected,
@@ -115,7 +115,7 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 		OpenedAt: at, UpdatedAt: at, Title: "Node disconnected", Occurrences: 1,
 	}))
 	var many []cluster.JournalEvent
-	for range maxNodeIncidentEvents + 1 {
+	for range maxNodeSampleEvents + 1 {
 		many = append(many, cluster.JournalEvent{NodeID: "n", OccurredAt: at, ObjectType: "container", Action: "die"})
 	}
 	for _, tc := range []struct {
@@ -132,10 +132,11 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 		{name: "journal failed", err: cluster.ErrJournalUnavailable, status: incidentdossier.SourceStatusError},
 		{name: "empty", status: incidentdossier.SourceStatusOK},
 		{name: "page limit", page: cluster.JournalEventPage{NextCursor: "more"}, status: incidentdossier.SourceStatusOK, truncated: true},
-		{name: "sample limit", page: cluster.JournalEventPage{Events: many}, status: incidentdossier.SourceStatusOK, truncated: true, count: maxNodeIncidentEvents},
+		{name: "sample limit", page: cluster.JournalEventPage{Events: many}, status: incidentdossier.SourceStatusOK, truncated: true, count: maxNodeSampleEvents},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+			builder := incidentdossier.NewBuilder(alerts, deploymentstore.NewStore(db), nil, reader)
 			allowed := []string{"incident_context_get"}
 			if !tc.deny {
 				allowed = append(allowed, "docker_event_list")
@@ -147,20 +148,24 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 				}).Return(tc.page, tc.err)
 			}
 			executor := &Executor{tools: map[string]routing.Tool{}, requests: map[string]any{}, configToolAllowlist: config.NormalizeAssistantToolAllowlist(allowed)}
-			executor.RegisterIncidentContextTool(builder, reader)
+			executor.RegisterIncidentContextTool(builder)
 			result, err := executor.tools["incident_context_get"].Execute(t.Context(), routing.Request{
 				Payload: incidentContextGetRequest{AlertID: "a", IncludeTimeline: new(!tc.skip)},
 			})
 			require.NoError(t, err)
+			dossier, ok := result.Payload.(incidentdossier.Dossier)
+			require.True(t, ok)
+			assert.Equal(t, []string{"a"}, dossier.AlertIDs)
 			if tc.skip {
-				require.IsType(t, incidentdossier.Dossier{}, result.Payload)
+				assert.Empty(t, dossier.NodeJournal)
 				return
 			}
-			context := result.Payload.(nodeIncidentContext)
-			assert.Equal(t, []string{"a"}, context.AlertIDs)
-			assert.Equal(t, tc.status, context.NodeJournal.Status)
-			assert.Equal(t, tc.truncated, context.NodeJournal.Truncated)
-			assert.Len(t, context.NodeJournal.Events, tc.count)
+			require.Len(t, dossier.NodeJournal, 1)
+			sample := dossier.NodeJournal[0]
+			assert.Equal(t, "a", sample.AlertID)
+			assert.Equal(t, tc.status, sample.Status)
+			assert.Equal(t, tc.truncated, sample.Truncated)
+			assert.Len(t, sample.Events, tc.count)
 		})
 	}
 }

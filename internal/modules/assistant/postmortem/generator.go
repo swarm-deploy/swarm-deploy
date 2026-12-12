@@ -64,7 +64,7 @@ const generatorSystemPromptBase = "Create a factual incident postmortem from the
 	"(`alert_list`, `deployment_list`, `target_resolve`).\n" +
 	"- `title` MUST be non-empty: a concise phrase naming the observed incident.\n" +
 	"- `summary` MUST state what the evidence establishes, even when root cause is unknown.\n" +
-	"- Use node_journal observations from incident_context_get even when there is no deployment. " +
+	"- Use `dossier.node_journal` observations even when there is no deployment. " +
 	"An exit alone cannot confirm a restart. Timing alone cannot establish causation. " +
 	"State which requested symptoms remain unverified.\n" +
 	"- When diagnostics, alert findings, or logs explicitly establish the failure cause (for example an " +
@@ -448,9 +448,7 @@ func reconcileWithEvidence(generated *Generated, evidence Evidence, verified ver
 		generated.References.DeploymentIDs = mergeSortedUnique(
 			generated.References.DeploymentIDs, evidence.Dossier.DeploymentIDs,
 		)
-		if len(evidence.Dossier.Resources) > 0 {
-			generated.Resources = mergeResources(generated.Resources, evidence.Dossier.Resources)
-		}
+		generated.Resources = mergeResources(generated.Resources, evidence.Dossier.Resources)
 	} else {
 		generated.Resources = mergeResources(generated.Resources, nil)
 	}
@@ -473,7 +471,8 @@ func filterAllowedIDs(values []string, allow func(string) bool) []string {
 func filterAllowedResources(values []model.Resource, allow func(model.Resource) bool) []model.Resource {
 	out := make([]model.Resource, 0, len(values))
 	for _, item := range values {
-		res := model.Resource{Stack: strings.TrimSpace(item.Stack), Service: strings.TrimSpace(item.Service)}
+		stack, service := normalizeResource(item.Stack, item.Service)
+		res := model.Resource{Stack: stack, Service: service}
 		if allow(res) {
 			out = append(out, res)
 		}

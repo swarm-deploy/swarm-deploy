@@ -31,15 +31,15 @@ type incidentContextGetRequest struct {
 }
 
 // IncidentContextGet reads a correlated incident snapshot
-// (alerts, deployments, init diagnostics, timeline) in one call.
+// (alerts, deployments, init diagnostics, timeline, node journal) in one call.
 type IncidentContextGet struct {
-	builder IncidentDossierBuilder
-	journal DockerEventReader // optional, subject to the docker_event_list allowlist
+	builder          IncidentDossierBuilder
+	allowNodeJournal bool
 }
 
 // NewIncidentContextGet creates the incident_context_get tool.
-func NewIncidentContextGet(builder IncidentDossierBuilder, journal DockerEventReader) *IncidentContextGet {
-	return &IncidentContextGet{builder: builder, journal: journal}
+func NewIncidentContextGet(builder IncidentDossierBuilder, allowNodeJournal bool) *IncidentContextGet {
+	return &IncidentContextGet{builder: builder, allowNodeJournal: allowNodeJournal}
 }
 
 // Definition returns tool metadata visible to the model.
@@ -112,11 +112,12 @@ func (g *IncidentContextGet) Execute(ctx context.Context, request routing.Reques
 	}
 
 	dossier, err := g.builder.Build(ctx, incidentdossier.Request{
-		AlertIDs:        alertIDs,
-		DeploymentIDs:   deploymentIDs,
-		Stack:           stack,
-		Service:         service,
-		IncludeTimeline: includeTimeline,
+		AlertIDs:         alertIDs,
+		DeploymentIDs:    deploymentIDs,
+		Stack:            stack,
+		Service:          service,
+		IncludeTimeline:  includeTimeline,
+		AllowNodeJournal: g.allowNodeJournal,
 	})
 	if err != nil {
 		return routing.Response{}, fmt.Errorf("build incident context: %w", err)
@@ -126,15 +127,6 @@ func (g *IncidentContextGet) Execute(ctx context.Context, request routing.Reques
 			return routing.Response{}, &AmbiguousServiceTargetError{
 				Query:      service,
 				Candidates: candidates,
-			}
-		}
-	}
-	if includeTimeline && alertID != "" {
-		for _, alert := range dossier.Alerts {
-			if alert.ID == alertID && isNodeDisconnect(alert) {
-				return routing.Response{Payload: nodeIncidentContext{
-					Dossier: dossier, NodeJournal: g.nodeEvents(ctx, alert),
-				}}, nil
 			}
 		}
 	}

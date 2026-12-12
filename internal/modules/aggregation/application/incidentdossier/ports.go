@@ -6,6 +6,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 )
 
@@ -31,4 +32,10 @@ type DeploymentReader interface {
 type TimelineBuilder interface {
 	// Build creates a chronological deployment timeline.
 	Build(ctx context.Context, deploymentID string) (deploymenttimeline.DeploymentTimeline, error)
+}
+
+// NodeEventReader reuses Cluster's read contract for optional node-incident journal sampling.
+type NodeEventReader interface {
+	// SearchEvents reads one filtered journal page; errors are reported via sample status.
+	SearchEvents(ctx context.Context, query clusterdomain.JournalQuery) (clusterdomain.JournalEventPage, error)
 }

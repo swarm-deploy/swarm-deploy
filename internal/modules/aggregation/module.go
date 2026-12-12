@@ -29,7 +29,7 @@ func NewModule(
 	timeline := deploymenttimeline.NewBuilder(deployments, gitReader{repository}, journal, time.Now)
 	return &Module{
 		DeploymentTimeline: timeline,
-		IncidentDossier:    incidentdossier.NewBuilder(alerts, deployments, timeline),
+		IncidentDossier:    incidentdossier.NewBuilder(alerts, deployments, timeline, journal),
 	}
 }
 

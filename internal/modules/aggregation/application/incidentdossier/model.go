@@ -18,8 +18,12 @@ type Request struct {
 	Stack string
 	// Service optionally scopes discovery to one Compose service name.
 	Service string
-	// IncludeTimeline requests bounded chronological timelines for correlated deployments.
+	// IncludeTimeline requests bounded chronological timelines for correlated deployments
+	// and node journal samples for correlated node_disconnected alerts.
 	IncludeTimeline bool
+	// AllowNodeJournal permits optional Node Journal queries for node_disconnected alerts
+	// according to caller access policy.
+	AllowNodeJournal bool
 }
 
 // Resource identifies an affected stack or stack/service pair derived from authoritative evidence.
@@ -138,6 +142,46 @@ type TimelineSummary struct {
 	Events []deploymenttimeline.TimelineEvent `json:"events"`
 }
 
+// NodeJournalSample contains bounded Node Journal observations near one node_disconnected alert.
+type NodeJournalSample struct {
+	// AlertID identifies the correlated node_disconnected alert.
+	AlertID string `json:"alert_id"`
+	// NodeID scopes all events to the affected Swarm node.
+	NodeID string `json:"node_id"`
+	// From is the inclusive start of the search window.
+	From time.Time `json:"from"`
+	// To is the inclusive end of the search window, including the recovery grace period.
+	To time.Time `json:"to"`
+	// Status distinguishes an empty successful read from an unchecked or failed query.
+	Status SourceStatus `json:"status"`
+	// Truncated indicates additional events beyond the scan or response limit.
+	Truncated bool `json:"truncated"`
+	// Events contains node events and container lifecycle observations in chronological order.
+	Events []NodeJournalEvent `json:"events"`
+}
+
+// NodeJournalEvent is one compact, sanitized Docker lifecycle observation from Node Journal.
+type NodeJournalEvent struct {
+	// ID supports follow-up with docker_event_get.
+	ID string `json:"id"`
+	// OccurredAt is the event source timestamp.
+	OccurredAt time.Time `json:"occurred_at"`
+	// ObjectType distinguishes node and container actions.
+	ObjectType string `json:"object_type"`
+	// Action is the observed Docker action.
+	Action string `json:"action"`
+	// StackName is the Compose stack name when known.
+	StackName string `json:"stack_name,omitempty"`
+	// ServiceName is the full Swarm service name when known.
+	ServiceName string `json:"service_name,omitempty"`
+	// TaskID identifies an individual Swarm task when available.
+	TaskID string `json:"task_id,omitempty"`
+	// ExitCode is reported by Docker for container exits.
+	ExitCode *int32 `json:"exit_code,omitempty"`
+	// Reason is the journal classifier's technical reason.
+	Reason string `json:"reason,omitempty"`
+}
+
 // Completeness explicitly documents partial or unavailable source reads.
 type Completeness struct {
 	// AlertsStatus reports whether the alert store was checked, succeeded, partially failed, or errored.
@@ -178,6 +222,8 @@ type Dossier struct {
 	Deployments []DeploymentEntry `json:"deployments"`
 	// Timelines contains bounded deployment timelines when requested and available.
 	Timelines []TimelineSummary `json:"timelines,omitempty"`
+	// NodeJournal contains bounded node and container observations for correlated node_disconnected alerts.
+	NodeJournal []NodeJournalSample `json:"node_journal,omitempty"`
 	// Completeness documents missing or partial evidence explicitly.
 	Completeness Completeness `json:"completeness"`
 }

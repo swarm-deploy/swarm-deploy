@@ -3,6 +3,7 @@ package postmortem
 import (
 	"context"
 	"encoding/json/v2"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -369,18 +370,88 @@ func TestProviderGeneratorBoundsEnrichedEvidenceTo96KiBIncludingRepairRetry(t *t
 	assert.Equal(t, []string{"dep-42"}, generated.References.DeploymentIDs)
 }
 
-func TestDossierCompactionKeepsNodeJournalEvidence(t *testing.T) {
-	const observed = `{"alert_ids":["a"],"node_journal":{"events":[{"action":"die","exit_code":137}]}}`
+func TestDossierCompactionKeepsNodeJournalEvidenceAndDeduplicatesToolCalls(t *testing.T) {
+	var samples []incidentdossier.NodeJournalSample
+	for i := range 6 {
+		events := make([]incidentdossier.NodeJournalEvent, 0, 12)
+		for j := range 12 {
+			events = append(events, incidentdossier.NodeJournalEvent{
+				ID:          fmt.Sprintf("ev-%d-%d", i, j),
+				ObjectType:  "container",
+				Action:      "die",
+				StackName:   "prod",
+				ServiceName: "prod_api",
+				Reason:      strings.Repeat("r", 200),
+			})
+		}
+		samples = append(samples, incidentdossier.NodeJournalSample{
+			AlertID: fmt.Sprintf("alert-node-%d", i),
+			NodeID:  fmt.Sprintf("node-%d", i),
+			Status:  incidentdossier.SourceStatusOK,
+			Events:  events,
+		})
+	}
+
 	evidence := boundFinalEvidence(Evidence{
-		Dossier: &incidentdossier.Dossier{AlertIDs: []string{"a"}},
+		Dossier: &incidentdossier.Dossier{
+			AlertIDs:    []string{"alert-node-0", "alert-node-1", "alert-node-2", "alert-node-3", "alert-node-4", "alert-node-5"},
+			NodeJournal: samples,
+		},
 		Messages: []EvidenceMessage{{Role: "assistant", ToolCalls: []conversation.ToolCall{
-			{Name: incidentContextToolName, Result: observed},
+			{Name: incidentContextToolName, Result: `{"alert_ids":["alert-node-0"],"node_journal":[{"alert_id":"alert-node-0"}]}` + strings.Repeat(" ", 100)},
 			{Name: alertListToolName, Result: strings.Repeat("x", maxEvidenceBytes)},
 		}}},
 	})
 	require.True(t, evidence.Truncated)
+	require.LessOrEqual(t, evidenceJSONSize(evidence), maxEvidenceBytes)
 	require.Len(t, evidence.Messages, 1)
 	require.Len(t, evidence.Messages[0].ToolCalls, 2)
-	assert.Equal(t, observed, evidence.Messages[0].ToolCalls[0].Result)
+	assert.Equal(t, dossierCoveredPlaceholder, evidence.Messages[0].ToolCalls[0].Result)
 	assert.Equal(t, dossierCoveredPlaceholder, evidence.Messages[0].ToolCalls[1].Result)
+	require.NotNil(t, evidence.Dossier)
+	require.Len(t, evidence.Dossier.NodeJournal, 6)
+	for i, sample := range evidence.Dossier.NodeJournal {
+		assert.Equal(t, fmt.Sprintf("node-%d", i), sample.NodeID)
+		assert.NotEmpty(t, sample.Events)
+	}
+}
+
+func TestNodeJournalResourceReconciliationNormalizesStackService(t *testing.T) {
+	evidence := Evidence{
+		Dossier: &incidentdossier.Dossier{
+			AlertIDs: []string{"alert-node-1"},
+			NodeJournal: []incidentdossier.NodeJournalSample{{
+				AlertID: "alert-node-1",
+				NodeID:  "worker-1",
+				Status:  incidentdossier.SourceStatusOK,
+				Events: []incidentdossier.NodeJournalEvent{{
+					ID:          "exit-1",
+					ObjectType:  "container",
+					Action:      "die",
+					StackName:   "prod",
+					ServiceName: "prod_api",
+				}},
+			}},
+		},
+	}
+	verified := collectVerifiedEvidence(evidence)
+
+	generated := Generated{
+		Resources: []model.Resource{
+			{Stack: "prod", Service: "api"},
+			{Stack: "prod", Service: "prod_api"},
+			{Stack: "other", Service: "fabricated"},
+		},
+		References: model.References{AlertIDs: []string{"alert-node-1"}},
+	}
+	reconcileWithEvidence(&generated, evidence, verified)
+	assert.Equal(t, []model.Resource{{Stack: "prod", Service: "api"}}, generated.Resources)
+	assert.Equal(t, []string{"alert-node-1"}, generated.References.AlertIDs)
+
+	// When the model intentionally leaves resources empty (impact unverified), reconciliation does not inject them.
+	unverifiedImpact := Generated{
+		References: model.References{AlertIDs: []string{"alert-node-1"}},
+	}
+	reconcileWithEvidence(&unverifiedImpact, evidence, verified)
+	assert.Empty(t, unverifiedImpact.Resources)
 }

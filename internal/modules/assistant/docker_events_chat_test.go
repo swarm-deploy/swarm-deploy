@@ -3,7 +3,6 @@ package assistant
 import (
 	"context"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -126,8 +125,8 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	history := conversation.NewSQLHistoryStorage(db)
 	alerts := alertrepository.NewSQLStore(db)
-	dossiers := incidentdossier.NewBuilder(alerts, deploymentstore.NewStore(db), nil)
 	reader := journalmock.NewMockJournalReader(ctrl)
+	dossiers := incidentdossier.NewBuilder(alerts, deploymentstore.NewStore(db), nil, reader)
 	opened := time.Date(2026, 12, 10, 6, 51, 59, 0, time.UTC)
 	recovered := opened.Add(2 * time.Second)
 	var calls []llm.ToolCall
@@ -143,20 +142,23 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 			NodeIDs: []string{node}, ObjectTypes: []string{"node", "container"}, Ascending: true, Limit: 100,
 		}).Return(domain.JournalEventPage{Events: []domain.JournalEvent{
 			{ID: "exit-" + node, NodeID: node, OccurredAt: opened.Add(20 * time.Second), ObjectType: "container",
-				Action: "die", ServiceName: "prod_api", TaskID: "old-" + node, ExitCode: new(int32(137)),
+				Action: "die", StackName: "prod", ServiceName: "prod_api", TaskID: "old-" + node, ExitCode: new(int32(137)),
 				Attributes: map[string]string{"private": "do-not-export"}},
 			{ID: "start-" + node, NodeID: node, OccurredAt: opened.Add(30 * time.Second), ObjectType: "container",
-				Action: "start", ServiceName: "prod_api", TaskID: "new-" + node},
-		}}, nil)
+				Action: "start", StackName: "prod", ServiceName: "prod_api", TaskID: "new-" + node},
+		}}, nil).Times(2)
 		calls = append(calls, llm.ToolCall{ID: node, Name: "incident_context_get", Arguments: `{"alert_id":"` + id + `"}`})
 	}
 	localizer := testAssistantTexts(t, "en")
 	completer := llm.NewMockCompleter(ctrl)
 	generator := postmortem.NewProviderGenerator(completer, "test-model", 800, "", "", postmortem.NewMarkdownRenderer(localizer.Text))
-	pm := postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history, generator, db, "Created", dossiers)
+	pm := postmortem.NewService(
+		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Created",
+		postmortem.WithDossiers(dossiers, true),
+	)
 	executor := tools.NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, reader, nil)
-	executor.RegisterIncidentContextTool(dossiers, reader)
+	executor.RegisterIncidentContextTool(dossiers)
 	executor.RegisterPostmortemTools(pm)
 	gomock.InOrder(
 		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Return(llm.CompletionResponse{ToolCalls: calls}, nil),
@@ -178,7 +180,9 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req llm.CompletionRequest) (llm.CompletionResponse, error) {
 			require.NotNil(t, req.StructuredOutput)
 			payload := req.Messages[1].Content
-			assert.Equal(t, 3, strings.Count(payload, "node_journal"))
+			assert.Contains(t, payload, `"dossier":`)
+			assert.Contains(t, payload, `"node_journal":[`)
+			assert.Contains(t, payload, `"stack_name":"prod"`)
 			for _, call := range calls {
 				assert.Contains(t, payload, "exit-"+call.ID)
 				assert.Contains(t, payload, "start-"+call.ID)
