@@ -187,8 +187,12 @@ func (e *Executor) RegisterDeploymentTimelineTool(builder DeploymentTimelineBuil
 }
 
 // RegisterIncidentContextTool adds the correlated incident dossier tool before assistant execution starts.
-func (e *Executor) RegisterIncidentContextTool(builder IncidentDossierBuilder) {
-	e.registerTools(NewIncidentContextGet(builder))
+func (e *Executor) RegisterIncidentContextTool(builder IncidentDossierBuilder, journal DockerEventReader) {
+	_, allowed := e.configToolAllowlist[string(config.AssistantToolNameDockerEventList)]
+	if len(e.configToolAllowlist) > 0 && !allowed {
+		journal = nil
+	}
+	e.registerTools(NewIncidentContextGet(builder, journal))
 }
 
 // RegisterTargetResolveTool adds the unified target resolution tool before assistant execution starts.

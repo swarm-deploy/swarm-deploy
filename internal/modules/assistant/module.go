@@ -181,7 +181,7 @@ func initToolExecutor(
 		releaseReaders...,
 	)
 	toolExecutor.RegisterDeploymentTimelineTool(cnt.GetAggregationModule().DeploymentTimeline)
-	toolExecutor.RegisterIncidentContextTool(cnt.GetAggregationModule().IncidentDossier)
+	toolExecutor.RegisterIncidentContextTool(cnt.GetAggregationModule().IncidentDossier, cnt.GetClusterModule().Journal)
 	toolExecutor.RegisterArtifactTools(artifactRepository)
 	toolExecutor.RegisterPostmortemTools(postmortemService)
 	return toolExecutor

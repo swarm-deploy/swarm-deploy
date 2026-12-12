@@ -284,7 +284,7 @@ func deduplicateMessagesAgainstDossier(messages []EvidenceMessage) []EvidenceMes
 		if len(msg.ToolCalls) > 0 {
 			calls := make([]conversation.ToolCall, len(msg.ToolCalls))
 			for j, call := range msg.ToolCalls {
-				if isDossierCoveredTool(call.Name) && call.Error == "" &&
+				if isDossierCoveredTool(call) && call.Error == "" &&
 					len(call.Result) > len(dossierCoveredPlaceholder) {
 					call.Result = dossierCoveredPlaceholder
 					copied.Truncated = true
@@ -298,9 +298,12 @@ func deduplicateMessagesAgainstDossier(messages []EvidenceMessage) []EvidenceMes
 	return out
 }
 
-func isDossierCoveredTool(name string) bool {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case incidentContextToolName, alertGetToolName, alertListToolName,
+func isDossierCoveredTool(call conversation.ToolCall) bool {
+	switch strings.ToLower(strings.TrimSpace(call.Name)) {
+	case incidentContextToolName:
+		// The rebuilt deployment dossier does not include node-scoped journal observations.
+		return !strings.Contains(call.Result, `"node_journal"`)
+	case alertGetToolName, alertListToolName,
 		deploymentGetToolName, deploymentListToolName, deployTimelineToolName:
 		return true
 	default:

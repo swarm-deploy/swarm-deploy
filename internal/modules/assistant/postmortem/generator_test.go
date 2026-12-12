@@ -368,3 +368,19 @@ func TestProviderGeneratorBoundsEnrichedEvidenceTo96KiBIncludingRepairRetry(t *t
 	assert.Equal(t, []string{"alert-42"}, generated.References.AlertIDs)
 	assert.Equal(t, []string{"dep-42"}, generated.References.DeploymentIDs)
 }
+
+func TestDossierCompactionKeepsNodeJournalEvidence(t *testing.T) {
+	const observed = `{"alert_ids":["a"],"node_journal":{"events":[{"action":"die","exit_code":137}]}}`
+	evidence := boundFinalEvidence(Evidence{
+		Dossier: &incidentdossier.Dossier{AlertIDs: []string{"a"}},
+		Messages: []EvidenceMessage{{Role: "assistant", ToolCalls: []conversation.ToolCall{
+			{Name: incidentContextToolName, Result: observed},
+			{Name: alertListToolName, Result: strings.Repeat("x", maxEvidenceBytes)},
+		}}},
+	})
+	require.True(t, evidence.Truncated)
+	require.Len(t, evidence.Messages, 1)
+	require.Len(t, evidence.Messages[0].ToolCalls, 2)
+	assert.Equal(t, observed, evidence.Messages[0].ToolCalls[0].Result)
+	assert.Equal(t, dossierCoveredPlaceholder, evidence.Messages[0].ToolCalls[1].Result)
+}

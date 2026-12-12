@@ -153,6 +153,7 @@ func (g *PostmortemGenerate) Definition() routing.ToolDefinition {
 		Tier:     routing.ToolTierCore,
 		Category: "incidents",
 		Description: "Creates or regenerates the saved postmortem for the current incident-investigation chat. " +
+			"Use for a confirmed incident even when cause or impact is unknown. " +
 			"The current chat is supplied by trusted execution context and cannot be selected in arguments.",
 		ParametersJSONSchema: map[string]any{
 			"type": "object", "additionalProperties": false,

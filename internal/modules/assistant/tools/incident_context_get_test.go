@@ -7,11 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	cluster "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -46,7 +49,7 @@ func TestIncidentContextGetValidationAndExecution(t *testing.T) {
 	repo := git.NewMockRepository(gomock.NewController(t))
 	repo.EXPECT().Show(gomock.Any(), "c0ffee").Return(git.Commit{Time: now, Message: "broken"}, nil).AnyTimes()
 	agg := aggregation.NewModule(depStore, alertStore, repo, nil)
-	tool := NewIncidentContextGet(agg.IncidentDossier)
+	tool := NewIncidentContextGet(agg.IncidentDossier, nil)
 
 	_, err = tool.Execute(t.Context(), routing.Request{Payload: incidentContextGetRequest{}})
 	require.ErrorContains(t, err, "at least one")
@@ -99,4 +102,65 @@ func TestIncidentContextGetValidationAndExecution(t *testing.T) {
 		require.ErrorAs(t, ambErr, &targetErr)
 		assert.Equal(t, []string{"stack-a/shared", "stack-b/shared"}, targetErr.Candidates)
 	})
+}
+
+func TestNodeIncidentJournalCoverage(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	alerts := alertrepository.NewSQLStore(db)
+	builder := incidentdossier.NewBuilder(alerts, deploymentstore.NewStore(db), nil)
+	at := time.Date(2026, 12, 10, 6, 52, 0, 0, time.UTC)
+	require.NoError(t, alerts.Create(t.Context(), alertdomain.Alert{
+		ID: "a", Fingerprint: alertdomain.NodeDisconnectedFingerprint("n"), Kind: alertdomain.AlertKindNodeDisconnected,
+		ResourceType: alertdomain.ResourceTypeNode, ResourceID: "n", Status: alertdomain.AlertStatusOpen,
+		OpenedAt: at, UpdatedAt: at, Title: "Node disconnected", Occurrences: 1,
+	}))
+	var many []cluster.JournalEvent
+	for range maxNodeIncidentEvents + 1 {
+		many = append(many, cluster.JournalEvent{NodeID: "n", OccurredAt: at, ObjectType: "container", Action: "die"})
+	}
+	for _, tc := range []struct {
+		name       string
+		deny, skip bool
+		page       cluster.JournalEventPage
+		err        error
+		status     incidentdossier.SourceStatus
+		truncated  bool
+		count      int
+	}{
+		{name: "journal forbidden", deny: true, status: incidentdossier.SourceStatusUnchecked},
+		{name: "timeline omitted", skip: true},
+		{name: "journal failed", err: cluster.ErrJournalUnavailable, status: incidentdossier.SourceStatusError},
+		{name: "empty", status: incidentdossier.SourceStatusOK},
+		{name: "page limit", page: cluster.JournalEventPage{NextCursor: "more"}, status: incidentdossier.SourceStatusOK, truncated: true},
+		{name: "sample limit", page: cluster.JournalEventPage{Events: many}, status: incidentdossier.SourceStatusOK, truncated: true, count: maxNodeIncidentEvents},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+			allowed := []string{"incident_context_get"}
+			if !tc.deny {
+				allowed = append(allowed, "docker_event_list")
+			}
+			if !tc.deny && !tc.skip {
+				reader.EXPECT().SearchEvents(gomock.Any(), cluster.JournalQuery{
+					From: at.Add(-time.Minute), To: new(at.Add(5 * time.Minute)), NodeIDs: []string{"n"},
+					ObjectTypes: []string{"node", "container"}, Ascending: true, Limit: 100,
+				}).Return(tc.page, tc.err)
+			}
+			executor := &Executor{tools: map[string]routing.Tool{}, requests: map[string]any{}, configToolAllowlist: config.NormalizeAssistantToolAllowlist(allowed)}
+			executor.RegisterIncidentContextTool(builder, reader)
+			result, err := executor.tools["incident_context_get"].Execute(t.Context(), routing.Request{
+				Payload: incidentContextGetRequest{AlertID: "a", IncludeTimeline: new(!tc.skip)},
+			})
+			require.NoError(t, err)
+			if tc.skip {
+				require.IsType(t, incidentdossier.Dossier{}, result.Payload)
+				return
+			}
+			context := result.Payload.(nodeIncidentContext)
+			assert.Equal(t, []string{"a"}, context.AlertIDs)
+			assert.Equal(t, tc.status, context.NodeJournal.Status)
+			assert.Equal(t, tc.truncated, context.NodeJournal.Truncated)
+			assert.Len(t, context.NodeJournal.Events, tc.count)
+		})
+	}
 }

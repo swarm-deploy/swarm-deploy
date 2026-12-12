@@ -64,6 +64,9 @@ const generatorSystemPromptBase = "Create a factual incident postmortem from the
 	"(`alert_list`, `deployment_list`, `target_resolve`).\n" +
 	"- `title` MUST be non-empty: a concise phrase naming the observed incident.\n" +
 	"- `summary` MUST state what the evidence establishes, even when root cause is unknown.\n" +
+	"- Use node_journal observations from incident_context_get even when there is no deployment. " +
+	"An exit alone cannot confirm a restart. Timing alone cannot establish causation. " +
+	"State which requested symptoms remain unverified.\n" +
 	"- When diagnostics, alert findings, or logs explicitly establish the failure cause (for example an " +
 	"init-job error, missing image, or Git access failure), state it concisely in `root_cause` rather than " +
 	"leaving `root_cause` empty.\n" +
