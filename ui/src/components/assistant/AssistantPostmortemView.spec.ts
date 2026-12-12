@@ -63,7 +63,8 @@ describe("Assistant postmortem view", () => {
     const wrapper = mountView();
     await flushPromises();
 
-    expect(wrapper.get("h2").text()).toBe("API outage");
+    expect(wrapper.get("article h2").text()).toBe("API outage");
+    expect(wrapper.get("header").text()).not.toContain("API outage");
     expect(wrapper.get(".assistant-postmortem-summary").text()).toContain("Requests failed");
     expect(wrapper.get(".assistant-postmortem-resources").text()).toContain("prod/api");
     expect(wrapper.get(".assistant-postmortem-resources a").attributes("href")).toBe("/swarm/services/prod/api");

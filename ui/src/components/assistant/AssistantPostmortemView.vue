@@ -93,10 +93,7 @@ function downloadMarkdown(report: AssistantPostmortem) {
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
       </button>
-      <div class="assistant-postmortem-heading">
-        <span>{{ t('assistant.artifactPostmortem') }}</span>
-        <h2 :title="postmortem?.title">{{ postmortem?.title || t('assistant.postmortem') }}</h2>
-      </div>
+      <div class="assistant-postmortem-heading">{{ t('assistant.artifactPostmortem') }}</div>
       <slot name="drawerActions" />
     </header>
 
@@ -110,6 +107,7 @@ function downloadMarkdown(report: AssistantPostmortem) {
         <button type="button" @click="load">{{ t('common.retry') }}</button>
       </div>
       <article v-else-if="postmortem" class="report">
+        <h2>{{ postmortem.title || t('assistant.postmortem') }}</h2>
         <div
           v-if="postmortem.summary.trim()"
           class="assistant-chat-markdown assistant-postmortem-summary"
@@ -257,13 +255,13 @@ function downloadMarkdown(report: AssistantPostmortem) {
 
 .assistant-postmortem-header {
   min-width: 0;
-  min-height: 62px;
+  height: var(--shell-header-height);
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border-default);
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
 }
 
 .assistant-postmortem-back {
@@ -306,18 +304,10 @@ function downloadMarkdown(report: AssistantPostmortem) {
   flex: 1;
 }
 
-.assistant-postmortem-heading > span {
-  display: block;
-  color: var(--muted);
-  font-size: 0.68rem;
-  line-height: 1.1;
-}
-
-.assistant-postmortem-heading h2 {
-  margin: 2px 0 0;
-  overflow-wrap: anywhere;
+.assistant-postmortem-heading {
+  color: var(--text);
   font-size: 0.94rem;
-  line-height: 1.2;
+  font-weight: 600;
 }
 
 .assistant-postmortem-body {
@@ -356,6 +346,13 @@ function downloadMarkdown(report: AssistantPostmortem) {
   color: var(--text);
   font-size: 0.86rem;
   line-height: 1.45;
+}
+
+.report h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+  line-height: 1.3;
 }
 
 .report h3 {
@@ -488,28 +485,13 @@ function downloadMarkdown(report: AssistantPostmortem) {
   gap: 4px;
 }
 
-@container (max-width: 460px) {
+@media (max-width: 900px) {
   .assistant-postmortem-header {
-    padding-inline: 8px;
-    gap: 4px;
-    flex-wrap: wrap;
+    padding-inline: 12px;
   }
+}
 
-  .assistant-postmortem-heading {
-    display: contents;
-  }
-
-  .assistant-postmortem-heading > span {
-    flex: 1;
-    font-size: 0.78rem;
-  }
-
-  .assistant-postmortem-heading h2 {
-    order: 1;
-    flex-basis: 100%;
-    padding: 0 4px;
-  }
-
+@container (max-width: 460px) {
   .assistant-postmortem-body {
     padding-inline: 12px;
   }
