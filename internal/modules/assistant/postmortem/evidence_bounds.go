@@ -301,7 +301,7 @@ func deduplicateMessagesAgainstDossier(messages []EvidenceMessage) []EvidenceMes
 func isDossierCoveredTool(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case incidentContextToolName, alertGetToolName, alertListToolName,
-		"deployment_get", "deployment_list", deployTimelineToolName:
+		deploymentGetToolName, deploymentListToolName, deployTimelineToolName:
 		return true
 	default:
 		return false

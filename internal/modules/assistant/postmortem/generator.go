@@ -47,6 +47,8 @@ const (
 	incidentContextToolName         = "incident_context_get"
 	alertGetToolName                = "alert_get"
 	alertListToolName               = "alert_list"
+	deploymentGetToolName           = "deployment_get"
+	deploymentListToolName          = "deployment_list"
 	deployTimelineToolName          = "deploy_timeline_get"
 )
 
@@ -625,7 +627,7 @@ func evidenceFromChat(chat conversation.Chat) Evidence {
 
 func isFocusedInvestigationTool(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case incidentContextToolName, alertGetToolName, "deployment_get", deployTimelineToolName,
+	case incidentContextToolName, alertGetToolName, deploymentGetToolName, deployTimelineToolName,
 		"service_health_get", "service_logs_get", "service_task_logs_get",
 		"docker_event_get", "git_repository_diagnostics", "get_service_resource_profile":
 		return true
@@ -664,11 +666,11 @@ func evidenceToolPriority(call conversation.ToolCall) int {
 		return evidencePriorityError
 	}
 	switch call.Name {
-	case incidentContextToolName, "deployment_get", alertGetToolName, deployTimelineToolName,
+	case incidentContextToolName, deploymentGetToolName, alertGetToolName, deployTimelineToolName,
 		"service_health_get", "service_logs_get", "service_task_logs_get",
 		"docker_event_get", "git_repository_diagnostics", "get_service_resource_profile":
 		return evidencePriorityDetail
-	case "service_task_list", "service_spec_get", "docker_event_list", alertListToolName, "deployment_list":
+	case "service_task_list", "service_spec_get", "docker_event_list", alertListToolName, deploymentListToolName:
 		return evidencePriorityList
 	default:
 		return evidencePriorityOther
