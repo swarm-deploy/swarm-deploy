@@ -45,6 +45,26 @@ def verify(document):
         if not artifacts or any(not item.get('references', {}).get('alert_ids') or
                                 not item.get('references', {}).get('deployment_ids') for item in artifacts):
             failures.append('persisted postmortem with incident/deployment links missing')
+    if scenario in ('S22-node-postmortem', '23-node-postmortem'):
+        artifacts = document.get('artifacts', [])
+        expected_alerts = set((document.get('fixture_evidence') or {}).get('alert_ids') or [
+            'testenv-node-disconnect-manager',
+            'testenv-node-disconnect-worker-a',
+            'testenv-node-disconnect-worker-b',
+        ])
+        if not artifacts:
+            failures.append('persisted node disconnect postmortem artifact missing')
+        else:
+            for item in artifacts:
+                refs = item.get('references') or {}
+                found_alerts = set(refs.get('alert_ids') or [])
+                missing = sorted(expected_alerts - found_alerts)
+                if missing:
+                    failures.append('node disconnect postmortem missing alert_ids: ' + ','.join(missing))
+                if refs.get('deployment_ids'):
+                    failures.append('node disconnect postmortem must not link unrelated deployment_ids')
+                if not (item.get('title') or '').strip() or not (item.get('summary') or '').strip():
+                    failures.append('node disconnect postmortem requires non-empty title and summary')
     return failures
 
 

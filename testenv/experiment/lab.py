@@ -113,6 +113,8 @@ def fixture(name, restore=False):
         command(OUTER + ["cp", str(path), NAME + ":/workspace/testenv/experiment/swarm-deploy.yaml"])
         command(INNER + ["restart", "--time", "5", "tool-load-20261209-swarm-deploy-1"], stdout=subprocess.DEVNULL)
         time.sleep(2)
+    elif name == "node-disconnect-history":
+        return seed_node_disconnect_fixture(restore=restore)
     elif name == "reset-replicas":
         for service in ("testenv-whoami_whoami", "testenv-other_whoami"):
             replicas = subprocess.check_output(INNER + ["service", "inspect", service,
@@ -120,6 +122,51 @@ def fixture(name, restore=False):
             if replicas != "1":
                 command(INNER + ["service", "scale", "--detach", service + "=1"], stdout=subprocess.DEVNULL)
                 time.sleep(5)
+
+
+def wait_http_ready():
+    started = time.time()
+    while time.time() - started < 30:
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:18080/api/v1/alerts?limit=1', timeout=3) as response:
+                if response.status == 200:
+                    return
+        except Exception:
+            pass
+        time.sleep(1)
+    raise TimeoutError('swarm-deploy HTTP API did not become ready after fixture update')
+
+
+def seed_node_disconnect_fixture(restore=False):
+    container = "tool-load-20261209-swarm-deploy-1"
+    db_in_container = container + ":/etc/swarm-deploy/.swarm-deploy/swarm-deploy.sqlite"
+    command(INNER + ["stop", "--time", "5", container], stdout=subprocess.DEVNULL)
+    evidence = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="node-disconnect-fixture-") as temp:
+            local_db = Path(temp) / "swarm-deploy.sqlite"
+            command(INNER + ["cp", db_in_container, str(local_db)])
+            action = "cleanup" if restore else "seed"
+            cmd = ["go", "run", "./testenv/experiment/seednodeincident",
+                   "-action", action, "-data-dir", temp, "-journal-endpoint", "127.0.0.1:19090"]
+            output = subprocess.check_output(cmd, cwd=ROOT, text=True).strip()
+            if not restore and output:
+                evidence = json.loads(output)
+            command(INNER + ["cp", str(local_db), db_in_container])
+    finally:
+        command(INNER + ["start", container], stdout=subprocess.DEVNULL)
+    wait_http_ready()
+    if not restore:
+        with urllib.request.urlopen(
+            'http://127.0.0.1:18080/api/v1/alerts?kind=node_disconnected&status=resolved&limit=100',
+            timeout=5,
+        ) as response:
+            data = json.load(response)
+        expected = set((evidence or {}).get("alert_ids", []))
+        found = {item["id"] for item in data.get("alerts", [])}
+        if not expected or not expected.issubset(found):
+            raise TimeoutError("Seeded node_disconnected alerts were not visible via API")
+    return evidence
 
 
 def wait_git_failure_alert():

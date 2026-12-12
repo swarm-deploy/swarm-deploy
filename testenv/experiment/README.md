@@ -87,7 +87,7 @@ python3 testenv/experiment/label_chats.py
 python3 testenv/experiment/analyze.py
 ```
 
-The main suite has 21 short-name dialogues. `finish_short.py` runs six frozen
+The main suite has 22 short-name dialogues (including `S22-node-postmortem`, which seeds three historical 48h-old resolved `node_disconnected` alerts plus node/container journal events via the `node-disconnect-history` fixture and cleans up the seeded alerts afterwards). `finish_short.py` runs six frozen
 held-out paraphrases and two additional repetitions of seven key cases. The suite uses separate chats and resets replicas before each dialogue. Git failure starts
 only after a real error alert is visible; a fixture timeout is recorded separately
 without a model call. Faults are restored in `finally`. Journal history is real

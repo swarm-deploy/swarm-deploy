@@ -14,5 +14,7 @@ services:
     ports: !override
       - "16686:16686"
   node-journal:
+    volumes:
+      - ./experiment/node-journal.yaml:/etc/node-journal/config.yaml:ro
     ports:
       - "9090:9090"
