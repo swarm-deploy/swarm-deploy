@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -208,20 +207,7 @@ func (a *serviceRuntimeAnalysis) observeDesiredTask(task swarm.ServiceTask, curr
 
 // hardEvidence reports failures that a rollout or startup cannot explain.
 func (a *serviceRuntimeAnalysis) hardEvidence() bool {
-	return a.hardTaskFault() || a.unavailableNodeTasks > 0 || len(a.failures) >= serviceHealthRestartLoopThreshold
-}
-
-func (a *serviceRuntimeAnalysis) hardTaskFault() bool {
-	if a.fault == nil {
-		return false
-	}
-	// A temporary registry diagnostic must not turn a startup warning into an active failure.
-	if a.fault.FaultCode() == faults.CodeImagePullFailed {
-		if fault, ok := errors.AsType[faults.Error](a.fault); ok && fault.Temporary() {
-			return false
-		}
-	}
-	return true
+	return a.fault != nil || a.unavailableNodeTasks > 0 || len(a.failures) >= serviceHealthRestartLoopThreshold
 }
 
 func (a *serviceRuntimeAnalysis) transient() bool {
@@ -480,7 +466,7 @@ func serviceHealthTaskView(task swarm.ServiceTask) serviceHealthTaskResponse {
 		ID:        task.ID,
 		Node:      task.Node,
 		State:     task.CurrentState,
-		Error:     serviceHealthText(faults.SafeDiagnostic(errors.New(task.Error))),
+		Error:     serviceHealthText(task.Error),
 		UpdatedAt: task.UpdatedAt,
 	}
 	if task.ExitCode != nil && slices.Contains(serviceHealthExitedStates, task.CurrentState) {

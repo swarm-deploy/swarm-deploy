@@ -23,7 +23,6 @@ func TestDeploymentCompletionOutboxDeliversAllCauses(t *testing.T) {
 	mount := faults.Cause{Code: faults.CodeMountFailed, Summary: "mount failed token=private-value", Temporary: true}
 	maskedMount := faults.Cause{Code: mount.Code, Summary: "mount failed token=****", Temporary: true}
 	otherMount := faults.Cause{Code: mount.Code, Summary: "mount failed on another volume", Temporary: true}
-	registry := faults.Cause{Code: faults.CodeImagePullFailed, Summary: "Docker could not pull the image.", Temporary: true}
 	for _, tc := range []struct {
 		name         string
 		causes       []faults.Cause
@@ -36,7 +35,6 @@ func TestDeploymentCompletionOutboxDeliversAllCauses(t *testing.T) {
 		{"two temporary summaries", []faults.Cause{mount, otherMount}, []faults.Cause{maskedMount, otherMount},
 			3, []faults.Cause{maskedMount, otherMount}},
 		{"same finding on two services", []faults.Cause{pull, pull}, []faults.Cause{pull, pull}, 1, []faults.Cause{pull}},
-		{"temporary registry cause keeps the existing threshold", []faults.Cause{registry}, []faults.Cause{registry}, 3, []faults.Cause{registry}},
 		{"single cause", []faults.Cause{pull}, []faults.Cause{pull}, 1, []faults.Cause{pull}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

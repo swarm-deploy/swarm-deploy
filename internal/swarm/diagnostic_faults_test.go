@@ -114,6 +114,7 @@ func TestDockerFaultClassificationUsesOriginalDiagnostic(t *testing.T) {
 }
 
 func TestServiceTaskFaults(t *testing.T) {
+	const pullFailed = "Docker could not pull the image."
 	for _, tc := range []struct {
 		state      TaskState
 		diagnostic string
@@ -123,6 +124,36 @@ func TestServiceTaskFaults(t *testing.T) {
 		{state: TaskStatePending, diagnostic: "no suitable node (insufficient resources on 2 nodes)", code: faults.CodeNoSuitableNode},
 		{state: TaskStateRejected, diagnostic: "denied: requested access to the resource is denied", code: faults.CodeImagePullDenied},
 		{state: TaskStateRejected, diagnostic: "pull access denied for app", code: ""},
+		{state: TaskStateRejected, diagnostic: "error from registry: toomanyrequests: rate limit exceeded",
+			code: faults.CodeImagePullFailed, summary: pullFailed},
+		{state: TaskStateRejected, diagnostic: "error from registry: unexpected HTTP status: 503 Service Unavailable",
+			code: faults.CodeImagePullFailed, summary: pullFailed},
+		{state: TaskStateRejected, diagnostic: "error from registry: unsupported",
+			code: faults.CodeImagePullFailed, summary: pullFailed},
+		{state: TaskStateRejected, diagnostic: "error from registry: backend failed to mount storage",
+			code: faults.CodeImagePullFailed, summary: pullFailed},
+		{state: TaskStateRejected, diagnostic: "error from registry: backend returned no suitable node",
+			code: faults.CodeImagePullFailed, summary: pullFailed},
+		{state: TaskStateRejected, diagnostic: "error from registry: denied by a backend guard",
+			code: faults.CodeImagePullFailed, summary: pullFailed},
+		{state: TaskStateRejected, diagnostic: "error from registry: denied - repository app\nbackend unavailable",
+			code: faults.CodeImagePullFailed, summary: pullFailed},
+		{state: TaskStateRejected, diagnostic: "error from registry: unauthorized",
+			code: faults.CodeImagePullDenied, summary: "unauthorized"},
+		{state: TaskStateRejected, diagnostic: "error from registry: denied - repository app",
+			code: faults.CodeImagePullDenied, summary: "denied"},
+		{state: TaskStateRejected, diagnostic: "error from registry: unauthorized: authentication required",
+			code: faults.CodeImagePullDenied, summary: "unauthorized: authentication required"},
+		{state: TaskStateRejected, diagnostic: "error from registry: failed to prepare extraction snapshot: lease does not exist",
+			code:    faults.CodeImageExtractionFailed,
+			summary: "Container image extraction failed: containerd snapshot lease is missing. Retry deployment; check for concurrent image cleanup."},
+		{state: TaskStateRejected, diagnostic: "error from registry:   ", code: ""},
+		{state: TaskStateRejected, diagnostic: "while creating task: error from registry: unsupported", code: ""},
+		{state: TaskStateRejected, diagnostic: "pull access denied for app, repository does not exist or may require 'docker login'", code: ""},
+		{state: TaskStateRejected, diagnostic: "error from registry: backend says denied: requested access to the resource is denied",
+			code: faults.CodeImagePullFailed, summary: pullFailed},
+		{state: TaskStateRejected, diagnostic: "unauthorized", code: ""},
+		{state: TaskStateRejected, diagnostic: "unsupported", code: ""},
 		{state: TaskStateFailed, diagnostic: "VolumeDriver.Mount: backend unavailable", code: faults.CodeMountFailed},
 		{state: TaskStateOrphaned, diagnostic: "failed to mount local volume: permission denied", code: faults.CodeMountFailed},
 		{state: TaskStateRejected, diagnostic: "No such image: api:2", code: faults.CodeImageNotFound},
@@ -162,74 +193,9 @@ func TestServiceTaskFaults(t *testing.T) {
 			assert.Equal(t, wantSummary, fault.FaultSummary())
 			assert.EqualError(t, fault, tc.diagnostic)
 			assert.Equal(t, tc.code == faults.CodeImageNotFound, task.ImageNotFound())
-		})
-	}
-}
-
-func TestServiceTaskRegistryPullFault(t *testing.T) {
-	for _, tc := range []struct {
-		diagnostic string
-		code       faults.Code
-		temporary  bool
-	}{
-		{"error from registry: toomanyrequests: rate limit exceeded", faults.CodeImagePullFailed, true},
-		{"error from registry: unexpected HTTP status: 503 Service Unavailable", faults.CodeImagePullFailed, true},
-		{"error from registry: an unexpected response", faults.CodeImagePullFailed, true},
-		{"error from registry: backend failed to mount storage", faults.CodeImagePullFailed, true},
-		{"error from registry: backend returned no suitable node", faults.CodeImagePullFailed, true},
-		{"error from registry: blob unknown", faults.CodeImagePullFailed, true},
-		{"error from registry: access denied for the cached copy only", faults.CodeImagePullFailed, true},
-		{"error from registry: denied by a backend guard", faults.CodeImagePullFailed, true},
-		{"error from registry: backend says denied: requested access to the resource is denied", faults.CodeImagePullFailed, true},
-		{"error from registry: unsupported for this request", faults.CodeImagePullFailed, true},
-		{"error from registry: denied\nbackend unavailable", faults.CodeImagePullFailed, true},
-		{"error from registry: unauthorized", faults.CodeImagePullDenied, false},
-		{"error from registry: denied - access to repository app", faults.CodeImagePullDenied, false},
-		{"error from registry: authentication required", faults.CodeImagePullDenied, false},
-		{"error from registry: requested access to the resource is denied", faults.CodeImagePullDenied, false},
-		{"error from registry: unauthorized: authentication required", faults.CodeImagePullDenied, false},
-		{"error from registry: denied - repository app\ndenied - repository app", faults.CodeImagePullFailed, true},
-		{"error from registry: denied - repository app\ndenied - repository base", faults.CodeImagePullFailed, true},
-		{"error from registry: unauthorized\nerror from registry: denied - repository base", faults.CodeImagePullFailed, true},
-		{"error from registry: backend unavailable\nerror from registry: denied", faults.CodeImagePullFailed, true},
-		{"error from registry: unsupported", faults.CodeImagePullFailed, false},
-		{"error from registry: The operation is unsupported. - registry detail", faults.CodeImagePullFailed, false},
-		{"error from registry: The operation is unsupported.: The operation is unsupported.", faults.CodeImagePullFailed, true},
-		{"error from registry: unsupported\nerror from registry: unsupported", faults.CodeImagePullFailed, true},
-		{"error from registry: failed to prepare extraction snapshot: lease does not exist", faults.CodeImageExtractionFailed, false},
-		{"unsupported", "", false},
-		{"unsupported: The operation is unsupported.", "", false},
-		{"denied", "", false},
-		{"unauthorized", "", false},
-		{"unknown: backend unavailable", "", false},
-		{"unsupported container runtime", "", false},
-		{"error from registry:   ", "", false},
-		{"while creating task: error from registry: unsupported", "", false},
-		{"pull access denied for app, repository does not exist or may require 'docker login'", "", false},
-		{"pull app: context deadline exceeded", "", false},
-		{"registry reported HTTP 503", "", false},
-		{"blob unknown", "", false},
-	} {
-		t.Run(tc.diagnostic, func(t *testing.T) {
-			task := ServiceTask{CurrentState: TaskStateRejected, Error: tc.diagnostic,
-				Spec: NewTaskSpec(dockerswarm.TaskSpec{ContainerSpec: &dockerswarm.ContainerSpec{Image: "api:2"}})}
-			fault := task.Fault()
-			if tc.code == "" {
-				assert.Nil(t, fault)
-				return
-			}
-			require.NotNil(t, fault)
-			assert.Equal(t, tc.code, fault.FaultCode())
-			assert.EqualError(t, fault, tc.diagnostic)
-			assert.NotErrorIs(t, fault, ErrImageNotFound)
-			var classified faults.Error
-			if tc.code != faults.CodeImagePullFailed {
-				assert.NotErrorAs(t, fault, &classified)
-				return
-			}
-			require.ErrorAs(t, fault, &classified)
-			assert.Equal(t, tc.temporary, classified.Temporary())
-			assert.Equal(t, "Docker could not pull the image.", fault.FaultSummary())
+			assert.Equal(t, tc.code == faults.CodeImageNotFound, errors.Is(fault, ErrImageNotFound))
+			var temporary faults.Error
+			assert.NotErrorAs(t, fault, &temporary)
 		})
 	}
 }
@@ -246,11 +212,9 @@ func TestServiceTaskRegistryPullFaultRequiresRejectedContainerWithImage(t *testi
 		{"pending container", TaskStatePending, &dockerswarm.ContainerSpec{Image: "api:2"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, diagnostic := range []string{"error from registry: unsupported", "unsupported", "denied"} {
-				task := ServiceTask{CurrentState: tc.state, Error: diagnostic,
-					Spec: NewTaskSpec(dockerswarm.TaskSpec{ContainerSpec: tc.spec})}
-				assert.Nil(t, task.Fault(), diagnostic)
-			}
+			task := ServiceTask{CurrentState: tc.state, Error: "error from registry: unsupported",
+				Spec: NewTaskSpec(dockerswarm.TaskSpec{ContainerSpec: tc.spec})}
+			assert.Nil(t, task.Fault())
 		})
 	}
 	assert.Nil(t, (ServiceTask{

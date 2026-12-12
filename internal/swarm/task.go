@@ -18,67 +18,37 @@ func (t ServiceTask) Fault() faults.Coded {
 		return nil
 	}
 	code, summary := dockerFault(t.Error)
-	if t.CurrentState == TaskStatePending && code != faults.CodeNoSuitableNode {
-		return nil
+	// Registry responses can contain unrelated Docker error text. Keep the specific
+	// containerd extraction diagnosis, but don't infer placement or mount failures.
+	if message, ok := strings.CutPrefix(t.Error, "error from registry:"); ok && t.CurrentState == TaskStateRejected &&
+		strings.TrimSpace(t.Spec.Image()) != "" && code != faults.CodeImageExtractionFailed {
+		code, summary = registryPullFault(strings.TrimSpace(message))
 	}
-	// A wrapped containerd extraction failure retains its specific classification.
-	// Other Registry bodies take precedence over general Docker text patterns.
-	if code != faults.CodeImageExtractionFailed &&
-		t.CurrentState == TaskStateRejected && t.Spec.value.ContainerSpec != nil &&
-		strings.TrimSpace(t.Spec.value.ContainerSpec.Image) != "" {
-		// Registry bodies are arbitrary text. Recognize access refusals there
-		// only when the whole message is a standard refusal.
-		if message, found := strings.CutPrefix(t.Error, registryErrorPrefix); found {
-			return registryPullFault(t.Error, strings.TrimSpace(message))
-		}
-
-	}
-	if code == "" {
+	if code == "" || (t.CurrentState == TaskStatePending && code != faults.CodeNoSuitableNode) {
 		return nil
 	}
 	return &dockerFaultError{cause: errors.New(t.Error), code: code, summary: summary}
 }
 
-const registryErrorPrefix = "error from registry:"
-
-type registryPullError struct {
-	dockerFaultError
-	temporary bool
-}
-
-func (e *registryPullError) Temporary() bool { return e.temporary }
-
-func registryPullFault(diagnostic, message string) faults.Coded {
+func registryPullFault(message string) (faults.Code, string) {
 	if message == "" {
-		return nil
+		return "", ""
 	}
-	// Combined responses are useful diagnostics, not proof of a permanent cause.
-	if strings.ContainsAny(message, "\r\n") {
-		return newRegistryPullError(diagnostic, true)
-	}
-	base, _, _ := strings.Cut(message, " - ")
-	for _, pattern := range dockerFaultPatterns {
-		if pattern.code == faults.CodeImagePullDenied && strings.EqualFold(base, pattern.text) {
-			return &dockerFaultError{cause: errors.New(diagnostic), code: faults.CodeImagePullDenied, summary: base}
+	// Moby appends optional details with " - " and joins multiple errors with newlines.
+	// Only a single, explicit refusal establishes that access was denied.
+	if !strings.ContainsAny(message, "\r\n") {
+		reason, _, _ := strings.Cut(message, " - ")
+		switch strings.ToLower(reason) {
+		case "unauthorized", "denied", "authentication required", "requested access to the resource is denied":
+			return faults.CodeImagePullDenied, reason
+		}
+		for _, pattern := range dockerFaultPatterns {
+			if pattern.code == faults.CodeImagePullDenied && strings.EqualFold(reason, pattern.text) {
+				return faults.CodeImagePullDenied, reason
+			}
 		}
 	}
-	switch strings.ToLower(base) {
-	case "unauthorized", "denied", "authentication required", "requested access to the resource is denied":
-		return &dockerFaultError{cause: errors.New(diagnostic), code: faults.CodeImagePullDenied, summary: base}
-	case "unsupported", "the operation is unsupported.":
-		return newRegistryPullError(diagnostic, false)
-	default:
-		return newRegistryPullError(diagnostic, true)
-	}
-}
-
-func newRegistryPullError(diagnostic string, temporary bool) *registryPullError {
-	return &registryPullError{
-		dockerFaultError: dockerFaultError{
-			cause: errors.New(diagnostic), code: faults.CodeImagePullFailed, summary: "Docker could not pull the image.",
-		},
-		temporary: temporary,
-	}
+	return faults.CodeImagePullFailed, "Docker could not pull the image."
 }
 
 // TaskState represents the state of a task.
