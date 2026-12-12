@@ -33,43 +33,8 @@ func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolC
 		if call.Error != "" {
 			continue
 		}
-		switch call.Name {
-		case dockerEventListToolName:
-			var page struct {
-				Events     []struct{} `json:"events"`
-				NextCursor string     `json:"next_cursor"`
-			}
-			if json.Unmarshal([]byte(call.Result), &page) == nil {
-				notes[call.Name] = g.config.Localizer.Format("chat.journal_coverage", map[string]any{
-					"Count": len(page.Events), "More": page.NextCursor != "",
-				})
-			}
-		case deploymentTimelineToolName:
-			var result struct {
-				Events       []deploymenttimeline.TimelineEvent `json:"events"`
-				Completeness *deploymenttimeline.Completeness   `json:"completeness"`
-			}
-			if json.Unmarshal([]byte(call.Result), &result) == nil && result.Completeness != nil {
-				_, containerEvents := tools.CountTimelineRuntimeEvents(result.Events)
-				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(
-					*result.Completeness, containerEvents, containerEvents,
-				)
-			}
-		case incidentContextToolName:
-			var dossier incidentdossier.Dossier
-			if json.Unmarshal([]byte(call.Result), &dossier) == nil && len(dossier.Timelines) > 0 {
-				tl := dossier.Timelines[0]
-				_, counted := tools.CountTimelineRuntimeEvents(tl.Events)
-				found := tl.ContainerEventsFound
-				shown := tl.ContainerEventsShown
-				if found == 0 && shown == 0 && counted > 0 {
-					found = counted
-					shown = counted
-				}
-				notes[deploymentTimelineToolName] = g.formatTimelineCoverage(
-					tl.Completeness, found, shown,
-				)
-			}
+		if key, note := g.coverageNoteForToolCall(call); key != "" && note != "" {
+			notes[key] = note
 		}
 	}
 	for _, name := range []string{dockerEventListToolName, deploymentTimelineToolName} {
@@ -78,6 +43,50 @@ func (g *graph) appendEvidenceCoverage(answer string, calls []conversation.ToolC
 		}
 	}
 	return answer
+}
+
+func (g *graph) coverageNoteForToolCall(call conversation.ToolCall) (string, string) {
+	switch call.Name {
+	case dockerEventListToolName:
+		var page struct {
+			Events     []struct{} `json:"events"`
+			NextCursor string     `json:"next_cursor"`
+		}
+		if json.Unmarshal([]byte(call.Result), &page) == nil {
+			return dockerEventListToolName, g.config.Localizer.Format("chat.journal_coverage", map[string]any{
+				"Count": len(page.Events), "More": page.NextCursor != "",
+			})
+		}
+	case deploymentTimelineToolName:
+		var result struct {
+			Events       []deploymenttimeline.TimelineEvent `json:"events"`
+			Completeness *deploymenttimeline.Completeness   `json:"completeness"`
+		}
+		if json.Unmarshal([]byte(call.Result), &result) == nil && result.Completeness != nil {
+			_, containerEvents := tools.CountTimelineRuntimeEvents(result.Events)
+			return deploymentTimelineToolName, g.formatTimelineCoverage(
+				*result.Completeness, containerEvents, containerEvents,
+			)
+		}
+	case incidentContextToolName:
+		return deploymentTimelineToolName, g.dossierTimelineCoverage(call.Result)
+	}
+	return "", ""
+}
+
+func (g *graph) dossierTimelineCoverage(raw string) string {
+	var dossier incidentdossier.Dossier
+	if json.Unmarshal([]byte(raw), &dossier) != nil || len(dossier.Timelines) == 0 {
+		return ""
+	}
+	tl := dossier.Timelines[0]
+	found := tl.ContainerEventsFound
+	shown := tl.ContainerEventsShown
+	if found == 0 && shown == 0 && len(tl.Events) > 0 {
+		_, counted := tools.CountTimelineRuntimeEvents(tl.Events)
+		found, shown = counted, counted
+	}
+	return g.formatTimelineCoverage(tl.Completeness, found, shown)
 }
 
 func (g *graph) formatTimelineCoverage(

@@ -82,11 +82,11 @@ func (g *graph) executeGraphToolCall(
 		result, err := g.executeToolLoad(executionState, toolCall.Arguments)
 		return result, conversation.TokenUsage{}, false, err
 	case operationPrepareName:
-		result, investigated, err := g.prepareLoadedOperation(ctx, executionState, toolCall, batchSize)
-		return result, conversation.TokenUsage{}, investigated, err
+		result, err := g.prepareLoadedOperation(ctx, executionState, toolCall, batchSize)
+		return result, conversation.TokenUsage{}, false, err
 	case operationBlockedName:
-		result, investigated, err := g.reportBlockedOperation(executionState, toolCall.Arguments, batchSize)
-		return result, conversation.TokenUsage{}, investigated, err
+		result, err := g.reportBlockedOperation(executionState, toolCall.Arguments, batchSize)
+		return result, conversation.TokenUsage{}, false, err
 	}
 	if toolCall.Name == string(config.AssistantToolNamePostmortemGenerate) && batchSize > 1 {
 		return "", conversation.TokenUsage{}, false, errPostmortemMixedBatch

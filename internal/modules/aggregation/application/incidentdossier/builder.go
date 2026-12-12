@@ -409,24 +409,7 @@ func (b *Builder) discoverAlertsByScope(
 	state *buildState,
 ) {
 	if stack == "" && service != "" {
-		found, err := b.alerts.List(ctx, alertdomain.ListFilter{
-			Status:       alertdomain.AlertStatusOpen,
-			ResourceType: alertdomain.ResourceTypeService,
-			Limit:        scopeServiceAlertLimit,
-		})
-		if err != nil {
-			state.alertsSource.recordErr(err)
-			return
-		}
-		state.alertsSource.recordOK()
-		for _, item := range found {
-			if len(state.alertsByID) >= maxDossierAlerts {
-				break
-			}
-			if alertMatchesServiceName(item.ResourceID, service) {
-				state.alertsByID[item.ID] = item
-			}
-		}
+		b.discoverServiceAlertsWithoutStack(ctx, service, state)
 		return
 	}
 
@@ -448,12 +431,41 @@ func (b *Builder) discoverAlertsByScope(
 			continue
 		}
 		state.alertsSource.recordOK()
-		for _, item := range found {
-			if len(state.alertsByID) >= maxDossierAlerts {
-				break
-			}
+		addBoundedAlerts(state.alertsByID, found)
+	}
+}
+
+func (b *Builder) discoverServiceAlertsWithoutStack(
+	ctx context.Context,
+	service string,
+	state *buildState,
+) {
+	found, err := b.alerts.List(ctx, alertdomain.ListFilter{
+		Status:       alertdomain.AlertStatusOpen,
+		ResourceType: alertdomain.ResourceTypeService,
+		Limit:        scopeServiceAlertLimit,
+	})
+	if err != nil {
+		state.alertsSource.recordErr(err)
+		return
+	}
+	state.alertsSource.recordOK()
+	for _, item := range found {
+		if len(state.alertsByID) >= maxDossierAlerts {
+			break
+		}
+		if alertMatchesServiceName(item.ResourceID, service) {
 			state.alertsByID[item.ID] = item
 		}
+	}
+}
+
+func addBoundedAlerts(target map[string]alertdomain.Alert, items []alertdomain.Alert) {
+	for _, item := range items {
+		if len(target) >= maxDossierAlerts {
+			break
+		}
+		target[item.ID] = item
 	}
 }
 

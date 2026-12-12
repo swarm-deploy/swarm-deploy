@@ -369,45 +369,45 @@ func expandToolLoadName(state *graphExecutionState, name string) ([]string, bool
 
 func (g *graph) prepareLoadedOperation(
 	ctx context.Context, state *graphExecutionState, call llm.ToolCall, batchSize int,
-) (string, bool, error) {
+) (string, error) {
 	if _, ok := state.effectiveToolSet[operationPrepareName]; !ok {
-		return "", false, errors.New("operation_prepare is unavailable")
+		return "", errors.New("operation_prepare is unavailable")
 	}
 	if batchSize != 1 {
-		return "", false, errors.New("operation_prepare must be called alone")
+		return "", errors.New("operation_prepare must be called alone")
 	}
 	var intent OperationIntent
 	if err := json.Unmarshal([]byte(call.Arguments), &intent, json.RejectUnknownMembers(true)); err != nil {
-		return "", false, errors.New("invalid operation intent")
+		return "", errors.New("invalid operation intent")
 	}
 	definition, ok := g.toolDefinition(string(intent.Type))
 	if !ok || !definition.Writable {
-		return "", false, errors.New("unsupported operation")
+		return "", errors.New("unsupported operation")
 	}
 	if err := validateOperationIntent(&intent); err != nil {
-		return "", false, err
+		return "", err
 	}
 	if len(g.allowedToolSet) > 0 {
 		if _, allowed := g.allowedToolSet[string(intent.Type)]; !allowed {
-			return "", false, errors.New("operation is disallowed")
+			return "", errors.New("operation is disallowed")
 		}
 	}
 	if state.readOnly {
 		state.operationTurn.blocked = &blockedOperation{restriction: ChatRestrictionReadOnly, operation: intent.Type}
 		state.answer = g.config.Localizer.Text("chat.read_only_operation")
 		state.terminalTool = operationPrepareName
-		return state.answer, false, nil
+		return state.answer, nil
 	}
 	if parseConfirmation(state.userMessage) == confirmationAffirmative {
 		state.answer = g.config.Localizer.Text("operation.none_pending")
 		state.terminalTool = operationPrepareName
-		return state.answer, false, nil
+		return state.answer, nil
 	}
 	answer, usage := state.operationTurn.startPendingOperation(ctx, intent)
 	state.answer = answer
 	state.usage.Add(usage)
 	state.terminalTool = operationPrepareName
-	return state.answer, false, nil
+	return state.answer, nil
 }
 
 // operationBlockedDefinition reports a refusal without preparing or executing an operation.
@@ -430,25 +430,25 @@ func operationBlockedDefinition() routing.ToolDefinition {
 
 func (g *graph) reportBlockedOperation(
 	state *graphExecutionState, arguments string, batchSize int,
-) (string, bool, error) {
+) (string, error) {
 	if !state.readOnly || batchSize != 1 {
-		return "", false, errors.New("operation_blocked is available only as a single call in read-only chats")
+		return "", errors.New("operation_blocked is available only as a single call in read-only chats")
 	}
 	var request struct {
 		Type OperationType `json:"type"`
 	}
 	if err := json.Unmarshal([]byte(arguments), &request, json.RejectUnknownMembers(true)); err != nil {
-		return "", false, errors.New("invalid blocked operation type")
+		return "", errors.New("invalid blocked operation type")
 	}
 	switch request.Type {
 	case OperationServiceRestart, OperationServiceReplicasSet, OperationServiceSelfHealEnable,
 		OperationServiceSelfHealDisable, OperationServiceImagePin, OperationDeploySync,
 		OperationSyncPauseSet, OperationSyncPauseResume:
 	default:
-		return "", false, errors.New("unsupported operation type")
+		return "", errors.New("unsupported operation type")
 	}
 	state.operationTurn.blocked = &blockedOperation{restriction: ChatRestrictionReadOnly, operation: request.Type}
 	state.answer = g.config.Localizer.Text("chat.read_only_operation")
 	state.terminalTool = operationBlockedName
-	return state.answer, false, nil
+	return state.answer, nil
 }

@@ -46,6 +46,8 @@ const (
 	evidencePriorityError           = 3
 	incidentContextToolName         = "incident_context_get"
 	alertGetToolName                = "alert_get"
+	alertListToolName               = "alert_list"
+	deployTimelineToolName          = "deploy_timeline_get"
 )
 
 const generatorSystemPromptBase = "Create a factual incident postmortem from the supplied " +
@@ -551,7 +553,7 @@ func linkedAlertReferences(evidence Evidence, references model.References) []str
 
 func observedAlertEntities(call conversation.ToolCall) []any {
 	if call.Error != "" ||
-		(call.Name != "alert_list" && call.Name != alertGetToolName && call.Name != incidentContextToolName) {
+		(call.Name != alertListToolName && call.Name != alertGetToolName && call.Name != incidentContextToolName) {
 		return nil
 	}
 	var payload map[string]any
@@ -623,7 +625,7 @@ func evidenceFromChat(chat conversation.Chat) Evidence {
 
 func isFocusedInvestigationTool(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case incidentContextToolName, alertGetToolName, "deployment_get", "deploy_timeline_get",
+	case incidentContextToolName, alertGetToolName, "deployment_get", deployTimelineToolName,
 		"service_health_get", "service_logs_get", "service_task_logs_get",
 		"docker_event_get", "git_repository_diagnostics", "get_service_resource_profile":
 		return true
@@ -662,11 +664,11 @@ func evidenceToolPriority(call conversation.ToolCall) int {
 		return evidencePriorityError
 	}
 	switch call.Name {
-	case incidentContextToolName, "deployment_get", alertGetToolName, "deploy_timeline_get",
+	case incidentContextToolName, "deployment_get", alertGetToolName, deployTimelineToolName,
 		"service_health_get", "service_logs_get", "service_task_logs_get",
 		"docker_event_get", "git_repository_diagnostics", "get_service_resource_profile":
 		return evidencePriorityDetail
-	case "service_task_list", "service_spec_get", "docker_event_list", "alert_list", "deployment_list":
+	case "service_task_list", "service_spec_get", "docker_event_list", alertListToolName, "deployment_list":
 		return evidencePriorityList
 	default:
 		return evidencePriorityOther
