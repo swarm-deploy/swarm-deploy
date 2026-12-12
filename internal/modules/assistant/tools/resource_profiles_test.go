@@ -1,10 +1,13 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,10 +19,50 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.uber.org/mock/gomock"
 )
+
+func TestResourceProfileExecutorTracesOnlyResultSize(t *testing.T) {
+	reader := NewMockResourceProfileQuery(gomock.NewController(t))
+	reader.EXPECT().GetServiceResourceProfile(gomock.Any(), "prod_api", 24*time.Hour).Return(
+		usecase.EnrichedResourceProfile{ServiceName: "profile-result-canary"}, nil)
+	reader.EXPECT().GetContainerTimeline(gomock.Any(), "task-1", "", 24*time.Hour).Return(
+		domain.ContainerTimeline{Container: domain.ContainerMetadata{WorkloadName: "timeline-result-canary"}}, nil)
+	reader.EXPECT().GetNodeTopConsumers(gomock.Any(), "node-1", time.Hour, 10, domain.ConsumerSortMemory).Return(
+		domain.NodeTopConsumers{Containers: []domain.TopConsumer{
+			{Container: domain.ContainerMetadata{WorkloadName: "consumer-result-canary"}},
+		}}, nil)
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()), sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	executor := resourceToolExecutor(reader, config.Spec{})
+	executor.tracer = provider.Tracer("test")
+	for _, tc := range []struct{ name, args, canary string }{
+		{"get_service_resource_profile", `{"service_name":"prod_api"}`, "profile-result-canary"},
+		{"get_container_timeline", `{"task_id":"task-1"}`, "timeline-result-canary"},
+		{"get_node_top_consumers", `{"node_id":"node-1"}`, "consumer-result-canary"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := executor.Execute(t.Context(), routing.Request{ToolName: tc.name, Payload: tc.args})
+			require.NoError(t, err)
+			assert.Contains(t, result, tc.canary)
+			spans := recorder.Ended()
+			require.NotEmpty(t, spans)
+			attributes := spans[len(spans)-1].Attributes()
+			assert.Contains(t, attributes, tracing.AssistantToolResultChars.Int(utf8.RuneCountInString(result)))
+			assert.NotContains(t, fmt.Sprint(attributes), tc.canary)
+			for _, attr := range attributes {
+				assert.NotEqual(t, tracing.GenAIToolCallResult, attr.Key)
+			}
+		})
+	}
+}
 
 func resourceToolExecutor(reader ResourceProfileQuery, spec config.Spec) *Executor {
 	return NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
