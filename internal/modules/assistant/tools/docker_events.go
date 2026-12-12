@@ -80,10 +80,14 @@ type dockerEventListResponse struct {
 	// ErrorSampleNextCursor indicates that more matching errors remain.
 	ErrorSampleNextCursor string `json:"error_sample_next_cursor,omitempty"`
 	// Coverage explains the bounded, retained nature of this evidence.
-	Coverage   string               `json:"coverage"`
-	Events     []dockerEventSummary `json:"events"`
-	From       time.Time            `json:"from"`
-	NextCursor string               `json:"next_cursor"`
+	Coverage string `json:"coverage"`
+	// HasMore reports whether additional matching events exist beyond this page.
+	HasMore bool `json:"has_more"`
+	// PaginationNote is populated only when more pages remain, warning that the page is partial.
+	PaginationNote string               `json:"pagination_note,omitempty"`
+	Events         []dockerEventSummary `json:"events"`
+	From           time.Time            `json:"from"`
+	NextCursor     string               `json:"next_cursor"`
 }
 
 type dockerEventErrorSample struct {
@@ -207,6 +211,12 @@ func (l *DockerEventList) Execute(ctx context.Context, request routing.Request) 
 				})
 			}
 		}
+	}
+	result.HasMore = result.NextCursor != ""
+	if result.NextCursor != "" || result.ErrorSampleNextCursor != "" {
+		result.PaginationNote = "Partial page only: additional matching events remain on subsequent pages. " +
+			"Describe these events as from the retrieved page only — do not present them as the complete " +
+			"or unique set of all errors for the time window."
 	}
 	if unmatchedErr := checkUnmatchedEmptyServices(query, result, catalog); unmatchedErr != nil {
 		return routing.Response{}, unmatchedErr

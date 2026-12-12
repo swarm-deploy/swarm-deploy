@@ -68,6 +68,8 @@ func TestDockerEventListFiltersAndPagination(t *testing.T) {
 			response := result.Payload.(dockerEventListResponse)
 			assert.Equal(t, tc.query.From, response.From)
 			assert.Equal(t, "next", response.NextCursor)
+			assert.True(t, response.HasMore)
+			assert.Contains(t, response.PaginationNote, "Partial page only")
 			if tc.query.Cursor == "" {
 				require.True(t, response.ErrorSampleChecked)
 				require.Equal(t, "older-error", response.ErrorSample[0].ID)
@@ -81,8 +83,27 @@ func TestDockerEventListFiltersAndPagination(t *testing.T) {
 			assert.NotContains(t, string(raw), "attribute")
 			assert.Contains(t, string(raw), `"exit_code":137`)
 			assert.Contains(t, string(raw), `"next_cursor":"next"`)
+			assert.Contains(t, string(raw), `"has_more":true`)
+			assert.Contains(t, string(raw), `"pagination_note"`)
 		})
 	}
+
+	t.Run("omits pagination_note when no further pages remain", func(t *testing.T) {
+		reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{
+			Events: []domain.JournalEvent{{ID: "only-event", OccurredAt: now, Action: "die"}},
+		}, nil)
+		result, execErr := NewDockerEventList(reader, func() time.Time { return now }).Execute(t.Context(), routing.Request{
+			Payload: dockerEventListRequest{MinimumSeverity: new(domain.JournalSeverityError)},
+		})
+		require.NoError(t, execErr)
+		response := result.Payload.(dockerEventListResponse)
+		assert.False(t, response.HasMore)
+		assert.Empty(t, response.PaginationNote)
+		raw, marshalErr := json.Marshal(response)
+		require.NoError(t, marshalErr)
+		assert.NotContains(t, string(raw), `"pagination_note"`)
+	})
 }
 
 func TestDockerEventValidation(t *testing.T) {
