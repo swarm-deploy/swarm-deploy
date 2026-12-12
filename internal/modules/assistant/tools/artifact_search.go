@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
 
@@ -22,10 +22,12 @@ type artifactSearchRequest struct {
 }
 
 // ArtifactSearch searches the durable assistant artifact catalog.
-type ArtifactSearch struct{ repository artifact.Repository }
+type ArtifactSearch struct {
+	repository assistantdomain.ArtifactRepository
+}
 
 // NewArtifactSearch creates the artifact_search tool.
-func NewArtifactSearch(repository artifact.Repository) *ArtifactSearch {
+func NewArtifactSearch(repository assistantdomain.ArtifactRepository) *ArtifactSearch {
 	return &ArtifactSearch{repository: repository}
 }
 
@@ -54,7 +56,7 @@ func (s *ArtifactSearch) Definition() routing.ToolDefinition {
 					"type": "string", "format": "date-time", "description": "Optional exclusive end.",
 				},
 				"limit": map[string]any{
-					"type": "integer", "minimum": 1, "maximum": artifact.MaxSearchLimit,
+					"type": "integer", "minimum": 1, "maximum": assistantdomain.MaxArtifactSearchLimit,
 					"description": "Maximum results. Defaults to 20 and never exceeds 50.",
 				},
 			},
@@ -71,7 +73,7 @@ func (s *ArtifactSearch) Execute(ctx context.Context, request routing.Request) (
 	}
 	limit := 0
 	if parsed.Limit != nil {
-		if *parsed.Limit < 1 || *parsed.Limit > artifact.MaxSearchLimit {
+		if *parsed.Limit < 1 || *parsed.Limit > assistantdomain.MaxArtifactSearchLimit {
 			return routing.Response{}, fmt.Errorf("limit must be between 1 and 50")
 		}
 		limit = *parsed.Limit
@@ -79,7 +81,7 @@ func (s *ArtifactSearch) Execute(ctx context.Context, request routing.Request) (
 	if parsed.From != nil && parsed.To != nil && !parsed.From.Before(*parsed.To) {
 		return routing.Response{}, fmt.Errorf("from must be before to")
 	}
-	items, err := s.repository.Search(ctx, artifact.SearchFilter{
+	items, err := s.repository.Search(ctx, assistantdomain.ArtifactSearchFilter{
 		Query: strings.TrimSpace(parsed.Query), Types: parsed.Types,
 		Stack: strings.TrimSpace(parsed.Stack), Service: strings.TrimSpace(parsed.Service),
 		From: parsed.From, To: parsed.To, Limit: limit,
@@ -88,6 +90,6 @@ func (s *ArtifactSearch) Execute(ctx context.Context, request routing.Request) (
 		return routing.Response{}, err
 	}
 	return routing.Response{Payload: struct {
-		Artifacts []artifact.Item `json:"artifacts"`
+		Artifacts []assistantdomain.ArtifactItem `json:"artifacts"`
 	}{Artifacts: items}}, nil
 }

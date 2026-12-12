@@ -147,8 +147,10 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 					ObjectTypes: []string{"node", "container"}, Ascending: true, Limit: 100,
 				}).Return(tc.page, tc.err)
 			}
-			executor := &Executor{tools: map[string]routing.Tool{}, requests: map[string]any{}, configToolAllowlist: config.NormalizeAssistantToolAllowlist(allowed)}
-			executor.RegisterIncidentContextTool(builder)
+			executor := NewExecutor(Dependencies{
+				Spec:            config.Spec{Assistant: config.AssistantSpec{Tools: allowed}},
+				IncidentDossier: builder,
+			})
 			result, err := executor.tools["incident_context_get"].Execute(t.Context(), routing.Request{
 				Payload: incidentContextGetRequest{AlertID: "a", IncludeTimeline: new(!tc.skip)},
 			})

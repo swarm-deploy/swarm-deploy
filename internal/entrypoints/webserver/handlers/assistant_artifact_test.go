@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -26,9 +26,9 @@ func TestAssistantArtifactsHTTPReturnsCompactUniversalCatalog(t *testing.T) {
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	history := conversation.NewSQLHistoryStorage(db)
-	_, err = history.SaveTurns(ctx, "chat", conversation.SaveOptions{}, conversation.TokenUsage{},
-		conversation.Turn{Role: "user", Content: "private raw chat history"})
+	history := assistantrepository.NewConversationHistoryRepository(db)
+	_, err = history.SaveTurns(ctx, "chat", assistantdomain.SaveOptions{}, assistantdomain.TokenUsage{},
+		assistantdomain.Turn{Role: "user", Content: "private raw chat history"})
 	require.NoError(t, err)
 	_, err = history.UpdateTitle(ctx, "chat", "API investigation")
 	require.NoError(t, err)
@@ -47,13 +47,12 @@ func TestAssistantArtifactsHTTPReturnsCompactUniversalCatalog(t *testing.T) {
 	}
 
 	repository := assistantrepository.NewArtifactRepository(db)
-	completer, embedder := newTestModelDependencies(t)
-	service, err := assistant.NewService(ctx, assistant.Config{
+	completer := newTestModelCompleter(t)
+	service := assistantchat.NewService(assistantchat.Config{
 		Localizer: newTestAssistantTexts(t, "en"), Enabled: true,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history, Artifacts: repository,
-	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
+	}, servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)

@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/configstore"
@@ -10,11 +11,13 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/postmortem"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/rag"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
@@ -25,6 +28,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -87,13 +91,25 @@ func InitModule(
 	db := cnt.GetStorage()
 	artifactRepository := assistantrepository.NewArtifactRepository(db)
 	embeddingRepository := assistantrepository.NewEmbeddingRepository(db)
-	history := conversation.NewSQLHistoryStorage(db)
+	history := assistantrepository.NewConversationHistoryRepository(db)
 	modelProvider := llmprovider.NewOpenAI(
 		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
 		string(cfg.Spec.Assistant.Model.OpenAI.APIToken.Content),
 		cfg.Spec.Assistant.Model.OpenAI.OrganizationID,
-		customPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
+		engine.CustomPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
 	)
+	ragBundle, err := initRAG(
+		ctx,
+		resourcesModule.ServiceStore,
+		embeddingRepository,
+		modelProvider,
+		cfg.Spec.Assistant.Model.EmbeddingName,
+		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
+		cnt.GetMetrics().Assistant,
+	)
+	if err != nil {
+		return nil, err
+	}
 	postmortemService := initPostmortems(
 		cfg.Spec.Assistant.Model,
 		db,
@@ -101,20 +117,18 @@ func InitModule(
 		modelProvider,
 		localizer,
 		cnt.GetAggregationModule().IncidentDossier,
-		nodeJournalAllowed(cfg.Spec.Assistant.Tools),
+		tools.NodeJournalAllowed(cfg.Spec.Assistant.Tools),
 	)
 
 	toolExecutor := initToolExecutor(
 		cfg, cnt, selfHeal, imagePinner, hostingProviders,
-		artifactRepository, postmortemService, releases, profiles,
+		artifactRepository, postmortemService, releases, profiles, ragBundle.finder,
 	)
-	service, err := NewService(ctx, Config{
+	service := chat.NewService(chat.Config{
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
 		Enabled:                 cfg.Spec.Assistant.Enabled,
 		ModelName:               cfg.Spec.Assistant.Model.Name,
-		EmbeddingModelName:      cfg.Spec.Assistant.Model.EmbeddingName,
-		BaseURL:                 cfg.Spec.Assistant.Model.OpenAI.BaseURL,
 		Temperature:             temperature,
 		MaxTokens:               cfg.Spec.Assistant.Model.OpenAI.MaxTokens,
 		ReasoningEffort:         cfg.Spec.Assistant.Model.OpenAI.ReasoningEffort,
@@ -127,27 +141,76 @@ func InitModule(
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
-	}, resourcesModule.ServiceStore, embeddingRepository, modelProvider, modelProvider, toolExecutor,
+	}, resourcesModule.ServiceStore, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
-	if err != nil {
-		return nil, err
-	}
-	toolExecutor.RegisterTargetResolveTool(
-		resourcesModule.ServiceStore,
-		gitopsModule.Store,
-		cnt.GetConfigStore().Stacks,
-		cnt.GetAlertManagementModule().Store,
-		service.RAGSemanticFinder(),
-	)
 
 	err = eventModule.Dispatcher.Subscribe(
-		events.TypeNameServiceCatalogUpdated, "assistant-rag-index", dispatcher.External(service.RAGIndexSubscriber()),
+		events.TypeNameServiceCatalogUpdated, "assistant-rag-index", dispatcher.External(ragBundle.subscriber),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("subscribe assistant RAG index: %w", err)
 	}
 
 	return &Module{Service: service}, nil
+}
+
+type ragComponents struct {
+	retriever  *rag.Retriever
+	subscriber *rag.IndexSubscriber
+	finder     tools.SemanticServiceFinder
+}
+
+func initRAG(
+	ctx context.Context,
+	store rag.ServiceStore,
+	embeddingRepository domain.EmbeddingRepository,
+	embedder domain.Embedder,
+	embeddingModelName string,
+	baseURL string,
+	observer rag.Observer,
+) (*ragComponents, error) {
+	modelName := strings.TrimSpace(embeddingModelName)
+	index := rag.NewIndex()
+	restorer := rag.NewIndexRestorer(store, embeddingRepository, modelName, baseURL, index, observer)
+	if err := restorer.Restore(ctx); err != nil {
+		return nil, err
+	}
+	retriever := rag.NewRetriever(store, embedder, modelName, index, observer)
+	subscriber := rag.NewIndexSubscriber(
+		store, embedder, modelName, baseURL, index, embeddingRepository, observer,
+	)
+	return &ragComponents{
+		retriever:  retriever,
+		subscriber: subscriber,
+		finder:     ragSemanticFinder{retriever: retriever},
+	}, nil
+}
+
+type ragSemanticFinder struct {
+	retriever *rag.Retriever
+}
+
+func (f ragSemanticFinder) FindServices(
+	ctx context.Context, query string,
+) ([]servicedomain.Info, domain.TokenUsage, error) {
+	if f.retriever == nil {
+		return nil, domain.TokenUsage{}, nil
+	}
+	plan, usage, err := f.retriever.Plan(ctx, query)
+	tokenUsage := usage
+	if err != nil {
+		return nil, tokenUsage, err
+	}
+	var services []servicedomain.Info
+	switch plan.Branch() {
+	case rag.RetrievalPlanBranchSemantic:
+		services, err = f.retriever.RetrieveSemantic(plan)
+	case rag.RetrievalPlanBranchLexical:
+		services, err = f.retriever.RetrieveLexical(plan)
+	default:
+		return nil, tokenUsage, nil
+	}
+	return services, tokenUsage, err
 }
 
 func initToolExecutor(
@@ -160,44 +223,62 @@ func initToolExecutor(
 	postmortemService *postmortem.Service,
 	releases tools.ReleaseReader,
 	profiles *usecase.ResourceProfiles,
+	semanticFinder tools.SemanticServiceFinder,
 ) *tools.Executor {
 	swarmManagers := cnt.GetSwarm()
-	var releaseReaders []tools.ReleaseReader
+	resourcesModule := cnt.GetResourcesModule()
+	gitopsModule := cnt.GetGitOpsModule()
+	eventModule := cnt.GetEventModule()
+	clusterModule := cnt.GetClusterModule()
+	aggregationModule := cnt.GetAggregationModule()
+
+	var releaseReader tools.ReleaseReader
 	if cfg.Spec.ReleaseManagement.Enabled {
-		releaseReaders = append(releaseReaders, releases)
+		releaseReader = releases
 	}
-	toolExecutor := tools.NewExecutor(
-		cnt.GetResourcesModule(),
-		cnt.GetClusterModule().NodeStore,
-		cnt.GetGitOpsModule(),
-		selfHeal,
-		imagePinner,
-		cnt.GetDeploymentsModule().Store,
-		cnt.GetAlertManagementModule(),
-		cnt.GetEventModule(),
-		swarmManagers,
-		cnt.GetTaskLogs(),
-		cnt.GetRecommendationsModule().Store,
-		registry.NewImageVersionResolver(swarmManagers.Images),
-		hostingProviders,
-		cnt.GetConfigStore().Stacks(),
-		cnt.GetMetrics().MCP,
-		cfg.Spec,
-		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles),
-		releaseReaders...,
-	)
-	toolExecutor.RegisterDeploymentTimelineTool(cnt.GetAggregationModule().DeploymentTimeline)
-	toolExecutor.RegisterIncidentContextTool(cnt.GetAggregationModule().IncidentDossier)
-	toolExecutor.RegisterArtifactTools(artifactRepository)
-	toolExecutor.RegisterPostmortemTools(postmortemService)
-	return toolExecutor
+
+	return tools.NewExecutor(tools.Dependencies{
+		Services:              resourcesModule.ServiceStore,
+		Networks:              resourcesModule.NetworkStore,
+		Nodes:                 clusterModule.NodeStore,
+		SwarmServices:         swarmManagers.Services,
+		SwarmPlugins:          swarmManagers.Plugins,
+		SwarmSecrets:          swarmManagers.Secrets,
+		TaskLogs:              cnt.GetTaskLogs(),
+		GitRepository:         gitopsModule.GitRepository,
+		GitOpsState:           gitopsModule.Store,
+		GitOpsDiffer:          gitopsModule.Differ,
+		SyncTrigger:           gitopsModule.Controller,
+		SyncPauses:            gitopsModule.SyncPauses,
+		SelfHeal:              selfHeal,
+		ImagePinner:           imagePinner,
+		Deployments:           cnt.GetDeploymentsModule().Store,
+		Alerts:                cnt.GetAlertManagementModule().Store,
+		EventHistory:          eventModule.History,
+		EventDispatcher:       eventModule.Dispatcher,
+		Outbox:                eventModule.Outbox,
+		Recommendations:       cnt.GetRecommendationsModule().Store,
+		ImageVersionResolver:  registry.NewImageVersionResolver(swarmManagers.Images),
+		HostingProviders:      hostingProviders,
+		Stacks:                cnt.GetConfigStore().Stacks,
+		Metrics:               cnt.GetMetrics().MCP,
+		Spec:                  cfg.Spec,
+		Journal:               clusterModule.Journal,
+		Profiles:              optionalResourceProfileReader(profiles),
+		Releases:              releaseReader,
+		DeploymentTimeline:    aggregationModule.DeploymentTimeline,
+		IncidentDossier:       aggregationModule.IncidentDossier,
+		Artifacts:             artifactRepository,
+		Postmortems:           postmortemService,
+		SemanticServiceFinder: semanticFinder,
+	})
 }
 
 func initPostmortems(
 	model config.AssistantModelSpec,
 	db storage.Database,
-	history conversation.HistoryStorage,
-	provider llm.Completer,
+	history domain.ConversationHistoryRepository,
+	provider domain.Completer,
 	localizer *texts.Localizer,
 	dossiers postmortem.DossierBuilder,
 	allowNodeJournal bool,
@@ -217,15 +298,6 @@ func initPostmortems(
 		localizer.Text("result.postmortem_created"),
 		postmortem.WithDossiers(dossiers, allowNodeJournal),
 	)
-}
-
-func nodeJournalAllowed(allowedTools []string) bool {
-	allowlist := config.NormalizeAssistantToolAllowlist(allowedTools)
-	if len(allowlist) == 0 {
-		return true
-	}
-	_, allowed := allowlist[string(config.AssistantToolNameDockerEventList)]
-	return allowed
 }
 
 // optionalResourceProfileReader preserves a nil interface when Node Journal is disabled.

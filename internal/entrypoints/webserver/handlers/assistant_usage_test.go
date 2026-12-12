@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -25,19 +25,18 @@ func TestAssistantUsageHTTP(t *testing.T) {
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	history := conversation.NewSQLHistoryStorage(db)
+	history := assistantrepository.NewConversationHistoryRepository(db)
 	now := time.Now().UTC()
-	_, err = history.SaveTurns(ctx, "first-chat", conversation.SaveOptions{}, conversation.TokenUsage{InputTokens: 12, OutputTokens: 3, TotalTokens: 16})
+	_, err = history.SaveTurns(ctx, "first-chat", assistantdomain.SaveOptions{}, assistantdomain.TokenUsage{InputTokens: 12, OutputTokens: 3, TotalTokens: 16})
 	require.NoError(t, err)
-	_, err = history.SaveTurns(ctx, "second-chat", conversation.SaveOptions{}, conversation.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8})
+	_, err = history.SaveTurns(ctx, "second-chat", assistantdomain.SaveOptions{}, assistantdomain.TokenUsage{InputTokens: 6, OutputTokens: 2, TotalTokens: 8})
 	require.NoError(t, err)
-	completer, embedder := newTestModelDependencies(t)
-	service, err := assistant.NewService(ctx, assistant.Config{
+	completer := newTestModelCompleter(t)
+	service := assistantchat.NewService(assistantchat.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
+	}, servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)
@@ -76,13 +75,13 @@ func TestAssistantUsageHTTP(t *testing.T) {
 				}
 				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &payload))
 				require.NotEmpty(t, payload.Buckets)
-				var total conversation.TokenUsage
+				var total assistantdomain.TokenUsage
 				for _, bucket := range payload.Buckets {
 					_, err := time.Parse(time.DateOnly, bucket.Start)
 					require.NoError(t, err)
-					total.Add(conversation.TokenUsage{InputTokens: bucket.Input, OutputTokens: bucket.Output, TotalTokens: bucket.Total})
+					total.Add(assistantdomain.TokenUsage{InputTokens: bucket.Input, OutputTokens: bucket.Output, TotalTokens: bucket.Total})
 				}
-				assert.Equal(t, conversation.TokenUsage{InputTokens: 18, OutputTokens: 5, TotalTokens: 24}, total)
+				assert.Equal(t, assistantdomain.TokenUsage{InputTokens: 18, OutputTokens: 5, TotalTokens: 24}, total)
 			}
 		})
 	}

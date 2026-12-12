@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/rag"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/rag"
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -45,16 +45,16 @@ func TestServiceBootstrapDeliversFullCatalogThroughOutbox(t *testing.T) {
 		Stack: "managed", Name: "protected", Image: "gitops:1", Environment: map[string]string{"TOKEN": "managed-secret"},
 	}}))
 	cache := assistantrepository.NewEmbeddingRepository(db)
-	require.NoError(t, cache.Replace(t.Context(), []rag.Embedding{{Stack: "old", Service: "removed", Dimensions: 2, Vector: []float64{1, 0}}}))
+	require.NoError(t, cache.Replace(t.Context(), []assistantdomain.Embedding{{Stack: "old", Service: "removed", Dimensions: 2, Vector: []float64{1, 0}}}))
 	bus := dispatcher.NewOutboxDispatcher(outbox.New(db))
-	embedder := llm.NewMockEmbedder(ctrl)
+	embedder := assistantdomain.NewMockEmbedder(ctrl)
 	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(3)).DoAndReturn(
-		func(_ context.Context, _ string, documents []string) ([][]float64, llm.Usage, error) {
+		func(_ context.Context, _ string, documents []string) ([][]float64, assistantdomain.TokenUsage, error) {
 			for _, document := range documents {
 				assert.NotContains(t, document, "managed-secret")
 				assert.NotContains(t, document, "external-secret")
 			}
-			return [][]float64{{1, 0}, {0, 1}, {1, 1}}, llm.Usage{}, nil
+			return [][]float64{{1, 0}, {0, 1}, {1, 1}}, assistantdomain.TokenUsage{}, nil
 		})
 	observer := rag.NewMockObserver(ctrl)
 	observer.EXPECT().RecordEmbeddingDocuments("generated", 3)

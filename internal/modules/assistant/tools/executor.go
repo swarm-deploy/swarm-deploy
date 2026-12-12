@@ -14,17 +14,14 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
+	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -37,6 +34,76 @@ import (
 
 const selfMetricsNamePrefix = "swarm_deploy_"
 
+// Dependencies contains narrow collaborators used to assemble the assistant tool executor.
+type Dependencies struct {
+	// Services reads the current service metadata catalog.
+	Services ServicesReader
+	// Networks reads the current Docker network catalog.
+	Networks resourcenetwork.Repository
+	// Nodes reads the current Swarm node catalog.
+	Nodes NodesReader
+	// SwarmServices inspects and mutates Docker Swarm services.
+	SwarmServices swarm.ServiceManager
+	// SwarmPlugins reads Docker plugins.
+	SwarmPlugins PluginReader
+	// SwarmSecrets reads Docker secret metadata.
+	SwarmSecrets swarm.SecretManager
+	// TaskLogs reads and parses container task logs.
+	TaskLogs *logparser.Service
+	// GitRepository reads local Git checkout diagnostics, commits, and diffs.
+	GitRepository gitx.Repository
+	// GitOpsState reads persisted GitOps runtime state.
+	GitOpsState modelstore.ReadStore
+	// GitOpsDiffer computes semantic Compose diffs across commits.
+	GitOpsDiffer CommitDiffer
+	// SyncTrigger enqueues manual GitOps synchronization runs.
+	SyncTrigger SyncTrigger
+	// SyncPauses reads and updates Pause Sync policies.
+	SyncPauses SyncPauseService
+	// SelfHeal optionally enables self-heal GitOps proposal tools.
+	SelfHeal *usecase.ServiceSelfHealChanger
+	// ImagePinner optionally enables image-pin GitOps proposal tools.
+	ImagePinner *usecase.ServiceImagePinner
+	// Deployments reads persisted desired-state deployments and attempts.
+	Deployments DeploymentStore
+	// Alerts reads persisted alert incidents.
+	Alerts AlertReader
+	// EventHistory reads recent event history entries.
+	EventHistory HistoryReader
+	// EventDispatcher publishes audit and security events.
+	EventDispatcher dispatcher.Dispatcher
+	// Outbox reads durable Outbox delivery status.
+	Outbox *outbox.Repository
+	// Recommendations reads stored recommendations.
+	Recommendations RecommendationsReader
+	// ImageVersionResolver resolves current image versions in container registries.
+	ImageVersionResolver ImageVersionResolver
+	// HostingProviders resolves repository URLs to Git hosting providers.
+	HostingProviders GitHostingProviderManager
+	// Stacks returns configured GitOps stack definitions.
+	Stacks func() []config.StackSpec
+	// Metrics records tool execution metrics; defaults to a no-op recorder when nil.
+	Metrics metrics.MCP
+	// Spec provides running swarm-deploy configuration for date, diagnostics, and config inspection tools.
+	Spec config.Spec
+	// Journal optionally enables Docker event inspection tools when Node Journal is configured.
+	Journal DockerEventReader
+	// Profiles optionally enables resource profile tools when Node Journal metrics are configured.
+	Profiles ResourceProfileQuery
+	// Releases optionally enables release catalog tools when Release Management is enabled.
+	Releases ReleaseReader
+	// DeploymentTimeline optionally enables the deployment timeline projection tool.
+	DeploymentTimeline DeploymentTimelineBuilder
+	// IncidentDossier optionally enables the correlated incident dossier tool.
+	IncidentDossier IncidentDossierBuilder
+	// Artifacts optionally enables the durable artifact search tool.
+	Artifacts assistantdomain.ArtifactRepository
+	// Postmortems optionally enables postmortem search, inspection, and generation tools.
+	Postmortems PostmortemService
+	// SemanticServiceFinder optionally backs target_resolve with RAG semantic lookup.
+	SemanticServiceFinder SemanticServiceFinder
+}
+
 // Executor provides built-in assistant tools.
 type Executor struct {
 	tools               map[string]routing.Tool
@@ -47,90 +114,76 @@ type Executor struct {
 	configToolAllowlist map[string]struct{}
 }
 
-// NewExecutor creates an assistant tool executor from service components.
-func NewExecutor(
-	resourcesModule *resources.Module,
-	nodes NodesReader,
-	gitopsModule *gitops.Module,
-	selfHeal *usecase.ServiceSelfHealChanger,
-	imagePinner *usecase.ServiceImagePinner,
-	deployments *deploymentstore.Store,
-	alertModule *alertmanagement.Module,
-	eventModule *event.Module,
-	swarmService *swarm.Swarm,
-	taskLogs *logparser.Service,
-	recommendations RecommendationsReader,
-	imageVersionResolver ImageVersionResolver,
-	hostingProviders *githosting.ProviderManager,
-	stacks []config.StackSpec,
-	mcpMetrics metrics.MCP,
-	spec config.Spec,
-	journal DockerEventReader, // optional: nil when Node Journal is disabled
-	profiles ResourceProfileQuery, // optional: nil when resource profiles are disabled
-	releaseReaders ...ReleaseReader,
-) *Executor {
+// NewExecutor creates an assistant tool executor from narrow collaborator dependencies.
+func NewExecutor(deps Dependencies) *Executor {
+	allowed := config.NormalizeAssistantToolAllowlist(deps.Spec.Assistant.Tools)
+	var stacks []config.StackSpec
+	if deps.Stacks != nil {
+		stacks = deps.Stacks()
+	}
+
 	toolComponents := []routing.Tool{
-		NewListHistoryEvents(eventModule.History),
-		NewAlertList(alertModule.Store),
-		NewAlertGet(alertModule.Store),
-		NewDeploymentList(deployments),
-		NewDeploymentGet(deployments),
-		NewSyncPauseGet(gitopsModule.SyncPauses),
-		NewSyncPauseSet(gitopsModule.SyncPauses),
-		NewSyncPauseResume(gitopsModule.SyncPauses),
-		NewSync(gitopsModule.Controller),
-		NewListNodes(nodes),
-		NewDockerNetworkList(resourcesModule.NetworkStore),
-		NewDockerPluginList(swarmService.Plugins),
-		NewDockerSecretList(swarmService.Secrets),
-		NewServiceList(resourcesModule.ServiceStore),
-		NewGetServiceLogs(swarmService.Services),
-		NewListServiceTasks(swarmService.Services),
-		NewGetTaskLogs(taskLogs),
-		NewGetServiceSpec(swarmService.Services),
-		NewServiceHealthGet(
-			swarmService.Services, nodes, alertModule.Store, deployments,
-		),
+		NewListHistoryEvents(deps.EventHistory),
+		NewAlertList(deps.Alerts),
+		NewAlertGet(deps.Alerts),
+		NewDeploymentList(deps.Deployments),
+		NewDeploymentGet(deps.Deployments),
+		NewSyncPauseGet(deps.SyncPauses),
+		NewSyncPauseSet(deps.SyncPauses),
+		NewSyncPauseResume(deps.SyncPauses),
+		NewSync(deps.SyncTrigger),
+		NewListNodes(deps.Nodes),
+		NewDockerNetworkList(deps.Networks),
+		NewDockerPluginList(deps.SwarmPlugins),
+		NewDockerSecretList(deps.SwarmSecrets),
+		NewServiceList(deps.Services),
+		NewGetServiceLogs(deps.SwarmServices),
+		NewListServiceTasks(deps.SwarmServices),
+		NewGetTaskLogs(deps.TaskLogs),
+		NewGetServiceSpec(deps.SwarmServices),
+		NewServiceHealthGet(deps.SwarmServices, deps.Nodes, deps.Alerts, deps.Deployments),
 		NewDNSNameResolve(),
 		NewTLSCertificateCheck(),
-		NewPingWebRoutes(resourcesModule.ServiceStore),
-		NewGetDependencyGraph(resourcesModule.ServiceStore),
-		NewRecommendationList(recommendations),
-		NewSetServiceReplicas(swarmService.Services, eventModule.Dispatcher),
-		NewRestartService(swarmService.Services, eventModule.Dispatcher),
-		NewGetActualImageVersion(imageVersionResolver),
-		NewGitRepositoryDiagnostics(gitopsModule.GitRepository, gitopsModule.Store, alertModule.Store,
-			spec.GitOps.Git.Repository),
-		NewListGitCommits(gitopsModule.GitRepository),
-		NewGitCommitDiff(gitopsModule.GitRepository, stacks, gitopsModule.Differ),
-		NewGetExternalRepositoryLatestRelease(hostingProviders),
-		NewDate(spec.System.Timezone.Location()),
+		NewPingWebRoutes(deps.Services),
+		NewGetDependencyGraph(deps.Services),
+		NewRecommendationList(deps.Recommendations),
+		NewSetServiceReplicas(deps.SwarmServices, deps.EventDispatcher),
+		NewRestartService(deps.SwarmServices, deps.EventDispatcher),
+		NewGetActualImageVersion(deps.ImageVersionResolver),
+		NewGitRepositoryDiagnostics(
+			deps.GitRepository, deps.GitOpsState, deps.Alerts, deps.Spec.GitOps.Git.Repository,
+		),
+		NewListGitCommits(deps.GitRepository),
+		NewGitCommitDiff(deps.GitRepository, stacks, deps.GitOpsDiffer),
+		NewGetExternalRepositoryLatestRelease(deps.HostingProviders),
+		NewDate(deps.Spec.System.Timezone.Location()),
 		NewSelfMetricsList(prometheus.DefaultGatherer, selfMetricsNamePrefix),
-		NewOutboxStatusGet(eventModule.Outbox),
-		NewReportPromptInjection(eventModule.Dispatcher),
+		NewOutboxStatusGet(deps.Outbox),
+		NewReportPromptInjection(deps.EventDispatcher),
+		NewTargetResolve(deps.Services, deps.GitOpsState, deps.Stacks, deps.Alerts, deps.SemanticServiceFinder),
 	}
-	toolComponents = appendOptionalReadTools(
-		toolComponents, journal, resourcesModule.ServiceStore, releaseReaders, profiles,
-	)
-	toolComponents = appendOptionalWriteTools(toolComponents, selfHeal, imagePinner)
+	toolComponents = appendOptionalTools(toolComponents, deps, allowed)
+	toolComponents = append(toolComponents, newSwarmDeployConfigGet(deps.Spec, allowed, toolComponents))
 
-	allowed := config.NormalizeAssistantToolAllowlist(spec.Assistant.Tools)
-	toolComponents = append(toolComponents, newSwarmDeployConfigGet(spec, allowed, toolComponents))
+	mcpMetrics := deps.Metrics
+	if mcpMetrics == nil {
+		mcpMetrics = metrics.NewGroup(metrics.CreateGroupParams{}).MCP
+	}
 
-	tools := make(map[string]routing.Tool, len(toolComponents))
+	toolsMap := make(map[string]routing.Tool, len(toolComponents))
 	requests := make(map[string]any, len(toolComponents))
 	definitions := make([]routing.ToolDefinition, 0, len(toolComponents))
 
 	for _, tool := range toolComponents {
 		definition := tool.Definition()
 		toolName := string(definition.Name)
-		tools[toolName] = tool
+		toolsMap[toolName] = tool
 		requests[toolName] = definition.Request
 		definitions = append(definitions, definition)
 	}
 
 	return &Executor{
-		tools:               tools,
+		tools:               toolsMap,
 		definitions:         definitions,
 		requests:            requests,
 		metrics:             mcpMetrics,
@@ -139,97 +192,68 @@ func NewExecutor(
 	}
 }
 
-func appendOptionalWriteTools(
-	components []routing.Tool,
-	selfHeal *usecase.ServiceSelfHealChanger,
-	imagePinner *usecase.ServiceImagePinner,
+func appendOptionalTools(
+	components []routing.Tool, deps Dependencies, allowed map[string]struct{},
 ) []routing.Tool {
-	if selfHeal != nil {
+	components = append(components, resourceProfileTools(deps.Profiles)...)
+	if deps.Journal != nil {
+		components = append(
+			components, NewDockerEventList(deps.Journal, time.Now, deps.Services), NewDockerEventGet(deps.Journal),
+		)
+	}
+	if deps.Releases != nil {
+		components = append(components, NewReleaseList(deps.Releases), NewReleaseGet(deps.Releases))
+	}
+	if deps.DeploymentTimeline != nil {
+		components = append(components, NewDeploymentTimelineGet(deps.DeploymentTimeline))
+	}
+	if deps.IncidentDossier != nil {
+		components = append(
+			components, NewIncidentContextGet(deps.IncidentDossier, nodeJournalAllowedInSet(allowed)),
+		)
+	}
+	if deps.Artifacts != nil {
+		components = append(components, NewArtifactSearch(deps.Artifacts))
+	}
+	if deps.Postmortems != nil {
+		components = append(
+			components,
+			NewPostmortemSearch(deps.Postmortems),
+			NewPostmortemGet(deps.Postmortems),
+			NewPostmortemGenerate(deps.Postmortems),
+		)
+	}
+	if deps.SelfHeal != nil {
 		components = append(components,
 			&serviceSelfHeal{
 				name:           config.AssistantToolNameServiceSelfHealEnable,
 				desiredEnabled: true,
-				publish:        selfHeal.Publish,
+				publish:        deps.SelfHeal.Publish,
 			},
 			&serviceSelfHeal{
 				name:           config.AssistantToolNameServiceSelfHealDisable,
 				desiredEnabled: false,
-				publish:        selfHeal.Publish,
+				publish:        deps.SelfHeal.Publish,
 			},
 		)
 	}
-	if imagePinner != nil {
-		components = append(components, &serviceImagePin{publish: imagePinner.Publish})
+	if deps.ImagePinner != nil {
+		components = append(components, &serviceImagePin{publish: deps.ImagePinner.Publish})
 	}
 	return components
 }
 
-func appendOptionalReadTools(
-	components []routing.Tool,
-	journal DockerEventReader,
-	services ServicesReader,
-	readers []ReleaseReader,
-	profiles ResourceProfileQuery,
-) []routing.Tool {
-	components = append(components, resourceProfileTools(profiles)...)
-	if journal != nil {
-		components = append(components, NewDockerEventList(journal, time.Now, services), NewDockerEventGet(journal))
-	}
-	if len(readers) == 0 {
-		return components
-	}
-	return append(components, NewReleaseList(readers[0]), NewReleaseGet(readers[0]))
+// NodeJournalAllowed reports whether the configured assistant tool allowlist permits Node Journal reads.
+func NodeJournalAllowed(allowedTools []string) bool {
+	return nodeJournalAllowedInSet(config.NormalizeAssistantToolAllowlist(allowedTools))
 }
 
-// RegisterDeploymentTimelineTool adds the shared projection before assistant execution starts.
-func (e *Executor) RegisterDeploymentTimelineTool(builder DeploymentTimelineBuilder) {
-	e.registerTools(NewDeploymentTimelineGet(builder))
-}
-
-// RegisterIncidentContextTool adds the correlated incident dossier tool before assistant execution starts.
-func (e *Executor) RegisterIncidentContextTool(builder IncidentDossierBuilder) {
-	e.registerTools(NewIncidentContextGet(builder, e.nodeJournalAllowed()))
-}
-
-func (e *Executor) nodeJournalAllowed() bool {
-	if len(e.configToolAllowlist) == 0 {
+func nodeJournalAllowedInSet(allowlist map[string]struct{}) bool {
+	if len(allowlist) == 0 {
 		return true
 	}
-	_, allowed := e.configToolAllowlist[string(config.AssistantToolNameDockerEventList)]
+	_, allowed := allowlist[string(config.AssistantToolNameDockerEventList)]
 	return allowed
-}
-
-// RegisterTargetResolveTool adds the unified target resolution tool before assistant execution starts.
-func (e *Executor) RegisterTargetResolveTool(
-	services ServicesReader,
-	gitopsState modelstore.ReadStore,
-	stacks func() []config.StackSpec,
-	alerts AlertReader,
-	semantic SemanticServiceFinder,
-) {
-	e.registerTools(NewTargetResolve(services, gitopsState, stacks, alerts, semantic))
-}
-
-// RegisterArtifactTools adds durable artifact catalog tools before assistant execution starts.
-func (e *Executor) RegisterArtifactTools(repository artifact.Repository) {
-	e.registerTools(NewArtifactSearch(repository))
-}
-
-// RegisterPostmortemTools adds the postmortem application service tools before assistant execution starts.
-func (e *Executor) RegisterPostmortemTools(service PostmortemService) {
-	e.registerTools(
-		NewPostmortemSearch(service), NewPostmortemGet(service), NewPostmortemGenerate(service),
-	)
-}
-
-func (e *Executor) registerTools(components ...routing.Tool) {
-	for _, tool := range components {
-		definition := tool.Definition()
-		toolName := string(definition.Name)
-		e.tools[toolName] = tool
-		e.requests[toolName] = definition.Request
-		e.definitions = append(e.definitions, definition)
-	}
 }
 
 // Definitions returns available assistant tool metadata.
@@ -246,10 +270,10 @@ func (e *Executor) Execute(ctx context.Context, req routing.Request) (string, er
 // ExecuteWithUsage runs a tool by name and returns any auxiliary token usage reported by the tool.
 func (e *Executor) ExecuteWithUsage(
 	ctx context.Context, req routing.Request,
-) (string, conversation.TokenUsage, error) {
+) (string, assistantdomain.TokenUsage, error) {
 	if req.ToolName == configGetToolName {
 		encoded, err := e.executeConfigGet(ctx, req)
-		return encoded, conversation.TokenUsage{}, err
+		return encoded, assistantdomain.TokenUsage{}, err
 	}
 
 	raw, _ := req.Payload.(string)
@@ -275,7 +299,7 @@ func (e *Executor) ExecuteWithUsage(
 		tracing.FailSpan(span, errors.New("tool not found"))
 		e.metrics.RecordUnknownTool(req.ToolName)
 
-		return "", conversation.TokenUsage{}, fmt.Errorf("unknown tool %q", req.ToolName)
+		return "", assistantdomain.TokenUsage{}, fmt.Errorf("unknown tool %q", req.ToolName)
 	}
 
 	span.SetAttributes(tracing.GenAIToolDescription.String(tool.Definition().Description))
@@ -284,7 +308,7 @@ func (e *Executor) ExecuteWithUsage(
 	if err != nil {
 		tracing.FailSpan(span, fmt.Errorf("failed to decode payload: %w", err))
 
-		return "", conversation.TokenUsage{}, fmt.Errorf("decode %q request payload: %w", req.ToolName, err)
+		return "", assistantdomain.TokenUsage{}, fmt.Errorf("decode %q request payload: %w", req.ToolName, err)
 	}
 	req.Payload = decodedPayload
 

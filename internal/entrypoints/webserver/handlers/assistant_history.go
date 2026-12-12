@@ -8,7 +8,7 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
 func (h *handler) ListAssistantChats(ctx context.Context) (*generated.AssistantChatsResponse, error) {
@@ -85,17 +85,17 @@ func (h *handler) RenameAssistantChat(
 ) (generated.RenameAssistantChatRes, error) {
 	title, found, err := h.assistant.RenameChat(ctx, params.ConversationID, request.Title)
 	switch {
-	case errors.Is(err, assistant.ErrConversationIDRequired):
+	case errors.Is(err, assistantdomain.ErrConversationIDRequired):
 		return nil, withStatusError(
 			http.StatusBadRequest,
 			errors.New(h.assistantTexts.Text("http.chat_id_required")),
 		)
-	case errors.Is(err, assistant.ErrChatTitleRequired):
+	case errors.Is(err, assistantdomain.ErrChatTitleRequired):
 		return nil, withStatusError(
 			http.StatusBadRequest,
 			errors.New(h.assistantTexts.Text("http.chat_title_required")),
 		)
-	case errors.Is(err, assistant.ErrChatTitleTooLong):
+	case errors.Is(err, assistantdomain.ErrChatTitleTooLong):
 		return nil, withStatusError(
 			http.StatusBadRequest,
 			errors.New(h.assistantTexts.Text("http.chat_title_too_long")),
@@ -122,7 +122,7 @@ func (h *handler) RenameAssistantChat(
 }
 
 func toGeneratedAssistantActiveChatRequest(
-	request *assistant.ActiveChatRequest,
+	request *assistantdomain.ActiveChatRequest,
 ) generated.OptAssistantActiveChatRequest {
 	if request == nil {
 		return generated.OptAssistantActiveChatRequest{}
@@ -143,7 +143,7 @@ func (h *handler) GetAssistantUsage(
 		return nil, withStatusError(http.StatusBadRequest, errors.New(h.assistantTexts.Text("http.usage_invalid_range")))
 	}
 
-	buckets, err := h.assistant.GetUsage(ctx, params.From, params.To, assistant.UsageInterval(params.Interval))
+	buckets, err := h.assistant.GetUsage(ctx, params.From, params.To, assistantdomain.UsageInterval(params.Interval))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.usage_failed"), err)
 	}
@@ -158,7 +158,7 @@ func (h *handler) GetAssistantUsage(
 	return &generated.AssistantUsageResponse{Buckets: items}, nil
 }
 
-func toGeneratedAssistantChatSummary(chat assistant.ChatSummary) generated.AssistantChatSummary {
+func toGeneratedAssistantChatSummary(chat assistantdomain.ChatSummary) generated.AssistantChatSummary {
 	return generated.AssistantChatSummary{
 		ID:                    chat.ID,
 		Title:                 chat.Title,
@@ -172,7 +172,7 @@ func toGeneratedAssistantChatSummary(chat assistant.ChatSummary) generated.Assis
 	}
 }
 
-func toGeneratedAssistantTokenUsage(usage *assistant.TokenUsage) generated.OptAssistantTokenUsage {
+func toGeneratedAssistantTokenUsage(usage *assistantdomain.TokenUsage) generated.OptAssistantTokenUsage {
 	if usage == nil {
 		return generated.OptAssistantTokenUsage{}
 	}

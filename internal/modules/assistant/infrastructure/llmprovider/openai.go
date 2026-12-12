@@ -15,7 +15,7 @@ import (
 	openai "github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/shared"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/llm"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 )
 
@@ -29,8 +29,8 @@ type OpenAI struct {
 	client openai.Client
 }
 
-var _ llm.Completer = (*OpenAI)(nil)
-var _ llm.Embedder = (*OpenAI)(nil)
+var _ domain.Completer = (*OpenAI)(nil)
+var _ domain.Embedder = (*OpenAI)(nil)
 
 // NewOpenAI configures the provider client. The exact custom prompt suffix is omitted from traces.
 func NewOpenAI(baseURL, token, organizationID, customPromptSuffix string) *OpenAI {
@@ -58,12 +58,12 @@ func NewOpenAI(baseURL, token, organizationID, customPromptSuffix string) *OpenA
 }
 
 // Complete returns a chat completion and any usage reported by the provider, including on error.
-func (c *OpenAI) Complete(ctx context.Context, req llm.CompletionRequest) (llm.CompletionResponse, error) {
+func (c *OpenAI) Complete(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(req.Messages))
 	for _, message := range req.Messages {
 		converted, err := toOpenAIMessage(message)
 		if err != nil {
-			return llm.CompletionResponse{}, err
+			return domain.CompletionResponse{}, err
 		}
 		messages = append(messages, converted)
 	}
@@ -74,7 +74,7 @@ func (c *OpenAI) Complete(ctx context.Context, req llm.CompletionRequest) (llm.C
 		for _, tool := range req.Tools {
 			parameters, err := openAIFunctionParameters(tool.ParametersJSONSchema)
 			if err != nil {
-				return llm.CompletionResponse{}, err
+				return domain.CompletionResponse{}, err
 			}
 			tools = append(tools, openai.ChatCompletionToolUnionParam{
 				OfFunction: &openai.ChatCompletionFunctionToolParam{
@@ -111,7 +111,7 @@ func (c *OpenAI) Complete(ctx context.Context, req llm.CompletionRequest) (llm.C
 
 	var httpResponse *http.Response
 	response, err := c.client.Chat.Completions.New(ctx, params, option.WithResponseInto(&httpResponse))
-	var result llm.CompletionResponse
+	var result domain.CompletionResponse
 	if response != nil {
 		result.Usage = providerTokenUsage(
 			response.Usage.PromptTokens, response.Usage.CompletionTokens, response.Usage.TotalTokens,
@@ -127,13 +127,13 @@ func (c *OpenAI) Complete(ctx context.Context, req llm.CompletionRequest) (llm.C
 	}
 
 	message := response.Choices[0].Message
-	toolCalls := make([]llm.ToolCall, 0, len(message.ToolCalls))
+	toolCalls := make([]domain.ModelToolCall, 0, len(message.ToolCalls))
 	for _, toolCall := range message.ToolCalls {
 		functionCall, ok := toolCall.AsAny().(openai.ChatCompletionMessageFunctionToolCall)
 		if !ok {
 			continue
 		}
-		toolCalls = append(toolCalls, llm.ToolCall{
+		toolCalls = append(toolCalls, domain.ModelToolCall{
 			ID:        functionCall.ID,
 			Name:      functionCall.Function.Name,
 			Arguments: functionCall.Function.Arguments,
@@ -204,7 +204,7 @@ func safeProviderError(operation string, err error) error {
 // Embed returns vectors in input order and any usage reported by the provider, including on error.
 func (c *OpenAI) Embed(
 	ctx context.Context, model string, inputs []string,
-) ([][]float64, llm.Usage, error) {
+) ([][]float64, domain.TokenUsage, error) {
 	var httpResponse *http.Response
 	response, err := c.client.Embeddings.New(ctx, openai.EmbeddingNewParams{
 		Model: strings.TrimSpace(model),
@@ -212,7 +212,7 @@ func (c *OpenAI) Embed(
 			OfArrayOfStrings: inputs,
 		},
 	}, option.WithResponseInto(&httpResponse))
-	var usage llm.Usage
+	var usage domain.TokenUsage
 	if response != nil {
 		usage = providerTokenUsage(response.Usage.PromptTokens, 0, response.Usage.TotalTokens)
 	} else if err != nil {
@@ -247,15 +247,15 @@ func (c *OpenAI) Embed(
 	return vectors, usage, nil
 }
 
-func httpErrorTokenUsage(response *http.Response) llm.Usage {
+func httpErrorTokenUsage(response *http.Response) domain.TokenUsage {
 	if response == nil || response.StatusCode < http.StatusBadRequest || response.Body == nil {
-		return llm.Usage{}
+		return domain.TokenUsage{}
 	}
 
 	// The SDK replaces the HTTP error body with an in-memory copy before returning.
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return llm.Usage{}
+		return domain.TokenUsage{}
 	}
 	response.Body = io.NopCloser(bytes.NewReader(body))
 
@@ -263,20 +263,20 @@ func httpErrorTokenUsage(response *http.Response) llm.Usage {
 		Usage openai.CompletionUsage `json:"usage"`
 	}
 	if err = json.Unmarshal(body, &payload); err != nil {
-		return llm.Usage{}
+		return domain.TokenUsage{}
 	}
 	usage := payload.Usage
 	return providerTokenUsage(usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens)
 }
 
-func providerTokenUsage(input, output, total int64) llm.Usage {
+func providerTokenUsage(input, output, total int64) domain.TokenUsage {
 	if total == 0 {
 		total = input + output
 	}
-	return llm.Usage{InputTokens: input, OutputTokens: output, TotalTokens: total}
+	return domain.TokenUsage{InputTokens: input, OutputTokens: output, TotalTokens: total}
 }
 
-func toOpenAIMessage(message llm.Message) (openai.ChatCompletionMessageParamUnion, error) {
+func toOpenAIMessage(message domain.ModelMessage) (openai.ChatCompletionMessageParamUnion, error) {
 	switch strings.ToLower(strings.TrimSpace(message.Role)) {
 	case "system":
 		return openai.SystemMessage(message.Content), nil

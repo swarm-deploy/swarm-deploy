@@ -56,7 +56,7 @@ func TestListClusterJournalEventsMapsQueryAndResponse(t *testing.T) {
 		From: from, NodeID: []string{"node-1"}, StackName: []string{"infra"}, ServiceName: []string{"postgres"},
 		TaskID: []string{"task-1"}, ObjectType: []string{"container"},
 		MinimumSeverity: generated.NewOptClusterJournalSeverity(generated.ClusterJournalSeverityWarning),
-		Limit: generated.NewOptInt32(50), Cursor: generated.NewOptString("next"),
+		Limit:           generated.NewOptInt32(50), Cursor: generated.NewOptString("next"),
 	})
 	require.NoError(t, err)
 	page, ok := response.(*generated.ClusterJournalEventsResponse)
