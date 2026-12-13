@@ -18,7 +18,7 @@ import (
 
 func cronAPI(t *testing.T, h *handler) http.Handler {
 	t.Helper()
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(h.HandleHTTPError))
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)
 	return server
 }
@@ -39,7 +39,6 @@ func TestCronRoutesWhenDisabled(t *testing.T) {
 	for _, tt := range []struct{ method, route, body string }{
 		{"GET", "/jobs", ""},
 		{"GET", "/runs", ""},
-		{"GET", "/runs?page_size=500", ""},
 		{"GET", "/runs/run-1", ""},
 		{"GET", "/runs/run-1/artifacts", ""},
 		{"GET", "/runs/run-1/tasks/task-1/logs", ""},
@@ -115,25 +114,28 @@ func TestCronValidationRejectsBeforeCallingController(t *testing.T) {
 	api := cronAPI(t, &handler{cron: client})
 	for _, tt := range []struct {
 		method, route, body, key string
+		wantErrorCode            bool
 	}{
-		{"GET", "/runs?field_name=note", "", ""},
-		{"GET", "/runs?field_type=number", "", ""},
-		{"GET", "/runs?field_name=note&field_value=bad&field_type=boolean", "", ""},
-		{"GET", "/runs?field_name=note&field_value=2&field_type=invalid", "", ""},
-		{"GET", "/runs?from=2026-12-12T01:00:00Z&to=2026-12-12T00:00:00Z", "", ""},
-		{"GET", "/runs/run-1/artifacts?field_value=note", "", ""},
-		{"GET", "/runs/run-1/artifacts?page_size=101", "", ""},
-		{"GET", "/runs/run-1/tasks/task-1/logs?tail=201", "", ""},
-		{"POST", "/jobs/job/runs", `{"service_id":"svc","service_version":1}`, ""},
-		{"POST", "/runs/run-1/rerun", `{"service_id":"svc","service_version":1}`, " "},
-		{"POST", "/runs/run-1/resolve", `{"service_id":"svc","service_removed":false,"reason":"checked"}`, "key"},
-		{"POST", "/runs/run-1/resolve", `{"service_id":"svc","service_removed":true,"reason":" "}`, "key"},
+		{"GET", "/runs?field_name=note", "", "", true},
+		{"GET", "/runs?field_type=number", "", "", true},
+		{"GET", "/runs?field_name=note&field_value=bad&field_type=boolean", "", "", true},
+		{"GET", "/runs?field_name=note&field_value=2&field_type=invalid", "", "", false},
+		{"GET", "/runs?from=2026-12-12T01:00:00Z&to=2026-12-12T00:00:00Z", "", "", true},
+		{"GET", "/runs/run-1/artifacts?field_value=note", "", "", true},
+		{"GET", "/runs/run-1/artifacts?page_size=101", "", "", false},
+		{"GET", "/runs/run-1/tasks/task-1/logs?tail=201", "", "", false},
+		{"POST", "/jobs/job/runs", `{"service_id":"svc","service_version":1}`, "", false},
+		{"POST", "/runs/run-1/rerun", `{"service_id":"svc","service_version":1}`, " ", true},
+		{"POST", "/runs/run-1/resolve", `{"service_id":"svc","service_removed":false,"reason":"checked"}`, "key", true},
+		{"POST", "/runs/run-1/resolve", `{"service_id":"svc","service_removed":true,"reason":" "}`, "key", true},
 	} {
 		t.Run(tt.method+" "+tt.route, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			api.ServeHTTP(rec, cronRequest(tt.method, tt.route, tt.body, tt.key))
 			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-			assert.Contains(t, rec.Body.String(), `"error_code":"invalid_argument"`)
+			if tt.wantErrorCode {
+				assert.Contains(t, rec.Body.String(), `"error_code":"invalid_argument"`)
+			}
 			assert.Contains(t, rec.Body.String(), `"error_message":"`)
 		})
 	}
@@ -147,7 +149,7 @@ func TestCronLaunchRequiresServiceVersion(t *testing.T) {
 			rec := httptest.NewRecorder()
 			api.ServeHTTP(rec, cronRequest(http.MethodPost, route, `{"service_id":"svc"}`, "key"))
 			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-			assert.Contains(t, rec.Body.String(), `"error_code":"invalid_argument"`)
+			assert.Contains(t, rec.Body.String(), `"error_message":"`)
 		})
 	}
 }

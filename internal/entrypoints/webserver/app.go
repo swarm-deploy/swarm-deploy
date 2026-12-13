@@ -229,7 +229,7 @@ func NewApplication(
 		profiles,
 	)
 
-	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(h.HandleHTTPError))
+	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(handlers.HandleHTTPError))
 	if err != nil {
 		return nil, fmt.Errorf("build ogen api server: %w", err)
 	}
