@@ -5,7 +5,7 @@ export const runStatuses = ["pending", "running", "succeeded", "failed", "interr
 export const triggerSources = ["scheduler", "manual", "rerun", "controller"];
 
 export function displaySchedule(schedule: string) {
-  return schedule.match(/^\s*(CRON_TZ=\S+)\s+\S/)?.[1] ?? schedule;
+  return schedule.replace(/^\s*CRON_TZ=\S+\s+(?=\S)/, "");
 }
 
 export function runStatus(status: string) {

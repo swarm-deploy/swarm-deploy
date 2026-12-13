@@ -89,10 +89,7 @@ onMounted(load);
 <template>
   <AppDrawer open labelledby="cron-run-title" :busy="loading" :show-close="false" @close="emit('close')">
     <template #title>
-      <div class="cron-actions">
-        <h2 id="cron-run-title">{{ job?.service_name || run?.job_id || t('cron.runDetails') }}</h2>
-        <AppStatusBadge v-if="run" :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge>
-      </div>
+      <h2 id="cron-run-title">{{ job?.service_name || run?.job_id || t('cron.runDetails') }}</h2>
     </template>
 
     <div class="cron-content cron-drawer-body">
@@ -115,6 +112,7 @@ onMounted(load);
             <strong>{{ enumLabel('cron.reasons', run.reason) }}</strong>
           </div>
           <dl class="cron-metadata">
+            <div><dt>{{ t('common.status') }}</dt><dd><AppStatusBadge :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge></dd></div>
             <div><dt>{{ t('cron.source') }}</dt><dd>{{ enumLabel('cron.sources', run.trigger_source) }}<template v-if="runActor(run)"> · {{ runActor(run) }}</template></dd></div>
             <div><dt>{{ t('cron.startedAt') }}</dt><dd>{{ formatDate(run.started_at) }}</dd></div>
             <div><dt>{{ t('cron.finishedAt') }}</dt><dd>{{ formatDate(run.finished_at) }}</dd></div>
