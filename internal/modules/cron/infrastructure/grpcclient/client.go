@@ -14,6 +14,7 @@ import (
 	pb "github.com/swarm-deploy/cron-controller/pkg/grpc-api/croncontroller/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
@@ -22,7 +23,7 @@ import (
 const rpcTimeout = 10 * time.Second
 const logsTimeout = 30 * time.Second
 
-// Client implements the Cron domain ports over a TLS-only gRPC connection.
+// Client implements the Cron domain ports over a gRPC connection.
 type Client struct {
 	conn *grpc.ClientConn
 	api  pb.CronControllerServiceClient
@@ -30,13 +31,17 @@ type Client struct {
 
 var _ domain.Client = (*Client)(nil)
 
-// New validates the configured trust and identity and creates a non-blocking gRPC channel.
+// New validates optional TLS material and creates a non-blocking gRPC channel.
 func New(cfg config.CronSpec) (*Client, error) {
-	tlsConfig, err := clientTLS(cfg.TLS)
-	if err != nil {
-		return nil, err
+	creds := insecure.NewCredentials()
+	if cfg.TLS.Enabled() {
+		tlsConfig, err := clientTLS(cfg.TLS)
+		if err != nil {
+			return nil, err
+		}
+		creds = credentials.NewTLS(tlsConfig)
 	}
-	conn, err := grpc.NewClient(cfg.Endpoint, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)))
+	conn, err := grpc.NewClient(cfg.Endpoint, grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return nil, fmt.Errorf("create cron gRPC channel: %w", err)
 	}

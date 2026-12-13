@@ -68,12 +68,20 @@ and Git checkout across restarts.
 
 ## Optional Cron Controller
 
-Cron is disabled by default. To enable it, deploy a reachable Cron Controller
-with its gRPC mTLS listener configured. Mount the server CA bundle, client
-certificate chain, and client private key into the Swarm Deploy service as
-Docker secrets. The server name must match the controller certificate's DNS
-SAN. The client certificate needs client authentication usage and the DNS
-identity required by the controller.
+Cron is disabled by default. To enable it on a trusted internal network, deploy
+a reachable Cron Controller and set `cron.endpoint`:
+
+```yaml
+cron:
+  endpoint: cron-controller:9443
+```
+
+To enable mutual TLS instead of plaintext gRPC, also configure the controller's
+gRPC TLS listener and mount the server CA bundle, client certificate chain, and
+client private key into the Swarm Deploy service as Docker secrets. The server
+name must match the controller certificate's DNS SAN, and the client certificate
+needs client authentication usage and the DNS identity required by the
+controller:
 
 ```yaml
 cron:

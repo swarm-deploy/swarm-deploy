@@ -21,7 +21,7 @@ type Module struct {
 	client *grpcclient.Client
 }
 
-// InitModule validates local TLS material and creates a lazy gRPC connection when enabled.
+// InitModule validates optional TLS material and creates a lazy gRPC connection when enabled.
 func InitModule(cfg config.CronSpec) (*Module, error) {
 	cfg.Endpoint = strings.TrimSpace(cfg.Endpoint)
 	if cfg.Endpoint == "" {

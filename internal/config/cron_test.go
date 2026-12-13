@@ -19,6 +19,12 @@ func TestCronConfiguration(t *testing.T) {
 		require.NoError(t, cfg.normalizeAndValidate())
 		require.Empty(t, cfg)
 	})
+	t.Run("plaintext without tls", func(t *testing.T) {
+		cfg := CronSpec{Endpoint: " cron:9443 "}
+		require.NoError(t, cfg.normalizeAndValidate())
+		require.Equal(t, CronSpec{Endpoint: "cron:9443"}, cfg)
+		require.False(t, cfg.TLS.Enabled())
+	})
 	for _, field := range []struct {
 		name string
 		set  func(*CronTLSSpec, string)

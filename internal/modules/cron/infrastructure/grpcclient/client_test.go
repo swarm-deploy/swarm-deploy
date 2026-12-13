@@ -1,20 +1,57 @@
 package grpcclient
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	pb "github.com/swarm-deploy/cron-controller/pkg/grpc-api/croncontroller/v1"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"google.golang.org/grpc"
 )
+
+type stubCronServer struct {
+	pb.UnimplementedCronControllerServiceServer
+}
+
+func (stubCronServer) ListJobs(context.Context, *pb.ListJobsRequest) (*pb.ListJobsResponse, error) {
+	return &pb.ListJobsResponse{
+		Jobs: []*pb.Job{{JobId: "job-1", StackName: "prod", ServiceName: "prod_backup"}},
+	}, nil
+}
+
+func TestClientConnectsOverPlaintextWhenTLSOmitted(t *testing.T) {
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	server := grpc.NewServer()
+	pb.RegisterCronControllerServiceServer(server, stubCronServer{})
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		server.Stop()
+		_ = listener.Close()
+		require.NoError(t, <-serveErr)
+	})
+
+	client, err := New(config.CronSpec{Endpoint: listener.Addr().String()})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, client.Close()) })
+
+	jobs, err := client.ListJobs(t.Context())
+	require.NoError(t, err)
+	require.Len(t, jobs.Jobs, 1)
+	require.Equal(t, "job-1", jobs.Jobs[0].JobID)
+}
 
 func TestClientUsesExplicitTrustAndCreatesChannelWithoutDialing(t *testing.T) {
 	cfg := config.CronSpec{Endpoint: "dns:///cron-controller.invalid:9443", TLS: cronTLSFiles(t)}

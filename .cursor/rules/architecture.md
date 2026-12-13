@@ -219,7 +219,7 @@ Path: `internal/modules/cron`.
 
 ### Responsibilities
 
-- Own the optional Cron Controller read and operation ports, the gRPC mTLS adapter, and controller error translation.
+- Own the optional Cron Controller read and operation ports, the gRPC client adapter (with optional mTLS), and controller error translation.
 
 ### Non-responsibilities
 
@@ -228,14 +228,14 @@ Path: `internal/modules/cron`.
 
 ### Dependencies and Interactions
 
-- `module.go` creates the mTLS gRPC client when `cron.endpoint` is configured.
+- `module.go` creates the gRPC client when `cron.endpoint` is configured.
 - The HTTP server receives the Cron `Client`, which embeds read operations and exposes `GetTaskLogs`, `GetLaunchPreview`, `StartRun`, and `ResolveRun`. Assistant receives only the narrow `Reader` interface.
 - `cmd/swarm-deploy/main.go` closes the module on shutdown. Cluster's read-only ports remain independent of Cron operations. Assistant has no access to the gRPC client, SQL, or the Docker SDK through this integration.
 
 ### Architectural Invariants
 
 - An empty `cron.endpoint` disables the integration and leaves both ports nil.
-- The adapter requires mTLS with explicitly configured trust and client identity. Plaintext connections are forbidden.
+- Omitting `cron.tls` connects over plaintext gRPC for trusted internal networks; setting any `cron.tls` field requires full mTLS with explicitly configured trust and client identity.
 - Connection establishment does not block startup. Network failures are surfaced to Cron consumers and do not block GitOps or appear as empty history.
 
 ## Resources

@@ -15,3 +15,12 @@ func TestModuleLeavesDisabledPortsNil(t *testing.T) {
 	require.Nil(t, module.Reader)
 	require.NoError(t, module.Close())
 }
+
+func TestModuleEnablesPlaintextClient(t *testing.T) {
+	module, err := InitModule(config.CronSpec{Endpoint: "cron-controller:9443"})
+	require.NoError(t, err)
+	require.True(t, module.Enabled)
+	require.NotNil(t, module.Client)
+	require.NotNil(t, module.Reader)
+	require.NoError(t, module.Close())
+}
