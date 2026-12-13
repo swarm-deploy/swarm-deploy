@@ -109,6 +109,60 @@
   white-space: nowrap;
 }
 
+.cron-artifacts-table .cron-artifacts-mobile-cell {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .cron-artifacts-table {
+    table-layout: fixed;
+  }
+
+  .cron-artifacts-table .cron-artifacts-desktop-cell {
+    display: none;
+  }
+
+  .cron-artifacts-table .cron-artifacts-mobile-cell {
+    display: table-cell;
+    padding: 12px 8px;
+    vertical-align: top;
+  }
+
+  .cron-artifacts-mobile-summary,
+  .cron-artifacts-mobile-details {
+    min-width: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .cron-artifacts-mobile-summary time {
+    white-space: normal;
+  }
+
+  .cron-artifacts-mobile-details {
+    margin: 0;
+    gap: 5px;
+  }
+
+  .cron-artifacts-mobile-details div {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 8px;
+    font-size: .75rem;
+    overflow-wrap: anywhere;
+  }
+
+  .cron-artifacts-mobile-details dt {
+    color: var(--muted);
+  }
+
+  .cron-artifacts-mobile-details dd {
+    min-width: 0;
+    margin: 0;
+  }
+}
+
 .cron-status-stack,
 .cron-cell-stack {
   display: flex;

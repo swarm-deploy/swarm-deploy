@@ -293,7 +293,9 @@ describe("Cron run details", () => {
     });
     const { wrapper } = await openPage("/cron/runs/427");
     const table = () => wrapper.get('table[aria-label="Artifacts"]');
-    expect(table().findAll("th").map((th) => th.text())).toEqual(["Time", "Stream", "database", "rule_only", "second_page", "metadata_only", "artifact_only"]);
+    expect(table().findAll("th.cron-artifacts-desktop-cell").map((th) => th.text())).toEqual(["Time", "database", "rule_only", "second_page", "metadata_only", "artifact_only"]);
+    expect(table().get(".cron-artifacts-mobile-summary").text()).toContain("database");
+    expect(table().text()).not.toContain("stdout");
     expect(table().text()).toContain("archive");
     expect(requestURLs("/artifacts").at(-1)?.searchParams.get("cursor")).toBe("artifact-page-2");
     expect(wrapper.find('nav[aria-label="Artifact pages"]').exists()).toBe(false);

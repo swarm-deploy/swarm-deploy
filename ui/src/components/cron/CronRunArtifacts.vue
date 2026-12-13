@@ -52,22 +52,32 @@ onBeforeUnmount(() => { generation++; });
 </script>
 
 <template>
-  <AppTable v-if="artifacts.length" :aria-label="t('cron.artifacts')" min-width="540px" table-class="cron-table">
+  <AppTable v-if="artifacts.length" :aria-label="t('cron.artifacts')" table-class="cron-table cron-artifacts-table">
     <template #head>
       <tr>
-        <th scope="col">{{ t('common.time') }}</th>
-        <th scope="col">{{ t('cron.stream') }}</th>
-        <th v-for="name in fields" :key="name" scope="col">{{ name }}</th>
+        <th class="cron-artifacts-desktop-cell" scope="col">{{ t('common.time') }}</th>
+        <th v-for="name in fields" :key="name" class="cron-artifacts-desktop-cell" scope="col">{{ name }}</th>
+        <th class="cron-artifacts-mobile-cell" scope="col">{{ t('cron.artifacts') }}</th>
       </tr>
     </template>
     <tr v-for="artifact in artifacts" :key="artifact.artifact_id">
-      <td><time :datetime="artifact.observed_at">{{ formatDate(artifact.observed_at) }}</time></td>
-      <td>{{ artifact.stream }}</td>
-      <td v-for="name in fields" :key="name">
+      <td class="cron-artifacts-desktop-cell"><time :datetime="artifact.observed_at">{{ formatDate(artifact.observed_at) }}</time></td>
+      <td v-for="name in fields" :key="name" class="cron-artifacts-desktop-cell">
         <template v-if="Object.hasOwn(artifact.fields, name)">
           {{ artifact.fields[name].value === '' ? t('cron.emptyString') : artifact.fields[name].value }}
         </template>
         <template v-else>{{ t('common.notApplicable') }}</template>
+      </td>
+      <td class="cron-artifacts-mobile-cell">
+        <div class="cron-artifacts-mobile-summary">
+          <time :datetime="artifact.observed_at">{{ formatDate(artifact.observed_at) }}</time>
+          <dl class="cron-artifacts-mobile-details">
+            <div v-for="name in fields" :key="name">
+              <dt>{{ name }}</dt>
+              <dd>{{ Object.hasOwn(artifact.fields, name) ? (artifact.fields[name].value === '' ? t('cron.emptyString') : artifact.fields[name].value) : t('common.notApplicable') }}</dd>
+            </div>
+          </dl>
+        </div>
       </td>
     </tr>
   </AppTable>
