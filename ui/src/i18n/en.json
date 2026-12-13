@@ -1513,6 +1513,7 @@
     "hoursMinutesSeconds": "{hours} h {minutes} min {seconds} s",
     "schedule": "Schedule",
     "lastRun": "Last run",
+    "lastRunStatus": "Last run status",
     "lastSuccess": "Last successful run",
     "nextDue": "Next scheduled run",
     "specError": "Invalid service specification",

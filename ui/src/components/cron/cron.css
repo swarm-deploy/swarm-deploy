@@ -102,11 +102,60 @@
   white-space: nowrap;
 }
 
+.cron-responsive-table .cron-mobile-cell {
+  display: none;
+}
+
 .cron-artifacts-table .cron-artifacts-mobile-cell {
   display: none;
 }
 
 @media (max-width: 700px) {
+  .cron-responsive-table {
+    min-width: 0 !important;
+    table-layout: fixed;
+  }
+
+  .app-table-scroll:has(.cron-responsive-table) {
+    overflow: visible;
+  }
+
+  .cron-responsive-table .cron-desktop-cell {
+    display: none;
+  }
+
+  .cron-responsive-table .cron-mobile-cell {
+    display: table-cell;
+    vertical-align: top;
+  }
+
+  .cron-responsive-table td.cron-mobile-cell {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .cron-mobile-summary, .cron-mobile-details {
+    min-width: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .cron-mobile-heading {
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .cron-mobile-heading strong { min-width: 0; font-size: .84rem; overflow-wrap: anywhere; }
+  .cron-mobile-heading span { color: var(--muted); font-size: .7rem; overflow-wrap: anywhere; text-align: right; }
+  .cron-mobile-summary time { white-space: normal; font-size: .7rem; color: var(--muted); }
+  .cron-mobile-details { margin: 0; gap: 5px; }
+  .cron-mobile-details div { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; font-size: .7rem; }
+  .cron-mobile-details dt { color: var(--muted); }
+  .cron-mobile-details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+
   .cron-artifacts-table {
     table-layout: fixed;
   }

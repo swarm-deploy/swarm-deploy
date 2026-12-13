@@ -147,6 +147,10 @@ describe("Cron run history and routing", () => {
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Jobs");
     expect(wrapper.get('table[aria-label="Jobs"]').text()).toContain("ops_backup");
     expect(wrapper.get('table[aria-label="Jobs"] thead th').text()).toBe("Service");
+    const mobileDetails = wrapper.get('table[aria-label="Jobs"] tbody .cron-mobile-details');
+    expect(mobileDetails.findAll("dt").map((item) => item.text())).toContain("Last run status:");
+    expect(mobileDetails.findAll("div")[1].find("a").text()).toBe(formatDate(run.finished_at));
+    expect(mobileDetails.findAll("div")[2].text()).toContain("Skipped");
     expect(wrapper.get(".cron-header-row").text()).not.toContain("Refresh");
     expect(wrapper.get(".cron-header-row").text()).not.toContain(formatDate(reconciledAt));
     expect(requestURLs("/api/v1/cron/jobs")).toHaveLength(1);
@@ -165,7 +169,7 @@ describe("Cron run history and routing", () => {
     expect(wrapper.text()).not.toContain("All stacks");
     expect(wrapper.find('summary[aria-label="Job / service"]').exists()).toBe(true);
     const table = wrapper.get('table[aria-label="Runs"]');
-    expect(table.findAll("th").map((th) => th.text())).toEqual(["Time", "Service", "Trigger source", "Status", "Duration"]);
+    expect(table.findAll("th.cron-desktop-cell").map((th) => th.text())).toEqual(["Time", "Service", "Trigger source", "Status", "Duration"]);
     expect(table.find("tbody a").exists()).toBe(false);
 
     await wrapper.get('table[aria-label="Runs"] tbody tr').trigger("click");

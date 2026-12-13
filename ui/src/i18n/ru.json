@@ -1513,6 +1513,7 @@
     "hoursMinutesSeconds": "{hours} ч {minutes} мин {seconds} с",
     "schedule": "Расписание",
     "lastRun": "Последний запуск",
+    "lastRunStatus": "Статус последнего запуска",
     "lastSuccess": "Последний успешный запуск",
     "nextDue": "Следующий запуск",
     "specError": "Недопустимая спецификация сервиса",
