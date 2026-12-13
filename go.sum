@@ -270,6 +270,8 @@ github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.0 h1:upAlmj8F1AaTeoOL+
 github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.0/go.mod h1:4Zd+IN0ykZYuzSXfIg5ukXi0oWRIpsVgAaBIIri5N+E=
 github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.1-0.20261213202834-0ff4e98cf65d h1:uHx/NNPV4+lHt7xLOWf2UHWhX6rnV6wk0Ya5Ztw4jIg=
 github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.1-0.20261213202834-0ff4e98cf65d/go.mod h1:4Zd+IN0ykZYuzSXfIg5ukXi0oWRIpsVgAaBIIri5N+E=
+github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.1 h1:ceH8hfHwvplCaxjdubEau8epSLh5zccMEu6Jv77uSgY=
+github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.1/go.mod h1:4Zd+IN0ykZYuzSXfIg5ukXi0oWRIpsVgAaBIIri5N+E=
 github.com/swarm-deploy/dockertester v0.2.0 h1:1ZzXhBV/xmDnj8eImFXzAxo7hZ4p673nmD/MZLUivPc=
 github.com/swarm-deploy/dockertester v0.2.0/go.mod h1:+1umO3yRQbkfF2mYQgYE+uRBCCsEtAefI5Iu0o3WCL4=
 github.com/swarm-deploy/downward-otel/go v0.1.0 h1:BJovrDJ+QKj3wPSp9YODcCjtGhVh7yyiBrQzx6yNiA8=
