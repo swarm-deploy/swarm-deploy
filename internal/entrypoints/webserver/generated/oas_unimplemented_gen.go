@@ -129,20 +129,6 @@ func (UnimplementedHandler) GetConfig(ctx context.Context) (r *UIConfigResponse,
 	return r, ht.ErrNotImplemented
 }
 
-// GetCronLaunchPreview implements getCronLaunchPreview operation.
-//
-// GET /api/v1/cron/jobs/{jobID}/preview
-func (UnimplementedHandler) GetCronLaunchPreview(ctx context.Context, params GetCronLaunchPreviewParams) (r GetCronLaunchPreviewRes, _ error) {
-	return r, ht.ErrNotImplemented
-}
-
-// GetCronRun implements getCronRun operation.
-//
-// GET /api/v1/cron/runs/{runID}
-func (UnimplementedHandler) GetCronRun(ctx context.Context, params GetCronRunParams) (r GetCronRunRes, _ error) {
-	return r, ht.ErrNotImplemented
-}
-
 // GetCurrentUser implements getCurrentUser operation.
 //
 // GET /api/v1/users/me
@@ -344,13 +330,6 @@ func (UnimplementedHandler) ListClusterJournalEvents(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
-// ListCronJobs implements listCronJobs operation.
-//
-// GET /api/v1/cron/jobs
-func (UnimplementedHandler) ListCronJobs(ctx context.Context) (r ListCronJobsRes, _ error) {
-	return r, ht.ErrNotImplemented
-}
-
 // ListCronRunArtifacts implements listCronRunArtifacts operation.
 //
 // GET /api/v1/cron/runs/{runID}/artifacts
@@ -488,20 +467,6 @@ func (UnimplementedHandler) RenameAssistantChat(ctx context.Context, req *Assist
 	return r, ht.ErrNotImplemented
 }
 
-// RerunCronRun implements rerunCronRun operation.
-//
-// POST /api/v1/cron/runs/{runID}/rerun
-func (UnimplementedHandler) RerunCronRun(ctx context.Context, req *CronStartRunRequest, params RerunCronRunParams) (r RerunCronRunRes, _ error) {
-	return r, ht.ErrNotImplemented
-}
-
-// ResolveCronRun implements resolveCronRun operation.
-//
-// POST /api/v1/cron/runs/{runID}/resolve
-func (UnimplementedHandler) ResolveCronRun(ctx context.Context, req *CronResolveRunRequest, params ResolveCronRunParams) (r ResolveCronRunRes, _ error) {
-	return r, ht.ErrNotImplemented
-}
-
 // RestartSwarmService implements restartSwarmService operation.
 //
 // Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -544,8 +509,8 @@ func (UnimplementedHandler) SearchAssistantPostmortems(ctx context.Context, para
 
 // StartCronRun implements startCronRun operation.
 //
-// POST /api/v1/cron/jobs/{jobID}/runs
-func (UnimplementedHandler) StartCronRun(ctx context.Context, req *CronStartRunRequest, params StartCronRunParams) (r StartCronRunRes, _ error) {
+// POST /api/v1/swarm/services/{serviceID}/cron/runs
+func (UnimplementedHandler) StartCronRun(ctx context.Context, params StartCronRunParams) (r StartCronRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

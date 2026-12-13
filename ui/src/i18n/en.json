@@ -1532,6 +1532,7 @@
     "startedAt": "Started at",
     "finishedAt": "Finished at",
     "artifacts": "Artifacts",
+    "loadMoreArtifacts": "Load more artifacts",
     "artifactsForRun": "Artifacts for run #{runId}",
     "openArtifacts": "Open artifacts for run #{runId}",
     "runSections": "Run details sections",
@@ -1663,7 +1664,7 @@
     },
     "reasons": {
       "snapshot_missing": "No snapshot was recorded for the original run.",
-      "stale_preview": "Service changed since the preview.",
+      "stale_preview": "The service changed during launch.",
       "service_removed": "Service was removed.",
       "schedule_removed": "The schedule was removed.",
       "invalid_schedule": "Invalid schedule.",

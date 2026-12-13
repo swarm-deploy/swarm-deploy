@@ -5,14 +5,6 @@ type GetClusterJournalEventRes interface {
 	getClusterJournalEventRes()
 }
 
-type GetCronLaunchPreviewRes interface {
-	getCronLaunchPreviewRes()
-}
-
-type GetCronRunRes interface {
-	getCronRunRes()
-}
-
 type GetDeploymentInitJobLogsRes interface {
 	getDeploymentInitJobLogsRes()
 }
@@ -61,10 +53,6 @@ type ListClusterJournalEventsRes interface {
 	listClusterJournalEventsRes()
 }
 
-type ListCronJobsRes interface {
-	listCronJobsRes()
-}
-
 type ListCronRunArtifactsRes interface {
 	listCronRunArtifactsRes()
 }
@@ -75,14 +63,6 @@ type ListCronRunsRes interface {
 
 type RenameAssistantChatRes interface {
 	renameAssistantChatRes()
-}
-
-type RerunCronRunRes interface {
-	rerunCronRunRes()
-}
-
-type ResolveCronRunRes interface {
-	resolveCronRunRes()
 }
 
 type StartCronRunRes interface {

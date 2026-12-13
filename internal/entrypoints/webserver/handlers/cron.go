@@ -4,22 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 )
-
-func (h *handler) ListCronJobs(ctx context.Context) (generated.ListCronJobsRes, error) {
-	if h.cron == nil {
-		return nil, cronDisabled()
-	}
-	value, err := h.cron.ListJobs(ctx)
-	if err != nil {
-		return nil, cronOperationError(err)
-	}
-	response := cronListJobsResult(value)
-	return &response, nil
-}
 
 func (h *handler) ListCronRuns(
 	ctx context.Context,
@@ -28,38 +17,14 @@ func (h *handler) ListCronRuns(
 	if h.cron == nil {
 		return nil, cronDisabled()
 	}
-	query := domain.ListRunsQuery{
-		JobID: params.JobID.Value, StackName: params.StackName.Value, ServiceName: params.ServiceName.Value,
-		Statuses: params.Status, TriggerSources: params.Source, From: cronPointer(params.From.Get),
-		To: cronPointer(params.To.Get),
-		ArtifactsQuery: domain.ArtifactsQuery{
-			FieldName: cronPointer(params.FieldName.Get), FieldType: string(params.FieldType.Value),
-			FieldValue: cronPointer(params.FieldValue.Get), PageSize: params.PageSize.Value, Cursor: params.Cursor.Value,
-		},
+	if strings.TrimSpace(params.ServiceName) == "" {
+		return nil, cronBadRequest("service_name is required")
 	}
-	if err := query.Validate(); err != nil {
-		return nil, cronOperationError(err)
-	}
-	if query.From != nil && query.To != nil && query.From.After(*query.To) {
-		return nil, cronBadRequest("from must not be later than to")
-	}
-	value, err := h.cron.ListRuns(ctx, query)
+	value, err := h.cron.ListServiceRuns(ctx, params.ServiceName, params.StackName.Value, params.Cursor.Value)
 	if err != nil {
 		return nil, cronOperationError(err)
 	}
 	response := cronListRunsResult(value)
-	return &response, nil
-}
-
-func (h *handler) GetCronRun(ctx context.Context, params generated.GetCronRunParams) (generated.GetCronRunRes, error) {
-	if h.cron == nil {
-		return nil, cronDisabled()
-	}
-	value, err := h.cron.GetRun(ctx, params.RunID)
-	if err != nil {
-		return nil, cronOperationError(err)
-	}
-	response := cronRunDetails(value)
 	return &response, nil
 }
 
@@ -70,33 +35,12 @@ func (h *handler) ListCronRunArtifacts(
 	if h.cron == nil {
 		return nil, cronDisabled()
 	}
-	query := domain.ArtifactsQuery{
-		FieldName: cronPointer(params.FieldName.Get), FieldType: string(params.FieldType.Value),
-		FieldValue: cronPointer(params.FieldValue.Get), PageSize: params.PageSize.Value, Cursor: params.Cursor.Value,
-	}
-	if err := query.Validate(); err != nil {
-		return nil, cronOperationError(err)
-	}
+	query := domain.ArtifactsQuery{Cursor: params.Cursor.Value}
 	value, err := h.cron.ListRunArtifacts(ctx, params.RunID, query)
 	if err != nil {
 		return nil, cronOperationError(err)
 	}
 	response := cronListArtifactsResult(value)
-	return &response, nil
-}
-
-func (h *handler) GetCronLaunchPreview(
-	ctx context.Context,
-	params generated.GetCronLaunchPreviewParams,
-) (generated.GetCronLaunchPreviewRes, error) {
-	if h.cron == nil {
-		return nil, cronDisabled()
-	}
-	value, err := h.cron.GetLaunchPreview(ctx, params.JobID, params.RerunOf.Value)
-	if err != nil {
-		return nil, cronOperationError(err)
-	}
-	response := cronLaunchPreview(value)
 	return &response, nil
 }
 
@@ -143,12 +87,4 @@ func cronOperationError(err error) *cronHTTPError {
 		}
 	}
 	return response
-}
-
-func cronPointer[T any](get func() (T, bool)) *T {
-	value, ok := get()
-	if !ok {
-		return nil
-	}
-	return &value
 }

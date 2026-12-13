@@ -8,22 +8,12 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
-  /api/v1/cron/jobs:
-    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1jobs'
   /api/v1/cron/runs:
     $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs'
-  /api/v1/cron/runs/{runID}:
-    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs~1{runID}'
   /api/v1/cron/runs/{runID}/artifacts:
     $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs~1{runID}~1artifacts'
-  /api/v1/cron/jobs/{jobID}/preview:
-    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1jobs~1{jobID}~1preview'
-  /api/v1/cron/jobs/{jobID}/runs:
-    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1jobs~1{jobID}~1runs'
-  /api/v1/cron/runs/{runID}/rerun:
-    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs~1{runID}~1rerun'
-  /api/v1/cron/runs/{runID}/resolve:
-    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs~1{runID}~1resolve'
+  /api/v1/swarm/services/{serviceID}/cron/runs:
+    $ref: './cron.yaml#/paths/~1api~1v1~1swarm~1services~1{serviceID}~1cron~1runs'
   /api/assistant/suggestions:
     $ref: './assistant.yaml#/paths/~1api~1assistant~1suggestions'
   /api/v1/config:
@@ -370,39 +360,17 @@ components:
       $ref: './search.yaml#/components/schemas/SearchResult'
     CurrentUserResponse:
       $ref: './users.yaml#/components/schemas/CurrentUserResponse'
-    CronListJobsResult:
-      $ref: './cron.yaml#/components/schemas/CronListJobsResult'
-    CronJob:
-      $ref: './cron.yaml#/components/schemas/CronJob'
-    CronRun:
-      $ref: './cron.yaml#/components/schemas/CronRun'
-    CronSpecSummary:
-      $ref: './cron.yaml#/components/schemas/CronSpecSummary'
+    CronRunSummary:
+      $ref: './cron.yaml#/components/schemas/CronRunSummary'
     CronListRunsResult:
       $ref: './cron.yaml#/components/schemas/CronListRunsResult'
     CronScheduleGap:
       $ref: './cron.yaml#/components/schemas/CronScheduleGap'
-    CronCoverage:
-      $ref: './cron.yaml#/components/schemas/CronCoverage'
-    CronRunDetails:
-      $ref: './cron.yaml#/components/schemas/CronRunDetails'
-    CronRunTask:
-      $ref: './cron.yaml#/components/schemas/CronRunTask'
-    CronRulesSnapshot:
-      $ref: './cron.yaml#/components/schemas/CronRulesSnapshot'
     CronListArtifactsResult:
       $ref: './cron.yaml#/components/schemas/CronListArtifactsResult'
     CronArtifact:
       $ref: './cron.yaml#/components/schemas/CronArtifact'
-    CronArtifactValue:
-      $ref: './cron.yaml#/components/schemas/CronArtifactValue'
-    CronLaunchPreview:
-      $ref: './cron.yaml#/components/schemas/CronLaunchPreview'
-    CronVisibleChange:
-      $ref: './cron.yaml#/components/schemas/CronVisibleChange'
     CronError:
       $ref: './cron.yaml#/components/schemas/CronError'
-    CronStartRunRequest:
-      $ref: './cron.yaml#/components/schemas/CronStartRunRequest'
-    CronResolveRunRequest:
-      $ref: './cron.yaml#/components/schemas/CronResolveRunRequest'
+    CronStartRunResult:
+      $ref: './cron.yaml#/components/schemas/CronStartRunResult'

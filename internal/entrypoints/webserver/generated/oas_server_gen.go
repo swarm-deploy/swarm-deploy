@@ -75,14 +75,6 @@ type Handler interface {
 	//
 	// GET /api/v1/config
 	GetConfig(ctx context.Context) (*UIConfigResponse, error)
-	// GetCronLaunchPreview implements getCronLaunchPreview operation.
-	//
-	// GET /api/v1/cron/jobs/{jobID}/preview
-	GetCronLaunchPreview(ctx context.Context, params GetCronLaunchPreviewParams) (GetCronLaunchPreviewRes, error)
-	// GetCronRun implements getCronRun operation.
-	//
-	// GET /api/v1/cron/runs/{runID}
-	GetCronRun(ctx context.Context, params GetCronRunParams) (GetCronRunRes, error)
 	// GetCurrentUser implements getCurrentUser operation.
 	//
 	// GET /api/v1/users/me
@@ -195,10 +187,6 @@ type Handler interface {
 	//
 	// GET /api/v1/cluster/events
 	ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error)
-	// ListCronJobs implements listCronJobs operation.
-	//
-	// GET /api/v1/cron/jobs
-	ListCronJobs(ctx context.Context) (ListCronJobsRes, error)
 	// ListCronRunArtifacts implements listCronRunArtifacts operation.
 	//
 	// GET /api/v1/cron/runs/{runID}/artifacts
@@ -279,14 +267,6 @@ type Handler interface {
 	//
 	// PUT /api/v1/assistant/chats/{conversationID}/title
 	RenameAssistantChat(ctx context.Context, req *AssistantChatTitleRequest, params RenameAssistantChatParams) (RenameAssistantChatRes, error)
-	// RerunCronRun implements rerunCronRun operation.
-	//
-	// POST /api/v1/cron/runs/{runID}/rerun
-	RerunCronRun(ctx context.Context, req *CronStartRunRequest, params RerunCronRunParams) (RerunCronRunRes, error)
-	// ResolveCronRun implements resolveCronRun operation.
-	//
-	// POST /api/v1/cron/runs/{runID}/resolve
-	ResolveCronRun(ctx context.Context, req *CronResolveRunRequest, params ResolveCronRunParams) (ResolveCronRunRes, error)
 	// RestartSwarmService implements restartSwarmService operation.
 	//
 	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -317,8 +297,8 @@ type Handler interface {
 	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error)
 	// StartCronRun implements startCronRun operation.
 	//
-	// POST /api/v1/cron/jobs/{jobID}/runs
-	StartCronRun(ctx context.Context, req *CronStartRunRequest, params StartCronRunParams) (StartCronRunRes, error)
+	// POST /api/v1/swarm/services/{serviceID}/cron/runs
+	StartCronRun(ctx context.Context, params StartCronRunParams) (StartCronRunRes, error)
 	// SyncSecretManager implements syncSecretManager operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/sync

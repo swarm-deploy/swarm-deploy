@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiRequest, apiTextRequest } from "./client";
-import {
-  fetchCronJobs, fetchCronLaunchPreview, fetchCronRun, fetchCronRunArtifacts, fetchCronRuns,
-  rerunCronRun, resolveCronRun, startCronRun,
-} from "./cron";
+import { fetchCronRunArtifacts, fetchCronRuns, startCronRun } from "./cron";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -21,7 +18,7 @@ describe("API error responses", () => {
     }, { status })));
     vi.stubGlobal("fetch", fetch);
     for (const request of [apiRequest, apiTextRequest]) {
-      await expect(request("/api/v1/cron/jobs")).rejects.toMatchObject({
+      await expect(request("/api/v1/cron/runs?service_name=ops_backup")).rejects.toMatchObject({
         name: "ApiError", status, message: `HTTP ${status}`, code: error_code, reason: "previous_active", blockingRunID: "427",
       });
     }
@@ -38,7 +35,7 @@ describe("API error responses", () => {
 });
 
 describe("Cron API client", () => {
-  it("uses the configured base path, encodes identifiers, and sends repeated query parameters and empty data", async () => {
+  it("encodes the selected service, run ID and opaque paging cursors", async () => {
     const runtime = document.createElement("script");
     runtime.id = "swarm-deploy-runtime-config";
     runtime.type = "application/json";
@@ -47,51 +44,27 @@ describe("Cron API client", () => {
     const fetch = vi.fn((_path: string) => Promise.resolve(Response.json({})));
     vi.stubGlobal("fetch", fetch);
 
-    await fetchCronJobs();
-    await fetchCronRuns({ status: ["failed", "missed"], source: ["manual", "rerun"], field_name: "result", field_value: "" });
-    await fetchCronRun("4/27");
-    await fetchCronRunArtifacts("4/27", { field_name: "result", field_type: "boolean", field_value: "false", cursor: "a+" });
-    await fetchCronLaunchPreview("job/1", "4/27");
+    await fetchCronRuns({ service_name: "ops_backup", stack_name: "ops", cursor: "a+" });
+    await fetchCronRunArtifacts("4/27", "b+c");
 
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([
-      "/swarm/api/v1/cron/jobs",
-      "/swarm/api/v1/cron/runs?status=failed&status=missed&source=manual&source=rerun&field_name=result&field_value=",
-      "/swarm/api/v1/cron/runs/4%2F27",
-      "/swarm/api/v1/cron/runs/4%2F27/artifacts?field_name=result&field_type=boolean&field_value=false&cursor=a%2B",
-      "/swarm/api/v1/cron/jobs/job%2F1/preview?rerun_of=4%2F27",
+      "/swarm/api/v1/cron/runs?service_name=ops_backup&stack_name=ops&cursor=a%2B",
+      "/swarm/api/v1/cron/runs/4%2F27/artifacts?cursor=b%2Bc",
     ]);
   });
 
   it("sends the mutation headers and enforces the declared success statuses", async () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(Response.json({ run_id: "427" }, { status: 202 }))
-      .mockResolvedValueOnce(Response.json({ run_id: "428" }, { status: 202 }))
-      .mockResolvedValueOnce(Response.json({ run_id: "427" }, { status: 200 }))
       .mockResolvedValueOnce(Response.json({}, { status: 200 }))
       .mockResolvedValueOnce(Response.json({}, { status: 202 }));
     vi.stubGlobal("fetch", fetch);
-    const start = { service_id: "service", service_version: 12 };
-    const resolution = { service_id: "service", service_removed: true, reason: "Swarm service was removed" };
-    await expect(startCronRun("job", start, "start-key")).resolves.toMatchObject({ run_id: "427" });
-    await expect(rerunCronRun("427", start, "rerun-key")).resolves.toMatchObject({ run_id: "428" });
-    await expect(resolveCronRun("427", resolution, "resolve-key")).resolves.toMatchObject({ run_id: "427" });
-    await expect(startCronRun("job", start, "new-key")).rejects.toMatchObject({ status: 200 });
-    await expect(fetchCronJobs()).rejects.toMatchObject({ status: 202 });
-    expect(fetch.mock.calls.slice(0, 3)).toEqual([
-      ["/api/v1/cron/jobs/job/runs", post(start, "start-key")],
-      ["/api/v1/cron/runs/427/rerun", post(start, "rerun-key")],
-      ["/api/v1/cron/runs/427/resolve", post(resolution, "resolve-key")],
-    ]);
+    await expect(startCronRun("service/1", "start-key")).resolves.toMatchObject({ run_id: "427" });
+    await expect(startCronRun("service/1", "new-key")).rejects.toMatchObject({ status: 200 });
+    await expect(fetchCronRuns({ service_name: "ops_backup" })).rejects.toMatchObject({ status: 202 });
+    expect(fetch.mock.calls[0]).toEqual(["/api/v1/swarm/services/service%2F1/cron/runs", {
+      method: "POST",
+      headers: { "Idempotency-Key": "start-key" },
+    }]);
   });
 });
-
-function post(payload: object, key: string) {
-  return {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Idempotency-Key": key,
-    },
-    body: JSON.stringify(payload),
-  };
-}

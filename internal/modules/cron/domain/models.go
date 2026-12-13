@@ -298,76 +298,24 @@ type ArtifactValue struct {
 	Value string `json:"value"`
 }
 
-// LaunchPreview holds Cron Controller launch preview data.
-type LaunchPreview struct {
-	// JobID records stable job identifier.
-	JobID string `json:"job_id"`
-	// RerunOf records optional source run.
-	RerunOf string `json:"rerun_of"`
-	// ServiceID records previewed service incarnation.
-	ServiceID string `json:"service_id"`
-	// ServiceVersion records previewed optimistic service version.
-	ServiceVersion *uint64 `json:"service_version,omitempty"`
-	// Original records allowlisted source run snapshot, when it exists.
-	Original *SpecSummary `json:"original,omitempty"`
-	// OriginalUnavailableReason records reason an original snapshot is absent.
-	OriginalUnavailableReason string `json:"original_unavailable_reason"`
-	// Current records allowlisted fresh service snapshot.
-	Current *SpecSummary `json:"current,omitempty"`
-	// ChangedFields records differences between allowlisted fields.
-	ChangedFields map[string]VisibleChange `json:"changed_fields"`
-	// ComparisonScope records scope of the comparison.
-	ComparisonScope string `json:"comparison_scope"`
-	// NextDueAt records next saved schedule occurrence.
-	NextDueAt *time.Time `json:"next_due_at,omitempty"`
-	// CanStart records whether the current snapshot passed launch checks.
-	CanStart bool `json:"can_start"`
-	// BlockReason records stable admission block reason.
-	BlockReason string `json:"block_reason"`
-	// BlockingRunID records slot owner, when it prevented launch.
-	BlockingRunID string `json:"blocking_run_id"`
+// ServiceRunsResult contains service history and its pagination metadata.
+type ServiceRunsResult struct {
+	// Runs contains the runs on the current page with their first artifact pages.
+	Runs []ServiceRun
+	// NextCursor is the cursor for the next page of runs.
+	NextCursor string
+	// ScheduleGaps describes gaps in the selected service's schedule.
+	ScheduleGaps []ScheduleGap
+	// LastReconcileAt is the last successful scheduler reconciliation time.
+	LastReconcileAt *time.Time
 }
 
-// VisibleChange holds Cron Controller visible change data.
-type VisibleChange struct {
-	// OriginalJSON records original allowlisted value encoded as JSON.
-	OriginalJSON string `json:"original_json"`
-	// CurrentJSON records current allowlisted value encoded as JSON.
-	CurrentJSON string `json:"current_json"`
-}
-
-// StartRunRequest holds Cron Controller start run request data.
-type StartRunRequest struct {
-	// JobID records stable job identifier.
-	JobID string `json:"job_id"`
-	// RerunOf records optional source run for a rerun.
-	RerunOf string `json:"rerun_of"`
-	// ServiceID records service incarnation approved in the preview.
-	ServiceID string `json:"service_id"`
-	// ServiceVersion records optimistic version approved in the preview.
-	ServiceVersion *uint64 `json:"service_version,omitempty"`
-	// Actor records operator making the launch request.
-	Actor string `json:"actor"`
-	// Source records source identifies the trusted caller for the operation.
-	Source string `json:"source"`
-	// IdempotencyKey records required operation identity for idempotent replay.
-	IdempotencyKey string `json:"idempotency_key"`
-}
-
-// ResolveRunRequest holds Cron Controller resolve run request data.
-type ResolveRunRequest struct {
-	// RunID records run holding the uncertain slot.
-	RunID string `json:"run_id"`
-	// ServiceID records service incarnation shown in the resolution preview.
-	ServiceID string `json:"service_id"`
-	// ServiceVersion records service version shown in the preview when it exists.
-	ServiceVersion *uint64 `json:"service_version,omitempty"`
-	// ServiceRemoved records whether the targeted service was observed removed.
-	ServiceRemoved bool `json:"service_removed"`
-	// Actor records operator requesting resolution.
-	Actor string `json:"actor"`
-	// Reason records required operator justification.
-	Reason string `json:"reason"`
-	// IdempotencyKey records required operation identity for idempotent replay.
-	IdempotencyKey string `json:"idempotency_key"`
+// ServiceRun contains a run with its first page of artifacts.
+type ServiceRun struct {
+	// Run is the execution summary.
+	Run Run
+	// Artifacts contains the first artifact page.
+	Artifacts []Artifact
+	// ArtifactsNextCursor is the cursor for the next page of artifacts.
+	ArtifactsNextCursor string
 }

@@ -1532,6 +1532,7 @@
     "startedAt": "Время начала",
     "finishedAt": "Время завершения",
     "artifacts": "Артефакты",
+    "loadMoreArtifacts": "Загрузить ещё артефакты",
     "artifactsForRun": "Артефакты запуска №{runId}",
     "openArtifacts": "Открыть артефакты запуска №{runId}",
     "runSections": "Разделы запуска",
@@ -1663,7 +1664,7 @@
     },
     "reasons": {
       "snapshot_missing": "Снимок исходного запуска не был записан.",
-      "stale_preview": "Сервис изменился после предпросмотра.",
+      "stale_preview": "Сервис изменился при запуске.",
       "service_removed": "Сервис удалён.",
       "schedule_removed": "Расписание удалено.",
       "invalid_schedule": "Недопустимое расписание.",

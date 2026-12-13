@@ -1,53 +1,40 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { fetchCronRunArtifacts, type CronArtifact } from "../../api/cron";
 import { t } from "../../i18n";
 import { formatDate } from "../../utils/format";
+import AppButton from "../common/AppButton.vue";
 import AppTable from "../common/AppTable.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import CronErrorNotice from "./CronErrorNotice.vue";
 
-const props = defineProps<{ runID: string; summaryFields?: string[] }>();
-const artifacts = ref<CronArtifact[]>([]);
+const props = defineProps<{ runID: string; initialArtifacts: CronArtifact[]; initialCursor: string }>();
+const artifacts = ref([...props.initialArtifacts]);
 const outputFields = ref<string[]>([]);
-const cursor = ref<string>();
+const cursor = ref(props.initialCursor);
 const loading = ref(false);
 const error = ref<unknown>();
-let generation = 0;
 
 const fields = computed(() => [...new Set([
-  ...(props.summaryFields ?? []),
   ...outputFields.value,
   ...artifacts.value.flatMap((artifact) => Object.keys(artifact.fields)),
 ])]);
 
-async function loadRemaining() {
-  const currentGeneration = generation;
+async function loadNextPage() {
+  if (!cursor.value || loading.value) return;
   loading.value = true;
   error.value = undefined;
   try {
-    do {
-      const page = await fetchCronRunArtifacts(props.runID, { cursor: cursor.value });
-      if (currentGeneration !== generation) return;
-      artifacts.value.push(...page.artifacts);
-      outputFields.value.push(...page.output_fields);
-      cursor.value = page.next_cursor || undefined;
-    } while (cursor.value);
+    const page = await fetchCronRunArtifacts(props.runID, cursor.value);
+    artifacts.value.push(...page.artifacts);
+    outputFields.value.push(...page.output_fields);
+    cursor.value = page.next_cursor;
   } catch (failure) {
-    if (currentGeneration === generation) error.value = failure;
+    error.value = failure;
   } finally {
-    if (currentGeneration === generation) loading.value = false;
+    loading.value = false;
   }
 }
-
-watch(() => props.runID, () => {
-  generation++;
-  artifacts.value = [];
-  outputFields.value = [];
-  cursor.value = undefined;
-  void loadRemaining();
-}, { immediate: true });
-onBeforeUnmount(() => { generation++; });
 </script>
 
 <template>
@@ -63,7 +50,7 @@ onBeforeUnmount(() => { generation++; });
       <td class="cron-artifacts-desktop-cell"><time :datetime="artifact.observed_at">{{ formatDate(artifact.observed_at) }}</time></td>
       <td v-for="name in fields" :key="name" class="cron-artifacts-desktop-cell">
         <template v-if="Object.hasOwn(artifact.fields, name)">
-          {{ artifact.fields[name].value === '' ? t('cron.emptyString') : artifact.fields[name].value }}
+          {{ artifact.fields[name] === '' ? t('cron.emptyString') : artifact.fields[name] }}
         </template>
         <template v-else>{{ t('common.notApplicable') }}</template>
       </td>
@@ -73,7 +60,7 @@ onBeforeUnmount(() => { generation++; });
           <dl class="cron-artifacts-mobile-details">
             <div v-for="name in fields" :key="name">
               <dt>{{ name }}</dt>
-              <dd>{{ Object.hasOwn(artifact.fields, name) ? (artifact.fields[name].value === '' ? t('cron.emptyString') : artifact.fields[name].value) : t('common.notApplicable') }}</dd>
+              <dd>{{ Object.hasOwn(artifact.fields, name) ? (artifact.fields[name] === '' ? t('cron.emptyString') : artifact.fields[name]) : t('common.notApplicable') }}</dd>
             </div>
           </dl>
         </div>
@@ -81,6 +68,9 @@ onBeforeUnmount(() => { generation++; });
     </tr>
   </AppTable>
   <AppTableEmpty v-if="loading" role="status" :message="t('common.loading')" />
-  <CronErrorNotice v-else-if="error" :error="error" :retry="loadRemaining" />
+  <CronErrorNotice v-else-if="error" :error="error" :retry="loadNextPage" />
+  <AppButton v-else-if="cursor" compact variant="secondary" @click="loadNextPage">
+    {{ t('cron.loadMoreArtifacts') }}
+  </AppButton>
   <AppTableEmpty v-else-if="!artifacts.length" :message="t('cron.noArtifacts')" />
 </template>

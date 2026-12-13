@@ -93,14 +93,6 @@ type Invoker interface {
 	//
 	// GET /api/v1/config
 	GetConfig(ctx context.Context) (*UIConfigResponse, error)
-	// GetCronLaunchPreview invokes getCronLaunchPreview operation.
-	//
-	// GET /api/v1/cron/jobs/{jobID}/preview
-	GetCronLaunchPreview(ctx context.Context, params GetCronLaunchPreviewParams) (GetCronLaunchPreviewRes, error)
-	// GetCronRun invokes getCronRun operation.
-	//
-	// GET /api/v1/cron/runs/{runID}
-	GetCronRun(ctx context.Context, params GetCronRunParams) (GetCronRunRes, error)
 	// GetCurrentUser invokes getCurrentUser operation.
 	//
 	// GET /api/v1/users/me
@@ -221,10 +213,6 @@ type Invoker interface {
 	//
 	// GET /api/v1/cluster/events
 	ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error)
-	// ListCronJobs invokes listCronJobs operation.
-	//
-	// GET /api/v1/cron/jobs
-	ListCronJobs(ctx context.Context) (ListCronJobsRes, error)
 	// ListCronRunArtifacts invokes listCronRunArtifacts operation.
 	//
 	// GET /api/v1/cron/runs/{runID}/artifacts
@@ -305,14 +293,6 @@ type Invoker interface {
 	//
 	// PUT /api/v1/assistant/chats/{conversationID}/title
 	RenameAssistantChat(ctx context.Context, request *AssistantChatTitleRequest, params RenameAssistantChatParams) (RenameAssistantChatRes, error)
-	// RerunCronRun invokes rerunCronRun operation.
-	//
-	// POST /api/v1/cron/runs/{runID}/rerun
-	RerunCronRun(ctx context.Context, request *CronStartRunRequest, params RerunCronRunParams) (RerunCronRunRes, error)
-	// ResolveCronRun invokes resolveCronRun operation.
-	//
-	// POST /api/v1/cron/runs/{runID}/resolve
-	ResolveCronRun(ctx context.Context, request *CronResolveRunRequest, params ResolveCronRunParams) (ResolveCronRunRes, error)
 	// RestartSwarmService invokes restartSwarmService operation.
 	//
 	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -343,8 +323,8 @@ type Invoker interface {
 	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error)
 	// StartCronRun invokes startCronRun operation.
 	//
-	// POST /api/v1/cron/jobs/{jobID}/runs
-	StartCronRun(ctx context.Context, request *CronStartRunRequest, params StartCronRunParams) (StartCronRunRes, error)
+	// POST /api/v1/swarm/services/{serviceID}/cron/runs
+	StartCronRun(ctx context.Context, params StartCronRunParams) (StartCronRunRes, error)
 	// SyncSecretManager invokes syncSecretManager operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/sync
@@ -1845,208 +1825,6 @@ func (c *Client) sendGetConfig(ctx context.Context) (res *UIConfigResponse, err 
 
 	stage = "DecodeResponse"
 	result, err := decodeGetConfigResponse(resp)
-	if err != nil {
-		return res, errors.Wrap(err, "decode response")
-	}
-
-	return result, nil
-}
-
-// GetCronLaunchPreview invokes getCronLaunchPreview operation.
-//
-// GET /api/v1/cron/jobs/{jobID}/preview
-func (c *Client) GetCronLaunchPreview(ctx context.Context, params GetCronLaunchPreviewParams) (GetCronLaunchPreviewRes, error) {
-	res, err := c.sendGetCronLaunchPreview(ctx, params)
-	return res, err
-}
-
-func (c *Client) sendGetCronLaunchPreview(ctx context.Context, params GetCronLaunchPreviewParams) (res GetCronLaunchPreviewRes, err error) {
-	otelAttrs := []attribute.KeyValue{
-		otelogen.OperationID("getCronLaunchPreview"),
-		semconv.HTTPRequestMethodKey.String("GET"),
-		semconv.URLTemplateKey.String("/api/v1/cron/jobs/{jobID}/preview"),
-	}
-	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
-
-	// Run stopwatch.
-	startTime := time.Now()
-	defer func() {
-		// Use floating point division here for higher precision (instead of Millisecond method).
-		elapsedDuration := time.Since(startTime)
-		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
-	}()
-
-	// Increment request counter.
-	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-
-	// Start a span for this request.
-	ctx, span := c.cfg.Tracer.Start(ctx, GetCronLaunchPreviewOperation,
-		trace.WithAttributes(otelAttrs...),
-		clientSpanKind,
-	)
-	// Track stage for error reporting.
-	var stage string
-	defer func() {
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, stage)
-			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-		}
-		span.End()
-	}()
-
-	stage = "BuildURL"
-	u := uri.Clone(c.requestURL(ctx))
-	var pathParts [3]string
-	pathParts[0] = "/api/v1/cron/jobs/"
-	{
-		// Encode "jobID" parameter.
-		e := uri.NewPathEncoder(uri.PathEncoderConfig{
-			Param:   "jobID",
-			Style:   uri.PathStyleSimple,
-			Explode: false,
-		})
-		if err := func() error {
-			return e.EncodeValue(conv.StringToString(params.JobID))
-		}(); err != nil {
-			return res, errors.Wrap(err, "encode path")
-		}
-		encoded, err := e.Result()
-		if err != nil {
-			return res, errors.Wrap(err, "encode path")
-		}
-		pathParts[1] = encoded
-	}
-	pathParts[2] = "/preview"
-	uri.AddPathParts(u, pathParts[:]...)
-
-	stage = "EncodeQueryParams"
-	q := uri.NewQueryEncoder()
-	{
-		// Encode "rerun_of" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "rerun_of",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.RerunOf.Get(); ok {
-				return e.EncodeValue(conv.StringToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	u.RawQuery = q.Values().Encode()
-
-	stage = "EncodeRequest"
-	r, err := ht.NewRequest(ctx, "GET", u)
-	if err != nil {
-		return res, errors.Wrap(err, "create request")
-	}
-
-	stage = "SendRequest"
-	resp, err := c.cfg.Client.Do(r)
-	if err != nil {
-		return res, errors.Wrap(err, "do request")
-	}
-	body := resp.Body
-	defer body.Close()
-
-	stage = "DecodeResponse"
-	result, err := decodeGetCronLaunchPreviewResponse(resp)
-	if err != nil {
-		return res, errors.Wrap(err, "decode response")
-	}
-
-	return result, nil
-}
-
-// GetCronRun invokes getCronRun operation.
-//
-// GET /api/v1/cron/runs/{runID}
-func (c *Client) GetCronRun(ctx context.Context, params GetCronRunParams) (GetCronRunRes, error) {
-	res, err := c.sendGetCronRun(ctx, params)
-	return res, err
-}
-
-func (c *Client) sendGetCronRun(ctx context.Context, params GetCronRunParams) (res GetCronRunRes, err error) {
-	otelAttrs := []attribute.KeyValue{
-		otelogen.OperationID("getCronRun"),
-		semconv.HTTPRequestMethodKey.String("GET"),
-		semconv.URLTemplateKey.String("/api/v1/cron/runs/{runID}"),
-	}
-	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
-
-	// Run stopwatch.
-	startTime := time.Now()
-	defer func() {
-		// Use floating point division here for higher precision (instead of Millisecond method).
-		elapsedDuration := time.Since(startTime)
-		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
-	}()
-
-	// Increment request counter.
-	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-
-	// Start a span for this request.
-	ctx, span := c.cfg.Tracer.Start(ctx, GetCronRunOperation,
-		trace.WithAttributes(otelAttrs...),
-		clientSpanKind,
-	)
-	// Track stage for error reporting.
-	var stage string
-	defer func() {
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, stage)
-			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-		}
-		span.End()
-	}()
-
-	stage = "BuildURL"
-	u := uri.Clone(c.requestURL(ctx))
-	var pathParts [2]string
-	pathParts[0] = "/api/v1/cron/runs/"
-	{
-		// Encode "runID" parameter.
-		e := uri.NewPathEncoder(uri.PathEncoderConfig{
-			Param:   "runID",
-			Style:   uri.PathStyleSimple,
-			Explode: false,
-		})
-		if err := func() error {
-			return e.EncodeValue(conv.StringToString(params.RunID))
-		}(); err != nil {
-			return res, errors.Wrap(err, "encode path")
-		}
-		encoded, err := e.Result()
-		if err != nil {
-			return res, errors.Wrap(err, "encode path")
-		}
-		pathParts[1] = encoded
-	}
-	uri.AddPathParts(u, pathParts[:]...)
-
-	stage = "EncodeRequest"
-	r, err := ht.NewRequest(ctx, "GET", u)
-	if err != nil {
-		return res, errors.Wrap(err, "create request")
-	}
-
-	stage = "SendRequest"
-	resp, err := c.cfg.Client.Do(r)
-	if err != nil {
-		return res, errors.Wrap(err, "do request")
-	}
-	body := resp.Body
-	defer body.Close()
-
-	stage = "DecodeResponse"
-	result, err := decodeGetCronRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -4959,78 +4737,6 @@ func (c *Client) sendListClusterJournalEvents(ctx context.Context, params ListCl
 	return result, nil
 }
 
-// ListCronJobs invokes listCronJobs operation.
-//
-// GET /api/v1/cron/jobs
-func (c *Client) ListCronJobs(ctx context.Context) (ListCronJobsRes, error) {
-	res, err := c.sendListCronJobs(ctx)
-	return res, err
-}
-
-func (c *Client) sendListCronJobs(ctx context.Context) (res ListCronJobsRes, err error) {
-	otelAttrs := []attribute.KeyValue{
-		otelogen.OperationID("listCronJobs"),
-		semconv.HTTPRequestMethodKey.String("GET"),
-		semconv.URLTemplateKey.String("/api/v1/cron/jobs"),
-	}
-	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
-
-	// Run stopwatch.
-	startTime := time.Now()
-	defer func() {
-		// Use floating point division here for higher precision (instead of Millisecond method).
-		elapsedDuration := time.Since(startTime)
-		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
-	}()
-
-	// Increment request counter.
-	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-
-	// Start a span for this request.
-	ctx, span := c.cfg.Tracer.Start(ctx, ListCronJobsOperation,
-		trace.WithAttributes(otelAttrs...),
-		clientSpanKind,
-	)
-	// Track stage for error reporting.
-	var stage string
-	defer func() {
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, stage)
-			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-		}
-		span.End()
-	}()
-
-	stage = "BuildURL"
-	u := uri.Clone(c.requestURL(ctx))
-	var pathParts [1]string
-	pathParts[0] = "/api/v1/cron/jobs"
-	uri.AddPathParts(u, pathParts[:]...)
-
-	stage = "EncodeRequest"
-	r, err := ht.NewRequest(ctx, "GET", u)
-	if err != nil {
-		return res, errors.Wrap(err, "create request")
-	}
-
-	stage = "SendRequest"
-	resp, err := c.cfg.Client.Do(r)
-	if err != nil {
-		return res, errors.Wrap(err, "do request")
-	}
-	body := resp.Body
-	defer body.Close()
-
-	stage = "DecodeResponse"
-	result, err := decodeListCronJobsResponse(resp)
-	if err != nil {
-		return res, errors.Wrap(err, "decode response")
-	}
-
-	return result, nil
-}
-
 // ListCronRunArtifacts invokes listCronRunArtifacts operation.
 //
 // GET /api/v1/cron/runs/{runID}/artifacts
@@ -5101,74 +4807,6 @@ func (c *Client) sendListCronRunArtifacts(ctx context.Context, params ListCronRu
 
 	stage = "EncodeQueryParams"
 	q := uri.NewQueryEncoder()
-	{
-		// Encode "field_name" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "field_name",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.FieldName.Get(); ok {
-				return e.EncodeValue(conv.StringToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "field_type" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "field_type",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.FieldType.Get(); ok {
-				return e.EncodeValue(conv.StringToString(string(val)))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "field_value" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "field_value",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.FieldValue.Get(); ok {
-				return e.EncodeValue(conv.StringToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "page_size" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "page_size",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.PageSize.Get(); ok {
-				return e.EncodeValue(conv.Int32ToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
 	{
 		// Encode "cursor" parameter.
 		cfg := uri.QueryParameterEncodingConfig{
@@ -5263,18 +4901,15 @@ func (c *Client) sendListCronRuns(ctx context.Context, params ListCronRunsParams
 	stage = "EncodeQueryParams"
 	q := uri.NewQueryEncoder()
 	{
-		// Encode "job_id" parameter.
+		// Encode "service_name" parameter.
 		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "job_id",
+			Name:    "service_name",
 			Style:   uri.QueryStyleForm,
 			Explode: true,
 		}
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.JobID.Get(); ok {
-				return e.EncodeValue(conv.StringToString(val))
-			}
-			return nil
+			return e.EncodeValue(conv.StringToString(params.ServiceName))
 		}); err != nil {
 			return res, errors.Wrap(err, "encode query")
 		}
@@ -5290,177 +4925,6 @@ func (c *Client) sendListCronRuns(ctx context.Context, params ListCronRunsParams
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.StackName.Get(); ok {
 				return e.EncodeValue(conv.StringToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "service_name" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "service_name",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.ServiceName.Get(); ok {
-				return e.EncodeValue(conv.StringToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "status" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "status",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if params.Status != nil {
-				return e.EncodeArray(func(e uri.Encoder) error {
-					for i, item := range params.Status {
-						if err := func() error {
-							return e.EncodeValue(conv.StringToString(item))
-						}(); err != nil {
-							return errors.Wrapf(err, "[%d]", i)
-						}
-					}
-					return nil
-				})
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "source" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "source",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if params.Source != nil {
-				return e.EncodeArray(func(e uri.Encoder) error {
-					for i, item := range params.Source {
-						if err := func() error {
-							return e.EncodeValue(conv.StringToString(item))
-						}(); err != nil {
-							return errors.Wrapf(err, "[%d]", i)
-						}
-					}
-					return nil
-				})
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "from" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "from",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.From.Get(); ok {
-				return e.EncodeValue(conv.DateTimeToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "to" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "to",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.To.Get(); ok {
-				return e.EncodeValue(conv.DateTimeToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "field_name" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "field_name",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.FieldName.Get(); ok {
-				return e.EncodeValue(conv.StringToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "field_type" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "field_type",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.FieldType.Get(); ok {
-				return e.EncodeValue(conv.StringToString(string(val)))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "field_value" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "field_value",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.FieldValue.Get(); ok {
-				return e.EncodeValue(conv.StringToString(val))
-			}
-			return nil
-		}); err != nil {
-			return res, errors.Wrap(err, "encode query")
-		}
-	}
-	{
-		// Encode "page_size" parameter.
-		cfg := uri.QueryParameterEncodingConfig{
-			Name:    "page_size",
-			Style:   uri.QueryStyleForm,
-			Explode: true,
-		}
-
-		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.PageSize.Get(); ok {
-				return e.EncodeValue(conv.Int32ToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -7350,222 +6814,6 @@ func (c *Client) sendRenameAssistantChat(ctx context.Context, request *Assistant
 	return result, nil
 }
 
-// RerunCronRun invokes rerunCronRun operation.
-//
-// POST /api/v1/cron/runs/{runID}/rerun
-func (c *Client) RerunCronRun(ctx context.Context, request *CronStartRunRequest, params RerunCronRunParams) (RerunCronRunRes, error) {
-	res, err := c.sendRerunCronRun(ctx, request, params)
-	return res, err
-}
-
-func (c *Client) sendRerunCronRun(ctx context.Context, request *CronStartRunRequest, params RerunCronRunParams) (res RerunCronRunRes, err error) {
-	otelAttrs := []attribute.KeyValue{
-		otelogen.OperationID("rerunCronRun"),
-		semconv.HTTPRequestMethodKey.String("POST"),
-		semconv.URLTemplateKey.String("/api/v1/cron/runs/{runID}/rerun"),
-	}
-	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
-
-	// Run stopwatch.
-	startTime := time.Now()
-	defer func() {
-		// Use floating point division here for higher precision (instead of Millisecond method).
-		elapsedDuration := time.Since(startTime)
-		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
-	}()
-
-	// Increment request counter.
-	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-
-	// Start a span for this request.
-	ctx, span := c.cfg.Tracer.Start(ctx, RerunCronRunOperation,
-		trace.WithAttributes(otelAttrs...),
-		clientSpanKind,
-	)
-	// Track stage for error reporting.
-	var stage string
-	defer func() {
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, stage)
-			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-		}
-		span.End()
-	}()
-
-	stage = "BuildURL"
-	u := uri.Clone(c.requestURL(ctx))
-	var pathParts [3]string
-	pathParts[0] = "/api/v1/cron/runs/"
-	{
-		// Encode "runID" parameter.
-		e := uri.NewPathEncoder(uri.PathEncoderConfig{
-			Param:   "runID",
-			Style:   uri.PathStyleSimple,
-			Explode: false,
-		})
-		if err := func() error {
-			return e.EncodeValue(conv.StringToString(params.RunID))
-		}(); err != nil {
-			return res, errors.Wrap(err, "encode path")
-		}
-		encoded, err := e.Result()
-		if err != nil {
-			return res, errors.Wrap(err, "encode path")
-		}
-		pathParts[1] = encoded
-	}
-	pathParts[2] = "/rerun"
-	uri.AddPathParts(u, pathParts[:]...)
-
-	stage = "EncodeRequest"
-	r, err := ht.NewRequest(ctx, "POST", u)
-	if err != nil {
-		return res, errors.Wrap(err, "create request")
-	}
-	if err := encodeRerunCronRunRequest(request, r); err != nil {
-		return res, errors.Wrap(err, "encode request")
-	}
-
-	stage = "EncodeHeaderParams"
-	h := uri.NewHeaderEncoder(r.Header)
-	{
-		cfg := uri.HeaderParameterEncodingConfig{
-			Name:    "Idempotency-Key",
-			Explode: false,
-		}
-		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
-			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
-		}); err != nil {
-			return res, errors.Wrap(err, "encode header")
-		}
-	}
-
-	stage = "SendRequest"
-	resp, err := c.cfg.Client.Do(r)
-	if err != nil {
-		return res, errors.Wrap(err, "do request")
-	}
-	body := resp.Body
-	defer body.Close()
-
-	stage = "DecodeResponse"
-	result, err := decodeRerunCronRunResponse(resp)
-	if err != nil {
-		return res, errors.Wrap(err, "decode response")
-	}
-
-	return result, nil
-}
-
-// ResolveCronRun invokes resolveCronRun operation.
-//
-// POST /api/v1/cron/runs/{runID}/resolve
-func (c *Client) ResolveCronRun(ctx context.Context, request *CronResolveRunRequest, params ResolveCronRunParams) (ResolveCronRunRes, error) {
-	res, err := c.sendResolveCronRun(ctx, request, params)
-	return res, err
-}
-
-func (c *Client) sendResolveCronRun(ctx context.Context, request *CronResolveRunRequest, params ResolveCronRunParams) (res ResolveCronRunRes, err error) {
-	otelAttrs := []attribute.KeyValue{
-		otelogen.OperationID("resolveCronRun"),
-		semconv.HTTPRequestMethodKey.String("POST"),
-		semconv.URLTemplateKey.String("/api/v1/cron/runs/{runID}/resolve"),
-	}
-	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
-
-	// Run stopwatch.
-	startTime := time.Now()
-	defer func() {
-		// Use floating point division here for higher precision (instead of Millisecond method).
-		elapsedDuration := time.Since(startTime)
-		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
-	}()
-
-	// Increment request counter.
-	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-
-	// Start a span for this request.
-	ctx, span := c.cfg.Tracer.Start(ctx, ResolveCronRunOperation,
-		trace.WithAttributes(otelAttrs...),
-		clientSpanKind,
-	)
-	// Track stage for error reporting.
-	var stage string
-	defer func() {
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, stage)
-			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-		}
-		span.End()
-	}()
-
-	stage = "BuildURL"
-	u := uri.Clone(c.requestURL(ctx))
-	var pathParts [3]string
-	pathParts[0] = "/api/v1/cron/runs/"
-	{
-		// Encode "runID" parameter.
-		e := uri.NewPathEncoder(uri.PathEncoderConfig{
-			Param:   "runID",
-			Style:   uri.PathStyleSimple,
-			Explode: false,
-		})
-		if err := func() error {
-			return e.EncodeValue(conv.StringToString(params.RunID))
-		}(); err != nil {
-			return res, errors.Wrap(err, "encode path")
-		}
-		encoded, err := e.Result()
-		if err != nil {
-			return res, errors.Wrap(err, "encode path")
-		}
-		pathParts[1] = encoded
-	}
-	pathParts[2] = "/resolve"
-	uri.AddPathParts(u, pathParts[:]...)
-
-	stage = "EncodeRequest"
-	r, err := ht.NewRequest(ctx, "POST", u)
-	if err != nil {
-		return res, errors.Wrap(err, "create request")
-	}
-	if err := encodeResolveCronRunRequest(request, r); err != nil {
-		return res, errors.Wrap(err, "encode request")
-	}
-
-	stage = "EncodeHeaderParams"
-	h := uri.NewHeaderEncoder(r.Header)
-	{
-		cfg := uri.HeaderParameterEncodingConfig{
-			Name:    "Idempotency-Key",
-			Explode: false,
-		}
-		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
-			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
-		}); err != nil {
-			return res, errors.Wrap(err, "encode header")
-		}
-	}
-
-	stage = "SendRequest"
-	resp, err := c.cfg.Client.Do(r)
-	if err != nil {
-		return res, errors.Wrap(err, "do request")
-	}
-	body := resp.Body
-	defer body.Close()
-
-	stage = "DecodeResponse"
-	result, err := decodeResolveCronRunResponse(resp)
-	if err != nil {
-		return res, errors.Wrap(err, "decode response")
-	}
-
-	return result, nil
-}
-
 // RestartSwarmService invokes restartSwarmService operation.
 //
 // Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -8033,17 +7281,17 @@ func (c *Client) sendSearchAssistantPostmortems(ctx context.Context, params Sear
 
 // StartCronRun invokes startCronRun operation.
 //
-// POST /api/v1/cron/jobs/{jobID}/runs
-func (c *Client) StartCronRun(ctx context.Context, request *CronStartRunRequest, params StartCronRunParams) (StartCronRunRes, error) {
-	res, err := c.sendStartCronRun(ctx, request, params)
+// POST /api/v1/swarm/services/{serviceID}/cron/runs
+func (c *Client) StartCronRun(ctx context.Context, params StartCronRunParams) (StartCronRunRes, error) {
+	res, err := c.sendStartCronRun(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendStartCronRun(ctx context.Context, request *CronStartRunRequest, params StartCronRunParams) (res StartCronRunRes, err error) {
+func (c *Client) sendStartCronRun(ctx context.Context, params StartCronRunParams) (res StartCronRunRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("startCronRun"),
 		semconv.HTTPRequestMethodKey.String("POST"),
-		semconv.URLTemplateKey.String("/api/v1/cron/jobs/{jobID}/runs"),
+		semconv.URLTemplateKey.String("/api/v1/swarm/services/{serviceID}/cron/runs"),
 	}
 	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
 
@@ -8077,16 +7325,16 @@ func (c *Client) sendStartCronRun(ctx context.Context, request *CronStartRunRequ
 	stage = "BuildURL"
 	u := uri.Clone(c.requestURL(ctx))
 	var pathParts [3]string
-	pathParts[0] = "/api/v1/cron/jobs/"
+	pathParts[0] = "/api/v1/swarm/services/"
 	{
-		// Encode "jobID" parameter.
+		// Encode "serviceID" parameter.
 		e := uri.NewPathEncoder(uri.PathEncoderConfig{
-			Param:   "jobID",
+			Param:   "serviceID",
 			Style:   uri.PathStyleSimple,
 			Explode: false,
 		})
 		if err := func() error {
-			return e.EncodeValue(conv.StringToString(params.JobID))
+			return e.EncodeValue(conv.StringToString(params.ServiceID))
 		}(); err != nil {
 			return res, errors.Wrap(err, "encode path")
 		}
@@ -8096,16 +7344,13 @@ func (c *Client) sendStartCronRun(ctx context.Context, request *CronStartRunRequ
 		}
 		pathParts[1] = encoded
 	}
-	pathParts[2] = "/runs"
+	pathParts[2] = "/cron/runs"
 	uri.AddPathParts(u, pathParts[:]...)
 
 	stage = "EncodeRequest"
 	r, err := ht.NewRequest(ctx, "POST", u)
 	if err != nil {
 		return res, errors.Wrap(err, "create request")
-	}
-	if err := encodeStartCronRunRequest(request, r); err != nil {
-		return res, errors.Wrap(err, "encode request")
 	}
 
 	stage = "EncodeHeaderParams"

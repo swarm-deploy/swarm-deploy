@@ -69,7 +69,8 @@ and Git checkout across restarts.
 ## Optional Cron Controller
 
 Cron is disabled by default. To enable it on a trusted internal network, deploy
-a reachable Cron Controller and set `cron.endpoint`:
+a reachable Cron Controller and set `cron.endpoint`. Realtime requires a
+controller that supports `StartServiceRun` and `ListServiceRuns`:
 
 ```yaml
 cron:

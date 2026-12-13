@@ -1,4 +1,4 @@
-import type { CronRun } from "../../api/cron";
+import type { CronRunSummary } from "../../api/cron";
 import { enumLabel, formatNumber, t } from "../../i18n";
 
 export function runStatus(status: string) {
@@ -22,7 +22,7 @@ export function statusVariant(status: string) {
   }
 }
 
-export function runActor(run: CronRun) {
+export function runActor(run: CronRunSummary) {
   return run.actor || (
     run.trigger_source === "manual" || run.trigger_source === "rerun"
       ? t("cron.unauthenticated")
@@ -40,15 +40,11 @@ export function executionDuration(start?: string, finish?: string) {
     : t("cron.hoursMinutesSeconds", { ...units, hours: formatNumber(Math.floor(seconds / 3600)) });
 }
 
-export function newConfirmationKey() {
+export function newIdempotencyKey() {
   // Swarm Deploy also supports plain HTTP, where randomUUID may be unavailable.
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
-}
-
-export function isServiceVersion(value: number | undefined): value is number {
-  return value !== undefined && Number.isSafeInteger(value) && value >= 0;
 }

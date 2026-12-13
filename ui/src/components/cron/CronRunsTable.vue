@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import type { CronRun, CronScheduleGap } from "../../api/cron";
+import type { CronRunSummary, CronScheduleGap } from "../../api/cron";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
@@ -10,7 +10,7 @@ import CronRunArtifacts from "./CronRunArtifacts.vue";
 import { executionDuration, runActor, runStatus, statusVariant } from "./cronPresentation";
 
 const props = defineProps<{
-  runs: CronRun[];
+  runs: CronRunSummary[];
   gaps: CronScheduleGap[];
   initialRunID?: string;
 }>();
@@ -86,7 +86,7 @@ function toggleArtifacts(runID: string) {
       </tr>
       <tr v-if="expandedRunID === run.run_id" class="cron-artifacts-row">
         <td colspan="4">
-          <CronRunArtifacts :key="run.run_id" :runID="run.run_id" :summary-fields="run.spec_summary?.output_fields" />
+          <CronRunArtifacts :key="run.run_id" :runID="run.run_id" :initial-artifacts="run.artifacts" :initial-cursor="run.artifacts_next_cursor" />
         </td>
       </tr>
     </template>

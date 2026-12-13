@@ -125,51 +125,6 @@ func (m *MockClient) EXPECT() *MockClientMockRecorder {
 	return m.recorder
 }
 
-// GetLaunchPreview mocks base method.
-func (m *MockClient) GetLaunchPreview(ctx context.Context, jobID, rerunOf string) (domain.LaunchPreview, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetLaunchPreview", ctx, jobID, rerunOf)
-	ret0, _ := ret[0].(domain.LaunchPreview)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetLaunchPreview indicates an expected call of GetLaunchPreview.
-func (mr *MockClientMockRecorder) GetLaunchPreview(ctx, jobID, rerunOf any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetLaunchPreview", reflect.TypeOf((*MockClient)(nil).GetLaunchPreview), ctx, jobID, rerunOf)
-}
-
-// GetRun mocks base method.
-func (m *MockClient) GetRun(ctx context.Context, runID string) (domain.RunDetails, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetRun", ctx, runID)
-	ret0, _ := ret[0].(domain.RunDetails)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetRun indicates an expected call of GetRun.
-func (mr *MockClientMockRecorder) GetRun(ctx, runID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRun", reflect.TypeOf((*MockClient)(nil).GetRun), ctx, runID)
-}
-
-// ListJobs mocks base method.
-func (m *MockClient) ListJobs(ctx context.Context) (domain.ListJobsResult, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListJobs", ctx)
-	ret0, _ := ret[0].(domain.ListJobsResult)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ListJobs indicates an expected call of ListJobs.
-func (mr *MockClientMockRecorder) ListJobs(ctx any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListJobs", reflect.TypeOf((*MockClient)(nil).ListJobs), ctx)
-}
-
 // ListRunArtifacts mocks base method.
 func (m *MockClient) ListRunArtifacts(ctx context.Context, runID string, query domain.ArtifactsQuery) (domain.ListArtifactsResult, error) {
 	m.ctrl.T.Helper()
@@ -185,47 +140,32 @@ func (mr *MockClientMockRecorder) ListRunArtifacts(ctx, runID, query any) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListRunArtifacts", reflect.TypeOf((*MockClient)(nil).ListRunArtifacts), ctx, runID, query)
 }
 
-// ListRuns mocks base method.
-func (m *MockClient) ListRuns(ctx context.Context, query domain.ListRunsQuery) (domain.ListRunsResult, error) {
+// ListServiceRuns mocks base method.
+func (m *MockClient) ListServiceRuns(ctx context.Context, serviceName, stackName, cursor string) (domain.ServiceRunsResult, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListRuns", ctx, query)
-	ret0, _ := ret[0].(domain.ListRunsResult)
+	ret := m.ctrl.Call(m, "ListServiceRuns", ctx, serviceName, stackName, cursor)
+	ret0, _ := ret[0].(domain.ServiceRunsResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// ListRuns indicates an expected call of ListRuns.
-func (mr *MockClientMockRecorder) ListRuns(ctx, query any) *gomock.Call {
+// ListServiceRuns indicates an expected call of ListServiceRuns.
+func (mr *MockClientMockRecorder) ListServiceRuns(ctx, serviceName, stackName, cursor any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListRuns", reflect.TypeOf((*MockClient)(nil).ListRuns), ctx, query)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListServiceRuns", reflect.TypeOf((*MockClient)(nil).ListServiceRuns), ctx, serviceName, stackName, cursor)
 }
 
-// ResolveRun mocks base method.
-func (m *MockClient) ResolveRun(ctx context.Context, request domain.ResolveRunRequest) (domain.Run, error) {
+// StartServiceRun mocks base method.
+func (m *MockClient) StartServiceRun(ctx context.Context, serviceID, actor, idempotencyKey string) (string, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ResolveRun", ctx, request)
-	ret0, _ := ret[0].(domain.Run)
+	ret := m.ctrl.Call(m, "StartServiceRun", ctx, serviceID, actor, idempotencyKey)
+	ret0, _ := ret[0].(string)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// ResolveRun indicates an expected call of ResolveRun.
-func (mr *MockClientMockRecorder) ResolveRun(ctx, request any) *gomock.Call {
+// StartServiceRun indicates an expected call of StartServiceRun.
+func (mr *MockClientMockRecorder) StartServiceRun(ctx, serviceID, actor, idempotencyKey any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResolveRun", reflect.TypeOf((*MockClient)(nil).ResolveRun), ctx, request)
-}
-
-// StartRun mocks base method.
-func (m *MockClient) StartRun(ctx context.Context, request domain.StartRunRequest) (domain.Run, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "StartRun", ctx, request)
-	ret0, _ := ret[0].(domain.Run)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// StartRun indicates an expected call of StartRun.
-func (mr *MockClientMockRecorder) StartRun(ctx, request any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StartRun", reflect.TypeOf((*MockClient)(nil).StartRun), ctx, request)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StartServiceRun", reflect.TypeOf((*MockClient)(nil).StartServiceRun), ctx, serviceID, actor, idempotencyKey)
 }

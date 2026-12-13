@@ -16,13 +16,12 @@ type Reader interface {
 	ListRunArtifacts(ctx context.Context, runID string, query ArtifactsQuery) (ListArtifactsResult, error)
 }
 
-// Client adds logs and operator actions to the read-only Cron port.
+// Client provides the Cron operations used by the HTTP server.
 type Client interface {
-	Reader
-	// GetLaunchPreview returns an allowlisted comparison and admission decision.
-	GetLaunchPreview(ctx context.Context, jobID, rerunOf string) (LaunchPreview, error)
-	// StartRun submits an idempotent launch using the previewed service revision.
-	StartRun(ctx context.Context, request StartRunRequest) (Run, error)
-	// ResolveRun submits an idempotent request to release an uncertain slot.
-	ResolveRun(ctx context.Context, request ResolveRunRequest) (Run, error)
+	// ListServiceRuns returns a page of service history with the first artifact page per run.
+	ListServiceRuns(ctx context.Context, serviceName, stackName, cursor string) (ServiceRunsResult, error)
+	// ListRunArtifacts returns a filtered page of a run's projected artifacts.
+	ListRunArtifacts(ctx context.Context, runID string, query ArtifactsQuery) (ListArtifactsResult, error)
+	// StartServiceRun submits a manual launch by its current Swarm service ID.
+	StartServiceRun(ctx context.Context, serviceID, actor, idempotencyKey string) (string, error)
 }

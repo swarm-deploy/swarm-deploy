@@ -1,97 +1,26 @@
 paths:
-  /api/v1/cron/jobs:
-    get:
-      operationId: listCronJobs
-      responses:
-        '200':
-          description: Discovered Cron jobs and scheduler reconcile time.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CronListJobsResult'
-        '400':
-          $ref: '#/components/responses/CronBadRequest'
-        '403':
-          $ref: '#/components/responses/CronForbidden'
-        '404':
-          $ref: '#/components/responses/CronNotFound'
-        '409':
-          $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
-        '422':
-          $ref: '#/components/responses/CronUnprocessableEntity'
-        '503':
-          $ref: '#/components/responses/CronServiceUnavailable'
   /api/v1/cron/runs:
     get:
       operationId: listCronRuns
       parameters:
-      - name: job_id
+      - name: service_name
         in: query
+        required: true
+        description: Full Swarm service name, including the stack prefix when present.
         schema:
           type: string
+          minLength: 1
       - name: stack_name
         in: query
         schema:
           type: string
-      - name: service_name
-        in: query
-        schema:
-          type: string
-      - name: status
-        in: query
-        schema:
-          type: array
-          items:
-            type: string
-      - name: source
-        in: query
-        schema:
-          type: array
-          items:
-            type: string
-      - name: from
-        in: query
-        schema:
-          type: string
-          format: date-time
-      - name: to
-        in: query
-        schema:
-          type: string
-          format: date-time
-      - name: field_name
-        in: query
-        schema:
-          type: string
-      - name: field_type
-        in: query
-        schema:
-          type: string
-          enum:
-          - ''
-          - string
-          - number
-          - boolean
-      - name: field_value
-        in: query
-        schema:
-          type: string
-      - name: page_size
-        in: query
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 100
       - name: cursor
         in: query
         schema:
           type: string
       responses:
         '200':
-          description: Matching runs and coverage before artifact filtering.
+          description: Manual and scheduled runs, each with its first page of artifacts, for the selected service.
           content:
             application/json:
               schema:
@@ -104,39 +33,6 @@ paths:
           $ref: '#/components/responses/CronNotFound'
         '409':
           $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
-        '422':
-          $ref: '#/components/responses/CronUnprocessableEntity'
-        '503':
-          $ref: '#/components/responses/CronServiceUnavailable'
-  /api/v1/cron/runs/{runID}:
-    get:
-      operationId: getCronRun
-      parameters:
-      - name: runID
-        in: path
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      responses:
-        '200':
-          description: Run, execution tasks, and the first page of artifacts.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CronRunDetails'
-        '400':
-          $ref: '#/components/responses/CronBadRequest'
-        '403':
-          $ref: '#/components/responses/CronForbidden'
-        '404':
-          $ref: '#/components/responses/CronNotFound'
-        '409':
-          $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
         '422':
           $ref: '#/components/responses/CronUnprocessableEntity'
         '503':
@@ -151,30 +47,6 @@ paths:
           type: string
           minLength: 1
         required: true
-      - name: field_name
-        in: query
-        schema:
-          type: string
-      - name: field_type
-        in: query
-        schema:
-          type: string
-          enum:
-          - ''
-          - string
-          - number
-          - boolean
-      - name: field_value
-        in: query
-        schema:
-          type: string
-      - name: page_size
-        in: query
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 100
       - name: cursor
         in: query
         schema:
@@ -194,75 +66,33 @@ paths:
           $ref: '#/components/responses/CronNotFound'
         '409':
           $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
         '422':
           $ref: '#/components/responses/CronUnprocessableEntity'
         '503':
           $ref: '#/components/responses/CronServiceUnavailable'
-  /api/v1/cron/jobs/{jobID}/preview:
-    get:
-      operationId: getCronLaunchPreview
-      parameters:
-      - name: jobID
-        in: path
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - name: rerun_of
-        in: query
-        schema:
-          type: string
-      responses:
-        '200':
-          description: Launch admission and allowlisted differences for the current service.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CronLaunchPreview'
-        '400':
-          $ref: '#/components/responses/CronBadRequest'
-        '403':
-          $ref: '#/components/responses/CronForbidden'
-        '404':
-          $ref: '#/components/responses/CronNotFound'
-        '409':
-          $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
-        '422':
-          $ref: '#/components/responses/CronUnprocessableEntity'
-        '503':
-          $ref: '#/components/responses/CronServiceUnavailable'
-  /api/v1/cron/jobs/{jobID}/runs:
+  /api/v1/swarm/services/{serviceID}/cron/runs:
     post:
       operationId: startCronRun
       parameters:
-      - name: jobID
+      - name: serviceID
         in: path
+        required: true
         schema:
           type: string
           minLength: 1
-        required: true
       - name: Idempotency-Key
         in: header
         required: true
         schema:
           type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CronStartRunRequest'
+          minLength: 1
       responses:
         '202':
-          description: Recorded launch result.
+          description: The controller accepted the manual run.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CronRun'
+                $ref: '#/components/schemas/CronStartRunResult'
         '400':
           $ref: '#/components/responses/CronBadRequest'
         '403':
@@ -271,92 +101,6 @@ paths:
           $ref: '#/components/responses/CronNotFound'
         '409':
           $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
-        '422':
-          $ref: '#/components/responses/CronUnprocessableEntity'
-        '503':
-          $ref: '#/components/responses/CronServiceUnavailable'
-  /api/v1/cron/runs/{runID}/rerun:
-    post:
-      operationId: rerunCronRun
-      parameters:
-      - name: runID
-        in: path
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CronStartRunRequest'
-      responses:
-        '202':
-          description: Recorded rerun result.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CronRun'
-        '400':
-          $ref: '#/components/responses/CronBadRequest'
-        '403':
-          $ref: '#/components/responses/CronForbidden'
-        '404':
-          $ref: '#/components/responses/CronNotFound'
-        '409':
-          $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
-        '422':
-          $ref: '#/components/responses/CronUnprocessableEntity'
-        '503':
-          $ref: '#/components/responses/CronServiceUnavailable'
-  /api/v1/cron/runs/{runID}/resolve:
-    post:
-      operationId: resolveCronRun
-      parameters:
-      - name: runID
-        in: path
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CronResolveRunRequest'
-      responses:
-        '200':
-          description: Recorded resolution result.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CronRun'
-        '400':
-          $ref: '#/components/responses/CronBadRequest'
-        '403':
-          $ref: '#/components/responses/CronForbidden'
-        '404':
-          $ref: '#/components/responses/CronNotFound'
-        '409':
-          $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
         '422':
           $ref: '#/components/responses/CronUnprocessableEntity'
         '503':
@@ -387,12 +131,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/CronError'
-    CronUnsupportedMediaType:
-      description: The request must use application/json.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/CronError'
     CronUnprocessableEntity:
       description: The service specification does not allow the operation.
       content:
@@ -406,265 +144,36 @@ components:
           schema:
             $ref: '#/components/schemas/CronError'
   schemas:
-    CronListJobsResult:
+    CronRunSummary:
       type: object
-      required:
-      - jobs
-      properties:
-        jobs:
-          description: Discovered jobs, including historical job identities.
-          type: array
-          items:
-            $ref: '#/components/schemas/CronJob'
-        last_reconcile_at:
-          description: Time of the last successful scheduler reconcile.
-          type: string
-          format: date-time
-    CronJob:
-      type: object
-      required:
-      - job_id
-      - service_name
-      - stack_name
-      - current_service_id
-      - service_exists
-      - active
-      - schedule_expr
-      - effective_tz
-      - next_due_times
-      - spec_error
-      - mapping_error
-      - blocked
-      - block_reason
-      - blocking_run_id
-      properties:
-        job_id:
-          description: Stable controller job identifier.
-          type: string
-        service_name:
-          description: Swarm service name.
-          type: string
-        stack_name:
-          description: Swarm stack name.
-          type: string
-        current_service_id:
-          description: Last bound Swarm service identity.
-          type: string
-        service_exists:
-          description: Whether the service is currently present.
-          type: boolean
-        active:
-          description: Whether the service has an active schedule.
-          type: boolean
-        schedule_expr:
-          description: Configured schedule expression.
-          type: string
-        effective_tz:
-          description: Resolved schedule timezone.
-          type: string
-        next_due_at:
-          description: Next saved occurrence.
-          type: string
-          format: date-time
-        next_due_times:
-          description: Up to three upcoming occurrences starting with the next saved occurrence.
-          type: array
-          items:
-            type: string
-            format: date-time
-        spec_error:
-          description: Stable spec validation error.
-          type: string
-        mapping_error:
-          description: Stable artifact rule validation error.
-          type: string
-        blocked:
-          description: Whether the job is currently blocked.
-          type: boolean
-        block_reason:
-          description: Stable admission block reason.
-          type: string
-        blocking_run_id:
-          description: Run currently holding the slot, when applicable.
-          type: string
-        last_run:
-          $ref: '#/components/schemas/CronRun'
-        last_success_run:
-          $ref: '#/components/schemas/CronRun'
-        observed_version:
-          description: Version seen during discovery.
-          type: integer
-          format: uint64
-        last_reconcile_at:
-          description: Time of the last successful scheduler reconcile.
-          type: string
-          format: date-time
-    CronRun:
-      type: object
-      required:
-      - run_id
-      - job_id
-      - service_id
-      - schedule_expr
-      - effective_tz
-      - trigger_source
-      - actor
-      - rerun_of
-      - stage
-      - status
-      - reason
-      - holds_slot
-      - blocking_run_id
-      - collection_status
-      - collection_reason
+      required: [run_id, trigger_source, actor, status, reason, artifacts, artifacts_next_cursor]
       properties:
         run_id:
-          description: Stable run identifier.
-          type: string
-        job_id:
-          description: Owning job identifier.
-          type: string
-        service_id:
-          description: Swarm service incarnation targeted by this run.
-          type: string
-        spec_summary:
-          $ref: '#/components/schemas/CronSpecSummary'
-        schedule_expr:
-          description: Schedule expression at launch.
-          type: string
-        effective_tz:
-          description: Resolved timezone at launch.
           type: string
         trigger_source:
-          description: Source of the launch.
           type: string
         actor:
-          description: Operator who requested a manual operation.
-          type: string
-        rerun_of:
-          description: Source run identifier for a rerun.
-          type: string
-        stage:
-          description: Durable execution stage.
           type: string
         status:
-          description: Execution outcome.
           type: string
         reason:
-          description: Stable execution outcome reason.
           type: string
-        holds_slot:
-          description: Whether the run owns the job slot.
-          type: boolean
-        blocking_run_id:
-          description: Slot owner that prevented launch, when applicable.
-          type: string
-        collection_status:
-          description: Artifact collection status, independent of execution.
-          type: string
-        collection_reason:
-          description: Stable artifact collection diagnostic.
-          type: string
-        scheduled_at:
-          description: Scheduled occurrence for scheduler-triggered runs.
+        created_at:
           type: string
           format: date-time
         started_at:
-          description: Time when launch was acknowledged or confirmed.
           type: string
           format: date-time
         finished_at:
-          description: Time when execution finished, if known.
           type: string
           format: date-time
-        created_at:
-          description: Time when the run was recorded.
-          type: string
-          format: date-time
-        updated_at:
-          description: Latest execution state update.
-          type: string
-          format: date-time
-    CronSpecSummary:
-      type: object
-      required:
-      - service_id
-      - service_version
-      - image
-      - image_digest
-      - mode
-      - restart_policy_condition
-      - update_failure_action
-      - schedule
-      - effective_tz
-      - rules_source
-      - output_fields
-      - env_count
-      - args_count
-      - mounts_count
-      - secrets_count
-      - configs_count
-      properties:
-        service_id:
-          description: Swarm service identity.
-          type: string
-        service_version:
-          description: Observed optimistic service version.
-          type: integer
-          format: uint64
-        image:
-          description: Normalized image reference.
-          type: string
-        image_digest:
-          description: Immutable image digest, when present.
-          type: string
-        mode:
-          description: Scheduling mode.
-          type: string
-        replicas:
-          description: Desired replica count, when defined.
-          type: integer
-          format: uint64
-        restart_policy_condition:
-          description: Configured restart condition.
-          type: string
-        update_failure_action:
-          description: Configured update failure action.
-          type: string
-        schedule:
-          description: Validated schedule expression.
-          type: string
-        effective_tz:
-          description: Resolved timezone.
-          type: string
-        rules_source:
-          description: Rule source, or unknown while image rules are unresolved.
-          type: string
-        output_fields:
-          description: Redacted output field names.
+        artifacts:
           type: array
           items:
-            type: string
-        env_count:
-          description: Number of environment entries.
-          type: integer
-          format: int64
-        args_count:
-          description: Number of arguments.
-          type: integer
-          format: int64
-        mounts_count:
-          description: Number of mounts.
-          type: integer
-          format: int64
-        secrets_count:
-          description: Number of secret references.
-          type: integer
-          format: int64
-        configs_count:
-          description: Number of config references.
-          type: integer
-          format: int64
+            $ref: '#/components/schemas/CronArtifact'
+        artifacts_next_cursor:
+          description: Cursor for the next page of artifacts, if any.
+          type: string
     CronListRunsResult:
       type: object
       required:
@@ -676,17 +185,15 @@ components:
           description: Matching runs in descending creation order.
           type: array
           items:
-            $ref: '#/components/schemas/CronRun'
+            $ref: '#/components/schemas/CronRunSummary'
         next_cursor:
           description: Cursor for the next page, if any.
           type: string
         schedule_gaps:
-          description: Gaps in the selected schedules before applying the output field filter.
+          description: Gaps in the selected service's schedule.
           type: array
           items:
             $ref: '#/components/schemas/CronScheduleGap'
-        coverage:
-          $ref: '#/components/schemas/CronCoverage'
         last_reconcile_at:
           description: Time of the last successful scheduler reconcile.
           type: string
@@ -694,12 +201,8 @@ components:
     CronScheduleGap:
       type: object
       required:
-      - job_id
       - reason
       properties:
-        job_id:
-          description: Owning job identifier.
-          type: string
         from:
           description: First omitted occurrence or start of discontinued scheduling.
           type: string
@@ -715,193 +218,6 @@ components:
         reason:
           description: Stable gap reason.
           type: string
-    CronCoverage:
-      type: object
-      required:
-      - incomplete_observations
-      - unmapped_jobs
-      - pending_collections
-      properties:
-        incomplete_observations:
-          description: Number of runs with uncertain execution or incomplete collection.
-          type: integer
-          format: int64
-        unmapped_jobs:
-          description: Number of selected jobs with rule or service mapping errors.
-          type: integer
-          format: int64
-        pending_collections:
-          description: Number of runs awaiting collection.
-          type: integer
-          format: int64
-        last_incomplete_at:
-          description: Latest timestamp among incomplete run observations and schedule gaps.
-          type: string
-          format: date-time
-    CronRunDetails:
-      type: object
-      required:
-      - tasks
-      - reruns
-      - artifacts
-      - artifacts_next_cursor
-      - can_resolve
-      - resolve_block_reason
-      - current_service_id
-      - service_removed
-      - slot_held
-      properties:
-        run:
-          $ref: '#/components/schemas/CronRun'
-        tasks:
-          description: Tasks attributed to this run.
-          type: array
-          items:
-            $ref: '#/components/schemas/CronRunTask'
-        reruns:
-          description: Runs launched from this run.
-          type: array
-          items:
-            $ref: '#/components/schemas/CronRun'
-        original_run:
-          $ref: '#/components/schemas/CronRun'
-        artifacts:
-          description: First page of safe artifacts.
-          type: array
-          items:
-            $ref: '#/components/schemas/CronArtifact'
-        artifacts_next_cursor:
-          description: Cursor for the next artifact page.
-          type: string
-        can_resolve:
-          description: Whether live evidence allows manual slot resolution.
-          type: boolean
-        resolve_block_reason:
-          description: Stable reason resolution is unavailable.
-          type: string
-        current_service_id:
-          description: Current service identifier or removed target for resolution.
-          type: string
-        current_service_version:
-          description: Current observed service version when available.
-          type: integer
-          format: uint64
-        service_removed:
-          description: Whether the service has been removed.
-          type: boolean
-        slot_held:
-          description: Whether this run currently holds the execution slot.
-          type: boolean
-        last_reconcile_at:
-          description: Time of the last successful scheduler reconcile.
-          type: string
-          format: date-time
-    CronRunTask:
-      type: object
-      required:
-      - task_id
-      - run_id
-      - slot
-      - desired_state
-      - state
-      - node_id
-      - node_os
-      - node_arch
-      - image
-      - image_digest
-      - error_message
-      - collection_status
-      - collection_reason
-      - collection_attempts
-      - tty
-      properties:
-        task_id:
-          description: Swarm task identifier.
-          type: string
-        run_id:
-          description: Owning run identifier.
-          type: string
-        slot:
-          description: Swarm replica slot.
-          type: integer
-          format: int64
-        desired_state:
-          description: Last desired task state.
-          type: string
-        state:
-          description: Last observed task state.
-          type: string
-        node_id:
-          description: Assigned Swarm node.
-          type: string
-        node_os:
-          description: Worker operating system.
-          type: string
-        node_arch:
-          description: Worker architecture.
-          type: string
-        image:
-          description: Normalized image reference.
-          type: string
-        image_digest:
-          description: Saved immutable image digest.
-          type: string
-        exit_code:
-          description: Exit code, when a container was observed.
-          type: integer
-          format: int64
-        error_message:
-          description: Sanitized task outcome code.
-          type: string
-        created_at:
-          description: Swarm task creation time.
-          type: string
-          format: date-time
-        started_at:
-          description: Earliest confirmed running observation.
-          type: string
-          format: date-time
-        finished_at:
-          description: Confirmed task termination time.
-          type: string
-          format: date-time
-        rules:
-          $ref: '#/components/schemas/CronRulesSnapshot'
-        collection_status:
-          description: Current artifact collection status.
-          type: string
-        collection_reason:
-          description: Stable collection diagnostic.
-          type: string
-        collection_attempts:
-          description: Number of started attempts.
-          type: integer
-          format: int64
-        next_attempt_at:
-          description: Earliest next retry or current attempt lease expiry.
-          type: string
-          format: date-time
-        collection_deadline:
-          description: End of this task's collection budget.
-          type: string
-          format: date-time
-        tty:
-          description: Whether the task uses a raw terminal log stream.
-          type: boolean
-    CronRulesSnapshot:
-      type: object
-      required:
-      - source
-      - output_fields
-      properties:
-        source:
-          description: Source of the task rules.
-          type: string
-        output_fields:
-          description: Redacted output field names from the resolved rules.
-          type: array
-          items:
-            type: string
     CronListArtifactsResult:
       type: object
       required:
@@ -924,116 +240,18 @@ components:
           type: string
     CronArtifact:
       type: object
-      required:
-      - artifact_id
-      - run_id
-      - task_id
-      - stream
-      - fields
-      - sanitized_source
+      required: [artifact_id, fields]
       properties:
         artifact_id:
-          description: Stable artifact identifier.
-          type: string
-        run_id:
-          description: Owning run identifier.
-          type: string
-        task_id:
-          description: Source Swarm task.
           type: string
         observed_at:
-          description: Log observation timestamp.
           type: string
           format: date-time
-        stream:
-          description: Originating Docker log stream.
-          type: string
         fields:
-          description: Only the projected safe fields.
           type: object
+          description: Projected field values in their canonical text representation.
           additionalProperties:
-            $ref: '#/components/schemas/CronArtifactValue'
-        sanitized_source:
-          description: Source reconstructed from the projected fields.
-          type: string
-    CronArtifactValue:
-      type: object
-      required:
-      - type
-      - value
-      properties:
-        type:
-          description: Original scalar type.
-          type: string
-        value:
-          description: Canonical scalar text.
-          type: string
-    CronLaunchPreview:
-      type: object
-      required:
-      - job_id
-      - rerun_of
-      - service_id
-      - original_unavailable_reason
-      - changed_fields
-      - comparison_scope
-      - can_start
-      - block_reason
-      - blocking_run_id
-      properties:
-        job_id:
-          description: Stable job identifier.
-          type: string
-        rerun_of:
-          description: Optional source run.
-          type: string
-        service_id:
-          description: Previewed service incarnation.
-          type: string
-        service_version:
-          description: Previewed optimistic service version.
-          type: integer
-          format: uint64
-        original:
-          $ref: '#/components/schemas/CronSpecSummary'
-        original_unavailable_reason:
-          description: Reason an original snapshot is absent.
-          type: string
-        current:
-          $ref: '#/components/schemas/CronSpecSummary'
-        changed_fields:
-          description: Differences between allowlisted fields.
-          type: object
-          additionalProperties:
-            $ref: '#/components/schemas/CronVisibleChange'
-        comparison_scope:
-          description: Scope of the comparison.
-          type: string
-        next_due_at:
-          description: Next saved schedule occurrence.
-          type: string
-          format: date-time
-        can_start:
-          description: Whether the current snapshot passed launch checks.
-          type: boolean
-        block_reason:
-          description: Stable admission block reason.
-          type: string
-        blocking_run_id:
-          description: Slot owner, when it prevented launch.
-          type: string
-    CronVisibleChange:
-      type: object
-      required:
-      - original_json
-      - current_json
-      properties:
-        original_json:
-          description: Original allowlisted value encoded as JSON.
-          type: string
-        current_json:
-          description: Current allowlisted value encoded as JSON.
-          type: string
+            type: string
     CronError:
       type: object
       required:
@@ -1048,31 +266,9 @@ components:
           type: string
         blocking_run_id:
           type: string
-    CronStartRunRequest:
+    CronStartRunResult:
       type: object
-      required: [service_id, service_version]
+      required: [run_id]
       properties:
-        service_id:
+        run_id:
           type: string
-          minLength: 1
-        service_version:
-          type: integer
-          format: uint64
-    CronResolveRunRequest:
-      type: object
-      required:
-      - service_id
-      - service_removed
-      - reason
-      properties:
-        service_id:
-          type: string
-          minLength: 1
-        service_version:
-          type: integer
-          format: uint64
-        service_removed:
-          type: boolean
-        reason:
-          type: string
-          minLength: 1

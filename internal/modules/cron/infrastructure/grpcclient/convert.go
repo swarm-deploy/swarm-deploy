@@ -196,28 +196,18 @@ func mapArtifactValue(msg *pb.ArtifactValue) domain.ArtifactValue {
 	}
 }
 
-func mapGetLaunchPreviewResponse(msg *pb.GetLaunchPreviewResponse) domain.LaunchPreview {
-	return domain.LaunchPreview{
-		JobID:                     msg.GetJobId(),
-		RerunOf:                   msg.GetRerunOf(),
-		ServiceID:                 msg.GetServiceId(),
-		ServiceVersion:            msg.ServiceVersion,
-		Original:                  mapOptional(msg.GetOriginal(), mapSpecSummary),
-		OriginalUnavailableReason: msg.GetOriginalUnavailableReason(),
-		Current:                   mapOptional(msg.GetCurrent(), mapSpecSummary),
-		ChangedFields:             convertMap(msg.GetChangedFields(), mapVisibleChange),
-		ComparisonScope:           msg.GetComparisonScope(),
-		NextDueAt:                 timestamp(msg.GetNextDueAt()),
-		CanStart:                  msg.GetCanStart(),
-		BlockReason:               msg.GetBlockReason(),
-		BlockingRunID:             msg.GetBlockingRunId(),
-	}
-}
-
-func mapVisibleChange(msg *pb.VisibleChange) domain.VisibleChange {
-	return domain.VisibleChange{
-		OriginalJSON: msg.GetOriginalJson(),
-		CurrentJSON:  msg.GetCurrentJson(),
+func mapListServiceRunsResponse(msg *pb.ListServiceRunsResponse) domain.ServiceRunsResult {
+	return domain.ServiceRunsResult{
+		Runs: convertSlice(msg.GetRuns(), func(item *pb.RunWithArtifacts) domain.ServiceRun {
+			return domain.ServiceRun{
+				Run:                 mapRun(item.GetRun()),
+				Artifacts:           convertSlice(item.GetArtifacts(), mapArtifact),
+				ArtifactsNextCursor: item.GetArtifactsNextCursor(),
+			}
+		}),
+		NextCursor:      msg.GetNextCursor(),
+		ScheduleGaps:    convertSlice(msg.GetScheduleGaps(), mapScheduleGap),
+		LastReconcileAt: timestamp(msg.GetLastReconcileAt()),
 	}
 }
 

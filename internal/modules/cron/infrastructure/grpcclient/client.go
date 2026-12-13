@@ -28,7 +28,10 @@ type Client struct {
 	api  pb.CronControllerServiceClient
 }
 
-var _ domain.Client = (*Client)(nil)
+var (
+	_ domain.Client = (*Client)(nil)
+	_ domain.Reader = (*Client)(nil)
+)
 
 // New validates optional TLS material and creates a non-blocking gRPC channel.
 func New(cfg config.CronSpec) (*Client, error) {
@@ -131,43 +134,33 @@ func (c *Client) ListRunArtifacts(
 	return mapListRunArtifactsResponse(response), nil
 }
 
-// GetLaunchPreview returns allowlisted launch inputs and the admission decision.
-func (c *Client) GetLaunchPreview(ctx context.Context, jobID, rerunOf string) (domain.LaunchPreview, error) {
+// ListServiceRuns returns service history and the first page of artifacts per run.
+func (c *Client) ListServiceRuns(
+	ctx context.Context, serviceName, stackName, cursor string,
+) (domain.ServiceRunsResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, rpcTimeout)
 	defer cancel()
-	response, err := c.api.GetLaunchPreview(ctx, &pb.GetLaunchPreviewRequest{JobId: jobID, RerunOf: rerunOf})
-	if err != nil {
-		return domain.LaunchPreview{}, translateError(err)
-	}
-	return mapGetLaunchPreviewResponse(response), nil
-}
-
-// StartRun submits an idempotent launch using the previewed service revision.
-func (c *Client) StartRun(ctx context.Context, request domain.StartRunRequest) (domain.Run, error) {
-	ctx, cancel := context.WithTimeout(ctx, rpcTimeout)
-	defer cancel()
-	response, err := c.api.StartRun(ctx, &pb.StartRunRequest{
-		JobId: request.JobID, RerunOf: request.RerunOf, ServiceId: request.ServiceID,
-		ServiceVersion: request.ServiceVersion, Actor: request.Actor, Source: request.Source,
-		IdempotencyKey: request.IdempotencyKey,
+	response, err := c.api.ListServiceRuns(ctx, &pb.ListServiceRunsRequest{
+		ServiceName: serviceName, StackName: stackName, Cursor: cursor,
 	})
 	if err != nil {
-		return domain.Run{}, translateError(err)
+		return domain.ServiceRunsResult{}, translateError(err)
 	}
-	return mapRun(response.GetRun()), nil
+	return mapListServiceRunsResponse(response), nil
 }
 
-// ResolveRun submits an idempotent release of an uncertain slot.
-func (c *Client) ResolveRun(ctx context.Context, request domain.ResolveRunRequest) (domain.Run, error) {
+// StartServiceRun submits an idempotent manual launch by the current Swarm service ID.
+func (c *Client) StartServiceRun(ctx context.Context, serviceID, actor, idempotencyKey string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, rpcTimeout)
 	defer cancel()
-	response, err := c.api.ResolveRun(ctx, &pb.ResolveRunRequest{
-		RunId: request.RunID, ServiceId: request.ServiceID, ServiceVersion: request.ServiceVersion,
-		ServiceRemoved: request.ServiceRemoved, Actor: request.Actor, Reason: request.Reason,
-		IdempotencyKey: request.IdempotencyKey,
+	response, err := c.api.StartServiceRun(ctx, &pb.StartServiceRunRequest{
+		ServiceId: serviceID, Actor: actor, IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
-		return domain.Run{}, translateError(err)
+		return "", translateError(err)
 	}
-	return mapRun(response.GetRun()), nil
+	if response.GetRunId() == "" {
+		return "", domain.ErrUnavailable
+	}
+	return response.GetRunId(), nil
 }

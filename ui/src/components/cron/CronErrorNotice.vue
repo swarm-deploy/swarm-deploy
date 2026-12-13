@@ -18,8 +18,8 @@ const message = computed(() => {
     case "cron_disabled": return t("cron.disabled");
     case "cron_unavailable": return t("cron.unavailable");
     case "not_found": return t("cron.notFound");
-    case "launch_blocked": return t("cron.launchBlocked");
-    case "version_unavailable": return t("cron.versionUnavailable");
+    case "conflict":
+    case "unprocessable_entity": return t("cron.launchBlocked");
     default: return t("common.requestFailed");
   }
 });
@@ -31,8 +31,8 @@ const message = computed(() => {
     <span v-if="apiError?.code === 'cron_unavailable' && lastReconcile">
       {{ t('cron.lastReconcile', { time: formatDate(lastReconcile) }) }}
     </span>
-    <span v-if="apiError?.reason">{{ enumLabel('cron.reasons', apiError.reason) }}</span>
-    <span v-else-if="apiError && !['cron_disabled', 'cron_unavailable', 'not_found', 'launch_blocked', 'version_unavailable'].includes(apiError.code ?? '')">
+    <span v-if="apiError?.reason">{{ enumLabel('cron.reasons', apiError.reason.toLowerCase()) }}</span>
+    <span v-else-if="apiError && !['cron_disabled', 'cron_unavailable', 'not_found', 'conflict', 'unprocessable_entity'].includes(apiError.code ?? '')">
       {{ apiError.message }}
     </span>
     <button v-if="apiError?.blockingRunID && openRun" type="button" class="cron-link" @click="openRun(apiError.blockingRunID)">
