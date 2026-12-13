@@ -3,8 +3,6 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter, type LocationQueryRaw, type RouteLocationRaw } from "vue-router";
 import { fetchCronJobs, fetchCronRuns, type CronListJobsResult, type CronListRunsParams } from "../api/cron";
 import { t } from "../i18n";
-import { formatDate } from "../utils/format";
-import AppButton from "../components/common/AppButton.vue";
 import AppPagination from "../components/common/AppPagination.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import AppTabs from "../components/common/AppTabs.vue";
@@ -141,10 +139,6 @@ onMounted(loadJobs);
   <PageScaffold :title="t('cron.title')">
     <div class="cron-header-row">
       <AppTabs :model-value="tab" :tabs="tabs" :label="t('cron.title')" @update:model-value="selectTab" />
-      <div v-if="tab === 'runs'" class="cron-header-actions">
-        <span v-if="lastReconcile" class="meta">{{ t('cron.lastReconcile', { time: formatDate(lastReconcile) }) }}</span>
-        <AppButton compact variant="secondary" :disabled="jobsLoading" @click="refreshAll">{{ t('cron.refresh') }}</AppButton>
-      </div>
     </div>
 
     <section v-if="tab === 'jobs'" id="cron-jobs-panel" role="tabpanel" aria-labelledby="cron-jobs-tab" class="cron-content">

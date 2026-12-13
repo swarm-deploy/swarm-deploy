@@ -147,16 +147,15 @@ describe("Cron run history and routing", () => {
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Jobs");
     expect(wrapper.get('table[aria-label="Jobs"]').text()).toContain("ops_backup");
     expect(wrapper.get('table[aria-label="Jobs"] thead th').text()).toBe("Service");
-    expect(wrapper.find(".cron-header-actions").exists()).toBe(false);
+    expect(wrapper.get(".cron-header-row").text()).not.toContain("Refresh");
+    expect(wrapper.get(".cron-header-row").text()).not.toContain(formatDate(reconciledAt));
     expect(requestURLs("/api/v1/cron/jobs")).toHaveLength(1);
   });
 
-  it("retains reconciliation status and refresh on Runs", async () => {
+  it("shows Runs without reconciliation status or refresh", async () => {
     const { wrapper } = await openPage("/cron/runs");
-    expect(wrapper.get(".cron-header-actions").text()).toContain(formatDate(reconciledAt));
-    await button(wrapper, "Refresh").trigger("click");
-    await flushPromises();
-    expect(requestURLs("/api/v1/cron/jobs")).toHaveLength(2);
+    expect(wrapper.get(".cron-header-row").text()).not.toContain("Refresh");
+    expect(wrapper.get(".cron-header-row").text()).not.toContain(formatDate(reconciledAt));
   });
 
   it("shows the remaining filters and hides artifact filters when empty", async () => {
