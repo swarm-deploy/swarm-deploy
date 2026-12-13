@@ -21,6 +21,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
@@ -56,6 +57,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		&event.Module{},
 		&resources.Module{Secrets: &resourcesecrets.Domain{Store: secretsStore}},
 		&cluster.Module{NodeStore: clusterrepository.NewNodeRepository(db)},
+		&cron.Module{},
 		nil,
 		nil,
 		nil,
@@ -76,11 +78,11 @@ func TestGetUIConfig(t *testing.T) {
 		{
 			name:       "configured links",
 			linkFields: map[string]string{"trace-id": "http://tracer.example/{value}"},
-			wantJSON:   `{"web":{"ui":{"logViewer":{"linkFields":{"trace-id":"http://tracer.example/{value}"}}}}}`,
+			wantJSON:   `{"web":{"ui":{"cronEnabled":false,"logViewer":{"linkFields":{"trace-id":"http://tracer.example/{value}"}}}}}`,
 		},
 		{
 			name:     "empty links",
-			wantJSON: `{"web":{"ui":{"logViewer":{"linkFields":{}}}}}`,
+			wantJSON: `{"web":{"ui":{"cronEnabled":false,"logViewer":{"linkFields":{}}}}}`,
 		},
 	}
 	for _, tc := range testCases {
@@ -462,4 +464,31 @@ func resolvePWAURL(t *testing.T, base *url.URL, ref string) *url.URL {
 	resolved, err := base.Parse(ref)
 	require.NoError(t, err)
 	return resolved
+}
+
+func TestCronProtectionAppliesUnderBasePath(t *testing.T) {
+	app := newTestApplication(t, config.WebSpec{
+		BasePath: "/swarm", Origin: "https://swarm.example",
+	}, config.LanguageEnglish)
+
+	for _, tt := range []struct {
+		action, origin string
+		want           int
+		code           string
+	}{
+		{"", "https://swarm.example", http.StatusForbidden, "forbidden"},
+		{"cron", "http://swarm.example", http.StatusForbidden, "forbidden"},
+		{"cron", "https://swarm.example", http.StatusNotFound, "cron_disabled"},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "http://swarm.example/swarm/api/v1/cron/jobs/job/runs",
+			strings.NewReader(`{"service_id":"service","service_version":1}`))
+		req.Header.Set("X-Swarm-Deploy-Action", tt.action)
+		req.Header.Set("Origin", tt.origin)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", "key")
+		rec := httptest.NewRecorder()
+		app.server.Handler.ServeHTTP(rec, req)
+		assert.Equal(t, tt.want, rec.Code)
+		assert.Contains(t, rec.Body.String(), `"error_code":"`+tt.code+`"`)
+	}
 }

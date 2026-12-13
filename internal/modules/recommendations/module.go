@@ -43,6 +43,7 @@ func InitModule(ctx context.Context, cfg *config.Config, cnt Container) (*Module
 			analyzer.NewImageAnalyzer(),
 			analyzer.NewRestartPolicyUnspecifiedAnalyzer(),
 			analyzer.NewScheduledServiceSelfHealAnalyzer(cfg),
+			analyzer.NewCronServiceAnalyzer(),
 			analyzer.NewHostPortStartFirstAnalyzer(),
 			analyzer.NewSwarmDeployDockerConfigAnalyzer(),
 			analyzer.NewDockerSocketMountAnalyzer(),

@@ -538,7 +538,7 @@ const taskLogEntries = Array.from({ length: 20 }, (_, index) => {
 });
 
 app.get("/api/v1/config", (context) => context.json({
-  web: { ui: { logViewer: { linkFields: { "trace-id": "http://tracer.example/{value}" } } } },
+  web: { ui: { cronEnabled: false, logViewer: { linkFields: { "trace-id": "http://tracer.example/{value}" } } } },
 }));
 
 app.get("/api/tasks/:task/logs", (context) => streamSSE(context, async (stream) => {

@@ -1,0 +1,138 @@
+.cron-content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cron-content h3,
+.cron-content p {
+  margin: 0;
+}
+
+.cron-notice,
+.cron-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cron-notice {
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-card-soft);
+  overflow-wrap: anywhere;
+}
+
+.cron-notice[role="alert"] > strong {
+  color: var(--error);
+}
+
+.cron-field {
+  min-width: 0;
+}
+
+.cron-field input:not([type="checkbox"]),
+.cron-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-input);
+  color: var(--text);
+  padding: 9px 12px;
+  font: inherit;
+}
+
+.cron-field input:focus-visible,
+.cron-field textarea:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 1px;
+}
+
+.cron-empty-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cron-filter-actions {
+  grid-column: 1 / -1;
+}
+
+.cron-table th,
+.cron-table td {
+  overflow-wrap: anywhere;
+}
+
+.cron-table time {
+  white-space: nowrap;
+}
+
+.cron-gap-list {
+  min-width: 0;
+  margin: 0;
+  padding-inline-start: 24px;
+}
+
+.cron-table .meta {
+  display: block;
+  margin: 0;
+}
+
+.cron-drawer-body {
+  padding: 12px;
+}
+
+.cron-drawer-body .app-panel-header {
+  padding: 10px 12px;
+}
+
+.cron-drawer-body .app-panel-content {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.cron-drawer-panel.app-drawer-panel {
+  width: min(940px, 96vw);
+}
+
+.cron-modal-card.modal-card {
+  width: min(780px, 96vw);
+}
+
+.cron-metadata {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cron-metadata dt {
+  color: var(--muted);
+}
+
+.cron-metadata dd {
+  margin: 0;
+}
+
+.cron-source {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cron-changed td,
+.cron-changed th {
+  background: var(--surface-hover);
+}
+
+@media (max-width: 720px) {
+  .cron-drawer-panel.app-drawer-panel {
+    width: 100vw;
+  }
+}

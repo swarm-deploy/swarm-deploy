@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 
 import { t } from "../../i18n";
+import { useConfigStore } from "../../stores/config";
 import { useUIStore, type ThemeMode } from "../../stores/ui";
 import SidebarIcon from "./SidebarIcon.vue";
 
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const uiStore = useUIStore();
+const configStore = useConfigStore();
 const moreOpen = ref(false);
 const appearanceOpen = ref(false);
 const installHelpOpen = ref(false);
@@ -49,12 +51,13 @@ const themeOptions: Array<{ value: ThemeMode; label: string }> = [
   { value: "dark", label: t("navigation.dark") },
 ];
 
-const moreLinks = [
+const moreLinks = computed(() => [
   { to: "/graph", label: t("navigation.graph"), icon: "graph" },
   { to: "/cluster", label: t("navigation.cluster"), icon: "cluster" },
   { to: "/networks", label: t("common.networks"), icon: "networks" },
   { to: "/secrets", label: t("common.secrets"), icon: "secrets" },
-];
+  ...(configStore.cronEnabled ? [{ to: "/cron", label: t("cron.title"), icon: "cron" }] : []),
+]);
 
 const appVersion = computed(() => {
   const version = __SWARM_DEPLOY_VERSION__.trim() || "dev";
@@ -64,7 +67,7 @@ const currentThemeLabel = computed(
   () => themeOptions.find((option) => option.value === uiStore.themeMode)?.label ?? t("navigation.system"),
 );
 const moreActive = computed(
-  () => moreOpen.value || moreLinks.some((link) => isActive(link.to)),
+  () => moreOpen.value || moreLinks.value.some((link) => isActive(link.to)),
 );
 const scrimOpacity = computed(() => Math.max(0.35, 1 - dragOffset.value / 320));
 

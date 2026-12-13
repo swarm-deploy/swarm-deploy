@@ -1,0 +1,430 @@
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { createPinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRouter, createWebHistory, RouterView } from "vue-router";
+import type { CronArtifact, CronJob, CronLaunchPreview, CronRun, CronRunDetails, CronRunTask, CronSpecSummary } from "../api/cron";
+import { t } from "../i18n";
+import { router as appRouter } from "../router";
+import * as assistantRouting from "../router/assistant";
+import { getWebBasePath } from "../runtimeConfig";
+import { useAssistantStore } from "../stores/assistant";
+import { formatDate } from "../utils/format";
+
+vi.hoisted(() => {
+  window.matchMedia = () => ({ matches: false }) as MediaQueryList;
+});
+
+const recordedAt = "2026-12-13T04:30:00Z";
+const reconciledAt = "2026-12-13T04:29:00Z";
+const summary: CronSpecSummary = {
+  service_id: "service", service_version: 12, image: "example.test/backup:v1", image_digest: "sha256:123",
+  mode: "replicated-job", replicas: 1, restart_policy_condition: "none", update_failure_action: "pause",
+  schedule: "0 * * * *", effective_tz: "Europe/Moscow", rules_source: "service", output_fields: ["database"],
+  env_count: 2, args_count: 0, mounts_count: 1, secrets_count: 1, configs_count: 0,
+};
+const run: CronRun = {
+  run_id: "427", job_id: "backup-job", service_id: "service", spec_summary: summary, schedule_expr: summary.schedule,
+  effective_tz: summary.effective_tz, trigger_source: "manual", actor: "", rerun_of: "", stage: "finished",
+  status: "skipped", reason: "previous_active", holds_slot: false, blocking_run_id: "", collection_status: "collected",
+  collection_reason: "", created_at: "2026-12-13T04:00:00Z", finished_at: recordedAt,
+};
+const task: CronRunTask = {
+  task_id: "task-1", run_id: "427", slot: 1, desired_state: "complete", state: "complete",
+  node_id: "node-1", node_os: "linux", node_arch: "amd64", image: summary.image, image_digest: summary.image_digest,
+  exit_code: 0, error_message: "", started_at: "2026-12-13T04:29:30Z", finished_at: recordedAt,
+  collection_status: "collected", collection_reason: "", collection_attempts: 1, tty: false,
+  rules: { source: "service", output_fields: ["database", "rule_only"] },
+};
+const artifact: CronArtifact = {
+  artifact_id: "artifact-1", run_id: "427", task_id: task.task_id, stream: "stdout", observed_at: recordedAt,
+  fields: { database: { type: "string", value: "users" }, artifact_only: { type: "boolean", value: "false" } },
+  sanitized_source: '{"database":"users","artifact_only":false}',
+};
+const job: CronJob = {
+  job_id: run.job_id, service_name: "ops_backup", stack_name: "ops", current_service_id: "service",
+  service_exists: true, active: true, schedule_expr: "0 * * * *", effective_tz: "Europe/Moscow",
+  next_due_times: [], spec_error: "", mapping_error: "invalid_mapping", blocked: false, block_reason: "",
+  blocking_run_id: "", last_run: run, last_success_run: { ...run, run_id: "426", status: "succeeded" },
+  next_due_at: recordedAt,
+};
+const initialDetails: CronRunDetails = {
+  run, tasks: [task], artifacts: [artifact], original_run: { ...run, run_id: "426" }, reruns: [{ ...run, run_id: "428" }],
+  artifacts_next_cursor: "artifact-page-2", can_resolve: false, resolve_block_reason: "",
+  current_service_id: "service", current_service_version: 12, service_removed: false, slot_held: false,
+};
+const preview: CronLaunchPreview = {
+  job_id: job.job_id, rerun_of: run.run_id, service_id: "service", service_version: 13, original: summary,
+  original_unavailable_reason: "", current: { ...summary, image: "example.test/backup:v2" },
+  changed_fields: { image: { original_json: '"example.test/backup:v1"', current_json: '"example.test/backup:v2"' } },
+  comparison_scope: "visible_fields_only", next_due_at: recordedAt, can_start: true, block_reason: "", blocking_run_id: "",
+};
+
+const cleanup: Array<() => void> = [];
+let details: CronRunDetails;
+let handlers: Record<string, (url: URL, init?: RequestInit) => Response>;
+const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+  const url = new URL(path, "http://localhost");
+  const apiPath = url.pathname.replace(/^\/swarm(?=\/)/, "");
+  const handler = handlers[apiPath];
+  if (!handler) throw new Error(`Unexpected request: ${apiPath}`);
+  return handler(url, init);
+});
+
+beforeEach(() => {
+  details = initialDetails;
+  handlers = {
+    "/api/v1/cron/jobs": () => Response.json({ jobs: [job], last_reconcile_at: reconciledAt }),
+    "/api/v1/cron/runs": () => Response.json({ runs: [run], next_cursor: "", schedule_gaps: [] }),
+    "/api/v1/cron/runs/427": () => Response.json(details),
+    "/api/v1/cron/runs/426": () => Response.json({ ...details, run: { ...run, run_id: "426" }, original_run: undefined }),
+    "/api/v1/cron/runs/428": () => Response.json({ ...details, run: { ...run, run_id: "428", rerun_of: "427" } }),
+    "/api/v1/cron/jobs/backup-job/preview": () => Response.json(preview),
+  };
+  fetch.mockClear();
+  vi.stubGlobal("fetch", fetch);
+});
+
+afterEach(() => {
+  cleanup.splice(0).reverse().forEach((fn) => fn());
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function openPage(path: string, basePath = "/", assistant = false) {
+  const runtime = document.createElement("script");
+  runtime.type = "application/json";
+  runtime.id = "swarm-deploy-runtime-config";
+  runtime.textContent = JSON.stringify({ basePath });
+  document.head.append(runtime);
+  window.history.replaceState(null, "", path);
+  const history = createWebHistory(getWebBasePath());
+  const router = createRouter({ history, routes: appRouter.options.routes });
+  const pinia = createPinia();
+  const assistantStore = useAssistantStore(pinia);
+  assistantStore.enabled = assistant;
+
+  const wrapper = mount(RouterView, { attachTo: document.body, global: { plugins: [pinia, router] } });
+  cleanup.push(() => {
+    wrapper.unmount();
+    history.destroy();
+    runtime.remove();
+    window.history.replaceState(null, "", "/");
+  });
+  await router.isReady();
+  await flushPromises();
+  return { wrapper, router, assistantStore };
+}
+
+function button(wrapper: VueWrapper, label: string) {
+  const match = wrapper.findAll("button").find((item) => item.text() === label);
+  if (!match) throw new Error(`Missing button: ${label}`);
+  return match;
+}
+
+function notice(code: string, status: number, reason?: string) {
+  return Response.json({ error_code: code, error_message: "Backend detail", reason }, { status });
+}
+
+function requestURLs(path: string) {
+  return fetch.mock.calls.filter(([url]) => url.split("?")[0].endsWith(path)).map(([url]) => new URL(url, "http://localhost"));
+}
+
+function mutation(path: string, index = 0) {
+  const init = fetch.mock.calls.filter(([url]) => url.endsWith(path))[index]?.[1];
+  expect(init?.method).toBe("POST");
+  expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+  expect(new Headers(init?.headers).get("X-Swarm-Deploy-Action")).toBe("cron");
+  const key = new Headers(init?.headers).get("Idempotency-Key");
+  expect(key).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  return { payload: JSON.parse(String(init?.body)), key };
+}
+
+describe("Cron run history and routing", () => {
+  it.each(["/", "/swarm"])("opens run 427 on a direct load under %s", async (base) => {
+    const prefix = base === "/" ? "" : base;
+    const { wrapper, router } = await openPage(`${prefix}/cron/runs/427`, base);
+    expect(router.currentRoute.value.name).toBe("cron-run-details");
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Runs");
+    const drawer = wrapper.get('[role="dialog"]');
+    expect(drawer.get("h2").text()).toBe("Run #427");
+    expect(drawer.text()).toContain("ops_backup");
+    expect(drawer.text()).toContain("No authentication");
+    expect(drawer.text()).toContain("A previous run is active.");
+    expect(drawer.get(`a[href="${prefix}/cron/runs/426"]`).text()).toBe("Original run #426");
+    await drawer.get(`a[href="${prefix}/cron/runs/428"]`).trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[role="dialog"] h2').text()).toBe("Run #428");
+    expect(fetch).toHaveBeenCalledWith(`${prefix}/api/v1/cron/runs/428`, undefined);
+  });
+
+  it("uses persistent URL filters and distinguishes explicitly empty artifact data", async () => {
+    const { router, wrapper } = await openPage("/cron?stack_name=ops&service_name=ops_backup&job_id=backup-job&status=skipped&status=missed&source=manual&from=2026-12-11T00:00:00Z&to=2026-12-14T00:00:00Z&field_name=result&field_type=string&field_value=&other=preserved");
+    const [url] = requestURLs("/api/v1/cron/runs");
+    expect(url.searchParams.get("stack_name")).toBe("ops");
+    expect(url.searchParams.get("service_name")).toBe("ops_backup");
+    expect(url.searchParams.get("job_id")).toBe("backup-job");
+    expect(url.searchParams.getAll("status")).toEqual(["skipped", "missed"]);
+    expect(url.searchParams.get("source")).toBe("manual");
+    expect(url.searchParams.get("from")).toBe("2026-12-11T00:00:00Z");
+    expect(url.searchParams.get("to")).toBe("2026-12-14T00:00:00Z");
+    expect(url.searchParams.get("field_type")).toBe("string");
+    expect(url.searchParams.get("field_value")).toBe("");
+    expect(wrapper.get<HTMLInputElement>('.cron-empty-field input').element.checked).toBe(true);
+    expect(wrapper.get('table[aria-label="Runs"] tbody td:nth-child(5)').text()).toBe(t("common.notApplicable"));
+
+    await wrapper.get<HTMLInputElement>('.cron-empty-field input').setValue(false);
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.get('[role="alert"]').text()).toContain("both a valid artifact field name and a value");
+    expect(requestURLs("/api/v1/cron/runs")).toHaveLength(1);
+    const value = wrapper.findAll<HTMLInputElement>("input").find((input) => input.element.parentElement?.textContent?.trim() === "Artifact field value");
+    await value?.setValue("x=y&z");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toMatchObject({ field_name: "result", field_value: "x=y&z", other: "preserved" });
+    expect(requestURLs("/api/v1/cron/runs").at(-1)?.searchParams.get("field_value")).toBe("x=y&z");
+  });
+
+  it("shows a validation notice instead of sending a partial artifact filter from the URL", async () => {
+    const { wrapper } = await openPage("/cron/runs?field_name=result");
+    expect(wrapper.get('[role="alert"]').text()).toMatch(/both a valid artifact field name and a value/);
+    expect(requestURLs("/api/v1/cron/runs")).toHaveLength(0);
+  });
+
+  it("shows gaps, counts, UTC range, and coverage when the run page is empty", async () => {
+    handlers["/api/v1/cron/runs"] = () => Response.json({
+      runs: [], next_cursor: "", schedule_gaps: [{ job_id: job.job_id, reason: "schedule_changed", from: reconciledAt, to: recordedAt, count: 2 }],
+      coverage: { incomplete_observations: 3, unmapped_jobs: 4, pending_collections: 5, last_incomplete_at: recordedAt },
+    });
+    const { wrapper } = await openPage("/cron");
+    expect(wrapper.text()).toContain("No matching Cron runs.");
+    expect(wrapper.text()).toContain("Incomplete runs: 3");
+    expect(wrapper.text()).toContain("Jobs without a mapping: 4");
+    expect(wrapper.text()).toContain("Runs awaiting artifact collection: 5");
+    expect(wrapper.text()).toContain(formatDate(recordedAt));
+    expect(wrapper.text()).toContain("Missed occurrences: 2");
+    expect(wrapper.text()).toContain(`${reconciledAt} – ${recordedAt} (UTC)`);
+  });
+
+  it("pages forward and back with opaque cursors and jumps directly to artifacts", async () => {
+    handlers["/api/v1/cron/runs"] = (url) => Response.json(url.searchParams.has("cursor")
+      ? { runs: [{ ...run, run_id: "428" }], next_cursor: "", schedule_gaps: [] }
+      : { runs: [run], next_cursor: "opaque=1+2", schedule_gaps: [] });
+    const { wrapper, router } = await openPage("/cron/runs");
+    await button(wrapper, "Next").trigger("click");
+    await flushPromises();
+    expect(requestURLs("/api/v1/cron/runs").at(-1)?.searchParams.get("cursor")).toBe("opaque=1+2");
+    expect(wrapper.find('a[aria-label="Open artifacts for run #428"]').exists()).toBe(true);
+    await button(wrapper, "Previous").trigger("click");
+    await flushPromises();
+    expect(requestURLs("/api/v1/cron/runs").at(-1)?.searchParams.has("cursor")).toBe(false);
+    await wrapper.get('a[aria-label="Open artifacts for run #427"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe("/cron/runs/427#cron-artifacts");
+    expect(document.activeElement).toBe(wrapper.get("#cron-artifacts").element);
+  });
+
+  it("shows an outage and last known reconciliation, then retries the same page", async () => {
+    handlers["/api/v1/cron/runs"] = () => notice("cron_unavailable", 503);
+    const { wrapper } = await openPage("/cron");
+    expect(wrapper.get('[role="alert"]').text()).toContain(t("cron.unavailable"));
+    expect(wrapper.get('[role="alert"]').text()).toContain(formatDate(reconciledAt));
+    expect(wrapper.text()).not.toContain(t("cron.noRuns"));
+    handlers["/api/v1/cron/runs"] = () => Response.json({ runs: [run], schedule_gaps: [], next_cursor: "" });
+    await button(wrapper, "Retry").trigger("click");
+    await flushPromises();
+    expect(wrapper.get('table[aria-label="Runs"]').text()).toContain("ops_backup");
+  });
+
+  it("shows disabled history and distinguishes an unknown run", async () => {
+    handlers["/api/v1/cron/runs"] = () => notice("cron_disabled", 404);
+    handlers["/api/v1/cron/runs/427"] = () => notice("not_found", 404);
+    const { wrapper } = await openPage("/cron/runs/427");
+    expect(wrapper.get('#cron-runs-panel [role="alert"]').text()).toContain(t("cron.disabled"));
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toBe(t("cron.notFound"));
+    expect(wrapper.text()).not.toContain(t("cron.noRuns"));
+  });
+});
+
+describe("Cron run details", () => {
+  it("keeps and expands artifact fields independently of unavailable task logs", async () => {
+    handlers["/api/v1/cron/runs/427/tasks/task-1/logs"] = () => Response.json({
+      availability: "unavailable", reason: "task_logs_empty_or_purged", truncated: false, lines: [],
+    });
+    handlers["/api/v1/cron/runs/427/artifacts"] = () => Response.json({
+      artifacts: [{ ...artifact, artifact_id: "artifact-2", fields: { second_page: { type: "string", value: "archive" } } }],
+      output_fields: ["second_page", "metadata_only"], next_cursor: "",
+    });
+    const { wrapper } = await openPage("/cron/runs/427");
+    const table = () => wrapper.get('table[aria-label="Artifacts"]');
+    expect(table().findAll("th").map((th) => th.text())).toEqual(["Actions", "Time", "Stream", "database", "rule_only", "artifact_only"]);
+    await button(wrapper, "Show source").trigger("click");
+    expect(table().text()).toContain(artifact.sanitized_source);
+    expect(table().text()).toContain(task.task_id);
+    expect(requestURLs("/tasks/task-1/logs")).toHaveLength(0);
+    await button(wrapper, "Load logs").trigger("click");
+    await flushPromises();
+    expect(requestURLs("/tasks/task-1/logs")[0].searchParams.get("tail")).toBe("200");
+    expect(wrapper.text()).toContain("Logs unavailable");
+    expect(wrapper.text()).toContain("Task logs are empty or have been purged.");
+    expect(wrapper.text()).not.toContain(t("cron.noLogLines"));
+    expect(table().text()).toContain(artifact.sanitized_source);
+
+    await wrapper.get('nav[aria-label="Artifact pages"] button:last-child').trigger("click");
+    await flushPromises();
+    expect(requestURLs("/artifacts").at(-1)?.searchParams.get("cursor")).toBe("artifact-page-2");
+    expect(table().findAll("th").map((th) => th.text())).toContain("metadata_only");
+    expect(table().text()).toContain("archive");
+  });
+
+  it("filters persisted artifacts without consulting task logs", async () => {
+    handlers["/api/v1/cron/runs/427/artifacts"] = () => Response.json({
+      artifacts: [], output_fields: ["database"], next_cursor: "",
+    });
+    const { wrapper } = await openPage("/cron/runs/427");
+    const form = wrapper.get(".cron-artifact-filters");
+    await form.get("label:first-child input").setValue("database");
+    await form.trigger("submit");
+    expect(form.get('[role="alert"]').text()).toContain(t("cron.fieldPairRequired"));
+    expect(requestURLs("/artifacts")).toHaveLength(0);
+
+    await form.get(".cron-empty-field input").setValue(true);
+    await form.trigger("submit");
+    await flushPromises();
+    const [url] = requestURLs("/artifacts");
+    expect(url.searchParams.get("field_name")).toBe("database");
+    expect(url.searchParams.get("field_value")).toBe("");
+    expect(wrapper.text()).toContain(t("cron.noArtifacts"));
+    expect(requestURLs("/tasks/task-1/logs")).toHaveLength(0);
+  });
+
+  it("shows available bounded logs and only gives Assistant the run identifier", async () => {
+    handlers["/api/v1/cron/runs/427/tasks/task-1/logs"] = () => Response.json({
+      availability: "available", reason: "line_byte_limit", truncated: true,
+      lines: [{ timestamp: recordedAt, stream: "stderr", text: "example output line" }],
+    });
+    const ask = vi.spyOn(assistantRouting, "openNewAssistantChat");
+    const { wrapper, router, assistantStore } = await openPage("/cron/runs/427", "/", true);
+    await button(wrapper, "Load logs").trigger("click");
+    await flushPromises();
+    const logs = wrapper.get('table[aria-label="Task logs"]');
+    expect(logs.text()).toContain("stderr");
+    expect(logs.text()).toContain("example output line");
+    expect(logs.text()).toContain(formatDate(recordedAt));
+    expect(wrapper.text()).toContain("Logs available");
+    expect(wrapper.text()).toContain("Log output was truncated.");
+    await button(wrapper, "Ask Assistant").trigger("click");
+    await flushPromises();
+    expect(ask).toHaveBeenCalledWith(router);
+    expect(router.currentRoute.value.query).toEqual({ assistant: "new" });
+    expect(router.currentRoute.value.name).toBe("cron-runs");
+    expect(wrapper.find('[aria-labelledby="cron-run-title"]').exists()).toBe(false);
+    expect(assistantStore.prefilledPrompt).toBe(t("cron.askAssistantPrompt", { runId: "427" }));
+    expect(assistantStore.prefilledPrompt).not.toContain("example output line");
+    expect(assistantStore.prefilledPrompt).not.toContain("pageContext");
+  });
+
+  it("explains why a held slot cannot be resolved", async () => {
+    details = { ...details, slot_held: true, can_resolve: false, resolve_block_reason: "unsafe_idle" };
+    const { wrapper } = await openPage("/cron/runs/427");
+    expect(wrapper.text()).toContain(t("cron.resolveBlocked"));
+    expect(wrapper.text()).toContain(t("cron.reasons.unsafe_idle"));
+    expect(wrapper.findAll("button").map((item) => item.text())).not.toContain("Resolve lock");
+  });
+});
+
+describe("Cron confirmations", () => {
+  it("refreshes a stale rerun preview and uses a fresh UUID on the next confirmation", async () => {
+    const previewPath = "/api/v1/cron/jobs/backup-job/preview";
+    const rerunPath = "/api/v1/cron/runs/427/rerun";
+    handlers[rerunPath] = () => notice("conflict", 409, "stale_preview");
+    const { wrapper, router } = await openPage("/cron/runs/427");
+    const modal = () => wrapper.get('[aria-labelledby="cron-launch-title"]');
+    await button(wrapper, "Rerun").trigger("click");
+    await flushPromises();
+    expect(requestURLs(previewPath)[0].searchParams.get("rerun_of")).toBe("427");
+    expect(modal().text()).toContain("visible fields only");
+    expect(modal().get(".cron-changed").text()).toContain("example.test/backup:v1");
+    expect(modal().get(".cron-changed").text()).toContain("example.test/backup:v2");
+    await modal().trigger("submit");
+    await flushPromises();
+    expect(modal().get('[role="alert"]').text()).toContain("Refresh the preview");
+    expect(modal().get('button[type="submit"]').attributes("disabled")).toBeDefined();
+    const first = mutation(rerunPath);
+    expect(first.payload).toEqual({ service_id: "service", service_version: 13 });
+
+    handlers[previewPath] = () => Response.json({ ...preview, service_version: 14, original: null, original_unavailable_reason: "snapshot_missing" });
+    handlers[rerunPath] = () => Response.json({ ...run, run_id: "428" }, { status: 202 });
+    await button(wrapper, "Refresh preview").trigger("click");
+    await flushPromises();
+    expect(requestURLs(previewPath)).toHaveLength(2);
+    expect(modal().text()).toContain("No snapshot was recorded for the original run.");
+    await modal().trigger("submit");
+    await flushPromises();
+    const second = mutation(rerunPath, 1);
+    expect(second.payload).toEqual({ service_id: "service", service_version: 14 });
+    expect(second.key).not.toBe(first.key);
+    expect(router.currentRoute.value.fullPath).toBe("/cron/runs/428");
+  });
+
+  it("starts from Jobs, shows mapping and block information, and reuses a key on exact retry", async () => {
+    const startPath = "/api/v1/cron/jobs/backup-job/runs";
+    handlers["/api/v1/cron/jobs"] = () => Response.json({ jobs: [job, {
+      ...job, job_id: "blocked-job", service_name: "ops_blocked", blocked: true, spec_error: "invalid_schedule",
+      block_reason: "previous_active", blocking_run_id: "427",
+    }] });
+    handlers[startPath] = () => notice("cron_unavailable", 503);
+    const { wrapper } = await openPage("/cron/jobs");
+    expect(wrapper.get('[aria-selected="true"]').text()).toBe("Jobs");
+    expect(wrapper.text()).toContain("Mapping error");
+    expect(wrapper.text()).toContain("Invalid service specification");
+    expect(wrapper.text()).toContain("Blocking run #427");
+    const modal = () => wrapper.get('[aria-labelledby="cron-launch-title"]');
+    await button(wrapper, "Run now").trigger("click");
+    await flushPromises();
+    expect(requestURLs("/preview")[0].searchParams.has("rerun_of")).toBe(false);
+    await modal().trigger("submit");
+    await flushPromises();
+    expect(modal().text()).toContain(t("cron.unavailable"));
+    handlers[startPath] = () => Response.json(run, { status: 202 });
+    await modal().trigger("submit");
+    await flushPromises();
+    expect(mutation(startPath, 1)).toEqual(mutation(startPath));
+    expect(wrapper.get('[role="dialog"] h2').text()).toBe("Run #427");
+  });
+
+  it("offers a fresh launch from a run without a snapshot", async () => {
+    details = { ...details, run: { ...run, spec_summary: undefined } };
+    const { wrapper } = await openPage("/cron/runs/427");
+    await button(wrapper, "Run now").trigger("click");
+    await flushPromises();
+    expect(requestURLs("/preview")[0].searchParams.has("rerun_of")).toBe(false);
+    expect(wrapper.get('[aria-labelledby="cron-launch-title"] h2').text()).toBe("Run now");
+  });
+
+  it.each([false, true])("requires a resolution reason and sends the live identity (removed: %s)", async (removed) => {
+    const resolvePath = "/api/v1/cron/runs/427/resolve";
+    details = { ...details, can_resolve: true, slot_held: true, service_removed: removed, current_service_version: removed ? undefined : 12 };
+    handlers[resolvePath] = () => {
+      details = { ...details, slot_held: false, can_resolve: false };
+      return Response.json(run);
+    };
+    const { wrapper } = await openPage("/cron/runs/427");
+    await button(wrapper, "Resolve lock").trigger("click");
+    const modal = wrapper.get('[aria-labelledby="cron-resolve-title"]');
+    expect(modal.text()).toContain(removed ? "Service removed" : "Current service version12");
+    expect(modal.get("textarea").attributes("required")).toBeDefined();
+    await modal.get("textarea").setValue("  ");
+    await modal.trigger("submit");
+    expect(requestURLs(resolvePath)).toHaveLength(0);
+    expect(modal.get("button[type=submit]").attributes("disabled")).toBeDefined();
+    await modal.get("textarea").setValue(" Verified that the job is idle. ");
+    await modal.trigger("submit");
+    await flushPromises();
+    expect(mutation(resolvePath).payload).toEqual({
+      service_id: "service", ...(removed ? {} : { service_version: 12 }),
+      service_removed: removed, reason: "Verified that the job is idle.",
+    });
+    expect(requestURLs("/api/v1/cron/runs/427")).toHaveLength(2);
+    expect(wrapper.find('[aria-labelledby="cron-resolve-title"]').exists()).toBe(false);
+  });
+});

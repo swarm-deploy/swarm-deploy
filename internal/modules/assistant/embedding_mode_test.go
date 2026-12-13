@@ -145,7 +145,7 @@ func TestTargetResolveSemanticLookupRecordsEmbeddingUsageInChat(t *testing.T) {
 			executor := tools.NewExecutor(
 				&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 				&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-				metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, nil, nil,
+				metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, nil, nil, nil,
 			)
 			service, err := NewService(t.Context(), Config{
 				Localizer:               testAssistantTexts(t, "en"),

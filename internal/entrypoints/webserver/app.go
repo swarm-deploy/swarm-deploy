@@ -8,6 +8,7 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
@@ -194,6 +196,7 @@ func NewApplication(
 	eventModule *event.Module,
 	resourcesModule *resources.Module,
 	clusterModule *cluster.Module,
+	cronModule *cron.Module,
 	recommendations recommendationstore.Store,
 	alerts alertdomain.Store,
 	assistantService assistant.Assistant,
@@ -203,6 +206,7 @@ func NewApplication(
 ) (*Application, error) {
 	h := handlers.New(
 		webConfig.UI,
+		webConfig.Security.Authentication.Strategy(), cronModule.Client, cronModule.Enabled,
 		stackProvider,
 		gitopsModule.Store,
 		gitopsModule.SyncPauses,
@@ -226,7 +230,7 @@ func NewApplication(
 		profiles,
 	)
 
-	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(handlers.HandleHTTPError))
+	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(h.HandleHTTPError))
 	if err != nil {
 		return nil, fmt.Errorf("build ogen api server: %w", err)
 	}
@@ -237,8 +241,18 @@ func NewApplication(
 		return nil, fmt.Errorf("build authenticator: %w", err)
 	}
 
+	var origin *url.URL
+	if webConfig.Origin != "" {
+		origin, err = url.Parse(webConfig.Origin)
+		if err != nil {
+			return nil, fmt.Errorf("parse web origin: %w", err)
+		}
+	}
+	handler = middlewares.Authorize(handler, auth, eventModule.Dispatcher, webConfig.BasePath)
+	handler = middlewares.ProtectCronPosts(handler, http.NewCrossOriginProtection(), webConfig.BasePath,
+		origin, webConfig.Security.Authentication.Strategy())
 	handler = middlewares.NewLog(
-		middlewares.Authorize(handler, auth, eventModule.Dispatcher, webConfig.BasePath),
+		handler,
 		routeFinderWithBasePath(webConfig.BasePath, apiHandler.FindRoute),
 	)
 

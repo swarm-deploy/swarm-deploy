@@ -2930,6 +2930,1955 @@ func (s *CreateSecretResponse) SetName(val string) {
 	s.Name = val
 }
 
+// Ref: #/components/schemas/CronArtifact
+type CronArtifact struct {
+	// Stable artifact identifier.
+	ArtifactID string `json:"artifact_id"`
+	// Owning run identifier.
+	RunID string `json:"run_id"`
+	// Source Swarm task.
+	TaskID string `json:"task_id"`
+	// Log observation timestamp.
+	ObservedAt OptDateTime `json:"observed_at"`
+	// Originating Docker log stream.
+	Stream string `json:"stream"`
+	// Only the projected safe fields.
+	Fields CronArtifactFields `json:"fields"`
+	// Source reconstructed from the projected fields.
+	SanitizedSource string `json:"sanitized_source"`
+}
+
+// GetArtifactID returns the value of ArtifactID.
+func (s *CronArtifact) GetArtifactID() string {
+	return s.ArtifactID
+}
+
+// GetRunID returns the value of RunID.
+func (s *CronArtifact) GetRunID() string {
+	return s.RunID
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *CronArtifact) GetTaskID() string {
+	return s.TaskID
+}
+
+// GetObservedAt returns the value of ObservedAt.
+func (s *CronArtifact) GetObservedAt() OptDateTime {
+	return s.ObservedAt
+}
+
+// GetStream returns the value of Stream.
+func (s *CronArtifact) GetStream() string {
+	return s.Stream
+}
+
+// GetFields returns the value of Fields.
+func (s *CronArtifact) GetFields() CronArtifactFields {
+	return s.Fields
+}
+
+// GetSanitizedSource returns the value of SanitizedSource.
+func (s *CronArtifact) GetSanitizedSource() string {
+	return s.SanitizedSource
+}
+
+// SetArtifactID sets the value of ArtifactID.
+func (s *CronArtifact) SetArtifactID(val string) {
+	s.ArtifactID = val
+}
+
+// SetRunID sets the value of RunID.
+func (s *CronArtifact) SetRunID(val string) {
+	s.RunID = val
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *CronArtifact) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+// SetObservedAt sets the value of ObservedAt.
+func (s *CronArtifact) SetObservedAt(val OptDateTime) {
+	s.ObservedAt = val
+}
+
+// SetStream sets the value of Stream.
+func (s *CronArtifact) SetStream(val string) {
+	s.Stream = val
+}
+
+// SetFields sets the value of Fields.
+func (s *CronArtifact) SetFields(val CronArtifactFields) {
+	s.Fields = val
+}
+
+// SetSanitizedSource sets the value of SanitizedSource.
+func (s *CronArtifact) SetSanitizedSource(val string) {
+	s.SanitizedSource = val
+}
+
+// Only the projected safe fields.
+type CronArtifactFields map[string]CronArtifactValue
+
+func (s *CronArtifactFields) init() CronArtifactFields {
+	m := *s
+	if m == nil {
+		m = map[string]CronArtifactValue{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/CronArtifactValue
+type CronArtifactValue struct {
+	// Original scalar type.
+	Type string `json:"type"`
+	// Canonical scalar text.
+	Value string `json:"value"`
+}
+
+// GetType returns the value of Type.
+func (s *CronArtifactValue) GetType() string {
+	return s.Type
+}
+
+// GetValue returns the value of Value.
+func (s *CronArtifactValue) GetValue() string {
+	return s.Value
+}
+
+// SetType sets the value of Type.
+func (s *CronArtifactValue) SetType(val string) {
+	s.Type = val
+}
+
+// SetValue sets the value of Value.
+func (s *CronArtifactValue) SetValue(val string) {
+	s.Value = val
+}
+
+// Ref: #/components/schemas/CronCoverage
+type CronCoverage struct {
+	// Number of runs with uncertain execution or incomplete collection.
+	IncompleteObservations int64 `json:"incomplete_observations"`
+	// Number of selected jobs with rule or service mapping errors.
+	UnmappedJobs int64 `json:"unmapped_jobs"`
+	// Number of runs awaiting collection.
+	PendingCollections int64 `json:"pending_collections"`
+	// Latest timestamp among incomplete run observations and schedule gaps.
+	LastIncompleteAt OptDateTime `json:"last_incomplete_at"`
+}
+
+// GetIncompleteObservations returns the value of IncompleteObservations.
+func (s *CronCoverage) GetIncompleteObservations() int64 {
+	return s.IncompleteObservations
+}
+
+// GetUnmappedJobs returns the value of UnmappedJobs.
+func (s *CronCoverage) GetUnmappedJobs() int64 {
+	return s.UnmappedJobs
+}
+
+// GetPendingCollections returns the value of PendingCollections.
+func (s *CronCoverage) GetPendingCollections() int64 {
+	return s.PendingCollections
+}
+
+// GetLastIncompleteAt returns the value of LastIncompleteAt.
+func (s *CronCoverage) GetLastIncompleteAt() OptDateTime {
+	return s.LastIncompleteAt
+}
+
+// SetIncompleteObservations sets the value of IncompleteObservations.
+func (s *CronCoverage) SetIncompleteObservations(val int64) {
+	s.IncompleteObservations = val
+}
+
+// SetUnmappedJobs sets the value of UnmappedJobs.
+func (s *CronCoverage) SetUnmappedJobs(val int64) {
+	s.UnmappedJobs = val
+}
+
+// SetPendingCollections sets the value of PendingCollections.
+func (s *CronCoverage) SetPendingCollections(val int64) {
+	s.PendingCollections = val
+}
+
+// SetLastIncompleteAt sets the value of LastIncompleteAt.
+func (s *CronCoverage) SetLastIncompleteAt(val OptDateTime) {
+	s.LastIncompleteAt = val
+}
+
+// Ref: #/components/schemas/CronError
+type CronError struct {
+	ErrorCode     string    `json:"error_code"`
+	ErrorMessage  string    `json:"error_message"`
+	Reason        OptString `json:"reason"`
+	BlockingRunID OptString `json:"blocking_run_id"`
+}
+
+// GetErrorCode returns the value of ErrorCode.
+func (s *CronError) GetErrorCode() string {
+	return s.ErrorCode
+}
+
+// GetErrorMessage returns the value of ErrorMessage.
+func (s *CronError) GetErrorMessage() string {
+	return s.ErrorMessage
+}
+
+// GetReason returns the value of Reason.
+func (s *CronError) GetReason() OptString {
+	return s.Reason
+}
+
+// GetBlockingRunID returns the value of BlockingRunID.
+func (s *CronError) GetBlockingRunID() OptString {
+	return s.BlockingRunID
+}
+
+// SetErrorCode sets the value of ErrorCode.
+func (s *CronError) SetErrorCode(val string) {
+	s.ErrorCode = val
+}
+
+// SetErrorMessage sets the value of ErrorMessage.
+func (s *CronError) SetErrorMessage(val string) {
+	s.ErrorMessage = val
+}
+
+// SetReason sets the value of Reason.
+func (s *CronError) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetBlockingRunID sets the value of BlockingRunID.
+func (s *CronError) SetBlockingRunID(val OptString) {
+	s.BlockingRunID = val
+}
+
+// Ref: #/components/schemas/CronJob
+type CronJob struct {
+	// Stable controller job identifier.
+	JobID string `json:"job_id"`
+	// Swarm service name.
+	ServiceName string `json:"service_name"`
+	// Swarm stack name.
+	StackName string `json:"stack_name"`
+	// Last bound Swarm service identity.
+	CurrentServiceID string `json:"current_service_id"`
+	// Whether the service is currently present.
+	ServiceExists bool `json:"service_exists"`
+	// Whether the service has an active schedule.
+	Active bool `json:"active"`
+	// Configured schedule expression.
+	ScheduleExpr string `json:"schedule_expr"`
+	// Resolved schedule timezone.
+	EffectiveTz string `json:"effective_tz"`
+	// Next saved occurrence.
+	NextDueAt OptDateTime `json:"next_due_at"`
+	// Up to three upcoming occurrences starting with the next saved occurrence.
+	NextDueTimes []time.Time `json:"next_due_times"`
+	// Stable spec validation error.
+	SpecError string `json:"spec_error"`
+	// Stable artifact rule validation error.
+	MappingError string `json:"mapping_error"`
+	// Whether the job is currently blocked.
+	Blocked bool `json:"blocked"`
+	// Stable admission block reason.
+	BlockReason string `json:"block_reason"`
+	// Run currently holding the slot, when applicable.
+	BlockingRunID  string     `json:"blocking_run_id"`
+	LastRun        OptCronRun `json:"last_run"`
+	LastSuccessRun OptCronRun `json:"last_success_run"`
+	// Version seen during discovery.
+	ObservedVersion OptUint64 `json:"observed_version"`
+	// Time of the last successful scheduler reconcile.
+	LastReconcileAt OptDateTime `json:"last_reconcile_at"`
+}
+
+// GetJobID returns the value of JobID.
+func (s *CronJob) GetJobID() string {
+	return s.JobID
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *CronJob) GetServiceName() string {
+	return s.ServiceName
+}
+
+// GetStackName returns the value of StackName.
+func (s *CronJob) GetStackName() string {
+	return s.StackName
+}
+
+// GetCurrentServiceID returns the value of CurrentServiceID.
+func (s *CronJob) GetCurrentServiceID() string {
+	return s.CurrentServiceID
+}
+
+// GetServiceExists returns the value of ServiceExists.
+func (s *CronJob) GetServiceExists() bool {
+	return s.ServiceExists
+}
+
+// GetActive returns the value of Active.
+func (s *CronJob) GetActive() bool {
+	return s.Active
+}
+
+// GetScheduleExpr returns the value of ScheduleExpr.
+func (s *CronJob) GetScheduleExpr() string {
+	return s.ScheduleExpr
+}
+
+// GetEffectiveTz returns the value of EffectiveTz.
+func (s *CronJob) GetEffectiveTz() string {
+	return s.EffectiveTz
+}
+
+// GetNextDueAt returns the value of NextDueAt.
+func (s *CronJob) GetNextDueAt() OptDateTime {
+	return s.NextDueAt
+}
+
+// GetNextDueTimes returns the value of NextDueTimes.
+func (s *CronJob) GetNextDueTimes() []time.Time {
+	return s.NextDueTimes
+}
+
+// GetSpecError returns the value of SpecError.
+func (s *CronJob) GetSpecError() string {
+	return s.SpecError
+}
+
+// GetMappingError returns the value of MappingError.
+func (s *CronJob) GetMappingError() string {
+	return s.MappingError
+}
+
+// GetBlocked returns the value of Blocked.
+func (s *CronJob) GetBlocked() bool {
+	return s.Blocked
+}
+
+// GetBlockReason returns the value of BlockReason.
+func (s *CronJob) GetBlockReason() string {
+	return s.BlockReason
+}
+
+// GetBlockingRunID returns the value of BlockingRunID.
+func (s *CronJob) GetBlockingRunID() string {
+	return s.BlockingRunID
+}
+
+// GetLastRun returns the value of LastRun.
+func (s *CronJob) GetLastRun() OptCronRun {
+	return s.LastRun
+}
+
+// GetLastSuccessRun returns the value of LastSuccessRun.
+func (s *CronJob) GetLastSuccessRun() OptCronRun {
+	return s.LastSuccessRun
+}
+
+// GetObservedVersion returns the value of ObservedVersion.
+func (s *CronJob) GetObservedVersion() OptUint64 {
+	return s.ObservedVersion
+}
+
+// GetLastReconcileAt returns the value of LastReconcileAt.
+func (s *CronJob) GetLastReconcileAt() OptDateTime {
+	return s.LastReconcileAt
+}
+
+// SetJobID sets the value of JobID.
+func (s *CronJob) SetJobID(val string) {
+	s.JobID = val
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *CronJob) SetServiceName(val string) {
+	s.ServiceName = val
+}
+
+// SetStackName sets the value of StackName.
+func (s *CronJob) SetStackName(val string) {
+	s.StackName = val
+}
+
+// SetCurrentServiceID sets the value of CurrentServiceID.
+func (s *CronJob) SetCurrentServiceID(val string) {
+	s.CurrentServiceID = val
+}
+
+// SetServiceExists sets the value of ServiceExists.
+func (s *CronJob) SetServiceExists(val bool) {
+	s.ServiceExists = val
+}
+
+// SetActive sets the value of Active.
+func (s *CronJob) SetActive(val bool) {
+	s.Active = val
+}
+
+// SetScheduleExpr sets the value of ScheduleExpr.
+func (s *CronJob) SetScheduleExpr(val string) {
+	s.ScheduleExpr = val
+}
+
+// SetEffectiveTz sets the value of EffectiveTz.
+func (s *CronJob) SetEffectiveTz(val string) {
+	s.EffectiveTz = val
+}
+
+// SetNextDueAt sets the value of NextDueAt.
+func (s *CronJob) SetNextDueAt(val OptDateTime) {
+	s.NextDueAt = val
+}
+
+// SetNextDueTimes sets the value of NextDueTimes.
+func (s *CronJob) SetNextDueTimes(val []time.Time) {
+	s.NextDueTimes = val
+}
+
+// SetSpecError sets the value of SpecError.
+func (s *CronJob) SetSpecError(val string) {
+	s.SpecError = val
+}
+
+// SetMappingError sets the value of MappingError.
+func (s *CronJob) SetMappingError(val string) {
+	s.MappingError = val
+}
+
+// SetBlocked sets the value of Blocked.
+func (s *CronJob) SetBlocked(val bool) {
+	s.Blocked = val
+}
+
+// SetBlockReason sets the value of BlockReason.
+func (s *CronJob) SetBlockReason(val string) {
+	s.BlockReason = val
+}
+
+// SetBlockingRunID sets the value of BlockingRunID.
+func (s *CronJob) SetBlockingRunID(val string) {
+	s.BlockingRunID = val
+}
+
+// SetLastRun sets the value of LastRun.
+func (s *CronJob) SetLastRun(val OptCronRun) {
+	s.LastRun = val
+}
+
+// SetLastSuccessRun sets the value of LastSuccessRun.
+func (s *CronJob) SetLastSuccessRun(val OptCronRun) {
+	s.LastSuccessRun = val
+}
+
+// SetObservedVersion sets the value of ObservedVersion.
+func (s *CronJob) SetObservedVersion(val OptUint64) {
+	s.ObservedVersion = val
+}
+
+// SetLastReconcileAt sets the value of LastReconcileAt.
+func (s *CronJob) SetLastReconcileAt(val OptDateTime) {
+	s.LastReconcileAt = val
+}
+
+// Ref: #/components/schemas/CronLaunchPreview
+type CronLaunchPreview struct {
+	// Stable job identifier.
+	JobID string `json:"job_id"`
+	// Optional source run.
+	RerunOf string `json:"rerun_of"`
+	// Previewed service incarnation.
+	ServiceID string `json:"service_id"`
+	// Previewed optimistic service version.
+	ServiceVersion OptUint64          `json:"service_version"`
+	Original       OptCronSpecSummary `json:"original"`
+	// Reason an original snapshot is absent.
+	OriginalUnavailableReason string             `json:"original_unavailable_reason"`
+	Current                   OptCronSpecSummary `json:"current"`
+	// Differences between allowlisted fields.
+	ChangedFields CronLaunchPreviewChangedFields `json:"changed_fields"`
+	// Scope of the comparison.
+	ComparisonScope string `json:"comparison_scope"`
+	// Next saved schedule occurrence.
+	NextDueAt OptDateTime `json:"next_due_at"`
+	// Whether the current snapshot passed launch checks.
+	CanStart bool `json:"can_start"`
+	// Stable admission block reason.
+	BlockReason string `json:"block_reason"`
+	// Slot owner, when it prevented launch.
+	BlockingRunID string `json:"blocking_run_id"`
+}
+
+// GetJobID returns the value of JobID.
+func (s *CronLaunchPreview) GetJobID() string {
+	return s.JobID
+}
+
+// GetRerunOf returns the value of RerunOf.
+func (s *CronLaunchPreview) GetRerunOf() string {
+	return s.RerunOf
+}
+
+// GetServiceID returns the value of ServiceID.
+func (s *CronLaunchPreview) GetServiceID() string {
+	return s.ServiceID
+}
+
+// GetServiceVersion returns the value of ServiceVersion.
+func (s *CronLaunchPreview) GetServiceVersion() OptUint64 {
+	return s.ServiceVersion
+}
+
+// GetOriginal returns the value of Original.
+func (s *CronLaunchPreview) GetOriginal() OptCronSpecSummary {
+	return s.Original
+}
+
+// GetOriginalUnavailableReason returns the value of OriginalUnavailableReason.
+func (s *CronLaunchPreview) GetOriginalUnavailableReason() string {
+	return s.OriginalUnavailableReason
+}
+
+// GetCurrent returns the value of Current.
+func (s *CronLaunchPreview) GetCurrent() OptCronSpecSummary {
+	return s.Current
+}
+
+// GetChangedFields returns the value of ChangedFields.
+func (s *CronLaunchPreview) GetChangedFields() CronLaunchPreviewChangedFields {
+	return s.ChangedFields
+}
+
+// GetComparisonScope returns the value of ComparisonScope.
+func (s *CronLaunchPreview) GetComparisonScope() string {
+	return s.ComparisonScope
+}
+
+// GetNextDueAt returns the value of NextDueAt.
+func (s *CronLaunchPreview) GetNextDueAt() OptDateTime {
+	return s.NextDueAt
+}
+
+// GetCanStart returns the value of CanStart.
+func (s *CronLaunchPreview) GetCanStart() bool {
+	return s.CanStart
+}
+
+// GetBlockReason returns the value of BlockReason.
+func (s *CronLaunchPreview) GetBlockReason() string {
+	return s.BlockReason
+}
+
+// GetBlockingRunID returns the value of BlockingRunID.
+func (s *CronLaunchPreview) GetBlockingRunID() string {
+	return s.BlockingRunID
+}
+
+// SetJobID sets the value of JobID.
+func (s *CronLaunchPreview) SetJobID(val string) {
+	s.JobID = val
+}
+
+// SetRerunOf sets the value of RerunOf.
+func (s *CronLaunchPreview) SetRerunOf(val string) {
+	s.RerunOf = val
+}
+
+// SetServiceID sets the value of ServiceID.
+func (s *CronLaunchPreview) SetServiceID(val string) {
+	s.ServiceID = val
+}
+
+// SetServiceVersion sets the value of ServiceVersion.
+func (s *CronLaunchPreview) SetServiceVersion(val OptUint64) {
+	s.ServiceVersion = val
+}
+
+// SetOriginal sets the value of Original.
+func (s *CronLaunchPreview) SetOriginal(val OptCronSpecSummary) {
+	s.Original = val
+}
+
+// SetOriginalUnavailableReason sets the value of OriginalUnavailableReason.
+func (s *CronLaunchPreview) SetOriginalUnavailableReason(val string) {
+	s.OriginalUnavailableReason = val
+}
+
+// SetCurrent sets the value of Current.
+func (s *CronLaunchPreview) SetCurrent(val OptCronSpecSummary) {
+	s.Current = val
+}
+
+// SetChangedFields sets the value of ChangedFields.
+func (s *CronLaunchPreview) SetChangedFields(val CronLaunchPreviewChangedFields) {
+	s.ChangedFields = val
+}
+
+// SetComparisonScope sets the value of ComparisonScope.
+func (s *CronLaunchPreview) SetComparisonScope(val string) {
+	s.ComparisonScope = val
+}
+
+// SetNextDueAt sets the value of NextDueAt.
+func (s *CronLaunchPreview) SetNextDueAt(val OptDateTime) {
+	s.NextDueAt = val
+}
+
+// SetCanStart sets the value of CanStart.
+func (s *CronLaunchPreview) SetCanStart(val bool) {
+	s.CanStart = val
+}
+
+// SetBlockReason sets the value of BlockReason.
+func (s *CronLaunchPreview) SetBlockReason(val string) {
+	s.BlockReason = val
+}
+
+// SetBlockingRunID sets the value of BlockingRunID.
+func (s *CronLaunchPreview) SetBlockingRunID(val string) {
+	s.BlockingRunID = val
+}
+
+func (*CronLaunchPreview) getCronLaunchPreviewRes() {}
+
+// Differences between allowlisted fields.
+type CronLaunchPreviewChangedFields map[string]CronVisibleChange
+
+func (s *CronLaunchPreviewChangedFields) init() CronLaunchPreviewChangedFields {
+	m := *s
+	if m == nil {
+		m = map[string]CronVisibleChange{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/CronListArtifactsResult
+type CronListArtifactsResult struct {
+	// Matching artifacts in ascending observation order.
+	Artifacts []CronArtifact `json:"artifacts"`
+	// Output fields known from task snapshots and collected artifacts.
+	OutputFields []string `json:"output_fields"`
+	// Cursor for the next page, if any.
+	NextCursor string `json:"next_cursor"`
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *CronListArtifactsResult) GetArtifacts() []CronArtifact {
+	return s.Artifacts
+}
+
+// GetOutputFields returns the value of OutputFields.
+func (s *CronListArtifactsResult) GetOutputFields() []string {
+	return s.OutputFields
+}
+
+// GetNextCursor returns the value of NextCursor.
+func (s *CronListArtifactsResult) GetNextCursor() string {
+	return s.NextCursor
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *CronListArtifactsResult) SetArtifacts(val []CronArtifact) {
+	s.Artifacts = val
+}
+
+// SetOutputFields sets the value of OutputFields.
+func (s *CronListArtifactsResult) SetOutputFields(val []string) {
+	s.OutputFields = val
+}
+
+// SetNextCursor sets the value of NextCursor.
+func (s *CronListArtifactsResult) SetNextCursor(val string) {
+	s.NextCursor = val
+}
+
+func (*CronListArtifactsResult) listCronRunArtifactsRes() {}
+
+// Ref: #/components/schemas/CronListJobsResult
+type CronListJobsResult struct {
+	// Discovered jobs, including historical job identities.
+	Jobs []CronJob `json:"jobs"`
+	// Time of the last successful scheduler reconcile.
+	LastReconcileAt OptDateTime `json:"last_reconcile_at"`
+}
+
+// GetJobs returns the value of Jobs.
+func (s *CronListJobsResult) GetJobs() []CronJob {
+	return s.Jobs
+}
+
+// GetLastReconcileAt returns the value of LastReconcileAt.
+func (s *CronListJobsResult) GetLastReconcileAt() OptDateTime {
+	return s.LastReconcileAt
+}
+
+// SetJobs sets the value of Jobs.
+func (s *CronListJobsResult) SetJobs(val []CronJob) {
+	s.Jobs = val
+}
+
+// SetLastReconcileAt sets the value of LastReconcileAt.
+func (s *CronListJobsResult) SetLastReconcileAt(val OptDateTime) {
+	s.LastReconcileAt = val
+}
+
+func (*CronListJobsResult) listCronJobsRes() {}
+
+// Ref: #/components/schemas/CronListRunsResult
+type CronListRunsResult struct {
+	// Matching runs in descending creation order.
+	Runs []CronRun `json:"runs"`
+	// Cursor for the next page, if any.
+	NextCursor string `json:"next_cursor"`
+	// Gaps in the selected schedules before applying the output field filter.
+	ScheduleGaps []CronScheduleGap `json:"schedule_gaps"`
+	Coverage     OptCronCoverage   `json:"coverage"`
+	// Time of the last successful scheduler reconcile.
+	LastReconcileAt OptDateTime `json:"last_reconcile_at"`
+}
+
+// GetRuns returns the value of Runs.
+func (s *CronListRunsResult) GetRuns() []CronRun {
+	return s.Runs
+}
+
+// GetNextCursor returns the value of NextCursor.
+func (s *CronListRunsResult) GetNextCursor() string {
+	return s.NextCursor
+}
+
+// GetScheduleGaps returns the value of ScheduleGaps.
+func (s *CronListRunsResult) GetScheduleGaps() []CronScheduleGap {
+	return s.ScheduleGaps
+}
+
+// GetCoverage returns the value of Coverage.
+func (s *CronListRunsResult) GetCoverage() OptCronCoverage {
+	return s.Coverage
+}
+
+// GetLastReconcileAt returns the value of LastReconcileAt.
+func (s *CronListRunsResult) GetLastReconcileAt() OptDateTime {
+	return s.LastReconcileAt
+}
+
+// SetRuns sets the value of Runs.
+func (s *CronListRunsResult) SetRuns(val []CronRun) {
+	s.Runs = val
+}
+
+// SetNextCursor sets the value of NextCursor.
+func (s *CronListRunsResult) SetNextCursor(val string) {
+	s.NextCursor = val
+}
+
+// SetScheduleGaps sets the value of ScheduleGaps.
+func (s *CronListRunsResult) SetScheduleGaps(val []CronScheduleGap) {
+	s.ScheduleGaps = val
+}
+
+// SetCoverage sets the value of Coverage.
+func (s *CronListRunsResult) SetCoverage(val OptCronCoverage) {
+	s.Coverage = val
+}
+
+// SetLastReconcileAt sets the value of LastReconcileAt.
+func (s *CronListRunsResult) SetLastReconcileAt(val OptDateTime) {
+	s.LastReconcileAt = val
+}
+
+func (*CronListRunsResult) listCronRunsRes() {}
+
+// Ref: #/components/schemas/CronLogLine
+type CronLogLine struct {
+	// Docker timestamp, if present.
+	Timestamp OptDateTime `json:"timestamp"`
+	// Originating Docker log stream.
+	Stream string `json:"stream"`
+	// Safe log text with control characters escaped.
+	Text string `json:"text"`
+}
+
+// GetTimestamp returns the value of Timestamp.
+func (s *CronLogLine) GetTimestamp() OptDateTime {
+	return s.Timestamp
+}
+
+// GetStream returns the value of Stream.
+func (s *CronLogLine) GetStream() string {
+	return s.Stream
+}
+
+// GetText returns the value of Text.
+func (s *CronLogLine) GetText() string {
+	return s.Text
+}
+
+// SetTimestamp sets the value of Timestamp.
+func (s *CronLogLine) SetTimestamp(val OptDateTime) {
+	s.Timestamp = val
+}
+
+// SetStream sets the value of Stream.
+func (s *CronLogLine) SetStream(val string) {
+	s.Stream = val
+}
+
+// SetText sets the value of Text.
+func (s *CronLogLine) SetText(val string) {
+	s.Text = val
+}
+
+// Ref: #/components/schemas/CronResolveRunRequest
+type CronResolveRunRequest struct {
+	ServiceID      string    `json:"service_id"`
+	ServiceVersion OptUint64 `json:"service_version"`
+	ServiceRemoved bool      `json:"service_removed"`
+	Reason         string    `json:"reason"`
+}
+
+// GetServiceID returns the value of ServiceID.
+func (s *CronResolveRunRequest) GetServiceID() string {
+	return s.ServiceID
+}
+
+// GetServiceVersion returns the value of ServiceVersion.
+func (s *CronResolveRunRequest) GetServiceVersion() OptUint64 {
+	return s.ServiceVersion
+}
+
+// GetServiceRemoved returns the value of ServiceRemoved.
+func (s *CronResolveRunRequest) GetServiceRemoved() bool {
+	return s.ServiceRemoved
+}
+
+// GetReason returns the value of Reason.
+func (s *CronResolveRunRequest) GetReason() string {
+	return s.Reason
+}
+
+// SetServiceID sets the value of ServiceID.
+func (s *CronResolveRunRequest) SetServiceID(val string) {
+	s.ServiceID = val
+}
+
+// SetServiceVersion sets the value of ServiceVersion.
+func (s *CronResolveRunRequest) SetServiceVersion(val OptUint64) {
+	s.ServiceVersion = val
+}
+
+// SetServiceRemoved sets the value of ServiceRemoved.
+func (s *CronResolveRunRequest) SetServiceRemoved(val bool) {
+	s.ServiceRemoved = val
+}
+
+// SetReason sets the value of Reason.
+func (s *CronResolveRunRequest) SetReason(val string) {
+	s.Reason = val
+}
+
+// Ref: #/components/schemas/CronRulesSnapshot
+type CronRulesSnapshot struct {
+	// Source of the task rules.
+	Source string `json:"source"`
+	// Redacted output field names from the resolved rules.
+	OutputFields []string `json:"output_fields"`
+}
+
+// GetSource returns the value of Source.
+func (s *CronRulesSnapshot) GetSource() string {
+	return s.Source
+}
+
+// GetOutputFields returns the value of OutputFields.
+func (s *CronRulesSnapshot) GetOutputFields() []string {
+	return s.OutputFields
+}
+
+// SetSource sets the value of Source.
+func (s *CronRulesSnapshot) SetSource(val string) {
+	s.Source = val
+}
+
+// SetOutputFields sets the value of OutputFields.
+func (s *CronRulesSnapshot) SetOutputFields(val []string) {
+	s.OutputFields = val
+}
+
+// Ref: #/components/schemas/CronRun
+type CronRun struct {
+	// Stable run identifier.
+	RunID string `json:"run_id"`
+	// Owning job identifier.
+	JobID string `json:"job_id"`
+	// Swarm service incarnation targeted by this run.
+	ServiceID   string             `json:"service_id"`
+	SpecSummary OptCronSpecSummary `json:"spec_summary"`
+	// Schedule expression at launch.
+	ScheduleExpr string `json:"schedule_expr"`
+	// Resolved timezone at launch.
+	EffectiveTz string `json:"effective_tz"`
+	// Source of the launch.
+	TriggerSource string `json:"trigger_source"`
+	// Operator who requested a manual operation.
+	Actor string `json:"actor"`
+	// Source run identifier for a rerun.
+	RerunOf string `json:"rerun_of"`
+	// Durable execution stage.
+	Stage string `json:"stage"`
+	// Execution outcome.
+	Status string `json:"status"`
+	// Stable execution outcome reason.
+	Reason string `json:"reason"`
+	// Whether the run owns the job slot.
+	HoldsSlot bool `json:"holds_slot"`
+	// Slot owner that prevented launch, when applicable.
+	BlockingRunID string `json:"blocking_run_id"`
+	// Artifact collection status, independent of execution.
+	CollectionStatus string `json:"collection_status"`
+	// Stable artifact collection diagnostic.
+	CollectionReason string `json:"collection_reason"`
+	// Scheduled occurrence for scheduler-triggered runs.
+	ScheduledAt OptDateTime `json:"scheduled_at"`
+	// Time when launch was acknowledged or confirmed.
+	StartedAt OptDateTime `json:"started_at"`
+	// Time when execution finished, if known.
+	FinishedAt OptDateTime `json:"finished_at"`
+	// Time when the run was recorded.
+	CreatedAt OptDateTime `json:"created_at"`
+	// Latest execution state update.
+	UpdatedAt OptDateTime `json:"updated_at"`
+}
+
+// GetRunID returns the value of RunID.
+func (s *CronRun) GetRunID() string {
+	return s.RunID
+}
+
+// GetJobID returns the value of JobID.
+func (s *CronRun) GetJobID() string {
+	return s.JobID
+}
+
+// GetServiceID returns the value of ServiceID.
+func (s *CronRun) GetServiceID() string {
+	return s.ServiceID
+}
+
+// GetSpecSummary returns the value of SpecSummary.
+func (s *CronRun) GetSpecSummary() OptCronSpecSummary {
+	return s.SpecSummary
+}
+
+// GetScheduleExpr returns the value of ScheduleExpr.
+func (s *CronRun) GetScheduleExpr() string {
+	return s.ScheduleExpr
+}
+
+// GetEffectiveTz returns the value of EffectiveTz.
+func (s *CronRun) GetEffectiveTz() string {
+	return s.EffectiveTz
+}
+
+// GetTriggerSource returns the value of TriggerSource.
+func (s *CronRun) GetTriggerSource() string {
+	return s.TriggerSource
+}
+
+// GetActor returns the value of Actor.
+func (s *CronRun) GetActor() string {
+	return s.Actor
+}
+
+// GetRerunOf returns the value of RerunOf.
+func (s *CronRun) GetRerunOf() string {
+	return s.RerunOf
+}
+
+// GetStage returns the value of Stage.
+func (s *CronRun) GetStage() string {
+	return s.Stage
+}
+
+// GetStatus returns the value of Status.
+func (s *CronRun) GetStatus() string {
+	return s.Status
+}
+
+// GetReason returns the value of Reason.
+func (s *CronRun) GetReason() string {
+	return s.Reason
+}
+
+// GetHoldsSlot returns the value of HoldsSlot.
+func (s *CronRun) GetHoldsSlot() bool {
+	return s.HoldsSlot
+}
+
+// GetBlockingRunID returns the value of BlockingRunID.
+func (s *CronRun) GetBlockingRunID() string {
+	return s.BlockingRunID
+}
+
+// GetCollectionStatus returns the value of CollectionStatus.
+func (s *CronRun) GetCollectionStatus() string {
+	return s.CollectionStatus
+}
+
+// GetCollectionReason returns the value of CollectionReason.
+func (s *CronRun) GetCollectionReason() string {
+	return s.CollectionReason
+}
+
+// GetScheduledAt returns the value of ScheduledAt.
+func (s *CronRun) GetScheduledAt() OptDateTime {
+	return s.ScheduledAt
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *CronRun) GetStartedAt() OptDateTime {
+	return s.StartedAt
+}
+
+// GetFinishedAt returns the value of FinishedAt.
+func (s *CronRun) GetFinishedAt() OptDateTime {
+	return s.FinishedAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CronRun) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CronRun) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// SetRunID sets the value of RunID.
+func (s *CronRun) SetRunID(val string) {
+	s.RunID = val
+}
+
+// SetJobID sets the value of JobID.
+func (s *CronRun) SetJobID(val string) {
+	s.JobID = val
+}
+
+// SetServiceID sets the value of ServiceID.
+func (s *CronRun) SetServiceID(val string) {
+	s.ServiceID = val
+}
+
+// SetSpecSummary sets the value of SpecSummary.
+func (s *CronRun) SetSpecSummary(val OptCronSpecSummary) {
+	s.SpecSummary = val
+}
+
+// SetScheduleExpr sets the value of ScheduleExpr.
+func (s *CronRun) SetScheduleExpr(val string) {
+	s.ScheduleExpr = val
+}
+
+// SetEffectiveTz sets the value of EffectiveTz.
+func (s *CronRun) SetEffectiveTz(val string) {
+	s.EffectiveTz = val
+}
+
+// SetTriggerSource sets the value of TriggerSource.
+func (s *CronRun) SetTriggerSource(val string) {
+	s.TriggerSource = val
+}
+
+// SetActor sets the value of Actor.
+func (s *CronRun) SetActor(val string) {
+	s.Actor = val
+}
+
+// SetRerunOf sets the value of RerunOf.
+func (s *CronRun) SetRerunOf(val string) {
+	s.RerunOf = val
+}
+
+// SetStage sets the value of Stage.
+func (s *CronRun) SetStage(val string) {
+	s.Stage = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CronRun) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetReason sets the value of Reason.
+func (s *CronRun) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetHoldsSlot sets the value of HoldsSlot.
+func (s *CronRun) SetHoldsSlot(val bool) {
+	s.HoldsSlot = val
+}
+
+// SetBlockingRunID sets the value of BlockingRunID.
+func (s *CronRun) SetBlockingRunID(val string) {
+	s.BlockingRunID = val
+}
+
+// SetCollectionStatus sets the value of CollectionStatus.
+func (s *CronRun) SetCollectionStatus(val string) {
+	s.CollectionStatus = val
+}
+
+// SetCollectionReason sets the value of CollectionReason.
+func (s *CronRun) SetCollectionReason(val string) {
+	s.CollectionReason = val
+}
+
+// SetScheduledAt sets the value of ScheduledAt.
+func (s *CronRun) SetScheduledAt(val OptDateTime) {
+	s.ScheduledAt = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *CronRun) SetStartedAt(val OptDateTime) {
+	s.StartedAt = val
+}
+
+// SetFinishedAt sets the value of FinishedAt.
+func (s *CronRun) SetFinishedAt(val OptDateTime) {
+	s.FinishedAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CronRun) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CronRun) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+func (*CronRun) rerunCronRunRes()   {}
+func (*CronRun) resolveCronRunRes() {}
+func (*CronRun) startCronRunRes()   {}
+
+// Ref: #/components/schemas/CronRunDetails
+type CronRunDetails struct {
+	Run OptCronRun `json:"run"`
+	// Tasks attributed to this run.
+	Tasks []CronRunTask `json:"tasks"`
+	// Runs launched from this run.
+	Reruns      []CronRun  `json:"reruns"`
+	OriginalRun OptCronRun `json:"original_run"`
+	// First page of safe artifacts.
+	Artifacts []CronArtifact `json:"artifacts"`
+	// Cursor for the next artifact page.
+	ArtifactsNextCursor string `json:"artifacts_next_cursor"`
+	// Whether live evidence allows manual slot resolution.
+	CanResolve bool `json:"can_resolve"`
+	// Stable reason resolution is unavailable.
+	ResolveBlockReason string `json:"resolve_block_reason"`
+	// Current service identifier or removed target for resolution.
+	CurrentServiceID string `json:"current_service_id"`
+	// Current observed service version when available.
+	CurrentServiceVersion OptUint64 `json:"current_service_version"`
+	// Whether the service has been removed.
+	ServiceRemoved bool `json:"service_removed"`
+	// Whether this run currently holds the execution slot.
+	SlotHeld bool `json:"slot_held"`
+	// Time of the last successful scheduler reconcile.
+	LastReconcileAt OptDateTime `json:"last_reconcile_at"`
+}
+
+// GetRun returns the value of Run.
+func (s *CronRunDetails) GetRun() OptCronRun {
+	return s.Run
+}
+
+// GetTasks returns the value of Tasks.
+func (s *CronRunDetails) GetTasks() []CronRunTask {
+	return s.Tasks
+}
+
+// GetReruns returns the value of Reruns.
+func (s *CronRunDetails) GetReruns() []CronRun {
+	return s.Reruns
+}
+
+// GetOriginalRun returns the value of OriginalRun.
+func (s *CronRunDetails) GetOriginalRun() OptCronRun {
+	return s.OriginalRun
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *CronRunDetails) GetArtifacts() []CronArtifact {
+	return s.Artifacts
+}
+
+// GetArtifactsNextCursor returns the value of ArtifactsNextCursor.
+func (s *CronRunDetails) GetArtifactsNextCursor() string {
+	return s.ArtifactsNextCursor
+}
+
+// GetCanResolve returns the value of CanResolve.
+func (s *CronRunDetails) GetCanResolve() bool {
+	return s.CanResolve
+}
+
+// GetResolveBlockReason returns the value of ResolveBlockReason.
+func (s *CronRunDetails) GetResolveBlockReason() string {
+	return s.ResolveBlockReason
+}
+
+// GetCurrentServiceID returns the value of CurrentServiceID.
+func (s *CronRunDetails) GetCurrentServiceID() string {
+	return s.CurrentServiceID
+}
+
+// GetCurrentServiceVersion returns the value of CurrentServiceVersion.
+func (s *CronRunDetails) GetCurrentServiceVersion() OptUint64 {
+	return s.CurrentServiceVersion
+}
+
+// GetServiceRemoved returns the value of ServiceRemoved.
+func (s *CronRunDetails) GetServiceRemoved() bool {
+	return s.ServiceRemoved
+}
+
+// GetSlotHeld returns the value of SlotHeld.
+func (s *CronRunDetails) GetSlotHeld() bool {
+	return s.SlotHeld
+}
+
+// GetLastReconcileAt returns the value of LastReconcileAt.
+func (s *CronRunDetails) GetLastReconcileAt() OptDateTime {
+	return s.LastReconcileAt
+}
+
+// SetRun sets the value of Run.
+func (s *CronRunDetails) SetRun(val OptCronRun) {
+	s.Run = val
+}
+
+// SetTasks sets the value of Tasks.
+func (s *CronRunDetails) SetTasks(val []CronRunTask) {
+	s.Tasks = val
+}
+
+// SetReruns sets the value of Reruns.
+func (s *CronRunDetails) SetReruns(val []CronRun) {
+	s.Reruns = val
+}
+
+// SetOriginalRun sets the value of OriginalRun.
+func (s *CronRunDetails) SetOriginalRun(val OptCronRun) {
+	s.OriginalRun = val
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *CronRunDetails) SetArtifacts(val []CronArtifact) {
+	s.Artifacts = val
+}
+
+// SetArtifactsNextCursor sets the value of ArtifactsNextCursor.
+func (s *CronRunDetails) SetArtifactsNextCursor(val string) {
+	s.ArtifactsNextCursor = val
+}
+
+// SetCanResolve sets the value of CanResolve.
+func (s *CronRunDetails) SetCanResolve(val bool) {
+	s.CanResolve = val
+}
+
+// SetResolveBlockReason sets the value of ResolveBlockReason.
+func (s *CronRunDetails) SetResolveBlockReason(val string) {
+	s.ResolveBlockReason = val
+}
+
+// SetCurrentServiceID sets the value of CurrentServiceID.
+func (s *CronRunDetails) SetCurrentServiceID(val string) {
+	s.CurrentServiceID = val
+}
+
+// SetCurrentServiceVersion sets the value of CurrentServiceVersion.
+func (s *CronRunDetails) SetCurrentServiceVersion(val OptUint64) {
+	s.CurrentServiceVersion = val
+}
+
+// SetServiceRemoved sets the value of ServiceRemoved.
+func (s *CronRunDetails) SetServiceRemoved(val bool) {
+	s.ServiceRemoved = val
+}
+
+// SetSlotHeld sets the value of SlotHeld.
+func (s *CronRunDetails) SetSlotHeld(val bool) {
+	s.SlotHeld = val
+}
+
+// SetLastReconcileAt sets the value of LastReconcileAt.
+func (s *CronRunDetails) SetLastReconcileAt(val OptDateTime) {
+	s.LastReconcileAt = val
+}
+
+func (*CronRunDetails) getCronRunRes() {}
+
+// Ref: #/components/schemas/CronRunTask
+type CronRunTask struct {
+	// Swarm task identifier.
+	TaskID string `json:"task_id"`
+	// Owning run identifier.
+	RunID string `json:"run_id"`
+	// Swarm replica slot.
+	Slot int64 `json:"slot"`
+	// Last desired task state.
+	DesiredState string `json:"desired_state"`
+	// Last observed task state.
+	State string `json:"state"`
+	// Assigned Swarm node.
+	NodeID string `json:"node_id"`
+	// Worker operating system.
+	NodeOs string `json:"node_os"`
+	// Worker architecture.
+	NodeArch string `json:"node_arch"`
+	// Normalized image reference.
+	Image string `json:"image"`
+	// Saved immutable image digest.
+	ImageDigest string `json:"image_digest"`
+	// Exit code, when a container was observed.
+	ExitCode OptInt64 `json:"exit_code"`
+	// Sanitized task outcome code.
+	ErrorMessage string `json:"error_message"`
+	// Swarm task creation time.
+	CreatedAt OptDateTime `json:"created_at"`
+	// Earliest confirmed running observation.
+	StartedAt OptDateTime `json:"started_at"`
+	// Confirmed task termination time.
+	FinishedAt OptDateTime          `json:"finished_at"`
+	Rules      OptCronRulesSnapshot `json:"rules"`
+	// Current artifact collection status.
+	CollectionStatus string `json:"collection_status"`
+	// Stable collection diagnostic.
+	CollectionReason string `json:"collection_reason"`
+	// Number of started attempts.
+	CollectionAttempts int64 `json:"collection_attempts"`
+	// Earliest next retry or current attempt lease expiry.
+	NextAttemptAt OptDateTime `json:"next_attempt_at"`
+	// End of this task's collection budget.
+	CollectionDeadline OptDateTime `json:"collection_deadline"`
+	// Whether the task uses a raw terminal log stream.
+	Tty bool `json:"tty"`
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *CronRunTask) GetTaskID() string {
+	return s.TaskID
+}
+
+// GetRunID returns the value of RunID.
+func (s *CronRunTask) GetRunID() string {
+	return s.RunID
+}
+
+// GetSlot returns the value of Slot.
+func (s *CronRunTask) GetSlot() int64 {
+	return s.Slot
+}
+
+// GetDesiredState returns the value of DesiredState.
+func (s *CronRunTask) GetDesiredState() string {
+	return s.DesiredState
+}
+
+// GetState returns the value of State.
+func (s *CronRunTask) GetState() string {
+	return s.State
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *CronRunTask) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetNodeOs returns the value of NodeOs.
+func (s *CronRunTask) GetNodeOs() string {
+	return s.NodeOs
+}
+
+// GetNodeArch returns the value of NodeArch.
+func (s *CronRunTask) GetNodeArch() string {
+	return s.NodeArch
+}
+
+// GetImage returns the value of Image.
+func (s *CronRunTask) GetImage() string {
+	return s.Image
+}
+
+// GetImageDigest returns the value of ImageDigest.
+func (s *CronRunTask) GetImageDigest() string {
+	return s.ImageDigest
+}
+
+// GetExitCode returns the value of ExitCode.
+func (s *CronRunTask) GetExitCode() OptInt64 {
+	return s.ExitCode
+}
+
+// GetErrorMessage returns the value of ErrorMessage.
+func (s *CronRunTask) GetErrorMessage() string {
+	return s.ErrorMessage
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CronRunTask) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *CronRunTask) GetStartedAt() OptDateTime {
+	return s.StartedAt
+}
+
+// GetFinishedAt returns the value of FinishedAt.
+func (s *CronRunTask) GetFinishedAt() OptDateTime {
+	return s.FinishedAt
+}
+
+// GetRules returns the value of Rules.
+func (s *CronRunTask) GetRules() OptCronRulesSnapshot {
+	return s.Rules
+}
+
+// GetCollectionStatus returns the value of CollectionStatus.
+func (s *CronRunTask) GetCollectionStatus() string {
+	return s.CollectionStatus
+}
+
+// GetCollectionReason returns the value of CollectionReason.
+func (s *CronRunTask) GetCollectionReason() string {
+	return s.CollectionReason
+}
+
+// GetCollectionAttempts returns the value of CollectionAttempts.
+func (s *CronRunTask) GetCollectionAttempts() int64 {
+	return s.CollectionAttempts
+}
+
+// GetNextAttemptAt returns the value of NextAttemptAt.
+func (s *CronRunTask) GetNextAttemptAt() OptDateTime {
+	return s.NextAttemptAt
+}
+
+// GetCollectionDeadline returns the value of CollectionDeadline.
+func (s *CronRunTask) GetCollectionDeadline() OptDateTime {
+	return s.CollectionDeadline
+}
+
+// GetTty returns the value of Tty.
+func (s *CronRunTask) GetTty() bool {
+	return s.Tty
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *CronRunTask) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+// SetRunID sets the value of RunID.
+func (s *CronRunTask) SetRunID(val string) {
+	s.RunID = val
+}
+
+// SetSlot sets the value of Slot.
+func (s *CronRunTask) SetSlot(val int64) {
+	s.Slot = val
+}
+
+// SetDesiredState sets the value of DesiredState.
+func (s *CronRunTask) SetDesiredState(val string) {
+	s.DesiredState = val
+}
+
+// SetState sets the value of State.
+func (s *CronRunTask) SetState(val string) {
+	s.State = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *CronRunTask) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetNodeOs sets the value of NodeOs.
+func (s *CronRunTask) SetNodeOs(val string) {
+	s.NodeOs = val
+}
+
+// SetNodeArch sets the value of NodeArch.
+func (s *CronRunTask) SetNodeArch(val string) {
+	s.NodeArch = val
+}
+
+// SetImage sets the value of Image.
+func (s *CronRunTask) SetImage(val string) {
+	s.Image = val
+}
+
+// SetImageDigest sets the value of ImageDigest.
+func (s *CronRunTask) SetImageDigest(val string) {
+	s.ImageDigest = val
+}
+
+// SetExitCode sets the value of ExitCode.
+func (s *CronRunTask) SetExitCode(val OptInt64) {
+	s.ExitCode = val
+}
+
+// SetErrorMessage sets the value of ErrorMessage.
+func (s *CronRunTask) SetErrorMessage(val string) {
+	s.ErrorMessage = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CronRunTask) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *CronRunTask) SetStartedAt(val OptDateTime) {
+	s.StartedAt = val
+}
+
+// SetFinishedAt sets the value of FinishedAt.
+func (s *CronRunTask) SetFinishedAt(val OptDateTime) {
+	s.FinishedAt = val
+}
+
+// SetRules sets the value of Rules.
+func (s *CronRunTask) SetRules(val OptCronRulesSnapshot) {
+	s.Rules = val
+}
+
+// SetCollectionStatus sets the value of CollectionStatus.
+func (s *CronRunTask) SetCollectionStatus(val string) {
+	s.CollectionStatus = val
+}
+
+// SetCollectionReason sets the value of CollectionReason.
+func (s *CronRunTask) SetCollectionReason(val string) {
+	s.CollectionReason = val
+}
+
+// SetCollectionAttempts sets the value of CollectionAttempts.
+func (s *CronRunTask) SetCollectionAttempts(val int64) {
+	s.CollectionAttempts = val
+}
+
+// SetNextAttemptAt sets the value of NextAttemptAt.
+func (s *CronRunTask) SetNextAttemptAt(val OptDateTime) {
+	s.NextAttemptAt = val
+}
+
+// SetCollectionDeadline sets the value of CollectionDeadline.
+func (s *CronRunTask) SetCollectionDeadline(val OptDateTime) {
+	s.CollectionDeadline = val
+}
+
+// SetTty sets the value of Tty.
+func (s *CronRunTask) SetTty(val bool) {
+	s.Tty = val
+}
+
+// Ref: #/components/schemas/CronScheduleGap
+type CronScheduleGap struct {
+	// Owning job identifier.
+	JobID string `json:"job_id"`
+	// First omitted occurrence or start of discontinued scheduling.
+	From OptDateTime `json:"from"`
+	// Last omitted occurrence or end of discontinued scheduling.
+	To OptDateTime `json:"to"`
+	// Number of omitted occurrences, when known.
+	Count OptInt64 `json:"count"`
+	// Stable gap reason.
+	Reason string `json:"reason"`
+}
+
+// GetJobID returns the value of JobID.
+func (s *CronScheduleGap) GetJobID() string {
+	return s.JobID
+}
+
+// GetFrom returns the value of From.
+func (s *CronScheduleGap) GetFrom() OptDateTime {
+	return s.From
+}
+
+// GetTo returns the value of To.
+func (s *CronScheduleGap) GetTo() OptDateTime {
+	return s.To
+}
+
+// GetCount returns the value of Count.
+func (s *CronScheduleGap) GetCount() OptInt64 {
+	return s.Count
+}
+
+// GetReason returns the value of Reason.
+func (s *CronScheduleGap) GetReason() string {
+	return s.Reason
+}
+
+// SetJobID sets the value of JobID.
+func (s *CronScheduleGap) SetJobID(val string) {
+	s.JobID = val
+}
+
+// SetFrom sets the value of From.
+func (s *CronScheduleGap) SetFrom(val OptDateTime) {
+	s.From = val
+}
+
+// SetTo sets the value of To.
+func (s *CronScheduleGap) SetTo(val OptDateTime) {
+	s.To = val
+}
+
+// SetCount sets the value of Count.
+func (s *CronScheduleGap) SetCount(val OptInt64) {
+	s.Count = val
+}
+
+// SetReason sets the value of Reason.
+func (s *CronScheduleGap) SetReason(val string) {
+	s.Reason = val
+}
+
+// Ref: #/components/schemas/CronSpecSummary
+type CronSpecSummary struct {
+	// Swarm service identity.
+	ServiceID string `json:"service_id"`
+	// Observed optimistic service version.
+	ServiceVersion uint64 `json:"service_version"`
+	// Normalized image reference.
+	Image string `json:"image"`
+	// Immutable image digest, when present.
+	ImageDigest string `json:"image_digest"`
+	// Scheduling mode.
+	Mode string `json:"mode"`
+	// Desired replica count, when defined.
+	Replicas OptUint64 `json:"replicas"`
+	// Configured restart condition.
+	RestartPolicyCondition string `json:"restart_policy_condition"`
+	// Configured update failure action.
+	UpdateFailureAction string `json:"update_failure_action"`
+	// Validated schedule expression.
+	Schedule string `json:"schedule"`
+	// Resolved timezone.
+	EffectiveTz string `json:"effective_tz"`
+	// Rule source, or unknown while image rules are unresolved.
+	RulesSource string `json:"rules_source"`
+	// Redacted output field names.
+	OutputFields []string `json:"output_fields"`
+	// Number of environment entries.
+	EnvCount int64 `json:"env_count"`
+	// Number of arguments.
+	ArgsCount int64 `json:"args_count"`
+	// Number of mounts.
+	MountsCount int64 `json:"mounts_count"`
+	// Number of secret references.
+	SecretsCount int64 `json:"secrets_count"`
+	// Number of config references.
+	ConfigsCount int64 `json:"configs_count"`
+}
+
+// GetServiceID returns the value of ServiceID.
+func (s *CronSpecSummary) GetServiceID() string {
+	return s.ServiceID
+}
+
+// GetServiceVersion returns the value of ServiceVersion.
+func (s *CronSpecSummary) GetServiceVersion() uint64 {
+	return s.ServiceVersion
+}
+
+// GetImage returns the value of Image.
+func (s *CronSpecSummary) GetImage() string {
+	return s.Image
+}
+
+// GetImageDigest returns the value of ImageDigest.
+func (s *CronSpecSummary) GetImageDigest() string {
+	return s.ImageDigest
+}
+
+// GetMode returns the value of Mode.
+func (s *CronSpecSummary) GetMode() string {
+	return s.Mode
+}
+
+// GetReplicas returns the value of Replicas.
+func (s *CronSpecSummary) GetReplicas() OptUint64 {
+	return s.Replicas
+}
+
+// GetRestartPolicyCondition returns the value of RestartPolicyCondition.
+func (s *CronSpecSummary) GetRestartPolicyCondition() string {
+	return s.RestartPolicyCondition
+}
+
+// GetUpdateFailureAction returns the value of UpdateFailureAction.
+func (s *CronSpecSummary) GetUpdateFailureAction() string {
+	return s.UpdateFailureAction
+}
+
+// GetSchedule returns the value of Schedule.
+func (s *CronSpecSummary) GetSchedule() string {
+	return s.Schedule
+}
+
+// GetEffectiveTz returns the value of EffectiveTz.
+func (s *CronSpecSummary) GetEffectiveTz() string {
+	return s.EffectiveTz
+}
+
+// GetRulesSource returns the value of RulesSource.
+func (s *CronSpecSummary) GetRulesSource() string {
+	return s.RulesSource
+}
+
+// GetOutputFields returns the value of OutputFields.
+func (s *CronSpecSummary) GetOutputFields() []string {
+	return s.OutputFields
+}
+
+// GetEnvCount returns the value of EnvCount.
+func (s *CronSpecSummary) GetEnvCount() int64 {
+	return s.EnvCount
+}
+
+// GetArgsCount returns the value of ArgsCount.
+func (s *CronSpecSummary) GetArgsCount() int64 {
+	return s.ArgsCount
+}
+
+// GetMountsCount returns the value of MountsCount.
+func (s *CronSpecSummary) GetMountsCount() int64 {
+	return s.MountsCount
+}
+
+// GetSecretsCount returns the value of SecretsCount.
+func (s *CronSpecSummary) GetSecretsCount() int64 {
+	return s.SecretsCount
+}
+
+// GetConfigsCount returns the value of ConfigsCount.
+func (s *CronSpecSummary) GetConfigsCount() int64 {
+	return s.ConfigsCount
+}
+
+// SetServiceID sets the value of ServiceID.
+func (s *CronSpecSummary) SetServiceID(val string) {
+	s.ServiceID = val
+}
+
+// SetServiceVersion sets the value of ServiceVersion.
+func (s *CronSpecSummary) SetServiceVersion(val uint64) {
+	s.ServiceVersion = val
+}
+
+// SetImage sets the value of Image.
+func (s *CronSpecSummary) SetImage(val string) {
+	s.Image = val
+}
+
+// SetImageDigest sets the value of ImageDigest.
+func (s *CronSpecSummary) SetImageDigest(val string) {
+	s.ImageDigest = val
+}
+
+// SetMode sets the value of Mode.
+func (s *CronSpecSummary) SetMode(val string) {
+	s.Mode = val
+}
+
+// SetReplicas sets the value of Replicas.
+func (s *CronSpecSummary) SetReplicas(val OptUint64) {
+	s.Replicas = val
+}
+
+// SetRestartPolicyCondition sets the value of RestartPolicyCondition.
+func (s *CronSpecSummary) SetRestartPolicyCondition(val string) {
+	s.RestartPolicyCondition = val
+}
+
+// SetUpdateFailureAction sets the value of UpdateFailureAction.
+func (s *CronSpecSummary) SetUpdateFailureAction(val string) {
+	s.UpdateFailureAction = val
+}
+
+// SetSchedule sets the value of Schedule.
+func (s *CronSpecSummary) SetSchedule(val string) {
+	s.Schedule = val
+}
+
+// SetEffectiveTz sets the value of EffectiveTz.
+func (s *CronSpecSummary) SetEffectiveTz(val string) {
+	s.EffectiveTz = val
+}
+
+// SetRulesSource sets the value of RulesSource.
+func (s *CronSpecSummary) SetRulesSource(val string) {
+	s.RulesSource = val
+}
+
+// SetOutputFields sets the value of OutputFields.
+func (s *CronSpecSummary) SetOutputFields(val []string) {
+	s.OutputFields = val
+}
+
+// SetEnvCount sets the value of EnvCount.
+func (s *CronSpecSummary) SetEnvCount(val int64) {
+	s.EnvCount = val
+}
+
+// SetArgsCount sets the value of ArgsCount.
+func (s *CronSpecSummary) SetArgsCount(val int64) {
+	s.ArgsCount = val
+}
+
+// SetMountsCount sets the value of MountsCount.
+func (s *CronSpecSummary) SetMountsCount(val int64) {
+	s.MountsCount = val
+}
+
+// SetSecretsCount sets the value of SecretsCount.
+func (s *CronSpecSummary) SetSecretsCount(val int64) {
+	s.SecretsCount = val
+}
+
+// SetConfigsCount sets the value of ConfigsCount.
+func (s *CronSpecSummary) SetConfigsCount(val int64) {
+	s.ConfigsCount = val
+}
+
+// Ref: #/components/schemas/CronStartRunRequest
+type CronStartRunRequest struct {
+	ServiceID      string `json:"service_id"`
+	ServiceVersion uint64 `json:"service_version"`
+}
+
+// GetServiceID returns the value of ServiceID.
+func (s *CronStartRunRequest) GetServiceID() string {
+	return s.ServiceID
+}
+
+// GetServiceVersion returns the value of ServiceVersion.
+func (s *CronStartRunRequest) GetServiceVersion() uint64 {
+	return s.ServiceVersion
+}
+
+// SetServiceID sets the value of ServiceID.
+func (s *CronStartRunRequest) SetServiceID(val string) {
+	s.ServiceID = val
+}
+
+// SetServiceVersion sets the value of ServiceVersion.
+func (s *CronStartRunRequest) SetServiceVersion(val uint64) {
+	s.ServiceVersion = val
+}
+
+// Ref: #/components/schemas/CronTaskLogs
+type CronTaskLogs struct {
+	// Availability of logs for the task.
+	Availability string `json:"availability"`
+	// Stable explanation of unavailable or truncated logs.
+	Reason string `json:"reason"`
+	// Whether limits or framing errors omitted output.
+	Truncated bool `json:"truncated"`
+	// Decoded bounded log lines.
+	Lines []CronLogLine `json:"lines"`
+}
+
+// GetAvailability returns the value of Availability.
+func (s *CronTaskLogs) GetAvailability() string {
+	return s.Availability
+}
+
+// GetReason returns the value of Reason.
+func (s *CronTaskLogs) GetReason() string {
+	return s.Reason
+}
+
+// GetTruncated returns the value of Truncated.
+func (s *CronTaskLogs) GetTruncated() bool {
+	return s.Truncated
+}
+
+// GetLines returns the value of Lines.
+func (s *CronTaskLogs) GetLines() []CronLogLine {
+	return s.Lines
+}
+
+// SetAvailability sets the value of Availability.
+func (s *CronTaskLogs) SetAvailability(val string) {
+	s.Availability = val
+}
+
+// SetReason sets the value of Reason.
+func (s *CronTaskLogs) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetTruncated sets the value of Truncated.
+func (s *CronTaskLogs) SetTruncated(val bool) {
+	s.Truncated = val
+}
+
+// SetLines sets the value of Lines.
+func (s *CronTaskLogs) SetLines(val []CronLogLine) {
+	s.Lines = val
+}
+
+func (*CronTaskLogs) getCronTaskLogsRes() {}
+
+// Ref: #/components/schemas/CronVisibleChange
+type CronVisibleChange struct {
+	// Original allowlisted value encoded as JSON.
+	OriginalJSON string `json:"original_json"`
+	// Current allowlisted value encoded as JSON.
+	CurrentJSON string `json:"current_json"`
+}
+
+// GetOriginalJSON returns the value of OriginalJSON.
+func (s *CronVisibleChange) GetOriginalJSON() string {
+	return s.OriginalJSON
+}
+
+// GetCurrentJSON returns the value of CurrentJSON.
+func (s *CronVisibleChange) GetCurrentJSON() string {
+	return s.CurrentJSON
+}
+
+// SetOriginalJSON sets the value of OriginalJSON.
+func (s *CronVisibleChange) SetOriginalJSON(val string) {
+	s.OriginalJSON = val
+}
+
+// SetCurrentJSON sets the value of CurrentJSON.
+func (s *CronVisibleChange) SetCurrentJSON(val string) {
+	s.CurrentJSON = val
+}
+
 // Ref: #/components/schemas/CurrentUserResponse
 type CurrentUserResponse struct {
 	Name string `json:"name"`
@@ -5338,6 +7287,90 @@ type GetClusterJournalEventNotFound struct{}
 
 func (*GetClusterJournalEventNotFound) getClusterJournalEventRes() {}
 
+type GetCronLaunchPreviewBadRequest CronError
+
+func (*GetCronLaunchPreviewBadRequest) getCronLaunchPreviewRes() {}
+
+type GetCronLaunchPreviewConflict CronError
+
+func (*GetCronLaunchPreviewConflict) getCronLaunchPreviewRes() {}
+
+type GetCronLaunchPreviewForbidden CronError
+
+func (*GetCronLaunchPreviewForbidden) getCronLaunchPreviewRes() {}
+
+type GetCronLaunchPreviewNotFound CronError
+
+func (*GetCronLaunchPreviewNotFound) getCronLaunchPreviewRes() {}
+
+type GetCronLaunchPreviewServiceUnavailable CronError
+
+func (*GetCronLaunchPreviewServiceUnavailable) getCronLaunchPreviewRes() {}
+
+type GetCronLaunchPreviewUnprocessableEntity CronError
+
+func (*GetCronLaunchPreviewUnprocessableEntity) getCronLaunchPreviewRes() {}
+
+type GetCronLaunchPreviewUnsupportedMediaType CronError
+
+func (*GetCronLaunchPreviewUnsupportedMediaType) getCronLaunchPreviewRes() {}
+
+type GetCronRunBadRequest CronError
+
+func (*GetCronRunBadRequest) getCronRunRes() {}
+
+type GetCronRunConflict CronError
+
+func (*GetCronRunConflict) getCronRunRes() {}
+
+type GetCronRunForbidden CronError
+
+func (*GetCronRunForbidden) getCronRunRes() {}
+
+type GetCronRunNotFound CronError
+
+func (*GetCronRunNotFound) getCronRunRes() {}
+
+type GetCronRunServiceUnavailable CronError
+
+func (*GetCronRunServiceUnavailable) getCronRunRes() {}
+
+type GetCronRunUnprocessableEntity CronError
+
+func (*GetCronRunUnprocessableEntity) getCronRunRes() {}
+
+type GetCronRunUnsupportedMediaType CronError
+
+func (*GetCronRunUnsupportedMediaType) getCronRunRes() {}
+
+type GetCronTaskLogsBadRequest CronError
+
+func (*GetCronTaskLogsBadRequest) getCronTaskLogsRes() {}
+
+type GetCronTaskLogsConflict CronError
+
+func (*GetCronTaskLogsConflict) getCronTaskLogsRes() {}
+
+type GetCronTaskLogsForbidden CronError
+
+func (*GetCronTaskLogsForbidden) getCronTaskLogsRes() {}
+
+type GetCronTaskLogsNotFound CronError
+
+func (*GetCronTaskLogsNotFound) getCronTaskLogsRes() {}
+
+type GetCronTaskLogsServiceUnavailable CronError
+
+func (*GetCronTaskLogsServiceUnavailable) getCronTaskLogsRes() {}
+
+type GetCronTaskLogsUnprocessableEntity CronError
+
+func (*GetCronTaskLogsUnprocessableEntity) getCronTaskLogsRes() {}
+
+type GetCronTaskLogsUnsupportedMediaType CronError
+
+func (*GetCronTaskLogsUnsupportedMediaType) getCronTaskLogsRes() {}
+
 // GetDeploymentInitJobLogsNotFound is response for GetDeploymentInitJobLogs operation.
 type GetDeploymentInitJobLogsNotFound struct{}
 
@@ -6181,6 +8214,200 @@ func (*ListClusterJournalEventsBadRequest) listClusterJournalEventsRes() {}
 type ListClusterJournalEventsNotFound struct{}
 
 func (*ListClusterJournalEventsNotFound) listClusterJournalEventsRes() {}
+
+type ListCronJobsBadRequest CronError
+
+func (*ListCronJobsBadRequest) listCronJobsRes() {}
+
+type ListCronJobsConflict CronError
+
+func (*ListCronJobsConflict) listCronJobsRes() {}
+
+type ListCronJobsForbidden CronError
+
+func (*ListCronJobsForbidden) listCronJobsRes() {}
+
+type ListCronJobsNotFound CronError
+
+func (*ListCronJobsNotFound) listCronJobsRes() {}
+
+type ListCronJobsServiceUnavailable CronError
+
+func (*ListCronJobsServiceUnavailable) listCronJobsRes() {}
+
+type ListCronJobsUnprocessableEntity CronError
+
+func (*ListCronJobsUnprocessableEntity) listCronJobsRes() {}
+
+type ListCronJobsUnsupportedMediaType CronError
+
+func (*ListCronJobsUnsupportedMediaType) listCronJobsRes() {}
+
+type ListCronRunArtifactsBadRequest CronError
+
+func (*ListCronRunArtifactsBadRequest) listCronRunArtifactsRes() {}
+
+type ListCronRunArtifactsConflict CronError
+
+func (*ListCronRunArtifactsConflict) listCronRunArtifactsRes() {}
+
+type ListCronRunArtifactsFieldType string
+
+const (
+	ListCronRunArtifactsFieldTypeEmpty   ListCronRunArtifactsFieldType = ""
+	ListCronRunArtifactsFieldTypeString  ListCronRunArtifactsFieldType = "string"
+	ListCronRunArtifactsFieldTypeNumber  ListCronRunArtifactsFieldType = "number"
+	ListCronRunArtifactsFieldTypeBoolean ListCronRunArtifactsFieldType = "boolean"
+)
+
+// AllValues returns all ListCronRunArtifactsFieldType values.
+func (ListCronRunArtifactsFieldType) AllValues() []ListCronRunArtifactsFieldType {
+	return []ListCronRunArtifactsFieldType{
+		ListCronRunArtifactsFieldTypeEmpty,
+		ListCronRunArtifactsFieldTypeString,
+		ListCronRunArtifactsFieldTypeNumber,
+		ListCronRunArtifactsFieldTypeBoolean,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ListCronRunArtifactsFieldType) MarshalText() ([]byte, error) {
+	switch s {
+	case ListCronRunArtifactsFieldTypeEmpty:
+		return []byte(s), nil
+	case ListCronRunArtifactsFieldTypeString:
+		return []byte(s), nil
+	case ListCronRunArtifactsFieldTypeNumber:
+		return []byte(s), nil
+	case ListCronRunArtifactsFieldTypeBoolean:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ListCronRunArtifactsFieldType) UnmarshalText(data []byte) error {
+	switch ListCronRunArtifactsFieldType(data) {
+	case ListCronRunArtifactsFieldTypeEmpty:
+		*s = ListCronRunArtifactsFieldTypeEmpty
+		return nil
+	case ListCronRunArtifactsFieldTypeString:
+		*s = ListCronRunArtifactsFieldTypeString
+		return nil
+	case ListCronRunArtifactsFieldTypeNumber:
+		*s = ListCronRunArtifactsFieldTypeNumber
+		return nil
+	case ListCronRunArtifactsFieldTypeBoolean:
+		*s = ListCronRunArtifactsFieldTypeBoolean
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ListCronRunArtifactsForbidden CronError
+
+func (*ListCronRunArtifactsForbidden) listCronRunArtifactsRes() {}
+
+type ListCronRunArtifactsNotFound CronError
+
+func (*ListCronRunArtifactsNotFound) listCronRunArtifactsRes() {}
+
+type ListCronRunArtifactsServiceUnavailable CronError
+
+func (*ListCronRunArtifactsServiceUnavailable) listCronRunArtifactsRes() {}
+
+type ListCronRunArtifactsUnprocessableEntity CronError
+
+func (*ListCronRunArtifactsUnprocessableEntity) listCronRunArtifactsRes() {}
+
+type ListCronRunArtifactsUnsupportedMediaType CronError
+
+func (*ListCronRunArtifactsUnsupportedMediaType) listCronRunArtifactsRes() {}
+
+type ListCronRunsBadRequest CronError
+
+func (*ListCronRunsBadRequest) listCronRunsRes() {}
+
+type ListCronRunsConflict CronError
+
+func (*ListCronRunsConflict) listCronRunsRes() {}
+
+type ListCronRunsFieldType string
+
+const (
+	ListCronRunsFieldTypeEmpty   ListCronRunsFieldType = ""
+	ListCronRunsFieldTypeString  ListCronRunsFieldType = "string"
+	ListCronRunsFieldTypeNumber  ListCronRunsFieldType = "number"
+	ListCronRunsFieldTypeBoolean ListCronRunsFieldType = "boolean"
+)
+
+// AllValues returns all ListCronRunsFieldType values.
+func (ListCronRunsFieldType) AllValues() []ListCronRunsFieldType {
+	return []ListCronRunsFieldType{
+		ListCronRunsFieldTypeEmpty,
+		ListCronRunsFieldTypeString,
+		ListCronRunsFieldTypeNumber,
+		ListCronRunsFieldTypeBoolean,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ListCronRunsFieldType) MarshalText() ([]byte, error) {
+	switch s {
+	case ListCronRunsFieldTypeEmpty:
+		return []byte(s), nil
+	case ListCronRunsFieldTypeString:
+		return []byte(s), nil
+	case ListCronRunsFieldTypeNumber:
+		return []byte(s), nil
+	case ListCronRunsFieldTypeBoolean:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ListCronRunsFieldType) UnmarshalText(data []byte) error {
+	switch ListCronRunsFieldType(data) {
+	case ListCronRunsFieldTypeEmpty:
+		*s = ListCronRunsFieldTypeEmpty
+		return nil
+	case ListCronRunsFieldTypeString:
+		*s = ListCronRunsFieldTypeString
+		return nil
+	case ListCronRunsFieldTypeNumber:
+		*s = ListCronRunsFieldTypeNumber
+		return nil
+	case ListCronRunsFieldTypeBoolean:
+		*s = ListCronRunsFieldTypeBoolean
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ListCronRunsForbidden CronError
+
+func (*ListCronRunsForbidden) listCronRunsRes() {}
+
+type ListCronRunsNotFound CronError
+
+func (*ListCronRunsNotFound) listCronRunsRes() {}
+
+type ListCronRunsServiceUnavailable CronError
+
+func (*ListCronRunsServiceUnavailable) listCronRunsRes() {}
+
+type ListCronRunsUnprocessableEntity CronError
+
+func (*ListCronRunsUnprocessableEntity) listCronRunsRes() {}
+
+type ListCronRunsUnsupportedMediaType CronError
+
+func (*ListCronRunsUnsupportedMediaType) listCronRunsRes() {}
 
 // Ref: #/components/schemas/LiveNodeHeadroom
 type LiveNodeHeadroom struct {
@@ -7433,6 +9660,190 @@ func (o OptClusterJournalSeverity) Or(d ClusterJournalSeverity) ClusterJournalSe
 	return d
 }
 
+// NewOptCronCoverage returns new OptCronCoverage with value set to v.
+func NewOptCronCoverage(v CronCoverage) OptCronCoverage {
+	return OptCronCoverage{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCronCoverage is optional CronCoverage.
+type OptCronCoverage struct {
+	Value CronCoverage
+	Set   bool
+}
+
+// IsSet returns true if OptCronCoverage was set.
+func (o OptCronCoverage) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCronCoverage) Reset() {
+	var v CronCoverage
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCronCoverage) SetTo(v CronCoverage) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCronCoverage) Get() (v CronCoverage, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCronCoverage) Or(d CronCoverage) CronCoverage {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCronRulesSnapshot returns new OptCronRulesSnapshot with value set to v.
+func NewOptCronRulesSnapshot(v CronRulesSnapshot) OptCronRulesSnapshot {
+	return OptCronRulesSnapshot{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCronRulesSnapshot is optional CronRulesSnapshot.
+type OptCronRulesSnapshot struct {
+	Value CronRulesSnapshot
+	Set   bool
+}
+
+// IsSet returns true if OptCronRulesSnapshot was set.
+func (o OptCronRulesSnapshot) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCronRulesSnapshot) Reset() {
+	var v CronRulesSnapshot
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCronRulesSnapshot) SetTo(v CronRulesSnapshot) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCronRulesSnapshot) Get() (v CronRulesSnapshot, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCronRulesSnapshot) Or(d CronRulesSnapshot) CronRulesSnapshot {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCronRun returns new OptCronRun with value set to v.
+func NewOptCronRun(v CronRun) OptCronRun {
+	return OptCronRun{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCronRun is optional CronRun.
+type OptCronRun struct {
+	Value CronRun
+	Set   bool
+}
+
+// IsSet returns true if OptCronRun was set.
+func (o OptCronRun) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCronRun) Reset() {
+	var v CronRun
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCronRun) SetTo(v CronRun) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCronRun) Get() (v CronRun, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCronRun) Or(d CronRun) CronRun {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCronSpecSummary returns new OptCronSpecSummary with value set to v.
+func NewOptCronSpecSummary(v CronSpecSummary) OptCronSpecSummary {
+	return OptCronSpecSummary{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCronSpecSummary is optional CronSpecSummary.
+type OptCronSpecSummary struct {
+	Value CronSpecSummary
+	Set   bool
+}
+
+// IsSet returns true if OptCronSpecSummary was set.
+func (o OptCronSpecSummary) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCronSpecSummary) Reset() {
+	var v CronSpecSummary
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCronSpecSummary) SetTo(v CronSpecSummary) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCronSpecSummary) Get() (v CronSpecSummary, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCronSpecSummary) Or(d CronSpecSummary) CronSpecSummary {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptDateTime returns new OptDateTime with value set to v.
 func NewOptDateTime(v time.Time) OptDateTime {
 	return OptDateTime{
@@ -8071,6 +10482,98 @@ func (o OptLastWebhookStatus) Get() (v LastWebhookStatus, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptLastWebhookStatus) Or(d LastWebhookStatus) LastWebhookStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptListCronRunArtifactsFieldType returns new OptListCronRunArtifactsFieldType with value set to v.
+func NewOptListCronRunArtifactsFieldType(v ListCronRunArtifactsFieldType) OptListCronRunArtifactsFieldType {
+	return OptListCronRunArtifactsFieldType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptListCronRunArtifactsFieldType is optional ListCronRunArtifactsFieldType.
+type OptListCronRunArtifactsFieldType struct {
+	Value ListCronRunArtifactsFieldType
+	Set   bool
+}
+
+// IsSet returns true if OptListCronRunArtifactsFieldType was set.
+func (o OptListCronRunArtifactsFieldType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptListCronRunArtifactsFieldType) Reset() {
+	var v ListCronRunArtifactsFieldType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptListCronRunArtifactsFieldType) SetTo(v ListCronRunArtifactsFieldType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptListCronRunArtifactsFieldType) Get() (v ListCronRunArtifactsFieldType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptListCronRunArtifactsFieldType) Or(d ListCronRunArtifactsFieldType) ListCronRunArtifactsFieldType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptListCronRunsFieldType returns new OptListCronRunsFieldType with value set to v.
+func NewOptListCronRunsFieldType(v ListCronRunsFieldType) OptListCronRunsFieldType {
+	return OptListCronRunsFieldType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptListCronRunsFieldType is optional ListCronRunsFieldType.
+type OptListCronRunsFieldType struct {
+	Value ListCronRunsFieldType
+	Set   bool
+}
+
+// IsSet returns true if OptListCronRunsFieldType was set.
+func (o OptListCronRunsFieldType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptListCronRunsFieldType) Reset() {
+	var v ListCronRunsFieldType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptListCronRunsFieldType) SetTo(v ListCronRunsFieldType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptListCronRunsFieldType) Get() (v ListCronRunsFieldType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptListCronRunsFieldType) Or(d ListCronRunsFieldType) ListCronRunsFieldType {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -8813,6 +11316,52 @@ func (o OptSynchronizedSecretIdentity) Or(d SynchronizedSecretIdentity) Synchron
 	return d
 }
 
+// NewOptUint64 returns new OptUint64 with value set to v.
+func NewOptUint64(v uint64) OptUint64 {
+	return OptUint64{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptUint64 is optional uint64.
+type OptUint64 struct {
+	Value uint64
+	Set   bool
+}
+
+// IsSet returns true if OptUint64 was set.
+func (o OptUint64) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptUint64) Reset() {
+	var v uint64
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptUint64) SetTo(v uint64) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptUint64) Get() (v uint64, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptUint64) Or(d uint64) uint64 {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // Ref: #/components/schemas/PlacementHeadroom
 type PlacementHeadroom struct {
 	// EligibleNodesCount counts matching nodes with current headroom observations.
@@ -9065,6 +11614,130 @@ func (*RenameAssistantChatInternalServerError) renameAssistantChatRes() {}
 type RenameAssistantChatNotFound struct{}
 
 func (*RenameAssistantChatNotFound) renameAssistantChatRes() {}
+
+type RerunCronRunBadRequest CronError
+
+func (*RerunCronRunBadRequest) rerunCronRunRes() {}
+
+type RerunCronRunConflict CronError
+
+func (*RerunCronRunConflict) rerunCronRunRes() {}
+
+type RerunCronRunForbidden CronError
+
+func (*RerunCronRunForbidden) rerunCronRunRes() {}
+
+type RerunCronRunNotFound CronError
+
+func (*RerunCronRunNotFound) rerunCronRunRes() {}
+
+type RerunCronRunServiceUnavailable CronError
+
+func (*RerunCronRunServiceUnavailable) rerunCronRunRes() {}
+
+type RerunCronRunUnprocessableEntity CronError
+
+func (*RerunCronRunUnprocessableEntity) rerunCronRunRes() {}
+
+type RerunCronRunUnsupportedMediaType CronError
+
+func (*RerunCronRunUnsupportedMediaType) rerunCronRunRes() {}
+
+type RerunCronRunXSwarmDeployAction string
+
+const (
+	RerunCronRunXSwarmDeployActionCron RerunCronRunXSwarmDeployAction = "cron"
+)
+
+// AllValues returns all RerunCronRunXSwarmDeployAction values.
+func (RerunCronRunXSwarmDeployAction) AllValues() []RerunCronRunXSwarmDeployAction {
+	return []RerunCronRunXSwarmDeployAction{
+		RerunCronRunXSwarmDeployActionCron,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s RerunCronRunXSwarmDeployAction) MarshalText() ([]byte, error) {
+	switch s {
+	case RerunCronRunXSwarmDeployActionCron:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *RerunCronRunXSwarmDeployAction) UnmarshalText(data []byte) error {
+	switch RerunCronRunXSwarmDeployAction(data) {
+	case RerunCronRunXSwarmDeployActionCron:
+		*s = RerunCronRunXSwarmDeployActionCron
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ResolveCronRunBadRequest CronError
+
+func (*ResolveCronRunBadRequest) resolveCronRunRes() {}
+
+type ResolveCronRunConflict CronError
+
+func (*ResolveCronRunConflict) resolveCronRunRes() {}
+
+type ResolveCronRunForbidden CronError
+
+func (*ResolveCronRunForbidden) resolveCronRunRes() {}
+
+type ResolveCronRunNotFound CronError
+
+func (*ResolveCronRunNotFound) resolveCronRunRes() {}
+
+type ResolveCronRunServiceUnavailable CronError
+
+func (*ResolveCronRunServiceUnavailable) resolveCronRunRes() {}
+
+type ResolveCronRunUnprocessableEntity CronError
+
+func (*ResolveCronRunUnprocessableEntity) resolveCronRunRes() {}
+
+type ResolveCronRunUnsupportedMediaType CronError
+
+func (*ResolveCronRunUnsupportedMediaType) resolveCronRunRes() {}
+
+type ResolveCronRunXSwarmDeployAction string
+
+const (
+	ResolveCronRunXSwarmDeployActionCron ResolveCronRunXSwarmDeployAction = "cron"
+)
+
+// AllValues returns all ResolveCronRunXSwarmDeployAction values.
+func (ResolveCronRunXSwarmDeployAction) AllValues() []ResolveCronRunXSwarmDeployAction {
+	return []ResolveCronRunXSwarmDeployAction{
+		ResolveCronRunXSwarmDeployActionCron,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResolveCronRunXSwarmDeployAction) MarshalText() ([]byte, error) {
+	switch s {
+	case ResolveCronRunXSwarmDeployActionCron:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResolveCronRunXSwarmDeployAction) UnmarshalText(data []byte) error {
+	switch ResolveCronRunXSwarmDeployAction(data) {
+	case ResolveCronRunXSwarmDeployActionCron:
+		*s = ResolveCronRunXSwarmDeployActionCron
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // Ref: #/components/schemas/ResourceSignals
 type ResourceSignals struct {
@@ -11290,6 +13963,68 @@ func (s *StacksResponse) SetSync(val SyncInfo) {
 	s.Sync = val
 }
 
+type StartCronRunBadRequest CronError
+
+func (*StartCronRunBadRequest) startCronRunRes() {}
+
+type StartCronRunConflict CronError
+
+func (*StartCronRunConflict) startCronRunRes() {}
+
+type StartCronRunForbidden CronError
+
+func (*StartCronRunForbidden) startCronRunRes() {}
+
+type StartCronRunNotFound CronError
+
+func (*StartCronRunNotFound) startCronRunRes() {}
+
+type StartCronRunServiceUnavailable CronError
+
+func (*StartCronRunServiceUnavailable) startCronRunRes() {}
+
+type StartCronRunUnprocessableEntity CronError
+
+func (*StartCronRunUnprocessableEntity) startCronRunRes() {}
+
+type StartCronRunUnsupportedMediaType CronError
+
+func (*StartCronRunUnsupportedMediaType) startCronRunRes() {}
+
+type StartCronRunXSwarmDeployAction string
+
+const (
+	StartCronRunXSwarmDeployActionCron StartCronRunXSwarmDeployAction = "cron"
+)
+
+// AllValues returns all StartCronRunXSwarmDeployAction values.
+func (StartCronRunXSwarmDeployAction) AllValues() []StartCronRunXSwarmDeployAction {
+	return []StartCronRunXSwarmDeployAction{
+		StartCronRunXSwarmDeployActionCron,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s StartCronRunXSwarmDeployAction) MarshalText() ([]byte, error) {
+	switch s {
+	case StartCronRunXSwarmDeployActionCron:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *StartCronRunXSwarmDeployAction) UnmarshalText(data []byte) error {
+	switch StartCronRunXSwarmDeployAction(data) {
+	case StartCronRunXSwarmDeployActionCron:
+		*s = StartCronRunXSwarmDeployActionCron
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Ref: #/components/schemas/SwarmService
 type SwarmService struct {
 	ID       string `json:"id"`
@@ -12089,12 +14824,24 @@ func (s *UIConfigResponseWeb) SetUI(val UIConfigResponseWebUI) {
 }
 
 type UIConfigResponseWebUI struct {
-	LogViewer UIConfigResponseWebUILogViewer `json:"logViewer"`
+	// Whether the Cron Controller integration is configured.
+	CronEnabled bool                           `json:"cronEnabled"`
+	LogViewer   UIConfigResponseWebUILogViewer `json:"logViewer"`
+}
+
+// GetCronEnabled returns the value of CronEnabled.
+func (s *UIConfigResponseWebUI) GetCronEnabled() bool {
+	return s.CronEnabled
 }
 
 // GetLogViewer returns the value of LogViewer.
 func (s *UIConfigResponseWebUI) GetLogViewer() UIConfigResponseWebUILogViewer {
 	return s.LogViewer
+}
+
+// SetCronEnabled sets the value of CronEnabled.
+func (s *UIConfigResponseWebUI) SetCronEnabled(val bool) {
+	s.CronEnabled = val
 }
 
 // SetLogViewer sets the value of LogViewer.

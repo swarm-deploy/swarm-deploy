@@ -67,6 +67,7 @@ func NewExecutor(
 	spec config.Spec,
 	journal DockerEventReader, // optional: nil when Node Journal is disabled
 	profiles ResourceProfileQuery, // optional: nil when resource profiles are disabled
+	cronReader CronReader, // optional: nil when Cron is disabled
 	releaseReaders ...ReleaseReader,
 ) *Executor {
 	toolComponents := []routing.Tool{
@@ -115,6 +116,14 @@ func NewExecutor(
 	toolComponents = appendOptionalWriteTools(toolComponents, selfHeal, imagePinner)
 
 	allowed := config.NormalizeAssistantToolAllowlist(spec.Assistant.Tools)
+	if cronReader != nil {
+		for _, tool := range newCronTools(cronReader, spec.Web.BasePath) {
+			name := string(tool.Definition().Name)
+			if _, ok := allowed[name]; len(allowed) == 0 || ok {
+				toolComponents = append(toolComponents, tool)
+			}
+		}
+	}
 	toolComponents = append(toolComponents, newSwarmDeployConfigGet(spec, allowed, toolComponents))
 
 	tools := make(map[string]routing.Tool, len(toolComponents))
@@ -373,7 +382,10 @@ func toolResultCanBeTraced(toolName string) bool {
 		toolName != string(config.AssistantToolNameReleaseList) &&
 		toolName != string(config.AssistantToolNameReleaseGet) &&
 		toolName != string(config.AssistantToolNameDockerEventList) &&
-		toolName != string(config.AssistantToolNameDockerEventGet)
+		toolName != string(config.AssistantToolNameDockerEventGet) &&
+		toolName != string(config.AssistantToolNameCronJobList) &&
+		toolName != string(config.AssistantToolNameCronRunList) &&
+		toolName != string(config.AssistantToolNameCronRunGet)
 }
 
 func decodeToolRequestPayload(payload any, requestShape any) (any, error) {

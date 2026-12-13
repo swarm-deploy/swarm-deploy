@@ -64,7 +64,7 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 	spec := config.Spec{}
 	spec.Cluster.Journal.Endpoint = "node-journal:9000"
 	executor := tools.NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, reader, nil)
+		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, reader, nil, nil)
 	executor.RegisterPostmortemTools(pm)
 	completer := llm.NewMockCompleter(gomock.NewController(t))
 	var requests []llm.CompletionRequest
@@ -157,7 +157,7 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 		postmortem.WithDossiers(dossiers, true),
 	)
 	executor := tools.NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, reader, nil)
+		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, reader, nil, nil)
 	executor.RegisterIncidentContextTool(dossiers)
 	executor.RegisterPostmortemTools(pm)
 	gomock.InOrder(

@@ -64,3 +64,45 @@ Run `make -C testenv down` to stop the Compose services. Then run
 `docker --host unix:///var/run/docker.sock stack rm testenv-whoami testenv-valkey testenv-other testenv-broken testenv-init testenv-injection`
 to remove the test stacks. The Compose volume keeps swarm-deploy's SQLite state
 and Git checkout across restarts.
+
+
+## Optional Cron Controller
+
+Cron is disabled by default. To enable it, deploy a reachable Cron Controller
+with its gRPC mTLS listener configured. Mount the server CA bundle, client
+certificate chain, and client private key into the Swarm Deploy service as
+Docker secrets. The server name must match the controller certificate's DNS
+SAN. The client certificate needs client authentication usage and the DNS
+identity required by the controller.
+
+```yaml
+cron:
+  endpoint: cron-controller:9443
+  tls:
+    serverName: cron-controller
+    caFile: /run/secrets/cron-ca
+    certFile: /run/secrets/cron-client-cert
+    keyFile: /run/secrets/cron-client-key
+```
+
+Mount the secrets on the Swarm Deploy service with matching targets.
+
+```yaml
+services:
+  swarm-deploy:
+    secrets:
+      - cron-ca
+      - cron-client-cert
+      - cron-client-key
+
+secrets:
+  cron-ca:
+    external: true
+  cron-client-cert:
+    external: true
+  cron-client-key:
+    external: true
+```
+
+Create these external secrets from your own CA bundle and client credentials.
+Both checked-in Swarm Deploy configuration fixtures can run with Cron disabled.

@@ -25,6 +25,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -151,11 +152,19 @@ var modules = []module{
 		Initialize: initializeUseCases,
 	},
 	{
+		Name: "cron",
+		Initialize: func(_ context.Context, cfg *config.Config, cnt *container) error {
+			mod, err := cron.InitModule(cfg.Spec.Cron)
+			cnt.Cron = mod
+			return err
+		},
+	},
+	{
 		Name: "assistant",
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
 			mod, err := assistant.InitModule(
 				ctx, cfg, cnt, cnt.AssistantTexts, cnt.ServiceSelfHealChanger, cnt.ServiceImagePinner,
-				cnt.ReleaseManagement.Store, cnt.ResourceProfiles,
+				cnt.ReleaseManagement.Store, cnt.ResourceProfiles, cnt.Cron.Reader,
 			)
 			cnt.Assistant = mod
 			return err
@@ -300,6 +309,7 @@ func main() {
 		cnt.Event,
 		cnt.Resources,
 		cnt.Cluster,
+		cnt.Cron,
 		cnt.Recommendations.Store,
 		cnt.AlertManagement.Store,
 		cnt.Assistant.Service,
@@ -392,6 +402,7 @@ func main() {
 	)
 	err = runner.Run()
 	err = closeClusterModule(ctx, cnt.Cluster, err)
+	err = closeCronModule(ctx, cnt.Cron, err)
 	if closeErr := db.Close(); closeErr != nil {
 		slog.ErrorContext(ctx, "failed to close database", slog.Any("err", closeErr))
 		if err == nil {
@@ -428,6 +439,16 @@ func closeClusterModule(ctx context.Context, module *cluster.Module, runErr erro
 		return runErr
 	}
 	return closeErr
+}
+
+func closeCronModule(ctx context.Context, module *cron.Module, runErr error) error {
+	if err := module.Close(); err != nil {
+		slog.ErrorContext(ctx, "failed to close cron module", "err", err)
+		if runErr == nil {
+			return err
+		}
+	}
+	return runErr
 }
 
 func loggingMiddlewares() []slogx.Middleware {
@@ -482,7 +503,9 @@ type container struct {
 	ReleaseManagement *releasemanagement.Module
 	Resources         *resources.Module
 	// Cluster owns persisted node observations.
-	Cluster         *cluster.Module
+	Cluster *cluster.Module
+	// Cron owns the optional Cron Controller connection.
+	Cron            *cron.Module
 	GitOps          *gitops.Module
 	Recommendations *recommendations.Module
 	AlertManagement *alertmanagement.Module

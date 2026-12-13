@@ -209,7 +209,7 @@ func newSelfHealChat(
 	selfHeal := usecase.NewServiceSelfHealChanger(catalog, proposals)
 	executor := tools.NewExecutor(&resources.Module{ServiceStore: catalog}, nil, &gitops.Module{}, selfHeal, nil, nil,
 		&alertmanagement.Module{}, &event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec, nil, nil)
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, cfg.Spec, nil, nil, nil)
 	service, err := NewService(t.Context(), Config{
 		Localizer: testAssistantTexts(t, language), SystemTimezone: time.UTC, Enabled: true,
 		ModelName: "test-model", BaseURL: baseURL, MaxTokens: 200,

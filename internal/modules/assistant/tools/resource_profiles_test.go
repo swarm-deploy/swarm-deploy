@@ -24,7 +24,7 @@ import (
 func resourceToolExecutor(reader ResourceProfileQuery, spec config.Spec) *Executor {
 	return NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, nil, reader)
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, nil, reader, nil)
 }
 
 func TestResourceProfileToolsRegistrationAndAllowlist(t *testing.T) {

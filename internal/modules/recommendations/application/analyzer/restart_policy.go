@@ -8,6 +8,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 )
 
 const swarmCronjobEnableLabel = "swarm.cronjob.enable"
@@ -27,7 +28,7 @@ func (a *RestartPolicyUnspecifiedAnalyzer) Analyze(_ context.Context, stack doma
 	recs := make([]domain.Recommendation, 0)
 
 	for _, service := range stack.Definition.Compose.Services {
-		if service.Deploy.RestartPolicy != nil || isJobService(service) {
+		if service.Deploy.RestartPolicy != nil || isNativeJobService(service) || isScheduledService(service) {
 			continue
 		}
 
@@ -48,16 +49,21 @@ func (a *RestartPolicyUnspecifiedAnalyzer) Analyze(_ context.Context, stack doma
 	return recs
 }
 
-func isJobService(service compose.Service) bool {
+func isNativeJobService(service compose.Service) bool {
 	mode := strings.ToLower(strings.TrimSpace(service.Deploy.Mode))
-	if mode == "replicated-job" || mode == "global-job" {
-		return true
-	}
-
-	return isSwarmCronjobService(service)
+	return mode == "replicated-job" || mode == "global-job"
 }
 
-func isSwarmCronjobService(service compose.Service) bool {
+func isScheduledService(service compose.Service) bool {
+	return hasCronSchedule(service) || legacySchedulerEnabled(service)
+}
+
+func hasCronSchedule(service compose.Service) bool {
+	_, scheduled := service.Deploy.Labels.Map[labelsdict.CronScheduleLabelKey]
+	return scheduled
+}
+
+func legacySchedulerEnabled(service compose.Service) bool {
 	enabled, err := strconv.ParseBool(strings.TrimSpace(service.Deploy.Labels.Map[swarmCronjobEnableLabel]))
 	return err == nil && enabled
 }

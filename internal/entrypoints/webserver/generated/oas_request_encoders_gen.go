@@ -122,8 +122,50 @@ func encodeRenameAssistantChatRequest(
 	return nil
 }
 
+func encodeRerunCronRunRequest(
+	req *CronStartRunRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeResolveCronRunRequest(
+	req *CronResolveRunRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeScaleSwarmServiceRequest(
 	req *ScaleSwarmServiceRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeStartCronRunRequest(
+	req *CronStartRunRequest,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

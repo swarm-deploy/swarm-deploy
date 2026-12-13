@@ -129,6 +129,27 @@ func (UnimplementedHandler) GetConfig(ctx context.Context) (r *UIConfigResponse,
 	return r, ht.ErrNotImplemented
 }
 
+// GetCronLaunchPreview implements getCronLaunchPreview operation.
+//
+// GET /api/v1/cron/jobs/{jobID}/preview
+func (UnimplementedHandler) GetCronLaunchPreview(ctx context.Context, params GetCronLaunchPreviewParams) (r GetCronLaunchPreviewRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetCronRun implements getCronRun operation.
+//
+// GET /api/v1/cron/runs/{runID}
+func (UnimplementedHandler) GetCronRun(ctx context.Context, params GetCronRunParams) (r GetCronRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetCronTaskLogs implements getCronTaskLogs operation.
+//
+// GET /api/v1/cron/runs/{runID}/tasks/{taskID}/logs
+func (UnimplementedHandler) GetCronTaskLogs(ctx context.Context, params GetCronTaskLogsParams) (r GetCronTaskLogsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetCurrentUser implements getCurrentUser operation.
 //
 // GET /api/v1/users/me
@@ -330,6 +351,27 @@ func (UnimplementedHandler) ListClusterJournalEvents(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// ListCronJobs implements listCronJobs operation.
+//
+// GET /api/v1/cron/jobs
+func (UnimplementedHandler) ListCronJobs(ctx context.Context) (r ListCronJobsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListCronRunArtifacts implements listCronRunArtifacts operation.
+//
+// GET /api/v1/cron/runs/{runID}/artifacts
+func (UnimplementedHandler) ListCronRunArtifacts(ctx context.Context, params ListCronRunArtifactsParams) (r ListCronRunArtifactsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListCronRuns implements listCronRuns operation.
+//
+// GET /api/v1/cron/runs
+func (UnimplementedHandler) ListCronRuns(ctx context.Context, params ListCronRunsParams) (r ListCronRunsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListDSNSuggestions implements listDSNSuggestions operation.
 //
 // GET /api/v1/secrets/suggestions/dsn
@@ -453,6 +495,20 @@ func (UnimplementedHandler) RenameAssistantChat(ctx context.Context, req *Assist
 	return r, ht.ErrNotImplemented
 }
 
+// RerunCronRun implements rerunCronRun operation.
+//
+// POST /api/v1/cron/runs/{runID}/rerun
+func (UnimplementedHandler) RerunCronRun(ctx context.Context, req *CronStartRunRequest, params RerunCronRunParams) (r RerunCronRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ResolveCronRun implements resolveCronRun operation.
+//
+// POST /api/v1/cron/runs/{runID}/resolve
+func (UnimplementedHandler) ResolveCronRun(ctx context.Context, req *CronResolveRunRequest, params ResolveCronRunParams) (r ResolveCronRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // RestartSwarmService implements restartSwarmService operation.
 //
 // Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -490,6 +546,13 @@ func (UnimplementedHandler) Search(ctx context.Context, params SearchParams) (r 
 //
 // GET /api/v1/assistant/postmortems
 func (UnimplementedHandler) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (r *AssistantPostmortemsResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// StartCronRun implements startCronRun operation.
+//
+// POST /api/v1/cron/jobs/{jobID}/runs
+func (UnimplementedHandler) StartCronRun(ctx context.Context, req *CronStartRunRequest, params StartCronRunParams) (r StartCronRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

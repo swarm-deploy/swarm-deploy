@@ -65,7 +65,7 @@ type Container interface {
 func InitModule(
 	ctx context.Context, cfg *config.Config, cnt Container, localizer *texts.Localizer,
 	selfHeal *usecase.ServiceSelfHealChanger, imagePinner *usecase.ServiceImagePinner,
-	releases tools.ReleaseReader, profiles *usecase.ResourceProfiles,
+	releases tools.ReleaseReader, profiles *usecase.ResourceProfiles, cronReader tools.CronReader,
 ) (*Module, error) {
 	if !cfg.Spec.Assistant.Enabled {
 		return &Module{Service: NewDisabledAssistant(localizer)}, nil
@@ -106,7 +106,7 @@ func InitModule(
 
 	toolExecutor := initToolExecutor(
 		cfg, cnt, selfHeal, imagePinner, hostingProviders,
-		artifactRepository, postmortemService, releases, profiles,
+		artifactRepository, postmortemService, releases, profiles, cronReader,
 	)
 	service, err := NewService(ctx, Config{
 		Localizer:               localizer,
@@ -160,6 +160,7 @@ func initToolExecutor(
 	postmortemService *postmortem.Service,
 	releases tools.ReleaseReader,
 	profiles *usecase.ResourceProfiles,
+	cronReader tools.CronReader,
 ) *tools.Executor {
 	swarmManagers := cnt.GetSwarm()
 	var releaseReaders []tools.ReleaseReader
@@ -183,7 +184,7 @@ func initToolExecutor(
 		cnt.GetConfigStore().Stacks(),
 		cnt.GetMetrics().MCP,
 		cfg.Spec,
-		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles),
+		cnt.GetClusterModule().Journal, optionalResourceProfileReader(profiles), cronReader,
 		releaseReaders...,
 	)
 	toolExecutor.RegisterDeploymentTimelineTool(cnt.GetAggregationModule().DeploymentTimeline)

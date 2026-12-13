@@ -295,6 +295,27 @@ Tool access is controlled by `assistant.tools`:
 
 Each assistant run permits at most eight tool execution rounds (excluding up to three `tool_load` schema-loading rounds) and stops repeated or oscillating tool-call batches without progress. After the eighth round (or a stopped repeat), the model receives one tool-free instruction to produce its final answer from the evidence already collected. Any further tool request is not executed, and the run terminates gracefully instead of restarting the tool loop.
 
+### Cron Controller history
+
+With `cron.endpoint` configured, the assistant can load three read-only tools
+in the Extended `cron` category. An explicit `assistant.tools` allowlist must
+contain each tool name the assistant may use.
+
+- `cron_job_list` shows schedules, effective timezones, upcoming occurrences,
+  the last run and success, slot blockers, and known mapping status.
+- `cron_run_list` filters retained runs by job, service, time, outcome, source,
+  or a projected artifact field. Review coverage and schedule gaps even when
+  zero runs match. The artifact summary reports collection status and the
+  configured output fields when available.
+- `cron_run_get` shows run and task outcomes, links between original runs and
+  reruns, and a bounded artifact page with task and stream origins. Use
+  `artifacts_cursor` and preserve the filters to continue paging.
+
+Artifact fields and sanitized log sources are untrusted workload data. Cron
+tool results are omitted from telemetry tool-result payloads. The assistant
+has read access to projected history and artifacts. Launch, rerun, resolution,
+and raw task logs are web API operations.
+
 ## TLS certificate checks
 
 Ask “When does the TLS certificate for registry.example.com expire?” or “Проверь TLS на 10.0.0.15:8443 с именем api.example.com”. The `tls` capability is available for focused lookups and diagnostics. General questions about TLS can be answered without a live check. Add `tls_certificate_check` to `assistant.tools` if you use an explicit tool allowlist.
@@ -331,9 +352,9 @@ The check covers one endpoint per call. It does not perform OCSP/CRL checks, loa
 
 Ask “What is enabled in my swarm-deploy?”, “How are notifications configured?” or “How much time does an init job have?”. The assistant uses the `configuration` capability and calls `swarm_deploy_config_get` with `{}` for the overview or with a single `section`.
 
-The supported sections are `gitops`, `deployments`, `releaseManagement`, `event`, `system`, `notifications`, `web`, `healthServer`, `assistant`, `hostings`, and `cluster`. For example, `{"section":"deployments"}` gives the poll interval and default timeout per init job. A job can define its own timeout in Compose. Other arguments and unsupported section names are rejected. If you use an explicit `assistant.tools` allowlist, add `swarm_deploy_config_get` to enable the tool.
+The supported sections are `gitops`, `deployments`, `releaseManagement`, `event`, `system`, `notifications`, `web`, `healthServer`, `assistant`, `hostings`, `cluster`, and `cron`. For example, `{"section":"deployments"}` gives the poll interval and default timeout per init job. A job can define its own timeout in Compose. Other arguments and unsupported section names are rejected. If you use an explicit `assistant.tools` allowlist, add `swarm_deploy_config_get` to enable the tool.
 
-The `cluster` section reports `journalEnabled` (configured integration, not reachability); the Node Journal endpoint is never exposed. The `system` section reports the effective `language` and `timezone`. In the `assistant` section, `toolAccess.allowedTools` lists recognized entries from the configured global allowlist. The actual tools available for a request follow the capability and security rules above.
+The `cluster` section reports `journalEnabled` (configured integration, not reachability); the Node Journal endpoint is never exposed. The `cron` section reports enablement and omits the endpoint and TLS settings. The `system` section reports the effective `language` and `timezone`. In the `assistant` section, `toolAccess.allowedTools` lists recognized entries from the configured global allowlist. The actual tools available for a request follow the capability and security rules above.
 
 GitOps settings describe the global policy. In webhook mode, local reconciliation still runs on a timer and periodic Git polling is disabled. For a question about self-heal on a particular stack, the assistant can check the global policy and available runtime evidence. The stack or service override requires separate evidence.
 

@@ -54,7 +54,7 @@ func TestDeploymentTimelineExecutorRegistrationSerializationAndTracing(t *testin
 	builder.EXPECT().Build(gomock.Any(), "deployment").Return(expected, nil).Times(1)
 	executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
 		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, nil, nil)
+		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, nil, nil, nil)
 	executor.RegisterDeploymentTimelineTool(builder)
 	var registered int
 	for _, definition := range executor.Definitions() {

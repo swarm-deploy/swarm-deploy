@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import DeploymentDetailsModal from "../components/overview/DeploymentDetailsModal.vue";
 import SecretDetailsView from "./SecretDetailsView.vue";
 import ServiceConfigView from "./ServiceConfigView.vue";
+import { useConfigStore } from "../stores/config";
 import ServiceView from "./ServiceView.vue";
 
 vi.hoisted(() => {
@@ -70,7 +71,7 @@ const storedSpec = {
 };
 const blank = { template: "<div />" };
 
-async function mountPage(path = "/services/infra/api") {
+async function mountPage(path = "/services/infra/api", pinia = createPinia()) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -81,6 +82,7 @@ async function mountPage(path = "/services/infra/api") {
       { path: "/networks/:network", name: "network-details", component: blank },
       { path: "/stacks/:stack", name: "stack-details", component: blank },
       { path: "/realtime", name: "realtime", component: blank },
+      { path: "/cron/runs", name: "cron-runs", component: blank },
       { path: "/deployments", name: "deployments", component: blank },
     ],
   });
@@ -88,7 +90,7 @@ async function mountPage(path = "/services/infra/api") {
   const wrapper = mount({
     components: { DeploymentDetailsModal },
     template: "<RouterView /><DeploymentDetailsModal />",
-  }, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
+  }, { attachTo: document.body, global: { plugins: [pinia, router] } });
   cleanup.push(() => wrapper.unmount());
   await flushPromises();
   return wrapper;
@@ -136,6 +138,27 @@ afterEach(() => {
 });
 
 describe("ServiceView", () => {
+  it.each(["swarm_deploy", "custom"])("links the %s schedule label to the exact Swarm service's Cron runs", async (group) => {
+    api.fetchServiceStatus.mockResolvedValue({
+      stack: "infra", service: "api", links: [],
+      spec: { ...storedSpec, labels: { [group]: { "org.swarm-deploy.cron.schedule": "0 * * * *" } } },
+    });
+    const pinia = createPinia();
+    const wrapper = await mountPage(undefined, pinia);
+    expect(wrapper.find('a[href^="/cron"]').exists()).toBe(false);
+    useConfigStore(pinia).cronEnabled = true;
+    await flushPromises();
+    expect(wrapper.get('a[href^="/cron"]').attributes("href")).toBe("/cron/runs?stack_name=infra&service_name=infra_api");
+    expect(wrapper.get('a[href^="/cron"]').text()).toBe("Cron history");
+  });
+
+  it("omits Cron history for a service without the schedule label", async () => {
+    const pinia = createPinia();
+    useConfigStore(pinia).cronEnabled = true;
+    const wrapper = await mountPage(undefined, pinia);
+    expect(wrapper.find('a[href^="/cron"]').exists()).toBe(false);
+  });
+
   it("closes the service actions when clicking outside", async () => {
     const wrapper = await mountPage();
     const menu = wrapper.get<HTMLDetailsElement>(".app-action-menu");

@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
+import { useConfigStore } from "../../stores/config";
 import { useUIStore } from "../../stores/ui";
 import MobileNavigation from "./MobileNavigation.vue";
 
@@ -27,6 +28,7 @@ function testRouter() {
       { path: "/graph", component: { template: "<div />" } },
       { path: "/cluster", component: { template: "<div />" } },
       { path: "/networks", component: { template: "<div />" } },
+      { path: "/cron", component: { template: "<div />" } },
       { path: "/secrets", component: { template: "<div />" } },
     ],
   });
@@ -78,6 +80,19 @@ describe("MobileNavigation", () => {
 
   afterEach(() => {
     Reflect.deleteProperty(navigator, "standalone");
+  });
+
+  it("gates the Cron link in the More menu", async () => {
+    const wrapper = await mountMoreNavigation();
+    const store = useConfigStore();
+    expect(wrapper.find('a[href="/cron"]').exists()).toBe(false);
+    store.cronEnabled = true;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('a[href="/cron"]').text()).toBe("Cron");
+    store.cronEnabled = false;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('a[href="/cron"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
   it("offers the native app prompt only when the browser provides it", async () => {

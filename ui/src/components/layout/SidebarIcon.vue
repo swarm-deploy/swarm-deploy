@@ -44,6 +44,10 @@ defineProps<{
       <path d="M9 18h6m-5 3h4" />
       <path d="M8.2 15.2a7 7 0 1 1 7.6 0c-.6.4-.8.9-.8 1.8H9c0-.9-.2-1.4-.8-1.8Z" />
     </template>
+    <template v-else-if="name === 'cron'">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7v5l3 2" />
+    </template>
     <template v-else-if="name === 'events'">
       <path d="M6 3.5v3m12-3v3M4 9.5h16" />
       <rect x="3.5" y="5.5" width="17" height="15" rx="2" />
