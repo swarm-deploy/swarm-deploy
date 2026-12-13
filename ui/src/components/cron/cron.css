@@ -55,21 +55,6 @@
   overflow-wrap: anywhere;
 }
 
-.cron-banner-items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  font-size: 0.88rem;
-}
-
-.cron-filter-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
 .cron-advanced-panel {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
@@ -180,10 +165,6 @@
   display: grid;
   gap: 10px;
   padding: 10px 12px;
-}
-
-.cron-drawer-panel.app-drawer-panel {
-  width: min(940px, 96vw);
 }
 
 .cron-modal-card.modal-card {
@@ -329,10 +310,6 @@
 }
 
 @media (max-width: 720px) {
-  .cron-drawer-panel.app-drawer-panel {
-    width: 100vw;
-  }
-
   .cron-log-line {
     grid-template-columns: auto minmax(0, 1fr);
   }

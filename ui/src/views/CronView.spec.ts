@@ -174,13 +174,14 @@ describe("Cron run history and routing", () => {
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Runs");
     const drawer = wrapper.get('[role="dialog"]');
     expect(drawer.get("h2").text()).toBe("ops_backup");
-    expect(drawer.text()).toContain("Run #427");
+    expect(drawer.get("header").text()).not.toContain("Run #427");
+    expect(drawer.get("header").find('[aria-label="Copy run ID"]').exists()).toBe(false);
     expect(drawer.text()).toContain("No authentication");
     expect(drawer.text()).toContain("A previous run is active.");
     expect(drawer.get(`a[href="${prefix}/cron/runs/426"]`).text()).toBe("Original run #426");
     await drawer.get(`a[href="${prefix}/cron/runs/428"]`).trigger("click");
     await flushPromises();
-    expect(wrapper.get('[role="dialog"]').text()).toContain("Run #428");
+    expect(router.currentRoute.value.params.runID).toBe("428");
     expect(fetch).toHaveBeenCalledWith(`${prefix}/api/v1/cron/runs/428`, undefined);
   });
 
@@ -199,6 +200,7 @@ describe("Cron run history and routing", () => {
     expect(wrapper.find(".cron-empty-field").exists()).toBe(false);
     expect(wrapper.get('table[aria-label="Runs"] tbody td:nth-child(5)').text()).toBe(t("common.notApplicable"));
     expect(router.currentRoute.value.query.other).toBe("preserved");
+    expect(wrapper.text()).not.toContain(t("cron.clearFilters"));
   });
 
   it("shows a validation notice instead of sending a partial artifact filter from the URL", async () => {
@@ -207,17 +209,14 @@ describe("Cron run history and routing", () => {
     expect(requestURLs("/api/v1/cron/runs")).toHaveLength(0);
   });
 
-  it("shows gaps, counts, UTC range, and coverage when the run page is empty", async () => {
+  it("shows schedule gaps without the coverage panel when the run page is empty", async () => {
     handlers["/api/v1/cron/runs"] = () => Response.json({
       runs: [], next_cursor: "", schedule_gaps: [{ job_id: job.job_id, reason: "schedule_changed", from: reconciledAt, to: recordedAt, count: 2 }],
       coverage: { incomplete_observations: 3, unmapped_jobs: 4, pending_collections: 5, last_incomplete_at: recordedAt },
     });
     const { wrapper } = await openPage("/cron/runs");
     expect(wrapper.text()).toContain("No matching Cron runs.");
-    expect(wrapper.text()).toContain("Incomplete runs: 3");
-    expect(wrapper.text()).toContain("Jobs without a mapping: 4");
-    expect(wrapper.text()).toContain("Runs awaiting artifact collection: 5");
-    expect(wrapper.text()).toContain(formatDate(recordedAt));
+    expect(wrapper.text()).not.toContain(t("cron.incompleteCoverage"));
     expect(wrapper.text()).toContain("Missed occurrences: 2");
     expect(wrapper.text()).toContain(`${reconciledAt} – ${recordedAt} (UTC)`);
   });
@@ -264,8 +263,8 @@ describe("Cron run history and routing", () => {
 
 describe("Cron run details", () => {
   it.each([
-    ["en", ["Status", "Artifacts", "Logs"]],
-    ["ru", ["Статус", "Артефакты", "Логи"]],
+    ["en", ["Status", "Artifacts"]],
+    ["ru", ["Статус", "Артефакты"]],
   ] as const)("shows accessible localized tabs in %s", async (locale, labels) => {
     i18n.global.locale.value = locale;
     const { wrapper } = await openPage("/cron/runs/427");
@@ -275,9 +274,9 @@ describe("Cron run details", () => {
     expect(tabs[0].attributes("aria-selected")).toBe("true");
     expect(drawer.get('#cron-run-status-panel').isVisible()).toBe(true);
     expect(drawer.get('#cron-run-artifacts-panel').isVisible()).toBe(false);
-    await tabs[1].trigger("keydown", { key: "ArrowRight" });
-    expect(tabs[2].attributes("aria-selected")).toBe("true");
-    expect(drawer.get('#cron-run-logs-panel').isVisible()).toBe(true);
+    await tabs[0].trigger("keydown", { key: "ArrowRight" });
+    expect(tabs[1].attributes("aria-selected")).toBe("true");
+    expect(drawer.get('#cron-run-artifacts-panel').isVisible()).toBe(true);
     expect(drawer.get('#cron-run-status-panel').isVisible()).toBe(false);
   });
 
@@ -287,10 +286,7 @@ describe("Cron run details", () => {
     expect(wrapper.get('#cron-run-artifacts-panel').isVisible()).toBe(true);
   });
 
-  it("shows artifact fields independently of unavailable task logs", async () => {
-    handlers["/api/v1/cron/runs/427/tasks/task-1/logs"] = () => Response.json({
-      availability: "unavailable", reason: "task_logs_empty_or_purged", truncated: false, lines: [],
-    });
+  it("shows artifact fields without loading task logs", async () => {
     handlers["/api/v1/cron/runs/427/artifacts"] = () => Response.json({
       artifacts: [{ ...artifact, artifact_id: "artifact-2", fields: { second_page: { type: "string", value: "archive" } } }],
       output_fields: ["second_page", "metadata_only"], next_cursor: "",
@@ -304,13 +300,6 @@ describe("Cron run details", () => {
     expect(table().text()).not.toContain(artifact.sanitized_source);
     expect(table().find("button").exists()).toBe(false);
     expect(requestURLs("/tasks/task-1/logs")).toHaveLength(0);
-    await wrapper.get('#cron-run-logs-tab').trigger('click');
-    await flushPromises();
-    expect(requestURLs("/tasks/task-1/logs")[0].searchParams.get("tail")).toBe("200");
-    expect(wrapper.text()).toContain("Task logs are empty or have been purged.");
-    expect(wrapper.text()).not.toContain(t("cron.noLogLines"));
-    expect(table().text()).not.toContain(artifact.sanitized_source);
-
   });
 
   it("shows artifacts without filter controls", async () => {
@@ -337,24 +326,9 @@ describe("Cron run details", () => {
     expect(requestURLs("/artifacts")).toHaveLength(2);
   });
 
-  it("shows available bounded logs and only gives Assistant the run identifier", async () => {
-    handlers["/api/v1/cron/runs/427/tasks/task-1/logs"] = () => Response.json({
-      availability: "available", reason: "line_byte_limit", truncated: true,
-      lines: [{ timestamp: recordedAt, stream: "stderr", text: "example output line" }],
-    });
+  it("only gives Assistant the run identifier", async () => {
     const ask = vi.spyOn(assistantRouting, "openNewAssistantChat");
     const { wrapper, router, assistantStore } = await openPage("/cron/runs/427", "/", true);
-    await wrapper.get('#cron-run-logs-tab').trigger('click');
-    await flushPromises();
-    const logs = wrapper.get('[role="region"][aria-label="Task logs"]');
-    expect(logs.text()).toContain("stderr");
-    expect(logs.text()).toContain("example output line");
-    expect(logs.text()).toContain(formatDate(recordedAt));
-    expect(wrapper.text()).toContain("Log output was truncated.");
-    const panel = wrapper.get('#cron-run-logs-panel');
-    expect(panel.findAll('button')).toHaveLength(0);
-    expect(panel.text()).not.toContain('task-1');
-    expect(panel.text()).not.toContain('Image');
     await button(wrapper, "Ask Assistant").trigger("click");
     await flushPromises();
     expect(ask).toHaveBeenCalledWith(router);
@@ -432,7 +406,7 @@ describe("Cron confirmations", () => {
     await modal().trigger("submit");
     await flushPromises();
     expect(mutation(startPath, 1)).toEqual(mutation(startPath));
-    expect(wrapper.get('[role="dialog"]').text()).toContain("Run #427");
+    expect(wrapper.get('[role="dialog"] h2').text()).toBe("ops_backup");
   });
 
   it("offers a fresh launch from a run without a snapshot", async () => {

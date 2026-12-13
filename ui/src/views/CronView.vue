@@ -86,7 +86,7 @@ function reportReconcile(timestamp?: string) {
 async function loadRuns(query: CronListRunsParams, cursor?: string) {
   const page = await fetchCronRuns({ ...query, cursor });
   reportReconcile(page.last_reconcile_at);
-  return { items: page.runs, nextCursor: page.next_cursor, metadata: { gaps: page.schedule_gaps, coverage: page.coverage } };
+  return { items: page.runs, nextCursor: page.next_cursor, metadata: { gaps: page.schedule_gaps } };
 }
 
 async function loadJobs() {
@@ -160,7 +160,7 @@ onMounted(loadJobs);
         <template #default="{ items, loading, error, errorCause, metadata, retry }">
           <AppTableEmpty v-if="loading" role="status" :message="t('common.loading')" />
           <CronErrorNotice v-else-if="error" :error="errorCause" :retry="retry" :last-reconcile="lastReconcile" :run-link="runLink" />
-          <CronRunsTable v-else :runs="items" :gaps="metadata?.gaps ?? []" :coverage="metadata?.coverage" :jobs="jobsByID" @open="router.push(runLink($event))" />
+          <CronRunsTable v-else :runs="items" :gaps="metadata?.gaps ?? []" :jobs="jobsByID" @open="router.push(runLink($event))" />
         </template>
       </AppPagination>
     </section>

@@ -2,7 +2,6 @@
 import { computed, ref, watch } from "vue";
 import type { CronJob, CronListRunsParams } from "../../api/cron";
 import { enumLabel, t } from "../../i18n";
-import AppButton from "../common/AppButton.vue";
 import AppFilterPanel from "../common/AppFilterPanel.vue";
 import AppSelect from "../common/AppSelect.vue";
 import { cronFiltersError, runStatus, runStatuses, triggerSources } from "./cronPresentation";
@@ -124,12 +123,6 @@ function selectSources(values: string[]) {
   emitCurrent();
 }
 
-function clear() {
-  draft.value = {};
-  selectedPreset.value = "all";
-  lastPresetFrom.value = undefined;
-  emit("apply", {});
-}
 </script>
 
 <template>
@@ -169,11 +162,5 @@ function clear() {
       @update:model-value="selectSources"
     />
 
-    <template #after>
-      <div class="cron-filter-toolbar">
-        <AppButton v-if="activeCount" compact variant="secondary" @click="clear">{{ t('cron.clearFilters') }}</AppButton>
-      </div>
-
-    </template>
   </AppFilterPanel>
 </template>

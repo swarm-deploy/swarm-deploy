@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CronCoverage, CronJob, CronRun, CronScheduleGap } from "../../api/cron";
+import type { CronJob, CronRun, CronScheduleGap } from "../../api/cron";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
@@ -10,28 +10,13 @@ import { executionDuration, runActor, runStatus, statusVariant } from "./cronPre
 defineProps<{
   runs: CronRun[];
   gaps: CronScheduleGap[];
-  coverage?: CronCoverage;
   jobs: Map<string, CronJob>;
 }>();
 const emit = defineEmits<{ open: [id: string] }>();
 
-function hasCoverageWarning(coverage: CronCoverage) {
-  return coverage.incomplete_observations || coverage.unmapped_jobs || coverage.pending_collections || coverage.last_incomplete_at;
-}
-
 </script>
 
 <template>
-  <div v-if="coverage && hasCoverageWarning(coverage)" class="cron-banner" role="status">
-    <strong>{{ t('cron.incompleteCoverage') }}</strong>
-    <div class="cron-banner-items">
-      <span v-if="coverage.incomplete_observations">{{ t('cron.incompleteObservations', { count: formatNumber(coverage.incomplete_observations) }) }}</span>
-      <span v-if="coverage.unmapped_jobs">{{ t('cron.unmappedJobs', { count: formatNumber(coverage.unmapped_jobs) }) }}</span>
-      <span v-if="coverage.pending_collections">{{ t('cron.pendingCollections', { count: formatNumber(coverage.pending_collections) }) }}</span>
-      <span v-if="coverage.last_incomplete_at">{{ t('cron.lastIncomplete', { time: formatDate(coverage.last_incomplete_at) }) }}</span>
-    </div>
-  </div>
-
   <div v-if="gaps.length" class="cron-banner" role="status">
     <strong>{{ t('cron.scheduleGaps') }}</strong>
     <ul class="cron-gap-list">

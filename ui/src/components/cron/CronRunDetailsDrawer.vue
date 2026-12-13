@@ -8,7 +8,6 @@ import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import { formatDate } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
-import AppCopyButton from "../common/AppCopyButton.vue";
 import AppDrawer from "../common/AppDrawer.vue";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
@@ -16,7 +15,6 @@ import AppTabs from "../common/AppTabs.vue";
 import CronErrorNotice from "./CronErrorNotice.vue";
 import CronResolveModal from "./CronResolveModal.vue";
 import CronRunArtifacts from "./CronRunArtifacts.vue";
-import CronRunTasks from "./CronRunTasks.vue";
 import { executionDuration, runActor, runStatus, statusVariant } from "./cronPresentation";
 
 const props = defineProps<{
@@ -45,7 +43,6 @@ const activeTab = ref(props.showArtifacts ? "artifacts" : "status");
 const tabs = computed(() => [
   { value: "status", label: t("common.status"), id: "cron-run-status-tab", panelId: "cron-run-status-panel" },
   { value: "artifacts", label: t("cron.artifacts"), id: "cron-run-artifacts-tab", panelId: "cron-run-artifacts-panel" },
-  { value: "logs", label: t("cron.logs"), id: "cron-run-logs-tab", panelId: "cron-run-logs-panel" },
 ]);
 const artifactsHeading = ref<HTMLElement>();
 
@@ -90,20 +87,16 @@ onMounted(load);
 </script>
 
 <template>
-  <AppDrawer open labelledby="cron-run-title" panel-class="cron-drawer-panel" :busy="loading" @close="emit('close')">
+  <AppDrawer open labelledby="cron-run-title" :busy="loading" @close="emit('close')">
     <template #title>
       <div class="cron-actions">
-        <h2 id="cron-run-title">{{ job?.service_name || run?.job_id || t('cron.runID', { runId: runID }) }}</h2>
+        <h2 id="cron-run-title">{{ job?.service_name || run?.job_id || t('cron.runDetails') }}</h2>
         <AppStatusBadge v-if="run" :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge>
       </div>
       <div class="meta cron-actions">
-        <span v-if="job?.stack_name">{{ job.stack_name }} ·</span>
-        <span class="cron-id-row">
-          {{ t('cron.runID', { runId: runID }) }}
-          <AppCopyButton :value="runID" :label="t('cron.copyRunID')" />
-        </span>
+        <span v-if="job?.stack_name">{{ job.stack_name }}</span>
         <template v-if="run">
-          <span>· {{ enumLabel('cron.sources', run.trigger_source) }}</span>
+          <span>{{ job?.stack_name ? '· ' : '' }}{{ enumLabel('cron.sources', run.trigger_source) }}</span>
           <span v-if="runActor(run)">({{ runActor(run) }})</span>
         </template>
       </div>
@@ -153,9 +146,6 @@ onMounted(load);
           <CronRunArtifacts :runID="runID" :details="details" />
         </div>
 
-        <div v-show="activeTab === 'logs'" id="cron-run-logs-panel" class="cron-content" role="tabpanel" aria-labelledby="cron-run-logs-tab">
-          <CronRunTasks v-if="activeTab === 'logs'" :runID="runID" :tasks="details.tasks" :last-reconcile="lastReconcile" />
-        </div>
       </template>
     </div>
 
