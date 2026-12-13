@@ -354,8 +354,7 @@ describe("RealtimeView", () => {
     await taskButtons[0].trigger("click");
     await taskButtons[1].trigger("click");
     await flushPromises();
-    const drawer = wrapper.get('[aria-labelledby="realtime-task-drawer-title"]');
-    expect(drawer.classes()).toContain("realtime-task-drawer");
+    const drawer = wrapper.get('.app-drawer-layer--mobile-fullscreen [aria-labelledby="realtime-task-drawer-title"]');
     expect(drawer.attributes("aria-modal")).toBe("true");
     expect(drawer.get("#realtime-task-drawer-title").text()).toBe("Slot 1");
     expect(drawer.get(".realtime-task-details").text()).toContain("task-history");

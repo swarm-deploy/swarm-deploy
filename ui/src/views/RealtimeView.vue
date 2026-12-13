@@ -860,9 +860,8 @@ onUnmounted(() => {
     <AppDrawer
       :open="Boolean(selectedTaskID)"
       labelledby="realtime-task-drawer-title"
-      panel-class="realtime-task-drawer"
       :close-label="t('realtime.closeTaskDetails')"
-      mobile-viewport-edge
+      mobile-fullscreen
       @close="closeTaskDetails"
     >
       <template #title>
@@ -1172,17 +1171,6 @@ onUnmounted(() => {
   .realtime-refresh-control { align-self: flex-end; }
   .realtime-filters { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
   .realtime-search { grid-column: 1 / -1; }
-}
-
-@media (max-width: 650px) {
-  :deep(.app-drawer-panel.realtime-task-drawer) {
-    inset: 0;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-width: 0;
-    border-radius: 0;
-  }
-  :deep(.app-drawer-panel.realtime-task-drawer .app-drawer-drag-zone) { display: none; }
 }
 
 @media (max-width: 700px) {

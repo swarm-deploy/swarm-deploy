@@ -28,7 +28,7 @@ async function loadRuns(filters: CronListRunsParams, cursor?: string) {
 </script>
 
 <template>
-  <AppDrawer open labelledby="cron-history-title" mobile-viewport-edge @close="emit('close')">
+  <AppDrawer open labelledby="cron-history-title" mobile-fullscreen @close="emit('close')">
     <template #title>
       <div class="cron-history-drawer-title">
         <span>{{ t('cron.historyLink') }}<template v-if="stackName"> · {{ stackName }}</template></span>
