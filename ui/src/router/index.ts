@@ -21,7 +21,6 @@ import ServiceConfigView from "../views/ServiceConfigView.vue";
 export const router = createRouter({
   history: createWebHistory(getWebBasePath()),
   routes: [
-    { path: "/cron", redirect: { name: "realtime" } },
     { path: "/stacks/:stack", name: "stack-details", component: StackView },
     { path: "/deployments", name: "deployments", component: DeploymentsView },
     {

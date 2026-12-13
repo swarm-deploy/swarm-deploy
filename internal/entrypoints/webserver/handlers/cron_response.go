@@ -12,6 +12,7 @@ func cronRunSummary(source domain.ServiceRun) generated.CronRunSummary {
 		Actor:               source.Run.Actor,
 		Status:              source.Run.Status,
 		Reason:              source.Run.Reason,
+		ScheduledAt:         cronOptional(source.Run.ScheduledAt, generated.NewOptDateTime),
 		CreatedAt:           cronOptional(source.Run.CreatedAt, generated.NewOptDateTime),
 		StartedAt:           cronOptional(source.Run.StartedAt, generated.NewOptDateTime),
 		FinishedAt:          cronOptional(source.Run.FinishedAt, generated.NewOptDateTime),

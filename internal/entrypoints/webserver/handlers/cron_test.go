@@ -101,12 +101,13 @@ func TestCronUnavailableAndBusinessErrors(t *testing.T) {
 func TestCronRunHistoryIsScopedAndCompact(t *testing.T) {
 	client := cronmock.NewMockClient(gomock.NewController(t))
 	created := time.Date(2026, 12, 12, 1, 0, 0, 0, time.UTC)
+	scheduled := created.Add(-time.Minute)
 	client.EXPECT().ListServiceRuns(gomock.Any(), "prod_backup", "prod", "opaque=1+2").
 		Return(domain.ServiceRunsResult{
 			Runs: []domain.ServiceRun{{
 				Run: domain.Run{
 					RunID: "previous", JobID: "job", ServiceID: "old-service", Status: "succeeded", TriggerSource: "scheduler",
-					CreatedAt: &created, SpecSummary: &domain.SpecSummary{Image: "image"},
+					ScheduledAt: &scheduled, CreatedAt: &created, SpecSummary: &domain.SpecSummary{Image: "image"},
 				},
 				Artifacts:           []domain.Artifact{{ArtifactID: "a1", Fields: map[string]domain.ArtifactValue{"result": {Value: "ok"}}}},
 				ArtifactsNextCursor: "more-artifacts",
@@ -120,7 +121,8 @@ func TestCronRunHistoryIsScopedAndCompact(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{
 		"runs":[{"run_id":"previous","trigger_source":"scheduler","actor":"","status":"succeeded","reason":"",
-			"created_at":"2026-12-12T01:00:00Z","artifacts":[{"artifact_id":"a1","fields":{"result":"ok"}}],
+			"scheduled_at":"2026-12-12T00:59:00Z","created_at":"2026-12-12T01:00:00Z",
+			"artifacts":[{"artifact_id":"a1","fields":{"result":"ok"}}],
 			"artifacts_next_cursor":"more-artifacts"}],
 		"next_cursor":"next","schedule_gaps":[{"reason":"schedule_removed"}]
 	}`, rec.Body.String())

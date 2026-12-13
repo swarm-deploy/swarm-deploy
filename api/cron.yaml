@@ -158,6 +158,10 @@ components:
           type: string
         reason:
           type: string
+        scheduled_at:
+          description: Scheduled occurrence time for scheduler-triggered runs, including missed occurrences.
+          type: string
+          format: date-time
         created_at:
           type: string
           format: date-time
@@ -182,7 +186,7 @@ components:
       - schedule_gaps
       properties:
         runs:
-          description: Matching runs in descending creation order.
+          description: Matching runs ordered by scheduled_at when present, otherwise created_at, newest first.
           type: array
           items:
             $ref: '#/components/schemas/CronRunSummary'

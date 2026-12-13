@@ -9,7 +9,7 @@ const props = defineProps<{
   error: unknown;
   lastReconcile?: string;
   retry?: () => void;
-  openRun?: (runID: string) => void;
+  openHistory?: () => void;
 }>();
 
 const apiError = computed(() => props.error instanceof ApiError ? props.error : undefined);
@@ -35,9 +35,10 @@ const message = computed(() => {
     <span v-else-if="apiError && !['cron_disabled', 'cron_unavailable', 'not_found', 'conflict', 'unprocessable_entity'].includes(apiError.code ?? '')">
       {{ apiError.message }}
     </span>
-    <button v-if="apiError?.blockingRunID && openRun" type="button" class="cron-link" @click="openRun(apiError.blockingRunID)">
-      {{ t('cron.runID', { runId: apiError.blockingRunID }) }}
-    </button>
+    <template v-if="apiError?.blockingRunID">
+      <span>{{ t('cron.blockingRun', { runId: apiError.blockingRunID }) }}</span>
+      <button v-if="openHistory" type="button" class="cron-link" @click="openHistory()">{{ t('cron.historyLink') }}</button>
+    </template>
     <AppButton v-if="retry && apiError?.code !== 'cron_disabled' && apiError?.code !== 'not_found'" compact variant="secondary" @click="retry">
       {{ t('common.retry') }}
     </AppButton>

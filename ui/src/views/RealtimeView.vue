@@ -122,7 +122,7 @@ function openCronHistory(service: SwarmService, runID?: string): void {
   cronHistory.value = { service, runID };
 }
 
-function openRunFromNotice(runID: string): void {
+function openHistoryFromNotice(runID?: string): void {
   if (cronNotice.value) openCronHistory(cronNotice.value.service, runID);
 }
 
@@ -880,26 +880,25 @@ onUnmounted(() => {
       />
     </AppDrawer>
 
-    <CronRunsDrawer
-      v-if="cronHistory" :key="cronHistory.service.id" :initialRunID="cronHistory.runID"
-      :service-name="cronHistory.service.name" :full-name="cronHistory.service.full_name" :stack-name="cronHistory.service.stack"
-      :revision="cronHistoryRevision" @close="cronHistory = undefined"
-    />
-
     <div v-if="cronNotice" class="realtime-cron-notice">
       <div v-if="'runID' in cronNotice" class="cron-notice" role="status">
         <strong>{{ t('cron.launchAccepted', { service: cronNotice.service.name }) }}</strong>
-        <button type="button" class="cron-link" @click="openRunFromNotice(cronNotice.runID)">{{ t('cron.historyLink') }}</button>
+        <button type="button" class="cron-link" @click="openHistoryFromNotice(cronNotice.runID)">{{ t('cron.historyLink') }}</button>
         <button type="button" class="cron-link" @click="cronNotice = undefined">{{ t('common.close') }}</button>
       </div>
       <div v-else class="cron-notice">
         <strong>{{ cronNotice.service.name }}</strong>
-        <CronErrorNotice :error="cronNotice.error" :open-run="openRunFromNotice" />
+        <CronErrorNotice :error="cronNotice.error" :open-history="openHistoryFromNotice" />
         <button type="button" class="cron-link" @click="cronNotice = undefined">{{ t('common.close') }}</button>
       </div>
     </div>
 
     <Teleport to="body">
+      <CronRunsDrawer
+        v-if="cronHistory" :key="cronHistory.service.id" :initialRunID="cronHistory.runID"
+        :service-name="cronHistory.service.name" :full-name="cronHistory.service.full_name" :stack-name="cronHistory.service.stack"
+        :revision="cronHistoryRevision" @close="cronHistory = undefined"
+      />
       <div v-if="actionsService" ref="actionsMenu" class="realtime-actions-menu" :style="actionsPosition" :aria-label="t('realtime.serviceActions')" @click.stop @keydown.esc.stop.prevent="closeActions" @focusout="handleActionsFocusout">
         <template v-if="hasCronActions(actionsService)">
           <button type="button" :disabled="cronLaunching" @click="launchServiceCron(actionsService)">

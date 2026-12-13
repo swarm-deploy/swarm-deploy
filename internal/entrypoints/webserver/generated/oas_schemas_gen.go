@@ -3072,7 +3072,7 @@ func (*CronListArtifactsResult) listCronRunArtifactsRes() {}
 
 // Ref: #/components/schemas/CronListRunsResult
 type CronListRunsResult struct {
-	// Matching runs in descending creation order.
+	// Matching runs ordered by scheduled_at when present, otherwise created_at, newest first.
 	Runs []CronRunSummary `json:"runs"`
 	// Cursor for the next page, if any.
 	NextCursor string `json:"next_cursor"`
@@ -3126,15 +3126,17 @@ func (*CronListRunsResult) listCronRunsRes() {}
 
 // Ref: #/components/schemas/CronRunSummary
 type CronRunSummary struct {
-	RunID         string         `json:"run_id"`
-	TriggerSource string         `json:"trigger_source"`
-	Actor         string         `json:"actor"`
-	Status        string         `json:"status"`
-	Reason        string         `json:"reason"`
-	CreatedAt     OptDateTime    `json:"created_at"`
-	StartedAt     OptDateTime    `json:"started_at"`
-	FinishedAt    OptDateTime    `json:"finished_at"`
-	Artifacts     []CronArtifact `json:"artifacts"`
+	RunID         string `json:"run_id"`
+	TriggerSource string `json:"trigger_source"`
+	Actor         string `json:"actor"`
+	Status        string `json:"status"`
+	Reason        string `json:"reason"`
+	// Scheduled occurrence time for scheduler-triggered runs, including missed occurrences.
+	ScheduledAt OptDateTime    `json:"scheduled_at"`
+	CreatedAt   OptDateTime    `json:"created_at"`
+	StartedAt   OptDateTime    `json:"started_at"`
+	FinishedAt  OptDateTime    `json:"finished_at"`
+	Artifacts   []CronArtifact `json:"artifacts"`
 	// Cursor for the next page of artifacts, if any.
 	ArtifactsNextCursor string `json:"artifacts_next_cursor"`
 }
@@ -3162,6 +3164,11 @@ func (s *CronRunSummary) GetStatus() string {
 // GetReason returns the value of Reason.
 func (s *CronRunSummary) GetReason() string {
 	return s.Reason
+}
+
+// GetScheduledAt returns the value of ScheduledAt.
+func (s *CronRunSummary) GetScheduledAt() OptDateTime {
+	return s.ScheduledAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
@@ -3212,6 +3219,11 @@ func (s *CronRunSummary) SetStatus(val string) {
 // SetReason sets the value of Reason.
 func (s *CronRunSummary) SetReason(val string) {
 	s.Reason = val
+}
+
+// SetScheduledAt sets the value of ScheduledAt.
+func (s *CronRunSummary) SetScheduledAt(val OptDateTime) {
+	s.ScheduledAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.

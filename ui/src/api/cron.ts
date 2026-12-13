@@ -6,6 +6,7 @@ export interface CronRunSummary {
   actor: string;
   status: string;
   reason: string;
+  scheduled_at?: string;
   created_at?: string;
   started_at?: string;
   finished_at?: string;

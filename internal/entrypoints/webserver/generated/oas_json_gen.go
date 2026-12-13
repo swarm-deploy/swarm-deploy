@@ -7946,6 +7946,12 @@ func (s *CronRunSummary) encodeFields(e *jx.Encoder) {
 		e.Str(s.Reason)
 	}
 	{
+		if s.ScheduledAt.Set {
+			e.FieldStart("scheduled_at")
+			s.ScheduledAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
 		if s.CreatedAt.Set {
 			e.FieldStart("created_at")
 			s.CreatedAt.Encode(e, json.EncodeDateTime)
@@ -7977,17 +7983,18 @@ func (s *CronRunSummary) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCronRunSummary = [10]string{
-	0: "run_id",
-	1: "trigger_source",
-	2: "actor",
-	3: "status",
-	4: "reason",
-	5: "created_at",
-	6: "started_at",
-	7: "finished_at",
-	8: "artifacts",
-	9: "artifacts_next_cursor",
+var jsonFieldsNameOfCronRunSummary = [11]string{
+	0:  "run_id",
+	1:  "trigger_source",
+	2:  "actor",
+	3:  "status",
+	4:  "reason",
+	5:  "scheduled_at",
+	6:  "created_at",
+	7:  "started_at",
+	8:  "finished_at",
+	9:  "artifacts",
+	10: "artifacts_next_cursor",
 }
 
 // Decode decodes CronRunSummary from json.
@@ -8059,6 +8066,16 @@ func (s *CronRunSummary) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"reason\"")
 			}
+		case "scheduled_at":
+			if err := func() error {
+				s.ScheduledAt.Reset()
+				if err := s.ScheduledAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"scheduled_at\"")
+			}
 		case "created_at":
 			if err := func() error {
 				s.CreatedAt.Reset()
@@ -8090,7 +8107,7 @@ func (s *CronRunSummary) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"finished_at\"")
 			}
 		case "artifacts":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				s.Artifacts = make([]CronArtifact, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -8108,7 +8125,7 @@ func (s *CronRunSummary) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"artifacts\"")
 			}
 		case "artifacts_next_cursor":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.ArtifactsNextCursor = string(v)
@@ -8130,7 +8147,7 @@ func (s *CronRunSummary) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b00011111,
-		0b00000011,
+		0b00000110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

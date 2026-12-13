@@ -146,14 +146,27 @@ describe("Cron actions in Realtime", () => {
     expect(requestURLs("/api/v1/cron/runs")[0].searchParams.get("service_name")).toBe("ops_backup");
   });
 
-  it("shows schedule gaps without the coverage panel when the run page is empty", async () => {
+  it("shows each missed occurrence at its scheduled time and manual runs at creation time", async () => {
+    const times = ["2026-12-13T03:50:00Z", "2026-12-13T03:55:00Z"];
+    const missed = times.map((scheduled_at, index) => ({
+      ...run, run_id: String(index), trigger_source: "scheduler", status: "missed", reason: "schedule_tolerance_expired", scheduled_at,
+    }));
+    handlers["/api/v1/cron/runs"] = () => Response.json({
+      runs: [run, ...missed.reverse()], next_cursor: "", schedule_gaps: [],
+    });
+    const { wrapper } = await openHistoryPage();
+    for (const cell of [".cron-desktop-cell", ".cron-mobile-cell"]) {
+      expect(wrapper.findAll(`.cron-run-row ${cell} time`).map((time) => time.attributes("datetime")))
+        .toEqual([run.created_at, times[1], times[0]]);
+    }
+  });
+
+  it("shows schedule gaps when the run page is empty", async () => {
     handlers["/api/v1/cron/runs"] = () => Response.json({
       runs: [], next_cursor: "", schedule_gaps: [{ reason: "schedule_changed", from: reconciledAt, to: recordedAt, count: 2 }],
-      coverage: { incomplete_observations: 3, unmapped_jobs: 4, pending_collections: 5, last_incomplete_at: recordedAt },
     });
     const { wrapper } = await openHistoryPage();
     expect(wrapper.text()).toContain("No matching Cron runs.");
-    expect(wrapper.text()).not.toContain(t("cron.incompleteCoverage"));
     expect(wrapper.text()).toContain("Missed occurrences: 2");
     expect(wrapper.text()).toContain(`${reconciledAt} – ${recordedAt} (UTC)`);
   });
@@ -269,6 +282,21 @@ describe("Manual Cron launches", () => {
     expect(artifactToggle(wrapper).attributes("aria-expanded")).toBe("true");
     expect(wrapper.get(".cron-artifacts-row").text()).toContain("users");
     expect(requestURLs("/artifacts")).toHaveLength(0);
+  });
+
+  it("shows the blocking ID as text and links to the service history", async () => {
+    handlers[startPath] = () => Response.json({
+      error_code: "conflict", reason: "PREVIOUS_ACTIVE", blocking_run_id: "holder",
+    }, { status: 409 });
+    const { wrapper } = await openPage();
+    await serviceAction(wrapper, "Run now");
+    const alert = wrapper.get('[role="alert"]');
+    expect(alert.text()).toContain(t("cron.blockingRun", { runId: "holder" }));
+    expect(alert.get("button").text()).toBe(t("cron.historyLink"));
+    await alert.get("button").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("#cron-history-title").text()).toBe("backup");
+    expect(artifactToggle(wrapper).attributes("aria-expanded")).toBe("false");
   });
 
   it("shows a controller rejection and uses a new key on the next launch", async () => {

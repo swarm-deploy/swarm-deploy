@@ -18,6 +18,10 @@ const expandedRunID = ref<string>();
 
 watch(() => props.initialRunID, (id) => { expandedRunID.value = id; }, { immediate: true });
 
+function runTime(run: CronRunSummary) {
+  return run.scheduled_at ?? run.created_at;
+}
+
 function toggleArtifacts(runID: string) {
   expandedRunID.value = expandedRunID.value === runID ? undefined : runID;
 }
@@ -53,7 +57,7 @@ function toggleArtifacts(runID: string) {
             type="button" class="cron-run-time" :aria-expanded="expandedRunID === run.run_id"
             :aria-label="t('cron.artifactsForRun', { runId: run.run_id })"
           >
-            <time :datetime="run.created_at">{{ formatDate(run.created_at) }}</time>
+            <time :datetime="runTime(run)">{{ formatDate(runTime(run)) }}</time>
           </button>
         </td>
         <td class="cron-desktop-cell">
@@ -75,7 +79,7 @@ function toggleArtifacts(runID: string) {
               type="button" class="cron-run-time" :aria-expanded="expandedRunID === run.run_id"
               :aria-label="t('cron.artifactsForRun', { runId: run.run_id })"
             >
-              <time :datetime="run.created_at">{{ formatDate(run.created_at) }}</time>
+              <time :datetime="runTime(run)">{{ formatDate(runTime(run)) }}</time>
             </button>
             <dl class="cron-mobile-details">
               <div><dt>{{ t('common.status') }}:</dt><dd><AppStatusBadge :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge><template v-if="run.reason"> · {{ enumLabel('cron.reasons', run.reason) }}</template></dd></div>

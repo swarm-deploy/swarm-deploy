@@ -27,7 +27,6 @@ function testRouter() {
       { path: "/graph", component: { template: "<div />" } },
       { path: "/cluster", component: { template: "<div />" } },
       { path: "/networks", component: { template: "<div />" } },
-      { path: "/cron", component: { template: "<div />" } },
       { path: "/secrets", component: { template: "<div />" } },
     ],
   });
