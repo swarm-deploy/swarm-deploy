@@ -160,7 +160,7 @@ onMounted(loadJobs);
         <template #default="{ items, loading, error, errorCause, metadata, retry }">
           <AppTableEmpty v-if="loading" role="status" :message="t('common.loading')" />
           <CronErrorNotice v-else-if="error" :error="errorCause" :retry="retry" :last-reconcile="lastReconcile" :run-link="runLink" />
-          <CronRunsTable v-else :runs="items" :gaps="metadata?.gaps ?? []" :coverage="metadata?.coverage" :jobs="jobsByID" :run-link="runLink" />
+          <CronRunsTable v-else :runs="items" :gaps="metadata?.gaps ?? []" :coverage="metadata?.coverage" :jobs="jobsByID" @open="router.push(runLink($event))" />
         </template>
       </AppPagination>
     </section>

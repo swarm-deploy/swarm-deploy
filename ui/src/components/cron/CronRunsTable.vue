@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { CronCoverage, CronJob, CronRun, CronScheduleGap } from "../../api/cron";
-import type { RouteLocationRaw } from "vue-router";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
@@ -13,16 +12,13 @@ defineProps<{
   gaps: CronScheduleGap[];
   coverage?: CronCoverage;
   jobs: Map<string, CronJob>;
-  runLink: (id: string, artifacts?: boolean) => RouteLocationRaw;
 }>();
+const emit = defineEmits<{ open: [id: string] }>();
 
 function hasCoverageWarning(coverage: CronCoverage) {
   return coverage.incomplete_observations || coverage.unmapped_jobs || coverage.pending_collections || coverage.last_incomplete_at;
 }
 
-function mutedCollection(status: string) {
-  return status === "disabled" || status === "not_started";
-}
 </script>
 
 <template>
@@ -52,19 +48,18 @@ function mutedCollection(status: string) {
     <template #head>
       <tr>
         <th scope="col">{{ t('common.time') }}</th>
-        <th scope="col">{{ t('cron.jobService') }}</th>
+        <th scope="col">{{ t('common.service') }}</th>
         <th scope="col">{{ t('cron.source') }}</th>
         <th scope="col">{{ t('common.status') }}</th>
         <th scope="col">{{ t('common.duration') }}</th>
-        <th scope="col">{{ t('cron.artifacts') }}</th>
       </tr>
     </template>
-    <tr v-for="run in runs" :key="run.run_id">
+    <tr v-for="run in runs" :key="run.run_id" class="app-table-row--clickable" tabindex="0" role="button"
+      :aria-label="t('cron.runID', { runId: run.run_id })"
+      @click="emit('open', run.run_id)" @keydown.enter="emit('open', run.run_id)" @keydown.space.prevent="emit('open', run.run_id)">
       <td><time :datetime="run.created_at">{{ formatDate(run.created_at) }}</time></td>
       <td>
-        <RouterLink :to="runLink(run.run_id)" :title="t('cron.runID', { runId: run.run_id })">
-          {{ jobs.get(run.job_id)?.service_name || run.job_id }}
-        </RouterLink>
+        {{ jobs.get(run.job_id)?.service_name || run.job_id }}
         <span v-if="jobs.get(run.job_id)?.stack_name" class="meta">{{ jobs.get(run.job_id)?.stack_name }}</span>
       </td>
       <td>
@@ -80,17 +75,7 @@ function mutedCollection(status: string) {
         </div>
       </td>
       <td>{{ executionDuration(run.started_at, run.finished_at) }}</td>
-      <td>
-        <RouterLink
-          :to="runLink(run.run_id, true)"
-          :aria-label="t('cron.openArtifacts', { runId: run.run_id })"
-          :class="{ 'cron-collection-muted': mutedCollection(run.collection_status) }"
-        >
-          <AppStatusBadge :variant="statusVariant(run.collection_status)">
-            {{ enumLabel('cron.collection', run.collection_status, t('common.notApplicable')) }}
-          </AppStatusBadge>
-        </RouterLink>
-      </td>
+
     </tr>
   </AppTable>
   <AppTableEmpty v-else :message="t('cron.noRuns')" />

@@ -146,10 +146,7 @@ onMounted(load);
 
         <AppPanel tag="section">
           <template #header><h3 id="cron-artifacts" ref="artifactsHeading" tabindex="-1">{{ t('cron.artifacts') }}</h3></template>
-          <p class="meta">
-            {{ enumLabel('cron.collection', run.collection_status) }}
-            <span v-if="run.collection_reason"> · {{ enumLabel('cron.reasons', run.collection_reason) }}</span>
-          </p>
+          <p v-if="run.collection_reason" class="meta">{{ enumLabel('cron.reasons', run.collection_reason) }}</p>
           <CronRunArtifacts :runID="runID" :details="details" />
         </AppPanel>
 

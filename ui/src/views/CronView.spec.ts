@@ -148,15 +148,17 @@ describe("Cron run history and routing", () => {
     expect(requestURLs("/api/v1/cron/jobs")).toHaveLength(2);
   });
 
-  it("filters runs immediately from dropdowns and hides artifact filters when empty", async () => {
+  it("shows the remaining filters and hides artifact filters when empty", async () => {
     details = { ...details, artifacts: [], artifacts_next_cursor: "" };
-    const { wrapper, router } = await openPage("/cron/runs");
-    await button(wrapper, "ops").trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.query.stack_name).toBe("ops");
-    expect(requestURLs("/api/v1/cron/runs").at(-1)?.searchParams.get("stack_name")).toBe("ops");
+    const { wrapper } = await openPage("/cron/runs");
+    expect(wrapper.text()).not.toContain("More filters");
+    expect(wrapper.text()).not.toContain("All stacks");
+    expect(wrapper.find('summary[aria-label="Job / service"]').exists()).toBe(true);
+    const table = wrapper.get('table[aria-label="Runs"]');
+    expect(table.findAll("th").map((th) => th.text())).toEqual(["Time", "Service", "Trigger source", "Status", "Duration"]);
+    expect(table.find("tbody a").exists()).toBe(false);
 
-    await wrapper.get('a[aria-label="Open artifacts for run #427"]').trigger("click");
+    await wrapper.get('table[aria-label="Runs"] tbody tr').trigger("click");
     await flushPromises();
     expect(wrapper.find(".cron-artifact-filters").exists()).toBe(false);
     expect(wrapper.text()).toContain(t("cron.noArtifacts"));
@@ -191,19 +193,9 @@ describe("Cron run history and routing", () => {
     expect(url.searchParams.get("to")).toBe("2026-12-14T00:00:00Z");
     expect(url.searchParams.get("field_type")).toBe("string");
     expect(url.searchParams.get("field_value")).toBe("");
-    expect(wrapper.get<HTMLInputElement>('.cron-empty-field input').element.checked).toBe(true);
+    expect(wrapper.find(".cron-empty-field").exists()).toBe(false);
     expect(wrapper.get('table[aria-label="Runs"] tbody td:nth-child(5)').text()).toBe(t("common.notApplicable"));
-
-    await wrapper.get<HTMLInputElement>('.cron-empty-field input').setValue(false);
-    await wrapper.get("form").trigger("submit");
-    expect(wrapper.get('[role="alert"]').text()).toContain("both a valid artifact field name and a value");
-    expect(requestURLs("/api/v1/cron/runs")).toHaveLength(1);
-    const value = wrapper.findAll<HTMLInputElement>("input").find((input) => input.element.parentElement?.textContent?.trim() === "Artifact field value");
-    await value?.setValue("x=y&z");
-    await wrapper.get("form").trigger("submit");
-    await flushPromises();
-    expect(router.currentRoute.value.query).toMatchObject({ field_name: "result", field_value: "x=y&z", other: "preserved" });
-    expect(requestURLs("/api/v1/cron/runs").at(-1)?.searchParams.get("field_value")).toBe("x=y&z");
+    expect(router.currentRoute.value.query.other).toBe("preserved");
   });
 
   it("shows a validation notice instead of sending a partial artifact filter from the URL", async () => {
@@ -227,7 +219,7 @@ describe("Cron run history and routing", () => {
     expect(wrapper.text()).toContain(`${reconciledAt} – ${recordedAt} (UTC)`);
   });
 
-  it("pages forward and back with opaque cursors and jumps directly to artifacts", async () => {
+  it("pages through runs and opens details from a row", async () => {
     handlers["/api/v1/cron/runs"] = (url) => Response.json(url.searchParams.has("cursor")
       ? { runs: [{ ...run, run_id: "428" }], next_cursor: "", schedule_gaps: [] }
       : { runs: [run], next_cursor: "opaque=1+2", schedule_gaps: [] });
@@ -235,14 +227,14 @@ describe("Cron run history and routing", () => {
     await button(wrapper, "Next").trigger("click");
     await flushPromises();
     expect(requestURLs("/api/v1/cron/runs").at(-1)?.searchParams.get("cursor")).toBe("opaque=1+2");
-    expect(wrapper.find('a[aria-label="Open artifacts for run #428"]').exists()).toBe(true);
+    expect(wrapper.get('table[aria-label="Runs"] tbody tr').attributes("aria-label")).toBe("Run #428");
     await button(wrapper, "Previous").trigger("click");
     await flushPromises();
     expect(requestURLs("/api/v1/cron/runs").at(-1)?.searchParams.has("cursor")).toBe(false);
-    await wrapper.get('a[aria-label="Open artifacts for run #427"]').trigger("click");
+    await wrapper.get('table[aria-label="Runs"] tbody tr').trigger("keydown.enter");
     await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe("/cron/runs/427#cron-artifacts");
-    expect(document.activeElement).toBe(wrapper.get("#cron-artifacts").element);
+    expect(router.currentRoute.value.fullPath).toBe("/cron/runs/427");
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   });
 
   it("shows an outage and last known reconciliation, then retries the same page", async () => {
@@ -268,7 +260,7 @@ describe("Cron run history and routing", () => {
 });
 
 describe("Cron run details", () => {
-  it("keeps and expands artifact fields independently of unavailable task logs", async () => {
+  it("shows artifact fields independently of unavailable task logs", async () => {
     handlers["/api/v1/cron/runs/427/tasks/task-1/logs"] = () => Response.json({
       availability: "unavailable", reason: "task_logs_empty_or_purged", truncated: false, lines: [],
     });
@@ -278,10 +270,9 @@ describe("Cron run details", () => {
     });
     const { wrapper } = await openPage("/cron/runs/427");
     const table = () => wrapper.get('table[aria-label="Artifacts"]');
-    expect(table().findAll("th").map((th) => th.text())).toEqual(["Actions", "Time", "Stream", "database", "rule_only", "artifact_only"]);
-    await button(wrapper, "Show source").trigger("click");
-    expect(table().text()).toContain(artifact.sanitized_source);
-    expect(table().text()).toContain(task.task_id);
+    expect(table().findAll("th").map((th) => th.text())).toEqual(["Time", "Stream", "database", "rule_only", "artifact_only"]);
+    expect(table().text()).not.toContain(artifact.sanitized_source);
+    expect(table().find("button").exists()).toBe(false);
     expect(requestURLs("/tasks/task-1/logs")).toHaveLength(0);
     await button(wrapper, "Load logs").trigger("click");
     await flushPromises();
@@ -289,7 +280,7 @@ describe("Cron run details", () => {
     expect(wrapper.text()).toContain("Logs unavailable");
     expect(wrapper.text()).toContain("Task logs are empty or have been purged.");
     expect(wrapper.text()).not.toContain(t("cron.noLogLines"));
-    expect(table().text()).toContain(artifact.sanitized_source);
+    expect(table().text()).not.toContain(artifact.sanitized_source);
 
     await wrapper.get('nav[aria-label="Artifact pages"] button:last-child').trigger("click");
     await flushPromises();
@@ -298,25 +289,12 @@ describe("Cron run details", () => {
     expect(table().text()).toContain("archive");
   });
 
-  it("filters persisted artifacts without consulting task logs", async () => {
-    handlers["/api/v1/cron/runs/427/artifacts"] = () => Response.json({
-      artifacts: [], output_fields: ["database"], next_cursor: "",
-    });
+  it("shows artifacts without filter controls", async () => {
     const { wrapper } = await openPage("/cron/runs/427");
-    const form = wrapper.get(".cron-artifact-filters");
-    await form.get("label:first-child input").setValue("database");
-    await form.trigger("submit");
-    expect(form.get('[role="alert"]').text()).toContain(t("cron.fieldPairRequired"));
+    const drawer = wrapper.get('[role="dialog"]');
+    expect(drawer.find(".cron-artifact-filters").exists()).toBe(false);
+    expect(drawer.find('table[aria-label="Artifacts"]').exists()).toBe(true);
     expect(requestURLs("/artifacts")).toHaveLength(0);
-
-    await form.get(".cron-empty-field input").setValue(true);
-    await form.trigger("submit");
-    await flushPromises();
-    const [url] = requestURLs("/artifacts");
-    expect(url.searchParams.get("field_name")).toBe("database");
-    expect(url.searchParams.get("field_value")).toBe("");
-    expect(wrapper.text()).toContain(t("cron.noArtifacts"));
-    expect(requestURLs("/tasks/task-1/logs")).toHaveLength(0);
   });
 
   it("shows available bounded logs and only gives Assistant the run identifier", async () => {
