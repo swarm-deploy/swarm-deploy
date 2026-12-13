@@ -3,6 +3,7 @@ import { createMockServer } from "@scalar/mock-server";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { fileURLToPath } from "node:url";
+import { registerCronMocks } from "./mock-cron.mjs";
 
 const hostname = "127.0.0.1";
 const port = Number.parseInt(process.env.MOCK_API_PORT || "4010", 10);
@@ -538,7 +539,7 @@ const taskLogEntries = Array.from({ length: 20 }, (_, index) => {
 });
 
 app.get("/api/v1/config", (context) => context.json({
-  web: { ui: { cronEnabled: false, logViewer: { linkFields: { "trace-id": "http://tracer.example/{value}" } } } },
+  web: { ui: { cronEnabled: true, logViewer: { linkFields: { "trace-id": "http://tracer.example/{value}" } } } },
 }));
 
 app.get("/api/tasks/:task/logs", (context) => streamSSE(context, async (stream) => {
@@ -844,6 +845,7 @@ app.get("/api/v1/assistant/usage", (context) => {
   return context.json({ buckets: [...buckets.values()] });
 });
 
+registerCronMocks(app);
 app.route("/", openApiApp);
 
 serve(

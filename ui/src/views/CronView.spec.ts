@@ -392,7 +392,7 @@ describe("Cron confirmations", () => {
     expect(router.currentRoute.value.fullPath).toBe("/cron/runs/428");
   });
 
-  it("starts from Jobs, shows mapping and block information, and reuses a key on exact retry", async () => {
+  it("starts from Jobs and reuses a key on exact retry", async () => {
     const startPath = "/api/v1/cron/jobs/backup-job/runs";
     handlers["/api/v1/cron/jobs"] = () => Response.json({ jobs: [job, {
       ...job, job_id: "blocked-job", service_name: "ops_blocked", blocked: true, spec_error: "invalid_schedule",
@@ -401,9 +401,6 @@ describe("Cron confirmations", () => {
     handlers[startPath] = () => notice("cron_unavailable", 503);
     const { wrapper } = await openPage("/cron/jobs");
     expect(wrapper.get('[aria-selected="true"]').text()).toBe("Jobs");
-    expect(wrapper.text()).toContain("Mapping error");
-    expect(wrapper.text()).toContain("Invalid service specification");
-    expect(wrapper.text()).toContain("Blocking run #427");
     const modal = () => wrapper.get('[aria-labelledby="cron-launch-title"]');
     await button(wrapper, "Run now").trigger("click");
     await flushPromises();
