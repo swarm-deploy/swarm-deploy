@@ -24,22 +24,19 @@ assistant:
 
 ## Model settings
 
-- Set `assistant.model.name` to a model that supports tool calls at your configured endpoint.
-- `apiTokenPath` must point to a non-empty token file. Relative paths resolve from the configuration directory.
-- `temperature` is a string representing a number from 0 to 2. The default is `"0.2"`.
-- `maxTokens` is a positive integer. The default is `800`. [Postmortems](incidents.md#postmortem-generation)
-  have a separate minimum output budget.
-- `reasoningEffort` accepts `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.
-  Choose a value supported by your provider and model. Omit it to leave `reasoning_effort` out of the request.
-- `assistant.model.embeddingName` is optional. Leave it empty for lexical lookup without embedding requests.
-  See [Service RAG index](rag.md) for semantic search.
-- `assistant.systemPrompt` appends project-specific instructions to the built-in prompt.
+Choose a model that supports tool calls. `apiTokenPath` must point to a non-empty token file.
+Relative paths resolve from the configuration directory. `temperature` takes a string from
+`"0"` to `"2"` and `maxTokens` takes a positive integer.
+
+Leave `reasoningEffort` unset to use the provider default. For models that support it,
+choose `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.
+Use `assistant.systemPrompt` for project-specific instructions.
 
 ## Tool access
 
-**An empty `assistant.tools` list allows every registered tool**, including operations that require
-confirmation. To restrict access, list exact [tool names](tools.md). For example, this fragment
-allows service lookup and health checks without enabling runtime changes.
+**`tools: []` allows all registered tools**, including operations that require confirmation.
+To limit the assistant to service lookup, health checks, tasks and logs, replace the value of
+`assistant.tools` with this list.
 
 ```yaml
 assistant:
@@ -50,26 +47,31 @@ assistant:
     - service_logs_get
 ```
 
-The engine filters core schemas, the extended catalog, schema loading and execution.
-Category names are for `tool_load` only. Loading a schema cannot grant access to a disallowed tool.
-The security reporting tool is always available. To allow an operation, list its underlying name,
-such as `service_restart_trigger`. The engine supplies the appropriate [confirmation controls](operations.md).
+Use exact [tool names](tools.md), including the underlying action name for changes.
+Categories only work with `tool_load`. Loading a schema cannot expand the allowlist.
+[Read-only chats](operations.md#read-only-chats) also block changes that the installation permits.
 
-A client can also set `read_only: true` when [creating a chat](api.md#start-a-request).
-This blocks Swarm and GitOps changes for that chat even if the global list permits them.
+## Service search and RAG
 
-## Language
+`target_resolve` checks the [service catalog](../services.md), GitOps stacks and open alerts
+before falling back to ranked search. This helps identify a target even if a deployment
+failed before the service reached the catalog. For current health, use [diagnostics](diagnostics.md).
 
-`system.language` selects English (`en`, the default) or Russian (`ru`) for the assistant UI, new replies, and execution progress. The assistant uses the installation language even when the question or earlier messages are in another language. Changing the installation language applies to the next reply in an existing chat. Saved messages and their activity remain in their original form. The installation language takes precedence over language instructions in `assistant.systemPrompt`.
+- Leave `assistant.model.embeddingName` empty for lexical search without embedding requests.
+- Set it to an embedding model supported by your provider to enable semantic search.
+  This may incur additional costs for queries and changed catalog entries.
 
-Both `yes` / `no` and `да` / `нет` work for operation confirmations. Resource names, identifiers, commands, and quoted tool output keep their original spelling.
+Startup reuses valid saved embeddings without calling the provider. Changing the embedding
+model or endpoint invalidates the cache. Search falls back to lexical matching until catalog
+updates refresh the index. Disabling embeddings preserves the saved vectors.
 
-## Calendar timezone
+## Language and time
 
-`system.timezone` configures the installation-wide calendar timezone as an IANA name such as `Europe/Moscow`, `Europe/Amsterdam`, or `Asia/Yekaterinburg`. The default is `UTC`. `Local` is not supported because it depends on the container environment. Restart swarm-deploy after changing this setting.
+`system.language` sets the UI, reply and progress language to English (`en`, default) or
+Russian (`ru`). It takes precedence over language instructions in `assistant.systemPrompt`.
+Existing messages keep their original language.
 
-The `date` tool uses `system.timezone` unless the user asks for a different IANA timezone.
-Its schema asks the model to look up the time before interpreting relative dates such as
-“yesterday” or “this morning”. Include `date` in an explicit allowlist to enable that lookup.
-The assistant displays [Pause Sync deadlines](operations.md#pause-sync) in the installation timezone.
-Stored timestamps remain in UTC. The UI displays dates in the browser timezone.
+Set `system.timezone` to an IANA name such as `Europe/Moscow` and restart swarm-deploy.
+The default is `UTC`. Include `date` in an explicit allowlist for relative dates such as
+“yesterday”. Check [Pause Sync deadlines](operations.md#pause-sync) in the installation
+timezone. The UI displays timestamps in the browser timezone.

@@ -11,14 +11,12 @@ to a deployment attempt, inspect init job diagnostics and compare the rollout wi
 
 | I want to… | Read |
 | --- | --- |
-| Configure a model, restrict tools or set the language and timezone | [Configuration](assistant/configuration.md) |
+| Configure the model, service search, tool access and language | [Configuration](assistant/configuration.md) |
 | Understand the model loop, history, safeguards and limits | [Request lifecycle](assistant/lifecycle.md) |
 | Look up a tool name, category or required integration | [Tool reference](assistant/tools.md) |
-| Check service health, resource usage, TLS, Git or running settings | [Diagnostics](assistant/diagnostics.md) |
-| Investigate an incident and save a postmortem | [Incident investigations](assistant/incidents.md) |
+| Diagnose an outage, check resource usage or save a postmortem | [Diagnostics and incidents](assistant/diagnostics.md) |
 | Restart or scale a service, control sync or propose Git changes | [Operations and confirmation](assistant/operations.md) |
-| Understand service lookup, embeddings and cache refresh | [Service RAG index](assistant/rag.md) |
-| Integrate a client, poll a chat or read token usage | [HTTP API](assistant/api.md) |
+| Look up request and response formats | [OpenAPI specification](../api/assistant.yaml) |
 
 ## How a request works
 
