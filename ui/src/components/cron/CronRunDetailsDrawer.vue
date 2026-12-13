@@ -135,7 +135,7 @@ onMounted(load);
           </p>
         </div>
 
-        <div v-show="activeTab === 'artifacts'" id="cron-run-artifacts-panel" ref="artifactsHeading" class="cron-content cron-drawer-artifacts" role="tabpanel" aria-labelledby="cron-run-artifacts-tab" tabindex="-1">
+        <div v-show="activeTab === 'artifacts'" id="cron-run-artifacts-panel" ref="artifactsHeading" class="cron-content" role="tabpanel" aria-labelledby="cron-run-artifacts-tab" tabindex="-1">
           <p v-if="run.collection_reason" class="meta">{{ enumLabel('cron.reasons', run.collection_reason) }}</p>
           <CronRunArtifacts :runID="runID" :details="details" />
         </div>
