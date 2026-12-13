@@ -13,6 +13,7 @@ func TestModuleLeavesDisabledPortsNil(t *testing.T) {
 	require.False(t, module.Enabled)
 	require.Nil(t, module.Client)
 	require.Nil(t, module.Reader)
+	require.Nil(t, module.Launcher)
 	require.NoError(t, module.Close())
 }
 
@@ -22,5 +23,6 @@ func TestModuleEnablesPlaintextClient(t *testing.T) {
 	require.True(t, module.Enabled)
 	require.NotNil(t, module.Client)
 	require.NotNil(t, module.Reader)
+	require.NotNil(t, module.Launcher)
 	require.NoError(t, module.Close())
 }

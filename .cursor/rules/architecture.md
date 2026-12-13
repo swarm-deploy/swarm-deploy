@@ -229,7 +229,7 @@ Path: `internal/modules/cron`.
 ### Dependencies and Interactions
 
 - `module.go` creates the gRPC client when `cron.endpoint` is configured.
-- The HTTP server receives the Cron `Client`, which exposes service history, artifact pages and manual launch by Swarm service ID. Assistant receives the read-only `Reader` interface.
+- The HTTP server receives the Cron `Client`, which exposes service history, artifact pages and manual launch by Swarm service ID. Assistant receives the narrow `Launcher` port (read-only history/artifacts plus manual launch by Swarm service ID).
 - `cmd/swarm-deploy/main.go` closes the module on shutdown. Cluster's read-only ports remain independent of Cron operations. Assistant has no access to the gRPC client, SQL, or the Docker SDK through this integration.
 
 ### Architectural Invariants

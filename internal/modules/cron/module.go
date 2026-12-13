@@ -18,7 +18,9 @@ type Module struct {
 	Client domain.Client
 	// Reader is the read-only port, nil when disabled.
 	Reader domain.Reader
-	client *grpcclient.Client
+	// Launcher is the assistant launch and read port, nil when disabled.
+	Launcher domain.Launcher
+	client   *grpcclient.Client
 }
 
 // InitModule validates optional TLS material and creates a lazy gRPC connection when enabled.
@@ -32,7 +34,7 @@ func InitModule(cfg config.CronSpec) (*Module, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initialize cron controller: %w", err)
 	}
-	return &Module{Enabled: true, Client: client, Reader: client, client: client}, nil
+	return &Module{Enabled: true, Client: client, Reader: client, Launcher: client, client: client}, nil
 }
 
 // Close releases the configured controller connection.

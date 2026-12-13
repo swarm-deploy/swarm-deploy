@@ -17,6 +17,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	crondomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
@@ -47,6 +48,8 @@ type Config struct {
 	PrepareImagePin func(
 		ctx context.Context, stack, service string,
 	) (usecase.ServiceImagePinAssessment, error)
+	// CronJobs optionally reads discovered Cron jobs for cron_job_start preparation.
+	CronJobs crondomain.Reader
 }
 
 // Flow runs the deterministic collect, confirm, and execute workflow for supported mutations.
@@ -60,6 +63,7 @@ type Flow struct {
 	allowedToolSet  map[string]struct{}
 	prepareSelfHeal func(context.Context, string, string, bool) (usecase.ServiceSelfHealPlan, error)
 	prepareImagePin func(context.Context, string, string) (usecase.ServiceImagePinAssessment, error)
+	cronJobs        crondomain.Reader
 	pauseTargets    SyncPauseTargetResolver
 	pending         *pendingOperationStore
 }
@@ -84,6 +88,7 @@ func NewFlow(
 		pauseTargets:    cfg.SyncPauses,
 		prepareSelfHeal: cfg.PrepareSelfHeal,
 		prepareImagePin: cfg.PrepareImagePin,
+		cronJobs:        cfg.CronJobs,
 		pending:         newPendingOperationStore(cfg.PendingTTL),
 	}
 }
@@ -181,6 +186,9 @@ func (t *Turn) StartPending(
 	}
 	if op.Type == OperationServiceImagePin {
 		return t.collectImagePin(ctx, op, op.Target)
+	}
+	if op.Type == OperationCronJobStart {
+		return t.collectCronJobStart(ctx, op, op.Target), domain.TokenUsage{}
 	}
 	if op.Type == OperationDeploySync {
 		return t.confirmOperation(op), domain.TokenUsage{}
@@ -357,6 +365,9 @@ func (t *Turn) handleSpecializedPendingCollection(
 		answer, usage := t.collectImagePin(ctx, op, op.replyTarget(message))
 		return answer, usage, true
 	}
+	if op.Type == OperationCronJobStart {
+		return t.collectCronJobStart(ctx, op, op.replyTarget(message)), domain.TokenUsage{}, true
+	}
 	if op.Type == OperationSyncPauseSet || op.Type == OperationSyncPauseResume {
 		op.Target = op.replyTarget(message)
 		answer, usage := t.startPauseOperation(ctx, op)
@@ -444,6 +455,9 @@ func (t *Turn) executePendingOperation(
 		return t.texts.Text("operation.catalog_failed"), nil
 	}
 	if err != nil {
+		if op.Type == OperationCronJobStart {
+			return t.formatCronStartError(op.CronStartPlan, err), nil
+		}
 		return t.texts.Format("operation.failed", map[string]any{"Error": strings.TrimSpace(err.Error())}), nil
 	}
 	if t.guard.Check(result) {
@@ -477,6 +491,8 @@ func (f *Flow) pendingOperationArguments(
 		return op.SelfHealPlan, "", nil
 	case OperationServiceImagePin:
 		return op.ImagePinPlan, "", nil
+	case OperationCronJobStart:
+		return op.CronStartPlan.Request, "", nil
 	case OperationServiceRestart, OperationServiceReplicasSet:
 		args := map[string]any{"stack": op.Stack, "service": op.Service}
 		if op.Type == OperationServiceReplicasSet {
@@ -513,7 +529,7 @@ func (f *Flow) OperationAllowed(operation OperationType) bool {
 	if _, ok := f.allowedToolSet[string(operation)]; len(f.allowedToolSet) > 0 && !ok {
 		return false
 	}
-	if !isSelfHealOperation(operation) && operation != OperationServiceImagePin {
+	if !isSelfHealOperation(operation) && operation != OperationServiceImagePin && operation != OperationCronJobStart {
 		return true
 	}
 	switch {
@@ -523,6 +539,10 @@ func (f *Flow) OperationAllowed(operation OperationType) bool {
 		}
 	case operation == OperationServiceImagePin:
 		if f.prepareImagePin == nil {
+			return false
+		}
+	case operation == OperationCronJobStart:
+		if f.cronJobs == nil {
 			return false
 		}
 	}
@@ -652,6 +672,8 @@ func (f *Flow) confirmationMessage(op PendingOperation) string {
 		return f.texts.Format("operation.confirm_self_heal_disable", f.selfHealMessageData(op.SelfHealPlan))
 	case OperationServiceImagePin:
 		return f.texts.Format("operation.confirm_image_pin", imagePinMessageData(op.ImagePinPlan))
+	case OperationCronJobStart:
+		return f.confirmCronJobStart(op.CronStartPlan)
 	default:
 		return ""
 	}

@@ -55,6 +55,14 @@ what the next reconciliation may change.
 
 A manual sync starts reconciliation. Check the deployment history to verify its outcome.
 
+## Cron jobs
+
+Requires Cron Controller (`cron.endpoint`). The assistant resolves the target against discovered
+Cron jobs (`job_id`, `stack/service`, or service name), verifies that the Swarm service exists,
+its schedule specification is valid, and no blocking run holds the execution slot, then shows the
+job target, schedule, and timezone for confirmation. Manual launches do not shift the scheduled
+next run; on acceptance the reply links directly to the Realtime Cron history drawer.
+
 ## Pause Sync
 
 Review the scope and deadline before confirming. The assistant shows the deadline in the

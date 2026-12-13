@@ -92,6 +92,8 @@ type Dependencies struct {
 	Profiles ResourceProfileQuery
 	// Cron optionally enables read-only Cron Controller inspection tools when cron.endpoint is configured.
 	Cron CronReader
+	// CronLauncher optionally enables manual Cron job launch tools when cron.endpoint is configured.
+	CronLauncher CronLauncher
 	// Releases optionally enables release catalog tools when Release Management is enabled.
 	Releases ReleaseReader
 	// DeploymentTimeline optionally enables the deployment timeline projection tool.
@@ -199,6 +201,9 @@ func appendOptionalTools(
 				components = append(components, tool)
 			}
 		}
+	}
+	if deps.CronLauncher != nil {
+		components = append(components, newCronJobStart(deps.CronLauncher, deps.Spec.Web.BasePath))
 	}
 	if deps.Journal != nil {
 		components = append(
@@ -404,7 +409,8 @@ func toolResultCanBeTraced(toolName string) bool {
 		toolName != string(config.AssistantToolNameDockerEventGet) &&
 		toolName != string(config.AssistantToolNameCronJobList) &&
 		toolName != string(config.AssistantToolNameCronRunList) &&
-		toolName != string(config.AssistantToolNameCronRunGet)
+		toolName != string(config.AssistantToolNameCronRunGet) &&
+		toolName != string(config.AssistantToolNameCronJobStart)
 }
 
 func decodeToolRequestPayload(payload any, requestShape any) (any, error) {

@@ -162,3 +162,9 @@ type GitHostingProviderManager interface {
 type CronReader interface {
 	crondomain.Reader
 }
+
+// CronLauncher starts a manual Cron job run by its current Swarm service ID.
+type CronLauncher interface {
+	// StartServiceRun submits a manual launch by its current Swarm service ID.
+	StartServiceRun(ctx context.Context, serviceID, actor, idempotencyKey string) (string, error)
+}

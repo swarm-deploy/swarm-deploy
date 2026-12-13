@@ -1,0 +1,12 @@
+services:
+  backup:
+    image: alpine:3.21
+    command: [sh, -c, "echo 'cron_backup_ok'"]
+    deploy:
+      mode: replicated
+      replicas: 0
+      restart_policy:
+        condition: none
+      labels:
+        org.swarm-deploy.cron.schedule: "0 4 * * *"
+        org.swarm-deploy.service.sync.policy.replicasManaged: "false"

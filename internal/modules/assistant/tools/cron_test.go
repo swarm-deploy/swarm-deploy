@@ -12,6 +12,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain/cronmock"
+	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"go.uber.org/mock/gomock"
 )
 
@@ -155,5 +156,139 @@ func TestCronReadToolsRejectInvalidQueries(t *testing.T) {
 	} {
 		_, err := executor.Execute(t.Context(), routing.Request{ToolName: tt.tool, Payload: tt.payload})
 		assert.Error(t, err)
+	}
+}
+
+func TestCronJobStartTool(t *testing.T) {
+	t.Run("omitted when launcher is nil", func(t *testing.T) {
+		executor := NewExecutor(Dependencies{Metrics: metrics.NopMCP{}})
+		for _, def := range executor.Definitions() {
+			assert.NotEqual(t, config.AssistantToolNameCronJobStart, def.Name)
+		}
+	})
+
+	t.Run("definition flags and tracing", func(t *testing.T) {
+		launcher := cronmock.NewMockLauncher(gomock.NewController(t))
+		executor := NewExecutor(Dependencies{
+			Metrics:      metrics.NopMCP{},
+			Cron:         launcher,
+			CronLauncher: launcher,
+		})
+		var found *routing.ToolDefinition
+		for i := range executor.Definitions() {
+			if executor.Definitions()[i].Name == config.AssistantToolNameCronJobStart {
+				found = &executor.Definitions()[i]
+				break
+			}
+		}
+		require.NotNil(t, found)
+		assert.True(t, found.Writable)
+		assert.True(t, found.Terminal)
+		assert.Empty(t, found.Category)
+		assert.False(t, toolResultCanBeTraced(string(found.Name)))
+	})
+
+	for _, tt := range []struct {
+		name           string
+		basePath       string
+		userName       string
+		payload        string
+		setup          func(*cronmock.MockLauncher)
+		wantResult     *CronJobStartResult
+		wantErr        string
+		wantErrKind    error
+		wantBlockingID string
+	}{
+		{
+			name:     "stacked service with user and base path",
+			basePath: "/swarm/",
+			userName: " alice ",
+			payload: `{"job_id":"job-1","stack":"prod","service":"backup","service_name":"prod_backup",` +
+				`"service_id":"svc-1","idempotency_key":"key-1"}`,
+			setup: func(m *cronmock.MockLauncher) {
+				m.EXPECT().StartServiceRun(gomock.Any(), "svc-1", "alice", "key-1").Return("run-1", nil)
+			},
+			wantResult: &CronJobStartResult{
+				RunID: "run-1", JobID: "job-1", Stack: "prod", Service: "backup",
+				ServiceName: "prod_backup", HistoryURL: "/swarm/realtime?cronHistory=1&service=backup&stack=prod",
+			},
+		},
+		{
+			name:     "standalone service without user or base path",
+			userName: "",
+			payload: `{"job_id":"job-2","service":"nightly","service_name":"nightly",` +
+				`"service_id":"svc-2","idempotency_key":"key-2"}`,
+			setup: func(m *cronmock.MockLauncher) {
+				m.EXPECT().StartServiceRun(gomock.Any(), "svc-2", "", "key-2").Return("run-2", nil)
+			},
+			wantResult: &CronJobStartResult{
+				RunID: "run-2", JobID: "job-2", Service: "nightly",
+				ServiceName: "nightly", HistoryURL: "/realtime?cronHistory=1&service=nightly",
+			},
+		},
+		{
+			name:    "controller conflict error preserved",
+			payload: `{"job_id":"job-1","service":"backup","service_id":"svc-1","idempotency_key":"key-3"}`,
+			setup: func(m *cronmock.MockLauncher) {
+				m.EXPECT().StartServiceRun(gomock.Any(), "svc-1", "", "key-3").Return("", &domain.OperationError{
+					Kind: domain.ErrConflict, Reason: "RUNNING", BlockingRunID: "run-old", Message: "already running",
+				})
+			},
+			wantErrKind:    domain.ErrConflict,
+			wantBlockingID: "run-old",
+		},
+		{
+			name:    "missing service id",
+			payload: `{"service":"backup","idempotency_key":"key-4"}`,
+			wantErr: "service_id is required",
+		},
+		{
+			name:    "missing service name",
+			payload: `{"service_id":"svc-1","idempotency_key":"key-5"}`,
+			wantErr: "service is required",
+		},
+		{
+			name:    "missing idempotency key",
+			payload: `{"service":"backup","service_id":"svc-1"}`,
+			wantErr: "idempotency_key is required",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			launcher := cronmock.NewMockLauncher(gomock.NewController(t))
+			if tt.setup != nil {
+				tt.setup(launcher)
+			}
+			executor := NewExecutor(Dependencies{
+				Metrics:      metrics.NopMCP{},
+				Spec:         config.Spec{Web: config.WebSpec{BasePath: tt.basePath}},
+				Cron:         launcher,
+				CronLauncher: launcher,
+			})
+			ctx := t.Context()
+			if tt.userName != "" {
+				ctx = security.ContextWithUser(ctx, security.User{Name: tt.userName})
+			}
+			raw, err := executor.Execute(ctx, routing.Request{
+				ToolName: string(config.AssistantToolNameCronJobStart),
+				Payload:  tt.payload,
+			})
+			if tt.wantResult != nil {
+				require.NoError(t, err)
+				var got CronJobStartResult
+				require.NoError(t, json.Unmarshal([]byte(raw), &got))
+				assert.Equal(t, *tt.wantResult, got)
+				return
+			}
+			require.Error(t, err)
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+			if tt.wantErrKind != nil {
+				assert.ErrorIs(t, err, tt.wantErrKind)
+				var opErr *domain.OperationError
+				require.ErrorAs(t, err, &opErr)
+				assert.Equal(t, tt.wantBlockingID, opErr.BlockingRunID)
+			}
+		})
 	}
 }

@@ -164,7 +164,7 @@ var modules = []module{
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
 			mod, err := assistant.InitModule(
 				ctx, cfg, cnt, cnt.AssistantTexts, cnt.ServiceSelfHealChanger, cnt.ServiceImagePinner,
-				cnt.ReleaseManagement.Store, cnt.ResourceProfiles, cnt.Cron.Reader,
+				cnt.ReleaseManagement.Store, cnt.ResourceProfiles, cnt.Cron.Launcher,
 			)
 			cnt.Assistant = mod
 			return err

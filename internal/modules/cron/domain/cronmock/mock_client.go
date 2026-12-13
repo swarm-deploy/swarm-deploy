@@ -101,6 +101,105 @@ func (mr *MockReaderMockRecorder) ListRuns(ctx, query any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListRuns", reflect.TypeOf((*MockReader)(nil).ListRuns), ctx, query)
 }
 
+// MockLauncher is a mock of Launcher interface.
+type MockLauncher struct {
+	ctrl     *gomock.Controller
+	recorder *MockLauncherMockRecorder
+	isgomock struct{}
+}
+
+// MockLauncherMockRecorder is the mock recorder for MockLauncher.
+type MockLauncherMockRecorder struct {
+	mock *MockLauncher
+}
+
+// NewMockLauncher creates a new mock instance.
+func NewMockLauncher(ctrl *gomock.Controller) *MockLauncher {
+	mock := &MockLauncher{ctrl: ctrl}
+	mock.recorder = &MockLauncherMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockLauncher) EXPECT() *MockLauncherMockRecorder {
+	return m.recorder
+}
+
+// GetRun mocks base method.
+func (m *MockLauncher) GetRun(ctx context.Context, runID string) (domain.RunDetails, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetRun", ctx, runID)
+	ret0, _ := ret[0].(domain.RunDetails)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetRun indicates an expected call of GetRun.
+func (mr *MockLauncherMockRecorder) GetRun(ctx, runID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRun", reflect.TypeOf((*MockLauncher)(nil).GetRun), ctx, runID)
+}
+
+// ListJobs mocks base method.
+func (m *MockLauncher) ListJobs(ctx context.Context) (domain.ListJobsResult, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListJobs", ctx)
+	ret0, _ := ret[0].(domain.ListJobsResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListJobs indicates an expected call of ListJobs.
+func (mr *MockLauncherMockRecorder) ListJobs(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListJobs", reflect.TypeOf((*MockLauncher)(nil).ListJobs), ctx)
+}
+
+// ListRunArtifacts mocks base method.
+func (m *MockLauncher) ListRunArtifacts(ctx context.Context, runID string, query domain.ArtifactsQuery) (domain.ListArtifactsResult, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListRunArtifacts", ctx, runID, query)
+	ret0, _ := ret[0].(domain.ListArtifactsResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListRunArtifacts indicates an expected call of ListRunArtifacts.
+func (mr *MockLauncherMockRecorder) ListRunArtifacts(ctx, runID, query any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListRunArtifacts", reflect.TypeOf((*MockLauncher)(nil).ListRunArtifacts), ctx, runID, query)
+}
+
+// ListRuns mocks base method.
+func (m *MockLauncher) ListRuns(ctx context.Context, query domain.ListRunsQuery) (domain.ListRunsResult, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListRuns", ctx, query)
+	ret0, _ := ret[0].(domain.ListRunsResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListRuns indicates an expected call of ListRuns.
+func (mr *MockLauncherMockRecorder) ListRuns(ctx, query any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListRuns", reflect.TypeOf((*MockLauncher)(nil).ListRuns), ctx, query)
+}
+
+// StartServiceRun mocks base method.
+func (m *MockLauncher) StartServiceRun(ctx context.Context, serviceID, actor, idempotencyKey string) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "StartServiceRun", ctx, serviceID, actor, idempotencyKey)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// StartServiceRun indicates an expected call of StartServiceRun.
+func (mr *MockLauncherMockRecorder) StartServiceRun(ctx, serviceID, actor, idempotencyKey any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StartServiceRun", reflect.TypeOf((*MockLauncher)(nil).StartServiceRun), ctx, serviceID, actor, idempotencyKey)
+}
+
 // MockClient is a mock of Client interface.
 type MockClient struct {
 	ctrl     *gomock.Controller

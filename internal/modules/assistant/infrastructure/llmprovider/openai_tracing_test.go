@@ -28,7 +28,7 @@ func TestOpenAITracingOmitsSensitiveResultsOnlyFromTelemetry(t *testing.T) {
 		require.NoError(t, provider.Shutdown(context.Background()))
 	})
 
-	for _, tool := range []string{"release_list", "release_get", "docker_event_list", "docker_event_get", "cron_job_list", "cron_run_list", "cron_run_get"} {
+	for _, tool := range []string{"release_list", "release_get", "docker_event_list", "docker_event_get", "cron_job_list", "cron_run_list", "cron_run_get", "cron_job_start"} {
 		t.Run(tool, func(t *testing.T) {
 			const releaseBody = "release-body-telemetry-canary"
 			const configResult = "configuration-telemetry-canary"

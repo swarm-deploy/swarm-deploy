@@ -22,7 +22,7 @@ const (
 	readOnlyAccessPolicy = "- **READ-ONLY CHAT:** You cannot change runtime or GitOps state. " +
 		"`operation_prepare` is unavailable.\n" +
 		"- If the user explicitly asks to perform a supported mutation " +
-		"(restart, scale, sync, pause, self-heal, pin image), immediately call `operation_blocked` " +
+		"(restart, scale, sync, pause, self-heal, pin image, start cron job), immediately call `operation_blocked` " +
 		"with its operation type. Do not ask for target clarification or confirmation; " +
 		"a later 'yes' cannot grant write access."
 )

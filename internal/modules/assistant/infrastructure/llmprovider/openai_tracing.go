@@ -171,7 +171,7 @@ func redactToolCalls(message otelhttp.JSONObject, omittedResults map[string]stri
 		case string(config.AssistantToolNameDockerEventList), string(config.AssistantToolNameDockerEventGet):
 			replacement = dockerEventTraceMarker
 		case string(config.AssistantToolNameCronJobList), string(config.AssistantToolNameCronRunList),
-			string(config.AssistantToolNameCronRunGet):
+			string(config.AssistantToolNameCronRunGet), string(config.AssistantToolNameCronJobStart):
 			replacement = cronTraceMarker
 		default:
 			continue
@@ -197,7 +197,8 @@ func cronResultSize(content string) string {
 func isCronToolName(name string) bool {
 	return name == string(config.AssistantToolNameCronJobList) ||
 		name == string(config.AssistantToolNameCronRunList) ||
-		name == string(config.AssistantToolNameCronRunGet)
+		name == string(config.AssistantToolNameCronRunGet) ||
+		name == string(config.AssistantToolNameCronJobStart)
 }
 
 func isDockerEventToolName(name string) bool {
@@ -218,7 +219,8 @@ func redactPriorControllerEvidence(message otelhttp.JSONObject) bool {
 	for i, line := range lines {
 		for _, tool := range []config.AssistantToolName{
 			config.AssistantToolNameDockerEventList, config.AssistantToolNameDockerEventGet,
-			config.AssistantToolNameCronJobList, config.AssistantToolNameCronRunList, config.AssistantToolNameCronRunGet,
+			config.AssistantToolNameCronJobList, config.AssistantToolNameCronRunList,
+			config.AssistantToolNameCronRunGet, config.AssistantToolNameCronJobStart,
 		} {
 			name := string(tool)
 			if strings.HasPrefix(line, "- "+name+": ") || strings.HasPrefix(line, "- "+name+"(") {

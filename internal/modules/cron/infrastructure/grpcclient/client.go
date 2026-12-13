@@ -29,8 +29,9 @@ type Client struct {
 }
 
 var (
-	_ domain.Client = (*Client)(nil)
-	_ domain.Reader = (*Client)(nil)
+	_ domain.Client   = (*Client)(nil)
+	_ domain.Launcher = (*Client)(nil)
+	_ domain.Reader   = (*Client)(nil)
 )
 
 // New validates optional TLS material and creates a non-blocking gRPC channel.

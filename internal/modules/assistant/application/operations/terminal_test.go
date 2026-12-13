@@ -134,6 +134,46 @@ func TestFinalizeGitPublicationArtifacts(t *testing.T) {
 	}
 }
 
+func TestFinalizeCronJobStartResult(t *testing.T) {
+	testCases := []struct {
+		name           string
+		locale         string
+		result         string
+		answerContains []string
+	}{
+		{
+			name:   "stacked english",
+			locale: "en",
+			result: `{"run_id":"run-1","job_id":"job-1","stack":"prod","service":"backup",` +
+				`"service_name":"prod_backup","history_url":"/swarm/realtime?cronHistory=1&service=backup&stack=prod"}`,
+			answerContains: []string{
+				"run-1", "`prod/backup`", "[Open run history](/swarm/realtime?cronHistory=1&service=backup&stack=prod)",
+			},
+		},
+		{
+			name:   "standalone russian",
+			locale: "ru",
+			result: `{"run_id":"run-2","job_id":"job-2","service":"nightly",` +
+				`"service_name":"nightly","history_url":"/realtime?cronHistory=1&service=nightly"}`,
+			answerContains: []string{
+				"run-2", "`nightly`", "[Открыть историю запусков](/realtime?cronHistory=1&service=nightly)",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			answer, err := FinalizeTerminalToolResult(
+				testOpsTexts(t, tc.locale), string(config.AssistantToolNameCronJobStart), tc.result,
+			)
+			require.NoError(t, err)
+			for _, substr := range tc.answerContains {
+				assert.Contains(t, answer.Text, substr)
+			}
+		})
+	}
+}
+
 func TestFinalizeTerminalToolResultRejectsRawOrIncompletePayload(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -151,6 +191,21 @@ func TestFinalizeTerminalToolResultRejectsRawOrIncompletePayload(t *testing.T) {
 			name:     "missing service",
 			toolName: string(config.AssistantToolNameServiceReplicasSet),
 			result:   `{"stack":"core","replicas":1}`,
+		},
+		{
+			name:     "cron start missing run_id",
+			toolName: string(config.AssistantToolNameCronJobStart),
+			result:   `{"service":"backup","history_url":"/realtime?cronHistory=1&service=backup"}`,
+		},
+		{
+			name:     "cron start missing service",
+			toolName: string(config.AssistantToolNameCronJobStart),
+			result:   `{"run_id":"run-1","history_url":"/realtime?cronHistory=1&service=backup"}`,
+		},
+		{
+			name:     "cron start missing history_url",
+			toolName: string(config.AssistantToolNameCronJobStart),
+			result:   `{"run_id":"run-1","service":"backup"}`,
 		},
 	}
 

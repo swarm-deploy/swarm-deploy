@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
@@ -18,6 +19,16 @@ const (
 	// PendingOperationConfirmation waits for explicit user confirmation.
 	PendingOperationConfirmation PendingOperationStage = "confirmation"
 )
+
+// CronStartPlan is the complete pre-checked launch plan shown for confirmation.
+type CronStartPlan struct {
+	// Request holds the approved launch target and idempotency key for cron_job_start.
+	Request tools.CronJobStartRequest
+	// ScheduleExpr is the configured schedule expression shown in confirmation, when present.
+	ScheduleExpr string
+	// EffectiveTZ is the resolved schedule timezone shown in confirmation, when present.
+	EffectiveTZ string
+}
 
 // PendingOperation is conversation-scoped transient state for a mutating action.
 type PendingOperation struct {
@@ -37,6 +48,8 @@ type PendingOperation struct {
 	SelfHealPlan usecase.ServiceSelfHealPlan
 	// ImagePinPlan is the complete image pin plan shown for confirmation.
 	ImagePinPlan usecase.ServiceImagePinPlan
+	// CronStartPlan is the complete Cron job start plan shown for confirmation.
+	CronStartPlan CronStartPlan
 	// Scope is stack or service for Pause Sync operations.
 	Scope string
 	// PauseExpiresAt is nil for a pause without expiration.
@@ -101,6 +114,7 @@ func (s *pendingOperationStore) claim(conversationID string, expected PendingOpe
 		current.Service != expected.Service || !current.ExpiresAt.Equal(expected.ExpiresAt) ||
 		current.SelfHealPlan != expected.SelfHealPlan ||
 		current.ImagePinPlan != expected.ImagePinPlan ||
+		current.CronStartPlan != expected.CronStartPlan ||
 		!equalOptionalUint64(current.Replicas, expected.Replicas) {
 		return false
 	}

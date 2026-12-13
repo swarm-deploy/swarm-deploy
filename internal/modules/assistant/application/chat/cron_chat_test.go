@@ -89,3 +89,110 @@ func TestCronToolsThroughChatRespectAllowlistAndCache(t *testing.T) {
 	})
 	require.Equal(t, assistantdomain.StatusCompleted, second.Status, second.ErrorMessage)
 }
+
+func TestCronJobStartThroughChat(t *testing.T) {
+	t.Run("prepares confirms and launches run", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		launcher := cronmock.NewMockLauncher(ctrl)
+		launcher.EXPECT().ListJobs(gomock.Any()).Return(domain.ListJobsResult{Jobs: []domain.Job{{
+			JobID: "job-1", StackName: "prod", ServiceName: "prod_backup",
+			CurrentServiceID: "svc-1", ServiceExists: true,
+			ScheduleExpr: "0 * * * *", EffectiveTZ: "UTC",
+		}}}, nil)
+		launcher.EXPECT().StartServiceRun(gomock.Any(), "svc-1", "", gomock.Not("")).Return("run-77", nil)
+
+		spec := config.Spec{Web: config.WebSpec{BasePath: "/swarm"}}
+		executor := tools.NewExecutor(tools.Dependencies{
+			Metrics:      metrics.NopMCP{},
+			Spec:         spec,
+			Cron:         launcher,
+			CronLauncher: launcher,
+		})
+		completer := assistantdomain.NewMockCompleter(ctrl)
+		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).
+			Return(assistantdomain.CompletionResponse{ToolCalls: []assistantdomain.ModelToolCall{{
+				ID:        "prepare-1",
+				Name:      engine.OperationPrepareToolName,
+				Arguments: `{"type":"cron_job_start","stack":"prod","service":"backup"}`,
+			}}}, nil)
+
+		history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
+		service := NewService(Config{
+			Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
+			MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, CronJobs: launcher,
+		}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
+			&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+
+		first := service.Chat(t.Context(), assistantdomain.ChatRequest{Message: "Start Cron job prod/backup."})
+		require.Equal(t, assistantdomain.StatusCompleted, first.Status, first.ErrorMessage)
+		assert.Contains(t, first.Answer, "prod/backup")
+		assert.Contains(t, first.Answer, "0 * * * *")
+
+		second := service.Chat(t.Context(), assistantdomain.ChatRequest{
+			ConversationID: first.ConversationID,
+			Message:        "yes",
+		})
+		require.Equal(t, assistantdomain.StatusCompleted, second.Status, second.ErrorMessage)
+		assert.Contains(t, second.Answer, "run-77")
+		assert.Contains(t, second.Answer, "/swarm/realtime?cronHistory=1&service=backup&stack=prod")
+	})
+
+	t.Run("read-only chat blocks cron_job_start", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		launcher := cronmock.NewMockLauncher(ctrl)
+		executor := tools.NewExecutor(tools.Dependencies{
+			Metrics:      metrics.NopMCP{},
+			Cron:         launcher,
+			CronLauncher: launcher,
+		})
+		completer := assistantdomain.NewMockCompleter(ctrl)
+		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).
+			Return(assistantdomain.CompletionResponse{ToolCalls: []assistantdomain.ModelToolCall{{
+				ID:        "blocked-1",
+				Name:      engine.OperationBlockedToolName,
+				Arguments: `{"type":"cron_job_start"}`,
+			}}}, nil)
+
+		history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
+		service := NewService(Config{
+			Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
+			MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, CronJobs: launcher,
+		}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
+			&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+
+		response := service.Chat(t.Context(), assistantdomain.ChatRequest{
+			Message:  "Start Cron job prod/backup.",
+			ReadOnly: true,
+		})
+		require.Equal(t, assistantdomain.StatusCompleted, response.Status, response.ErrorMessage)
+		assert.Contains(t, strings.ToLower(response.Answer), "read-only")
+	})
+
+	t.Run("allowlist excludes cron_job_start when omitted", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		launcher := cronmock.NewMockLauncher(ctrl)
+		allowlist := []string{string(config.AssistantToolNameCronJobList)}
+		spec := config.Spec{Assistant: config.AssistantSpec{Tools: allowlist}}
+		executor := tools.NewExecutor(tools.Dependencies{
+			Metrics:      metrics.NopMCP{},
+			Spec:         spec,
+			Cron:         launcher,
+			CronLauncher: launcher,
+		})
+		completer := assistantdomain.NewMockCompleter(ctrl)
+		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).
+			Return(assistantdomain.CompletionResponse{Content: "cron_job_start is disabled."}, nil)
+
+		history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
+		service := NewService(Config{
+			Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
+			MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
+			AllowedTools: allowlist, CronJobs: launcher,
+		}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
+			&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+
+		response := service.Chat(t.Context(), assistantdomain.ChatRequest{Message: "Start Cron job prod/backup."})
+		require.Equal(t, assistantdomain.StatusCompleted, response.Status, response.ErrorMessage)
+		assert.Equal(t, "cron_job_start is disabled.", response.Answer)
+	})
+}

@@ -19,6 +19,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	crondomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
@@ -74,6 +75,8 @@ type Config struct {
 	PrepareImagePin func(
 		ctx context.Context, stack, service string,
 	) (usecase.ServiceImagePinAssessment, error)
+	// CronJobs optionally reads discovered Cron jobs for manual Cron job launch preparation.
+	CronJobs crondomain.Reader
 }
 
 // Service provides assistant chat workflow with start/poll semantics and persisted chat queries.
@@ -119,6 +122,7 @@ func NewService(
 			SyncPauses:      cfg.SyncPauses,
 			PrepareSelfHeal: cfg.PrepareSelfHeal,
 			PrepareImagePin: cfg.PrepareImagePin,
+			CronJobs:        cfg.CronJobs,
 		},
 		completer,
 		store,

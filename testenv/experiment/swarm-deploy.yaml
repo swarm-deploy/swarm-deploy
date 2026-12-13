@@ -28,6 +28,8 @@ assistant:
 cluster:
   journal:
     endpoint: node-journal:9090
+cron:
+  endpoint: cron-controller:9443
 system:
   tracing:
     transport: http

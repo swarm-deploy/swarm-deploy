@@ -16,6 +16,13 @@ type Reader interface {
 	ListRunArtifacts(ctx context.Context, runID string, query ArtifactsQuery) (ListArtifactsResult, error)
 }
 
+// Launcher provides read-only Cron history alongside manual job launch by Swarm service ID.
+type Launcher interface {
+	Reader
+	// StartServiceRun submits a manual launch by its current Swarm service ID.
+	StartServiceRun(ctx context.Context, serviceID, actor, idempotencyKey string) (string, error)
+}
+
 // Client provides the Cron operations used by the HTTP server.
 type Client interface {
 	// ListServiceRuns returns a page of service history with the first artifact page per run.
