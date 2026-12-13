@@ -133,7 +133,6 @@ function mutation(path: string, index = 0) {
   const init = fetch.mock.calls.filter(([url]) => url.endsWith(path))[index]?.[1];
   expect(init?.method).toBe("POST");
   expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
-  expect(new Headers(init?.headers).get("X-Swarm-Deploy-Action")).toBe("cron");
   const key = new Headers(init?.headers).get("Idempotency-Key");
   expect(key).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   return { payload: JSON.parse(String(init?.body)), key };

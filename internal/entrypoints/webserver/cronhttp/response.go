@@ -16,19 +16,9 @@ func Matches(r *http.Request, basePath string) bool {
 	return strings.HasPrefix(r.URL.Path, strings.TrimRight(basePath, "/")+apiPrefix)
 }
 
-// IsPost reports whether the request targets a Cron POST route.
-func IsPost(r *http.Request, basePath string) bool {
-	return r.Method == http.MethodPost && Matches(r, basePath)
-}
-
 // WriteError writes the structured Cron API error envelope.
 func WriteError(w http.ResponseWriter, status int, body generated.CronError) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(&body)
-}
-
-// Reject writes a Cron error for a request rejected before a controller call.
-func Reject(w http.ResponseWriter, status int, code, message string) {
-	WriteError(w, status, generated.CronError{ErrorCode: code, ErrorMessage: message})
 }

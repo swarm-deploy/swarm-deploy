@@ -9546,10 +9546,6 @@ func (s *Server) handleRerunCronRunRequest(args [1]string, argsEscaped bool, w h
 					In:   "path",
 				}: params.RunID,
 				{
-					Name: "X-Swarm-Deploy-Action",
-					In:   "header",
-				}: params.XSwarmDeployAction,
-				{
 					Name: "Idempotency-Key",
 					In:   "header",
 				}: params.IdempotencyKey,
@@ -9709,10 +9705,6 @@ func (s *Server) handleResolveCronRunRequest(args [1]string, argsEscaped bool, w
 					Name: "runID",
 					In:   "path",
 				}: params.RunID,
-				{
-					Name: "X-Swarm-Deploy-Action",
-					In:   "header",
-				}: params.XSwarmDeployAction,
 				{
 					Name: "Idempotency-Key",
 					In:   "header",
@@ -10484,10 +10476,6 @@ func (s *Server) handleStartCronRunRequest(args [1]string, argsEscaped bool, w h
 					Name: "jobID",
 					In:   "path",
 				}: params.JobID,
-				{
-					Name: "X-Swarm-Deploy-Action",
-					In:   "header",
-				}: params.XSwarmDeployAction,
 				{
 					Name: "Idempotency-Key",
 					In:   "header",

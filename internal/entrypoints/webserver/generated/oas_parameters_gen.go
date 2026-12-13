@@ -8381,10 +8381,8 @@ func decodeRenameAssistantChatParams(args [1]string, argsEscaped bool, r *http.R
 
 // RerunCronRunParams is parameters of rerunCronRun operation.
 type RerunCronRunParams struct {
-	RunID string
-	// Identifies an intentional Cron mutation.
-	XSwarmDeployAction RerunCronRunXSwarmDeployAction
-	IdempotencyKey     string
+	RunID          string
+	IdempotencyKey string
 }
 
 func unpackRerunCronRunParams(packed middleware.Parameters) (params RerunCronRunParams) {
@@ -8394,13 +8392,6 @@ func unpackRerunCronRunParams(packed middleware.Parameters) (params RerunCronRun
 			In:   "path",
 		}
 		params.RunID = packed[key].(string)
-	}
-	{
-		key := middleware.ParameterKey{
-			Name: "X-Swarm-Deploy-Action",
-			In:   "header",
-		}
-		params.XSwarmDeployAction = packed[key].(RerunCronRunXSwarmDeployAction)
 	}
 	{
 		key := middleware.ParameterKey{
@@ -8479,48 +8470,6 @@ func decodeRerunCronRunParams(args [1]string, argsEscaped bool, r *http.Request)
 			Err:  err,
 		}
 	}
-	// Decode header: X-Swarm-Deploy-Action.
-	if err := func() error {
-		cfg := uri.HeaderParameterDecodingConfig{
-			Name:    "X-Swarm-Deploy-Action",
-			Explode: false,
-		}
-		if err := h.HasParam(cfg); err == nil {
-			if err := h.DecodeParam(cfg, func(d uri.Decoder) error {
-				val, err := d.DecodeValue()
-				if err != nil {
-					return err
-				}
-
-				c, err := conv.ToString(val)
-				if err != nil {
-					return err
-				}
-
-				params.XSwarmDeployAction = RerunCronRunXSwarmDeployAction(c)
-				return nil
-			}); err != nil {
-				return err
-			}
-			if err := func() error {
-				if err := params.XSwarmDeployAction.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return err
-			}
-		} else {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return params, &ogenerrors.DecodeParamError{
-			Name: "X-Swarm-Deploy-Action",
-			In:   "header",
-			Err:  err,
-		}
-	}
 	// Decode header: Idempotency-Key.
 	if err := func() error {
 		cfg := uri.HeaderParameterDecodingConfig{
@@ -8560,10 +8509,8 @@ func decodeRerunCronRunParams(args [1]string, argsEscaped bool, r *http.Request)
 
 // ResolveCronRunParams is parameters of resolveCronRun operation.
 type ResolveCronRunParams struct {
-	RunID string
-	// Identifies an intentional Cron mutation.
-	XSwarmDeployAction ResolveCronRunXSwarmDeployAction
-	IdempotencyKey     string
+	RunID          string
+	IdempotencyKey string
 }
 
 func unpackResolveCronRunParams(packed middleware.Parameters) (params ResolveCronRunParams) {
@@ -8573,13 +8520,6 @@ func unpackResolveCronRunParams(packed middleware.Parameters) (params ResolveCro
 			In:   "path",
 		}
 		params.RunID = packed[key].(string)
-	}
-	{
-		key := middleware.ParameterKey{
-			Name: "X-Swarm-Deploy-Action",
-			In:   "header",
-		}
-		params.XSwarmDeployAction = packed[key].(ResolveCronRunXSwarmDeployAction)
 	}
 	{
 		key := middleware.ParameterKey{
@@ -8655,48 +8595,6 @@ func decodeResolveCronRunParams(args [1]string, argsEscaped bool, r *http.Reques
 		return params, &ogenerrors.DecodeParamError{
 			Name: "runID",
 			In:   "path",
-			Err:  err,
-		}
-	}
-	// Decode header: X-Swarm-Deploy-Action.
-	if err := func() error {
-		cfg := uri.HeaderParameterDecodingConfig{
-			Name:    "X-Swarm-Deploy-Action",
-			Explode: false,
-		}
-		if err := h.HasParam(cfg); err == nil {
-			if err := h.DecodeParam(cfg, func(d uri.Decoder) error {
-				val, err := d.DecodeValue()
-				if err != nil {
-					return err
-				}
-
-				c, err := conv.ToString(val)
-				if err != nil {
-					return err
-				}
-
-				params.XSwarmDeployAction = ResolveCronRunXSwarmDeployAction(c)
-				return nil
-			}); err != nil {
-				return err
-			}
-			if err := func() error {
-				if err := params.XSwarmDeployAction.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return err
-			}
-		} else {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return params, &ogenerrors.DecodeParamError{
-			Name: "X-Swarm-Deploy-Action",
-			In:   "header",
 			Err:  err,
 		}
 	}
@@ -9337,10 +9235,8 @@ func decodeSearchAssistantPostmortemsParams(args [0]string, argsEscaped bool, r 
 
 // StartCronRunParams is parameters of startCronRun operation.
 type StartCronRunParams struct {
-	JobID string
-	// Identifies an intentional Cron mutation.
-	XSwarmDeployAction StartCronRunXSwarmDeployAction
-	IdempotencyKey     string
+	JobID          string
+	IdempotencyKey string
 }
 
 func unpackStartCronRunParams(packed middleware.Parameters) (params StartCronRunParams) {
@@ -9350,13 +9246,6 @@ func unpackStartCronRunParams(packed middleware.Parameters) (params StartCronRun
 			In:   "path",
 		}
 		params.JobID = packed[key].(string)
-	}
-	{
-		key := middleware.ParameterKey{
-			Name: "X-Swarm-Deploy-Action",
-			In:   "header",
-		}
-		params.XSwarmDeployAction = packed[key].(StartCronRunXSwarmDeployAction)
 	}
 	{
 		key := middleware.ParameterKey{
@@ -9432,48 +9321,6 @@ func decodeStartCronRunParams(args [1]string, argsEscaped bool, r *http.Request)
 		return params, &ogenerrors.DecodeParamError{
 			Name: "jobID",
 			In:   "path",
-			Err:  err,
-		}
-	}
-	// Decode header: X-Swarm-Deploy-Action.
-	if err := func() error {
-		cfg := uri.HeaderParameterDecodingConfig{
-			Name:    "X-Swarm-Deploy-Action",
-			Explode: false,
-		}
-		if err := h.HasParam(cfg); err == nil {
-			if err := h.DecodeParam(cfg, func(d uri.Decoder) error {
-				val, err := d.DecodeValue()
-				if err != nil {
-					return err
-				}
-
-				c, err := conv.ToString(val)
-				if err != nil {
-					return err
-				}
-
-				params.XSwarmDeployAction = StartCronRunXSwarmDeployAction(c)
-				return nil
-			}); err != nil {
-				return err
-			}
-			if err := func() error {
-				if err := params.XSwarmDeployAction.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return err
-			}
-		} else {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return params, &ogenerrors.DecodeParamError{
-			Name: "X-Swarm-Deploy-Action",
-			In:   "header",
 			Err:  err,
 		}
 	}

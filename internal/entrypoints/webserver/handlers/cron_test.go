@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain/cronmock"
@@ -28,7 +27,6 @@ func cronRequest(method, route, body, key string) *http.Request {
 	r := httptest.NewRequest(method, "/api/v1/cron"+route, strings.NewReader(body))
 	if method == http.MethodPost {
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("X-Swarm-Deploy-Action", "cron")
 		if key != "" {
 			r.Header.Set("Idempotency-Key", key)
 		}
@@ -114,7 +112,7 @@ func TestCronRunQueryAndCoverage(t *testing.T) {
 
 func TestCronValidationRejectsBeforeCallingController(t *testing.T) {
 	client := cronmock.NewMockClient(gomock.NewController(t))
-	api := cronAPI(t, &handler{cron: client, authStrategy: config.AuthenticationStrategyNone})
+	api := cronAPI(t, &handler{cron: client})
 	for _, tt := range []struct {
 		method, route, body, key string
 	}{
@@ -145,7 +143,7 @@ func TestCronLaunchRequiresServiceVersion(t *testing.T) {
 	for _, route := range []string{"/jobs/job/runs", "/runs/run-1/rerun"} {
 		t.Run(route, func(t *testing.T) {
 			client := cronmock.NewMockClient(gomock.NewController(t))
-			api := cronAPI(t, &handler{cron: client, authStrategy: config.AuthenticationStrategyNone})
+			api := cronAPI(t, &handler{cron: client})
 			rec := httptest.NewRecorder()
 			api.ServeHTTP(rec, cronRequest(http.MethodPost, route, `{"service_id":"svc"}`, "key"))
 			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
@@ -156,25 +154,20 @@ func TestCronLaunchRequiresServiceVersion(t *testing.T) {
 
 func TestCronMutationIdentity(t *testing.T) {
 	for _, tt := range []struct {
-		auth, operator, actor string
-		want                  int
+		name, operator, actor string
 	}{
-		{config.AuthenticationStrategyBasic, "", "", http.StatusForbidden},
-		{config.AuthenticationStrategyAuthProxy, " ", "", http.StatusForbidden},
-		{config.AuthenticationStrategyBasic, "basic-operator", "basic-operator", http.StatusAccepted},
-		{config.AuthenticationStrategyAuthProxy, "proxy-operator", "proxy-operator", http.StatusAccepted},
-		{config.AuthenticationStrategyNone, "ignored", "", http.StatusAccepted},
+		{"anonymous", "", ""},
+		{"whitespace operator", " ", ""},
+		{"authenticated operator", "basic-operator", "basic-operator"},
 	} {
-		t.Run(tt.auth+"/"+tt.operator, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			mock := cronmock.NewMockClient(gomock.NewController(t))
 			version := uint64(0)
-			if tt.want == http.StatusAccepted {
-				mock.EXPECT().StartRun(gomock.Any(), domain.StartRunRequest{
-					JobID: "job", ServiceID: "svc", ServiceVersion: &version,
-					Actor: tt.actor, Source: "web", IdempotencyKey: "key",
-				}).Return(domain.Run{RunID: "run"}, nil)
-			}
-			api := cronAPI(t, &handler{cron: mock, authStrategy: tt.auth})
+			mock.EXPECT().StartRun(gomock.Any(), domain.StartRunRequest{
+				JobID: "job", ServiceID: "svc", ServiceVersion: &version,
+				Actor: tt.actor, Source: "web", IdempotencyKey: "key",
+			}).Return(domain.Run{RunID: "run"}, nil)
+			api := cronAPI(t, &handler{cron: mock})
 			req := cronRequest("POST", "/jobs/job/runs",
 				`{"service_id":"svc","service_version":0,"actor":"impostor","source":"scheduler"}`, "key")
 			req.Header.Set("Actor", "untrusted-header")
@@ -183,12 +176,8 @@ func TestCronMutationIdentity(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			api.ServeHTTP(rec, req)
-			assert.Equal(t, tt.want, rec.Code, rec.Body.String())
-			if tt.want == http.StatusForbidden {
-				assert.Contains(t, rec.Body.String(), `"error_code":"forbidden"`)
-			} else {
-				assert.Contains(t, rec.Body.String(), `"run_id":"run"`)
-			}
+			assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"run_id":"run"`)
 		})
 	}
 }
@@ -208,7 +197,7 @@ func TestCronRerunAndResolve(t *testing.T) {
 			Reason: "checked", IdempotencyKey: "resolve-key",
 		}).Return(domain.Run{RunID: "rerun"}, nil),
 	)
-	api := cronAPI(t, &handler{cron: mock, authStrategy: config.AuthenticationStrategyBasic})
+	api := cronAPI(t, &handler{cron: mock})
 	for _, tt := range []struct {
 		route, body, key string
 		want             int

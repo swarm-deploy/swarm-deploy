@@ -465,30 +465,3 @@ func resolvePWAURL(t *testing.T, base *url.URL, ref string) *url.URL {
 	require.NoError(t, err)
 	return resolved
 }
-
-func TestCronProtectionAppliesUnderBasePath(t *testing.T) {
-	app := newTestApplication(t, config.WebSpec{
-		BasePath: "/swarm", Origin: "https://swarm.example",
-	}, config.LanguageEnglish)
-
-	for _, tt := range []struct {
-		action, origin string
-		want           int
-		code           string
-	}{
-		{"", "https://swarm.example", http.StatusForbidden, "forbidden"},
-		{"cron", "http://swarm.example", http.StatusForbidden, "forbidden"},
-		{"cron", "https://swarm.example", http.StatusNotFound, "cron_disabled"},
-	} {
-		req := httptest.NewRequest(http.MethodPost, "http://swarm.example/swarm/api/v1/cron/jobs/job/runs",
-			strings.NewReader(`{"service_id":"service","service_version":1}`))
-		req.Header.Set("X-Swarm-Deploy-Action", tt.action)
-		req.Header.Set("Origin", tt.origin)
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Idempotency-Key", "key")
-		rec := httptest.NewRecorder()
-		app.server.Handler.ServeHTTP(rec, req)
-		assert.Equal(t, tt.want, rec.Code)
-		assert.Contains(t, rec.Body.String(), `"error_code":"`+tt.code+`"`)
-	}
-}

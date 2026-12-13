@@ -8,7 +8,6 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -206,7 +205,7 @@ func NewApplication(
 ) (*Application, error) {
 	h := handlers.New(
 		webConfig.UI,
-		webConfig.Security.Authentication.Strategy(), cronModule.Client, cronModule.Enabled,
+		cronModule.Client, cronModule.Enabled,
 		stackProvider,
 		gitopsModule.Store,
 		gitopsModule.SyncPauses,
@@ -241,16 +240,7 @@ func NewApplication(
 		return nil, fmt.Errorf("build authenticator: %w", err)
 	}
 
-	var origin *url.URL
-	if webConfig.Origin != "" {
-		origin, err = url.Parse(webConfig.Origin)
-		if err != nil {
-			return nil, fmt.Errorf("parse web origin: %w", err)
-		}
-	}
 	handler = middlewares.Authorize(handler, auth, eventModule.Dispatcher, webConfig.BasePath)
-	handler = middlewares.ProtectCronPosts(handler, http.NewCrossOriginProtection(), webConfig.BasePath,
-		origin, webConfig.Security.Authentication.Strategy())
 	handler = middlewares.NewLog(
 		handler,
 		routeFinderWithBasePath(webConfig.BasePath, apiHandler.FindRoute),

@@ -30,7 +30,6 @@ type handler struct {
 	deployments *deploymentstore.Store
 	generated.UnimplementedHandler
 	uiConfig         config.WebUISpec
-	authStrategy     string
 	cron             crondomain.Client
 	cronEnabled      bool
 	stackProvider    config.StackProvider
@@ -65,7 +64,6 @@ var _ generated.RawHandler = (*handler)(nil)
 
 func New(
 	uiConfig config.WebUISpec,
-	authStrategy string,
 	cron crondomain.Client,
 	cronEnabled bool,
 	stackProvider config.StackProvider,
@@ -92,7 +90,6 @@ func New(
 ) *handler {
 	return &handler{deployments: deployments,
 		uiConfig:         uiConfig,
-		authStrategy:     authStrategy,
 		cron:             cron,
 		cronEnabled:      cronEnabled,
 		stackProvider:    stackProvider,

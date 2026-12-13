@@ -289,13 +289,6 @@ paths:
           type: string
           minLength: 1
         required: true
-      - name: X-Swarm-Deploy-Action
-        in: header
-        required: true
-        description: Identifies an intentional Cron mutation.
-        schema:
-          type: string
-          enum: [cron]
       - name: Idempotency-Key
         in: header
         required: true
@@ -338,13 +331,6 @@ paths:
           type: string
           minLength: 1
         required: true
-      - name: X-Swarm-Deploy-Action
-        in: header
-        required: true
-        description: Identifies an intentional Cron mutation.
-        schema:
-          type: string
-          enum: [cron]
       - name: Idempotency-Key
         in: header
         required: true
@@ -387,13 +373,6 @@ paths:
           type: string
           minLength: 1
         required: true
-      - name: X-Swarm-Deploy-Action
-        in: header
-        required: true
-        description: Identifies an intentional Cron mutation.
-        schema:
-          type: string
-          enum: [cron]
       - name: Idempotency-Key
         in: header
         required: true

@@ -33,7 +33,7 @@ func TestTranslateError(t *testing.T) {
 			if tt.reason != "" {
 				var err error
 				failure, err = failure.WithDetails(&errdetails.ErrorInfo{
-					Domain: "croncontroller.v1", Reason: tt.reason, Metadata: map[string]string{"blocking_run_id": tt.blocker},
+					Domain: "swarm_deploy.croncontroller.v1", Reason: tt.reason, Metadata: map[string]string{"blocking_run_id": tt.blocker},
 				})
 				require.NoError(t, err)
 			}

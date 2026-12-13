@@ -248,7 +248,6 @@ function post(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Swarm-Deploy-Action": "cron",
       "Idempotency-Key": idempotencyKey,
     },
     body: JSON.stringify(payload),

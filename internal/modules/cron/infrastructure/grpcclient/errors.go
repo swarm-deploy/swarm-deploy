@@ -14,7 +14,7 @@ func translateError(err error) error {
 	failure := status.Convert(err)
 	result := &domain.OperationError{Message: failure.Message()}
 	for _, detail := range failure.Details() {
-		if info, ok := detail.(*errdetails.ErrorInfo); ok && info.GetDomain() == "croncontroller.v1" {
+		if info, ok := detail.(*errdetails.ErrorInfo); ok && info.GetDomain() == "swarm_deploy.croncontroller.v1" {
 			result.Reason = info.GetReason()
 			result.BlockingRunID = info.GetMetadata()["blocking_run_id"]
 			break

@@ -21,13 +21,13 @@ var (
 		"PUT": "Content-Type",
 	}
 	rn123AllowedHeaders = map[string]string{
-		"POST": "Content-Type,Idempotency-Key,X-Swarm-Deploy-Action",
+		"POST": "Content-Type,Idempotency-Key",
 	}
 	rn113AllowedHeaders = map[string]string{
-		"POST": "Content-Type,Idempotency-Key,X-Swarm-Deploy-Action",
+		"POST": "Content-Type,Idempotency-Key",
 	}
 	rn115AllowedHeaders = map[string]string{
-		"POST": "Content-Type,Idempotency-Key,X-Swarm-Deploy-Action",
+		"POST": "Content-Type,Idempotency-Key",
 	}
 	rn3AllowedHeaders = map[string]string{
 		"POST": "Content-Type",

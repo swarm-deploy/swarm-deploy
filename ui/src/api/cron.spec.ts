@@ -92,7 +92,6 @@ function post(payload: object, key: string) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Swarm-Deploy-Action": "cron",
       "Idempotency-Key": key,
     },
     body: JSON.stringify(payload),

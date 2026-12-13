@@ -7566,17 +7566,6 @@ func (c *Client) sendRerunCronRun(ctx context.Context, request *CronStartRunRequ
 	h := uri.NewHeaderEncoder(r.Header)
 	{
 		cfg := uri.HeaderParameterEncodingConfig{
-			Name:    "X-Swarm-Deploy-Action",
-			Explode: false,
-		}
-		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
-			return e.EncodeValue(conv.StringToString(string(params.XSwarmDeployAction)))
-		}); err != nil {
-			return res, errors.Wrap(err, "encode header")
-		}
-	}
-	{
-		cfg := uri.HeaderParameterEncodingConfig{
 			Name:    "Idempotency-Key",
 			Explode: false,
 		}
@@ -7683,17 +7672,6 @@ func (c *Client) sendResolveCronRun(ctx context.Context, request *CronResolveRun
 
 	stage = "EncodeHeaderParams"
 	h := uri.NewHeaderEncoder(r.Header)
-	{
-		cfg := uri.HeaderParameterEncodingConfig{
-			Name:    "X-Swarm-Deploy-Action",
-			Explode: false,
-		}
-		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
-			return e.EncodeValue(conv.StringToString(string(params.XSwarmDeployAction)))
-		}); err != nil {
-			return res, errors.Wrap(err, "encode header")
-		}
-	}
 	{
 		cfg := uri.HeaderParameterEncodingConfig{
 			Name:    "Idempotency-Key",
@@ -8267,17 +8245,6 @@ func (c *Client) sendStartCronRun(ctx context.Context, request *CronStartRunRequ
 
 	stage = "EncodeHeaderParams"
 	h := uri.NewHeaderEncoder(r.Header)
-	{
-		cfg := uri.HeaderParameterEncodingConfig{
-			Name:    "X-Swarm-Deploy-Action",
-			Explode: false,
-		}
-		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
-			return e.EncodeValue(conv.StringToString(string(params.XSwarmDeployAction)))
-		}); err != nil {
-			return res, errors.Wrap(err, "encode header")
-		}
-	}
 	{
 		cfg := uri.HeaderParameterEncodingConfig{
 			Name:    "Idempotency-Key",

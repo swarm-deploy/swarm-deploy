@@ -11643,40 +11643,6 @@ type RerunCronRunUnsupportedMediaType CronError
 
 func (*RerunCronRunUnsupportedMediaType) rerunCronRunRes() {}
 
-type RerunCronRunXSwarmDeployAction string
-
-const (
-	RerunCronRunXSwarmDeployActionCron RerunCronRunXSwarmDeployAction = "cron"
-)
-
-// AllValues returns all RerunCronRunXSwarmDeployAction values.
-func (RerunCronRunXSwarmDeployAction) AllValues() []RerunCronRunXSwarmDeployAction {
-	return []RerunCronRunXSwarmDeployAction{
-		RerunCronRunXSwarmDeployActionCron,
-	}
-}
-
-// MarshalText implements encoding.TextMarshaler.
-func (s RerunCronRunXSwarmDeployAction) MarshalText() ([]byte, error) {
-	switch s {
-	case RerunCronRunXSwarmDeployActionCron:
-		return []byte(s), nil
-	default:
-		return nil, errors.Errorf("invalid value: %q", s)
-	}
-}
-
-// UnmarshalText implements encoding.TextUnmarshaler.
-func (s *RerunCronRunXSwarmDeployAction) UnmarshalText(data []byte) error {
-	switch RerunCronRunXSwarmDeployAction(data) {
-	case RerunCronRunXSwarmDeployActionCron:
-		*s = RerunCronRunXSwarmDeployActionCron
-		return nil
-	default:
-		return errors.Errorf("invalid value: %q", data)
-	}
-}
-
 type ResolveCronRunBadRequest CronError
 
 func (*ResolveCronRunBadRequest) resolveCronRunRes() {}
@@ -11704,40 +11670,6 @@ func (*ResolveCronRunUnprocessableEntity) resolveCronRunRes() {}
 type ResolveCronRunUnsupportedMediaType CronError
 
 func (*ResolveCronRunUnsupportedMediaType) resolveCronRunRes() {}
-
-type ResolveCronRunXSwarmDeployAction string
-
-const (
-	ResolveCronRunXSwarmDeployActionCron ResolveCronRunXSwarmDeployAction = "cron"
-)
-
-// AllValues returns all ResolveCronRunXSwarmDeployAction values.
-func (ResolveCronRunXSwarmDeployAction) AllValues() []ResolveCronRunXSwarmDeployAction {
-	return []ResolveCronRunXSwarmDeployAction{
-		ResolveCronRunXSwarmDeployActionCron,
-	}
-}
-
-// MarshalText implements encoding.TextMarshaler.
-func (s ResolveCronRunXSwarmDeployAction) MarshalText() ([]byte, error) {
-	switch s {
-	case ResolveCronRunXSwarmDeployActionCron:
-		return []byte(s), nil
-	default:
-		return nil, errors.Errorf("invalid value: %q", s)
-	}
-}
-
-// UnmarshalText implements encoding.TextUnmarshaler.
-func (s *ResolveCronRunXSwarmDeployAction) UnmarshalText(data []byte) error {
-	switch ResolveCronRunXSwarmDeployAction(data) {
-	case ResolveCronRunXSwarmDeployActionCron:
-		*s = ResolveCronRunXSwarmDeployActionCron
-		return nil
-	default:
-		return errors.Errorf("invalid value: %q", data)
-	}
-}
 
 // Ref: #/components/schemas/ResourceSignals
 type ResourceSignals struct {
@@ -13990,40 +13922,6 @@ func (*StartCronRunUnprocessableEntity) startCronRunRes() {}
 type StartCronRunUnsupportedMediaType CronError
 
 func (*StartCronRunUnsupportedMediaType) startCronRunRes() {}
-
-type StartCronRunXSwarmDeployAction string
-
-const (
-	StartCronRunXSwarmDeployActionCron StartCronRunXSwarmDeployAction = "cron"
-)
-
-// AllValues returns all StartCronRunXSwarmDeployAction values.
-func (StartCronRunXSwarmDeployAction) AllValues() []StartCronRunXSwarmDeployAction {
-	return []StartCronRunXSwarmDeployAction{
-		StartCronRunXSwarmDeployActionCron,
-	}
-}
-
-// MarshalText implements encoding.TextMarshaler.
-func (s StartCronRunXSwarmDeployAction) MarshalText() ([]byte, error) {
-	switch s {
-	case StartCronRunXSwarmDeployActionCron:
-		return []byte(s), nil
-	default:
-		return nil, errors.Errorf("invalid value: %q", s)
-	}
-}
-
-// UnmarshalText implements encoding.TextUnmarshaler.
-func (s *StartCronRunXSwarmDeployAction) UnmarshalText(data []byte) error {
-	switch StartCronRunXSwarmDeployAction(data) {
-	case StartCronRunXSwarmDeployActionCron:
-		*s = StartCronRunXSwarmDeployActionCron
-		return nil
-	default:
-		return errors.Errorf("invalid value: %q", data)
-	}
-}
 
 // Ref: #/components/schemas/SwarmService
 type SwarmService struct {

@@ -3,10 +3,8 @@ package middlewares
 import (
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/authenticator"
-	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/cronhttp"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
@@ -31,10 +29,6 @@ func Authorize(
 		slog.InfoContext(req.Context(), "[security] authorizing request")
 
 		user, authenticated := auth.Authenticate(req)
-		if cronhttp.IsPost(req, cookiePath) && (!authenticated || strings.TrimSpace(user.Name) == "") {
-			rejectCronPost(w, req, http.StatusForbidden, "forbidden", "authenticated operator is required")
-			return
-		}
 		if authenticated {
 			req = req.WithContext(security.ContextWithUser(req.Context(), user))
 

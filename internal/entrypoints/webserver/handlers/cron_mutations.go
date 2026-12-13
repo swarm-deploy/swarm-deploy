@@ -3,10 +3,8 @@ package handlers
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"strings"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
@@ -95,13 +93,8 @@ func (h *handler) cronActor(ctx context.Context, operation, key, serviceID strin
 		return "", auditCronRejection(ctx, operation, cronDisabled())
 	}
 	var actor string
-	if h.authStrategy != config.AuthenticationStrategyNone {
-		user, ok := security.UserFromContext(ctx)
-		if !ok || strings.TrimSpace(user.Name) == "" {
-			return "", auditCronRejection(ctx, operation,
-				cronFailure(http.StatusForbidden, "forbidden", "authenticated operator is required"))
-		}
-		actor = user.Name
+	if user, ok := security.UserFromContext(ctx); ok {
+		actor = strings.TrimSpace(user.Name)
 	}
 	if strings.TrimSpace(key) == "" {
 		return "", auditCronRejection(ctx, operation, cronBadRequest("Idempotency-Key is required"))

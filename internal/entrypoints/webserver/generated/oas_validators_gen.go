@@ -4407,24 +4407,6 @@ func (s *RecommendationsResponse) Validate() error {
 	return nil
 }
 
-func (s RerunCronRunXSwarmDeployAction) Validate() error {
-	switch s {
-	case "cron":
-		return nil
-	default:
-		return errors.Errorf("invalid value: %v", s)
-	}
-}
-
-func (s ResolveCronRunXSwarmDeployAction) Validate() error {
-	switch s {
-	case "cron":
-		return nil
-	default:
-		return errors.Errorf("invalid value: %v", s)
-	}
-}
-
 func (s *ResourceSignals) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -5832,15 +5814,6 @@ func (s *StacksResponse) Validate() error {
 		return &validate.Error{Fields: failures}
 	}
 	return nil
-}
-
-func (s StartCronRunXSwarmDeployAction) Validate() error {
-	switch s {
-	case "cron":
-		return nil
-	default:
-		return errors.Errorf("invalid value: %v", s)
-	}
 }
 
 func (s *SwarmService) Validate() error {

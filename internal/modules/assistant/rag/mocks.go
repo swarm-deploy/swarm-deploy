@@ -14,7 +14,7 @@ import (
 	reflect "reflect"
 	time "time"
 
-	model "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	domain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -43,10 +43,10 @@ func (m *MockServiceStore) EXPECT() *MockServiceStoreMockRecorder {
 }
 
 // ReadAll mocks base method.
-func (m *MockServiceStore) ReadAll(arg0 context.Context) ([]model.Info, error) {
+func (m *MockServiceStore) ReadAll(arg0 context.Context) ([]domain.Info, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ReadAll", arg0)
-	ret0, _ := ret[0].([]model.Info)
+	ret0, _ := ret[0].([]domain.Info)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
