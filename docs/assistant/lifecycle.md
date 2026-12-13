@@ -5,10 +5,15 @@
 ## From message to reply
 
 The assistant saves the question before calling the model. If the write fails, generation
-never starts. An active [operation](operations.md) gets the first chance to handle the message.
-Simple greetings and acknowledgements can also get a local reply.
+never starts. Before starting the main model loop, the assistant checks two cases in order.
 
-For other requests, one model loop chooses the next step. There is no separate routing call.
+- **Pending [operation](operations.md).** The backend handles confirmation, cancellation
+  and missing input. If a service name has no catalog match, it can ask the model to suggest
+  a target from the catalog. If several services match, the user chooses one.
+- **Greeting or thanks.** An exact match such as “hi” or “спасибо” gets a predefined
+  reply without a model call.
+
+Other messages enter a single model loop without a separate routing call.
 
 1. The model receives the question, instructions, recent messages and permitted tools.
 2. It can answer, request more tool schemas or call tools. The backend checks access and

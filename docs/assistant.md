@@ -22,9 +22,13 @@ to a deployment attempt, inspect init job diagnostics and compare the rollout wi
 
 ```mermaid
 flowchart TD
-    A["Check input and save the question"] --> B{"Handled locally?"}
-    B -->|Yes| G["Save and return the reply"]
-    B -->|No| C["Model receives context and allowed tools"]
+    A["Check input and save the message"] --> B{"Reply to a pending operation?"}
+    B -->|Yes| P["Process confirmation, cancellation or missing input"]
+    P --> G["Save and return the reply"]
+    B -->|No| H{"Known greeting or thanks?"}
+    H -->|Yes| T["Use a predefined reply"]
+    T --> G
+    H -->|No| C["Model receives context and allowed tools"]
     C --> D{"Model response"}
     D -->|Answer| G
     D -->|Tool calls| E["Check access, run tools and check results"]
