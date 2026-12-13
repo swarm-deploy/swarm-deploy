@@ -1,0 +1,77 @@
+# Assistant configuration
+
+[AI Assistant](../assistant.md)
+
+Add the following settings to your swarm-deploy configuration. Mount the token file
+where the swarm-deploy process can read it.
+
+```yaml
+system:
+  language: en
+  timezone: UTC
+assistant:
+  enabled: true
+  tools: []
+  systemPrompt: ""
+  model:
+    name: gpt-4o-mini
+    openai:
+      baseUrl: https://api.openai.com/v1
+      apiTokenPath: /run/secrets/openai_api_token
+      temperature: "0.2"
+      maxTokens: 800
+```
+
+## Model settings
+
+Choose a model that supports tool calls. `apiTokenPath` must point to a non-empty token file.
+Relative paths resolve from the configuration directory. `temperature` takes a string from
+`"0"` to `"2"` and `maxTokens` takes a positive integer.
+
+Leave `reasoningEffort` unset to use the provider default. For models that support it,
+choose `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.
+Use `assistant.systemPrompt` for project-specific instructions.
+
+## Tool access
+
+**`tools: []` allows all registered tools**, including operations that require confirmation.
+To limit the assistant to service lookup, health checks, tasks and logs, replace the value of
+`assistant.tools` with this list.
+
+```yaml
+assistant:
+  tools:
+    - target_resolve
+    - service_health_get
+    - service_task_list
+    - service_logs_get
+```
+
+Use exact [tool names](tools.md), including the underlying action name for changes.
+Categories only work with `tool_load`. Loading a schema cannot expand the allowlist.
+[Read-only chats](operations.md#read-only-chats) also block changes that the installation permits.
+
+## Service search and RAG
+
+`target_resolve` checks the [service catalog](../services.md), GitOps stacks and open alerts
+before falling back to ranked search. This helps identify a target even if a deployment
+failed before the service reached the catalog. For current health, use [diagnostics](diagnostics.md).
+
+- Leave `assistant.model.embeddingName` empty for lexical search without embedding requests.
+- Set it to an embedding model supported by your provider to enable semantic search.
+  This may incur additional costs for queries and changed catalog entries.
+
+Startup reuses valid saved embeddings without calling the provider. Changing the embedding
+model or endpoint invalidates the cache. Search falls back to lexical matching until catalog
+updates refresh the index. Disabling embeddings preserves the saved vectors.
+
+## Language and time
+
+`system.language` sets the UI, reply and progress language to English (`en`, default) or
+Russian (`ru`). It takes precedence over language instructions in `assistant.systemPrompt`.
+Existing messages keep their original language.
+
+Set `system.timezone` to an IANA name such as `Europe/Moscow` and restart swarm-deploy.
+The default is `UTC`. Include `date` in an explicit allowlist for relative dates such as
+“yesterday”. Check [Pause Sync deadlines](operations.md#pause-sync) in the installation
+timezone. The UI displays timestamps in the browser timezone.

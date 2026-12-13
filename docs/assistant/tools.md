@@ -1,0 +1,59 @@
+# Assistant tools
+
+[AI Assistant](../assistant.md)
+
+Use these names to build an [allowlist](configuration.md#tool-access). A tool must also
+have its integration enabled. The [request lifecycle](lifecycle.md#loading-tools) explains
+how the model discovers and loads tools.
+
+## Core tools
+
+The first model request includes the permitted tools for common tasks.
+
+| Task | Tools |
+| --- | --- |
+| Identify a service or stack | `target_resolve` |
+| Inspect current health and runtime | `service_health_get`, `service_spec_get`, `service_task_list`, `service_logs_get` |
+| Investigate an incident | `alert_list`, `incident_context_get`, `docker_event_list` |
+| Trace a deployment | `deployment_list`, `deployment_get`, `deploy_timeline_get` |
+| Save the investigation | `postmortem_generate` |
+
+## Extended tools
+
+The model can load a whole category or a single tool. For example, loading `network`
+makes the permitted DNS, HTTP and TLS checks available together.
+
+| Category | Tools |
+| --- | --- |
+| `cluster` | `swarm_node_list`, `docker_network_list`, `docker_plugin_list`, `docker_secret_list` |
+| `deployments` | `release_list`, `release_get`, `sync_pause_get` |
+| `events` | `history_event_list`, `docker_event_get` |
+| `git` | `git_repository_diagnostics`, `git_commit_list`, `git_commit_diff` |
+| `incidents` | `alert_get`, `artifact_search`, `postmortem_search`, `postmortem_get`, `recommendation_list` |
+| `network` | `dns_name_resolve`, `service_webroute_ping`, `tls_certificate_check` |
+| `platform` | `date`, `swarm_deploy_config_get`, `self_metrics_list`, `outbox_status_get` |
+| `registry` | `registry_image_version_get`, `external_repository_release_latest_get` |
+| `resources` | `get_service_resource_profile`, `get_container_timeline`, `get_node_top_consumers` |
+| `services` | `service_list`, `service_task_logs_get`, `dependency_graph_get` |
+
+Docker events and resource profiles require Node Journal (`cluster.journal.endpoint`).
+For `release_list` and `release_get`, enable [Release Management](../release-management.md).
+External release lookup uses the configured Git hosting provider independently.
+
+## Operations
+
+Allow each change by name. These operations require [explicit confirmation](operations.md)
+and cannot be called directly by the model.
+
+| Scope | Operations |
+| --- | --- |
+| Live service | `service_restart_trigger`, `service_replicas_set` |
+| GitOps synchronization | `deploy_sync_trigger`, `sync_pause_set`, `sync_pause_resume` |
+| Git proposals | `service_self_heal_enable`, `service_self_heal_disable`, `service_image_pin` |
+
+## Security and controls
+
+The security tool `assistant_prompt_injection_report` is always available.
+The engine supplies `tool_load` for schema loading, `operation_prepare` for permitted
+changes and `operation_blocked` for refusals in read-only chats. These controls do not
+need allowlist entries.
