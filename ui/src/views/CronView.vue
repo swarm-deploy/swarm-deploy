@@ -141,7 +141,7 @@ onMounted(loadJobs);
   <PageScaffold :title="t('cron.title')">
     <div class="cron-header-row">
       <AppTabs :model-value="tab" :tabs="tabs" :label="t('cron.title')" @update:model-value="selectTab" />
-      <div class="cron-header-actions">
+      <div v-if="tab === 'runs'" class="cron-header-actions">
         <span v-if="lastReconcile" class="meta">{{ t('cron.lastReconcile', { time: formatDate(lastReconcile) }) }}</span>
         <AppButton compact variant="secondary" :disabled="jobsLoading" @click="refreshAll">{{ t('cron.refresh') }}</AppButton>
       </div>

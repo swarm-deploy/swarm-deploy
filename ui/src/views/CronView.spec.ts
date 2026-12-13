@@ -142,10 +142,18 @@ function mutation(path: string, index = 0) {
 }
 
 describe("Cron run history and routing", () => {
-  it("defaults /cron to Jobs and supports refreshing", async () => {
+  it("defaults /cron to Jobs without reconciliation status or refresh", async () => {
     const { wrapper } = await openPage("/cron");
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Jobs");
     expect(wrapper.get('table[aria-label="Jobs"]').text()).toContain("ops_backup");
+    expect(wrapper.get('table[aria-label="Jobs"] thead th').text()).toBe("Service");
+    expect(wrapper.find(".cron-header-actions").exists()).toBe(false);
+    expect(requestURLs("/api/v1/cron/jobs")).toHaveLength(1);
+  });
+
+  it("retains reconciliation status and refresh on Runs", async () => {
+    const { wrapper } = await openPage("/cron/runs");
+    expect(wrapper.get(".cron-header-actions").text()).toContain(formatDate(reconciledAt));
     await button(wrapper, "Refresh").trigger("click");
     await flushPromises();
     expect(requestURLs("/api/v1/cron/jobs")).toHaveLength(2);

@@ -21,7 +21,7 @@ function lastRunTime(run: CronRun) {
   <AppTable v-if="jobs.length" :aria-label="t('cron.jobs')" min-width="860px" table-class="cron-table cron-jobs-table">
     <template #head>
       <tr>
-        <th scope="col">{{ t('cron.jobService') }}</th>
+        <th scope="col">{{ t('common.service') }}</th>
         <th scope="col">{{ t('cron.schedule') }}</th>
         <th scope="col">{{ t('cron.lastRun') }}</th>
         <th scope="col">{{ t('cron.nextDue') }}</th>
