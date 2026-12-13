@@ -55,7 +55,6 @@ function lastRunTime(run: CronRun) {
         <div class="cron-mobile-summary">
           <div class="cron-mobile-heading">
             <strong><RouterLink class="service-inline-link" :to="{ name: 'cron-runs', query: { job_id: job.job_id } }">{{ job.service_name || job.job_id }}</RouterLink></strong>
-            <span v-if="job.stack_name">{{ job.stack_name }}</span>
           </div>
           <dl class="cron-mobile-details">
             <div><dt>{{ t('cron.schedule') }}:</dt><dd><code>{{ displaySchedule(job.schedule_expr) }}</code> · {{ job.effective_tz }}</dd></div>

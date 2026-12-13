@@ -69,7 +69,6 @@ const emit = defineEmits<{ open: [id: string] }>();
           </div>
           <time :datetime="run.created_at">{{ formatDate(run.created_at) }}</time>
           <dl class="cron-mobile-details">
-            <div><dt>{{ t('cron.source') }}:</dt><dd>{{ enumLabel('cron.sources', run.trigger_source) }}<template v-if="runActor(run)"> · {{ runActor(run) }}</template></dd></div>
             <div><dt>{{ t('common.status') }}:</dt><dd><AppStatusBadge :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge><template v-if="run.reason"> · {{ enumLabel('cron.reasons', run.reason) }}</template></dd></div>
             <div><dt>{{ t('common.duration') }}:</dt><dd>{{ executionDuration(run.started_at, run.finished_at) }}</dd></div>
           </dl>
