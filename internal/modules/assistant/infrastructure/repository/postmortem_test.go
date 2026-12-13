@@ -7,8 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -21,9 +20,9 @@ func TestPostmortemRepositoryUpsertGetAndPayloadCompatibility(t *testing.T) {
 	startedAt := time.Date(2026, 12, 1, 12, 0, 0, 0, location)
 	endedAt := startedAt.Add(30 * time.Minute)
 	createdAt := startedAt.Add(time.Hour)
-	value := model.Postmortem{
+	value := domain.Postmortem{
 		ID: "postmortem-one", SourceChatID: "incident", Title: "API outage", Summary: "Requests failed",
-		Resources: []model.Resource{{Stack: " prod ", Service: " api "}},
+		Resources: []domain.Resource{{Stack: " prod ", Service: " api "}},
 		Impact:    "HTTP 5xx", RootCause: "Network route", Resolution: "Route restored",
 		Markdown: "# API outage", IncidentStartedAt: &startedAt, IncidentEndedAt: &endedAt,
 		CreatedAt: createdAt, UpdatedAt: createdAt,
@@ -31,11 +30,11 @@ func TestPostmortemRepositoryUpsertGetAndPayloadCompatibility(t *testing.T) {
 
 	first := upsertPostmortem(t, db, repository, value)
 	assert.Equal(t, "postmortem-one", first.ID)
-	assert.Equal(t, []model.TimelineEntry{}, first.Timeline)
-	assert.Equal(t, []model.CorrectiveAction{}, first.CorrectiveActions)
+	assert.Equal(t, []domain.TimelineEntry{}, first.Timeline)
+	assert.Equal(t, []domain.CorrectiveAction{}, first.CorrectiveActions)
 	assert.Equal(t, []string{}, first.References.AlertIDs)
 	assert.Equal(t, []string{}, first.References.DeploymentIDs)
-	assert.Equal(t, []model.Resource{{Stack: "prod", Service: "api"}}, first.Resources)
+	assert.Equal(t, []domain.Resource{{Stack: "prod", Service: "api"}}, first.Resources)
 	require.NotNil(t, first.IncidentStartedAt)
 	require.NotNil(t, first.IncidentEndedAt)
 	assert.Equal(t, startedAt.UTC(), *first.IncidentStartedAt)
@@ -66,16 +65,16 @@ func TestPostmortemRepositoryUpsertGetAndPayloadCompatibility(t *testing.T) {
 	value.ID = "ignored-new-id"
 	value.Title = "Updated API outage"
 	value.Summary = "Recovered"
-	value.Resources = []model.Resource{{Stack: "prod", Service: "worker"}}
+	value.Resources = []domain.Resource{{Stack: "prod", Service: "worker"}}
 	value.UpdatedAt = updatedAt
 	second := upsertPostmortem(t, db, repository, value)
 	assert.Equal(t, first.ID, second.ID, "the source chat keeps one logical postmortem")
 	assert.Equal(t, first.CreatedAt, second.CreatedAt)
 	assert.Equal(t, updatedAt.UTC(), second.UpdatedAt)
 	assert.Equal(t, "Updated API outage", second.Title)
-	assert.Equal(t, []model.Resource{{Stack: "prod", Service: "worker"}}, second.Resources)
+	assert.Equal(t, []domain.Resource{{Stack: "prod", Service: "worker"}}, second.Resources)
 
-	var resources []model.Resource
+	var resources []domain.Resource
 	require.NoError(t, db.Select(
 		t.Context(), &resources,
 		"SELECT stack, service FROM assistant_artifact_resources WHERE artifact_id = ? ORDER BY stack, service",
@@ -93,7 +92,7 @@ func TestPostmortemRepositorySearchFiltersAndOrdersStably(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	repository := NewPostmortemRepository(db)
 	base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	values := []model.Postmortem{
+	values := []domain.Postmortem{
 		postmortemRepositoryFixture("b", "chat-b", "API outage", "network failure", "prod", "api", base.Add(3*time.Hour)),
 		postmortemRepositoryFixture("a", "chat-a", "API latency", "queue delay", "prod", "worker", base.Add(3*time.Hour)),
 		postmortemRepositoryFixture("c", "chat-c", "Auth failure", "token expired", "stage", "api", base.Add(time.Hour)),
@@ -105,14 +104,14 @@ func TestPostmortemRepositorySearchFiltersAndOrdersStably(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		filter   model.SearchFilter
+		filter   domain.PostmortemSearchFilter
 		expected []string
 	}{
-		{name: "stable newest-first order", filter: model.SearchFilter{Limit: 10}, expected: []string{"a", "b", "c"}},
-		{name: "text", filter: model.SearchFilter{Query: "QUEUE DELAY", Limit: 10}, expected: []string{"a"}},
-		{name: "resource", filter: model.SearchFilter{Stack: "prod", Service: "api", Limit: 10}, expected: []string{"b"}},
-		{name: "time range", filter: model.SearchFilter{From: postmortemTimePointer(base.Add(2 * time.Hour)), To: postmortemTimePointer(base.Add(4 * time.Hour)), Limit: 10}, expected: []string{"a", "b"}},
-		{name: "limit", filter: model.SearchFilter{Limit: 1}, expected: []string{"a"}},
+		{name: "stable newest-first order", filter: domain.PostmortemSearchFilter{Limit: 10}, expected: []string{"a", "b", "c"}},
+		{name: "text", filter: domain.PostmortemSearchFilter{Query: "QUEUE DELAY", Limit: 10}, expected: []string{"a"}},
+		{name: "resource", filter: domain.PostmortemSearchFilter{Stack: "prod", Service: "api", Limit: 10}, expected: []string{"b"}},
+		{name: "time range", filter: domain.PostmortemSearchFilter{From: postmortemTimePointer(base.Add(2 * time.Hour)), To: postmortemTimePointer(base.Add(4 * time.Hour)), Limit: 10}, expected: []string{"a", "b"}},
+		{name: "limit", filter: domain.PostmortemSearchFilter{Limit: 1}, expected: []string{"a"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -128,10 +127,10 @@ func TestPostmortemRepositorySearchFiltersAndOrdersStably(t *testing.T) {
 }
 
 func upsertPostmortem(
-	t *testing.T, db storage.Database, repository *PostmortemRepository, value model.Postmortem,
-) model.Postmortem {
+	t *testing.T, db storage.Database, repository *PostmortemRepository, value domain.Postmortem,
+) domain.Postmortem {
 	t.Helper()
-	var persisted model.Postmortem
+	var persisted domain.Postmortem
 	require.NoError(t, db.WithinTransaction(t.Context(), func(ctx context.Context) error {
 		var err error
 		persisted, err = repository.Upsert(ctx, value)
@@ -142,21 +141,21 @@ func upsertPostmortem(
 
 func createPostmortemChat(t *testing.T, db storage.Database, id string) {
 	t.Helper()
-	_, err := conversation.NewSQLHistoryStorage(db).SaveTurns(
-		t.Context(), id, conversation.SaveOptions{}, conversation.TokenUsage{},
-		conversation.Turn{Role: "user", Content: "Investigate incident"},
+	_, err := NewConversationHistoryRepository(db).SaveTurns(
+		t.Context(), id, domain.SaveOptions{}, domain.TokenUsage{},
+		domain.Turn{Role: "user", Content: "Investigate incident"},
 	)
 	require.NoError(t, err)
 }
 
 func postmortemRepositoryFixture(
 	id, chatID, title, summary, stack, service string, occurredAt time.Time,
-) model.Postmortem {
-	return model.Postmortem{
+) domain.Postmortem {
+	return domain.Postmortem{
 		ID: id, SourceChatID: chatID, Title: title, Summary: summary,
-		Resources: []model.Resource{{Stack: stack, Service: service}},
-		Timeline:  []model.TimelineEntry{}, CorrectiveActions: []model.CorrectiveAction{},
-		References: model.References{AlertIDs: []string{}, DeploymentIDs: []string{}},
+		Resources: []domain.Resource{{Stack: stack, Service: service}},
+		Timeline:  []domain.TimelineEntry{}, CorrectiveActions: []domain.CorrectiveAction{},
+		References: domain.PostmortemReferences{AlertIDs: []string{}, DeploymentIDs: []string{}},
 		Markdown:   "# " + title, IncidentStartedAt: &occurredAt,
 		CreatedAt: occurredAt, UpdatedAt: occurredAt,
 	}

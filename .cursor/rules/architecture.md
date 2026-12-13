@@ -320,7 +320,7 @@ Path: `internal/modules/assistant`.
 ### Responsibilities
 
 - Own chat/request lifecycle, conversation history, model clients, self-describing Core/Extended tool loading (`tool_load`), RAG retrieval/indexing, prompt-injection checks, built-in tool orchestration, and 2-phase incident postmortem generation.
-- Own user clarification and confirmation for supported mutations via `operation_prepare` / `operation_blocked` and `pending_operation.go`. For self-heal, present catalog choices and the plan returned by the application use case.
+- Own user clarification and confirmation for supported mutations via `operation_prepare` / `operation_blocked` and `application/operations`. For self-heal and image pinning, present catalog choices and the plan returned by the application use case.
 
 ### Non-responsibilities
 
@@ -329,18 +329,19 @@ Path: `internal/modules/assistant`.
 
 ### Dependencies and Interactions
 
-- `module.go` assembles the `Assistant` service and tools; `internal/modules/assistant/tools/types.go` defines narrow consumer interfaces for readers, sync triggering, Git, registry, and hosting capabilities.
-- `infrastructure/llmprovider` implements the LLM ports owned by `llm` and the provider-neutral conversation contracts.
-- `infrastructure/repository` contains the concrete database repositories for artifacts, RAG embeddings, and postmortems. Their repository interfaces remain in the corresponding functional packages (`artifact`, `rag`, and `postmortem`).
+- Root `assistant` (`module.go`, `assistant.go`) is a thin composition root exposing the `Assistant` interface and `DisabledAssistant`. `module.go` assembles the RAG pipeline, postmortem service, `tools.Executor` (via `tools.Dependencies` using narrow consumer interfaces from `tools/types.go` and sibling files), and `application/chat.Service`.
+- `domain` owns assistant domain models, errors, LLM ports (`Completer`, `Embedder`), and repository ports (`ConversationHistoryRepository`, `ArtifactRepository`, `EmbeddingRepository`, `PostmortemRepository`).
+- `application` contains the module's use cases and workflows: `application/chat` (chat service, active run manager, per-conversation history locks), `application/engine` (direct turn execution loop, Core/Extended tool loading and batching, prompt assembly, evidence coverage, request diagnostics), `application/operations` (deterministic collect/confirm/execute workflow, target resolution, terminal result formatting), `application/postmortem` (2-phase incident postmortem service and generator), `application/rag` (semantic/lexical index, restorer, retriever, event subscriber), and `application/guard` (prompt-injection checks).
+- `infrastructure/llmprovider` implements the `domain` LLM ports (`Completer`, `Embedder`).
+- `infrastructure/repository` contains the concrete SQLite repositories for conversation history, artifacts, RAG embeddings, and postmortems, plus `InMemoryConversationStorage` for bounded process-local turn caching.
 - Tools query module repositories, trigger GitOps `Manual`, or use Swarm managers for scale/restart/inspection. These runtime operations are distinct from Git-driven deployments and do not edit Git.
-- `target_resolve` grounds fuzzy service/stack names deterministically across Services, GitOps runtime/configured stacks, and open Alerts before falling back to Assistant's semantic RAG index (`RAGSemanticFinder`).
-- `incident_context_get` and `postmortem.Service` reuse `aggregation/application/incidentdossier.Builder` so incident investigations and 2-phase postmortems read the same authoritative dossier projection.
+- `target_resolve` grounds fuzzy service/stack names deterministically across Services, GitOps runtime/configured stacks, and open Alerts before falling back to Assistant's semantic RAG index (`ragSemanticFinder` wired in `module.go`).
+- `incident_context_get` and `application/postmortem.Service` reuse `aggregation/application/incidentdossier.Builder` so incident investigations and 2-phase postmortems read the same authoritative dossier projection.
 - `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Conversation history uses shared SQLite; active requests, pending operations, per-conversation loaded extended tool cache, and the index also have process-local state.
-- Conversation persistence remains in `conversation`; moving it into infrastructure is intentionally deferred to a separate refactoring stage.
 
 ### Architectural Invariants
 
-- Preserve `assistant.tools` allowlists (enforced on Core tools, Extended catalog/loading, and execution) and `graph_tool.go`'s rejection of model-initiated mutations. Mutations go through `operation_prepare` -> `pending_operation.go` confirmation and target revalidation.
+- Preserve `assistant.tools` allowlists (enforced on Core tools, Extended catalog/loading, and execution) and `application/engine`'s rejection of model-initiated mutations. Mutations go through `operation_prepare` -> `application/operations` confirmation and target revalidation.
 - Tools use existing module interfaces/managers and authoritative results; do not bypass them with SDK calls, SQL, or model-invented outcomes.
 - Deployment tools read through the Store exposed by the Deployments module.
 

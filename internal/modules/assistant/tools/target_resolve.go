@@ -8,7 +8,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	gitopsmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
@@ -24,7 +24,7 @@ const (
 // SemanticServiceFinder provides optional semantic fallback when exact/lexical lookup finds no matches.
 type SemanticServiceFinder interface {
 	// FindServices returns services semantically related to query along with any embedding token usage.
-	FindServices(ctx context.Context, query string) ([]servicedomain.Info, conversation.TokenUsage, error)
+	FindServices(ctx context.Context, query string) ([]servicedomain.Info, assistantdomain.TokenUsage, error)
 }
 
 // TargetResolve deterministically resolves a short service name, stack, domain, or phrase
@@ -262,9 +262,9 @@ func (t *TargetResolve) matchConfiguredStackTargets(query string, candidates map
 
 func (t *TargetResolve) matchSemanticTargets(
 	ctx context.Context, query string, candidates map[string]*targetCandidate,
-) conversation.TokenUsage {
+) assistantdomain.TokenUsage {
 	if len(candidates) > 0 || t.semantic == nil {
-		return conversation.TokenUsage{}
+		return assistantdomain.TokenUsage{}
 	}
 	semanticMatches, usage, err := t.semantic.FindServices(ctx, query)
 	if err != nil {

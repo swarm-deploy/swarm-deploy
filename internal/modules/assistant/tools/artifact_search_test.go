@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
@@ -15,11 +15,11 @@ import (
 
 func TestArtifactSearchReturnsCompactArtifactsWithoutRawChatHistory(t *testing.T) {
 	db := testutil.OpenSQLite(t)
-	history := conversation.NewSQLHistoryStorage(db)
-	_, err := history.SaveTurns(t.Context(), "delivery", conversation.SaveOptions{}, conversation.TokenUsage{},
-		conversation.Turn{Role: "user", Content: "secret raw chat phrase"},
-		conversation.Turn{Role: "assistant", Content: "Created", Artifacts: []conversation.Artifact{{
-			Type: conversation.ArtifactTypePullRequest, Label: "PR #42", Summary: "Pause Sync support",
+	history := assistantrepository.NewConversationHistoryRepository(db)
+	_, err := history.SaveTurns(t.Context(), "delivery", assistantdomain.SaveOptions{}, assistantdomain.TokenUsage{},
+		assistantdomain.Turn{Role: "user", Content: "secret raw chat phrase"},
+		assistantdomain.Turn{Role: "assistant", Content: "Created", Artifacts: []assistantdomain.Artifact{{
+			Type: assistantdomain.ArtifactTypePullRequest, Label: "PR #42", Summary: "Pause Sync support",
 			URL: "https://example.com/pull/42",
 		}}},
 	)

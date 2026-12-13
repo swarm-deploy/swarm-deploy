@@ -14,14 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	releasestore "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/infrastructure/repository"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
@@ -133,9 +128,15 @@ hostings: {github: {token: github-token-canary}}
 }
 
 func configToolExecutor(spec config.Spec, releaseReaders ...ReleaseReader) *Executor {
-	return NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, nil, nil, nil, releaseReaders...)
+	var releases ReleaseReader
+	if len(releaseReaders) > 0 {
+		releases = releaseReaders[0]
+	}
+	return NewExecutor(Dependencies{
+		Metrics:  metrics.NopMCP{},
+		Spec:     spec,
+		Releases: releases,
+	})
 }
 
 func TestReleaseToolsAreRegisteredOnlyWithReleaseReader(t *testing.T) {
@@ -369,8 +370,11 @@ func TestDockerEventToolsAreRegisteredOnlyWithJournalReader(t *testing.T) {
 				spec.Cluster.Journal.Endpoint = "journal-canary.invalid:9000"
 				reader = journalmock.NewMockJournalReader(gomock.NewController(t))
 			}
-			executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-				&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil, metrics.NewGroup(metrics.CreateGroupParams{}).MCP, spec, reader, nil, nil)
+			executor := NewExecutor(Dependencies{
+				Metrics: metrics.NopMCP{},
+				Spec:    spec,
+				Journal: reader,
+			})
 			response, err := executor.Execute(t.Context(), routing.Request{ToolName: configGetToolName, Payload: `{"section":"assistant"}`})
 			require.NoError(t, err)
 			for _, name := range []string{"docker_event_list", "docker_event_get"} {

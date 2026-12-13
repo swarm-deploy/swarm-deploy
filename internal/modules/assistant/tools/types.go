@@ -81,6 +81,13 @@ type ServiceDeploymentReader interface {
 	Get(ctx context.Context, id string) (deploymentmodel.Deployment, error)
 }
 
+// DeploymentStore provides full read access to persisted deployments for assistant tools.
+type DeploymentStore interface {
+	DeploymentReader
+	DeploymentDetailReader
+	ServiceDeploymentReader
+}
+
 // SyncTrigger triggers synchronization run.
 type SyncTrigger interface {
 	// Manual enqueues synchronization.

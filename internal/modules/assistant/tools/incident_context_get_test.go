@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
@@ -147,8 +148,11 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 					ObjectTypes: []string{"node", "container"}, Ascending: true, Limit: 100,
 				}).Return(tc.page, tc.err)
 			}
-			executor := &Executor{tools: map[string]routing.Tool{}, requests: map[string]any{}, configToolAllowlist: config.NormalizeAssistantToolAllowlist(allowed)}
-			executor.RegisterIncidentContextTool(builder)
+			executor := NewExecutor(Dependencies{
+				Metrics:         metrics.NopMCP{},
+				Spec:            config.Spec{Assistant: config.AssistantSpec{Tools: allowed}},
+				IncidentDossier: builder,
+			})
 			result, err := executor.tools["incident_context_get"].Execute(t.Context(), routing.Request{
 				Payload: incidentContextGetRequest{AlertID: "a", IncludeTimeline: new(!tc.skip)},
 			})

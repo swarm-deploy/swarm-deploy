@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -26,24 +26,24 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	history := conversation.NewSQLHistoryStorage(db)
-	reply := conversation.Turn{Role: "assistant", Content: "Reply", Artifacts: []conversation.Artifact{{
-		Type: conversation.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
+	history := assistantrepository.NewConversationHistoryRepository(db)
+	reply := assistantdomain.Turn{Role: "assistant", Content: "Reply", Artifacts: []assistantdomain.Artifact{{
+		Type: assistantdomain.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
 	}}}
-	_, err = history.SaveTurns(ctx, "chat", conversation.SaveOptions{ReadOnly: true}, conversation.TokenUsage{}, reply)
+	_, err = history.SaveTurns(ctx, "chat", assistantdomain.SaveOptions{ReadOnly: true}, assistantdomain.TokenUsage{}, reply)
 	require.NoError(t, err)
 	persisted, found, err := history.ReadChat(ctx, "chat")
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Len(t, persisted.Turns, 1)
 	require.NoError(t, history.MarkIncidentInvestigation(ctx, "chat"))
-	completer, embedder := newTestModelDependencies(t)
-	service, err := assistant.NewService(ctx, assistant.Config{
+	completer := newTestModelCompleter(t)
+	service := assistantchat.NewService(assistantchat.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
+	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
+		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)
@@ -101,19 +101,19 @@ func TestAssistantChatReadOmitsLegacyMessageCreatedAt(t *testing.T) {
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	history := conversation.NewSQLHistoryStorage(db)
+	history := assistantrepository.NewConversationHistoryRepository(db)
 	now := time.Now().UTC()
-	require.NoError(t, history.Save(ctx, conversation.Chat{
+	require.NoError(t, history.Save(ctx, assistantdomain.Chat{
 		ID: "legacy", Title: "Legacy", CreatedAt: now, UpdatedAt: now,
-		Turns: []conversation.Turn{{Role: "user", Content: "Before timestamps"}},
+		Turns: []assistantdomain.Turn{{Role: "user", Content: "Before timestamps"}},
 	}))
-	completer, embedder := newTestModelDependencies(t)
-	service, err := assistant.NewService(ctx, assistant.Config{
+	completer := newTestModelCompleter(t)
+	service := assistantchat.NewService(assistantchat.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
+	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
+		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)
@@ -135,26 +135,26 @@ func TestAssistantChatRenameHTTP(t *testing.T) {
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	history := conversation.NewSQLHistoryStorage(db)
-	artifact := conversation.Artifact{
-		Type: conversation.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
+	history := assistantrepository.NewConversationHistoryRepository(db)
+	artifact := assistantdomain.Artifact{
+		Type: assistantdomain.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
 	}
-	_, err = history.SaveTurns(ctx, "chat", conversation.SaveOptions{CreatedBy: "alice", ReadOnly: true},
-		conversation.TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
-		conversation.Turn{Role: "user", Content: "Original title"},
-		conversation.Turn{Role: "assistant", Content: "Reply", Artifacts: []conversation.Artifact{artifact}})
+	_, err = history.SaveTurns(ctx, "chat", assistantdomain.SaveOptions{CreatedBy: "alice", ReadOnly: true},
+		assistantdomain.TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
+		assistantdomain.Turn{Role: "user", Content: "Original title"},
+		assistantdomain.Turn{Role: "assistant", Content: "Reply", Artifacts: []assistantdomain.Artifact{artifact}})
 	require.NoError(t, err)
 	before, found, err := history.ReadChat(ctx, "chat")
 	require.NoError(t, err)
 	require.True(t, found)
 
-	completer, embedder := newTestModelDependencies(t)
-	service, err := assistant.NewService(ctx, assistant.Config{
+	completer := newTestModelCompleter(t)
+	service := assistantchat.NewService(assistantchat.Config{
 		Localizer: newTestAssistantTexts(t, "en"),
 		Enabled:   true, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
-	}, servicestore.NewSQLStore(db), assistantrepository.NewEmbeddingRepository(db), completer, embedder, nil,
+	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
+		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	require.NoError(t, err)
 	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)
