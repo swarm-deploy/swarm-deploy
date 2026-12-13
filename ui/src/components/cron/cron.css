@@ -253,6 +253,15 @@
   font-weight: 600;
 }
 
+.cron-drawer-artifacts {
+  margin: 0 -16px -20px;
+}
+
+.cron-drawer-artifacts > .meta,
+.cron-drawer-artifacts > .cron-notice {
+  margin-inline: 16px;
+}
+
 .cron-drawer-body .app-panel-header {
   padding: 10px 12px;
 }

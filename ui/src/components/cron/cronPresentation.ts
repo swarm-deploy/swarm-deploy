@@ -4,6 +4,10 @@ import { enumLabel, formatNumber, t } from "../../i18n";
 export const runStatuses = ["pending", "running", "succeeded", "failed", "interrupted", "unknown", "missed", "skipped"];
 export const triggerSources = ["scheduler", "manual", "rerun", "controller"];
 
+export function displaySchedule(schedule: string) {
+  return schedule.match(/^\s*(CRON_TZ=\S+)\s+\S/)?.[1] ?? schedule;
+}
+
 export function runStatus(status: string) {
   return enumLabel("cron.runStatus", status);
 }

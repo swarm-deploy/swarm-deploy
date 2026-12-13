@@ -87,18 +87,11 @@ onMounted(load);
 </script>
 
 <template>
-  <AppDrawer open labelledby="cron-run-title" :busy="loading" @close="emit('close')">
+  <AppDrawer open labelledby="cron-run-title" :busy="loading" :show-close="false" @close="emit('close')">
     <template #title>
       <div class="cron-actions">
         <h2 id="cron-run-title">{{ job?.service_name || run?.job_id || t('cron.runDetails') }}</h2>
         <AppStatusBadge v-if="run" :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge>
-      </div>
-      <div class="meta cron-actions">
-        <span v-if="job?.stack_name">{{ job.stack_name }}</span>
-        <template v-if="run">
-          <span>{{ job?.stack_name ? '· ' : '' }}{{ enumLabel('cron.sources', run.trigger_source) }}</span>
-          <span v-if="runActor(run)">({{ runActor(run) }})</span>
-        </template>
       </div>
     </template>
 
@@ -141,7 +134,7 @@ onMounted(load);
           </p>
         </div>
 
-        <div v-show="activeTab === 'artifacts'" id="cron-run-artifacts-panel" ref="artifactsHeading" class="cron-content" role="tabpanel" aria-labelledby="cron-run-artifacts-tab" tabindex="-1">
+        <div v-show="activeTab === 'artifacts'" id="cron-run-artifacts-panel" ref="artifactsHeading" class="cron-content cron-drawer-artifacts" role="tabpanel" aria-labelledby="cron-run-artifacts-tab" tabindex="-1">
           <p v-if="run.collection_reason" class="meta">{{ enumLabel('cron.reasons', run.collection_reason) }}</p>
           <CronRunArtifacts :runID="runID" :details="details" />
         </div>

@@ -142,6 +142,13 @@ function mutation(path: string, index = 0) {
 }
 
 describe("Cron run history and routing", () => {
+  it("shows only the timezone prefix for schedules containing CRON_TZ", async () => {
+    handlers["/api/v1/cron/jobs"] = () => Response.json({ jobs: [{ ...job, schedule_expr: "CRON_TZ=Europe/Moscow 0 0 * * *" }], last_reconcile_at: reconciledAt });
+    const { wrapper } = await openPage("/cron");
+    const table = wrapper.get('table[aria-label="Jobs"]');
+    expect(table.findAll("code").map((code) => code.text())).toEqual(["CRON_TZ=Europe/Moscow", "CRON_TZ=Europe/Moscow"]);
+  });
+
   it("defaults /cron to Jobs without reconciliation status or refresh", async () => {
     const { wrapper } = await openPage("/cron");
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Jobs");
@@ -184,6 +191,9 @@ describe("Cron run history and routing", () => {
     expect(router.currentRoute.value.name).toBe("cron-run-details");
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Runs");
     const drawer = wrapper.get('[role="dialog"]');
+    expect(drawer.find(".app-drawer-close").exists()).toBe(false);
+    expect(drawer.get(".app-drawer-header").text()).not.toContain("ops ·");
+    expect(drawer.get(".app-drawer-header").text()).not.toContain("Manual");
     expect(drawer.get("h2").text()).toBe("ops_backup");
     expect(drawer.get("header").text()).not.toContain("Run #427");
     expect(drawer.get("header").find('[aria-label="Copy run ID"]').exists()).toBe(false);

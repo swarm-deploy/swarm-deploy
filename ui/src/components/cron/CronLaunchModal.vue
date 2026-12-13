@@ -10,7 +10,7 @@ import AppModal from "../common/AppModal.vue";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
 import AppTable from "../common/AppTable.vue";
 import CronErrorNotice from "./CronErrorNotice.vue";
-import { isServiceVersion, newConfirmationKey } from "./cronPresentation";
+import { displaySchedule, isServiceVersion, newConfirmationKey } from "./cronPresentation";
 
 const props = defineProps<{
   jobID: string;
@@ -115,7 +115,7 @@ onMounted(loadPreview);
           <div>
             <dt>{{ t('cron.schedule') }}</dt>
             <dd>
-              <code>{{ preview.current?.schedule || job?.schedule_expr || t('common.notApplicable') }}</code>
+              <code>{{ displaySchedule(preview.current?.schedule || job?.schedule_expr || t('common.notApplicable')) }}</code>
               <span v-if="preview.current?.effective_tz || job?.effective_tz" class="meta"> · {{ preview.current?.effective_tz || job?.effective_tz }}</span>
             </dd>
           </div>
