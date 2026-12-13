@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter, type LocationQueryRaw, type RouteLocationRaw } from "vue-router";
 import { fetchCronJobs, fetchCronRuns, type CronListJobsResult, type CronListRunsParams } from "../api/cron";
 import { t } from "../i18n";
+import { formatDate } from "../utils/format";
+import AppButton from "../components/common/AppButton.vue";
 import AppPagination from "../components/common/AppPagination.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import AppTabs from "../components/common/AppTabs.vue";
@@ -18,11 +20,11 @@ import "../components/cron/cron.css";
 
 const route = useRoute();
 const router = useRouter();
-const tab = computed(() => route.name === "cron-jobs" ? "jobs" : "runs");
+const tab = computed(() => route.name === "cron-runs" || route.name === "cron-run-details" ? "runs" : "jobs");
 const runID = computed(() => typeof route.params.runID === "string" ? route.params.runID : "");
 const tabs = computed(() => [
-  { value: "runs", label: t("cron.runs"), id: "cron-runs-tab", panelId: "cron-runs-panel" },
   { value: "jobs", label: t("cron.jobs"), id: "cron-jobs-tab", panelId: "cron-jobs-panel" },
+  { value: "runs", label: t("cron.runs"), id: "cron-runs-tab", panelId: "cron-runs-panel" },
 ]);
 
 const jobs = ref<CronListJobsResult>();
@@ -104,7 +106,7 @@ async function loadJobs() {
 }
 
 function selectTab(value: string) {
-  if (value !== tab.value) void router.push({ name: value === "jobs" ? "cron-jobs" : "cron-runs", query: route.query });
+  if (value !== tab.value) void router.push({ name: value === "jobs" ? "cron-jobs" : "cron-runs" });
 }
 
 function runLink(id: string, artifacts = false): RouteLocationRaw {
@@ -119,14 +121,15 @@ function openLaunch(jobID: string, rerunOf?: string) {
   launch.value = { jobID, rerunOf };
 }
 
-function refreshAfterMutation() {
-  runsRevision.value++;
+function refreshAll() {
   void loadJobs();
+  if (tab.value === "runs") runsRevision.value++;
 }
 
 function launched(id: string) {
   launch.value = undefined;
-  refreshAfterMutation();
+  runsRevision.value++;
+  void loadJobs();
   void router.push(runLink(id));
 }
 
@@ -136,9 +139,22 @@ onMounted(loadJobs);
 
 <template>
   <PageScaffold :title="t('cron.title')">
-    <AppTabs :model-value="tab" :tabs="tabs" :label="t('cron.title')" @update:model-value="selectTab" />
-    <section v-if="tab === 'runs'" id="cron-runs-panel" role="tabpanel" aria-labelledby="cron-runs-tab" class="cron-content">
-      <CronRunsFilters :filters="filters" @apply="applyFilters" />
+    <div class="cron-header-row">
+      <AppTabs :model-value="tab" :tabs="tabs" :label="t('cron.title')" @update:model-value="selectTab" />
+      <div class="cron-header-actions">
+        <span v-if="lastReconcile" class="meta">{{ t('cron.lastReconcile', { time: formatDate(lastReconcile) }) }}</span>
+        <AppButton compact variant="secondary" :disabled="jobsLoading" @click="refreshAll">{{ t('cron.refresh') }}</AppButton>
+      </div>
+    </div>
+
+    <section v-if="tab === 'jobs'" id="cron-jobs-panel" role="tabpanel" aria-labelledby="cron-jobs-tab" class="cron-content">
+      <AppTableEmpty v-if="jobsLoading" role="status" :message="t('common.loading')" />
+      <CronErrorNotice v-else-if="jobsError" :error="jobsError" :retry="loadJobs" :last-reconcile="lastReconcile" :run-link="runLink" />
+      <CronJobsTable v-else-if="jobs" :jobs="jobs.jobs" :run-link="runLink" @launch="openLaunch" />
+    </section>
+
+    <section v-else id="cron-runs-panel" role="tabpanel" aria-labelledby="cron-runs-tab" class="cron-content">
+      <CronRunsFilters :filters="filters" :jobs="jobs?.jobs ?? []" @apply="applyFilters" />
       <p v-if="filterError" class="cron-notice" role="alert">{{ filterError }}</p>
       <AppPagination v-else :key="runsRevision" :query="filters" :load-page="loadRuns" :label="t('cron.runsPagination')" hide-when-empty>
         <template #default="{ items, loading, error, errorCause, metadata, retry }">
@@ -148,19 +164,15 @@ onMounted(loadJobs);
         </template>
       </AppPagination>
     </section>
-    <section v-else id="cron-jobs-panel" role="tabpanel" aria-labelledby="cron-jobs-tab" class="cron-content">
-      <AppTableEmpty v-if="jobsLoading" role="status" :message="t('common.loading')" />
-      <CronErrorNotice v-else-if="jobsError" :error="jobsError" :retry="loadJobs" :last-reconcile="lastReconcile" :run-link="runLink" />
-      <CronJobsTable v-else-if="jobs" :jobs="jobs.jobs" :run-link="runLink" @launch="openLaunch" />
-    </section>
 
     <CronRunDetailsDrawer
       v-if="runID" :key="runID" :runID="runID" :jobs="jobsByID" :show-artifacts="route.hash === '#cron-artifacts'"
       :run-link="runLink" :last-reconcile="lastReconcile"
-      @close="closeDrawer" @launch="openLaunch" @reconciled="reportReconcile" @resolved="refreshAfterMutation"
+      @close="closeDrawer" @launch="openLaunch" @reconciled="reportReconcile" @resolved="refreshAll"
     />
     <CronLaunchModal
-      v-if="launch" :jobID="launch.jobID" :rerun-of="launch.rerunOf" :run-link="runLink" :last-reconcile="lastReconcile"
+      v-if="launch" :jobID="launch.jobID" :job="jobsByID.get(launch.jobID)" :rerun-of="launch.rerunOf"
+      :run-link="runLink" :last-reconcile="lastReconcile"
       @close="launch = undefined" @launched="launched"
     />
   </PageScaffold>

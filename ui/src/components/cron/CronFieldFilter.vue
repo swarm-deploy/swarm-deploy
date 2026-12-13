@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useId } from "vue";
 import type { CronFieldFilter } from "../../api/cron";
 import { t } from "../../i18n";
 import AppSelect from "../common/AppSelect.vue";
 
+const props = defineProps<{ suggestions?: string[] }>();
 const model = defineModel<CronFieldFilter>({ required: true });
 const types = ["string", "number", "boolean"] as const;
 const options = computed(() => types.map((value) => ({ value, label: t(`cron.fieldTypes.${value}`) })));
 const type = computed(() => model.value.field_type || "string");
 const explicitEmpty = computed(() => model.value.field_value === "");
+const datalistID = useId();
 
 function setType(field_type: typeof types[number]) {
   model.value = {
@@ -26,7 +28,14 @@ function setValue(field_value: string) {
 <template>
   <label class="events-filter-field cron-field">
     {{ t('cron.fieldName') }}
-    <input :value="model.field_name ?? ''" @input="model = { ...model, field_name: ($event.target as HTMLInputElement).value || undefined }" />
+    <input
+      :value="model.field_name ?? ''"
+      :list="props.suggestions?.length ? datalistID : undefined"
+      @input="model = { ...model, field_name: ($event.target as HTMLInputElement).value || undefined }"
+    />
+    <datalist v-if="props.suggestions?.length" :id="datalistID">
+      <option v-for="name in props.suggestions" :key="name" :value="name" />
+    </datalist>
   </label>
   <div class="events-filter-field cron-field">
     <span aria-hidden="true">{{ t('cron.fieldType') }}</span>

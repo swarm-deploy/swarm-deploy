@@ -139,25 +139,48 @@ function mutation(path: string, index = 0) {
 }
 
 describe("Cron run history and routing", () => {
+  it("defaults /cron to Jobs and supports refreshing", async () => {
+    const { wrapper } = await openPage("/cron");
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Jobs");
+    expect(wrapper.get('table[aria-label="Jobs"]').text()).toContain("ops_backup");
+    await button(wrapper, "Refresh").trigger("click");
+    await flushPromises();
+    expect(requestURLs("/api/v1/cron/jobs")).toHaveLength(2);
+  });
+
+  it("filters runs immediately from dropdowns and hides artifact filters when empty", async () => {
+    details = { ...details, artifacts: [], artifacts_next_cursor: "" };
+    const { wrapper, router } = await openPage("/cron/runs");
+    await button(wrapper, "ops").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.stack_name).toBe("ops");
+    expect(requestURLs("/api/v1/cron/runs").at(-1)?.searchParams.get("stack_name")).toBe("ops");
+
+    await wrapper.get('a[aria-label="Open artifacts for run #427"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".cron-artifact-filters").exists()).toBe(false);
+    expect(wrapper.text()).toContain(t("cron.noArtifacts"));
+  });
+
   it.each(["/", "/swarm"])("opens run 427 on a direct load under %s", async (base) => {
     const prefix = base === "/" ? "" : base;
     const { wrapper, router } = await openPage(`${prefix}/cron/runs/427`, base);
     expect(router.currentRoute.value.name).toBe("cron-run-details");
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Runs");
     const drawer = wrapper.get('[role="dialog"]');
-    expect(drawer.get("h2").text()).toBe("Run #427");
-    expect(drawer.text()).toContain("ops_backup");
+    expect(drawer.get("h2").text()).toBe("ops_backup");
+    expect(drawer.text()).toContain("Run #427");
     expect(drawer.text()).toContain("No authentication");
     expect(drawer.text()).toContain("A previous run is active.");
     expect(drawer.get(`a[href="${prefix}/cron/runs/426"]`).text()).toBe("Original run #426");
     await drawer.get(`a[href="${prefix}/cron/runs/428"]`).trigger("click");
     await flushPromises();
-    expect(wrapper.get('[role="dialog"] h2').text()).toBe("Run #428");
+    expect(wrapper.get('[role="dialog"]').text()).toContain("Run #428");
     expect(fetch).toHaveBeenCalledWith(`${prefix}/api/v1/cron/runs/428`, undefined);
   });
 
   it("uses persistent URL filters and distinguishes explicitly empty artifact data", async () => {
-    const { router, wrapper } = await openPage("/cron?stack_name=ops&service_name=ops_backup&job_id=backup-job&status=skipped&status=missed&source=manual&from=2026-12-11T00:00:00Z&to=2026-12-14T00:00:00Z&field_name=result&field_type=string&field_value=&other=preserved");
+    const { router, wrapper } = await openPage("/cron/runs?stack_name=ops&service_name=ops_backup&job_id=backup-job&status=skipped&status=missed&source=manual&from=2026-12-11T00:00:00Z&to=2026-12-14T00:00:00Z&field_name=result&field_type=string&field_value=&other=preserved");
     const [url] = requestURLs("/api/v1/cron/runs");
     expect(url.searchParams.get("stack_name")).toBe("ops");
     expect(url.searchParams.get("service_name")).toBe("ops_backup");
@@ -194,7 +217,7 @@ describe("Cron run history and routing", () => {
       runs: [], next_cursor: "", schedule_gaps: [{ job_id: job.job_id, reason: "schedule_changed", from: reconciledAt, to: recordedAt, count: 2 }],
       coverage: { incomplete_observations: 3, unmapped_jobs: 4, pending_collections: 5, last_incomplete_at: recordedAt },
     });
-    const { wrapper } = await openPage("/cron");
+    const { wrapper } = await openPage("/cron/runs");
     expect(wrapper.text()).toContain("No matching Cron runs.");
     expect(wrapper.text()).toContain("Incomplete runs: 3");
     expect(wrapper.text()).toContain("Jobs without a mapping: 4");
@@ -224,7 +247,7 @@ describe("Cron run history and routing", () => {
 
   it("shows an outage and last known reconciliation, then retries the same page", async () => {
     handlers["/api/v1/cron/runs"] = () => notice("cron_unavailable", 503);
-    const { wrapper } = await openPage("/cron");
+    const { wrapper } = await openPage("/cron/runs");
     expect(wrapper.get('[role="alert"]').text()).toContain(t("cron.unavailable"));
     expect(wrapper.get('[role="alert"]').text()).toContain(formatDate(reconciledAt));
     expect(wrapper.text()).not.toContain(t("cron.noRuns"));
@@ -305,12 +328,13 @@ describe("Cron run details", () => {
     const { wrapper, router, assistantStore } = await openPage("/cron/runs/427", "/", true);
     await button(wrapper, "Load logs").trigger("click");
     await flushPromises();
-    const logs = wrapper.get('table[aria-label="Task logs"]');
+    const logs = wrapper.get('[role="region"][aria-label="Task logs"]');
     expect(logs.text()).toContain("stderr");
     expect(logs.text()).toContain("example output line");
     expect(logs.text()).toContain(formatDate(recordedAt));
     expect(wrapper.text()).toContain("Logs available");
     expect(wrapper.text()).toContain("Log output was truncated.");
+    expect(wrapper.findAll("button").map((item) => item.text())).toContain(t("logs.wrap"));
     await button(wrapper, "Ask Assistant").trigger("click");
     await flushPromises();
     expect(ask).toHaveBeenCalledWith(router);
@@ -344,6 +368,9 @@ describe("Cron confirmations", () => {
     expect(modal().text()).toContain("visible fields only");
     expect(modal().get(".cron-changed").text()).toContain("example.test/backup:v1");
     expect(modal().get(".cron-changed").text()).toContain("example.test/backup:v2");
+    expect(modal().findAll("tbody tr")).toHaveLength(1);
+    await button(wrapper, t("cron.showAllParameters", { count: "15" })).trigger("click");
+    expect(modal().findAll("tbody tr")).toHaveLength(15);
     await modal().trigger("submit");
     await flushPromises();
     expect(modal().get('[role="alert"]').text()).toContain("Refresh the preview");
@@ -388,7 +415,7 @@ describe("Cron confirmations", () => {
     await modal().trigger("submit");
     await flushPromises();
     expect(mutation(startPath, 1)).toEqual(mutation(startPath));
-    expect(wrapper.get('[role="dialog"] h2').text()).toBe("Run #427");
+    expect(wrapper.get('[role="dialog"]').text()).toContain("Run #427");
   });
 
   it("offers a fresh launch from a run without a snapshot", async () => {

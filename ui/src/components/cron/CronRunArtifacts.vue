@@ -18,6 +18,9 @@ const applied = ref<CronFieldFilter>({});
 const filterError = ref("");
 const expanded = ref(new Set<string>());
 const tableID = useId();
+const hasArtifacts = computed(() => (
+  props.details.artifacts.length > 0 || Boolean(props.details.artifacts_next_cursor) || applied.value.field_name !== undefined
+));
 const snapshotFields = computed(() => [...new Set([
   ...(props.details.run?.spec_summary?.output_fields ?? []),
   ...props.details.tasks.flatMap((task) => task.rules?.output_fields ?? []),
@@ -53,12 +56,14 @@ watch(applied, () => { expanded.value = new Set(); });
 </script>
 
 <template>
-  <form class="cron-artifact-filters" @submit.prevent="apply">
-    <CronFieldFilterInputs v-model="draft" />
+  <form v-if="hasArtifacts" class="cron-artifact-filters" @submit.prevent="apply">
+    <CronFieldFilterInputs v-model="draft" :suggestions="snapshotFields" />
     <div class="cron-actions cron-filter-actions">
       <AppButton type="submit" compact>{{ t('cron.applyFilters') }}</AppButton>
-      <AppButton compact variant="secondary" @click="clear">{{ t('cron.clearFilters') }}</AppButton>
-      <span v-if="filterError" role="alert">{{ filterError }}</span>
+      <AppButton v-if="draft.field_name || draft.field_value !== undefined || applied.field_name" compact variant="secondary" @click="clear">
+        {{ t('cron.clearFilters') }}
+      </AppButton>
+      <span v-if="filterError" class="cron-error-text" role="alert">{{ filterError }}</span>
     </div>
   </form>
   <AppPagination :query="applied" :label="t('cron.artifactPagination')" :load-page="loadPage" hide-when-empty>
@@ -96,7 +101,7 @@ watch(applied, () => { expanded.value = new Set(); });
             <td :colspan="(metadata ?? []).length + 3">
               <dl class="cron-metadata">
                 <div><dt>{{ t('cron.observedAt') }}</dt><dd>{{ formatDate(artifact.observed_at) }}</dd></div>
-                <div><dt>{{ t('cron.taskID') }}</dt><dd>{{ artifact.task_id }}</dd></div>
+                <div><dt>{{ t('cron.taskID') }}</dt><dd><code>{{ artifact.task_id }}</code></dd></div>
                 <div><dt>{{ t('cron.stream') }}</dt><dd>{{ artifact.stream }}</dd></div>
               </dl>
               <div class="cron-actions">

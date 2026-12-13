@@ -84,14 +84,19 @@ onMounted(load);
   <AppDrawer open labelledby="cron-run-title" panel-class="cron-drawer-panel" :busy="loading" @close="emit('close')">
     <template #title>
       <div class="cron-actions">
-        <h2 id="cron-run-title">{{ t('cron.runID', { runId: runID }) }}</h2>
-        <AppCopyButton :value="runID" :label="t('cron.copyRunID')" />
+        <h2 id="cron-run-title">{{ job?.service_name || run?.job_id || t('cron.runID', { runId: runID }) }}</h2>
         <AppStatusBadge v-if="run" :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge>
       </div>
-      <div v-if="run" class="meta">{{ job?.service_name || run.job_id }}<span v-if="job?.stack_name"> · {{ job.stack_name }}</span></div>
-      <div v-if="run" class="meta">
-        {{ enumLabel('cron.sources', run.trigger_source) }}<span v-if="runActor(run)"> · {{ runActor(run) }}</span>
-        <span v-if="run.reason"> · {{ enumLabel('cron.reasons', run.reason) }}</span>
+      <div class="meta cron-actions">
+        <span v-if="job?.stack_name">{{ job.stack_name }} ·</span>
+        <span class="cron-id-row">
+          {{ t('cron.runID', { runId: runID }) }}
+          <AppCopyButton :value="runID" :label="t('cron.copyRunID')" />
+        </span>
+        <template v-if="run">
+          <span>· {{ enumLabel('cron.sources', run.trigger_source) }}</span>
+          <span v-if="runActor(run)">({{ runActor(run) }})</span>
+        </template>
       </div>
     </template>
 
@@ -103,7 +108,7 @@ onMounted(load);
           <RouterLink v-if="details.original_run || run.rerun_of" :to="runLink(details.original_run?.run_id || run.rerun_of)">
             {{ t('cron.originalRun', { runId: details.original_run?.run_id || run.rerun_of }) }}
           </RouterLink>
-          <span v-if="details.reruns.length">{{ t('cron.reruns') }}</span>
+          <span v-if="details.reruns.length" class="meta">{{ t('cron.reruns') }}:</span>
           <RouterLink v-for="rerun in details.reruns" :key="rerun.run_id" :to="runLink(rerun.run_id)">
             {{ t('cron.runID', { runId: rerun.run_id }) }}
           </RouterLink>
@@ -111,23 +116,32 @@ onMounted(load);
 
         <AppPanel tag="section">
           <template #header><h3>{{ t('cron.processStatus') }}</h3></template>
+          <div v-if="run.reason" class="cron-notice" role="status">
+            <strong>{{ enumLabel('cron.reasons', run.reason) }}</strong>
+          </div>
           <dl class="cron-metadata">
-            <div><dt>{{ t('cron.jobID') }}</dt><dd>{{ run.job_id }}</dd></div>
-            <div><dt>{{ t('cron.serviceID') }}</dt><dd>{{ run.service_id || t('common.notApplicable') }}</dd></div>
-            <div><dt>{{ t('common.status') }}</dt><dd><AppStatusBadge :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge></dd></div>
-            <div><dt>{{ t('cron.slotHeld') }}</dt><dd>{{ details.slot_held ? t('common.yes') : t('common.no') }}</dd></div>
-            <div><dt>{{ t('cron.reason') }}</dt><dd>{{ enumLabel('cron.reasons', run.reason, t('common.notApplicable')) }}</dd></div>
+            <div><dt>{{ t('cron.source') }}</dt><dd>{{ enumLabel('cron.sources', run.trigger_source) }}<template v-if="runActor(run)"> · {{ runActor(run) }}</template></dd></div>
             <div><dt>{{ t('cron.startedAt') }}</dt><dd>{{ formatDate(run.started_at) }}</dd></div>
             <div><dt>{{ t('cron.finishedAt') }}</dt><dd>{{ formatDate(run.finished_at) }}</dd></div>
             <div><dt>{{ t('common.duration') }}</dt><dd>{{ executionDuration(run.started_at, run.finished_at) }}</dd></div>
           </dl>
-          <RouterLink v-if="run.blocking_run_id" :to="runLink(run.blocking_run_id)">
-            {{ t('cron.blockingRun', { runId: run.blocking_run_id }) }}
-          </RouterLink>
+          <div v-if="details.slot_held || run.blocking_run_id" class="cron-actions">
+            <AppStatusBadge v-if="details.slot_held" variant="warning">{{ t('cron.slotHeld') }}</AppStatusBadge>
+            <RouterLink v-if="run.blocking_run_id" :to="runLink(run.blocking_run_id)">
+              {{ t('cron.blockingRun', { runId: run.blocking_run_id }) }}
+            </RouterLink>
+          </div>
           <p v-if="details.slot_held && !details.can_resolve" class="cron-notice" role="status">
             <strong>{{ t('cron.resolveBlocked') }}</strong>
             <span v-if="details.resolve_block_reason">{{ enumLabel('cron.reasons', details.resolve_block_reason) }}</span>
           </p>
+          <details class="cron-details-disclosure">
+            <summary>{{ t('cron.technicalDetails') }}</summary>
+            <dl class="cron-metadata">
+              <div><dt>{{ t('cron.jobID') }}</dt><dd><code class="cron-id-row">{{ run.job_id }}</code></dd></div>
+              <div><dt>{{ t('cron.serviceID') }}</dt><dd><code class="cron-id-row">{{ run.service_id || t('common.notApplicable') }}</code></dd></div>
+            </dl>
+          </details>
         </AppPanel>
 
         <AppPanel tag="section">

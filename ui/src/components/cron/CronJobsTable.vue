@@ -18,7 +18,7 @@ function lastRunTime(run: CronRun) {
 </script>
 
 <template>
-  <AppTable v-if="jobs.length" :aria-label="t('cron.jobs')" min-width="900px" table-class="cron-table">
+  <AppTable v-if="jobs.length" :aria-label="t('cron.jobs')" min-width="860px" table-class="cron-table">
     <template #head>
       <tr>
         <th scope="col">{{ t('cron.jobService') }}</th>
@@ -35,9 +35,14 @@ function lastRunTime(run: CronRun) {
         <RouterLink :to="{ name: 'cron-runs', query: { job_id: job.job_id } }">{{ job.service_name || job.job_id }}</RouterLink>
         <span v-if="job.stack_name" class="meta">{{ job.stack_name }}</span>
       </th>
-      <td><code>{{ job.schedule_expr }}</code><span class="meta">{{ job.effective_tz }}</span></td>
       <td>
-        <RouterLink v-if="job.last_run" :to="runLink(job.last_run.run_id)">
+        <div class="cron-cell-stack">
+          <code>{{ job.schedule_expr }}</code>
+          <span class="meta">{{ job.effective_tz }}</span>
+        </div>
+      </td>
+      <td>
+        <RouterLink v-if="job.last_run" :to="runLink(job.last_run.run_id)" class="cron-cell-stack">
           <AppStatusBadge :variant="statusVariant(job.last_run.status)">{{ runStatus(job.last_run.status) }}</AppStatusBadge>
           <span class="meta">{{ lastRunTime(job.last_run) }}</span>
         </RouterLink>
@@ -49,22 +54,30 @@ function lastRunTime(run: CronRun) {
       </td>
       <td>{{ formatDate(job.next_due_at ?? job.next_due_times[0]) }}</td>
       <td>
-        <AppStatusBadge v-if="job.spec_error" variant="error">{{ t('cron.specError') }}</AppStatusBadge>
-        <span v-if="job.spec_error" class="meta">{{ enumLabel('cron.reasons', job.spec_error) }}</span>
-        <AppStatusBadge v-if="job.blocked" variant="warning">{{ t('cron.blocked') }}</AppStatusBadge>
-        <span v-if="job.block_reason" class="meta">{{ enumLabel('cron.reasons', job.block_reason) }}</span>
-        <RouterLink v-if="job.blocking_run_id" :to="runLink(job.blocking_run_id)">
-          {{ t('cron.blockingRun', { runId: job.blocking_run_id }) }}
-        </RouterLink>
-        <AppStatusBadge v-if="!job.spec_error && !job.blocked" :variant="job.active ? 'success' : 'neutral'">
-          {{ job.active ? t('cron.active') : t('cron.inactive') }}
-        </AppStatusBadge>
-        <div v-if="job.mapping_error">
-          <AppStatusBadge variant="warning">{{ t('cron.mappingError') }}</AppStatusBadge>
-          <span class="meta">{{ enumLabel('cron.reasons', job.mapping_error) }}</span>
+        <div class="cron-status-stack">
+          <template v-if="job.spec_error">
+            <AppStatusBadge variant="error">{{ t('cron.specError') }}</AppStatusBadge>
+            <span class="meta">{{ enumLabel('cron.reasons', job.spec_error) }}</span>
+          </template>
+          <template v-if="job.blocked">
+            <AppStatusBadge variant="warning">{{ t('cron.blocked') }}</AppStatusBadge>
+            <span v-if="job.block_reason" class="meta">{{ enumLabel('cron.reasons', job.block_reason) }}</span>
+            <RouterLink v-if="job.blocking_run_id" :to="runLink(job.blocking_run_id)">
+              {{ t('cron.blockingRun', { runId: job.blocking_run_id }) }}
+            </RouterLink>
+          </template>
+          <AppStatusBadge v-if="!job.spec_error && !job.blocked" :variant="job.active ? 'success' : 'neutral'">
+            {{ job.active ? t('cron.active') : t('cron.inactive') }}
+          </AppStatusBadge>
+          <template v-if="job.mapping_error">
+            <AppStatusBadge variant="warning">{{ t('cron.mappingError') }}</AppStatusBadge>
+            <span class="meta">{{ enumLabel('cron.reasons', job.mapping_error) }}</span>
+          </template>
         </div>
       </td>
-      <td><AppButton compact variant="secondary" @click="emit('launch', job.job_id)">{{ t('cron.runNow') }}</AppButton></td>
+      <td class="cron-table-actions">
+        <AppButton compact variant="secondary" @click="emit('launch', job.job_id)">{{ t('cron.runNow') }}</AppButton>
+      </td>
     </tr>
   </AppTable>
   <AppTableEmpty v-else :message="t('cron.noJobs')" />
