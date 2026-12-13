@@ -307,6 +307,10 @@ button:hover,
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.app-drawer-detail-section { min-width: 0; display: grid; gap: 10px; padding: 14px; border-bottom: 1px solid var(--border-subtle); }
+.app-drawer-detail-section:last-child { border-bottom: 0; }
+.app-drawer-detail-section h4 { margin: 0; font-size: .84rem; }
+
 .app-status-badge {
   display: inline-flex;
   align-items: center;

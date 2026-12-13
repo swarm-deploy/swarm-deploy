@@ -193,12 +193,13 @@ describe("Cron run history and routing", () => {
     expect(router.currentRoute.value.name).toBe("cron-run-details");
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Runs");
     const drawer = wrapper.get('[role="dialog"]');
-    expect(drawer.find(".app-drawer-close").exists()).toBe(false);
-    expect(drawer.get(".app-drawer-header").text()).not.toContain("ops ·");
+    expect(drawer.find(".app-drawer-close").exists()).toBe(true);
+    expect(drawer.get(".app-drawer-header").text()).toContain("Run details · ops");
     expect(drawer.get(".app-drawer-header").text()).not.toContain("Manual");
     expect(drawer.get(".app-drawer-header").text()).not.toContain("Skipped");
-    expect(drawer.get("#cron-run-status-panel .cron-metadata").text()).toContain("Skipped");
-    expect(drawer.get("h2").text()).toBe("ops_backup");
+    expect(drawer.get("#cron-run-status-panel .cron-run-fields").text()).toContain("Skipped");
+    expect(drawer.get("h2").text()).toBe("backup");
+    expect(drawer.get("h2").attributes("title")).toBe("ops_backup");
     expect(drawer.get("header").text()).not.toContain("Run #427");
     expect(drawer.get("header").find('[aria-label="Copy run ID"]').exists()).toBe(false);
     expect(drawer.text()).toContain("No authentication");
@@ -288,8 +289,8 @@ describe("Cron run history and routing", () => {
 
 describe("Cron run details", () => {
   it.each([
-    ["en", ["Status", "Artifacts"]],
-    ["ru", ["Статус", "Артефакты"]],
+    ["en", ["Overview", "Artifacts"]],
+    ["ru", ["Обзор", "Артефакты"]],
   ] as const)("shows accessible localized tabs in %s", async (locale, labels) => {
     i18n.global.locale.value = locale;
     const { wrapper } = await openPage("/cron/runs/427");
@@ -303,6 +304,40 @@ describe("Cron run details", () => {
     expect(tabs[1].attributes("aria-selected")).toBe("true");
     expect(drawer.get('#cron-run-artifacts-panel').isVisible()).toBe(true);
     expect(drawer.get('#cron-run-status-panel').isVisible()).toBe(false);
+  });
+
+  it.each(["en", "ru"] as const)("groups run details into localized sections in %s", async (locale) => {
+    i18n.global.locale.value = locale;
+    const { wrapper } = await openPage("/cron/runs/427");
+    const overview = wrapper.get("#cron-run-status-panel");
+    const sections = overview.findAll("section");
+    expect(sections.map((section) => section.get("h4").text())).toEqual([
+      t("common.runtime"), t("common.timestamps"), t("common.identifiers"),
+    ]);
+    expect(sections[0].findAll("dt").map((term) => term.text())).toEqual([
+      t("common.status"), t("common.duration"), t("cron.source"),
+    ]);
+    expect(sections[0].find(".app-status-badge-dot").exists()).toBe(true);
+    expect(sections[1].findAll("time").map((time) => time.text())).toEqual([
+      formatDate(run.started_at), formatDate(run.finished_at),
+    ]);
+    expect(sections[2].findAll("code").map((code) => code.attributes("title"))).toEqual([
+      run.job_id, run.service_id,
+    ]);
+  });
+
+  it("copies full identifiers and omits the copy action for a missing service ID", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    details = { ...details, run: { ...run, job_id: "f47ebe8a-096f-403f-b070-8bab44a6a54f", service_id: "" } };
+    const { wrapper } = await openPage("/cron/runs/427");
+    const identifiers = wrapper.get("#cron-run-identifiers-title").element.parentElement!;
+    expect(identifiers.querySelectorAll(".app-copy-button")).toHaveLength(1);
+    await wrapper.get('[aria-label="Copy job id"]').trigger("click");
+    expect(writeText).toHaveBeenCalledWith(details.run!.job_id);
+    expect(wrapper.find('[aria-label="Job ID copied"]').exists()).toBe(true);
+    expect(wrapper.get("h2#cron-run-title").text()).toBe(details.run!.job_id);
   });
 
   it("opens the artifacts tab from an artifacts link", async () => {
