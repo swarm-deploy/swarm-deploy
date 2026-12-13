@@ -377,72 +377,51 @@ describe("Cron run details", () => {
 });
 
 describe("Cron confirmations", () => {
-  it("refreshes a stale rerun preview and uses a fresh UUID on the next confirmation", async () => {
-    const previewPath = "/api/v1/cron/jobs/backup-job/preview";
+  it("reruns immediately using the current preview", async () => {
     const rerunPath = "/api/v1/cron/runs/427/rerun";
-    handlers[rerunPath] = () => notice("conflict", 409, "stale_preview");
+    handlers[rerunPath] = () => Response.json({ ...run, run_id: "428" }, { status: 202 });
     const { wrapper, router } = await openPage("/cron/runs/427");
-    const modal = () => wrapper.get('[aria-labelledby="cron-launch-title"]');
     await button(wrapper, "Rerun").trigger("click");
     await flushPromises();
-    expect(requestURLs(previewPath)[0].searchParams.get("rerun_of")).toBe("427");
-    expect(modal().text()).toContain("visible fields only");
-    expect(modal().get(".cron-changed").text()).toContain("example.test/backup:v1");
-    expect(modal().get(".cron-changed").text()).toContain("example.test/backup:v2");
-    expect(modal().findAll("tbody tr")).toHaveLength(1);
-    await button(wrapper, t("cron.showAllParameters", { count: "15" })).trigger("click");
-    expect(modal().findAll("tbody tr")).toHaveLength(15);
-    await modal().trigger("submit");
-    await flushPromises();
-    expect(modal().get('[role="alert"]').text()).toContain("Refresh the preview");
-    expect(modal().get('button[type="submit"]').attributes("disabled")).toBeDefined();
-    const first = mutation(rerunPath);
-    expect(first.payload).toEqual({ service_id: "service", service_version: 13 });
-
-    handlers[previewPath] = () => Response.json({ ...preview, service_version: 14, original: null, original_unavailable_reason: "snapshot_missing" });
-    handlers[rerunPath] = () => Response.json({ ...run, run_id: "428" }, { status: 202 });
-    await button(wrapper, "Refresh preview").trigger("click");
-    await flushPromises();
-    expect(requestURLs(previewPath)).toHaveLength(2);
-    expect(modal().text()).toContain("No snapshot was recorded for the original run.");
-    await modal().trigger("submit");
-    await flushPromises();
-    const second = mutation(rerunPath, 1);
-    expect(second.payload).toEqual({ service_id: "service", service_version: 14 });
-    expect(second.key).not.toBe(first.key);
+    expect(wrapper.find('[aria-labelledby="cron-launch-title"]').exists()).toBe(false);
+    expect(requestURLs("/preview")[0].searchParams.get("rerun_of")).toBe("427");
+    expect(mutation(rerunPath).payload).toEqual({ service_id: "service", service_version: 13 });
     expect(router.currentRoute.value.fullPath).toBe("/cron/runs/428");
   });
 
-  it("starts from Jobs and reuses a key on exact retry", async () => {
+  it("starts immediately and reuses the idempotency key after a failed request", async () => {
     const startPath = "/api/v1/cron/jobs/backup-job/runs";
-    handlers["/api/v1/cron/jobs"] = () => Response.json({ jobs: [job, {
-      ...job, job_id: "blocked-job", service_name: "ops_blocked", blocked: true, spec_error: "invalid_schedule",
-      block_reason: "previous_active", blocking_run_id: "427",
-    }] });
     handlers[startPath] = () => notice("cron_unavailable", 503);
-    const { wrapper } = await openPage("/cron/jobs");
-    expect(wrapper.get('[aria-selected="true"]').text()).toBe("Jobs");
-    const modal = () => wrapper.get('[aria-labelledby="cron-launch-title"]');
+    const { wrapper, router } = await openPage("/cron/jobs");
     await button(wrapper, "Run now").trigger("click");
     await flushPromises();
-    expect(requestURLs("/preview")[0].searchParams.has("rerun_of")).toBe(false);
-    await modal().trigger("submit");
-    await flushPromises();
-    expect(modal().text()).toContain(t("cron.unavailable"));
+    expect(wrapper.get('[role="alert"]').text()).toContain(t("cron.unavailable"));
+    expect(mutation(startPath).payload).toEqual({ service_id: "service", service_version: 13 });
     handlers[startPath] = () => Response.json(run, { status: 202 });
-    await modal().trigger("submit");
+    await button(wrapper, "Run now").trigger("click");
     await flushPromises();
     expect(mutation(startPath, 1)).toEqual(mutation(startPath));
-    expect(wrapper.get('[role="dialog"] h2').text()).toBe("ops_backup");
+    expect(requestURLs("/preview")).toHaveLength(1);
+    expect(router.currentRoute.value.fullPath).toBe("/cron/runs/427");
+  });
+
+  it("shows a blocked preview without submitting a run", async () => {
+    handlers["/api/v1/cron/jobs/backup-job/preview"] = () => Response.json({ ...preview, can_start: false, block_reason: "previous_active", blocking_run_id: "427" });
+    const { wrapper } = await openPage("/cron/jobs");
+    await button(wrapper, "Run now").trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(t("cron.launchBlocked"));
+    expect(requestURLs("/api/v1/cron/jobs/backup-job/runs")).toHaveLength(0);
   });
 
   it("offers a fresh launch from a run without a snapshot", async () => {
     details = { ...details, run: { ...run, spec_summary: undefined } };
-    const { wrapper } = await openPage("/cron/runs/427");
+    handlers["/api/v1/cron/jobs/backup-job/runs"] = () => Response.json({ ...run, run_id: "428" }, { status: 202 });
+    const { wrapper, router } = await openPage("/cron/runs/427");
     await button(wrapper, "Run now").trigger("click");
     await flushPromises();
     expect(requestURLs("/preview")[0].searchParams.has("rerun_of")).toBe(false);
-    expect(wrapper.get('[aria-labelledby="cron-launch-title"] h2').text()).toBe("Run now");
+    expect(router.currentRoute.value.fullPath).toBe("/cron/runs/428");
   });
 
   it.each([false, true])("requires a resolution reason and sends the live identity (removed: %s)", async (removed) => {

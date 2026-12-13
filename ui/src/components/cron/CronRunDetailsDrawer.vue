@@ -23,6 +23,8 @@ const props = defineProps<{
   showArtifacts: boolean;
   runLink: (id: string) => RouteLocationRaw;
   lastReconcile?: string;
+  launching: boolean;
+  launchError?: unknown;
 }>();
 const emit = defineEmits<{
   close: [];
@@ -93,6 +95,7 @@ onMounted(load);
     </template>
 
     <div class="cron-content cron-drawer-body">
+      <CronErrorNotice v-if="launchError" :error="launchError" :last-reconcile="lastReconcile" :run-link="runLink" />
       <AppTableEmpty v-if="loading" role="status" :message="t('common.loading')" />
       <CronErrorNotice v-else-if="error" :error="error" :retry="load" :last-reconcile="lastReconcile" :run-link="runLink" />
       <template v-else-if="details && run">
@@ -142,7 +145,7 @@ onMounted(load);
 
     <template #footer v-if="details && run">
       <div class="cron-actions">
-        <AppButton compact @click="emit('launch', run.job_id, run.spec_summary ? runID : undefined)">
+        <AppButton compact :disabled="launching" @click="emit('launch', run.job_id, run.spec_summary ? runID : undefined)">
           {{ run.spec_summary ? t('cron.rerun') : t('cron.runNow') }}
         </AppButton>
         <AppButton v-if="details.slot_held && details.can_resolve" compact variant="danger" @click="resolveOpen = true">{{ t('cron.resolveLock') }}</AppButton>

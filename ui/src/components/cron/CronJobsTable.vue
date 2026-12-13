@@ -9,7 +9,7 @@ import AppTable from "../common/AppTable.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import { displaySchedule, runStatus, statusVariant } from "./cronPresentation";
 
-defineProps<{ jobs: CronJob[]; runLink: (id: string) => RouteLocationRaw }>();
+defineProps<{ jobs: CronJob[]; runLink: (id: string) => RouteLocationRaw; launching: boolean }>();
 const emit = defineEmits<{ launch: [jobID: string] }>();
 
 function lastRunTime(run: CronRun) {
@@ -49,7 +49,7 @@ function lastRunTime(run: CronRun) {
       </td>
       <td class="cron-desktop-cell">{{ formatDate(job.next_due_at ?? job.next_due_times[0]) }}</td>
       <td class="cron-desktop-cell cron-table-actions">
-        <AppButton compact variant="secondary" @click="emit('launch', job.job_id)">{{ t('cron.runNow') }}</AppButton>
+        <AppButton compact variant="secondary" :disabled="launching" @click="emit('launch', job.job_id)">{{ t('cron.runNow') }}</AppButton>
       </td>
       <td class="cron-mobile-cell">
         <div class="cron-mobile-summary">
@@ -63,7 +63,7 @@ function lastRunTime(run: CronRun) {
             <div><dt>{{ t('cron.lastRunStatus') }}:</dt><dd><AppStatusBadge v-if="job.last_run" :variant="statusVariant(job.last_run.status)">{{ runStatus(job.last_run.status) }}</AppStatusBadge><template v-else>{{ t('common.notApplicable') }}</template></dd></div>
             <div><dt>{{ t('cron.nextDue') }}:</dt><dd>{{ formatDate(job.next_due_at ?? job.next_due_times[0]) }}</dd></div>
           </dl>
-          <div><AppButton compact variant="secondary" @click="emit('launch', job.job_id)">{{ t('cron.runNow') }}</AppButton></div>
+          <div><AppButton compact variant="secondary" :disabled="launching" @click="emit('launch', job.job_id)">{{ t('cron.runNow') }}</AppButton></div>
         </div>
       </td>
     </tr>

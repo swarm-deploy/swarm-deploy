@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter, type LocationQueryRaw, type RouteLocationRaw } from "vue-router";
-import { fetchCronJobs, fetchCronRuns, type CronListJobsResult, type CronListRunsParams } from "../api/cron";
+import { ApiError } from "../api/client";
+import { fetchCronJobs, fetchCronRuns, fetchCronLaunchPreview, rerunCronRun, startCronRun, type CronListJobsResult, type CronListRunsParams, type CronStartRunRequest } from "../api/cron";
 import { t } from "../i18n";
 import AppPagination from "../components/common/AppPagination.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
@@ -9,11 +10,10 @@ import AppTabs from "../components/common/AppTabs.vue";
 import PageScaffold from "../components/common/PageScaffold.vue";
 import CronErrorNotice from "../components/cron/CronErrorNotice.vue";
 import CronJobsTable from "../components/cron/CronJobsTable.vue";
-import CronLaunchModal from "../components/cron/CronLaunchModal.vue";
 import CronRunDetailsDrawer from "../components/cron/CronRunDetailsDrawer.vue";
 import CronRunsFilters from "../components/cron/CronRunsFilters.vue";
 import CronRunsTable from "../components/cron/CronRunsTable.vue";
-import { cronFiltersError } from "../components/cron/cronPresentation";
+import { cronFiltersError, isServiceVersion, newConfirmationKey } from "../components/cron/cronPresentation";
 import "../components/cron/cron.css";
 
 const route = useRoute();
@@ -32,7 +32,9 @@ let jobsRequest = 0;
 const jobsByID = computed(() => new Map(jobs.value?.jobs.map((job) => [job.job_id, job])));
 const lastReconcile = ref<string>();
 const runsRevision = ref(0);
-const launch = ref<{ jobID: string; rerunOf?: string }>();
+const launching = ref(false);
+const launchError = ref<unknown>();
+let pendingLaunch: { jobID: string; rerunOf?: string; payload: CronStartRunRequest; key: string } | undefined;
 
 const filterKeys = ["from", "to", "stack_name", "service_name", "job_id", "status", "source", "field_name", "field_type", "field_value"] as const;
 const filters = computed<CronListRunsParams>((previous) => {
@@ -115,8 +117,28 @@ function closeDrawer() {
   void router.replace({ name: "cron-runs", query: route.query });
 }
 
-function openLaunch(jobID: string, rerunOf?: string) {
-  launch.value = { jobID, rerunOf };
+async function openLaunch(jobID: string, rerunOf?: string) {
+  if (launching.value) return;
+  launching.value = true;
+  launchError.value = undefined;
+  try {
+    if (!pendingLaunch || pendingLaunch.jobID !== jobID || pendingLaunch.rerunOf !== rerunOf) {
+      pendingLaunch = undefined;
+      const preview = await fetchCronLaunchPreview(jobID, rerunOf);
+      if (!preview.can_start) throw new ApiError(t("cron.launchBlocked"), 409, { error_code: "launch_blocked", reason: preview.block_reason, blocking_run_id: preview.blocking_run_id });
+      if (!preview.service_id || !isServiceVersion(preview.service_version)) throw new ApiError(t("cron.versionUnavailable"), 409, { error_code: "version_unavailable" });
+      pendingLaunch = { jobID, rerunOf, payload: { service_id: preview.service_id, service_version: preview.service_version }, key: newConfirmationKey() };
+    }
+    const request = pendingLaunch;
+    const result = rerunOf ? await rerunCronRun(rerunOf, request.payload, request.key) : await startCronRun(jobID, request.payload, request.key);
+    pendingLaunch = undefined;
+    launched(result.run_id);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) pendingLaunch = undefined;
+    launchError.value = error;
+  } finally {
+    launching.value = false;
+  }
 }
 
 function refreshAll() {
@@ -125,13 +147,12 @@ function refreshAll() {
 }
 
 function launched(id: string) {
-  launch.value = undefined;
   runsRevision.value++;
   void loadJobs();
   void router.push(runLink(id));
 }
 
-watch(() => route.path, () => { launch.value = undefined; });
+watch(() => route.path, () => { launchError.value = undefined; });
 onMounted(loadJobs);
 </script>
 
@@ -142,9 +163,10 @@ onMounted(loadJobs);
     </div>
 
     <section v-if="tab === 'jobs'" id="cron-jobs-panel" role="tabpanel" aria-labelledby="cron-jobs-tab" class="cron-content">
+      <CronErrorNotice v-if="launchError && !runID" :error="launchError" :last-reconcile="lastReconcile" :run-link="runLink" />
       <AppTableEmpty v-if="jobsLoading" role="status" :message="t('common.loading')" />
       <CronErrorNotice v-else-if="jobsError" :error="jobsError" :retry="loadJobs" :last-reconcile="lastReconcile" :run-link="runLink" />
-      <CronJobsTable v-else-if="jobs" :jobs="jobs.jobs" :run-link="runLink" @launch="openLaunch" />
+      <CronJobsTable v-else-if="jobs" :jobs="jobs.jobs" :run-link="runLink" :launching="launching" @launch="openLaunch" />
     </section>
 
     <section v-else id="cron-runs-panel" role="tabpanel" aria-labelledby="cron-runs-tab" class="cron-content">
@@ -161,13 +183,8 @@ onMounted(loadJobs);
 
     <CronRunDetailsDrawer
       v-if="runID" :key="runID" :runID="runID" :jobs="jobsByID" :show-artifacts="route.hash === '#cron-artifacts'"
-      :run-link="runLink" :last-reconcile="lastReconcile"
+      :run-link="runLink" :last-reconcile="lastReconcile" :launching="launching" :launch-error="launchError"
       @close="closeDrawer" @launch="openLaunch" @reconciled="reportReconcile" @resolved="refreshAll"
-    />
-    <CronLaunchModal
-      v-if="launch" :jobID="launch.jobID" :job="jobsByID.get(launch.jobID)" :rerun-of="launch.rerunOf"
-      :run-link="runLink" :last-reconcile="lastReconcile"
-      @close="launch = undefined" @launched="launched"
     />
   </PageScaffold>
 </template>

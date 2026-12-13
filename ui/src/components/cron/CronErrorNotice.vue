@@ -19,6 +19,8 @@ const message = computed(() => {
     case "cron_disabled": return t("cron.disabled");
     case "cron_unavailable": return t("cron.unavailable");
     case "not_found": return t("cron.notFound");
+    case "launch_blocked": return t("cron.launchBlocked");
+    case "version_unavailable": return t("cron.versionUnavailable");
     default: return t("common.requestFailed");
   }
 });
@@ -31,7 +33,7 @@ const message = computed(() => {
       {{ t('cron.lastReconcile', { time: formatDate(lastReconcile) }) }}
     </span>
     <span v-if="apiError?.reason">{{ enumLabel('cron.reasons', apiError.reason) }}</span>
-    <span v-else-if="apiError && !['cron_disabled', 'cron_unavailable', 'not_found'].includes(apiError.code ?? '')">
+    <span v-else-if="apiError && !['cron_disabled', 'cron_unavailable', 'not_found', 'launch_blocked', 'version_unavailable'].includes(apiError.code ?? '')">
       {{ apiError.message }}
     </span>
     <RouterLink v-if="apiError?.blockingRunID && runLink" :to="runLink(apiError.blockingRunID)">
