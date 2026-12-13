@@ -161,19 +161,6 @@ export interface CronRunDetails {
   last_reconcile_at?: string;
 }
 
-export interface CronLogLine {
-  timestamp?: string;
-  stream: string;
-  text: string;
-}
-
-export interface CronTaskLogs {
-  availability: string;
-  reason: string;
-  truncated: boolean;
-  lines: CronLogLine[];
-}
-
 export interface CronVisibleChange {
   original_json: string;
   current_json: string;
@@ -259,8 +246,6 @@ export const fetchCronRuns = (params: CronListRunsParams = {}) => get<CronListRu
 export const fetchCronRun = (runID: string) => get<CronRunDetails>(runPath(runID));
 export const fetchCronRunArtifacts = (runID: string, params: CronListArtifactsParams = {}) =>
   get<CronListArtifactsResult>(`${runPath(runID)}/artifacts`, params);
-export const fetchCronTaskLogs = (runID: string, taskID: string, tail?: number) =>
-  get<CronTaskLogs>(`${runPath(runID)}/tasks/${encodeURIComponent(taskID)}/logs`, { tail });
 export const fetchCronLaunchPreview = (jobID: string, rerunOf?: string) =>
   get<CronLaunchPreview>(`${jobPath(jobID)}/preview`, { rerun_of: rerunOf });
 export const startCronRun = (jobID: string, payload: CronStartRunRequest, idempotencyKey: string) =>

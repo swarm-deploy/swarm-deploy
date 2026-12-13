@@ -53,11 +53,6 @@ const mobileTitle = computed(() => {
       return t("common.overview");
     case "realtime":
       return t("common.realtime");
-    case "cron":
-    case "cron-runs":
-    case "cron-jobs":
-    case "cron-run-details":
-      return t("cron.title");
     case "events":
       return t("navigation.eventsAlerts");
     case "graph":

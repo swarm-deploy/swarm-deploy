@@ -64,7 +64,7 @@ func TestCronToolsThroughChatRespectAllowlistAndCache(t *testing.T) {
 				return call("get", "cron_run_get", `{"run_id":"run-1"}`), nil
 			case 4:
 				assert.True(t, slices.ContainsFunc(req.Messages, func(msg assistantdomain.ModelMessage) bool {
-					return msg.ToolCallID == "get" && strings.Contains(msg.Content, "/swarm/cron/runs/run-1")
+					return msg.ToolCallID == "get" && strings.Contains(msg.Content, `"run_id":"run-1"`)
 				}))
 				return assistantdomain.CompletionResponse{Content: "Run succeeded."}, nil
 			case 5:

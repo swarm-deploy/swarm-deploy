@@ -41,7 +41,6 @@ func TestCronRoutesWhenDisabled(t *testing.T) {
 		{"GET", "/runs", ""},
 		{"GET", "/runs/run-1", ""},
 		{"GET", "/runs/run-1/artifacts", ""},
-		{"GET", "/runs/run-1/tasks/task-1/logs", ""},
 		{"GET", "/jobs/job-1/preview", ""},
 		{"POST", "/jobs/job-1/runs", `{"service_id":"svc","service_version":1}`},
 		{"POST", "/runs/run-1/rerun", `{"service_id":"svc","service_version":1}`},
@@ -54,6 +53,14 @@ func TestCronRoutesWhenDisabled(t *testing.T) {
 			assert.JSONEq(t, `{"error_code":"cron_disabled","error_message":"Cron Controller integration is disabled"}`, rec.Body.String())
 		})
 	}
+}
+
+func TestCronTaskLogsRouteRemoved(t *testing.T) {
+	client := cronmock.NewMockClient(gomock.NewController(t))
+	api := cronAPI(t, &handler{cron: client, cronEnabled: true})
+	rec := httptest.NewRecorder()
+	api.ServeHTTP(rec, cronRequest(http.MethodGet, "/runs/run-1/tasks/task-1/logs", "", ""))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
 func TestCronUnavailableAndBusinessErrors(t *testing.T) {
@@ -123,7 +130,6 @@ func TestCronValidationRejectsBeforeCallingController(t *testing.T) {
 		{"GET", "/runs?from=2026-12-12T01:00:00Z&to=2026-12-12T00:00:00Z", "", "", true},
 		{"GET", "/runs/run-1/artifacts?field_value=note", "", "", true},
 		{"GET", "/runs/run-1/artifacts?page_size=101", "", "", false},
-		{"GET", "/runs/run-1/tasks/task-1/logs?tail=201", "", "", false},
 		{"POST", "/jobs/job/runs", `{"service_id":"svc","service_version":1}`, "", false},
 		{"POST", "/runs/run-1/rerun", `{"service_id":"svc","service_version":1}`, " ", true},
 		{"POST", "/runs/run-1/resolve", `{"service_id":"svc","service_removed":false,"reason":"checked"}`, "key", true},

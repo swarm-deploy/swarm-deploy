@@ -11,6 +11,7 @@ function service(running: number, desired: number): SwarmService {
     stack: "infra",
     image: "example/api:latest",
     mode: "replicated",
+    cron: false,
     replicas: { running, desired },
     updated_at: "2026-10-28T20:00:00Z",
   };

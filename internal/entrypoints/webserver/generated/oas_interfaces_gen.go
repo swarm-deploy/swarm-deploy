@@ -13,10 +13,6 @@ type GetCronRunRes interface {
 	getCronRunRes()
 }
 
-type GetCronTaskLogsRes interface {
-	getCronTaskLogsRes()
-}
-
 type GetDeploymentInitJobLogsRes interface {
 	getDeploymentInitJobLogsRes()
 }

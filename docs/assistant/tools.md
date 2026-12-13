@@ -41,7 +41,7 @@ Docker events and resource profiles require Node Journal (`cluster.journal.endpo
 For `release_list` and `release_get`, enable [Release Management](../release-management.md).
 External release lookup uses the configured Git hosting provider independently.
 Cron tools require Cron Controller (`cron.endpoint`) and give read-only access to projected
-history and artifacts (launch, rerun, resolution, and raw task logs are web API operations).
+history and artifacts (launch, rerun, and resolution are web API operations).
 Cron tool results are omitted from telemetry tool-result payloads.
 
 ## Operations

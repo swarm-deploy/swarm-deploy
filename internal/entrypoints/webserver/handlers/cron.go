@@ -85,21 +85,6 @@ func (h *handler) ListCronRunArtifacts(
 	return &response, nil
 }
 
-func (h *handler) GetCronTaskLogs(
-	ctx context.Context,
-	params generated.GetCronTaskLogsParams,
-) (generated.GetCronTaskLogsRes, error) {
-	if h.cron == nil {
-		return nil, cronDisabled()
-	}
-	value, err := h.cron.GetTaskLogs(ctx, params.RunID, params.TaskID, params.Tail.Value)
-	if err != nil {
-		return nil, cronOperationError(err)
-	}
-	response := cronTaskLogs(value)
-	return &response, nil
-}
-
 func (h *handler) GetCronLaunchPreview(
 	ctx context.Context,
 	params generated.GetCronLaunchPreviewParams,

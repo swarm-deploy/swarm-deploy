@@ -18,15 +18,10 @@ import StackView from "../views/StackView.vue";
 import ServiceView from "../views/ServiceView.vue";
 import ServiceConfigView from "../views/ServiceConfigView.vue";
 
-const CronView = () => import("../views/CronView.vue");
-
 export const router = createRouter({
   history: createWebHistory(getWebBasePath()),
   routes: [
-    { path: "/cron", name: "cron", component: CronView },
-    { path: "/cron/runs", name: "cron-runs", component: CronView },
-    { path: "/cron/jobs", name: "cron-jobs", component: CronView },
-    { path: "/cron/runs/:runID", name: "cron-run-details", component: CronView },
+    { path: "/cron", redirect: { name: "realtime" } },
     { path: "/stacks/:stack", name: "stack-details", component: StackView },
     { path: "/deployments", name: "deployments", component: DeploymentsView },
     {

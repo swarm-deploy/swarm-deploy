@@ -193,7 +193,7 @@ func appendOptionalTools(
 ) []routing.Tool {
 	components = append(components, resourceProfileTools(deps.Profiles)...)
 	if deps.Cron != nil {
-		for _, tool := range newCronTools(deps.Cron, deps.Spec.Web.BasePath) {
+		for _, tool := range newCronTools(deps.Cron) {
 			name := string(tool.Definition().Name)
 			if _, ok := allowed[name]; len(allowed) == 0 || ok {
 				components = append(components, tool)

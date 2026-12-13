@@ -24,7 +24,6 @@ const (
 	GetConfigOperation                   OperationName = "GetConfig"
 	GetCronLaunchPreviewOperation        OperationName = "GetCronLaunchPreview"
 	GetCronRunOperation                  OperationName = "GetCronRun"
-	GetCronTaskLogsOperation             OperationName = "GetCronTaskLogs"
 	GetCurrentUserOperation              OperationName = "GetCurrentUser"
 	GetDeploymentOperation               OperationName = "GetDeployment"
 	GetDeploymentFiltersOperation        OperationName = "GetDeploymentFilters"

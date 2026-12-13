@@ -98,57 +98,49 @@ func TestCronRunListPreservesCoverageOnEmptyPage(t *testing.T) {
 	assert.Contains(t, result, `"reason":"binding_changed"`)
 }
 
-func TestCronRunToolsURLsAndArtifactPaging(t *testing.T) {
-	for _, tt := range []struct{ basePath, url string }{
-		{"/", "/cron/runs/run-1"}, {"/deploy", "/deploy/cron/runs/run-1"},
-	} {
-		t.Run(tt.basePath, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			reader := cronmock.NewMockReader(ctrl)
-			run := domain.Run{RunID: "run-1", JobID: "job", TriggerSource: "manual", Status: "succeeded",
-				CollectionStatus: "collected", SpecSummary: &domain.SpecSummary{OutputFields: []string{"status"}}}
-			spec := config.Spec{Web: config.WebSpec{BasePath: tt.basePath}}
-			executor := cronExecutor(spec, reader)
-			reader.EXPECT().ListRuns(gomock.Any(), domain.ListRunsQuery{}).
-				Return(domain.ListRunsResult{Runs: []domain.Run{run}, NextCursor: "next-run"}, nil)
-			result, err := executor.Execute(t.Context(), routing.Request{ToolName: "cron_run_list", Payload: `{}`})
-			require.NoError(t, err)
-			assert.Contains(t, result, `"url":"`+tt.url+`"`)
-			assert.Contains(t, result, `"artifact_summary":{"collection_status":"collected"`)
-			assert.Contains(t, result, `"next_cursor":"next-run"`)
+func TestCronRunToolsArtifactPaging(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	reader := cronmock.NewMockReader(ctrl)
+	run := domain.Run{RunID: "run-1", JobID: "job", TriggerSource: "manual", Status: "succeeded",
+		CollectionStatus: "collected", SpecSummary: &domain.SpecSummary{OutputFields: []string{"status"}}}
+	executor := cronExecutor(config.Spec{}, reader)
+	reader.EXPECT().ListRuns(gomock.Any(), domain.ListRunsQuery{}).
+		Return(domain.ListRunsResult{Runs: []domain.Run{run}, NextCursor: "next-run"}, nil)
+	result, err := executor.Execute(t.Context(), routing.Request{ToolName: "cron_run_list", Payload: `{}`})
+	require.NoError(t, err)
+	assert.NotContains(t, result, `"url":`)
+	assert.Contains(t, result, `"artifact_summary":{"collection_status":"collected"`)
+	assert.Contains(t, result, `"next_cursor":"next-run"`)
 
-			reader.EXPECT().GetRun(gomock.Any(), "run-1").Return(domain.RunDetails{
-				Run: &run, Tasks: []domain.RunTask{{TaskID: "task-1"}}, OriginalRun: &domain.Run{RunID: "original"},
-				Artifacts: []domain.Artifact{{ArtifactID: "first-page-only"}},
-			}, nil)
-			name, value := "status", "done"
-			reader.EXPECT().ListRunArtifacts(gomock.Any(), "run-1", domain.ArtifactsQuery{
-				FieldName: &name, FieldValue: &value, Cursor: "next-artifact",
-			}).Return(domain.ListArtifactsResult{Artifacts: []domain.Artifact{
-				{ArtifactID: "artifact-2", TaskID: "task-1", Stream: "stdout",
-					Fields:          map[string]domain.ArtifactValue{"status": {Type: "string", Value: "done"}},
-					SanitizedSource: "untrusted artifact canary"},
-			}, NextCursor: "next-page"}, nil)
-			result, err = executor.Execute(t.Context(), routing.Request{ToolName: "cron_run_get",
-				Payload: `{"run_id":"run-1","artifacts_cursor":"next-artifact","field_name":"status","field_value":"done"}`})
-			require.NoError(t, err)
-			var payload struct {
-				URL       string            `json:"url"`
-				Count     int               `json:"artifact_page_count"`
-				Artifacts []domain.Artifact `json:"artifacts"`
-			}
-			require.NoError(t, json.Unmarshal([]byte(result), &payload))
-			assert.Equal(t, tt.url, payload.URL)
-			assert.Equal(t, 1, payload.Count)
-			require.Len(t, payload.Artifacts, 1)
-			assert.Equal(t, "task-1", payload.Artifacts[0].TaskID)
-			assert.Equal(t, "stdout", payload.Artifacts[0].Stream)
-			assert.Contains(t, result, `"artifacts_next_cursor":"next-page"`)
-			assert.Contains(t, result, "untrusted workload data")
-			assert.Contains(t, result, `"original_run":{"run_id":"original"`)
-			assert.NotContains(t, result, "first-page-only")
-		})
+	reader.EXPECT().GetRun(gomock.Any(), "run-1").Return(domain.RunDetails{
+		Run: &run, Tasks: []domain.RunTask{{TaskID: "task-1"}}, OriginalRun: &domain.Run{RunID: "original"},
+		Artifacts: []domain.Artifact{{ArtifactID: "first-page-only"}},
+	}, nil)
+	name, value := "status", "done"
+	reader.EXPECT().ListRunArtifacts(gomock.Any(), "run-1", domain.ArtifactsQuery{
+		FieldName: &name, FieldValue: &value, Cursor: "next-artifact",
+	}).Return(domain.ListArtifactsResult{Artifacts: []domain.Artifact{
+		{ArtifactID: "artifact-2", TaskID: "task-1", Stream: "stdout",
+			Fields:          map[string]domain.ArtifactValue{"status": {Type: "string", Value: "done"}},
+			SanitizedSource: "untrusted artifact canary"},
+	}, NextCursor: "next-page"}, nil)
+	result, err = executor.Execute(t.Context(), routing.Request{ToolName: "cron_run_get",
+		Payload: `{"run_id":"run-1","artifacts_cursor":"next-artifact","field_name":"status","field_value":"done"}`})
+	require.NoError(t, err)
+	var payload struct {
+		Count     int               `json:"artifact_page_count"`
+		Artifacts []domain.Artifact `json:"artifacts"`
 	}
+	require.NoError(t, json.Unmarshal([]byte(result), &payload))
+	assert.NotContains(t, result, `"url":`)
+	assert.Equal(t, 1, payload.Count)
+	require.Len(t, payload.Artifacts, 1)
+	assert.Equal(t, "task-1", payload.Artifacts[0].TaskID)
+	assert.Equal(t, "stdout", payload.Artifacts[0].Stream)
+	assert.Contains(t, result, `"artifacts_next_cursor":"next-page"`)
+	assert.Contains(t, result, "untrusted workload data")
+	assert.Contains(t, result, `"original_run":{"run_id":"original"`)
+	assert.NotContains(t, result, "first-page-only")
 }
 
 func TestCronReadToolsRejectInvalidQueries(t *testing.T) {

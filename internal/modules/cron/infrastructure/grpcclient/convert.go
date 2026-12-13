@@ -196,23 +196,6 @@ func mapArtifactValue(msg *pb.ArtifactValue) domain.ArtifactValue {
 	}
 }
 
-func mapGetTaskLogsResponse(msg *pb.GetTaskLogsResponse) domain.TaskLogs {
-	return domain.TaskLogs{
-		Availability: msg.GetAvailability(),
-		Reason:       msg.GetReason(),
-		Truncated:    msg.GetTruncated(),
-		Lines:        convertSlice(msg.GetLines(), mapLogLine),
-	}
-}
-
-func mapLogLine(msg *pb.LogLine) domain.LogLine {
-	return domain.LogLine{
-		Timestamp: timestamp(msg.GetTimestamp()),
-		Stream:    msg.GetStream(),
-		Text:      msg.GetText(),
-	}
-}
-
 func mapGetLaunchPreviewResponse(msg *pb.GetLaunchPreviewResponse) domain.LaunchPreview {
 	return domain.LaunchPreview{
 		JobID:                     msg.GetJobId(),

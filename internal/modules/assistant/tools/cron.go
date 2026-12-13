@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -35,8 +34,7 @@ func (t cronReadTool[Query]) Execute(ctx context.Context, req routing.Request) (
 }
 
 type cronHistory struct {
-	reader   CronReader
-	basePath string
+	reader CronReader
 }
 
 type cronJobListRequest struct {
@@ -74,8 +72,8 @@ type cronRunGetRequest struct {
 	cronFieldFilter
 }
 
-func newCronTools(reader CronReader, basePath string) []routing.Tool {
-	history := cronHistory{reader: reader, basePath: strings.TrimRight(basePath, "/")}
+func newCronTools(reader CronReader) []routing.Tool {
+	history := cronHistory{reader: reader}
 	jobList := cronTool(config.AssistantToolNameCronJobList, "List scheduled jobs with timezone, last runs, "+
 		"blocking state, and known mapping status. Filter by exact job, stack, or service. "+cronUntrustedArtifacts,
 		nil, map[string]any{
@@ -184,7 +182,6 @@ func cronJobMapping(job domain.Job) string {
 
 type cronRunItem struct {
 	domain.Run
-	URL             string              `json:"url"`
 	ArtifactSummary cronArtifactSummary `json:"artifact_summary"`
 }
 
@@ -222,7 +219,7 @@ func (h cronHistory) listRuns(ctx context.Context, req cronRunListRequest) (any,
 		if run.SpecSummary != nil {
 			summary.RulesSource, summary.OutputFields = run.SpecSummary.RulesSource, run.SpecSummary.OutputFields
 		}
-		items = append(items, cronRunItem{Run: run, URL: h.runURL(run.RunID), ArtifactSummary: summary})
+		items = append(items, cronRunItem{Run: run, ArtifactSummary: summary})
 	}
 	return struct {
 		Runs                []cronRunItem        `json:"runs"`
@@ -262,18 +259,13 @@ func (h cronHistory) getRun(ctx context.Context, req cronRunGetRequest) (any, er
 	}
 	return struct {
 		domain.RunDetails
-		URL                 string   `json:"url"`
 		ArtifactPageCount   int      `json:"artifact_page_count"`
 		OutputFields        []string `json:"output_fields,omitempty"`
 		ArtifactTrustNotice string   `json:"artifact_trust_notice"`
 	}{
-		RunDetails: details, URL: h.runURL(req.RunID), ArtifactPageCount: len(details.Artifacts),
+		RunDetails: details, ArtifactPageCount: len(details.Artifacts),
 		OutputFields: outputFields, ArtifactTrustNotice: cronUntrustedArtifacts,
 	}, nil
-}
-
-func (h cronHistory) runURL(runID string) string {
-	return h.basePath + "/cron/runs/" + url.PathEscape(runID)
 }
 
 func cronReadError(err error) error {

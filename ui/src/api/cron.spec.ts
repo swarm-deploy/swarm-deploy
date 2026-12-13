@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiRequest, apiTextRequest } from "./client";
 import {
-  fetchCronJobs, fetchCronLaunchPreview, fetchCronRun, fetchCronRunArtifacts, fetchCronRuns, fetchCronTaskLogs,
+  fetchCronJobs, fetchCronLaunchPreview, fetchCronRun, fetchCronRunArtifacts, fetchCronRuns,
   rerunCronRun, resolveCronRun, startCronRun,
 } from "./cron";
 
@@ -51,7 +51,6 @@ describe("Cron API client", () => {
     await fetchCronRuns({ status: ["failed", "missed"], source: ["manual", "rerun"], field_name: "result", field_value: "" });
     await fetchCronRun("4/27");
     await fetchCronRunArtifacts("4/27", { field_name: "result", field_type: "boolean", field_value: "false", cursor: "a+" });
-    await fetchCronTaskLogs("4/27", "task/1", 200);
     await fetchCronLaunchPreview("job/1", "4/27");
 
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([
@@ -59,7 +58,6 @@ describe("Cron API client", () => {
       "/swarm/api/v1/cron/runs?status=failed&status=missed&source=manual&source=rerun&field_name=result&field_value=",
       "/swarm/api/v1/cron/runs/4%2F27",
       "/swarm/api/v1/cron/runs/4%2F27/artifacts?field_name=result&field_type=boolean&field_value=false&cursor=a%2B",
-      "/swarm/api/v1/cron/runs/4%2F27/tasks/task%2F1/logs?tail=200",
       "/swarm/api/v1/cron/jobs/job%2F1/preview?rerun_of=4%2F27",
     ]);
   });

@@ -155,21 +155,6 @@ func (mr *MockClientMockRecorder) GetRun(ctx, runID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRun", reflect.TypeOf((*MockClient)(nil).GetRun), ctx, runID)
 }
 
-// GetTaskLogs mocks base method.
-func (m *MockClient) GetTaskLogs(ctx context.Context, runID, taskID string, tail int32) (domain.TaskLogs, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetTaskLogs", ctx, runID, taskID, tail)
-	ret0, _ := ret[0].(domain.TaskLogs)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetTaskLogs indicates an expected call of GetTaskLogs.
-func (mr *MockClientMockRecorder) GetTaskLogs(ctx, runID, taskID, tail any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTaskLogs", reflect.TypeOf((*MockClient)(nil).GetTaskLogs), ctx, runID, taskID, tail)
-}
-
 // ListJobs mocks base method.
 func (m *MockClient) ListJobs(ctx context.Context) (domain.ListJobsResult, error) {
 	m.ctrl.T.Helper()

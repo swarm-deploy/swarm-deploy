@@ -82,7 +82,6 @@ async function mountPage(path = "/services/infra/api", pinia = createPinia()) {
       { path: "/networks/:network", name: "network-details", component: blank },
       { path: "/stacks/:stack", name: "stack-details", component: blank },
       { path: "/realtime", name: "realtime", component: blank },
-      { path: "/cron/runs", name: "cron-runs", component: blank },
       { path: "/deployments", name: "deployments", component: blank },
     ],
   });
@@ -138,25 +137,22 @@ afterEach(() => {
 });
 
 describe("ServiceView", () => {
-  it.each(["swarm_deploy", "custom"])("links the %s schedule label to the exact Swarm service's Cron runs", async (group) => {
-    api.fetchServiceStatus.mockResolvedValue({
-      stack: "infra", service: "api", links: [],
-      spec: { ...storedSpec, labels: { [group]: { "org.swarm-deploy.cron.schedule": "0 * * * *" } } },
-    });
+  it("opens the selected live service's Cron history in Realtime", async () => {
+    api.fetchSwarmServices.mockResolvedValue({ services: [{ ...liveAPI, cron: true }, liveWorker] });
     const pinia = createPinia();
     const wrapper = await mountPage(undefined, pinia);
-    expect(wrapper.find('a[href^="/cron"]').exists()).toBe(false);
+    expect(wrapper.find('a[href*="cronHistory"]').exists()).toBe(false);
     useConfigStore(pinia).cronEnabled = true;
     await flushPromises();
-    expect(wrapper.get('a[href^="/cron"]').attributes("href")).toBe("/cron/runs?stack_name=infra&service_name=infra_api");
-    expect(wrapper.get('a[href^="/cron"]').text()).toBe("Cron history");
+    expect(wrapper.get('a[href*="cronHistory"]').attributes("href")).toBe("/realtime?stack=infra&service=api&cronHistory=1");
+    expect(wrapper.get('a[href*="cronHistory"]').text()).toBe("Run history");
   });
 
-  it("omits Cron history for a service without the schedule label", async () => {
+  it("omits Cron history for an ordinary service", async () => {
     const pinia = createPinia();
     useConfigStore(pinia).cronEnabled = true;
     const wrapper = await mountPage(undefined, pinia);
-    expect(wrapper.find('a[href^="/cron"]').exists()).toBe(false);
+    expect(wrapper.find('a[href*="cronHistory"]').exists()).toBe(false);
   });
 
   it("closes the service actions when clicking outside", async () => {

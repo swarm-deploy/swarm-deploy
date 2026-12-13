@@ -298,28 +298,6 @@ type ArtifactValue struct {
 	Value string `json:"value"`
 }
 
-// TaskLogs holds Cron Controller task logs data.
-type TaskLogs struct {
-	// Availability records availability of logs for the task.
-	Availability string `json:"availability"`
-	// Reason records stable explanation of unavailable or truncated logs.
-	Reason string `json:"reason"`
-	// Truncated records whether limits or framing errors omitted output.
-	Truncated bool `json:"truncated"`
-	// Lines records decoded bounded log lines.
-	Lines []LogLine `json:"lines"`
-}
-
-// LogLine holds Cron Controller log line data.
-type LogLine struct {
-	// Timestamp records docker timestamp, if present.
-	Timestamp *time.Time `json:"timestamp,omitempty"`
-	// Stream records originating Docker log stream.
-	Stream string `json:"stream"`
-	// Text records safe log text with control characters escaped.
-	Text string `json:"text"`
-}
-
 // LaunchPreview holds Cron Controller launch preview data.
 type LaunchPreview struct {
 	// JobID records stable job identifier.

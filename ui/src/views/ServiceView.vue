@@ -57,13 +57,8 @@ const spec = computed(() => serviceStatus.value?.spec);
 const liveService = computed(() => swarmServices.value?.find((service) =>
   service.stack === stackName.value && service.name === serviceName.value));
 const cronHistoryRoute = computed(() => {
-  const scheduleLabel = "org.swarm-deploy.cron.schedule";
-  const labels = spec.value?.labels;
-  if (!configStore.cronEnabled ||
-    (!Object.hasOwn(labels?.swarm_deploy ?? {}, scheduleLabel) && !Object.hasOwn(labels?.custom ?? {}, scheduleLabel))) return;
-  const fullName = liveService.value?.full_name || serviceInfo.value?.full_name ||
-    (stackName.value ? `${stackName.value}_${serviceName.value}` : serviceName.value);
-  return { name: "cron-runs", query: { stack_name: stackName.value, service_name: fullName } };
+  if (!configStore.cronEnabled || !liveService.value?.cron) return;
+  return { name: "realtime", query: { stack: stackName.value, service: serviceName.value, cronHistory: "1" } };
 });
 const replicaCounts = computed(() => liveService.value?.replicas);
 const image = computed(() => serviceInfo.value?.image || spec.value?.image);

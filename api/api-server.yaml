@@ -16,8 +16,6 @@ paths:
     $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs~1{runID}'
   /api/v1/cron/runs/{runID}/artifacts:
     $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs~1{runID}~1artifacts'
-  /api/v1/cron/runs/{runID}/tasks/{taskID}/logs:
-    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs~1{runID}~1tasks~1{taskID}~1logs'
   /api/v1/cron/jobs/{jobID}/preview:
     $ref: './cron.yaml#/paths/~1api~1v1~1cron~1jobs~1{jobID}~1preview'
   /api/v1/cron/jobs/{jobID}/runs:
@@ -398,10 +396,6 @@ components:
       $ref: './cron.yaml#/components/schemas/CronArtifact'
     CronArtifactValue:
       $ref: './cron.yaml#/components/schemas/CronArtifactValue'
-    CronTaskLogs:
-      $ref: './cron.yaml#/components/schemas/CronTaskLogs'
-    CronLogLine:
-      $ref: './cron.yaml#/components/schemas/CronLogLine'
     CronLaunchPreview:
       $ref: './cron.yaml#/components/schemas/CronLaunchPreview'
     CronVisibleChange:

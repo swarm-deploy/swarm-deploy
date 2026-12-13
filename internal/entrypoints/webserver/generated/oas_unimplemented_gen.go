@@ -143,13 +143,6 @@ func (UnimplementedHandler) GetCronRun(ctx context.Context, params GetCronRunPar
 	return r, ht.ErrNotImplemented
 }
 
-// GetCronTaskLogs implements getCronTaskLogs operation.
-//
-// GET /api/v1/cron/runs/{runID}/tasks/{taskID}/logs
-func (UnimplementedHandler) GetCronTaskLogs(ctx context.Context, params GetCronTaskLogsParams) (r GetCronTaskLogsRes, _ error) {
-	return r, ht.ErrNotImplemented
-}
-
 // GetCurrentUser implements getCurrentUser operation.
 //
 // GET /api/v1/users/me

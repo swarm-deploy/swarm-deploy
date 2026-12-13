@@ -9152,136 +9152,6 @@ func (s *CronListRunsResult) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
-func (s *CronLogLine) Encode(e *jx.Encoder) {
-	e.ObjStart()
-	s.encodeFields(e)
-	e.ObjEnd()
-}
-
-// encodeFields encodes fields.
-func (s *CronLogLine) encodeFields(e *jx.Encoder) {
-	{
-		if s.Timestamp.Set {
-			e.FieldStart("timestamp")
-			s.Timestamp.Encode(e, json.EncodeDateTime)
-		}
-	}
-	{
-		e.FieldStart("stream")
-		e.Str(s.Stream)
-	}
-	{
-		e.FieldStart("text")
-		e.Str(s.Text)
-	}
-}
-
-var jsonFieldsNameOfCronLogLine = [3]string{
-	0: "timestamp",
-	1: "stream",
-	2: "text",
-}
-
-// Decode decodes CronLogLine from json.
-func (s *CronLogLine) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode CronLogLine to nil")
-	}
-	var requiredBitSet [1]uint8
-
-	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
-		switch string(k) {
-		case "timestamp":
-			if err := func() error {
-				s.Timestamp.Reset()
-				if err := s.Timestamp.Decode(d, json.DecodeDateTime); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"timestamp\"")
-			}
-		case "stream":
-			requiredBitSet[0] |= 1 << 1
-			if err := func() error {
-				v, err := d.Str()
-				s.Stream = string(v)
-				if err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"stream\"")
-			}
-		case "text":
-			requiredBitSet[0] |= 1 << 2
-			if err := func() error {
-				v, err := d.Str()
-				s.Text = string(v)
-				if err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"text\"")
-			}
-		default:
-			return d.Skip()
-		}
-		return nil
-	}); err != nil {
-		return errors.Wrap(err, "decode CronLogLine")
-	}
-	// Validate required fields.
-	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
-		0b00000110,
-	} {
-		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
-			// Mask only required fields and check equality to mask using XOR.
-			//
-			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
-			// Bits of fields which would be set are actually bits of missed fields.
-			missed := bits.OnesCount8(result)
-			for bitN := 0; bitN < missed; bitN++ {
-				bitIdx := bits.TrailingZeros8(result)
-				fieldIdx := i*8 + bitIdx
-				var name string
-				if fieldIdx < len(jsonFieldsNameOfCronLogLine) {
-					name = jsonFieldsNameOfCronLogLine[fieldIdx]
-				} else {
-					name = strconv.Itoa(fieldIdx)
-				}
-				failures = append(failures, validate.FieldError{
-					Name:  name,
-					Error: validate.ErrFieldRequired,
-				})
-				// Reset bit.
-				result &^= 1 << bitIdx
-			}
-		}
-	}
-	if len(failures) > 0 {
-		return &validate.Error{Fields: failures}
-	}
-
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *CronLogLine) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *CronLogLine) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode implements json.Marshaler.
 func (s *CronResolveRunRequest) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -11432,163 +11302,6 @@ func (s *CronStartRunRequest) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *CronStartRunRequest) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode implements json.Marshaler.
-func (s *CronTaskLogs) Encode(e *jx.Encoder) {
-	e.ObjStart()
-	s.encodeFields(e)
-	e.ObjEnd()
-}
-
-// encodeFields encodes fields.
-func (s *CronTaskLogs) encodeFields(e *jx.Encoder) {
-	{
-		e.FieldStart("availability")
-		e.Str(s.Availability)
-	}
-	{
-		e.FieldStart("reason")
-		e.Str(s.Reason)
-	}
-	{
-		e.FieldStart("truncated")
-		e.Bool(s.Truncated)
-	}
-	{
-		e.FieldStart("lines")
-		e.ArrStart()
-		for _, elem := range s.Lines {
-			elem.Encode(e)
-		}
-		e.ArrEnd()
-	}
-}
-
-var jsonFieldsNameOfCronTaskLogs = [4]string{
-	0: "availability",
-	1: "reason",
-	2: "truncated",
-	3: "lines",
-}
-
-// Decode decodes CronTaskLogs from json.
-func (s *CronTaskLogs) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode CronTaskLogs to nil")
-	}
-	var requiredBitSet [1]uint8
-
-	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
-		switch string(k) {
-		case "availability":
-			requiredBitSet[0] |= 1 << 0
-			if err := func() error {
-				v, err := d.Str()
-				s.Availability = string(v)
-				if err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"availability\"")
-			}
-		case "reason":
-			requiredBitSet[0] |= 1 << 1
-			if err := func() error {
-				v, err := d.Str()
-				s.Reason = string(v)
-				if err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"reason\"")
-			}
-		case "truncated":
-			requiredBitSet[0] |= 1 << 2
-			if err := func() error {
-				v, err := d.Bool()
-				s.Truncated = bool(v)
-				if err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"truncated\"")
-			}
-		case "lines":
-			requiredBitSet[0] |= 1 << 3
-			if err := func() error {
-				s.Lines = make([]CronLogLine, 0)
-				if err := d.Arr(func(d *jx.Decoder) error {
-					var elem CronLogLine
-					if err := elem.Decode(d); err != nil {
-						return err
-					}
-					s.Lines = append(s.Lines, elem)
-					return nil
-				}); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"lines\"")
-			}
-		default:
-			return d.Skip()
-		}
-		return nil
-	}); err != nil {
-		return errors.Wrap(err, "decode CronTaskLogs")
-	}
-	// Validate required fields.
-	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
-		0b00001111,
-	} {
-		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
-			// Mask only required fields and check equality to mask using XOR.
-			//
-			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
-			// Bits of fields which would be set are actually bits of missed fields.
-			missed := bits.OnesCount8(result)
-			for bitN := 0; bitN < missed; bitN++ {
-				bitIdx := bits.TrailingZeros8(result)
-				fieldIdx := i*8 + bitIdx
-				var name string
-				if fieldIdx < len(jsonFieldsNameOfCronTaskLogs) {
-					name = jsonFieldsNameOfCronTaskLogs[fieldIdx]
-				} else {
-					name = strconv.Itoa(fieldIdx)
-				}
-				failures = append(failures, validate.FieldError{
-					Name:  name,
-					Error: validate.ErrFieldRequired,
-				})
-				// Reset bit.
-				result &^= 1 << bitIdx
-			}
-		}
-	}
-	if len(failures) > 0 {
-		return &validate.Error{Fields: failures}
-	}
-
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *CronTaskLogs) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *CronTaskLogs) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -17137,272 +16850,6 @@ func (s *GetCronRunUnsupportedMediaType) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *GetCronRunUnsupportedMediaType) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode encodes GetCronTaskLogsBadRequest as json.
-func (s *GetCronTaskLogsBadRequest) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
-
-	unwrapped.Encode(e)
-}
-
-// Decode decodes GetCronTaskLogsBadRequest from json.
-func (s *GetCronTaskLogsBadRequest) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode GetCronTaskLogsBadRequest to nil")
-	}
-	var unwrapped CronError
-	if err := func() error {
-		if err := unwrapped.Decode(d); err != nil {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return errors.Wrap(err, "alias")
-	}
-	*s = GetCronTaskLogsBadRequest(unwrapped)
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *GetCronTaskLogsBadRequest) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *GetCronTaskLogsBadRequest) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode encodes GetCronTaskLogsConflict as json.
-func (s *GetCronTaskLogsConflict) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
-
-	unwrapped.Encode(e)
-}
-
-// Decode decodes GetCronTaskLogsConflict from json.
-func (s *GetCronTaskLogsConflict) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode GetCronTaskLogsConflict to nil")
-	}
-	var unwrapped CronError
-	if err := func() error {
-		if err := unwrapped.Decode(d); err != nil {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return errors.Wrap(err, "alias")
-	}
-	*s = GetCronTaskLogsConflict(unwrapped)
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *GetCronTaskLogsConflict) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *GetCronTaskLogsConflict) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode encodes GetCronTaskLogsForbidden as json.
-func (s *GetCronTaskLogsForbidden) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
-
-	unwrapped.Encode(e)
-}
-
-// Decode decodes GetCronTaskLogsForbidden from json.
-func (s *GetCronTaskLogsForbidden) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode GetCronTaskLogsForbidden to nil")
-	}
-	var unwrapped CronError
-	if err := func() error {
-		if err := unwrapped.Decode(d); err != nil {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return errors.Wrap(err, "alias")
-	}
-	*s = GetCronTaskLogsForbidden(unwrapped)
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *GetCronTaskLogsForbidden) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *GetCronTaskLogsForbidden) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode encodes GetCronTaskLogsNotFound as json.
-func (s *GetCronTaskLogsNotFound) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
-
-	unwrapped.Encode(e)
-}
-
-// Decode decodes GetCronTaskLogsNotFound from json.
-func (s *GetCronTaskLogsNotFound) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode GetCronTaskLogsNotFound to nil")
-	}
-	var unwrapped CronError
-	if err := func() error {
-		if err := unwrapped.Decode(d); err != nil {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return errors.Wrap(err, "alias")
-	}
-	*s = GetCronTaskLogsNotFound(unwrapped)
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *GetCronTaskLogsNotFound) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *GetCronTaskLogsNotFound) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode encodes GetCronTaskLogsServiceUnavailable as json.
-func (s *GetCronTaskLogsServiceUnavailable) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
-
-	unwrapped.Encode(e)
-}
-
-// Decode decodes GetCronTaskLogsServiceUnavailable from json.
-func (s *GetCronTaskLogsServiceUnavailable) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode GetCronTaskLogsServiceUnavailable to nil")
-	}
-	var unwrapped CronError
-	if err := func() error {
-		if err := unwrapped.Decode(d); err != nil {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return errors.Wrap(err, "alias")
-	}
-	*s = GetCronTaskLogsServiceUnavailable(unwrapped)
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *GetCronTaskLogsServiceUnavailable) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *GetCronTaskLogsServiceUnavailable) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode encodes GetCronTaskLogsUnprocessableEntity as json.
-func (s *GetCronTaskLogsUnprocessableEntity) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
-
-	unwrapped.Encode(e)
-}
-
-// Decode decodes GetCronTaskLogsUnprocessableEntity from json.
-func (s *GetCronTaskLogsUnprocessableEntity) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode GetCronTaskLogsUnprocessableEntity to nil")
-	}
-	var unwrapped CronError
-	if err := func() error {
-		if err := unwrapped.Decode(d); err != nil {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return errors.Wrap(err, "alias")
-	}
-	*s = GetCronTaskLogsUnprocessableEntity(unwrapped)
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *GetCronTaskLogsUnprocessableEntity) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *GetCronTaskLogsUnprocessableEntity) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode encodes GetCronTaskLogsUnsupportedMediaType as json.
-func (s *GetCronTaskLogsUnsupportedMediaType) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
-
-	unwrapped.Encode(e)
-}
-
-// Decode decodes GetCronTaskLogsUnsupportedMediaType from json.
-func (s *GetCronTaskLogsUnsupportedMediaType) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode GetCronTaskLogsUnsupportedMediaType to nil")
-	}
-	var unwrapped CronError
-	if err := func() error {
-		if err := unwrapped.Decode(d); err != nil {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		return errors.Wrap(err, "alias")
-	}
-	*s = GetCronTaskLogsUnsupportedMediaType(unwrapped)
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *GetCronTaskLogsUnsupportedMediaType) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *GetCronTaskLogsUnsupportedMediaType) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -30493,6 +29940,10 @@ func (s *SwarmService) encodeFields(e *jx.Encoder) {
 		e.Str(s.Mode)
 	}
 	{
+		e.FieldStart("cron")
+		e.Bool(s.Cron)
+	}
+	{
 		e.FieldStart("replicas")
 		s.Replicas.Encode(e)
 	}
@@ -30546,21 +29997,22 @@ func (s *SwarmService) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSwarmService = [14]string{
+var jsonFieldsNameOfSwarmService = [15]string{
 	0:  "id",
 	1:  "name",
 	2:  "full_name",
 	3:  "stack",
 	4:  "image",
 	5:  "mode",
-	6:  "replicas",
-	7:  "configured_replicas",
-	8:  "updated_at",
-	9:  "created_at",
-	10: "endpoint_mode",
-	11: "published_ports",
-	12: "update_parallelism",
-	13: "network_targets",
+	6:  "cron",
+	7:  "replicas",
+	8:  "configured_replicas",
+	9:  "updated_at",
+	10: "created_at",
+	11: "endpoint_mode",
+	12: "published_ports",
+	13: "update_parallelism",
+	14: "network_targets",
 }
 
 // Decode decodes SwarmService from json.
@@ -30644,8 +30096,20 @@ func (s *SwarmService) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"mode\"")
 			}
-		case "replicas":
+		case "cron":
 			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Bool()
+				s.Cron = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cron\"")
+			}
+		case "replicas":
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.Replicas.Decode(d); err != nil {
 					return err
@@ -30665,7 +30129,7 @@ func (s *SwarmService) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"configured_replicas\"")
 			}
 		case "updated_at":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -30752,8 +30216,8 @@ func (s *SwarmService) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b01111111,
-		0b00000001,
+		0b11111111,
+		0b00000010,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

@@ -200,50 +200,6 @@ paths:
           $ref: '#/components/responses/CronUnprocessableEntity'
         '503':
           $ref: '#/components/responses/CronServiceUnavailable'
-  /api/v1/cron/runs/{runID}/tasks/{taskID}/logs:
-    get:
-      operationId: getCronTaskLogs
-      parameters:
-      - name: runID
-        in: path
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - name: taskID
-        in: path
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - name: tail
-        in: query
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 200
-      responses:
-        '200':
-          description: Bounded task log tail and availability.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CronTaskLogs'
-        '400':
-          $ref: '#/components/responses/CronBadRequest'
-        '403':
-          $ref: '#/components/responses/CronForbidden'
-        '404':
-          $ref: '#/components/responses/CronNotFound'
-        '409':
-          $ref: '#/components/responses/CronConflict'
-        '415':
-          $ref: '#/components/responses/CronUnsupportedMediaType'
-        '422':
-          $ref: '#/components/responses/CronUnprocessableEntity'
-        '503':
-          $ref: '#/components/responses/CronServiceUnavailable'
   /api/v1/cron/jobs/{jobID}/preview:
     get:
       operationId: getCronLaunchPreview
@@ -1011,44 +967,6 @@ components:
           type: string
         value:
           description: Canonical scalar text.
-          type: string
-    CronTaskLogs:
-      type: object
-      required:
-      - availability
-      - reason
-      - truncated
-      - lines
-      properties:
-        availability:
-          description: Availability of logs for the task.
-          type: string
-        reason:
-          description: Stable explanation of unavailable or truncated logs.
-          type: string
-        truncated:
-          description: Whether limits or framing errors omitted output.
-          type: boolean
-        lines:
-          description: Decoded bounded log lines.
-          type: array
-          items:
-            $ref: '#/components/schemas/CronLogLine'
-    CronLogLine:
-      type: object
-      required:
-      - stream
-      - text
-      properties:
-        timestamp:
-          description: Docker timestamp, if present.
-          type: string
-          format: date-time
-        stream:
-          description: Originating Docker log stream.
-          type: string
-        text:
-          description: Safe log text with control characters escaped.
           type: string
     CronLaunchPreview:
       type: object

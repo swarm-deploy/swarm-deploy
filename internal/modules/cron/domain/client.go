@@ -19,8 +19,6 @@ type Reader interface {
 // Client adds logs and operator actions to the read-only Cron port.
 type Client interface {
 	Reader
-	// GetTaskLogs returns a bounded tail of logs for a task attributed to the run.
-	GetTaskLogs(ctx context.Context, runID, taskID string, tail int32) (TaskLogs, error)
 	// GetLaunchPreview returns an allowlisted comparison and admission decision.
 	GetLaunchPreview(ctx context.Context, jobID, rerunOf string) (LaunchPreview, error)
 	// StartRun submits an idempotent launch using the previewed service revision.

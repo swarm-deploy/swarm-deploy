@@ -1,23 +1,22 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { fetchCronRunArtifacts, type CronArtifact, type CronRunDetails } from "../../api/cron";
+import { fetchCronRunArtifacts, type CronArtifact } from "../../api/cron";
 import { t } from "../../i18n";
 import { formatDate } from "../../utils/format";
 import AppTable from "../common/AppTable.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import CronErrorNotice from "./CronErrorNotice.vue";
 
-const props = defineProps<{ runID: string; details: CronRunDetails }>();
+const props = defineProps<{ runID: string; summaryFields?: string[] }>();
 const artifacts = ref<CronArtifact[]>([]);
 const outputFields = ref<string[]>([]);
-const cursor = ref("");
+const cursor = ref<string>();
 const loading = ref(false);
 const error = ref<unknown>();
 let generation = 0;
 
 const fields = computed(() => [...new Set([
-  ...(props.details.run?.spec_summary?.output_fields ?? []),
-  ...props.details.tasks.flatMap((task) => task.rules?.output_fields ?? []),
+  ...(props.summaryFields ?? []),
   ...outputFields.value,
   ...artifacts.value.flatMap((artifact) => Object.keys(artifact.fields)),
 ])]);
@@ -27,13 +26,13 @@ async function loadRemaining() {
   loading.value = true;
   error.value = undefined;
   try {
-    while (cursor.value && currentGeneration === generation) {
+    do {
       const page = await fetchCronRunArtifacts(props.runID, { cursor: cursor.value });
       if (currentGeneration !== generation) return;
       artifacts.value.push(...page.artifacts);
       outputFields.value.push(...page.output_fields);
-      cursor.value = page.next_cursor;
-    }
+      cursor.value = page.next_cursor || undefined;
+    } while (cursor.value);
   } catch (failure) {
     if (currentGeneration === generation) error.value = failure;
   } finally {
@@ -41,11 +40,11 @@ async function loadRemaining() {
   }
 }
 
-watch(() => props.details, (details) => {
+watch(() => props.runID, () => {
   generation++;
-  artifacts.value = [...details.artifacts];
+  artifacts.value = [];
   outputFields.value = [];
-  cursor.value = details.artifacts_next_cursor;
+  cursor.value = undefined;
   void loadRemaining();
 }, { immediate: true });
 onBeforeUnmount(() => { generation++; });
@@ -82,6 +81,6 @@ onBeforeUnmount(() => { generation++; });
     </tr>
   </AppTable>
   <AppTableEmpty v-if="loading" role="status" :message="t('common.loading')" />
-  <CronErrorNotice v-else-if="error" :error="error" :retry="loadRemaining" :last-reconcile="details.last_reconcile_at" />
+  <CronErrorNotice v-else-if="error" :error="error" :retry="loadRemaining" />
   <AppTableEmpty v-else-if="!artifacts.length" :message="t('cron.noArtifacts')" />
 </template>

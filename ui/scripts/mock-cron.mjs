@@ -1,14 +1,27 @@
 // In-memory Cron Controller fixtures for the mock UI.
+const definitions = [
+  { id: "backup", name: "ops_backup", stack: "ops", schedule: "0 * * * *", image: "example.test/backup:v2" },
+  { id: "cleanup", name: "ops_cleanup", stack: "ops", schedule: "30 2 * * *", image: "example.test/cleanup:v1" },
+];
+
+export const cronSwarmServices = definitions.map((job) => ({
+  id: `service-${job.id}`,
+  name: job.name.slice(job.stack.length + 1),
+  full_name: job.name,
+  stack: job.stack,
+  image: job.image,
+  mode: "replicated",
+  cron: true,
+  configured_replicas: 0,
+  replicas: { running: 0, desired: 0 },
+  updated_at: new Date().toISOString(),
+}));
+
 export function registerCronMocks(app) {
   const time = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
-  const definitions = [
-    { id: "backup", name: "ops_backup", stack: "ops", schedule: "0 * * * *", image: "example.test/backup:v2" },
-    { id: "reports", name: "analytics_daily-report", stack: "analytics", schedule: "0 6 * * *", image: "example.test/reports:v1" },
-    { id: "cleanup", name: "ops_cleanup", stack: "ops", schedule: "30 2 * * *", image: "example.test/cleanup:v1" },
-  ];
   const summary = (job) => ({
     service_id: `service-${job.id}`, service_version: 12, image: job.image, image_digest: "sha256:0123456789abcdef",
-    mode: "replicated-job", replicas: 1, restart_policy_condition: "none", update_failure_action: "pause",
+    mode: "replicated", replicas: 0, restart_policy_condition: "none", update_failure_action: "pause",
     schedule: job.schedule, effective_tz: "Europe/Moscow", rules_source: "service", output_fields: ["result", "count"],
     env_count: 2, args_count: 1, mounts_count: 1, secrets_count: 1, configs_count: 0,
   });
@@ -22,7 +35,7 @@ export function registerCronMocks(app) {
   });
   const runs = [makeRun(definitions[0], "run-1042", "succeeded", -30),
     makeRun(definitions[0], "run-1039", "succeeded", -90, "manual"),
-    makeRun(definitions[1], "run-1041", "failed", -120), makeRun(definitions[2], "run-1040", "succeeded", -300)];
+    makeRun(definitions[1], "run-1040", "succeeded", -300)];
   const getJob = (id) => definitions.find((item) => item.id === id);
   const getRun = (id) => runs.find((item) => item.run_id === id);
   const notFound = (c) => c.json({ error_code: "not_found", error_message: "Cron resource not found" }, 404);
@@ -76,15 +89,6 @@ export function registerCronMocks(app) {
     const run = getRun(c.req.param("id"));
     return run ? c.json({ artifacts: artifactsFor(run).filter((item) => matchesField(item, c.req.query())),
       output_fields: ["result", "count"], next_cursor: "" }) : notFound(c);
-  });
-  app.get("/api/v1/cron/runs/:id/tasks/:task/logs", (c) => {
-    const run = getRun(c.req.param("id"));
-    if (!run || c.req.param("task") !== `task-${run.run_id}`) return notFound(c);
-    return c.json({ availability: "available", reason: "", truncated: false, lines: [
-      { timestamp: run.started_at, stream: "stdout", text: "Starting scheduled job" },
-      { timestamp: run.finished_at, stream: run.status === "failed" ? "stderr" : "stdout",
-        text: run.status === "failed" ? "Job failed: upstream unavailable" : "Job completed successfully" },
-    ] });
   });
   app.get("/api/v1/cron/jobs/:id/preview", (c) => {
     const job = getJob(c.req.param("id"));

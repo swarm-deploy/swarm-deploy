@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 
 import { t } from "../../i18n";
-import { useConfigStore } from "../../stores/config";
 import { useUIStore, type ThemeMode } from "../../stores/ui";
 import SidebarIcon from "./SidebarIcon.vue";
 
@@ -17,7 +16,6 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const uiStore = useUIStore();
-const configStore = useConfigStore();
 const moreOpen = ref(false);
 const appearanceOpen = ref(false);
 const installHelpOpen = ref(false);
@@ -56,7 +54,6 @@ const moreLinks = computed(() => [
   { to: "/cluster", label: t("navigation.cluster"), icon: "cluster" },
   { to: "/networks", label: t("common.networks"), icon: "networks" },
   { to: "/secrets", label: t("common.secrets"), icon: "secrets" },
-  ...(configStore.cronEnabled ? [{ to: "/cron", label: t("cron.title"), icon: "cron" }] : []),
 ]);
 
 const appVersion = computed(() => {

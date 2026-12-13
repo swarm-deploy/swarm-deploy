@@ -5,8 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RealtimeView from "./RealtimeView.vue";
 import { usePageStore } from "../stores/page";
 
+vi.hoisted(() => {
+  window.matchMedia = () => ({ matches: false }) as MediaQueryList;
+});
+
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }));
-vi.mock("vue-router", () => ({ useRoute: () => route }));
+vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ replace: vi.fn() }) }));
 
 const apiMocks = vi.hoisted(() => ({
   fetchSwarmServices: vi.fn(),

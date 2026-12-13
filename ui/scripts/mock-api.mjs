@@ -3,7 +3,7 @@ import { createMockServer } from "@scalar/mock-server";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { fileURLToPath } from "node:url";
-import { registerCronMocks } from "./mock-cron.mjs";
+import { cronSwarmServices, registerCronMocks } from "./mock-cron.mjs";
 
 const hostname = "127.0.0.1";
 const port = Number.parseInt(process.env.MOCK_API_PORT || "4010", 10);
@@ -126,6 +126,7 @@ function deploymentActivity(interval) {
 }
 
 const swarmServices = [
+  ...cronSwarmServices,
   {
     id: "svc-web-api-01", name: "web-api", full_name: "platform_web-api", stack: "platform",
     image: "registry.example.test/platform/web-api:v2.14.3", mode: "replicated",
@@ -426,9 +427,10 @@ app.put("/api/v1/swarm/services/:serviceID/replicas", async (context) => {
 
 app.get("/api/v1/swarm/services", (context) => {
   const nodeIDs = context.req.queries("node_id") || [];
-  if (!nodeIDs.length) return context.json({ services: swarmServices });
+  const services = swarmServices.map((service) => ({ cron: false, ...service }));
+  if (!nodeIDs.length) return context.json({ services });
   const selected = new Set(nodeIDs);
-  return context.json({ services: swarmServices.filter((service) =>
+  return context.json({ services: services.filter((service) =>
     (tasksByService[service.id] || []).some((task) => selected.has(task.node))) });
 });
 

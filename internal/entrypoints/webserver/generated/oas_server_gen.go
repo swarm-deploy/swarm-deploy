@@ -83,10 +83,6 @@ type Handler interface {
 	//
 	// GET /api/v1/cron/runs/{runID}
 	GetCronRun(ctx context.Context, params GetCronRunParams) (GetCronRunRes, error)
-	// GetCronTaskLogs implements getCronTaskLogs operation.
-	//
-	// GET /api/v1/cron/runs/{runID}/tasks/{taskID}/logs
-	GetCronTaskLogs(ctx context.Context, params GetCronTaskLogsParams) (GetCronTaskLogsRes, error)
 	// GetCurrentUser implements getCurrentUser operation.
 	//
 	// GET /api/v1/users/me

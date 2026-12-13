@@ -3697,46 +3697,6 @@ func (s *CronListRunsResult) SetLastReconcileAt(val OptDateTime) {
 
 func (*CronListRunsResult) listCronRunsRes() {}
 
-// Ref: #/components/schemas/CronLogLine
-type CronLogLine struct {
-	// Docker timestamp, if present.
-	Timestamp OptDateTime `json:"timestamp"`
-	// Originating Docker log stream.
-	Stream string `json:"stream"`
-	// Safe log text with control characters escaped.
-	Text string `json:"text"`
-}
-
-// GetTimestamp returns the value of Timestamp.
-func (s *CronLogLine) GetTimestamp() OptDateTime {
-	return s.Timestamp
-}
-
-// GetStream returns the value of Stream.
-func (s *CronLogLine) GetStream() string {
-	return s.Stream
-}
-
-// GetText returns the value of Text.
-func (s *CronLogLine) GetText() string {
-	return s.Text
-}
-
-// SetTimestamp sets the value of Timestamp.
-func (s *CronLogLine) SetTimestamp(val OptDateTime) {
-	s.Timestamp = val
-}
-
-// SetStream sets the value of Stream.
-func (s *CronLogLine) SetStream(val string) {
-	s.Stream = val
-}
-
-// SetText sets the value of Text.
-func (s *CronLogLine) SetText(val string) {
-	s.Text = val
-}
-
 // Ref: #/components/schemas/CronResolveRunRequest
 type CronResolveRunRequest struct {
 	ServiceID      string    `json:"service_id"`
@@ -4796,60 +4756,6 @@ func (s *CronStartRunRequest) SetServiceID(val string) {
 func (s *CronStartRunRequest) SetServiceVersion(val uint64) {
 	s.ServiceVersion = val
 }
-
-// Ref: #/components/schemas/CronTaskLogs
-type CronTaskLogs struct {
-	// Availability of logs for the task.
-	Availability string `json:"availability"`
-	// Stable explanation of unavailable or truncated logs.
-	Reason string `json:"reason"`
-	// Whether limits or framing errors omitted output.
-	Truncated bool `json:"truncated"`
-	// Decoded bounded log lines.
-	Lines []CronLogLine `json:"lines"`
-}
-
-// GetAvailability returns the value of Availability.
-func (s *CronTaskLogs) GetAvailability() string {
-	return s.Availability
-}
-
-// GetReason returns the value of Reason.
-func (s *CronTaskLogs) GetReason() string {
-	return s.Reason
-}
-
-// GetTruncated returns the value of Truncated.
-func (s *CronTaskLogs) GetTruncated() bool {
-	return s.Truncated
-}
-
-// GetLines returns the value of Lines.
-func (s *CronTaskLogs) GetLines() []CronLogLine {
-	return s.Lines
-}
-
-// SetAvailability sets the value of Availability.
-func (s *CronTaskLogs) SetAvailability(val string) {
-	s.Availability = val
-}
-
-// SetReason sets the value of Reason.
-func (s *CronTaskLogs) SetReason(val string) {
-	s.Reason = val
-}
-
-// SetTruncated sets the value of Truncated.
-func (s *CronTaskLogs) SetTruncated(val bool) {
-	s.Truncated = val
-}
-
-// SetLines sets the value of Lines.
-func (s *CronTaskLogs) SetLines(val []CronLogLine) {
-	s.Lines = val
-}
-
-func (*CronTaskLogs) getCronTaskLogsRes() {}
 
 // Ref: #/components/schemas/CronVisibleChange
 type CronVisibleChange struct {
@@ -7342,34 +7248,6 @@ func (*GetCronRunUnprocessableEntity) getCronRunRes() {}
 type GetCronRunUnsupportedMediaType CronError
 
 func (*GetCronRunUnsupportedMediaType) getCronRunRes() {}
-
-type GetCronTaskLogsBadRequest CronError
-
-func (*GetCronTaskLogsBadRequest) getCronTaskLogsRes() {}
-
-type GetCronTaskLogsConflict CronError
-
-func (*GetCronTaskLogsConflict) getCronTaskLogsRes() {}
-
-type GetCronTaskLogsForbidden CronError
-
-func (*GetCronTaskLogsForbidden) getCronTaskLogsRes() {}
-
-type GetCronTaskLogsNotFound CronError
-
-func (*GetCronTaskLogsNotFound) getCronTaskLogsRes() {}
-
-type GetCronTaskLogsServiceUnavailable CronError
-
-func (*GetCronTaskLogsServiceUnavailable) getCronTaskLogsRes() {}
-
-type GetCronTaskLogsUnprocessableEntity CronError
-
-func (*GetCronTaskLogsUnprocessableEntity) getCronTaskLogsRes() {}
-
-type GetCronTaskLogsUnsupportedMediaType CronError
-
-func (*GetCronTaskLogsUnsupportedMediaType) getCronTaskLogsRes() {}
 
 // GetDeploymentInitJobLogsNotFound is response for GetDeploymentInitJobLogs operation.
 type GetDeploymentInitJobLogsNotFound struct{}
@@ -13929,9 +13807,11 @@ type SwarmService struct {
 	Name     string `json:"name"`
 	FullName string `json:"full_name"`
 	// Docker stack namespace, or an empty string for standalone services.
-	Stack    string               `json:"stack"`
-	Image    string               `json:"image"`
-	Mode     string               `json:"mode"`
+	Stack string `json:"stack"`
+	Image string `json:"image"`
+	Mode  string `json:"mode"`
+	// The live service carries the Cron Controller schedule label.
+	Cron     bool                 `json:"cron"`
 	Replicas SwarmServiceReplicas `json:"replicas"`
 	// Configured ServiceSpec replica count, present only for replicated services.
 	ConfiguredReplicas OptInt64                         `json:"configured_replicas"`
@@ -13971,6 +13851,11 @@ func (s *SwarmService) GetImage() string {
 // GetMode returns the value of Mode.
 func (s *SwarmService) GetMode() string {
 	return s.Mode
+}
+
+// GetCron returns the value of Cron.
+func (s *SwarmService) GetCron() bool {
+	return s.Cron
 }
 
 // GetReplicas returns the value of Replicas.
@@ -14041,6 +13926,11 @@ func (s *SwarmService) SetImage(val string) {
 // SetMode sets the value of Mode.
 func (s *SwarmService) SetMode(val string) {
 	s.Mode = val
+}
+
+// SetCron sets the value of Cron.
+func (s *SwarmService) SetCron(val bool) {
+	s.Cron = val
 }
 
 // SetReplicas sets the value of Replicas.

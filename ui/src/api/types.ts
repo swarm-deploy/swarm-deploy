@@ -129,6 +129,7 @@ export interface SwarmService {
   stack: string;
   image: string;
   mode: string;
+  cron: boolean;
   replicas: SwarmServiceReplicas;
   configured_replicas?: number;
   updated_at: string;

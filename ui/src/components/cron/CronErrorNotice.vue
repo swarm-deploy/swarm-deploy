@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { RouteLocationRaw } from "vue-router";
 import { ApiError } from "../../api/client";
 import { enumLabel, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
@@ -10,7 +9,7 @@ const props = defineProps<{
   error: unknown;
   lastReconcile?: string;
   retry?: () => void;
-  runLink?: (runID: string) => RouteLocationRaw;
+  openRun?: (runID: string) => void;
 }>();
 
 const apiError = computed(() => props.error instanceof ApiError ? props.error : undefined);
@@ -36,9 +35,9 @@ const message = computed(() => {
     <span v-else-if="apiError && !['cron_disabled', 'cron_unavailable', 'not_found', 'launch_blocked', 'version_unavailable'].includes(apiError.code ?? '')">
       {{ apiError.message }}
     </span>
-    <RouterLink v-if="apiError?.blockingRunID && runLink" :to="runLink(apiError.blockingRunID)">
+    <button v-if="apiError?.blockingRunID && openRun" type="button" class="cron-link" @click="openRun(apiError.blockingRunID)">
       {{ t('cron.runID', { runId: apiError.blockingRunID }) }}
-    </RouterLink>
+    </button>
     <AppButton v-if="retry && apiError?.code !== 'cron_disabled' && apiError?.code !== 'not_found'" compact variant="secondary" @click="retry">
       {{ t('common.retry') }}
     </AppButton>

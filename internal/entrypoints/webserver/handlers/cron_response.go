@@ -192,23 +192,6 @@ func cronArtifactValue(source domain.ArtifactValue) generated.CronArtifactValue 
 	}
 }
 
-func cronTaskLogs(source domain.TaskLogs) generated.CronTaskLogs {
-	return generated.CronTaskLogs{
-		Availability: source.Availability,
-		Reason:       source.Reason,
-		Truncated:    source.Truncated,
-		Lines:        cronSlice(source.Lines, cronLogLine),
-	}
-}
-
-func cronLogLine(source domain.LogLine) generated.CronLogLine {
-	return generated.CronLogLine{
-		Timestamp: cronOptional(source.Timestamp, generated.NewOptDateTime),
-		Stream:    source.Stream,
-		Text:      source.Text,
-	}
-}
-
 func cronLaunchPreview(source domain.LaunchPreview) generated.CronLaunchPreview {
 	return generated.CronLaunchPreview{
 		JobID:                     source.JobID,

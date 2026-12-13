@@ -3,7 +3,6 @@ import { locale, t } from "../../i18n";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 
-import { useConfigStore } from "../../stores/config";
 import { useUIStore, type ThemeMode } from "../../stores/ui";
 import SidebarIcon from "./SidebarIcon.vue";
 
@@ -18,7 +17,6 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const uiStore = useUIStore();
-const configStore = useConfigStore();
 const userMenuRef = ref<HTMLDetailsElement | null>(null);
 
 const themeOptions: Array<{ value: ThemeMode; label: string }> = [
@@ -37,7 +35,6 @@ const links = computed(() => [
   { to: "/cluster", label: t("navigation.cluster"), icon: "cluster" },
   { to: "/networks", label: t("common.networks"), icon: "networks" },
   { to: "/secrets", label: t("common.secrets"), icon: "secrets" },
-  ...(configStore.cronEnabled ? [{ to: "/cron", label: t("cron.title"), icon: "cron" }] : []),
 ]);
 
 const secondaryLinks = [{ to: "/events", label: t("navigation.eventsAlerts"), icon: "events" }];

@@ -21,7 +21,6 @@ import (
 )
 
 const rpcTimeout = 10 * time.Second
-const logsTimeout = 30 * time.Second
 
 // Client implements the Cron domain ports over a gRPC connection.
 type Client struct {
@@ -130,17 +129,6 @@ func (c *Client) ListRunArtifacts(
 		return domain.ListArtifactsResult{}, translateError(err)
 	}
 	return mapListRunArtifactsResponse(response), nil
-}
-
-// GetTaskLogs returns a bounded log tail for an attributed task.
-func (c *Client) GetTaskLogs(ctx context.Context, runID, taskID string, tail int32) (domain.TaskLogs, error) {
-	ctx, cancel := context.WithTimeout(ctx, logsTimeout)
-	defer cancel()
-	response, err := c.api.GetTaskLogs(ctx, &pb.GetTaskLogsRequest{RunId: runID, TaskId: taskID, Tail: tail})
-	if err != nil {
-		return domain.TaskLogs{}, translateError(err)
-	}
-	return mapGetTaskLogsResponse(response), nil
 }
 
 // GetLaunchPreview returns allowlisted launch inputs and the admission decision.
