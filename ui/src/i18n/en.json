@@ -1532,6 +1532,8 @@
     "finishedAt": "Finished at",
     "artifacts": "Artifacts",
     "openArtifacts": "Open artifacts for run #{runId}",
+    "logs": "Logs",
+    "runSections": "Run details sections",
     "stream": "Stream",
     "observedAt": "Observed at",
     "showArtifact": "Show source",

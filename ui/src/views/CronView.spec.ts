@@ -3,7 +3,7 @@ import { createPinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRouter, createWebHistory, RouterView } from "vue-router";
 import type { CronArtifact, CronJob, CronLaunchPreview, CronRun, CronRunDetails, CronRunTask, CronSpecSummary } from "../api/cron";
-import { t } from "../i18n";
+import { i18n, t } from "../i18n";
 import { router as appRouter } from "../router";
 import * as assistantRouting from "../router/assistant";
 import { getWebBasePath } from "../runtimeConfig";
@@ -76,6 +76,8 @@ beforeEach(() => {
     "/api/v1/cron/jobs": () => Response.json({ jobs: [job], last_reconcile_at: reconciledAt }),
     "/api/v1/cron/runs": () => Response.json({ runs: [run], next_cursor: "", schedule_gaps: [] }),
     "/api/v1/cron/runs/427": () => Response.json(details),
+    "/api/v1/cron/runs/427/artifacts": () => Response.json({ artifacts: [], output_fields: [], next_cursor: "" }),
+    "/api/v1/cron/runs/427/tasks/task-1/logs": () => Response.json({ availability: "available", reason: "", truncated: false, lines: [] }),
     "/api/v1/cron/runs/426": () => Response.json({ ...details, run: { ...run, run_id: "426" }, original_run: undefined }),
     "/api/v1/cron/runs/428": () => Response.json({ ...details, run: { ...run, run_id: "428", rerun_of: "427" } }),
     "/api/v1/cron/jobs/backup-job/preview": () => Response.json(preview),
@@ -85,6 +87,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  i18n.global.locale.value = "en";
   cleanup.splice(0).reverse().forEach((fn) => fn());
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -260,6 +263,30 @@ describe("Cron run history and routing", () => {
 });
 
 describe("Cron run details", () => {
+  it.each([
+    ["en", ["Status", "Artifacts", "Logs"]],
+    ["ru", ["Статус", "Артефакты", "Логи"]],
+  ] as const)("shows accessible localized tabs in %s", async (locale, labels) => {
+    i18n.global.locale.value = locale;
+    const { wrapper } = await openPage("/cron/runs/427");
+    const drawer = wrapper.get('[role="dialog"]');
+    const tabs = drawer.findAll('[role="tab"]');
+    expect(tabs.map((tab) => tab.text())).toEqual(labels);
+    expect(tabs[0].attributes("aria-selected")).toBe("true");
+    expect(drawer.get('#cron-run-status-panel').isVisible()).toBe(true);
+    expect(drawer.get('#cron-run-artifacts-panel').isVisible()).toBe(false);
+    await tabs[1].trigger("keydown", { key: "ArrowRight" });
+    expect(tabs[2].attributes("aria-selected")).toBe("true");
+    expect(drawer.get('#cron-run-logs-panel').isVisible()).toBe(true);
+    expect(drawer.get('#cron-run-status-panel').isVisible()).toBe(false);
+  });
+
+  it("opens the artifacts tab from an artifacts link", async () => {
+    const { wrapper } = await openPage("/cron/runs/427#cron-artifacts");
+    expect(wrapper.get('#cron-run-artifacts-tab').attributes('aria-selected')).toBe('true');
+    expect(wrapper.get('#cron-run-artifacts-panel').isVisible()).toBe(true);
+  });
+
   it("shows artifact fields independently of unavailable task logs", async () => {
     handlers["/api/v1/cron/runs/427/tasks/task-1/logs"] = () => Response.json({
       availability: "unavailable", reason: "task_logs_empty_or_purged", truncated: false, lines: [],
@@ -270,23 +297,20 @@ describe("Cron run details", () => {
     });
     const { wrapper } = await openPage("/cron/runs/427");
     const table = () => wrapper.get('table[aria-label="Artifacts"]');
-    expect(table().findAll("th").map((th) => th.text())).toEqual(["Time", "Stream", "database", "rule_only", "artifact_only"]);
+    expect(table().findAll("th").map((th) => th.text())).toEqual(["Time", "Stream", "database", "rule_only", "second_page", "metadata_only", "artifact_only"]);
+    expect(table().text()).toContain("archive");
+    expect(requestURLs("/artifacts").at(-1)?.searchParams.get("cursor")).toBe("artifact-page-2");
+    expect(wrapper.find('nav[aria-label="Artifact pages"]').exists()).toBe(false);
     expect(table().text()).not.toContain(artifact.sanitized_source);
     expect(table().find("button").exists()).toBe(false);
     expect(requestURLs("/tasks/task-1/logs")).toHaveLength(0);
-    await button(wrapper, "Load logs").trigger("click");
+    await wrapper.get('#cron-run-logs-tab').trigger('click');
     await flushPromises();
     expect(requestURLs("/tasks/task-1/logs")[0].searchParams.get("tail")).toBe("200");
-    expect(wrapper.text()).toContain("Logs unavailable");
     expect(wrapper.text()).toContain("Task logs are empty or have been purged.");
     expect(wrapper.text()).not.toContain(t("cron.noLogLines"));
     expect(table().text()).not.toContain(artifact.sanitized_source);
 
-    await wrapper.get('nav[aria-label="Artifact pages"] button:last-child').trigger("click");
-    await flushPromises();
-    expect(requestURLs("/artifacts").at(-1)?.searchParams.get("cursor")).toBe("artifact-page-2");
-    expect(table().findAll("th").map((th) => th.text())).toContain("metadata_only");
-    expect(table().text()).toContain("archive");
   });
 
   it("shows artifacts without filter controls", async () => {
@@ -294,7 +318,23 @@ describe("Cron run details", () => {
     const drawer = wrapper.get('[role="dialog"]');
     expect(drawer.find(".cron-artifact-filters").exists()).toBe(false);
     expect(drawer.find('table[aria-label="Artifacts"]').exists()).toBe(true);
-    expect(requestURLs("/artifacts")).toHaveLength(0);
+    expect(requestURLs("/artifacts")).toHaveLength(1);
+  });
+
+  it("retains loaded artifacts and retries a failed continuation", async () => {
+    handlers["/api/v1/cron/runs/427/artifacts"] = () => notice("cron_unavailable", 503);
+    const { wrapper } = await openPage("/cron/runs/427");
+    await wrapper.get('#cron-run-artifacts-tab').trigger('click');
+    expect(wrapper.get('table[aria-label="Artifacts"]').text()).toContain("users");
+    expect(wrapper.get('#cron-run-artifacts-panel [role="alert"]').text()).toContain(t("cron.unavailable"));
+    handlers["/api/v1/cron/runs/427/artifacts"] = () => Response.json({
+      artifacts: [{ ...artifact, artifact_id: "artifact-2", fields: { result: { type: "string", value: "retried" } } }],
+      output_fields: [], next_cursor: "",
+    });
+    await button(wrapper, "Retry").trigger("click");
+    await flushPromises();
+    expect(wrapper.get('table[aria-label="Artifacts"]').text()).toContain("retried");
+    expect(requestURLs("/artifacts")).toHaveLength(2);
   });
 
   it("shows available bounded logs and only gives Assistant the run identifier", async () => {
@@ -304,15 +344,17 @@ describe("Cron run details", () => {
     });
     const ask = vi.spyOn(assistantRouting, "openNewAssistantChat");
     const { wrapper, router, assistantStore } = await openPage("/cron/runs/427", "/", true);
-    await button(wrapper, "Load logs").trigger("click");
+    await wrapper.get('#cron-run-logs-tab').trigger('click');
     await flushPromises();
     const logs = wrapper.get('[role="region"][aria-label="Task logs"]');
     expect(logs.text()).toContain("stderr");
     expect(logs.text()).toContain("example output line");
     expect(logs.text()).toContain(formatDate(recordedAt));
-    expect(wrapper.text()).toContain("Logs available");
     expect(wrapper.text()).toContain("Log output was truncated.");
-    expect(wrapper.findAll("button").map((item) => item.text())).toContain(t("logs.wrap"));
+    const panel = wrapper.get('#cron-run-logs-panel');
+    expect(panel.findAll('button')).toHaveLength(0);
+    expect(panel.text()).not.toContain('task-1');
+    expect(panel.text()).not.toContain('Image');
     await button(wrapper, "Ask Assistant").trigger("click");
     await flushPromises();
     expect(ask).toHaveBeenCalledWith(router);

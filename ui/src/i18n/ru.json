@@ -1532,6 +1532,8 @@
     "finishedAt": "Время завершения",
     "artifacts": "Артефакты",
     "openArtifacts": "Открыть артефакты запуска №{runId}",
+    "logs": "Логи",
+    "runSections": "Разделы запуска",
     "stream": "Поток",
     "observedAt": "Время наблюдения",
     "showArtifact": "Показать источник",

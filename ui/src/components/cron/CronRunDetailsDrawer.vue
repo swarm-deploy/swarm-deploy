@@ -10,9 +10,9 @@ import { formatDate } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AppDrawer from "../common/AppDrawer.vue";
-import AppPanel from "../common/AppPanel.vue";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
+import AppTabs from "../common/AppTabs.vue";
 import CronErrorNotice from "./CronErrorNotice.vue";
 import CronResolveModal from "./CronResolveModal.vue";
 import CronRunArtifacts from "./CronRunArtifacts.vue";
@@ -41,6 +41,12 @@ const job = computed(() => run.value ? props.jobs.get(run.value.job_id) : undefi
 const loading = ref(false);
 const error = ref<unknown>();
 const resolveOpen = ref(false);
+const activeTab = ref(props.showArtifacts ? "artifacts" : "status");
+const tabs = computed(() => [
+  { value: "status", label: t("common.status"), id: "cron-run-status-tab", panelId: "cron-run-status-panel" },
+  { value: "artifacts", label: t("cron.artifacts"), id: "cron-run-artifacts-tab", panelId: "cron-run-artifacts-panel" },
+  { value: "logs", label: t("cron.logs"), id: "cron-run-logs-tab", panelId: "cron-run-logs-panel" },
+]);
 const artifactsHeading = ref<HTMLElement>();
 
 async function load() {
@@ -76,6 +82,9 @@ watch([() => props.showArtifacts, artifactsHeading], ([show, heading]) => {
   heading.focus({ preventScroll: true });
   heading.scrollIntoView?.({ block: "start" });
 }, { flush: "post" });
+watch(() => props.showArtifacts, (show) => {
+  if (show) activeTab.value = "artifacts";
+});
 
 onMounted(load);
 </script>
@@ -104,6 +113,8 @@ onMounted(load);
       <AppTableEmpty v-if="loading" role="status" :message="t('common.loading')" />
       <CronErrorNotice v-else-if="error" :error="error" :retry="load" :last-reconcile="lastReconcile" :run-link="runLink" />
       <template v-else-if="details && run">
+        <AppTabs v-model="activeTab" class="cron-drawer-tabs" :tabs="tabs" :label="t('cron.runSections')" density="compact" />
+        <div v-show="activeTab === 'status'" id="cron-run-status-panel" class="cron-content" role="tabpanel" aria-labelledby="cron-run-status-tab">
         <div v-if="details.original_run || run.rerun_of || details.reruns.length" class="cron-actions">
           <RouterLink v-if="details.original_run || run.rerun_of" :to="runLink(details.original_run?.run_id || run.rerun_of)">
             {{ t('cron.originalRun', { runId: details.original_run?.run_id || run.rerun_of }) }}
@@ -114,8 +125,6 @@ onMounted(load);
           </RouterLink>
         </div>
 
-        <AppPanel tag="section">
-          <template #header><h3>{{ t('cron.processStatus') }}</h3></template>
           <div v-if="run.reason" class="cron-notice" role="status">
             <strong>{{ enumLabel('cron.reasons', run.reason) }}</strong>
           </div>
@@ -124,6 +133,8 @@ onMounted(load);
             <div><dt>{{ t('cron.startedAt') }}</dt><dd>{{ formatDate(run.started_at) }}</dd></div>
             <div><dt>{{ t('cron.finishedAt') }}</dt><dd>{{ formatDate(run.finished_at) }}</dd></div>
             <div><dt>{{ t('common.duration') }}</dt><dd>{{ executionDuration(run.started_at, run.finished_at) }}</dd></div>
+            <div><dt>{{ t('cron.jobID') }}</dt><dd><code class="cron-id-row">{{ run.job_id }}</code></dd></div>
+            <div><dt>{{ t('cron.serviceID') }}</dt><dd><code class="cron-id-row">{{ run.service_id || t('common.notApplicable') }}</code></dd></div>
           </dl>
           <div v-if="details.slot_held || run.blocking_run_id" class="cron-actions">
             <AppStatusBadge v-if="details.slot_held" variant="warning">{{ t('cron.slotHeld') }}</AppStatusBadge>
@@ -135,25 +146,16 @@ onMounted(load);
             <strong>{{ t('cron.resolveBlocked') }}</strong>
             <span v-if="details.resolve_block_reason">{{ enumLabel('cron.reasons', details.resolve_block_reason) }}</span>
           </p>
-          <details class="cron-details-disclosure">
-            <summary>{{ t('cron.technicalDetails') }}</summary>
-            <dl class="cron-metadata">
-              <div><dt>{{ t('cron.jobID') }}</dt><dd><code class="cron-id-row">{{ run.job_id }}</code></dd></div>
-              <div><dt>{{ t('cron.serviceID') }}</dt><dd><code class="cron-id-row">{{ run.service_id || t('common.notApplicable') }}</code></dd></div>
-            </dl>
-          </details>
-        </AppPanel>
+        </div>
 
-        <AppPanel tag="section">
-          <template #header><h3 id="cron-artifacts" ref="artifactsHeading" tabindex="-1">{{ t('cron.artifacts') }}</h3></template>
+        <div v-show="activeTab === 'artifacts'" id="cron-run-artifacts-panel" ref="artifactsHeading" class="cron-content" role="tabpanel" aria-labelledby="cron-run-artifacts-tab" tabindex="-1">
           <p v-if="run.collection_reason" class="meta">{{ enumLabel('cron.reasons', run.collection_reason) }}</p>
           <CronRunArtifacts :runID="runID" :details="details" />
-        </AppPanel>
+        </div>
 
-        <AppPanel tag="section">
-          <template #header><h3>{{ t('cron.tasks') }}</h3></template>
-          <CronRunTasks :runID="runID" :tasks="details.tasks" :last-reconcile="lastReconcile" />
-        </AppPanel>
+        <div v-show="activeTab === 'logs'" id="cron-run-logs-panel" class="cron-content" role="tabpanel" aria-labelledby="cron-run-logs-tab">
+          <CronRunTasks v-if="activeTab === 'logs'" :runID="runID" :tasks="details.tasks" :last-reconcile="lastReconcile" />
+        </div>
       </template>
     </div>
 
