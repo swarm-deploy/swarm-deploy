@@ -188,7 +188,7 @@ func (t *Turn) StartPending(
 		return t.collectImagePin(ctx, op, op.Target)
 	}
 	if op.Type == OperationCronJobStart {
-		return t.collectCronJobStart(ctx, op, op.Target), domain.TokenUsage{}
+		return t.collectCronJobStart(ctx, op, op.Target)
 	}
 	if op.Type == OperationDeploySync {
 		return t.confirmOperation(op), domain.TokenUsage{}
@@ -366,7 +366,8 @@ func (t *Turn) handleSpecializedPendingCollection(
 		return answer, usage, true
 	}
 	if op.Type == OperationCronJobStart {
-		return t.collectCronJobStart(ctx, op, op.replyTarget(message)), domain.TokenUsage{}, true
+		answer, usage := t.collectCronJobStart(ctx, op, op.replyTarget(message))
+		return answer, usage, true
 	}
 	if op.Type == OperationSyncPauseSet || op.Type == OperationSyncPauseResume {
 		op.Target = op.replyTarget(message)

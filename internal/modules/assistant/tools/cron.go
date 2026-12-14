@@ -75,7 +75,8 @@ type cronRunGetRequest struct {
 func newCronTools(reader CronReader) []routing.Tool {
 	history := cronHistory{reader: reader}
 	jobList := cronTool(config.AssistantToolNameCronJobList, "List scheduled jobs with timezone, last runs, "+
-		"blocking state, and known mapping status. Filter by exact job, stack, or service. "+cronUntrustedArtifacts,
+		"blocking state, and known mapping status. Omit filters to list all jobs, or filter by job, stack, or service. "+
+		cronUntrustedArtifacts,
 		nil, map[string]any{
 			"job_id": cronString("Stable job ID."), "stack": cronString("Swarm stack name."),
 			"service": cronString("Swarm or Compose service name."),
@@ -143,6 +144,7 @@ func cronArtifactFilterSchema() map[string]any {
 
 type cronJobItem struct {
 	domain.Job
+	Service       string `json:"service,omitempty"`
 	MappingStatus string `json:"mapping_status"`
 }
 
@@ -151,22 +153,64 @@ func (h cronHistory) listJobs(ctx context.Context, req cronJobListRequest) (any,
 	if err != nil {
 		return nil, cronReadError(err)
 	}
-	jobs := make([]cronJobItem, 0, len(response.Jobs))
-	for _, job := range response.Jobs {
-		if req.JobID != "" && job.JobID != req.JobID || req.Stack != "" && job.StackName != req.Stack {
-			continue
-		}
-		if req.Service != "" && job.ServiceName != req.Service &&
-			strings.TrimPrefix(job.ServiceName, job.StackName+"_") != req.Service {
-			continue
-		}
-		jobs = append(jobs, cronJobItem{Job: job, MappingStatus: cronJobMapping(job)})
+	req.JobID = strings.TrimSpace(req.JobID)
+	req.Stack = strings.TrimSpace(req.Stack)
+	req.Service = strings.TrimSpace(req.Service)
+
+	matched := filterCronJobList(response.Jobs, req, false)
+	if len(matched) == 0 && req.JobID == "" && (req.Stack != "" || req.Service != "") {
+		matched = filterCronJobList(response.Jobs, req, true)
+	}
+	jobs := make([]cronJobItem, 0, len(matched))
+	for _, job := range matched {
+		jobs = append(jobs, cronJobItem{
+			Job:           job,
+			Service:       cronComposeServiceName(job),
+			MappingStatus: cronJobMapping(job),
+		})
 	}
 	return struct {
 		Jobs                []cronJobItem `json:"jobs"`
 		LastReconcileAt     *time.Time    `json:"last_reconcile_at,omitempty"`
 		ArtifactTrustNotice string        `json:"artifact_trust_notice"`
 	}{Jobs: jobs, LastReconcileAt: response.LastReconcileAt, ArtifactTrustNotice: cronUntrustedArtifacts}, nil
+}
+
+func filterCronJobList(jobs []domain.Job, req cronJobListRequest, fuzzy bool) []domain.Job {
+	matched := make([]domain.Job, 0, len(jobs))
+	lowerStack := strings.ToLower(req.Stack)
+	lowerService := strings.ToLower(req.Service)
+	for _, job := range jobs {
+		if req.JobID != "" && job.JobID != req.JobID {
+			continue
+		}
+		if req.Stack != "" && !matchesCronJobListField(job.StackName, req.Stack, lowerStack, fuzzy) {
+			continue
+		}
+		if req.Service != "" {
+			compose := cronComposeServiceName(job)
+			if !matchesCronJobListField(job.ServiceName, req.Service, lowerService, fuzzy) &&
+				!matchesCronJobListField(compose, req.Service, lowerService, fuzzy) {
+				continue
+			}
+		}
+		matched = append(matched, job)
+	}
+	return matched
+}
+
+func matchesCronJobListField(candidate, exact, lower string, fuzzy bool) bool {
+	if !fuzzy {
+		return candidate == exact
+	}
+	return strings.Contains(strings.ToLower(candidate), lower)
+}
+
+func cronComposeServiceName(job domain.Job) string {
+	if job.StackName != "" {
+		return strings.TrimPrefix(job.ServiceName, job.StackName+"_")
+	}
+	return job.ServiceName
 }
 
 func cronJobMapping(job domain.Job) string {

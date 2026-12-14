@@ -275,8 +275,9 @@ func (e *Engine) operationPrepareDefinition() routing.ToolDefinition {
 					"description": "Explicit Compose service name when known.",
 				},
 				"target": map[string]any{
-					"type":        "string",
-					"description": "Short or unresolved target string (or Cron job ID) when stack/service are not both known.",
+					"type": "string",
+					"description": "Short or unresolved target string (or Cron job ID) when stack/service are not both known. " +
+						"For cron_job_start, pass job_id in target, stack + short service name, or a stack/service hint.",
 				},
 				"replicas": map[string]any{
 					"type":        "integer",

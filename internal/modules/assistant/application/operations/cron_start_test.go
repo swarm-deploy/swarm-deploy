@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/guard"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	crondomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
@@ -65,6 +66,11 @@ func TestCronJobStartResolutionAndPreChecks(t *testing.T) {
 		{
 			JobID: "job-nightly", ServiceName: "nightly",
 			CurrentServiceID: "svc-nightly", ServiceExists: true,
+		},
+		{
+			JobID: "job-pg-backup", StackName: "infra-postgres-backup",
+			ServiceName: "infra-postgres-backup_infra-postgres18-backup", CurrentServiceID: "svc-pg",
+			ServiceExists: true, ScheduleExpr: "0 4 * * *", EffectiveTZ: "UTC",
 		},
 	}
 
@@ -124,13 +130,53 @@ func TestCronJobStartResolutionAndPreChecks(t *testing.T) {
 			wantContains:  []string{"Multiple scheduled Cron jobs"},
 		},
 		{
+			name:          "match by stack name when stack has one cron job",
+			locale:        "ru",
+			target:        "infra-postgres-backup",
+			jobs:          sampleJobs,
+			wantPending:   true,
+			wantStage:     PendingOperationConfirmation,
+			wantPlanSvcID: "svc-pg",
+			wantContains:  []string{"infra-postgres-backup/infra-postgres18-backup", "0 4 * * *"},
+		},
+		{
+			name:          "match by stack slash job_id",
+			locale:        "en",
+			target:        "infra-postgres-backup/job-pg-backup",
+			jobs:          sampleJobs,
+			wantPending:   true,
+			wantStage:     PendingOperationConfirmation,
+			wantPlanSvcID: "svc-pg",
+			wantContains:  []string{"infra-postgres-backup/infra-postgres18-backup"},
+		},
+		{
+			name:          "match by normalized separator",
+			locale:        "en",
+			target:        "prod-backup",
+			jobs:          sampleJobs,
+			wantPending:   true,
+			wantStage:     PendingOperationConfirmation,
+			wantPlanSvcID: "svc-prod",
+			wantContains:  []string{"prod/backup"},
+		},
+		{
+			name:          "match by substring",
+			locale:        "en",
+			target:        "postgres18",
+			jobs:          sampleJobs,
+			wantPending:   true,
+			wantStage:     PendingOperationConfirmation,
+			wantPlanSvcID: "svc-pg",
+			wantContains:  []string{"infra-postgres-backup/infra-postgres18-backup"},
+		},
+		{
 			name:          "empty target offers existing jobs selection",
 			locale:        "en",
 			target:        "",
 			jobs:          sampleJobs,
 			wantPending:   true,
 			wantStage:     PendingOperationCollecting,
-			wantSelection: []string{"prod/backup", "staging/backup", "nightly"},
+			wantSelection: []string{"prod/backup", "staging/backup", "nightly", "infra-postgres-backup/infra-postgres18-backup"},
 			wantContains:  []string{"Which scheduled Cron job"},
 		},
 		{
@@ -142,13 +188,14 @@ func TestCronJobStartResolutionAndPreChecks(t *testing.T) {
 			wantContains: []string{"No active Swarm service"},
 		},
 		{
-			name:         "not found stays collecting",
-			locale:       "en",
-			target:       "unknown",
-			jobs:         sampleJobs,
-			wantPending:  true,
-			wantStage:    PendingOperationCollecting,
-			wantContains: []string{"No scheduled Cron job found", "unknown"},
+			name:          "not found stays collecting and offers existing jobs selection",
+			locale:        "en",
+			target:        "unknown",
+			jobs:          sampleJobs,
+			wantPending:   true,
+			wantStage:     PendingOperationCollecting,
+			wantSelection: []string{"prod/backup", "staging/backup", "nightly", "infra-postgres-backup/infra-postgres18-backup"},
+			wantContains:  []string{"No scheduled Cron job found", "unknown"},
 		},
 		{
 			name:   "missing service stops without confirmation",
@@ -398,4 +445,49 @@ func TestValidateCronJobStartIntent(t *testing.T) {
 	require.Error(t, ValidateIntent(&OperationIntent{
 		Type: OperationCronJobStart, Target: "backup", Replicas: &replicas,
 	}))
+}
+
+func TestCronJobStartLLMFallback(t *testing.T) {
+	jobs := []crondomain.Job{
+		{
+			JobID: "job-pg", StackName: "infra-postgres-backup",
+			ServiceName: "infra-postgres-backup_infra-postgres18-backup", CurrentServiceID: "svc-pg",
+			ServiceExists: true, ScheduleExpr: "0 4 * * *", EffectiveTZ: "UTC",
+		},
+		{
+			JobID: "job-prod", StackName: "prod", ServiceName: "prod_backup",
+			CurrentServiceID: "svc-prod", ServiceExists: true,
+		},
+	}
+
+	t.Run("resolves free-form target via LLM fallback", func(t *testing.T) {
+		reader := cronmock.NewMockReader(gomock.NewController(t))
+		reader.EXPECT().ListJobs(gomock.Any()).Return(crondomain.ListJobsResult{Jobs: jobs}, nil)
+		resolver := &recordingCompleter{response: domain.CompletionResponse{
+			Content: `{"status":"exact","candidate":"infra-postgres-backup/infra-postgres18-backup"}`,
+			Usage:   domain.TokenUsage{InputTokens: 20, OutputTokens: 10, TotalTokens: 30},
+		}}
+		flow := NewFlow(
+			Config{
+				Localizer: testOpsTexts(t, "ru"), SystemTimezone: time.UTC,
+				PendingTTL: time.Hour, CronJobs: reader,
+			},
+			resolver, testServiceStore(t, nil), &fakeTools{definitions: cronOpsToolDefinitions()},
+			guard.NewInjectionChecker(), nil,
+		)
+
+		turn := flow.BeginTurn("conv-llm")
+		reply, usage := turn.StartPending(t.Context(), OperationIntent{
+			Type:   OperationCronJobStart,
+			Target: "бэкап постгрес",
+		})
+		turn.Publish()
+
+		assert.Contains(t, reply, "infra-postgres-backup/infra-postgres18-backup")
+		assert.Equal(t, int64(30), usage.TotalTokens)
+		op, ok := flow.Pending("conv-llm")
+		require.True(t, ok)
+		assert.Equal(t, PendingOperationConfirmation, op.Stage)
+		assert.Equal(t, "svc-pg", op.CronStartPlan.Request.ServiceID)
+	})
 }

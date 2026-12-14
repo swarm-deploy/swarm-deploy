@@ -60,20 +60,34 @@ func TestCronToolsRegistrationAndAllowlist(t *testing.T) {
 
 func TestCronJobListReportsMappingAndFilters(t *testing.T) {
 	reader := cronmock.NewMockReader(gomock.NewController(t))
-	reader.EXPECT().ListJobs(gomock.Any()).Return(domain.ListJobsResult{Jobs: []domain.Job{
+	jobs := []domain.Job{
 		{JobID: "one", StackName: "prod", ServiceName: "prod_backup", EffectiveTZ: "UTC", Blocked: true},
 		{JobID: "two", StackName: "test", ServiceName: "test_backup", MappingError: "invalid_mapping"},
-	}}, nil)
+		{
+			JobID: "three", StackName: "infra-postgres-backup",
+			ServiceName: "infra-postgres-backup_infra-postgres18-backup", EffectiveTZ: "UTC",
+		},
+	}
+	reader.EXPECT().ListJobs(gomock.Any()).Return(domain.ListJobsResult{Jobs: jobs}, nil).Times(2)
 	executor := cronExecutor(config.Spec{}, reader)
 	result, err := executor.Execute(t.Context(), routing.Request{
 		ToolName: "cron_job_list", Payload: `{"job_id":"one","stack":"prod","service":"backup"}`,
 	})
 	require.NoError(t, err)
 	assert.Contains(t, result, `"job_id":"one"`)
+	assert.Contains(t, result, `"service":"backup"`)
 	assert.Contains(t, result, `"blocked":true`)
 	assert.Contains(t, result, `"effective_tz":"UTC"`)
 	assert.Contains(t, result, "image mapping unknown")
 	assert.NotContains(t, result, "test_backup")
+
+	fuzzyResult, err := executor.Execute(t.Context(), routing.Request{
+		ToolName: "cron_job_list", Payload: `{"service":"postgres"}`,
+	})
+	require.NoError(t, err)
+	assert.Contains(t, fuzzyResult, `"job_id":"three"`)
+	assert.Contains(t, fuzzyResult, `"service":"infra-postgres18-backup"`)
+	assert.NotContains(t, fuzzyResult, "prod_backup")
 }
 
 func TestCronRunListPreservesCoverageOnEmptyPage(t *testing.T) {
