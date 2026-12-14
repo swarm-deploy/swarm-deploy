@@ -3,7 +3,6 @@ package actions
 import (
 	"embed"
 	"fmt"
-	"net/url"
 
 	sharedlanguage "github.com/swarm-deploy/swarm-deploy/internal/shared/language"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
@@ -21,31 +20,30 @@ type Action struct {
 }
 
 // Builder creates transport-neutral actions for notification payloads.
-type Builder struct {
-	enabled   bool
+type Builder interface {
+	// Deployment returns the action that opens a deployment in the web interface.
+	Deployment(deploymentID string) []Action
+	// Alert returns the action that opens an alert in the web interface.
+	Alert(alertID string) []Action
+}
+
+type builder struct {
 	router    weblinks.Router
 	localizer *sharedlanguage.Localizer
 }
 
-// NewBuilder creates an action builder. An empty origin disables actions.
-func NewBuilder(origin, basePath, language string) (Builder, error) {
+// NewBuilder creates an action builder using the supplied UI router.
+func NewBuilder(router weblinks.Router, language string) (Builder, error) {
 	localizer, err := sharedlanguage.New(language, catalogs, "messages.en.json", "messages.ru.json")
 	if err != nil {
-		return Builder{}, fmt.Errorf("load notification action texts: %w", err)
+		return nil, fmt.Errorf("load notification action texts: %w", err)
 	}
-	if _, parseErr := url.Parse(origin); parseErr != nil {
-		return Builder{}, fmt.Errorf("parse notification origin: %w", parseErr)
-	}
-	return Builder{
-		enabled:   origin != "",
-		router:    weblinks.NewRouter(origin, basePath),
-		localizer: localizer,
-	}, nil
+	return builder{router: router, localizer: localizer}, nil
 }
 
 // Deployment returns the action that opens a deployment in the web interface.
-func (b Builder) Deployment(deploymentID string) []Action {
-	if !b.enabled || deploymentID == "" {
+func (b builder) Deployment(deploymentID string) []Action {
+	if deploymentID == "" {
 		return nil
 	}
 	return []Action{{
@@ -54,11 +52,24 @@ func (b Builder) Deployment(deploymentID string) []Action {
 }
 
 // Alert returns the action that opens an alert in the web interface.
-func (b Builder) Alert(alertID string) []Action {
-	if !b.enabled || alertID == "" {
+func (b builder) Alert(alertID string) []Action {
+	if alertID == "" {
 		return nil
 	}
 	return []Action{{
 		Text: b.localizer.Text("action.alert"), URL: b.router.Alert(alertID),
 	}}
+}
+
+// NoopBuilder omits notification actions when no public UI origin is configured.
+type NoopBuilder struct{}
+
+// Deployment returns no actions.
+func (NoopBuilder) Deployment(string) []Action {
+	return nil
+}
+
+// Alert returns no actions.
+func (NoopBuilder) Alert(string) []Action {
+	return nil
 }

@@ -49,12 +49,8 @@ type cronJobStart struct {
 	router   weblinks.Router
 }
 
-func newCronJobStart(launcher CronLauncher, origin, basePath string) *cronJobStart {
-	// Without a public origin, the web chat adds the mount prefix itself.
-	if origin == "" {
-		basePath = ""
-	}
-	return &cronJobStart{launcher: launcher, router: weblinks.NewRouter(origin, basePath)}
+func newCronJobStart(launcher CronLauncher, router weblinks.Router) *cronJobStart {
+	return &cronJobStart{launcher: launcher, router: router}
 }
 
 // Definition returns tool metadata visible to the executor and operations flow.
