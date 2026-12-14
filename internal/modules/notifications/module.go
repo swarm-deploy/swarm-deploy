@@ -15,7 +15,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/alerts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/eventnotify"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/notifiers"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -34,23 +33,18 @@ func InitModule(
 	releaseOptions ...ReleaseEnrichment,
 ) error {
 	slog.InfoContext(ctx, "[notifications] init notification subscribers")
-	var actionBuilder actions.Builder = actions.NoopBuilder{}
-	if origin != "" {
-		router := weblinks.NewRouter(origin, basePath)
-		builder, err := actions.NewBuilder(router, string(language.Effective()))
-		if err != nil {
-			return fmt.Errorf("init notification actions: %w", err)
-		}
-		actionBuilder = builder
+	actionBuilder, err := actions.NewBuilder(origin, basePath, string(language.Effective()))
+	if err != nil {
+		return fmt.Errorf("init notification actions: %w", err)
 	}
 	var release ReleaseEnrichment
 	if len(releaseOptions) > 0 {
 		release = releaseOptions[0]
 	}
-	if err := registerEventSubscribers(ctx, bus, spec, actionBuilder, release); err != nil {
+	if err = registerEventSubscribers(ctx, bus, spec, actionBuilder, release); err != nil {
 		return fmt.Errorf("init notification subscribers: %w", err)
 	}
-	if err := alerts.Register(ctx, bus, outboxRepository, db, spec, actionBuilder); err != nil {
+	if err = alerts.Register(ctx, bus, outboxRepository, db, spec, actionBuilder); err != nil {
 		return fmt.Errorf("init alert notifications: %w", err)
 	}
 	return nil

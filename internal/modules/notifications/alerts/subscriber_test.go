@@ -26,7 +26,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/actions"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/notifiers"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -72,8 +71,7 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 	t.Cleanup(server.Close)
 	recipients := spec.AlertRecipients("sync_failed")
 	subscriber := &Subscriber{
-		actionBuilder: actions.NoopBuilder{},
-		store:         NewStore(db), outbox: outbox.New(db), db: db, spec: spec, recipient: recipients[0],
+		store: NewStore(db), outbox: outbox.New(db), db: db, spec: spec, recipient: recipients[0],
 		publisher: bus, now: time.Now, apiBaseURL: server.URL,
 	}
 	alert := events.AlertSnapshot{ID: "sync", Kind: "sync_failed", Title: "Sync failed"}
@@ -147,7 +145,7 @@ func TestAlertTelegramActions(t *testing.T) {
 			route := &routes.Telegram[0]
 			route.Resolved.Action = tt.action
 			recipients := spec.AlertRecipients("sync_failed")
-			actionBuilder, err := actions.NewBuilder(weblinks.NewRouter("https://example.com", "/swarm"), "ru")
+			actionBuilder, err := actions.NewBuilder("https://example.com", "/swarm", "ru")
 			require.NoError(t, err)
 			subscriber := &Subscriber{
 				store: NewStore(db), outbox: outbox.New(db), db: db,
@@ -264,8 +262,7 @@ func TestSyncFailedAlertRendering(t *testing.T) {
 			defer server.Close()
 			recipient := spec.AlertRecipients("sync_failed")[0]
 			subscriber := &Subscriber{
-				actionBuilder: actions.NoopBuilder{},
-				store:         NewStore(db), outbox: outbox.New(db), db: db,
+				store: NewStore(db), outbox: outbox.New(db), db: db,
 				spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 			}
 			alert := events.AlertSnapshot{
@@ -297,8 +294,7 @@ func TestSyncFailedDefaultAlertTruncatesLongError(t *testing.T) {
 	defer server.Close()
 	recipient := spec.AlertRecipients("sync_failed")[0]
 	subscriber := &Subscriber{
-		actionBuilder: actions.NoopBuilder{},
-		store:         NewStore(db), outbox: outbox.New(db), db: db,
+		store: NewStore(db), outbox: outbox.New(db), db: db,
 		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 	}
 	alert := events.AlertSnapshot{
@@ -322,8 +318,7 @@ func subscribeTestRecipients(t *testing.T, bus *eventbus.OutboxDispatcher, db st
 	recipients := spec.AlertRecipients("node_disconnected")
 	for _, recipient := range recipients {
 		subscriber := eventbus.External(&Subscriber{
-			actionBuilder: actions.NoopBuilder{},
-			store:         NewStore(db), outbox: outbox.New(db), db: db,
+			store: NewStore(db), outbox: outbox.New(db), db: db,
 			spec: spec, recipient: recipient, publisher: bus, now: time.Now, apiBaseURL: url,
 		})
 		require.NoError(t, bus.Subscribe(events.TypeNameAlertOpened, SubscriptionID(recipient), subscriber))
@@ -377,7 +372,7 @@ func TestRegisterIncludesFallbackAndCustomRecipientsForFutureAlertKinds(t *testi
 	}
 	repository := outbox.New(db)
 	bus := eventbus.NewOutboxDispatcher(repository)
-	require.NoError(t, Register(t.Context(), bus, repository, db, spec, actions.NoopBuilder{}))
+	require.NoError(t, Register(t.Context(), bus, repository, db, spec, actions.Builder{}))
 	futureRecipients := spec.AlertRecipients("future_alert_kind")
 	require.Len(t, futureRecipients, 1)
 	require.NoError(t, bus.Publish(t.Context(), &events.AlertOpened{
@@ -409,7 +404,7 @@ func TestRegisterRecoversSubscriberFromRetainedDelivery(t *testing.T) {
 		},
 	}, []string{SubscriptionID(recipient)}, time.Now().UTC()))
 
-	require.NoError(t, Register(t.Context(), bus, repository, db, config.NotificationSpec{}, actions.NoopBuilder{}))
+	require.NoError(t, Register(t.Context(), bus, repository, db, config.NotificationSpec{}, actions.Builder{}))
 	handled, err := bus.ProcessNext(t.Context())
 	require.NoError(t, err)
 	require.True(t, handled)
@@ -603,7 +598,7 @@ func TestRegisterPrunesMoreCompletedAlertsThanSQLiteParameterLimit(t *testing.T)
 	}, []string{"subscriber"}, now))
 
 	bus := eventbus.NewOutboxDispatcher(repository)
-	require.NoError(t, Register(ctx, bus, repository, db, config.NotificationSpec{}, actions.NoopBuilder{}))
+	require.NoError(t, Register(ctx, bus, repository, db, config.NotificationSpec{}, actions.Builder{}))
 	remaining, err := NewStore(db).CompletedAlertIDs(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, []string{retainedID}, remaining)
@@ -692,8 +687,7 @@ func TestEarlyResolutionUsesRetainedOpeningRecipients(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 			subscriber := &Subscriber{
-				actionBuilder: actions.NoopBuilder{},
-				store:         NewStore(db), outbox: repository, db: db,
+				store: NewStore(db), outbox: repository, db: db,
 				spec: spec, recipient: recipients[testCase.subscriberRecipient],
 				publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 			}
@@ -719,8 +713,7 @@ func TestAlertReceiptSurvivesReplayBeforeAcknowledgement(t *testing.T) {
 	defer server.Close()
 	bus := eventbus.NewOutboxDispatcher(outbox.New(db))
 	subscriber := &Subscriber{
-		actionBuilder: actions.NoopBuilder{},
-		store:         NewStore(db), outbox: outbox.New(db), db: db,
+		store: NewStore(db), outbox: outbox.New(db), db: db,
 		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 	}
 	require.NoError(t, bus.Subscribe(events.TypeNameAlertOpened, SubscriptionID(recipient), eventbus.External(subscriber)))
@@ -767,8 +760,7 @@ func TestAlertResolutionUsesOriginalPhysicalChatAfterRouteChange(t *testing.T) {
 	defer server.Close()
 	repository := outbox.New(db)
 	subscriber := &Subscriber{
-		actionBuilder: actions.NoopBuilder{},
-		store:         store, outbox: repository, db: db,
+		store: store, outbox: repository, db: db,
 		spec: newSpec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 	}
 	resolved := time.Now().UTC()
@@ -792,8 +784,7 @@ func TestAlertResolutionUsesOriginalPhysicalChatAfterRouteChange(t *testing.T) {
 	assert.False(t, noOriginal.ReplyMessageID.Valid)
 	defaultRecipient := newSpec.AlertRecipients("node_disconnected")[0]
 	defaultSubscriber := &Subscriber{
-		actionBuilder: actions.NoopBuilder{},
-		store:         store, outbox: repository, db: db,
+		store: store, outbox: repository, db: db,
 		spec: newSpec, recipient: defaultRecipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 	}
 	require.NoError(t, defaultSubscriber.Handle(t.Context(), events.Envelope{Event: &events.AlertResolved{
@@ -808,8 +799,7 @@ func TestAlertResolutionUsesOriginalPhysicalChatAfterRouteChange(t *testing.T) {
 
 	newSpec.Messengers.Telegram.BotToken.Content = nil
 	missing := &Subscriber{
-		actionBuilder: actions.NoopBuilder{},
-		store:         store, outbox: repository, db: db,
+		store: store, outbox: repository, db: db,
 		spec: newSpec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 	}
 	alert := events.AlertSnapshot{ID: "missing-credentials", Kind: "node_disconnected", Title: "Node disconnected"}
@@ -835,8 +825,7 @@ func TestResolvedAlertDoesNotSendOpeningOnManualReplay(t *testing.T) {
 	repository := outbox.New(db)
 	bus := eventbus.NewOutboxDispatcher(repository)
 	subscriber := &Subscriber{
-		actionBuilder: actions.NoopBuilder{},
-		store:         NewStore(db), outbox: repository, db: db,
+		store: NewStore(db), outbox: repository, db: db,
 		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 	}
 	id := SubscriptionID(recipient)
@@ -918,8 +907,7 @@ func TestGitAlertDefaultTelegramHTMLAndCustomTemplates(t *testing.T) {
 			defer server.Close()
 			recipient := spec.AlertRecipients("git_repository_unavailable")[0]
 			subscriber := &Subscriber{
-				actionBuilder: actions.NoopBuilder{},
-				store:         NewStore(db), outbox: outbox.New(db), db: db,
+				store: NewStore(db), outbox: outbox.New(db), db: db,
 				spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
 			}
 			alert := events.AlertSnapshot{

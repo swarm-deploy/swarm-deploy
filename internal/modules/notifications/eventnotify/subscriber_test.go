@@ -18,7 +18,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/actions"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/notifiers"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
@@ -38,7 +37,7 @@ func TestSubscriberReturnsDeliveryFailureWithoutPublishing(t *testing.T) {
 				Services:   []DeploymentService{{Name: "api", Image: "api:1"}},
 				OccurredAt: time.Time{}.UTC(),
 			}}).Return(notifiers.Receipt{}, tc.err)
-			err := NewSubscriber(notifier, actions.NoopBuilder{}).Handle(context.Background(), events.Envelope{ID: "source", Event: event})
+			err := NewSubscriber(notifier, actions.Builder{}).Handle(context.Background(), events.Envelope{ID: "source", Event: event})
 			require.ErrorIs(t, err, tc.err)
 		})
 	}
@@ -93,7 +92,7 @@ func TestSubscriberEnrichesFromDesiredSnapshotWithoutReleaseProjection(t *testin
 		OccurredAt: time.Time{}.UTC(),
 	}}).Return(notifiers.Receipt{}, nil)
 
-	err = NewSubscriber(notifier, actions.NoopBuilder{}, store).Handle(
+	err = NewSubscriber(notifier, actions.Builder{}, store).Handle(
 		t.Context(), events.Envelope{ID: "source", Event: event},
 	)
 	require.NoError(t, err)
@@ -142,7 +141,7 @@ func TestSubscriberSendsStructuredReleasesToWebhookWithoutMutatingSnapshot(t *te
 		DeploymentID: deployment.ID, AttemptID: attempt.ID, StackName: "prod", Commit: "commit",
 		Services: []compose.Service{{Name: "api", Image: "example/api:1"}},
 	}}
-	require.NoError(t, NewSubscriber(notifier, actions.NoopBuilder{}, store).Handle(
+	require.NoError(t, NewSubscriber(notifier, actions.Builder{}, store).Handle(
 		t.Context(), events.Envelope{ID: "source", Event: event},
 	))
 
@@ -157,13 +156,13 @@ func TestSubscriberSendsStructuredReleasesToWebhookWithoutMutatingSnapshot(t *te
 func TestSubscriberSkipsDeploySuccessWithoutServices(t *testing.T) {
 	// No Notify expectation: an Attempt without targets has nothing to announce.
 	notifier := notifiers.NewMockNotifier(gomock.NewController(t))
-	err := NewSubscriber(notifier, actions.NoopBuilder{}).Handle(context.Background(), events.Envelope{ID: "source", Event: &events.DeploySuccess{}})
+	err := NewSubscriber(notifier, actions.Builder{}).Handle(context.Background(), events.Envelope{ID: "source", Event: &events.DeploySuccess{}})
 	require.NoError(t, err)
 }
 
 func TestSubscriberAddsDeploymentAction(t *testing.T) {
 	notifier := notifiers.NewMockNotifier(gomock.NewController(t))
-	actionBuilder, err := actions.NewBuilder(weblinks.NewRouter("https://swarm.example", "/swarm"), "ru")
+	actionBuilder, err := actions.NewBuilder("https://swarm.example", "/swarm", "ru")
 	require.NoError(t, err)
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: "deployment-1", Services: []compose.Service{{Name: "api", Image: "api:1"}},
