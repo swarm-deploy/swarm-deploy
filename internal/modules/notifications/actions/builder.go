@@ -22,8 +22,7 @@ type Action struct {
 
 // Builder creates transport-neutral actions for notification payloads.
 type Builder struct {
-	origin    string
-	basePath  string
+	router    weblinks.Router
 	localizer *sharedlanguage.Localizer
 }
 
@@ -36,25 +35,25 @@ func NewBuilder(origin, basePath, language string) (Builder, error) {
 	if _, parseErr := url.Parse(origin); parseErr != nil {
 		return Builder{}, fmt.Errorf("parse notification origin: %w", parseErr)
 	}
-	return Builder{origin: origin, basePath: basePath, localizer: localizer}, nil
+	return Builder{router: weblinks.NewRouter(origin, basePath), localizer: localizer}, nil
 }
 
 // Deployment returns the action that opens a deployment in the web interface.
 func (b Builder) Deployment(deploymentID string) []Action {
-	if b.origin == "" || deploymentID == "" {
+	if !b.router.HasOrigin() || deploymentID == "" {
 		return nil
 	}
 	return []Action{{
-		Text: b.localizer.Text("action.deployment"), URL: weblinks.Deployment(deploymentID).PublicURL(b.origin, b.basePath),
+		Text: b.localizer.Text("action.deployment"), URL: b.router.Deployment(deploymentID),
 	}}
 }
 
 // Alert returns the action that opens an alert in the web interface.
 func (b Builder) Alert(alertID string) []Action {
-	if b.origin == "" || alertID == "" {
+	if !b.router.HasOrigin() || alertID == "" {
 		return nil
 	}
 	return []Action{{
-		Text: b.localizer.Text("action.alert"), URL: weblinks.Alert(alertID).PublicURL(b.origin, b.basePath),
+		Text: b.localizer.Text("action.alert"), URL: b.router.Alert(alertID),
 	}}
 }

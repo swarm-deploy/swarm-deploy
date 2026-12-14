@@ -6,73 +6,65 @@ import (
 	"strings"
 )
 
-// Route is a UI path and query independent of where the application is mounted.
-type Route struct {
-	path  string
-	query string
+// Router builds UI links using a configured origin and base path.
+type Router struct {
+	origin   string
+	basePath string
+}
+
+// NewRouter creates a router. An empty origin produces relative links.
+func NewRouter(origin, basePath string) Router {
+	return Router{
+		origin:   strings.TrimSuffix(origin, "/"),
+		basePath: strings.TrimSuffix(basePath, "/"),
+	}
+}
+
+// HasOrigin reports whether the router can produce absolute links.
+func (r Router) HasOrigin() bool {
+	return r.origin != ""
 }
 
 // Overview opens the overview page.
-func Overview() Route {
-	return Route{path: "/overview"}
+func (r Router) Overview() string {
+	return r.link("/overview", nil)
 }
 
 // NewAssistantChat opens a new assistant chat from the overview.
-func NewAssistantChat() Route {
-	return Overview().withQuery(url.Values{"assistant": {"new"}})
+func (r Router) NewAssistantChat() string {
+	return r.link("/overview", url.Values{"assistant": {"new"}})
 }
 
 // Realtime opens the live service overview.
-func Realtime() Route {
-	return Route{path: "/realtime"}
+func (r Router) Realtime() string {
+	return r.link("/realtime", nil)
 }
 
 // CronHistory opens the run history drawer for the service on Realtime.
-func CronHistory(stack, service string) Route {
+func (r Router) CronHistory(stack, service string) string {
 	query := url.Values{"cronHistory": {"1"}, "service": {service}}
 	if stack != "" {
 		query.Set("stack", stack)
 	}
-	return Realtime().withQuery(query)
+	return r.link("/realtime", query)
 }
 
 // Events opens the events and alerts page.
-func Events() Route {
-	return Route{path: "/events"}
+func (r Router) Events() string {
+	return r.link("/events", nil)
 }
 
 // Alert opens the alert details on the events and alerts page.
-func Alert(id string) Route {
-	return Events().withQuery(url.Values{"tab": {"alerts"}, "alert_id": {id}})
+func (r Router) Alert(id string) string {
+	return r.link("/events", url.Values{"tab": {"alerts"}, "alert_id": {id}})
 }
 
 // Deployment opens the deployment details on the deployments page.
-func Deployment(id string) Route {
-	return Route{path: "/deployments"}.withQuery(url.Values{"deployment_id": {id}})
+func (r Router) Deployment(id string) string {
+	return r.link("/deployments", url.Values{"deployment_id": {id}})
 }
 
-func (r Route) withQuery(query url.Values) Route {
-	r.query = query.Encode()
-	return r
-}
-
-// Path returns the path and query under basePath. An empty basePath gives the
-// application-relative path for a client that adds the mount prefix itself.
-func (r Route) Path(basePath string) string {
-	target := url.URL{Path: strings.TrimSuffix(basePath, "/") + r.path, RawQuery: r.query}
-	return target.String()
-}
-
-// PublicURL returns the absolute URL using the configured HTTP(S) origin,
-// or an empty string when the origin is unset.
-func (r Route) PublicURL(origin, basePath string) string {
-	if origin == "" {
-		return ""
-	}
-	return strings.TrimSuffix(origin, "/") + r.Path(basePath)
-}
-
-// ManifestRelative returns the URL relative to the PWA manifest.
-func (r Route) ManifestRelative() string {
-	return "." + r.Path("")
+func (r Router) link(path string, query url.Values) string {
+	target := url.URL{Path: r.basePath + path, RawQuery: query.Encode()}
+	return r.origin + target.String()
 }

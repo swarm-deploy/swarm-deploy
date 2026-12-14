@@ -140,7 +140,8 @@ func buildRouter(
 	}
 
 	mux.Handle(joinBasePath(basePath, "/api/"), mountedAPIHandler)
-	overview := weblinks.Overview().Path(basePath)
+	router := weblinks.NewRouter("", basePath)
+	overview := router.Overview()
 	mux.HandleFunc(joinBasePath(basePath, "/ui"), func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, overview, http.StatusMovedPermanently)
 	})

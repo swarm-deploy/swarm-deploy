@@ -46,12 +46,15 @@ type CronJobStartResult struct {
 
 type cronJobStart struct {
 	launcher CronLauncher
-	origin   string
-	basePath string
+	router   weblinks.Router
 }
 
 func newCronJobStart(launcher CronLauncher, origin, basePath string) *cronJobStart {
-	return &cronJobStart{launcher: launcher, origin: origin, basePath: basePath}
+	// Without a public origin, the web chat adds the mount prefix itself.
+	if origin == "" {
+		basePath = ""
+	}
+	return &cronJobStart{launcher: launcher, router: weblinks.NewRouter(origin, basePath)}
 }
 
 // Definition returns tool metadata visible to the executor and operations flow.
@@ -110,18 +113,12 @@ func (s *cronJobStart) Execute(ctx context.Context, req routing.Request) (routin
 		return routing.Response{}, err
 	}
 
-	history := weblinks.CronHistory(parsed.Stack, parsed.Service)
-	historyURL := history.PublicURL(s.origin, s.basePath)
-	if historyURL == "" {
-		historyURL = history.Path("")
-	}
-
 	return routing.Response{Payload: CronJobStartResult{
 		RunID:       runID,
 		JobID:       parsed.JobID,
 		Stack:       parsed.Stack,
 		Service:     parsed.Service,
 		ServiceName: parsed.ServiceName,
-		HistoryURL:  historyURL,
+		HistoryURL:  s.router.CronHistory(parsed.Stack, parsed.Service),
 	}}, nil
 }

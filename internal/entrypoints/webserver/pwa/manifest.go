@@ -101,15 +101,17 @@ func Prepare(uiFS fs.FS, locale string, pwaConfig config.WebPWASpec) ([]byte, er
 		return nil, err
 	}
 
+	// Shortcut URLs are resolved relative to the manifest itself.
+	router := weblinks.NewRouter("", ".")
 	manifest.Shortcuts = []Shortcut{
 		{
 			Name:  localizer.Text("shortcut.ask_assistant"),
-			URL:   weblinks.NewAssistantChat().ManifestRelative(),
+			URL:   router.NewAssistantChat(),
 			Icons: []Icon{assistantIcon},
 		},
 		{
 			Name:  localizer.Text("shortcut.events_alerts"),
-			URL:   weblinks.Events().ManifestRelative(),
+			URL:   router.Events(),
 			Icons: []Icon{eventsIcon},
 		},
 	}
