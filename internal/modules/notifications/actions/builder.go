@@ -3,7 +3,6 @@ package actions
 import (
 	"embed"
 	"fmt"
-	"net/url"
 
 	sharedlanguage "github.com/swarm-deploy/swarm-deploy/internal/shared/language"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
@@ -21,24 +20,22 @@ type Action struct {
 }
 
 // Builder creates transport-neutral actions for notification payloads.
+// Its zero value omits actions.
 type Builder struct {
 	enabled   bool
 	router    weblinks.Router
 	localizer *sharedlanguage.Localizer
 }
 
-// NewBuilder creates an action builder. An empty origin disables actions.
-func NewBuilder(origin, basePath, language string) (Builder, error) {
+// NewBuilder creates an action builder using the supplied UI router.
+func NewBuilder(router weblinks.Router, language string) (Builder, error) {
 	localizer, err := sharedlanguage.New(language, catalogs, "messages.en.json", "messages.ru.json")
 	if err != nil {
 		return Builder{}, fmt.Errorf("load notification action texts: %w", err)
 	}
-	if _, parseErr := url.Parse(origin); parseErr != nil {
-		return Builder{}, fmt.Errorf("parse notification origin: %w", parseErr)
-	}
 	return Builder{
-		enabled:   origin != "",
-		router:    weblinks.NewRouter(origin, basePath),
+		enabled:   true,
+		router:    router,
 		localizer: localizer,
 	}, nil
 }
