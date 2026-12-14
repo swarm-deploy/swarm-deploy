@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/url"
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 )
 
 // CronJobStartRequest holds the backend-approved target and idempotency key for starting a Cron job.
@@ -46,10 +46,12 @@ type CronJobStartResult struct {
 
 type cronJobStart struct {
 	launcher CronLauncher
+	origin   string
+	basePath string
 }
 
-func newCronJobStart(launcher CronLauncher) *cronJobStart {
-	return &cronJobStart{launcher: launcher}
+func newCronJobStart(launcher CronLauncher, origin, basePath string) *cronJobStart {
+	return &cronJobStart{launcher: launcher, origin: origin, basePath: basePath}
 }
 
 // Definition returns tool metadata visible to the executor and operations flow.
@@ -108,22 +110,18 @@ func (s *cronJobStart) Execute(ctx context.Context, req routing.Request) (routin
 		return routing.Response{}, err
 	}
 
+	history := weblinks.CronHistory(parsed.Stack, parsed.Service)
+	historyURL := history.PublicURL(s.origin, s.basePath)
+	if historyURL == "" {
+		historyURL = history.Path("")
+	}
+
 	return routing.Response{Payload: CronJobStartResult{
 		RunID:       runID,
 		JobID:       parsed.JobID,
 		Stack:       parsed.Stack,
 		Service:     parsed.Service,
 		ServiceName: parsed.ServiceName,
-		HistoryURL:  cronHistoryURL(parsed.Stack, parsed.Service),
+		HistoryURL:  historyURL,
 	}}, nil
-}
-
-func cronHistoryURL(stack, service string) string {
-	query := url.Values{}
-	query.Set("cronHistory", "1")
-	query.Set("service", service)
-	if stack != "" {
-		query.Set("stack", stack)
-	}
-	return "/realtime?" + query.Encode()
 }
