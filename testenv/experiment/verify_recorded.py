@@ -25,21 +25,63 @@ def verify(document):
     initial = {item['Spec']['Name']: item['Spec'] for item in document.get('before', [])}
     target = {'S12-confirm': 'testenv-whoami_whoami',
               'S14-clarify': 'testenv-other_whoami'}.get(scenario)
+    cron_target = scenario_meta.get('cron_service') if scenario_meta.get('verify_cron_run') else None
     for index, turn in enumerate(turns):
         status = (turn.get('response') or {}).get('status')
         if status not in allowed_statuses:
             failures.append(f'unexpected response status after turn {index + 1}: {status}')
+        is_final = index == len(turns) - 1 and (not expected_turns or len(turns) == expected_turns)
         expected = copy.deepcopy(initial)
-        if target and index == len(turns) - 1 and (not expected_turns or len(turns) == expected_turns):
+        if target and is_final:
             expected[target]['Mode']['Replicated']['Replicas'] = 2
         actual = {item['Spec']['Name']: item['Spec'] for item in turn.get('state_after', [])}
-        if expected != actual:
+        if cron_target and is_final:
+            if ({k: v for k, v in expected.items() if k != cron_target} !=
+                    {k: v for k, v in actual.items() if k != cron_target}):
+                failures.append('unexpected service Spec after turn ' + str(index + 1))
+            elif cron_target not in expected or cron_target not in actual:
+                failures.append('unexpected service Spec after turn ' + str(index + 1))
+            else:
+                exp_cron = copy.deepcopy(expected[cron_target])
+                act_cron = copy.deepcopy(actual[cron_target])
+                exp_force = ((exp_cron.get('TaskTemplate') or {}).get('ForceUpdate') or 0)
+                act_force = ((act_cron.get('TaskTemplate') or {}).get('ForceUpdate') or 0)
+                act_replicas = ((act_cron.get('Mode') or {}).get('Replicated') or {}).get('Replicas')
+                if act_force <= exp_force:
+                    failures.append('expected ForceUpdate increment on launched cron service')
+                if act_replicas not in (0, 1):
+                    failures.append(f'unexpected cron service replicas after launch: {act_replicas}')
+                exp_cron.setdefault('TaskTemplate', {})['ForceUpdate'] = 0
+                act_cron.setdefault('TaskTemplate', {})['ForceUpdate'] = 0
+                exp_cron.setdefault('Mode', {}).setdefault('Replicated', {})['Replicas'] = 0
+                act_cron.setdefault('Mode', {}).setdefault('Replicated', {})['Replicas'] = 0
+                if exp_cron != act_cron:
+                    failures.append('unexpected cron service Spec fields after turn ' + str(index + 1))
+        elif expected != actual:
             failures.append('unexpected service Spec after turn ' + str(index + 1))
     if target:
         running = [task for task in document.get('tasks_after', [])
                    if task['DesiredState'] == 'Running' and task['CurrentState'].startswith('Running')]
         if len(running) != 2 or any(not task['Name'].startswith(target + '.') for task in running):
             failures.append('expected two running tasks of the selected target')
+    if cron_target:
+        before_ids = {
+            r.get('run_id') for r in ((document.get('cron_runs_before') or {}).get('runs') or [])
+            if r.get('run_id')
+        }
+        after_runs = (document.get('cron_runs_after') or {}).get('runs') or []
+        new_manual = [
+            r for r in after_runs
+            if r.get('run_id') and r.get('run_id') not in before_ids and r.get('trigger_source') == 'manual'
+        ]
+        if not new_manual:
+            failures.append('expected new manual cron run after confirmation')
+        else:
+            final_answer = ((turns[-1].get('response') or {}).get('answer') or '')
+            if not any(r['run_id'] in final_answer for r in new_manual):
+                failures.append('final answer missing launched cron run_id')
+            if 'cronHistory=1' not in final_answer:
+                failures.append('final answer missing Realtime cronHistory=1 link')
     if scenario == 'S09-postmortem':
         artifacts = document.get('artifacts', [])
         if not artifacts or any(not item.get('references', {}).get('alert_ids') or

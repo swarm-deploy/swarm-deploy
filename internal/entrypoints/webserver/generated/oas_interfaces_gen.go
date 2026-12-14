@@ -53,6 +53,18 @@ type ListClusterJournalEventsRes interface {
 	listClusterJournalEventsRes()
 }
 
+type ListCronRunArtifactsRes interface {
+	listCronRunArtifactsRes()
+}
+
+type ListCronRunsRes interface {
+	listCronRunsRes()
+}
+
 type RenameAssistantChatRes interface {
 	renameAssistantChatRes()
+}
+
+type StartCronRunRes interface {
+	startCronRunRes()
 }

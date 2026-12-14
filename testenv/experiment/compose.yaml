@@ -5,11 +5,23 @@ services:
     entrypoint: [/usr/local/bin/swarm-deploy]
     command: [-config, /etc/swarm-deploy/swarm-deploy.yaml]
     working_dir: /etc/swarm-deploy
+    depends_on:
+      cron-controller:
+        condition: service_started
     volumes:
       - ./experiment/bin/swarm-deploy:/usr/local/bin/swarm-deploy:ro
     ports: !override
       - "8080:8080"
       - "8082:8082"
+  cron-controller:
+    image: swarmdeployorg/cron-controller:0.1.1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./experiment/cron-controller.yaml:/etc/cron-controller/config.yaml:ro
+      - cron-controller-data:/data
+    networks:
+      default:
+        aliases: [cron-controller]
   jaeger:
     ports: !override
       - "16686:16686"
@@ -18,3 +30,6 @@ services:
       - ./experiment/node-journal.yaml:/etc/node-journal/config.yaml:ro
     ports:
       - "9090:9090"
+
+volumes:
+  cron-controller-data:

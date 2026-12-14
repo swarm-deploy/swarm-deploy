@@ -23,5 +23,9 @@ cluster:
   journal:
     endpoint: node-journal:9090
 
+# The test environment runs without an external Cron Controller.
+cron:
+  endpoint: ""
+
 healthServer:
   address: ":8082"

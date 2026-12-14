@@ -21,6 +21,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
+	crondomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -69,7 +70,7 @@ type Container interface {
 func InitModule(
 	ctx context.Context, cfg *config.Config, cnt Container, localizer *texts.Localizer,
 	selfHeal *usecase.ServiceSelfHealChanger, imagePinner *usecase.ServiceImagePinner,
-	releases tools.ReleaseReader, profiles *usecase.ResourceProfiles,
+	releases tools.ReleaseReader, profiles *usecase.ResourceProfiles, cronLauncher crondomain.Launcher,
 ) (*Module, error) {
 	if !cfg.Spec.Assistant.Enabled {
 		return &Module{Service: NewDisabledAssistant(localizer)}, nil
@@ -120,9 +121,19 @@ func InitModule(
 		tools.NodeJournalAllowed(cfg.Spec.Assistant.Tools),
 	)
 
+	var (
+		cronReader   tools.CronReader
+		cronToolExec tools.CronLauncher
+		cronOps      crondomain.Reader
+	)
+	if cronLauncher != nil {
+		cronReader = cronLauncher
+		cronToolExec = cronLauncher
+		cronOps = cronLauncher
+	}
 	toolExecutor := initToolExecutor(
 		cfg, cnt, selfHeal, imagePinner, hostingProviders,
-		artifactRepository, postmortemService, releases, profiles, ragBundle.finder,
+		artifactRepository, postmortemService, releases, profiles, cronReader, cronToolExec, ragBundle.finder,
 	)
 	ttl := cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value
 	conversationStorage := assistantrepository.NewInMemoryConversationStorage(ttl, chat.MaxConversationTurns)
@@ -143,6 +154,7 @@ func InitModule(
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
+		CronJobs:                cronOps,
 	}, conversationStorage, resourcesModule.ServiceStore, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 
@@ -225,6 +237,8 @@ func initToolExecutor(
 	postmortemService *postmortem.Service,
 	releases tools.ReleaseReader,
 	profiles *usecase.ResourceProfiles,
+	cronReader tools.CronReader,
+	cronLauncher tools.CronLauncher,
 	semanticFinder tools.SemanticServiceFinder,
 ) *tools.Executor {
 	swarmManagers := cnt.GetSwarm()
@@ -267,6 +281,8 @@ func initToolExecutor(
 		Spec:                  cfg.Spec,
 		Journal:               clusterModule.Journal,
 		Profiles:              optionalResourceProfileReader(profiles),
+		Cron:                  cronReader,
+		CronLauncher:          cronLauncher,
 		Releases:              releaseReader,
 		DeploymentTimeline:    aggregationModule.DeploymentTimeline,
 		IncidentDossier:       aggregationModule.IncidentDossier,

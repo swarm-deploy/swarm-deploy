@@ -330,6 +330,20 @@ func (UnimplementedHandler) ListClusterJournalEvents(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// ListCronRunArtifacts implements listCronRunArtifacts operation.
+//
+// GET /api/v1/cron/runs/{runID}/artifacts
+func (UnimplementedHandler) ListCronRunArtifacts(ctx context.Context, params ListCronRunArtifactsParams) (r ListCronRunArtifactsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListCronRuns implements listCronRuns operation.
+//
+// GET /api/v1/cron/runs
+func (UnimplementedHandler) ListCronRuns(ctx context.Context, params ListCronRunsParams) (r ListCronRunsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListDSNSuggestions implements listDSNSuggestions operation.
 //
 // GET /api/v1/secrets/suggestions/dsn
@@ -490,6 +504,13 @@ func (UnimplementedHandler) Search(ctx context.Context, params SearchParams) (r 
 //
 // GET /api/v1/assistant/postmortems
 func (UnimplementedHandler) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (r *AssistantPostmortemsResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// StartCronRun implements startCronRun operation.
+//
+// POST /api/v1/swarm/services/{serviceID}/cron/runs
+func (UnimplementedHandler) StartCronRun(ctx context.Context, params StartCronRunParams) (r StartCronRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

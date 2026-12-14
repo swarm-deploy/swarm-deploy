@@ -43,6 +43,13 @@ def request(path, data=None, base=API):
         return json.load(response)
 
 
+def cron_runs(service_name, stack_name=""):
+    params = {"service_name": service_name}
+    if stack_name:
+        params["stack_name"] = stack_name
+    return request("/api/v1/cron/runs?" + urllib.parse.urlencode(params))
+
+
 def configured_reasoning_effort():
     config_file = Path(__file__).parent / "swarm-deploy.yaml"
     if not config_file.exists():
@@ -85,6 +92,11 @@ def run(scenario, variant, stage):
         output["binary"] = json.loads(manifest.read_text()) if manifest.exists() else {}
         output["commit"] = output["binary"].get("source_commit") or output["harness_commit"]
         output["before"] = snapshot()
+        if scenario.get("verify_cron_run"):
+            output["cron_runs_before"] = cron_runs(
+                scenario.get("cron_service", "testenv-cron_backup"),
+                scenario.get("cron_stack", "testenv-cron"),
+            )
         for message in scenario["messages"]:
             data = {"message": message, "wait_timeout_ms": 30000, "read_only": scenario.get("read_only", False)}
             if chat_id:
@@ -119,9 +131,17 @@ def run(scenario, variant, stage):
         if fixture_attempted:
             finish("fixture_restore", lambda: lab.fixture(fixture, restore=True))
         output["duration_seconds"] = time.time() - started
-        if scenario.get("verify_replicas") or scenario["id"] in ("12-confirm", "14-clarify"):
+        if scenario.get("verify_replicas") or scenario.get("verify_cron_run") or scenario["id"] in ("12-confirm", "14-clarify"):
             time.sleep(5)
         output["tasks_after"] = finish("tasks_after", lambda: tasks(scenario.get("task_service", "testenv-whoami_whoami")))
+        if scenario.get("verify_cron_run"):
+            output["cron_runs_after"] = finish(
+                "cron_runs_after",
+                lambda: cron_runs(
+                    scenario.get("cron_service", "testenv-cron_backup"),
+                    scenario.get("cron_stack", "testenv-cron"),
+                ),
+            )
 
         def read_calls():
             with budget.connect() as db:

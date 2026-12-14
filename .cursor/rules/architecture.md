@@ -16,7 +16,7 @@ and their implementation.
 Changes to ownership, dependency direction, or architectural contracts require explicit
 maintainer approval. Approval of a task does not imply approval of architectural changes.
 
-All eleven directories under `internal/modules` are covered below. Supporting boundaries
+The directories under `internal/modules` are covered below. Supporting boundaries
 are documented separately. `cmd/swarm-deploy/main.go` and each module's `module.go`
 assemble dependencies through module-specific inputs. An exported Go package or a shared
 database does not by itself authorize a new cross-module dependency.
@@ -212,6 +212,31 @@ Path: `internal/modules/cluster`.
 - Replace snapshots, record identities, and publish node facts in one shared storage transaction.
 - Preserve bounded subscription, retry and resync semantics. The snapshot is an eventually consistent observation, not a live placement guarantee.
 - Keep Node Journal optional and read-only; it does not add cluster migrations or direct Docker access.
+
+## Cron
+
+Path: `internal/modules/cron`.
+
+### Responsibilities
+
+- Own the optional Cron Controller read and operation ports, the gRPC client adapter (with optional mTLS), and controller error translation.
+
+### Non-responsibilities
+
+- Scheduling, Docker Swarm execution, and SQLite persistence and migrations belong to Cron Controller.
+- HTTP CSRF and authentication policy, UI presentation, and assistant prompt orchestration belong to the respective consumers.
+
+### Dependencies and Interactions
+
+- `module.go` creates the gRPC client when `cron.endpoint` is configured.
+- The HTTP server receives the Cron `Client`, which exposes service history, artifact pages and manual launch by Swarm service ID. Assistant receives the narrow `Launcher` port (read-only history/artifacts plus manual launch by Swarm service ID).
+- `cmd/swarm-deploy/main.go` closes the module on shutdown. Cluster's read-only ports remain independent of Cron operations. Assistant has no access to the gRPC client, SQL, or the Docker SDK through this integration.
+
+### Architectural Invariants
+
+- An empty `cron.endpoint` disables the integration and leaves both ports nil.
+- Omitting `cron.tls` connects over plaintext gRPC for trusted internal networks; setting any `cron.tls` field requires full mTLS with explicitly configured trust and client identity.
+- Connection establishment does not block startup. Network failures are surfaced to Cron consumers and do not block GitOps or appear as empty history.
 
 ## Resources
 

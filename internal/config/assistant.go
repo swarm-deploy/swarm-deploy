@@ -10,6 +10,11 @@ import (
 type AssistantToolName string
 
 const (
+	AssistantToolNameCronJobList  AssistantToolName = "cron_job_list"
+	AssistantToolNameCronRunList  AssistantToolName = "cron_run_list"
+	AssistantToolNameCronRunGet   AssistantToolName = "cron_run_get"
+	AssistantToolNameCronJobStart AssistantToolName = "cron_job_start"
+
 	AssistantToolNameHistoryEventList                   AssistantToolName = "history_event_list"
 	AssistantToolNameAlertList                          AssistantToolName = "alert_list"
 	AssistantToolNameAlertGet                           AssistantToolName = "alert_get"

@@ -16,6 +16,7 @@ const props = withDefaults(defineProps<{
   busy?: boolean;
   initialFocus?: string;
   mobileViewportEdge?: boolean;
+  mobileFullscreen?: boolean;
   showClose?: boolean;
 }>(), {
   closeLabel: t("common.closeModal"),
@@ -95,7 +96,11 @@ defineExpose({ forgetReturnFocus });
   <div
     v-if="open || keepMounted"
     class="app-drawer-layer"
-    :class="{ hidden: !open, 'app-drawer-layer--mobile-viewport-edge': mobileViewportEdge }"
+    :class="{
+      hidden: !open,
+      'app-drawer-layer--mobile-viewport-edge': mobileViewportEdge,
+      'app-drawer-layer--mobile-fullscreen': mobileFullscreen,
+    }"
     :aria-hidden="!open || inactive"
     :inert="inactive || undefined"
   >
@@ -261,7 +266,8 @@ defineExpose({ forgetReturnFocus });
     inset: 0 0 var(--mobile-navigation-height);
   }
 
-  .app-drawer-layer--mobile-viewport-edge {
+  .app-drawer-layer--mobile-viewport-edge,
+  .app-drawer-layer--mobile-fullscreen {
     inset: 0;
   }
 
@@ -292,6 +298,18 @@ defineExpose({ forgetReturnFocus });
 
   .app-drawer-panel--dragging .app-drawer-drag-zone {
     cursor: grabbing;
+  }
+
+  .app-drawer-layer--mobile-fullscreen .app-drawer-panel {
+    inset: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-width: 0;
+    border-radius: 0;
+  }
+
+  .app-drawer-layer--mobile-fullscreen .app-drawer-drag-zone {
+    display: none;
   }
 
   .app-drawer-handle {

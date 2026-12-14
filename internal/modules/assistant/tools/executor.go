@@ -90,6 +90,10 @@ type Dependencies struct {
 	Journal DockerEventReader
 	// Profiles optionally enables resource profile tools when Node Journal metrics are configured.
 	Profiles ResourceProfileQuery
+	// Cron optionally enables read-only Cron Controller inspection tools when cron.endpoint is configured.
+	Cron CronReader
+	// CronLauncher optionally enables manual Cron job launch tools when cron.endpoint is configured.
+	CronLauncher CronLauncher
 	// Releases optionally enables release catalog tools when Release Management is enabled.
 	Releases ReleaseReader
 	// DeploymentTimeline optionally enables the deployment timeline projection tool.
@@ -121,7 +125,6 @@ func NewExecutor(deps Dependencies) *Executor {
 	if deps.Stacks != nil {
 		stacks = deps.Stacks()
 	}
-
 	toolComponents := []routing.Tool{
 		NewListHistoryEvents(deps.EventHistory),
 		NewAlertList(deps.Alerts),
@@ -191,6 +194,17 @@ func appendOptionalTools(
 	components []routing.Tool, deps Dependencies, allowed map[string]struct{},
 ) []routing.Tool {
 	components = append(components, resourceProfileTools(deps.Profiles)...)
+	if deps.Cron != nil {
+		for _, tool := range newCronTools(deps.Cron) {
+			name := string(tool.Definition().Name)
+			if _, ok := allowed[name]; len(allowed) == 0 || ok {
+				components = append(components, tool)
+			}
+		}
+	}
+	if deps.CronLauncher != nil {
+		components = append(components, newCronJobStart(deps.CronLauncher))
+	}
 	if deps.Journal != nil {
 		components = append(
 			components, NewDockerEventList(deps.Journal, time.Now, deps.Services), NewDockerEventGet(deps.Journal),
@@ -392,7 +406,11 @@ func toolResultCanBeTraced(toolName string) bool {
 		toolName != string(config.AssistantToolNameReleaseList) &&
 		toolName != string(config.AssistantToolNameReleaseGet) &&
 		toolName != string(config.AssistantToolNameDockerEventList) &&
-		toolName != string(config.AssistantToolNameDockerEventGet)
+		toolName != string(config.AssistantToolNameDockerEventGet) &&
+		toolName != string(config.AssistantToolNameCronJobList) &&
+		toolName != string(config.AssistantToolNameCronRunList) &&
+		toolName != string(config.AssistantToolNameCronRunGet) &&
+		toolName != string(config.AssistantToolNameCronJobStart)
 }
 
 func decodeToolRequestPayload(payload any, requestShape any) (any, error) {

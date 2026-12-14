@@ -187,6 +187,14 @@ type Handler interface {
 	//
 	// GET /api/v1/cluster/events
 	ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error)
+	// ListCronRunArtifacts implements listCronRunArtifacts operation.
+	//
+	// GET /api/v1/cron/runs/{runID}/artifacts
+	ListCronRunArtifacts(ctx context.Context, params ListCronRunArtifactsParams) (ListCronRunArtifactsRes, error)
+	// ListCronRuns implements listCronRuns operation.
+	//
+	// GET /api/v1/cron/runs
+	ListCronRuns(ctx context.Context, params ListCronRunsParams) (ListCronRunsRes, error)
 	// ListDSNSuggestions implements listDSNSuggestions operation.
 	//
 	// GET /api/v1/secrets/suggestions/dsn
@@ -287,6 +295,10 @@ type Handler interface {
 	//
 	// GET /api/v1/assistant/postmortems
 	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error)
+	// StartCronRun implements startCronRun operation.
+	//
+	// POST /api/v1/swarm/services/{serviceID}/cron/runs
+	StartCronRun(ctx context.Context, params StartCronRunParams) (StartCronRunRes, error)
 	// SyncSecretManager implements syncSecretManager operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/sync

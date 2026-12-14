@@ -26,6 +26,7 @@ makes the permitted DNS, HTTP and TLS checks available together.
 | Category | Tools |
 | --- | --- |
 | `cluster` | `swarm_node_list`, `docker_network_list`, `docker_plugin_list`, `docker_secret_list` |
+| `cron` | `cron_job_list`, `cron_run_list`, `cron_run_get` |
 | `deployments` | `release_list`, `release_get`, `sync_pause_get` |
 | `events` | `history_event_list`, `docker_event_get` |
 | `git` | `git_repository_diagnostics`, `git_commit_list`, `git_commit_diff` |
@@ -39,6 +40,10 @@ makes the permitted DNS, HTTP and TLS checks available together.
 Docker events and resource profiles require Node Journal (`cluster.journal.endpoint`).
 For `release_list` and `release_get`, enable [Release Management](../release-management.md).
 External release lookup uses the configured Git hosting provider independently.
+Cron tools require Cron Controller (`cron.endpoint`) and give read-only access to projected
+history and artifacts; manual job launches go through `cron_job_start` with confirmation.
+Operators can also start a manual run from Realtime.
+Cron tool results are omitted from telemetry tool-result payloads.
 
 ## Operations
 
@@ -48,6 +53,7 @@ and cannot be called directly by the model.
 | Scope | Operations |
 | --- | --- |
 | Live service | `service_restart_trigger`, `service_replicas_set` |
+| Cron jobs | `cron_job_start` |
 | GitOps synchronization | `deploy_sync_trigger`, `sync_pause_set`, `sync_pause_resume` |
 | Git proposals | `service_self_heal_enable`, `service_self_heal_disable`, `service_image_pin` |
 

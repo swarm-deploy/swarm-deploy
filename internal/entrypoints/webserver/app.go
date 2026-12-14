@@ -23,6 +23,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
@@ -194,6 +195,7 @@ func NewApplication(
 	eventModule *event.Module,
 	resourcesModule *resources.Module,
 	clusterModule *cluster.Module,
+	cronModule *cron.Module,
 	recommendations recommendationstore.Store,
 	alerts alertdomain.Store,
 	assistantService assistant.Assistant,
@@ -203,6 +205,7 @@ func NewApplication(
 ) (*Application, error) {
 	h := handlers.New(
 		webConfig.UI,
+		cronModule.Client, cronModule.Enabled,
 		stackProvider,
 		gitopsModule.Store,
 		gitopsModule.SyncPauses,
@@ -237,8 +240,9 @@ func NewApplication(
 		return nil, fmt.Errorf("build authenticator: %w", err)
 	}
 
+	handler = middlewares.Authorize(handler, auth, eventModule.Dispatcher, webConfig.BasePath)
 	handler = middlewares.NewLog(
-		middlewares.Authorize(handler, auth, eventModule.Dispatcher, webConfig.BasePath),
+		handler,
 		routeFinderWithBasePath(webConfig.BasePath, apiHandler.FindRoute),
 	)
 

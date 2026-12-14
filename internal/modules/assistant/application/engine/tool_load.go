@@ -275,8 +275,9 @@ func (e *Engine) operationPrepareDefinition() routing.ToolDefinition {
 					"description": "Explicit Compose service name when known.",
 				},
 				"target": map[string]any{
-					"type":        "string",
-					"description": "Short or unresolved target string when stack/service are not both known.",
+					"type": "string",
+					"description": "Short or unresolved target string (or Cron job ID) when stack/service are not both known. " +
+						"For cron_job_start, pass job_id in target, stack + short service name, or a stack/service hint.",
 				},
 				"replicas": map[string]any{
 					"type":        "integer",
@@ -423,6 +424,7 @@ func operationBlockedDefinition() routing.ToolDefinition {
 				string(operations.OperationServiceSelfHealEnable), string(operations.OperationServiceSelfHealDisable),
 				string(operations.OperationServiceImagePin), string(operations.OperationDeploySync),
 				string(operations.OperationSyncPauseSet), string(operations.OperationSyncPauseResume),
+				string(operations.OperationCronJobStart),
 			}}},
 		},
 	}
@@ -444,7 +446,8 @@ func (e *Engine) reportBlockedOperation(
 	case operations.OperationServiceRestart, operations.OperationServiceReplicasSet,
 		operations.OperationServiceSelfHealEnable, operations.OperationServiceSelfHealDisable,
 		operations.OperationServiceImagePin, operations.OperationDeploySync,
-		operations.OperationSyncPauseSet, operations.OperationSyncPauseResume:
+		operations.OperationSyncPauseSet, operations.OperationSyncPauseResume,
+		operations.OperationCronJobStart:
 	default:
 		return "", errors.New("unsupported operation type")
 	}

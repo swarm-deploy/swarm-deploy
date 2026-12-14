@@ -7,6 +7,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	crondomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
@@ -29,6 +30,8 @@ type handler struct {
 	deployments *deploymentstore.Store
 	generated.UnimplementedHandler
 	uiConfig         config.WebUISpec
+	cron             crondomain.Client
+	cronEnabled      bool
 	stackProvider    config.StackProvider
 	stateStore       modelstore.ReadStore
 	syncPauses       *syncpause.Service
@@ -61,6 +64,8 @@ var _ generated.RawHandler = (*handler)(nil)
 
 func New(
 	uiConfig config.WebUISpec,
+	cron crondomain.Client,
+	cronEnabled bool,
 	stackProvider config.StackProvider,
 	stateStore modelstore.ReadStore,
 	syncPauses *syncpause.Service,
@@ -85,6 +90,8 @@ func New(
 ) *handler {
 	return &handler{deployments: deployments,
 		uiConfig:         uiConfig,
+		cron:             cron,
+		cronEnabled:      cronEnabled,
 		stackProvider:    stackProvider,
 		stateStore:       stateStore,
 		syncPauses:       syncPauses,

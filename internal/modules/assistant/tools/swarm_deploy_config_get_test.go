@@ -60,6 +60,9 @@ func loadConfigForTool(t *testing.T, custom bool) config.Spec {
 deployments: {pollInterval: 4s, initJobs: {maxDuration: 7m}}
 releaseManagement: {enabled: true}
 cluster: {journal: {endpoint: journal-canary.invalid:8090}}
+cron:
+  endpoint: cron-canary.invalid:9443
+  tls: {serverName: cron-server-canary, caFile: %[1]s, certFile: %[1]s, keyFile: %[1]s}
 event: {history: {capacity: 17}}
 system:
   language: ru
@@ -180,7 +183,7 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 		{"", `{
   "gitops":{"syncMode":"hybrid","reconcileInterval":"1m","gitPollingEnabled":true,"gitPollInterval":"30s","webhookEnabled":false,
     "globalPolicy":{"selfHeal":false,"prune":false},"syncAuthType":"none","pushAuthType":"none","githubPullRequestsConfigured":false},
-  "deployments":{"pollInterval":"2s","initJobDefaultTimeout":"10m"},"releaseManagement":{"enabled":false},"cluster":{"journalEnabled":false},"event":{"historyCapacity":500},
+  "deployments":{"pollInterval":"2s","initJobDefaultTimeout":"10m"},"releaseManagement":{"enabled":false},"cluster":{"journalEnabled":false},"cron":{"enabled":false},"event":{"historyCapacity":500},
   "system":{"language":"en","timezone":"UTC","logLevel":"INFO","tracing":{"enabled":false}},
   "notifications":{"telegramConfigured":false,"eventTypes":[]},
   "web":{"basePath":"/","authentication":"none","pwa":{"name":"Swarm Deploy","shortName":"Swarm Deploy"}},
@@ -190,7 +193,7 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 }`, `{
   "gitops":{"syncMode":"webhook","reconcileInterval":"13s","gitPollingEnabled":false,"webhookEnabled":true,
     "globalPolicy":{"selfHeal":true,"prune":true},"syncAuthType":"http","pushAuthType":"ssh","githubPullRequestsConfigured":true},
-  "deployments":{"pollInterval":"4s","initJobDefaultTimeout":"7m"},"releaseManagement":{"enabled":true},"cluster":{"journalEnabled":true},"event":{"historyCapacity":17},
+  "deployments":{"pollInterval":"4s","initJobDefaultTimeout":"7m"},"releaseManagement":{"enabled":true},"cluster":{"journalEnabled":true},"cron":{"enabled":true},"event":{"historyCapacity":17},
   "system":{"language":"ru","timezone":"Europe/Moscow","logLevel":"DEBUG",
     "tracing":{"enabled":true,"sampler":{"strategy":"parentbased_traceidratio","ratio":0}}},
   "notifications":{"telegramConfigured":true,"telegramMaxAttemptsPerAction":7,"eventTypes":["DeploySuccess"]},
@@ -209,6 +212,7 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 		{"deployments", `{"pollInterval":"2s","initJobDefaultTimeout":"10m"}`, `{"pollInterval":"4s","initJobDefaultTimeout":"7m"}`},
 		{"releaseManagement", `{"enabled":false}`, `{"enabled":true}`},
 		{"cluster", `{"journalEnabled":false}`, `{"journalEnabled":true}`},
+		{"cron", `{"enabled":false}`, `{"enabled":true}`},
 		{"event", `{"historyCapacity":500}`, `{"historyCapacity":17}`},
 		{"system", `{"language":"en","timezone":"UTC","logLevel":"INFO","tracing":{"enabled":false}}`,
 			`{"language":"ru","timezone":"Europe/Moscow","logLevel":"DEBUG",
@@ -320,7 +324,7 @@ func TestSwarmDeployConfigGetArgumentsAndAllowlist(t *testing.T) {
 	schema, err := json.Marshal(definition.ParametersJSONSchema)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"type":"object","additionalProperties":false,"properties":{"section":{"type":"string",
- "enum":["gitops","deployments","releaseManagement","event","system","notifications","web","healthServer","assistant","hostings","cluster"]}}}`, string(schema))
+ "enum":["gitops","deployments","releaseManagement","event","system","notifications","web","healthServer","assistant","hostings","cluster","cron"]}}}`, string(schema))
 
 	cases := []any{`{"section":"unknown-canary"}`, `{"section":""}`, `{"section":null}`, `{"section":3}`,
 		`{"section":"gitops","stack":"unexpected-stack-canary"}`, `{"section":"gitops","section":"gitops"}`,

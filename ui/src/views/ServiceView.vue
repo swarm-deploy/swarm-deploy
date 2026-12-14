@@ -20,6 +20,7 @@ import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import ServiceResourceProfile from "../components/services/ServiceResourceProfile.vue";
 import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import ServiceSyncPauseModal from "../components/services/ServiceSyncPauseModal.vue";
+import { useConfigStore } from "../stores/config";
 import { useOverviewStore } from "../stores/overview";
 import { formatDate } from "../utils/format";
 
@@ -32,6 +33,7 @@ const repositoryIcons = new Map([
 
 const route = useRoute();
 const overviewStore = useOverviewStore();
+const configStore = useConfigStore();
 
 const stackName = computed(() => String(route.params.stack ?? ""));
 const serviceName = computed(() => String(route.params.service ?? ""));
@@ -54,6 +56,10 @@ const syncPauseOpen = ref(false);
 const spec = computed(() => serviceStatus.value?.spec);
 const liveService = computed(() => swarmServices.value?.find((service) =>
   service.stack === stackName.value && service.name === serviceName.value));
+const cronHistoryRoute = computed(() => {
+  if (!configStore.cronEnabled || !liveService.value?.cron) return;
+  return { name: "realtime", query: { stack: stackName.value, service: serviceName.value, cronHistory: "1" } };
+});
 const replicaCounts = computed(() => liveService.value?.replicas);
 const image = computed(() => serviceInfo.value?.image || spec.value?.image);
 const repository = computed(() => {
@@ -206,6 +212,12 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
         </div>
       </div>
       <div class="service-heading-actions">
+        <AppButton
+          v-if="cronHistoryRoute" :to="cronHistoryRoute" variant="secondary" compact class="service-realtime-link"
+          :aria-label="t('cron.historyLink')" :title="t('cron.historyLink')"
+        >
+          <SidebarIcon name="cron" /><span>{{ t('cron.historyLink') }}</span>
+        </AppButton>
         <AppButton :to="realtimeRoute" variant="secondary" compact class="service-realtime-link" :aria-label="t('service.openRealtime', { service: serviceName })" :title="t('common.realtime')">
           <SidebarIcon name="realtime" /><span>{{ t('common.realtime') }}</span>
         </AppButton>

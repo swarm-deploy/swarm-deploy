@@ -20,6 +20,7 @@ const (
 	OperationDeploySync             OperationType = OperationType(config.AssistantToolNameDeploySyncTrigger)
 	OperationSyncPauseSet           OperationType = OperationType(config.AssistantToolNameSyncPauseSet)
 	OperationSyncPauseResume        OperationType = OperationType(config.AssistantToolNameSyncPauseResume)
+	OperationCronJobStart           OperationType = OperationType(config.AssistantToolNameCronJobStart)
 )
 
 // OperationIntent is a supported operation candidate prepared by the assistant.
@@ -70,7 +71,7 @@ func ValidateIntent(operation *OperationIntent) error {
 	}
 	switch operation.Type {
 	case OperationServiceRestart, OperationServiceSelfHealEnable,
-		OperationServiceSelfHealDisable, OperationServiceImagePin:
+		OperationServiceSelfHealDisable, OperationServiceImagePin, OperationCronJobStart:
 		if operation.Replicas != nil || operation.Scope != "" || operation.ExpiresAt != nil {
 			return invalid("service operation contains unrelated fields")
 		}

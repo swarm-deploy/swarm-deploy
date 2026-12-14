@@ -53,3 +53,18 @@ for name, data in {"cluster": request("/api/v1/cluster"), "events": events,
     (evidence / (name + ".json")).write_text(json.dumps(data, ensure_ascii=False, indent=2))
 print("Real events:", dict(collections.Counter(e["object_type"] for e in events["events"])))
 print("Observed containers:", metrics["observed_containers"], "memory MiB:", metrics["usage"]["mem_max_mb"])
+
+cron_query = urllib.parse.urlencode({"service_name": "testenv-cron_backup", "stack_name": "testenv-cron"})
+for _ in range(30):
+    try:
+        subprocess.check_output(lab.INNER + ["service", "inspect", "testenv-cron_backup"], text=True)
+        cron_runs = request("/api/v1/cron/runs?" + cron_query)
+        if cron_runs.get("last_reconcile_at"):
+            break
+    except Exception:
+        pass
+    time.sleep(2)
+else:
+    raise RuntimeError("Cron Controller fixture testenv-cron_backup did not reconcile")
+(evidence / "cron.json").write_text(json.dumps(cron_runs, ensure_ascii=False, indent=2))
+print("Cron Controller reconciled:", cron_runs["last_reconcile_at"])

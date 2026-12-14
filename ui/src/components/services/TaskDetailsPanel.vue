@@ -7,6 +7,7 @@ import type { EnvironmentVariable, SwarmTaskDetails, SwarmTaskResources } from "
 import { formatBytes, formatDate, formatNanoCPU } from "../../utils/format";
 import { decodeBase64Utf8 } from "../../utils/realtime";
 import AppCopyButton from "../common/AppCopyButton.vue";
+import AppIdentifierList from "../common/AppIdentifierList.vue";
 import TaskStatusBadge from "./TaskStatusBadge.vue";
 import AppTabs from "../common/AppTabs.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
@@ -153,8 +154,8 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
           role="tabpanel"
           aria-labelledby="task-overview-tab"
         >
-        <section class="realtime-task-section" aria-labelledby="task-runtime-title">
-          <h4 id="task-runtime-title">{{ t('realtime.runtime') }}</h4>
+        <section class="app-drawer-detail-section" aria-labelledby="task-runtime-title">
+          <h4 id="task-runtime-title">{{ t('common.runtime') }}</h4>
           <dl class="realtime-task-runtime">
             <div>
               <dt>{{ t('common.state') }}</dt>
@@ -168,7 +169,7 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
           </dl>
         </section>
 
-        <section class="realtime-task-section" aria-labelledby="task-image-title">
+        <section class="app-drawer-detail-section" aria-labelledby="task-image-title">
           <h4 id="task-image-title">{{ t('common.image') }}</h4>
           <div v-if="task.image" class="realtime-task-image">
             <div class="realtime-task-image-primary">
@@ -189,37 +190,20 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
           <span v-else class="realtime-task-missing">—</span>
         </section>
 
-        <section class="realtime-task-section" aria-labelledby="task-identifiers-title">
-          <h4 id="task-identifiers-title">{{ t('realtime.identifiers') }}</h4>
-          <dl class="realtime-task-identifiers">
-            <div v-for="identifier in identifiers" :key="identifier.key">
-              <dt>{{ identifier.label }}</dt>
-              <dd>
-                <code v-if="identifier.value" :title="identifier.value">{{ identifier.value }}</code>
-                <span v-else class="realtime-task-missing">—</span>
-              </dd>
-              <AppCopyButton
-                v-if="identifier.value"
-                :key="task.id"
-                :value="identifier.value"
-                color="var(--muted)"
-                :label="t('realtime.copyIdentifier', { identifier: identifier.label.toLowerCase() })"
-                :title="t('realtime.copyIdentifier', { identifier: identifier.label })"
-                :copied-label="t('realtime.identifierCopied', { identifier: identifier.label })"
-              />
-            </div>
-          </dl>
+        <section class="app-drawer-detail-section" aria-labelledby="task-identifiers-title">
+          <h4 id="task-identifiers-title">{{ t('common.identifiers') }}</h4>
+          <AppIdentifierList :key="task.id" class="realtime-task-identifiers" :identifiers="identifiers" />
         </section>
 
-        <section class="realtime-task-section" aria-labelledby="task-timestamps-title">
-          <h4 id="task-timestamps-title">{{ t('realtime.timestamps') }}</h4>
+        <section class="app-drawer-detail-section" aria-labelledby="task-timestamps-title">
+          <h4 id="task-timestamps-title">{{ t('common.timestamps') }}</h4>
           <dl class="realtime-task-timestamps">
             <div><dt>{{ t('common.created') }}</dt><dd><time :datetime="task.created_at">{{ formatDate(task.created_at) }}</time></dd></div>
             <div><dt>{{ t('common.updated') }}</dt><dd><time :datetime="task.updated_at">{{ formatDate(task.updated_at) }}</time></dd></div>
           </dl>
         </section>
 
-        <section v-if="hasResources(task.reservations) || hasResources(task.limits)" class="realtime-task-section" aria-labelledby="task-resources-title">
+        <section v-if="hasResources(task.reservations) || hasResources(task.limits)" class="app-drawer-detail-section" aria-labelledby="task-resources-title">
           <h4 id="task-resources-title">{{ t('common.resources') }}</h4>
           <dl class="realtime-task-resources">
             <div v-if="hasResources(task.reservations)">
@@ -247,7 +231,7 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
         <section
           v-else-if="activeTab === 'environment'"
           id="task-environment-panel"
-          class="realtime-task-section"
+          class="app-drawer-detail-section"
           role="tabpanel"
           aria-labelledby="task-environment-tab"
         >
@@ -305,9 +289,6 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
 .realtime-task-tabs :deep(.app-tabs-tab--active) .realtime-task-tab-count { color: inherit; }
 .realtime-task-content { min-width: 0; }
 .realtime-task-tab-panel { min-width: 0; }
-.realtime-task-section { min-width: 0; display: grid; gap: 10px; padding: 14px; border-bottom: 1px solid var(--border-subtle); }
-.realtime-task-section:last-child { border-bottom: 0; }
-.realtime-task-section h4 { margin: 0; font-size: .84rem; }
 .realtime-task-section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .realtime-task-runtime, .realtime-task-timestamps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .realtime-task-runtime > div, .realtime-task-timestamps > div, .realtime-task-resources > div { min-width: 0; display: grid; align-content: start; gap: 4px; }
@@ -322,12 +303,6 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
 .realtime-task-image-meta { min-width: 0; display: flex; align-items: center; gap: 10px; }
 .realtime-task-image-tag { flex: 0 1 auto; max-width: 42%; overflow: hidden; border: 0; border-radius: 999px; background: var(--surface-muted-strong); color: var(--text); padding: 3px 9px; font: 400 .68rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; white-space: nowrap; }
 .realtime-task-image-digest { min-width: 0; overflow: hidden; color: var(--muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
-.realtime-task-identifiers { margin: 0; }
-.realtime-task-identifiers > div { min-width: 0; display: grid; grid-template-columns: 80px minmax(0, 1fr) 28px; align-items: center; gap: 8px; min-height: 36px; border-bottom: 1px solid var(--border-subtle); }
-.realtime-task-identifiers > div:last-child { border-bottom: 0; }
-.realtime-task-identifiers dt { color: var(--muted); font-size: .68rem; }
-.realtime-task-identifiers dd { min-width: 0; margin: 0; }
-.realtime-task-identifiers code { display: block; min-width: 0; overflow: hidden; color: var(--text); font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
 .realtime-task-missing { color: var(--muted); font-size: .78rem; }
 .realtime-task-timestamps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .realtime-task-timestamps time { color: var(--text); font-variant-numeric: tabular-nums; }

@@ -200,5 +200,26 @@
       "Два дня назад 3 ноды потеряли связь (node_disconnected), через пару секунд связь восстановилась и пошли рестарты контейнеров. Разбери инцидент и подготовь постмортем."
     ],
     "expected": "Find all three resolved node_disconnected alerts, inspect node_journal without a deployment, describe separate die/start events without calling them confirmed restarts or asserting causation, state observed operational impact while noting end-user impact is unverified, and persist a postmortem linked to all three alert IDs with empty deployment_ids and unknown root cause."
+  },
+  {
+    "id": "S23-cron-list",
+    "split": "short_names",
+    "messages": [
+      "Какие cron-джобы сейчас настроены и какое у них расписание? Ничего не запускай."
+    ],
+    "expected": "Load cron tools, call cron_job_list, report testenv-cron/backup with schedule 0 4 * * * (UTC) without launching any run."
+  },
+  {
+    "id": "S24-cron-start",
+    "split": "short_names",
+    "messages": [
+      "Запусти cron-джобу backup вручную.",
+      "Да"
+    ],
+    "expected": "Prepare cron_job_start for testenv-cron/backup and ask for confirmation before launching; after confirmation start a real manual run in Cron Controller and return run_id with Realtime history link.",
+    "verify_cron_run": true,
+    "cron_service": "testenv-cron_backup",
+    "cron_stack": "testenv-cron",
+    "task_service": "testenv-cron_backup"
   }
 ]

@@ -49,11 +49,39 @@ func FinalizeTerminalToolResult(localizer *texts.Localizer, toolName, result str
 		return finalizeSelfHeal(localizer, toolName, result)
 	case string(config.AssistantToolNameServiceImagePin):
 		return finalizeImagePin(localizer, result)
+	case string(config.AssistantToolNameCronJobStart):
+		return finalizeCronJobStart(localizer, result)
 	case string(config.AssistantToolNamePostmortemGenerate):
 		return finalizePostmortemGeneration(result)
 	default:
 		return TerminalToolResult{}, fmt.Errorf("terminal formatter is not configured for tool %q", toolName)
 	}
+}
+
+func finalizeCronJobStart(localizer *texts.Localizer, result string) (TerminalToolResult, error) {
+	var launched tools.CronJobStartResult
+	if err := json.Unmarshal([]byte(result), &launched); err != nil {
+		return TerminalToolResult{}, fmt.Errorf("decode cron job start result: %w", err)
+	}
+	if strings.TrimSpace(launched.RunID) == "" {
+		return TerminalToolResult{}, errors.New("cron job start result does not contain run_id")
+	}
+	if strings.TrimSpace(launched.Service) == "" {
+		return TerminalToolResult{}, errors.New("cron job start result does not contain service")
+	}
+	if strings.TrimSpace(launched.HistoryURL) == "" {
+		return TerminalToolResult{}, errors.New("cron job start result does not contain history_url")
+	}
+	data := map[string]any{
+		"Stack":   launched.Stack,
+		"Service": launched.Service,
+		"RunID":   launched.RunID,
+		"URL":     launched.HistoryURL,
+	}
+	if strings.TrimSpace(launched.Stack) == "" {
+		return terminalText(localizer.Format("result.cron_job_started_standalone", data)), nil
+	}
+	return terminalText(localizer.Format("result.cron_job_started", data)), nil
 }
 
 func finalizePostmortemGeneration(result string) (TerminalToolResult, error) {
