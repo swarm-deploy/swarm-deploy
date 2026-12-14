@@ -219,7 +219,8 @@ func TestServicePersistsOnlyVerifiedReferencesAndResourcesAndExcludesFabricatedS
 		}`,
 	}, nil)
 
-	renderer := postmortem.NewMarkdownRenderer(func(key string) string { return key })
+	renderer, renderErr := postmortem.NewMarkdownRenderer(func(key string) string { return key })
+	require.NoError(t, renderErr)
 	generator := postmortem.NewProviderGenerator(completer, "qwen", 800, "", "Reply in English.", renderer)
 	dossierBuilder := postmortem.NewMockDossierBuilder(ctrl)
 	dossierBuilder.EXPECT().Build(gomock.Any(), gomock.Any()).Return(incidentdossier.Dossier{

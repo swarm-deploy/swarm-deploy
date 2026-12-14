@@ -32,6 +32,7 @@ import (
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
@@ -100,26 +101,19 @@ func InitModule(
 		engine.CustomPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
 	)
 	ragBundle, err := initRAG(
-		ctx,
-		resourcesModule.ServiceStore,
-		embeddingRepository,
-		modelProvider,
-		cfg.Spec.Assistant.Model.EmbeddingName,
-		cfg.Spec.Assistant.Model.OpenAI.BaseURL,
-		cnt.GetMetrics().Assistant,
+		ctx, resourcesModule.ServiceStore, embeddingRepository, modelProvider,
+		cfg.Spec.Assistant.Model.EmbeddingName, cfg.Spec.Assistant.Model.OpenAI.BaseURL, cnt.GetMetrics().Assistant,
 	)
 	if err != nil {
 		return nil, err
 	}
-	postmortemService := initPostmortems(
-		cfg.Spec.Assistant.Model,
-		db,
-		history,
-		modelProvider,
-		localizer,
-		cnt.GetAggregationModule().IncidentDossier,
-		tools.NodeJournalAllowed(cfg.Spec.Assistant.Tools),
+	postmortemService, err := initPostmortems(
+		cfg.Spec.Assistant.Model, db, history, modelProvider, localizer,
+		cnt.GetAggregationModule().IncidentDossier, tools.NodeJournalAllowed(cfg.Spec.Assistant.Tools),
 	)
+	if err != nil {
+		return nil, err
+	}
 
 	var (
 		cronReader   tools.CronReader
@@ -137,7 +131,13 @@ func InitModule(
 	)
 	ttl := cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value
 	conversationStorage := assistantrepository.NewInMemoryConversationStorage(ttl, chat.MaxConversationTurns)
+	chatRenderer, err := chat.NewMarkdownRenderer(localizer.Text, cfg.Spec.System.Timezone.Location(),
+		weblinks.NewRouter(cfg.Spec.Web.Origin, cfg.Spec.Web.BasePath))
+	if err != nil {
+		return nil, fmt.Errorf("initialize chat template: %w", err)
+	}
 	service := chat.NewService(chat.Config{
+		MarkdownRenderer:        chatRenderer,
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
 		Enabled:                 cfg.Spec.Assistant.Enabled,
@@ -300,7 +300,11 @@ func initPostmortems(
 	localizer *texts.Localizer,
 	dossiers postmortem.DossierBuilder,
 	allowNodeJournal bool,
-) *postmortem.Service {
+) (*postmortem.Service, error) {
+	renderer, err := postmortem.NewMarkdownRenderer(localizer.Text)
+	if err != nil {
+		return nil, fmt.Errorf("initialize postmortem template: %w", err)
+	}
 	return postmortem.NewService(
 		assistantrepository.NewPostmortemRepository(db),
 		history,
@@ -310,12 +314,12 @@ func initPostmortems(
 			model.OpenAI.MaxTokens,
 			model.OpenAI.ReasoningEffort,
 			localizer.Text("prompt.reply_language"),
-			postmortem.NewMarkdownRenderer(localizer.Text),
+			renderer,
 		),
 		db,
 		localizer.Text("result.postmortem_created"),
 		postmortem.WithDossiers(dossiers, allowNodeJournal),
-	)
+	), nil
 }
 
 // optionalResourceProfileReader preserves a nil interface when Node Journal is disabled.

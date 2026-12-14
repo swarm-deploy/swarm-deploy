@@ -18,6 +18,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -94,6 +95,55 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	require.NoError(t, history.Append(ctx, "chat", reply))
 	request(http.MethodPut, chatsPath+"/chat/read", `{"sequence":0}`, http.StatusNoContent)
 	readUnread(true)
+}
+
+func TestExportAssistantChatMarkdownHTTP(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	history := assistantrepository.NewConversationHistoryRepository(db)
+	const id = "abcdef12-3456"
+	_, err = history.SaveTurns(ctx, id, assistantdomain.SaveOptions{ReadOnly: true}, assistantdomain.TokenUsage{},
+		assistantdomain.Turn{Role: "user", Content: "Question"},
+		assistantdomain.Turn{Role: "assistant", Content: "**Ответ**", ToolCalls: []assistantdomain.ToolCall{{Name: "internal-only", Result: "not exported"}}})
+	require.NoError(t, err)
+	localizer := newTestAssistantTexts(t, "en")
+	renderer, err := assistantchat.NewMarkdownRenderer(localizer.Text, time.UTC, weblinks.NewRouter("https://example.com", "/app"))
+	require.NoError(t, err)
+	service := assistantchat.NewService(assistantchat.Config{
+		Localizer: localizer, Enabled: true, ConversationHistory: history, MarkdownRenderer: renderer,
+	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
+		servicestore.NewSQLStore(db), newTestModelCompleter(t), nil,
+		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
+	h := &handler{assistant: service, assistantTexts: localizer}
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+
+	download := func(chatID string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/assistant/chats/"+chatID+"/export.md", nil)
+		res := httptest.NewRecorder()
+		server.ServeHTTP(res, req)
+		return res
+	}
+	res := download(id)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	assert.Equal(t, "text/markdown; charset=utf-8", res.Header().Get("Content-Type"))
+	assert.Regexp(t, `^attachment; filename="chat-\d{4}-\d{2}-\d{2}-abcdef12\.md"$`, res.Header().Get("Content-Disposition"))
+	body := res.Body.String()
+	assert.Contains(t, body, "[Open chat in Swarm Deploy](https://example.com/app/overview?assistant="+id+")")
+	assert.Contains(t, body, "**Ответ**")
+	assert.NotContains(t, body, "not exported")
+	assert.NotContains(t, body, "internal-only")
+	assert.NotContains(t, body, "**Activity**")
+	assert.NotContains(t, body, "Total tokens")
+	assert.NotContains(t, body, "**Artifacts**")
+	assert.NotContains(t, body, "still responding")
+	saved, found, err := history.ReadChat(ctx, id)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, saved.Unread)
+	assert.Equal(t, http.StatusNotFound, download("absent").Code)
 }
 
 func TestAssistantChatReadOmitsLegacyMessageCreatedAt(t *testing.T) {

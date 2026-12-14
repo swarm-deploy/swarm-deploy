@@ -22,6 +22,7 @@ import (
 	crondomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/markdown"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"go.opentelemetry.io/otel"
@@ -40,6 +41,8 @@ const (
 type Config struct {
 	// Localizer renders new assistant responses in the installation language.
 	Localizer *texts.Localizer
+	// MarkdownRenderer renders saved chat snapshots.
+	MarkdownRenderer *markdown.Renderer
 	// SystemTimezone is the validated installation-wide calendar timezone.
 	SystemTimezone *time.Location
 	// Enabled toggles assistant execution.

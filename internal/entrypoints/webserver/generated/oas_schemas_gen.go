@@ -5718,6 +5718,68 @@ func (s *EventSeverity) UnmarshalText(data []byte) error {
 	}
 }
 
+// ExportAssistantChatMarkdownNotFound is response for ExportAssistantChatMarkdown operation.
+type ExportAssistantChatMarkdownNotFound struct{}
+
+func (*ExportAssistantChatMarkdownNotFound) exportAssistantChatMarkdownRes() {}
+
+type ExportAssistantChatMarkdownOK struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ExportAssistantChatMarkdownOK) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+// ExportAssistantChatMarkdownOKHeaders wraps ExportAssistantChatMarkdownOK with response headers.
+type ExportAssistantChatMarkdownOKHeaders struct {
+	ContentDisposition string
+	Response           ExportAssistantChatMarkdownOK
+}
+
+// GetContentDisposition returns the value of ContentDisposition.
+func (s *ExportAssistantChatMarkdownOKHeaders) GetContentDisposition() string {
+	return s.ContentDisposition
+}
+
+// GetResponse returns the value of Response.
+func (s *ExportAssistantChatMarkdownOKHeaders) GetResponse() ExportAssistantChatMarkdownOK {
+	return s.Response
+}
+
+// SetContentDisposition sets the value of ContentDisposition.
+func (s *ExportAssistantChatMarkdownOKHeaders) SetContentDisposition(val string) {
+	s.ContentDisposition = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ExportAssistantChatMarkdownOKHeaders) SetResponse(val ExportAssistantChatMarkdownOK) {
+	s.Response = val
+}
+
+// ExportAssistantChatMarkdownOKRawTextMarkdown represents raw HTTP response for ExportAssistantChatMarkdown text/markdown.
+type ExportAssistantChatMarkdownOKRawTextMarkdown struct {
+	Response *http.Response `json:"-"`
+}
+
+// GetResponse returns the value of Response.
+func (s *ExportAssistantChatMarkdownOKRawTextMarkdown) GetResponse() *http.Response {
+	return s.Response
+}
+
+// SetResponse sets the value of Response.
+func (s *ExportAssistantChatMarkdownOKRawTextMarkdown) SetResponse(val *http.Response) {
+	s.Response = val
+}
+
+func (*ExportAssistantChatMarkdownOKRawTextMarkdown) exportAssistantChatMarkdownRes() {}
+
 // GetClusterJournalEventBadGateway is response for GetClusterJournalEvent operation.
 type GetClusterJournalEventBadGateway struct{}
 

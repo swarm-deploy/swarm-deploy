@@ -1,6 +1,7 @@
 package postmortem
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/markdown"
 )
 
 func TestMarkdownRendererRendersLocalizedStructuredContent(t *testing.T) {
@@ -31,49 +33,35 @@ func TestMarkdownRendererRendersLocalizedStructuredContent(t *testing.T) {
 		IncidentStartedAt: &startedAt, IncidentEndedAt: &endedAt,
 	}
 
-	tests := []struct {
-		name     string
-		locale   string
-		contains []string
-	}{
-		{
-			name: "English", locale: "en",
-			contains: []string{
-				"# API outage", "## Affected resources", "`prod/api`", "_(assumption)_",
-				"**Status:** planned", "`alert-1`", "## Incident period",
-			},
-		},
-		{
-			name: "Russian", locale: "ru",
-			contains: []string{
-				"# API outage", "## Затронутые ресурсы", "`prod/api`", "_(предположение)_",
-				"**Статус:** запланировано", "`deployment-1`", "## Период инцидента",
-			},
-		},
-	}
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			localizer, err := texts.New(testCase.locale)
+	for _, locale := range []string{"en", "ru"} {
+		t.Run(locale, func(t *testing.T) {
+			localizer, err := texts.New(locale)
 			require.NoError(t, err)
-			markdown := NewMarkdownRenderer(localizer.Text).Render(generated)
-			for _, expected := range testCase.contains {
-				assert.Contains(t, markdown, expected)
-			}
+			renderer, err := NewMarkdownRenderer(localizer.Text)
+			require.NoError(t, err)
+			got, err := renderer.Render(generated)
+			require.NoError(t, err)
+			want, err := os.ReadFile("testdata/postmortem." + locale + ".golden")
+			require.NoError(t, err)
+			assert.Equal(t, string(want), got)
 		})
 	}
 }
 
 func TestMarkdownRendererShowsUnknownStructuredValues(t *testing.T) {
-	markdown := newTestMarkdownRenderer(t).Render(Generated{Title: "Incident"})
+	markdown, err := newTestMarkdownRenderer(t).Render(Generated{Title: "Incident"})
+	require.NoError(t, err)
 
 	assert.Contains(t, markdown, "## Summary\n\n_Not established._")
 	assert.Contains(t, markdown, "- **Alert IDs:** _Not established._")
 	assert.Contains(t, markdown, "- **Started:** _Not established._")
 }
 
-func newTestMarkdownRenderer(t *testing.T) *MarkdownRenderer {
+func newTestMarkdownRenderer(t *testing.T) *markdown.Renderer {
 	t.Helper()
 	localizer, err := texts.New("en")
 	require.NoError(t, err)
-	return NewMarkdownRenderer(localizer.Text)
+	renderer, err := NewMarkdownRenderer(localizer.Text)
+	require.NoError(t, err)
+	return renderer
 }

@@ -13,6 +13,7 @@ const (
 	DeleteNodeLabelOperation             OperationName = "DeleteNodeLabel"
 	DeleteServiceSyncPauseOperation      OperationName = "DeleteServiceSyncPause"
 	DeleteStackSyncPauseOperation        OperationName = "DeleteStackSyncPause"
+	ExportAssistantChatMarkdownOperation OperationName = "ExportAssistantChatMarkdown"
 	GenerateAssistantPostmortemOperation OperationName = "GenerateAssistantPostmortem"
 	GetAlertOperation                    OperationName = "GetAlert"
 	GetAssistantChatOperation            OperationName = "GetAssistantChat"

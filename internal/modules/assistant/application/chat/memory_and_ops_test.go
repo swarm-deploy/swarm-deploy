@@ -92,7 +92,8 @@ func TestReasoningEffortPropagationAndPostmortemBudget(t *testing.T) {
 				`"references":{"alert_ids":[],"deployment_ids":[]},` +
 				`"incident_started_at":null,"incident_ended_at":null}`,
 		}}
-		renderer := postmortem.NewMarkdownRenderer(testAssistantTexts(t, "en").Text)
+		renderer, renderErr := postmortem.NewMarkdownRenderer(testAssistantTexts(t, "en").Text)
+		require.NoError(t, renderErr)
 		generator := postmortem.NewProviderGenerator(completer, "qwen-reasoning", 512, "low", "English", renderer)
 		_, _, err := generator.Generate(t.Context(), postmortem.Evidence{
 			Messages: []postmortem.EvidenceMessage{{Role: "user", Content: "API crashed"}},

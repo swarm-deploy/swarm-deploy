@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatNumber, t } from "../../i18n";
+import { assistantChatMarkdownURL } from "../../api/assistant";
 import type { AssistantChatSummary } from "../../api/types";
 
 defineProps<{
@@ -68,6 +69,16 @@ function formatTokens(value: number | undefined): string {
     <p v-if="shareFailed" class="assistant-chat-actions-error" role="alert">
       {{ t('assistant.shareChatFailed') }}
     </p>
+    <a
+      class="assistant-chat-actions-action"
+      :href="assistantChatMarkdownURL(chat.id)"
+      download
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+      </svg>
+      <span>{{ t('assistant.downloadChatMarkdown') }}</span>
+    </a>
   </div>
 </template>
 
@@ -128,6 +139,7 @@ function formatTokens(value: number | undefined): string {
   padding: 9px 8px;
   font: inherit;
   text-align: left;
+  text-decoration: none;
 }
 
 .assistant-chat-actions-action:hover {

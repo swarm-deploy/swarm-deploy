@@ -55,6 +55,10 @@ type Invoker interface {
 	//
 	// DELETE /api/v1/stacks/{stack}/sync-pause
 	DeleteStackSyncPause(ctx context.Context, params DeleteStackSyncPauseParams) error
+	// ExportAssistantChatMarkdown invokes exportAssistantChatMarkdown operation.
+	//
+	// GET /api/v1/assistant/chats/{conversationID}/export.md
+	ExportAssistantChatMarkdown(ctx context.Context, params ExportAssistantChatMarkdownParams) (ExportAssistantChatMarkdownRes, error)
 	// GenerateAssistantPostmortem invokes generateAssistantPostmortem operation.
 	//
 	// POST /api/v1/assistant/chats/{conversationID}/postmortem
@@ -1038,6 +1042,95 @@ func (c *Client) sendDeleteStackSyncPause(ctx context.Context, params DeleteStac
 
 	stage = "DecodeResponse"
 	result, err := decodeDeleteStackSyncPauseResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ExportAssistantChatMarkdown invokes exportAssistantChatMarkdown operation.
+//
+// GET /api/v1/assistant/chats/{conversationID}/export.md
+func (c *Client) ExportAssistantChatMarkdown(ctx context.Context, params ExportAssistantChatMarkdownParams) (ExportAssistantChatMarkdownRes, error) {
+	res, err := c.sendExportAssistantChatMarkdown(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendExportAssistantChatMarkdown(ctx context.Context, params ExportAssistantChatMarkdownParams) (res ExportAssistantChatMarkdownRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("exportAssistantChatMarkdown"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/assistant/chats/{conversationID}/export.md"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ExportAssistantChatMarkdownOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/assistant/chats/"
+	{
+		// Encode "conversationID" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "conversationID",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.ConversationID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/export.md"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+
+	stage = "DecodeResponse"
+	result, err := decodeExportAssistantChatMarkdownResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

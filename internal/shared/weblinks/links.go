@@ -27,7 +27,28 @@ func (r Router) Overview() string {
 
 // NewAssistantChat opens a new assistant chat from the overview.
 func (r Router) NewAssistantChat() string {
-	return r.link("/overview", url.Values{"assistant": {"new"}})
+	return r.AssistantChat("new")
+}
+
+// AssistantChat opens a saved conversation.
+func (r Router) AssistantChat(id string) string {
+	return r.link("/overview", url.Values{"assistant": {id}})
+}
+
+// AssistantArtifact opens an artifact in its source chat.
+func (r Router) AssistantArtifact(chatID, artifactID string) string {
+	return r.link("/overview", url.Values{"assistant": {chatID}, "artifact": {artifactID}})
+}
+
+// Resolve expands application paths saved before a public origin was configured.
+func (r Router) Resolve(path string) string {
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return path
+	}
+	if path == r.basePath || strings.HasPrefix(path, r.basePath+"/") {
+		return r.origin + path
+	}
+	return r.origin + r.basePath + path
 }
 
 // Realtime opens the live service overview.

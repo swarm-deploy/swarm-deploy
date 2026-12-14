@@ -59,6 +59,16 @@ loaded schemas and pending operations independently. It does not delete saved ch
 The Usage view groups tokens by the UTC date when the chat was created. Continuing an older
 chat adds tokens to its original bucket.
 
+## Downloading a chat
+
+In chat history, open **…** next to a conversation and select **Download Markdown**.
+The file includes saved messages, token totals when available, visible activity, reply
+options and artifact links. It marks a reply that is still in progress. Downloading preserves
+the read status and does not call the model. Internal tool arguments and results are excluded.
+
+Set `web.origin` for absolute links back to Swarm Deploy. Without it, links use the
+configured `web.basePath` and remain relative to the installation.
+
 ## Prompt injection protection
 
 Logs, events, Git messages and release notes are untrusted data. The assistant is instructed
