@@ -28,7 +28,12 @@ func TestRouter(t *testing.T) {
 			router := NewRouter(test.origin, test.basePath)
 			assert.Equal(t, test.prefix+"/overview", router.Overview())
 			assert.Equal(t, test.prefix+"/overview?assistant=new", router.NewAssistantChat())
+			assert.Equal(t, test.prefix+"/overview?assistant=chat%2F1", router.AssistantChat("chat/1"))
+			assert.Equal(t, test.prefix+"/overview?artifact=a%2Bb&assistant=c", router.AssistantArtifact("c", "a+b"))
 			assert.Equal(t, test.prefix+"/realtime", router.Realtime())
+			assert.Equal(t, test.prefix+"/realtime?tab=1", router.Resolve("/realtime?tab=1"))
+			assert.Equal(t, test.prefix+"/realtime", router.Resolve(router.Realtime()))
+			assert.Equal(t, "https://example.com/pr", router.Resolve("https://example.com/pr"))
 			assert.Equal(t, test.prefix+"/realtime?cronHistory=1&service=job%2Fone&stack=my+stack",
 				router.CronHistory("my stack", "job/one"))
 			assert.Equal(t, test.prefix+"/realtime?cronHistory=1&service=job%2Fone",

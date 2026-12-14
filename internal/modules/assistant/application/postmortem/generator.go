@@ -15,6 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/markdown"
 )
 
 const generatorOutputShape = `{"title":"","summary":"","resources":[{"stack":"","service":""}],` +
@@ -160,7 +161,7 @@ type Generated struct {
 // ProviderGenerator generates postmortems through the configured provider abstraction.
 type ProviderGenerator struct {
 	provider        domain.Completer
-	renderer        *MarkdownRenderer
+	renderer        *markdown.Renderer
 	modelName       string
 	maxTokens       int
 	reasoningEffort string
@@ -174,7 +175,7 @@ func NewProviderGenerator(
 	maxTokens int,
 	reasoningEffort string,
 	replyLanguage string,
-	renderer *MarkdownRenderer,
+	renderer *markdown.Renderer,
 ) *ProviderGenerator {
 	return &ProviderGenerator{
 		provider:        completer,
@@ -214,7 +215,11 @@ func (g *ProviderGenerator) Generate(
 			return Generated{}, totalUsage, outcome.fatalErr
 		}
 		if outcome.retryReason == "" {
-			outcome.generated.Markdown = g.renderer.Render(outcome.generated)
+			document, renderErr := g.renderer.Render(outcome.generated)
+			if renderErr != nil {
+				return Generated{}, totalUsage, renderErr
+			}
+			outcome.generated.Markdown = document
 			return outcome.generated, totalUsage, nil
 		}
 		lastErr = errors.New(outcome.retryReason)

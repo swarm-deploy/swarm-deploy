@@ -64,6 +64,13 @@ func (UnimplementedHandler) DeleteStackSyncPause(ctx context.Context, params Del
 	return ht.ErrNotImplemented
 }
 
+// ExportAssistantChatMarkdown implements exportAssistantChatMarkdown operation.
+//
+// GET /api/v1/assistant/chats/{conversationID}/export.md
+func (UnimplementedHandler) ExportAssistantChatMarkdown(ctx context.Context, params ExportAssistantChatMarkdownParams, w http.ResponseWriter) error {
+	return ht.ErrNotImplemented
+}
+
 // GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
 //
 // POST /api/v1/assistant/chats/{conversationID}/postmortem

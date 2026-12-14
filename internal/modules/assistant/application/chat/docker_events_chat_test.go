@@ -148,7 +148,9 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 	}
 	localizer := testAssistantTexts(t, "en")
 	completer := assistantdomain.NewMockCompleter(ctrl)
-	generator := postmortem.NewProviderGenerator(completer, "test-model", 800, "", "", postmortem.NewMarkdownRenderer(localizer.Text))
+	renderer, err := postmortem.NewMarkdownRenderer(localizer.Text)
+	require.NoError(t, err)
+	generator := postmortem.NewProviderGenerator(completer, "test-model", 800, "", "", renderer)
 	pm := postmortem.NewService(
 		assistantrepository.NewPostmortemRepository(db), history, generator, db, "Created",
 		postmortem.WithDossiers(dossiers, true),

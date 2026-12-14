@@ -315,6 +315,10 @@ type Handler interface {
 
 // RawHandler handles raw response operations described by OpenAPI v3 specification.
 type RawHandler interface {
+	// ExportAssistantChatMarkdown implements exportAssistantChatMarkdown operation.
+	//
+	// GET /api/v1/assistant/chats/{conversationID}/export.md
+	ExportAssistantChatMarkdown(ctx context.Context, params ExportAssistantChatMarkdownParams, w http.ResponseWriter) error
 	// GetDeploymentInitJobLogs implements getDeploymentInitJobLogs operation.
 	//
 	// GET /api/v1/deployments/{id}/attempts/{attemptID}/init-jobs/{ordinal}/logs

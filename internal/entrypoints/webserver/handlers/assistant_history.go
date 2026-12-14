@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
+	"time"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -65,6 +68,32 @@ func (h *handler) GetAssistantChat(
 		Messages:              messages,
 		ActiveRequest:         toGeneratedAssistantActiveChatRequest(chat.ActiveRequest),
 	}, nil
+}
+
+var unsafeFilenameChars = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+func (h *handler) ExportAssistantChatMarkdown(
+	ctx context.Context, params generated.ExportAssistantChatMarkdownParams, w http.ResponseWriter,
+) error {
+	id := params.ConversationID
+	document, err := h.assistant.ExportChatMarkdown(ctx, id)
+	if errors.Is(err, assistantdomain.ErrChatNotFound) {
+		message := h.assistantTexts.Format("http.chat_not_found", map[string]any{"ID": id})
+		return withStatusError(http.StatusNotFound, errors.New(message))
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_read_failed"), err)
+	}
+	const shortIDLength = 8
+	shortID := unsafeFilenameChars.ReplaceAllString(id[:min(len(id), shortIDLength)], "_")
+	filename := fmt.Sprintf("chat-%s-%s.md", time.Now().UTC().Format(time.DateOnly), shortID)
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.Header().Set("Cache-Control", "private, no-store")
+	if _, err = io.WriteString(w, document); err != nil {
+		return fmt.Errorf("write chat markdown: %w", err)
+	}
+	return nil
 }
 
 func (h *handler) MarkAssistantChatRead(

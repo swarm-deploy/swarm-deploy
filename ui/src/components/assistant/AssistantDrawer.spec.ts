@@ -1653,6 +1653,28 @@ describe("Assistant chat actions", () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ["en", "Download Markdown"],
+    ["ru", "Скачать Markdown"],
+  ] as const)("links to the selected chat export without Web Share (%s)", async (locale, label) => {
+    useDesktopActions();
+    i18n.global.locale.value = locale;
+    const { first } = chats();
+    first.id = "chat+42";
+    first.read_only = true;
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first] });
+    const load = vi.spyOn(assistantApi, "getAssistantChat");
+    const { wrapper } = await mountDrawer("/?assistant=chats");
+    await wrapper.get(".assistant-history-actions-trigger").trigger("click");
+    await flushPromises();
+
+    const link = currentPopover().querySelector<HTMLAnchorElement>("a[download]")!;
+    expect(link.textContent?.trim()).toBe(label);
+    expect(link.getAttribute("href")).toBe("/api/v1/assistant/chats/chat%2B42/export.md");
+    expect(load).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("shares the selected chat URL through the existing Web Share flow", async () => {
     const share = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { share });
@@ -1668,7 +1690,7 @@ describe("Assistant chat actions", () => {
 
     editAction.focus();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(shareAction);
+    expect(document.activeElement).toBe(currentPopover().querySelector("a[download]"));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(editAction);
 
@@ -1760,6 +1782,7 @@ describe("Assistant chat actions", () => {
     expect(layer.querySelector(".app-drawer-backdrop")).not.toBeNull();
     expect(layer.querySelector(".assistant-chat-actions-sheet")).not.toBeNull();
     expect(layer.querySelector(".assistant-chat-actions-postmortem")?.textContent).toContain("Generate postmortem");
+    expect(layer.querySelector("a[download]")?.getAttribute("href")).toBe(`/api/v1/assistant/chats/${first.id}/export.md`);
     expect(layer.querySelector(".app-drawer-close")).toBeNull();
     expect(layer.querySelector('[aria-label="Edit chat title"]')).not.toBeNull();
     expect(wrapper.find(".assistant-history-form .assistant-composer").exists()).toBe(true);

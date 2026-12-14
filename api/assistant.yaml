@@ -52,6 +52,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssistantChatHistory'
+  /api/v1/assistant/chats/{conversationID}/export.md:
+    get:
+      operationId: exportAssistantChatMarkdown
+      parameters:
+        - in: path
+          name: conversationID
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Markdown snapshot of the saved conversation.
+          headers:
+            Content-Disposition:
+              required: true
+              schema:
+                type: string
+          content:
+            text/markdown:
+              x-ogen-raw-response: true
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: The assistant chat does not exist.
   /api/v1/assistant/chats/{conversationID}/title:
     put:
       operationId: renameAssistantChat

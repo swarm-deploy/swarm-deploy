@@ -203,6 +203,7 @@
     "send": "Send message",
     "sending": "Sending message",
     "share": "Share",
+    "downloadChatMarkdown": "Download Markdown",
     "shareChatFailed": "Could not share this chat. Try again.",
     "shareFailed": "Could not share this reply. Try again.",
     "shareReply": "Share reply",

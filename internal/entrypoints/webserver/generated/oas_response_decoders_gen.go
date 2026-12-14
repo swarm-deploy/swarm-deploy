@@ -183,6 +183,30 @@ func decodeDeleteStackSyncPauseResponse(resp *http.Response) (res *DeleteStackSy
 	return res, validate.UnexpectedStatusCodeWithResponse(resp)
 }
 
+func decodeExportAssistantChatMarkdownResponse(resp *http.Response) (res ExportAssistantChatMarkdownRes, _ error) {
+	switch resp.StatusCode {
+	case 200:
+		// Code 200.
+		ct, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		if err != nil {
+			return res, errors.Wrap(err, "parse media type")
+		}
+		switch {
+		case ct == "text/markdown":
+			// Raw response - return the http.Response directly
+			return &ExportAssistantChatMarkdownOKRawTextMarkdown{
+				Response: resp,
+			}, nil
+		default:
+			return res, validate.InvalidContentType(ct)
+		}
+	case 404:
+		// Code 404.
+		return &ExportAssistantChatMarkdownNotFound{}, nil
+	}
+	return res, validate.UnexpectedStatusCodeWithResponse(resp)
+}
+
 func decodeGenerateAssistantPostmortemResponse(resp *http.Response) (res *AssistantPostmortem, _ error) {
 	switch resp.StatusCode {
 	case 200:

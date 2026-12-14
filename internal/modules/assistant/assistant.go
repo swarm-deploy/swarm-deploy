@@ -16,6 +16,8 @@ type Assistant interface {
 	ListChats(ctx context.Context) ([]domain.ChatSummary, error)
 	// GetChat returns one persisted chat with messages.
 	GetChat(ctx context.Context, id string) (domain.ChatHistory, bool, error)
+	// ExportChatMarkdown renders a snapshot without changing read state.
+	ExportChatMarkdown(ctx context.Context, id string) (string, error)
 	// MarkChatRead clears unread if sequence identifies the latest assistant reply.
 	MarkChatRead(ctx context.Context, id string, sequence int) error
 	// RenameChat changes the title of an existing persisted chat.
@@ -60,6 +62,11 @@ func (*DisabledAssistant) ListChats(_ context.Context) ([]domain.ChatSummary, er
 // GetChat returns no chat for a disabled assistant.
 func (*DisabledAssistant) GetChat(_ context.Context, _ string) (domain.ChatHistory, bool, error) {
 	return domain.ChatHistory{}, false, nil
+}
+
+// ExportChatMarkdown reports that the source chat is unavailable.
+func (*DisabledAssistant) ExportChatMarkdown(_ context.Context, _ string) (string, error) {
+	return "", domain.ErrChatNotFound
 }
 
 // MarkChatRead does nothing when the assistant is disabled.

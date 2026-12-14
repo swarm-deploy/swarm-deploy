@@ -84,7 +84,7 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
   if (event.key === "Tab") {
-    const actions = [...(panel.value?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)") ?? [])];
+    const actions = [...(panel.value?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), a[href]") ?? [])];
     const first = actions[0];
     const last = actions.at(-1);
     if (!first || !last) return;
