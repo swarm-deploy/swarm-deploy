@@ -91,51 +91,72 @@ func TestCronToolsThroughChatRespectAllowlistAndCache(t *testing.T) {
 }
 
 func TestCronJobStartThroughChat(t *testing.T) {
-	t.Run("prepares confirms and launches run", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		launcher := cronmock.NewMockLauncher(ctrl)
-		launcher.EXPECT().ListJobs(gomock.Any()).Return(domain.ListJobsResult{Jobs: []domain.Job{{
-			JobID: "job-1", StackName: "prod", ServiceName: "prod_backup",
-			CurrentServiceID: "svc-1", ServiceExists: true,
-			ScheduleExpr: "0 * * * *", EffectiveTZ: "UTC",
-		}}}, nil)
-		launcher.EXPECT().StartServiceRun(gomock.Any(), "svc-1", "", gomock.Not("")).Return("run-77", nil)
-
-		spec := config.Spec{Web: config.WebSpec{BasePath: "/swarm"}}
-		executor := tools.NewExecutor(tools.Dependencies{
-			Metrics:      metrics.NopMCP{},
-			Spec:         spec,
-			Cron:         launcher,
-			CronLauncher: launcher,
-		})
-		completer := assistantdomain.NewMockCompleter(ctrl)
-		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).
-			Return(assistantdomain.CompletionResponse{ToolCalls: []assistantdomain.ModelToolCall{{
-				ID:        "prepare-1",
-				Name:      engine.OperationPrepareToolName,
-				Arguments: `{"type":"cron_job_start","stack":"prod","service":"backup"}`,
+	for _, test := range []struct {
+		name       string
+		web        config.WebSpec
+		historyURL string
+	}{
+		{
+			name:       "browser adds the mount path when the public origin is unset",
+			web:        config.WebSpec{BasePath: "/infrastructure/swarm"},
+			historyURL: "/realtime?cronHistory=1&service=backup&stack=prod",
+		},
+		{
+			name:       "Telegram can open the public URL at the root",
+			web:        config.WebSpec{Origin: "https://swarm.example", BasePath: "/"},
+			historyURL: "https://swarm.example/realtime?cronHistory=1&service=backup&stack=prod",
+		},
+		{
+			name:       "Telegram can open the public URL under the mount path",
+			web:        config.WebSpec{Origin: "https://swarm.example:8443", BasePath: "/infrastructure/swarm"},
+			historyURL: "https://swarm.example:8443/infrastructure/swarm/realtime?cronHistory=1&service=backup&stack=prod",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			launcher := cronmock.NewMockLauncher(ctrl)
+			launcher.EXPECT().ListJobs(gomock.Any()).Return(domain.ListJobsResult{Jobs: []domain.Job{{
+				JobID: "job-1", StackName: "prod", ServiceName: "prod_backup",
+				CurrentServiceID: "svc-1", ServiceExists: true,
+				ScheduleExpr: "0 * * * *", EffectiveTZ: "UTC",
 			}}}, nil)
+			launcher.EXPECT().StartServiceRun(gomock.Any(), "svc-1", "", gomock.Not("")).Return("run-77", nil)
 
-		history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
-		service := NewService(Config{
-			Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
-			MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, CronJobs: launcher,
-		}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
-			&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+			executor := tools.NewExecutor(tools.Dependencies{
+				Metrics:      metrics.NopMCP{},
+				Spec:         config.Spec{Web: test.web},
+				Cron:         launcher,
+				CronLauncher: launcher,
+			})
+			completer := assistantdomain.NewMockCompleter(ctrl)
+			completer.EXPECT().Complete(gomock.Any(), gomock.Any()).
+				Return(assistantdomain.CompletionResponse{ToolCalls: []assistantdomain.ModelToolCall{{
+					ID:        "prepare-1",
+					Name:      engine.OperationPrepareToolName,
+					Arguments: `{"type":"cron_job_start","stack":"prod","service":"backup"}`,
+				}}}, nil)
 
-		first := service.Chat(t.Context(), assistantdomain.ChatRequest{Message: "Start Cron job prod/backup."})
-		require.Equal(t, assistantdomain.StatusCompleted, first.Status, first.ErrorMessage)
-		assert.Contains(t, first.Answer, "prod/backup")
-		assert.Contains(t, first.Answer, "0 * * * *")
+			history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
+			service := NewService(Config{
+				Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
+				MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, CronJobs: launcher,
+			}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
+				&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
-		second := service.Chat(t.Context(), assistantdomain.ChatRequest{
-			ConversationID: first.ConversationID,
-			Message:        "yes",
+			first := service.Chat(t.Context(), assistantdomain.ChatRequest{Message: "Start Cron job prod/backup."})
+			require.Equal(t, assistantdomain.StatusCompleted, first.Status, first.ErrorMessage)
+			assert.Contains(t, first.Answer, "prod/backup")
+			assert.Contains(t, first.Answer, "0 * * * *")
+
+			second := service.Chat(t.Context(), assistantdomain.ChatRequest{
+				ConversationID: first.ConversationID,
+				Message:        "yes",
+			})
+			require.Equal(t, assistantdomain.StatusCompleted, second.Status, second.ErrorMessage)
+			assert.Contains(t, second.Answer, "run-77")
+			assert.Contains(t, second.Answer, "[Open run history]("+test.historyURL+")")
 		})
-		require.Equal(t, assistantdomain.StatusCompleted, second.Status, second.ErrorMessage)
-		assert.Contains(t, second.Answer, "run-77")
-		assert.Contains(t, second.Answer, "(/realtime?cronHistory=1&service=backup&stack=prod)")
-	})
+	}
 
 	t.Run("read-only chat blocks cron_job_start", func(t *testing.T) {
 		ctrl := gomock.NewController(t)

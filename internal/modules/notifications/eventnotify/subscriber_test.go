@@ -18,6 +18,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/actions"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/notifiers"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
@@ -162,7 +163,7 @@ func TestSubscriberSkipsDeploySuccessWithoutServices(t *testing.T) {
 
 func TestSubscriberAddsDeploymentAction(t *testing.T) {
 	notifier := notifiers.NewMockNotifier(gomock.NewController(t))
-	actionBuilder, err := actions.NewBuilder("https://swarm.example", "/swarm", "ru")
+	actionBuilder, err := actions.NewBuilder(weblinks.NewRouter("https://swarm.example", "/swarm"), "ru")
 	require.NoError(t, err)
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: "deployment-1", Services: []compose.Service{{Name: "api", Image: "api:1"}},

@@ -61,7 +61,9 @@ Requires Cron Controller (`cron.endpoint`). The assistant resolves the target ag
 Cron jobs (`job_id`, `stack/service`, or service name), verifies that the Swarm service exists,
 its schedule specification is valid, and no blocking run holds the execution slot, then shows the
 job target, schedule, and timezone for confirmation. Manual launches do not shift the scheduled
-next run; on acceptance the reply links directly to the Realtime Cron history drawer.
+next run. On acceptance, the reply links to the Realtime Cron history drawer. Set
+`web.origin` for a clickable link in Telegram. The public link includes `web.basePath`.
+The web chat also supports links without a configured `web.origin`.
 
 ## Pause Sync
 

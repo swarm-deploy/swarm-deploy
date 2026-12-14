@@ -31,6 +31,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"github.com/swarm-deploy/swarm-deploy/ui"
@@ -139,11 +140,13 @@ func buildRouter(
 	}
 
 	mux.Handle(joinBasePath(basePath, "/api/"), mountedAPIHandler)
+	router := weblinks.NewRouter("", basePath)
+	overview := router.Overview()
 	mux.HandleFunc(joinBasePath(basePath, "/ui"), func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, joinBasePath(basePath, "/overview"), http.StatusMovedPermanently)
+		http.Redirect(w, r, overview, http.StatusMovedPermanently)
 	})
 	mux.HandleFunc(joinBasePath(basePath, "/ui/"), func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, joinBasePath(basePath, "/overview"), http.StatusMovedPermanently)
+		http.Redirect(w, r, overview, http.StatusMovedPermanently)
 	})
 	mux.Handle(basePathWithTrailingSlash(basePath), mountedUIHandler)
 

@@ -24,6 +24,7 @@ import (
 	resourcenetwork "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"go.opentelemetry.io/otel"
@@ -203,7 +204,12 @@ func appendOptionalTools(
 		}
 	}
 	if deps.CronLauncher != nil {
-		components = append(components, newCronJobStart(deps.CronLauncher))
+		origin, basePath := deps.Spec.Web.Origin, deps.Spec.Web.BasePath
+		// Without a public origin, the web chat adds the mount prefix itself.
+		if origin == "" {
+			basePath = ""
+		}
+		components = append(components, newCronJobStart(deps.CronLauncher, weblinks.NewRouter(origin, basePath)))
 	}
 	if deps.Journal != nil {
 		components = append(
