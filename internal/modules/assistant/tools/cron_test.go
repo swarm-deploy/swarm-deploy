@@ -190,7 +190,6 @@ func TestCronJobStartTool(t *testing.T) {
 
 	for _, tt := range []struct {
 		name           string
-		basePath       string
 		userName       string
 		payload        string
 		setup          func(*cronmock.MockLauncher)
@@ -200,8 +199,7 @@ func TestCronJobStartTool(t *testing.T) {
 		wantBlockingID string
 	}{
 		{
-			name:     "stacked service with user and base path",
-			basePath: "/swarm/",
+			name:     "stacked service with user ignores base path",
 			userName: " alice ",
 			payload: `{"job_id":"job-1","stack":"prod","service":"backup","service_name":"prod_backup",` +
 				`"service_id":"svc-1","idempotency_key":"key-1"}`,
@@ -210,7 +208,7 @@ func TestCronJobStartTool(t *testing.T) {
 			},
 			wantResult: &CronJobStartResult{
 				RunID: "run-1", JobID: "job-1", Stack: "prod", Service: "backup",
-				ServiceName: "prod_backup", HistoryURL: "/swarm/realtime?cronHistory=1&service=backup&stack=prod",
+				ServiceName: "prod_backup", HistoryURL: "/realtime?cronHistory=1&service=backup&stack=prod",
 			},
 		},
 		{
@@ -260,7 +258,7 @@ func TestCronJobStartTool(t *testing.T) {
 			}
 			executor := NewExecutor(Dependencies{
 				Metrics:      metrics.NopMCP{},
-				Spec:         config.Spec{Web: config.WebSpec{BasePath: tt.basePath}},
+				Spec:         config.Spec{Web: config.WebSpec{BasePath: "/swarm"}},
 				Cron:         launcher,
 				CronLauncher: launcher,
 			})

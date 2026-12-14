@@ -46,11 +46,10 @@ type CronJobStartResult struct {
 
 type cronJobStart struct {
 	launcher CronLauncher
-	basePath string
 }
 
-func newCronJobStart(launcher CronLauncher, basePath string) *cronJobStart {
-	return &cronJobStart{launcher: launcher, basePath: strings.TrimRight(basePath, "/")}
+func newCronJobStart(launcher CronLauncher) *cronJobStart {
+	return &cronJobStart{launcher: launcher}
 }
 
 // Definition returns tool metadata visible to the executor and operations flow.
@@ -115,16 +114,16 @@ func (s *cronJobStart) Execute(ctx context.Context, req routing.Request) (routin
 		Stack:       parsed.Stack,
 		Service:     parsed.Service,
 		ServiceName: parsed.ServiceName,
-		HistoryURL:  cronHistoryURL(s.basePath, parsed.Stack, parsed.Service),
+		HistoryURL:  cronHistoryURL(parsed.Stack, parsed.Service),
 	}}, nil
 }
 
-func cronHistoryURL(basePath, stack, service string) string {
+func cronHistoryURL(stack, service string) string {
 	query := url.Values{}
 	query.Set("cronHistory", "1")
 	query.Set("service", service)
 	if stack != "" {
 		query.Set("stack", stack)
 	}
-	return strings.TrimRight(basePath, "/") + "/realtime?" + query.Encode()
+	return "/realtime?" + query.Encode()
 }

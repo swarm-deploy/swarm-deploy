@@ -145,9 +145,9 @@ func TestFinalizeCronJobStartResult(t *testing.T) {
 			name:   "stacked english",
 			locale: "en",
 			result: `{"run_id":"run-1","job_id":"job-1","stack":"prod","service":"backup",` +
-				`"service_name":"prod_backup","history_url":"/swarm/realtime?cronHistory=1&service=backup&stack=prod"}`,
+				`"service_name":"prod_backup","history_url":"/realtime?cronHistory=1&service=backup&stack=prod"}`,
 			answerContains: []string{
-				"run-1", "`prod/backup`", "[Open run history](/swarm/realtime?cronHistory=1&service=backup&stack=prod)",
+				"run-1", "`prod/backup`", "[Open run history](/realtime?cronHistory=1&service=backup&stack=prod)",
 			},
 		},
 		{

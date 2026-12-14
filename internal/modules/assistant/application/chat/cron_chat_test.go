@@ -134,7 +134,7 @@ func TestCronJobStartThroughChat(t *testing.T) {
 		})
 		require.Equal(t, assistantdomain.StatusCompleted, second.Status, second.ErrorMessage)
 		assert.Contains(t, second.Answer, "run-77")
-		assert.Contains(t, second.Answer, "/swarm/realtime?cronHistory=1&service=backup&stack=prod")
+		assert.Contains(t, second.Answer, "(/realtime?cronHistory=1&service=backup&stack=prod)")
 	})
 
 	t.Run("read-only chat blocks cron_job_start", func(t *testing.T) {

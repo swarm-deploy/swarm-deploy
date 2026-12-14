@@ -288,7 +288,7 @@ func TestCronJobStartConfirmationAndErrors(t *testing.T) {
 				encoded, err := json.Marshal(tools.CronJobStartResult{
 					RunID: "run-42", JobID: capturedReq.JobID, Stack: capturedReq.Stack,
 					Service: capturedReq.Service, ServiceName: capturedReq.ServiceName,
-					HistoryURL: "/swarm/realtime?cronHistory=1&service=backup&stack=prod",
+					HistoryURL: "/realtime?cronHistory=1&service=backup&stack=prod",
 				})
 				return string(encoded), err
 			},
@@ -316,7 +316,7 @@ func TestCronJobStartConfirmationAndErrors(t *testing.T) {
 		assert.Equal(t, "svc-1", capturedReq.ServiceID)
 		assert.NotEmpty(t, capturedReq.IdempotencyKey)
 		assert.Contains(t, answer, "run-42")
-		assert.Contains(t, answer, "/swarm/realtime?cronHistory=1&service=backup&stack=prod")
+		assert.Contains(t, answer, "/realtime?cronHistory=1&service=backup&stack=prod")
 
 		// Subsequent bare yes must not re-run.
 		t4 := flow.BeginTurn("conv")

@@ -203,7 +203,7 @@ func appendOptionalTools(
 		}
 	}
 	if deps.CronLauncher != nil {
-		components = append(components, newCronJobStart(deps.CronLauncher, deps.Spec.Web.BasePath))
+		components = append(components, newCronJobStart(deps.CronLauncher))
 	}
 	if deps.Journal != nil {
 		components = append(
