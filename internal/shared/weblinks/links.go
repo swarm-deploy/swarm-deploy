@@ -20,11 +20,6 @@ func NewRouter(origin, basePath string) Router {
 	}
 }
 
-// HasOrigin reports whether the router can produce absolute links.
-func (r Router) HasOrigin() bool {
-	return r.origin != ""
-}
-
 // Overview opens the overview page.
 func (r Router) Overview() string {
 	return r.link("/overview", nil)

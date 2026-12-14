@@ -22,6 +22,7 @@ type Action struct {
 
 // Builder creates transport-neutral actions for notification payloads.
 type Builder struct {
+	enabled   bool
 	router    weblinks.Router
 	localizer *sharedlanguage.Localizer
 }
@@ -35,12 +36,16 @@ func NewBuilder(origin, basePath, language string) (Builder, error) {
 	if _, parseErr := url.Parse(origin); parseErr != nil {
 		return Builder{}, fmt.Errorf("parse notification origin: %w", parseErr)
 	}
-	return Builder{router: weblinks.NewRouter(origin, basePath), localizer: localizer}, nil
+	return Builder{
+		enabled:   origin != "",
+		router:    weblinks.NewRouter(origin, basePath),
+		localizer: localizer,
+	}, nil
 }
 
 // Deployment returns the action that opens a deployment in the web interface.
 func (b Builder) Deployment(deploymentID string) []Action {
-	if !b.router.HasOrigin() || deploymentID == "" {
+	if !b.enabled || deploymentID == "" {
 		return nil
 	}
 	return []Action{{
@@ -50,7 +55,7 @@ func (b Builder) Deployment(deploymentID string) []Action {
 
 // Alert returns the action that opens an alert in the web interface.
 func (b Builder) Alert(alertID string) []Action {
-	if !b.router.HasOrigin() || alertID == "" {
+	if !b.enabled || alertID == "" {
 		return nil
 	}
 	return []Action{{

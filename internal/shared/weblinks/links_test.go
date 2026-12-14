@@ -26,7 +26,6 @@ func TestRouter(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			router := NewRouter(test.origin, test.basePath)
-			assert.Equal(t, test.origin != "", router.HasOrigin())
 			assert.Equal(t, test.prefix+"/overview", router.Overview())
 			assert.Equal(t, test.prefix+"/overview?assistant=new", router.NewAssistantChat())
 			assert.Equal(t, test.prefix+"/realtime", router.Realtime())

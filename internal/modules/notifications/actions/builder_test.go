@@ -17,7 +17,7 @@ func TestBuilder(t *testing.T) {
 		wantDeployment   []Action
 		wantAlert        []Action
 	}{
-		{name: "disabled", basePath: "/", language: "en", deploymentID: "deployment-1", alertID: "alert-1"},
+		{name: "disabled", basePath: "/swarm", language: "en", deploymentID: "deployment-1", alertID: "alert-1"},
 		{
 			name: "English root", origin: "https://swarm.example", basePath: "/", language: "en",
 			deploymentID: "deployment/1", alertID: "alert/1",
