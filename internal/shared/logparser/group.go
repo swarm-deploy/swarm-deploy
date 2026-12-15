@@ -4,6 +4,8 @@ import (
 	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -56,26 +58,51 @@ var variableText = regexp.MustCompile(
 		`\b(?:\d{1,3}\.){3}\d{1,3}\b|_-?\d{10,}\b`,
 )
 
+func variableAttribute(name string) bool {
+	switch strings.ToLower(name) {
+	case "request_id", "requestid", "request.id", "request-id", "x-request-id", "x_request_id",
+		"correlation_id", "correlationid", "correlation.id", "correlation-id", "x-correlation-id", "x_correlation_id",
+		"trace_id", "traceid", "trace.id", "trace-id", "x-trace-id", "x_trace_id",
+		"span_id", "spanid", "span.id", "span-id", "x-span-id", "x_span_id",
+		"duration", "duration_ms", "durationms", "duration.ms", "duration-ms",
+		"elapsed", "elapsed_ms", "elapsedms", "elapsed.ms", "elapsed-ms":
+		return true
+	}
+	return false
+}
+
+func attributeKey(attributes map[string]any) (string, error) {
+	var names []string
+	for name := range attributes {
+		if !variableAttribute(name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+
+	// Quoted names delimit the JSON values. Nested objects also need stable key order.
+	const initialCapacity = 64
+	key := make([]byte, 0, initialCapacity)
+	for _, name := range names {
+		encoded, err := json.Marshal(attributes[name], jsonv1.DefaultOptionsV1())
+		if err != nil {
+			return "", err
+		}
+		key = strconv.AppendQuote(key, name)
+		key = append(key, encoded...)
+	}
+	return string(key), nil
+}
+
 func entryKey(entry Entry) groupKey {
 	key := groupKey{level: entry.Level, stream: entry.Stream, message: entry.Message}
 	if len(entry.Attributes) > 0 {
-		fields := cloneFields(entry.Attributes)
-		for name := range fields {
-			switch strings.ToLower(name) {
-			case "request_id", "requestid", "trace_id", "traceid", "trace.id", "span_id", "spanid", "span.id",
-				"duration", "duration_ms", "elapsed", "elapsed_ms":
-				delete(fields, name)
-			}
+		attributes, err := attributeKey(entry.Attributes)
+		if err != nil {
+			return groupKey{level: entry.Level, stream: entry.Stream, message: entry.RawMessage}
 		}
+		key.attributes = attributes
 
-		if len(fields) > 0 {
-			// Sort map keys recursively so field order never determines group membership.
-			encoded, err := json.Marshal(fields, jsonv1.DefaultOptionsV1())
-			if err != nil {
-				return groupKey{level: entry.Level, stream: entry.Stream, message: entry.RawMessage}
-			}
-			key.attributes = string(encoded)
-		}
 		// A structured record without a message field uses its raw body as Message.
 		if entry.Message == entry.RawMessage {
 			key.message = ""
