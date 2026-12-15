@@ -9,6 +9,7 @@ import (
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -39,15 +40,15 @@ type serviceStartupFailures struct {
 
 func (s *waitState) observeStartupFailures(
 	service swarm.StackService, progress ServiceProgress, now time.Time,
-) (ServiceProgress, swarm.ServiceTask) {
+) (ServiceProgress, []swarm.ServiceTask) {
 	observation := progress.startup
 	progress.startup = nil
 	if progress.taskLookupFailed {
-		return progress, swarm.ServiceTask{} // A failed lookup is not evidence.
+		return progress, nil // A failed lookup is not evidence.
 	}
 	if progress.State != ServicePending || observation == nil {
 		delete(s.startupFailures, progress.Name)
-		return progress, swarm.ServiceTask{}
+		return progress, nil
 	}
 	if s.startupFailures == nil {
 		s.startupFailures = make(map[string]*serviceStartupFailures)
@@ -61,14 +62,27 @@ func (s *waitState) observeStartupFailures(
 		}
 		s.startupFailures[progress.Name] = failures
 	}
-	var exhausted swarm.ServiceTask
+	var exhausted []swarm.ServiceTask
 	for _, instance := range slices.Sorted(maps.Keys(observation.tasks)) {
 		tasks := observation.tasks[instance]
-		if failures.observe(instance, tasks, now) && exhausted.ID == "" {
-			exhausted = tasks.LastFailure
+		if failures.observe(instance, tasks, now) {
+			exhausted = append(exhausted, tasks.LastFailure)
 		}
 	}
 	return progress, exhausted
+}
+
+func (p *ServiceProgress) failStartupTasks(tasks []swarm.ServiceTask) {
+	p.failTask(tasks[0], "repeated task failures without startup progress for "+startupFailureBudget.String())
+	p.startupBudgetExceeded = true
+	for _, task := range tasks[1:] {
+		fault := task.Fault()
+		if fault != nil && !slices.ContainsFunc(p.pendingTaskFaults, func(current faults.Coded) bool {
+			return current.FaultCode() == fault.FaultCode() && current.FaultSummary() == fault.FaultSummary()
+		}) {
+			p.pendingTaskFaults = append(p.pendingTaskFaults, fault)
+		}
+	}
 }
 
 func (s *serviceStartupFailures) observe(instance string, tasks services.ServiceTaskObservation, now time.Time) bool {

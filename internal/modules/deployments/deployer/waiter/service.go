@@ -282,7 +282,7 @@ func (w *ServiceWaiter) observeTargets(
 	type startupCandidate struct {
 		service  swarm.StackService
 		progress ServiceProgress
-		task     swarm.ServiceTask
+		tasks    []swarm.ServiceTask
 	}
 	var candidates []startupCandidate
 	var observationErrs observationErrors
@@ -306,10 +306,10 @@ func (w *ServiceWaiter) observeTargets(
 		progress, err := w.observeService(ctx, name, baseline[name], service,
 			slices.Contains(request.UnresolvedServices, name), request.ExpectedSpecs[name], request.UpdateGenerations[name])
 		progress, candidate := state.observeStartupFailures(service, progress, time.Now())
-		if candidate.ID == "" {
+		if len(candidate) == 0 {
 			state.observe(span, request.Progress, service, progress)
 		} else {
-			candidates = append(candidates, startupCandidate{service: service, progress: progress, task: candidate})
+			candidates = append(candidates, startupCandidate{service: service, progress: progress, tasks: candidate})
 		}
 		if err != nil {
 			observationErrs = append(observationErrs, err)
@@ -330,9 +330,7 @@ func (w *ServiceWaiter) observeTargets(
 	for _, candidate := range candidates {
 		progress := candidate.progress
 		if complete {
-			progress.failTask(candidate.task,
-				"repeated task failures without startup progress for "+startupFailureBudget.String())
-			progress.startupBudgetExceeded = true
+			progress.failStartupTasks(candidate.tasks)
 		}
 		state.observe(span, request.Progress, candidate.service, progress)
 	}

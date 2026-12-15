@@ -164,7 +164,7 @@ func TestStartupFailuresIgnoreIrrelevantTaskHistory(t *testing.T) {
 				}
 				progress := evaluateService("api", swarm.StackService{}, service, tasks, false, dockerswarm.ServiceSpec{}, nil, services.UpdateGeneration{})
 				_, failed := state.observeStartupFailures(service, progress, now)
-				assert.Empty(t, failed.ID)
+				assert.Empty(t, failed)
 			}
 		})
 	}
@@ -193,7 +193,7 @@ func TestStartupFailureBudgetResetsWhenServiceGenerationChanges(t *testing.T) {
 				progress := runningServiceProgress(ServiceProgress{Name: "api", State: ServicePending, Desired: 1}, service,
 					[]swarm.ServiceTask{task}, services.VerifyNewGeneration, cutoff, nil)
 				_, failed := state.observeStartupFailures(service, progress, now)
-				assert.Equal(t, elapsed == 60*time.Second, failed.ID != "")
+				assert.Equal(t, elapsed == 60*time.Second, len(failed) != 0)
 			}
 		})
 	}
@@ -218,7 +218,7 @@ func TestStartupFailureBudgetIsPerReplicaOrNode(t *testing.T) {
 				progress := runningServiceProgress(ServiceProgress{Name: "api", State: ServicePending, Desired: 2}, service,
 					[]swarm.ServiceTask{task}, services.VerifyNewGeneration, service.CreatedAt, nil)
 				_, failed := state.observeStartupFailures(service, progress, now)
-				assert.Equal(t, elapsed == 40*time.Second, failed.ID != "",
+				assert.Equal(t, elapsed == 40*time.Second, len(failed) != 0,
 					"failure in another replica or node must not start this instance's budget")
 			}
 		})
@@ -488,25 +488,37 @@ func TestStartupBudgetIncompletePollStillObservesRemainingInstances(t *testing.T
 }
 
 func TestStartupBudgetGlobalRestartDelay(t *testing.T) {
-	for _, healthyNodes := range []int{0, 1} {
-		t.Run(fmt.Sprint(healthyNodes), func(t *testing.T) {
+	for _, tc := range []struct {
+		healthyNodes int
+		state        swarm.TaskState
+	}{
+		{0, swarm.TaskStateNew},
+		{1, swarm.TaskStateNew},
+		{0, swarm.TaskStateRejected},
+		{1, swarm.TaskStateRejected},
+	} {
+		t.Run(fmt.Sprintf("%d_%s", tc.healthyNodes, tc.state), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
 				ctrl := gomock.NewController(t)
 				manager := swarm.NewMockServiceManager(ctrl)
 				nodes := swarm.NewMockNodeManager(ctrl)
-				api := testGlobalService("api", "global-id", uint64(healthyNodes), start)
+				api := testGlobalService("api", "global-id", uint64(tc.healthyNodes), start)
 				manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{api}, nil).AnyTimes()
 				nodes.EXPECT().List(gomock.Any()).Return([]swarm.Node{{ID: "restart", Availability: "active", Status: "ready"}}, nil).AnyTimes()
 				manager.EXPECT().ListTasks(gomock.Any(), api.ID).DoAndReturn(func(context.Context, string) ([]swarm.ServiceTask, error) {
 					elapsed := time.Since(start)
 					rejection := elapsed.Truncate(10 * time.Second)
 					failed := testGlobalStartupTask(api, rejection.String(), "restart", swarm.TaskStateShutdown, swarm.TaskStateRejected, start.Add(rejection))
-					failed.Error = "No such image: agent:1"
-					replacement := testGlobalStartupTask(api, "next-"+rejection.String(), "restart", swarm.TaskStateReady, swarm.TaskStateNew,
+					const diagnostic = "No such image: agent:1"
+					failed.Error = diagnostic
+					replacement := testGlobalStartupTask(api, "next-"+rejection.String(), "restart", swarm.TaskStateReady, tc.state,
 						failed.CreatedAt.Add(time.Nanosecond))
+					if tc.state == swarm.TaskStateRejected {
+						replacement.Error = diagnostic
+					}
 					tasks := []swarm.ServiceTask{failed, replacement}
-					if healthyNodes != 0 {
+					if tc.healthyNodes != 0 {
 						tasks = append(tasks, testGlobalStartupTask(api, "healthy", "healthy", swarm.TaskStateRunning, swarm.TaskStateRunning, start))
 					}
 					return tasks, nil
@@ -515,7 +527,7 @@ func TestStartupBudgetGlobalRestartDelay(t *testing.T) {
 					ServiceWaitRequest{StackName: "app", ServiceNames: []string{"api"}})
 				require.ErrorIs(t, err, ErrRepeatedTaskFailures)
 				require.Len(t, result.FailedTasks, 1)
-				assert.Equal(t, uint64(healthyNodes+1), result.FailedTasks[0].Desired)
+				assert.Equal(t, uint64(tc.healthyNodes+1), result.FailedTasks[0].Desired)
 				assert.Equal(t, 30*time.Second, time.Since(start))
 			})
 		})
@@ -635,5 +647,40 @@ func TestStartupBudgetRetainsDiagnosticsWhenRunningTaskFailsBehindReplacement(t 
 		require.Len(t, causes, 2)
 		assert.Equal(t, faults.CodeImageNotFound, causes[0].Code)
 		assert.Equal(t, faults.CodeNoSuitableNode, causes[1].Code)
+	})
+}
+
+func TestStartupBudgetRetainsBothCausesBehindReplacements(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now()
+		manager := swarm.NewMockServiceManager(gomock.NewController(t))
+		api := testReplicatedService("api", "api-id", 2, started, "api:2")
+		manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{api}, nil).AnyTimes()
+		manager.EXPECT().ListTasks(gomock.Any(), api.ID).DoAndReturn(func(context.Context, string) ([]swarm.ServiceTask, error) {
+			tick := time.Since(started).Truncate(10 * time.Second)
+			failedAt := started.Add(tick)
+			var tasks []swarm.ServiceTask
+			diagnostics := []string{"error from registry: unexpected HTTP status: 503 Service Unavailable", "No such image: api:2"}
+			for i, diagnostic := range diagnostics {
+				slot := i + 1
+				failed := testTask(fmt.Sprintf("failed-%d-%s", slot, tick), slot,
+					swarm.TaskStateShutdown, swarm.TaskStateRejected, failedAt)
+				failed.Error = diagnostic
+				next := testTask(fmt.Sprintf("next-%d-%s", slot, tick), slot, swarm.TaskStateRunning, swarm.TaskStatePreparing,
+					failedAt.Add(time.Nanosecond))
+				tasks = append(tasks, failed, next)
+			}
+			return tasks, nil
+		}).AnyTimes()
+		result, err := NewServiceWaiter(manager, nil, 5*time.Second, time.Minute).Wait(t.Context(),
+			ServiceWaitRequest{StackName: "app", ServiceNames: []string{"api"}})
+		require.ErrorIs(t, err, ErrRepeatedTaskFailures)
+		assert.Equal(t, 30*time.Second, time.Since(started))
+		require.Len(t, result.FailedTasks, 1)
+		assert.Equal(t, "failed-1-30s", result.FailedTasks[0].FailedTaskID)
+		causes := faults.Causes(err)
+		require.Len(t, causes, 2)
+		assert.Equal(t, faults.CodeImagePullFailed, causes[0].Code)
+		assert.Equal(t, faults.CodeImageNotFound, causes[1].Code)
 	})
 }

@@ -50,8 +50,11 @@ func waitingForGlobalRestart(task swarm.ServiceTask) bool {
 	case swarm.TaskStateNew, swarm.TaskStateAllocated, swarm.TaskStatePending, swarm.TaskStateAssigned,
 		swarm.TaskStateAccepted, swarm.TaskStatePreparing, swarm.TaskStateReady, swarm.TaskStateStarting:
 		return true
+	case swarm.TaskStateRejected:
+		// Prepare can reject the image before Swarm advances DesiredState to Running.
+		return true
 	case swarm.TaskStateRunning, swarm.TaskStateComplete, swarm.TaskStateShutdown, swarm.TaskStateFailed,
-		swarm.TaskStateRejected, swarm.TaskStateRemove, swarm.TaskStateOrphaned:
+		swarm.TaskStateRemove, swarm.TaskStateOrphaned:
 		return false
 	}
 	return false
