@@ -27,6 +27,27 @@ func TestGroupEntries(t *testing.T) {
 		{"timing", "msg=done durationMs=1 elapsed-ms=2", "msg=done duration_ms=3 elapsed_ms=4", true},
 		{"different field names", "msg=done status=500", "msg=done code=500", false},
 		{"different nested status", `{"msg":"done","ctx":{"status":200}}`, `{"msg":"done","ctx":{"status":500}}`, false},
+		{
+			"nested objects in arrays",
+			`{"msg":"done","hops":[{"ok":true,"error":null},"a\"b"]}`,
+			`{"msg":"done","hops":[{"error":null,"ok":true},"a\u0022b"]}`, true,
+		},
+		{
+			"nested request IDs remain significant",
+			`{"msg":"done","ctx":{"request_id":"a"}}`,
+			`{"msg":"done","ctx":{"request_id":"b"}}`, false,
+		},
+		{
+			"large integers",
+			`{"msg":"done","seq":9007199254740992}`,
+			`{"msg":"done","seq":9007199254740993}`, false,
+		},
+		{"number and string", `{"msg":"done","x":1}`, `{"msg":"done","x":"1"}`, false},
+		{"bool and string", `{"msg":"done","x":true}`, `{"msg":"done","x":"true"}`, false},
+		{"null and string", `{"msg":"done","x":null}`, `{"msg":"done","x":"null"}`, false},
+		{"array boundaries", `{"msg":"done","x":[1,23]}`, `{"msg":"done","x":[12,3]}`, false},
+		{"array order", `{"msg":"done","x":[1,2]}`, `{"msg":"done","x":[2,1]}`, false},
+		{"empty containers", `{"msg":"done","x":[]}`, `{"msg":"done","x":{}}`, false},
 		{"request ID source", "msg=done request_id_source=a", "msg=done request_id_source=b", false},
 		{"different service", "msg=done x-request-id=a service_id=1", "msg=done x-request-id=b service_id=2", false},
 		{"logfmt", "level=warn msg=slow trace_id=a", "level=warn msg=slow trace_id=b", true},
@@ -68,4 +89,30 @@ func TestGroupEntriesKeepsStreamsSeparate(t *testing.T) {
 	t.Parallel()
 	assert.Empty(t, GroupEntries(nil))
 	assert.Len(t, GroupEntries([]Entry{{Stream: "stdout", Message: "done"}, {Stream: "stderr", Message: "done"}}), 2)
+}
+
+func TestGroupEntriesFallsBackToRawMessage(t *testing.T) {
+	t.Parallel()
+	attrs := map[string]any{"ctx": []any{map[string]any{"other": make(chan int)}}}
+	entries := []Entry{
+		{Message: "done", RawMessage: "first", Attributes: attrs},
+		{Message: "done", RawMessage: "second", Attributes: attrs},
+	}
+	assert.Len(t, GroupEntries(entries), 2)
+}
+
+func BenchmarkEntryKey(b *testing.B) {
+	for _, tc := range []struct{ name, line string }{
+		{"logfmt", "msg=done request_id=a method=GET path=/ready status=200"},
+		{"flat", `{"msg":"done","request_id":"a","path":"/ready","status":200,"cached":true}`},
+		{"nested", `{"msg":"done","request_id":"a","ctx":{"region":"eu","hops":[1,2],"status":200},"cached":true}`},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			entry := NewParser().Parse(RawEntry{Message: tc.line})
+			b.ReportAllocs()
+			for b.Loop() {
+				entryKey(entry)
+			}
+		})
+	}
 }

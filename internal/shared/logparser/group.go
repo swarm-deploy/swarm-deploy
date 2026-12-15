@@ -2,7 +2,6 @@ package logparser
 
 import (
 	jsonv1 "encoding/json"
-	"encoding/json/v2"
 	"regexp"
 	"slices"
 	"strconv"
@@ -71,7 +70,7 @@ func variableAttribute(name string) bool {
 	return false
 }
 
-func attributeKey(attributes map[string]any) (string, error) {
+func attributeKey(attributes map[string]any) (string, bool) {
 	var names []string
 	for name := range attributes {
 		if !variableAttribute(name) {
@@ -80,25 +79,75 @@ func attributeKey(attributes map[string]any) (string, error) {
 	}
 	slices.Sort(names)
 
-	// Quoted names delimit the JSON values. Nested objects also need stable key order.
 	const initialCapacity = 64
 	key := make([]byte, 0, initialCapacity)
 	for _, name := range names {
-		encoded, err := json.Marshal(attributes[name], jsonv1.DefaultOptionsV1())
-		if err != nil {
-			return "", err
-		}
 		key = strconv.AppendQuote(key, name)
-		key = append(key, encoded...)
+		key = appendAttributeValue(key, attributes[name], 1)
+		if key == nil {
+			return "", false
+		}
 	}
-	return string(key), nil
+	return string(key), true
+}
+
+// Encode the types produced by Parser directly into the grouping key.
+// A nil result asks entryKey to fall back to the original log line.
+func appendAttributeValue(key []byte, value any, depth int) []byte {
+	// Match the JSON nesting limit and bound recursion for manually constructed entries.
+	const maxDepth = 10000
+	if depth > maxDepth {
+		return nil
+	}
+
+	switch v := value.(type) {
+	case string:
+		return strconv.AppendQuote(key, v)
+	case jsonv1.Number:
+		return append(key, v.String()...)
+	case bool:
+		return strconv.AppendBool(key, v)
+	case nil:
+		return append(key, "null"...)
+	case map[string]any:
+		// Nested objects retain all fields, regardless of key order.
+		var names []string
+		for name := range v {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+
+		key = append(key, '{')
+		for _, name := range names {
+			key = strconv.AppendQuote(key, name)
+			key = appendAttributeValue(key, v[name], depth+1)
+			if key == nil {
+				return nil
+			}
+		}
+		return append(key, '}')
+	case []any:
+		key = append(key, '[')
+		for i, item := range v {
+			if i > 0 {
+				key = append(key, ',')
+			}
+			key = appendAttributeValue(key, item, depth+1)
+			if key == nil {
+				return nil
+			}
+		}
+		return append(key, ']')
+	default:
+		return nil
+	}
 }
 
 func entryKey(entry Entry) groupKey {
 	key := groupKey{level: entry.Level, stream: entry.Stream, message: entry.Message}
 	if len(entry.Attributes) > 0 {
-		attributes, err := attributeKey(entry.Attributes)
-		if err != nil {
+		attributes, ok := attributeKey(entry.Attributes)
+		if !ok {
 			return groupKey{level: entry.Level, stream: entry.Stream, message: entry.RawMessage}
 		}
 		key.attributes = attributes
