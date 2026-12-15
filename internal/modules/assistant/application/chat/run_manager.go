@@ -251,6 +251,7 @@ type chatRun struct {
 	finishedAt time.Time
 	activity   []string
 	selection  *domain.Selection
+	navigation []domain.Navigation
 	artifacts  []domain.Artifact
 	blocked    *operations.BlockedOperation
 }
@@ -318,26 +319,18 @@ func (r *chatRun) isFinished() bool {
 }
 
 func (r *chatRun) finish(status domain.Status, errorMessage string) {
-	r.finishResult(status, "", errorMessage, nil, nil, nil, nil)
+	r.finishResult(status, domain.Turn{}, errorMessage, nil, nil)
 }
 
-func (r *chatRun) complete(
-	answer string,
-	sequence *int,
-	selection *domain.Selection,
-	artifacts []domain.Artifact,
-	blocked *operations.BlockedOperation,
-) {
-	r.finishResult(domain.StatusCompleted, answer, "", sequence, selection, artifacts, blocked)
+func (r *chatRun) complete(reply domain.Turn, sequence *int, blocked *operations.BlockedOperation) {
+	r.finishResult(domain.StatusCompleted, reply, "", sequence, blocked)
 }
 
 func (r *chatRun) finishResult(
 	status domain.Status,
-	answer string,
+	reply domain.Turn,
 	errorMessage string,
 	sequence *int,
-	selection *domain.Selection,
-	artifacts []domain.Artifact,
 	blocked *operations.BlockedOperation,
 ) {
 	r.mu.Lock()
@@ -347,10 +340,11 @@ func (r *chatRun) finishResult(
 	}
 
 	r.status = status
-	r.answer = strings.TrimSpace(answer)
+	r.answer = strings.TrimSpace(reply.Content)
 	r.sequence = sequence
-	r.selection = selection
-	r.artifacts = append([]domain.Artifact(nil), artifacts...)
+	r.selection = reply.Selection
+	r.navigation = reply.Navigation
+	r.artifacts = reply.Artifacts
 	if blocked != nil {
 		blockedCopy := *blocked
 		r.blocked = &blockedCopy
@@ -383,6 +377,7 @@ func (r *chatRun) snapshot() domain.ChatResponse {
 		ErrorMessage:   r.error,
 		Activity:       append([]string(nil), r.activity...),
 		Selection:      r.selection,
+		Navigation:     append([]domain.Navigation(nil), r.navigation...),
 		Artifacts:      append([]domain.Artifact(nil), r.artifacts...),
 	}
 	if r.blocked != nil {

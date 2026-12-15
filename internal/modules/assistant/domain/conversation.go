@@ -30,6 +30,8 @@ type Turn struct {
 	Activity []string `json:"activity,omitempty"`
 	// Selection contains structured reply options rendered by clients.
 	Selection *Selection `json:"selection,omitempty"`
+	// Navigation contains destinations selected by the operation.
+	Navigation []Navigation `json:"navigation,omitempty"`
 	// Artifacts contains structured outputs produced by an assistant operation.
 	Artifacts []Artifact `json:"artifacts,omitempty"`
 	// ToolCalls contains safe tool evidence retained for postmortem generation.
@@ -47,6 +49,21 @@ type ToolCall struct {
 	Result string `json:"result,omitempty"`
 	// Error contains the safe error result returned to the model.
 	Error string `json:"error,omitempty"`
+}
+
+// NavigationCronHistory opens a service's Cron run history.
+const NavigationCronHistory = "cron_history"
+
+// Navigation identifies a destination associated with an assistant reply.
+type Navigation struct {
+	// Type selects the client presentation.
+	Type string `json:"type"`
+	// Stack is empty for standalone services.
+	Stack string `json:"stack,omitempty"`
+	// Service is the short service name.
+	Service string `json:"service"`
+	// RunID identifies the accepted or blocking run, when known.
+	RunID string `json:"run_id,omitempty"`
 }
 
 // ArtifactType identifies the presentation kind of an assistant artifact.

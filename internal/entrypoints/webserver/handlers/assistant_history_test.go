@@ -28,9 +28,11 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	history := assistantrepository.NewConversationHistoryRepository(db)
-	reply := assistantdomain.Turn{Role: "assistant", Content: "Reply", Artifacts: []assistantdomain.Artifact{{
-		Type: assistantdomain.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
-	}}}
+	reply := assistantdomain.Turn{Role: "assistant", Content: "Reply",
+		Navigation: []assistantdomain.Navigation{{Type: "cron_history", Service: "nightly"}},
+		Artifacts: []assistantdomain.Artifact{{
+			Type: assistantdomain.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
+		}}}
 	_, err = history.SaveTurns(ctx, "chat", assistantdomain.SaveOptions{ReadOnly: true}, assistantdomain.TokenUsage{}, reply)
 	require.NoError(t, err)
 	persisted, found, err := history.ReadChat(ctx, "chat")
@@ -79,6 +81,12 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	createdAt, ok := chat.Messages[0].CreatedAt.Get()
 	require.True(t, ok)
 	assert.Equal(t, persisted.Turns[0].CreatedAt.Truncate(time.Second), createdAt)
+	require.Len(t, chat.Messages[0].Navigation, 1)
+	nav := chat.Messages[0].Navigation[0]
+	assert.Equal(t, "Run history", nav.Label)
+	assert.Equal(t, "/realtime?cronHistory=1&service=nightly", nav.URL)
+	assert.False(t, nav.RunID.IsSet())
+	assert.False(t, nav.Stack.IsSet())
 	require.Len(t, chat.Messages[0].Artifacts, 1)
 	assert.Equal(t, "PR #42", chat.Messages[0].Artifacts[0].Label)
 	assert.True(t, chat.Unread)

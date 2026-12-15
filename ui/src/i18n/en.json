@@ -1450,6 +1450,7 @@
     "starting": "Starting"
   },
   "cron": {
+    "runNotOnPage": "This run is not on the current page.",
     "historyLink": "Run history",
     "runs": "Runs",
     "emptyString": "(empty string)",

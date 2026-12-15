@@ -139,6 +139,12 @@ describe("Cron actions in Realtime", () => {
     expect(wrapper.get(".realtime-actions-menu").text()).not.toContain(t("cron.historyLink"));
   });
 
+  it("opens the run linked from a Telegram button and clears the transient query", async () => {
+    const { wrapper, router } = await openPage("/realtime?stack=ops&service=backup&cronHistory=1&cronRun=427");
+    expect(wrapper.get(".cron-artifacts-row").text()).toContain("users");
+    expect(router.currentRoute.value.query).toEqual({ stack: "ops", service: "backup" });
+  });
+
   it("opens a service history from the service page link", async () => {
     const { wrapper, router } = await openPage("/realtime?stack=ops&service=backup&cronHistory=1");
     expect(wrapper.get("#cron-history-title").text()).toBe("backup");

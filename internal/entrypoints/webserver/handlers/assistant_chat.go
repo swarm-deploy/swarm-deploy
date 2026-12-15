@@ -37,10 +37,10 @@ func (h *handler) AssistantChat(
 		request.CreatedBy = user.Name
 	}
 
-	return toGeneratedAssistantChatResponse(h.assistant.Chat(ctx, request)), nil
+	return h.toGeneratedAssistantChatResponse(h.assistant.Chat(ctx, request)), nil
 }
 
-func toGeneratedAssistantChatResponse(resp assistantdomain.ChatResponse) *generated.AssistantChatResponse {
+func (h *handler) toGeneratedAssistantChatResponse(resp assistantdomain.ChatResponse) *generated.AssistantChatResponse {
 	generatedResp := &generated.AssistantChatResponse{
 		Status:         toGeneratedAssistantStatus(resp.Status),
 		RequestID:      resp.RequestID,
@@ -52,6 +52,7 @@ func toGeneratedAssistantChatResponse(resp assistantdomain.ChatResponse) *genera
 		ErrorMessage:   toOptString(resp.ErrorMessage),
 		Activity:       append([]string(nil), resp.Activity...),
 		Selection:      toGeneratedAssistantSelection(resp.Selection),
+		Navigation:     h.toGeneratedAssistantNavigation(resp.Navigation),
 		Artifacts:      toGeneratedAssistantArtifacts(resp.Artifacts),
 	}
 	if resp.ReadOnly != nil {
@@ -70,6 +71,24 @@ func toGeneratedAssistantChatResponse(resp assistantdomain.ChatResponse) *genera
 	}
 
 	return generatedResp
+}
+
+func (h *handler) toGeneratedAssistantNavigation(items []assistantdomain.Navigation) []generated.AssistantNavigation {
+	var result []generated.AssistantNavigation
+	for _, item := range items {
+		if item.Type != assistantdomain.NavigationCronHistory {
+			continue
+		}
+		result = append(result, generated.AssistantNavigation{
+			Type:    generated.AssistantNavigationTypeCronHistory,
+			Label:   h.assistantTexts.Text("navigation.cron_history"),
+			URL:     h.webLinks.CronHistory(item.Stack, item.Service, item.RunID),
+			Stack:   toOptString(item.Stack),
+			Service: item.Service,
+			RunID:   toOptString(item.RunID),
+		})
+	}
+	return result
 }
 
 func toGeneratedAssistantArtifacts(artifacts []assistantdomain.Artifact) []generated.AssistantArtifact {

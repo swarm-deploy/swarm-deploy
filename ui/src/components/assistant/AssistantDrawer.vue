@@ -12,6 +12,7 @@ import { useUIStore } from "../../stores/ui";
 import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { escapeHtml } from "../../utils/escape";
 import AppCopyButton from "../common/AppCopyButton.vue";
+import AssistantNavigation from "./AssistantNavigation.vue";
 import AssistantArtifacts from "./AssistantArtifacts.vue";
 import AssistantArtifactList from "./AssistantArtifactList.vue";
 import AssistantChatActionsPopover from "./AssistantChatActionsPopover.vue";
@@ -1044,6 +1045,11 @@ function renderMessageText(role: string, text: string): string {
                 class="assistant-chat-markdown"
                 :data-reply-sequence="message.role === 'assistant' ? message.sequence : undefined"
                 v-html="renderMessageText(message.role, message.text)"
+              />
+              <AssistantNavigation
+                v-if="isOpen && message.role === 'assistant' && message.navigation?.length"
+                :key="assistantStore.conversationID"
+                :items="message.navigation"
               />
               <AssistantArtifacts
                 v-if="message.artifacts?.length"

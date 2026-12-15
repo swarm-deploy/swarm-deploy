@@ -85,6 +85,7 @@ func TestCronJobStartResolutionAndPreChecks(t *testing.T) {
 		wantSelection  []string
 		wantContains   []string
 		wantPlanSvcID  string
+		wantNav        []domain.Navigation
 		allowlist      map[string]struct{}
 		nilCronReader  bool
 		omitDefinition bool
@@ -228,7 +229,8 @@ func TestCronJobStartResolutionAndPreChecks(t *testing.T) {
 				Blocked: true, BlockReason: "already_running", BlockingRunID: "run-9",
 			}},
 			wantPending:  false,
-			wantContains: []string{"prod/busy", "already_running", "run-9"},
+			wantContains: []string{"prod/busy", "already_running"},
+			wantNav:      []domain.Navigation{{Type: "cron_history", Stack: "prod", Service: "busy", RunID: "run-9"}},
 		},
 		{
 			name:         "list jobs error",
@@ -289,6 +291,8 @@ func TestCronJobStartResolutionAndPreChecks(t *testing.T) {
 			for _, substr := range tc.wantContains {
 				assert.Contains(t, reply, substr)
 			}
+			assert.Equal(t, tc.wantNav, turn.Navigation())
+			assert.NotContains(t, reply, "run-9")
 			op, ok := flow.Pending("conv-1")
 			assert.Equal(t, tc.wantPending, ok)
 			if tc.wantPending {
@@ -335,7 +339,6 @@ func TestCronJobStartConfirmationAndErrors(t *testing.T) {
 				encoded, err := json.Marshal(tools.CronJobStartResult{
 					RunID: "run-42", JobID: capturedReq.JobID, Stack: capturedReq.Stack,
 					Service: capturedReq.Service, ServiceName: capturedReq.ServiceName,
-					HistoryURL: "/realtime?cronHistory=1&service=backup&stack=prod",
 				})
 				return string(encoded), err
 			},
@@ -362,8 +365,8 @@ func TestCronJobStartConfirmationAndErrors(t *testing.T) {
 		assert.Equal(t, []string{string(config.AssistantToolNameCronJobStart)}, toolExec.calls)
 		assert.Equal(t, "svc-1", capturedReq.ServiceID)
 		assert.NotEmpty(t, capturedReq.IdempotencyKey)
-		assert.Contains(t, answer, "run-42")
-		assert.Contains(t, answer, "/realtime?cronHistory=1&service=backup&stack=prod")
+		assert.NotContains(t, answer, "run-42")
+		assert.Equal(t, []domain.Navigation{{Type: "cron_history", Stack: "prod", Service: "backup", RunID: "run-42"}}, t3.Navigation())
 
 		// Subsequent bare yes must not re-run.
 		t4 := flow.BeginTurn("conv")
@@ -376,6 +379,7 @@ func TestCronJobStartConfirmationAndErrors(t *testing.T) {
 		for _, tc := range []struct {
 			name         string
 			execErr      error
+			wantNav      []domain.Navigation
 			wantContains []string
 		}{
 			{
@@ -393,7 +397,8 @@ func TestCronJobStartConfirmationAndErrors(t *testing.T) {
 				execErr: &crondomain.OperationError{
 					Kind: crondomain.ErrConflict, Reason: "RUNNING", BlockingRunID: "run-99",
 				},
-				wantContains: []string{"prod/backup", "running", "run-99"},
+				wantContains: []string{"prod/backup", "running"},
+				wantNav:      []domain.Navigation{{Type: "cron_history", Stack: "prod", Service: "backup", RunID: "run-99"}},
 			},
 			{
 				name: "conflict without blocking run",
@@ -401,6 +406,7 @@ func TestCronJobStartConfirmationAndErrors(t *testing.T) {
 					Kind: crondomain.ErrConflict, Reason: "PREVIOUS_UNCERTAIN",
 				},
 				wantContains: []string{"prod/backup", "previous_uncertain"},
+				wantNav:      []domain.Navigation{{Type: "cron_history", Stack: "prod", Service: "backup"}},
 			},
 			{
 				name: "unprocessable",
@@ -429,6 +435,8 @@ func TestCronJobStartConfirmationAndErrors(t *testing.T) {
 				handled, reply, _, err := t2.HandlePending(t.Context(), "yes")
 				require.NoError(t, err)
 				require.True(t, handled)
+				assert.Equal(t, tc.wantNav, t2.Navigation())
+				assert.NotContains(t, reply, "run-99")
 				for _, substr := range tc.wantContains {
 					assert.Contains(t, reply, substr)
 				}

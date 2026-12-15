@@ -125,6 +125,7 @@ type Turn struct {
 	next           *PendingOperation
 	blocked        *BlockedOperation
 	selection      *domain.Selection
+	navigation     []domain.Navigation
 	artifacts      []domain.Artifact
 }
 
@@ -145,9 +146,13 @@ func (t *Turn) SetSelection(selection *domain.Selection) { t.selection = selecti
 // Artifacts returns any artifacts produced during this turn.
 func (t *Turn) Artifacts() []domain.Artifact { return t.artifacts }
 
-// SetArtifacts sets the artifacts produced during this turn.
-func (t *Turn) SetArtifacts(artifacts []domain.Artifact) {
-	t.artifacts = append([]domain.Artifact(nil), artifacts...)
+// Navigation returns the destinations attached to this reply.
+func (t *Turn) Navigation() []domain.Navigation { return t.navigation }
+
+// SetTerminalOutputs attaches the structured outputs of a completed tool.
+func (t *Turn) SetTerminalOutputs(answer TerminalToolResult) {
+	t.artifacts = answer.Artifacts
+	t.navigation = answer.Navigation
 }
 
 // Blocked returns any blocked operation outcome recorded during this turn.
@@ -474,7 +479,7 @@ func (t *Turn) executePendingOperation(
 		return "", err
 	}
 	recordTerminalTool(ctx, string(op.Type))
-	t.artifacts = append([]domain.Artifact(nil), answer.Artifacts...)
+	t.SetTerminalOutputs(answer)
 	return answer.Text, nil
 }
 

@@ -1972,6 +1972,16 @@ func (s *AssistantChatMessage) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Navigation != nil {
+			e.FieldStart("navigation")
+			e.ArrStart()
+			for _, elem := range s.Navigation {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
 		if s.Selection.Set {
 			e.FieldStart("selection")
 			s.Selection.Encode(e)
@@ -1989,14 +1999,15 @@ func (s *AssistantChatMessage) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantChatMessage = [7]string{
+var jsonFieldsNameOfAssistantChatMessage = [8]string{
 	0: "sequence",
 	1: "created_at",
 	2: "role",
 	3: "content",
 	4: "activity",
-	5: "selection",
-	6: "artifacts",
+	5: "navigation",
+	6: "selection",
+	7: "artifacts",
 }
 
 // Decode decodes AssistantChatMessage from json.
@@ -2070,6 +2081,23 @@ func (s *AssistantChatMessage) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"activity\"")
+			}
+		case "navigation":
+			if err := func() error {
+				s.Navigation = make([]AssistantNavigation, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AssistantNavigation
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Navigation = append(s.Navigation, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"navigation\"")
 			}
 		case "selection":
 			if err := func() error {
@@ -2521,6 +2549,16 @@ func (s *AssistantChatResponse) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Navigation != nil {
+			e.FieldStart("navigation")
+			e.ArrStart()
+			for _, elem := range s.Navigation {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
 		if s.Selection.Set {
 			e.FieldStart("selection")
 			s.Selection.Encode(e)
@@ -2538,7 +2576,7 @@ func (s *AssistantChatResponse) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantChatResponse = [14]string{
+var jsonFieldsNameOfAssistantChatResponse = [15]string{
 	0:  "status",
 	1:  "request_id",
 	2:  "conversation_id",
@@ -2551,8 +2589,9 @@ var jsonFieldsNameOfAssistantChatResponse = [14]string{
 	9:  "error_message",
 	10: "poll_after_ms",
 	11: "activity",
-	12: "selection",
-	13: "artifacts",
+	12: "navigation",
+	13: "selection",
+	14: "artifacts",
 }
 
 // Decode decodes AssistantChatResponse from json.
@@ -2696,6 +2735,23 @@ func (s *AssistantChatResponse) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"activity\"")
+			}
+		case "navigation":
+			if err := func() error {
+				s.Navigation = make([]AssistantNavigation, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AssistantNavigation
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Navigation = append(s.Navigation, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"navigation\"")
 			}
 		case "selection":
 			if err := func() error {
@@ -3354,6 +3410,223 @@ func (s *AssistantChatsResponse) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AssistantChatsResponse) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AssistantNavigation) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AssistantNavigation) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("label")
+		e.Str(s.Label)
+	}
+	{
+		e.FieldStart("url")
+		e.Str(s.URL)
+	}
+	{
+		e.FieldStart("type")
+		s.Type.Encode(e)
+	}
+	{
+		if s.Stack.Set {
+			e.FieldStart("stack")
+			s.Stack.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("service")
+		e.Str(s.Service)
+	}
+	{
+		if s.RunID.Set {
+			e.FieldStart("run_id")
+			s.RunID.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfAssistantNavigation = [6]string{
+	0: "label",
+	1: "url",
+	2: "type",
+	3: "stack",
+	4: "service",
+	5: "run_id",
+}
+
+// Decode decodes AssistantNavigation from json.
+func (s *AssistantNavigation) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AssistantNavigation to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "label":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Label = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"label\"")
+			}
+		case "url":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.URL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"url\"")
+			}
+		case "type":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.Type.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "stack":
+			if err := func() error {
+				s.Stack.Reset()
+				if err := s.Stack.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stack\"")
+			}
+		case "service":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.Service = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"service\"")
+			}
+		case "run_id":
+			if err := func() error {
+				s.RunID.Reset()
+				if err := s.RunID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_id\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AssistantNavigation")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00010111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAssistantNavigation) {
+					name = jsonFieldsNameOfAssistantNavigation[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AssistantNavigation) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AssistantNavigation) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AssistantNavigationType as json.
+func (s AssistantNavigationType) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes AssistantNavigationType from json.
+func (s *AssistantNavigationType) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AssistantNavigationType to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch AssistantNavigationType(v) {
+	case AssistantNavigationTypeCronHistory:
+		*s = AssistantNavigationTypeCronHistory
+	default:
+		*s = AssistantNavigationType(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s AssistantNavigationType) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AssistantNavigationType) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

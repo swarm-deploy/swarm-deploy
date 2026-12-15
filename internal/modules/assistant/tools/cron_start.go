@@ -9,7 +9,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 )
 
 // CronJobStartRequest holds the backend-approved target and idempotency key for starting a Cron job.
@@ -40,17 +39,14 @@ type CronJobStartResult struct {
 	Service string `json:"service"`
 	// ServiceName is the full Swarm service name.
 	ServiceName string `json:"service_name"`
-	// HistoryURL opens the Realtime run history drawer for the service.
-	HistoryURL string `json:"history_url"`
 }
 
 type cronJobStart struct {
 	launcher CronLauncher
-	router   weblinks.Router
 }
 
-func newCronJobStart(launcher CronLauncher, router weblinks.Router) *cronJobStart {
-	return &cronJobStart{launcher: launcher, router: router}
+func newCronJobStart(launcher CronLauncher) *cronJobStart {
+	return &cronJobStart{launcher: launcher}
 }
 
 // Definition returns tool metadata visible to the executor and operations flow.
@@ -115,6 +111,5 @@ func (s *cronJobStart) Execute(ctx context.Context, req routing.Request) (routin
 		Stack:       parsed.Stack,
 		Service:     parsed.Service,
 		ServiceName: parsed.ServiceName,
-		HistoryURL:  s.router.CronHistory(parsed.Stack, parsed.Service),
 	}}, nil
 }

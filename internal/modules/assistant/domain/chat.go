@@ -83,6 +83,8 @@ type ChatResponse struct {
 	Activity []string
 	// Selection contains structured reply options for completed runs.
 	Selection *Selection
+	// Navigation contains destinations for the completed run.
+	Navigation []Navigation
 	// Artifacts contains structured outputs produced by a completed run.
 	Artifacts []Artifact
 }
@@ -101,6 +103,8 @@ type ChatMessage struct {
 	Activity []string `json:"activity,omitempty"`
 	// Selection contains structured reply options for assistant messages.
 	Selection *Selection `json:"selection,omitempty"`
+	// Navigation contains destinations selected by the operation.
+	Navigation []Navigation `json:"navigation,omitempty"`
 	// Artifacts contains structured outputs produced by an assistant operation.
 	Artifacts []Artifact `json:"artifacts,omitempty"`
 }

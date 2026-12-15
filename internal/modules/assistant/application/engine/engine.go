@@ -432,7 +432,7 @@ func (e *Engine) finalizeTerminalResult(ctx context.Context, state *executionSta
 	}
 
 	state.answer = answer.Text
-	state.operationTurn.SetArtifacts(answer.Artifacts)
+	state.operationTurn.SetTerminalOutputs(answer)
 	state.persistedReplySequence = answer.PersistedReplySequence
 	state.terminalTool = result.toolName
 	recordTerminalTool(ctx, result.toolName)

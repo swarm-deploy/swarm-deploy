@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
+import * as cronApi from "../../api/cron";
 import * as assistantApi from "../../api/assistant";
 import type { AssistantChatHistory, AssistantChatResponse, AssistantPostmortem } from "../../api/types";
 import { i18n } from "../../i18n";
@@ -1023,6 +1024,70 @@ function savedPostmortem(): AssistantPostmortem {
     created_at: "2026-12-02T09:10:00Z", updated_at: "2026-12-02T09:10:00Z",
   };
 }
+
+describe("Assistant navigation", () => {
+  const target = {
+    type: "cron_history", label: "Run history", url: "/realtime?cronHistory=1",
+    stack: "prod", service: "backup", run_id: "run-42",
+  } as const;
+
+  it("opens a saved reply's exact run without sending a message or leaving the chat", async () => {
+    i18n.global.locale.value = "ru";
+    const chat = savedChat();
+    chat.messages.push({ role: "assistant", content: "Принято", sequence: 1, navigation: [target] });
+    vi.spyOn(assistantApi, "getAssistantChat").mockResolvedValue(chat);
+    const send = vi.spyOn(assistantApi, "sendAssistantChat");
+    const runs = vi.spyOn(cronApi, "fetchCronRuns").mockResolvedValue({
+      next_cursor: "", schedule_gaps: [],
+      runs: ["newer", "run-42"].map((id) => ({
+        run_id: id, actor: "", trigger_source: "manual", status: "succeeded", reason: "",
+        artifacts: [{ artifact_id: id, fields: { file: id === "newer" ? "other.sql" : "backup.sql" } }],
+        artifacts_next_cursor: "",
+      })),
+    });
+    const { wrapper, router } = await mountDrawer("/?assistant=chat-1");
+    const button = wrapper.get<HTMLButtonElement>(".assistant-navigation button");
+    expect(button.text()).toBe("История запусков");
+    expect(wrapper.text()).not.toContain(target.run_id);
+    expect(runs).not.toHaveBeenCalled();
+    button.element.focus();
+    await button.trigger("click");
+    await flushPromises();
+    expect(runs).toHaveBeenCalledExactlyOnceWith({ service_name: "prod_backup", stack_name: "prod", cursor: undefined });
+    const drawer = document.querySelector<HTMLElement>(".app-drawer-panel")!;
+    expect(drawer.textContent).toContain("backup.sql");
+    expect(drawer.textContent).not.toContain("other.sql");
+    drawer.querySelector<HTMLButtonElement>(".app-drawer-close")!.click();
+    await flushPromises();
+    expect(document.activeElement).toBe(button.element);
+    expect(router.currentRoute.value.fullPath).toBe("/?assistant=chat-1");
+    expect(send).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("renders a new standalone reply and reports a run absent from the current page", async () => {
+    vi.spyOn(assistantApi, "getAssistantChat").mockResolvedValue(savedChat());
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [] });
+    const runs = vi.spyOn(cronApi, "fetchCronRuns").mockResolvedValue({
+      runs: [{ run_id: "newer", actor: "", trigger_source: "manual", status: "running", reason: "",
+        artifacts: [], artifacts_next_cursor: "" }],
+      next_cursor: "", schedule_gaps: [],
+    });
+    const { wrapper, store } = await mountDrawer("/?assistant=chat-1");
+    await store.finishAssistantMessage({
+      status: "completed", conversation_id: "chat-1", request_id: "req", answer: "Accepted",
+      navigation: [{ ...target, stack: undefined }],
+    });
+    const button = wrapper.get(".assistant-navigation button");
+    expect(button.text()).toBe("Run history");
+    await button.trigger("click");
+    await flushPromises();
+    expect(runs).toHaveBeenCalledWith({ service_name: "backup", stack_name: undefined, cursor: undefined });
+    expect(document.querySelector(".app-drawer-panel")?.textContent).toContain("This run is not on the current page.");
+    expect(document.querySelector(".cron-artifacts-row")).toBeNull();
+    wrapper.unmount();
+  });
+});
 
 describe("Assistant artifacts", () => {
   it("keeps chat and artifact links independent and restores message artifacts from history", async () => {

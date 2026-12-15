@@ -340,12 +340,39 @@ components:
           type: array
           items:
             type: string
+        navigation:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantNavigation'
         selection:
           $ref: '#/components/schemas/AssistantSelection'
         artifacts:
           type: array
           items:
             $ref: '#/components/schemas/AssistantArtifact'
+    AssistantNavigation:
+      type: object
+      description: Server-selected destination attached to a reply.
+      required: [type, service, label, url]
+      properties:
+        label:
+          type: string
+          description: Localized button text for clients without a UI catalog.
+        url:
+          type: string
+          description: Link to the destination, absolute when web.origin is configured.
+        type:
+          type: string
+          enum: [cron_history]
+        stack:
+          type: string
+          description: Omitted for standalone services.
+        service:
+          type: string
+          description: Short service name within the stack or standalone service name.
+        run_id:
+          type: string
+          description: Accepted or blocking run to expand when available.
     AssistantArtifact:
       type: object
       required: [type, label]
@@ -504,6 +531,10 @@ components:
           type: array
           items:
             type: string
+        navigation:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantNavigation'
         selection:
           $ref: '#/components/schemas/AssistantSelection'
         artifacts:

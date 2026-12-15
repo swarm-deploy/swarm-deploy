@@ -20,6 +20,8 @@ import (
 type TerminalToolResult struct {
 	// Text is the localized user-facing reply.
 	Text string
+	// Navigation contains destinations derived from the tool result.
+	Navigation []domain.Navigation
 	// Artifacts contains durable artifacts produced by the tool.
 	Artifacts []domain.Artifact
 	// PersistedReplySequence is set when the tool already persisted the assistant turn atomically.
@@ -69,19 +71,14 @@ func finalizeCronJobStart(localizer *texts.Localizer, result string) (TerminalTo
 	if strings.TrimSpace(launched.Service) == "" {
 		return TerminalToolResult{}, errors.New("cron job start result does not contain service")
 	}
-	if strings.TrimSpace(launched.HistoryURL) == "" {
-		return TerminalToolResult{}, errors.New("cron job start result does not contain history_url")
+	key := "result.cron_job_started"
+	if launched.Stack == "" {
+		key = "result.cron_job_started_standalone"
 	}
-	data := map[string]any{
-		"Stack":   launched.Stack,
-		"Service": launched.Service,
-		"RunID":   launched.RunID,
-		"URL":     launched.HistoryURL,
-	}
-	if strings.TrimSpace(launched.Stack) == "" {
-		return terminalText(localizer.Format("result.cron_job_started_standalone", data)), nil
-	}
-	return terminalText(localizer.Format("result.cron_job_started", data)), nil
+	return TerminalToolResult{
+		Text:       localizer.Format(key, map[string]any{"Stack": launched.Stack, "Service": launched.Service}),
+		Navigation: cronHistoryNavigation(launched.Stack, launched.Service, launched.RunID),
+	}, nil
 }
 
 func finalizePostmortemGeneration(result string) (TerminalToolResult, error) {

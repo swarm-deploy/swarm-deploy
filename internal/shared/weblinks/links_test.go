@@ -34,10 +34,10 @@ func TestRouter(t *testing.T) {
 			assert.Equal(t, test.prefix+"/realtime?tab=1", router.Resolve("/realtime?tab=1"))
 			assert.Equal(t, test.prefix+"/realtime", router.Resolve(router.Realtime()))
 			assert.Equal(t, "https://example.com/pr", router.Resolve("https://example.com/pr"))
-			assert.Equal(t, test.prefix+"/realtime?cronHistory=1&service=job%2Fone&stack=my+stack",
-				router.CronHistory("my stack", "job/one"))
+			assert.Equal(t, test.prefix+"/realtime?cronHistory=1&cronRun=run%2B1&service=job%2Fone&stack=my+stack",
+				router.CronHistory("my stack", "job/one", "run+1"))
 			assert.Equal(t, test.prefix+"/realtime?cronHistory=1&service=job%2Fone",
-				router.CronHistory("", "job/one"))
+				router.CronHistory("", "job/one", ""))
 			assert.Equal(t, test.prefix+"/events", router.Events())
 			assert.Equal(t, test.prefix+"/events?alert_id=alert%2F1&tab=alerts", router.Alert("alert/1"))
 			assert.Equal(t, test.prefix+"/deployments?deployment_id=deployment%2F1", router.Deployment("deployment/1"))
