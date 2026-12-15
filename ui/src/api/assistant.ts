@@ -1,3 +1,4 @@
+import { withWebBasePath } from "../runtimeConfig";
 import { apiRequest } from "./client";
 import type {
   AssistantArtifactsResponse,
@@ -53,6 +54,10 @@ export function sendAssistantChat(payload: AssistantChatRequest): Promise<Assist
 
 export function listAssistantChats(): Promise<AssistantChatsResponse> {
   return apiRequest<AssistantChatsResponse>("/api/v1/assistant/chats");
+}
+
+export function assistantChatMarkdownURL(conversationID: string): string {
+  return withWebBasePath(`/api/v1/assistant/chats/${encodeURIComponent(conversationID)}/export.md`);
 }
 
 export function getAssistantChat(conversationID: string, signal?: AbortSignal): Promise<AssistantChatHistory> {

@@ -1,0 +1,77 @@
+# Request lifecycle
+
+[AI Assistant](../assistant.md)
+
+## From message to reply
+
+The assistant saves the question before calling the model. If the write fails, generation
+never starts. Before starting the main model loop, the assistant checks two cases in order.
+
+- **Pending [operation](operations.md).** The backend handles confirmation, cancellation
+  and missing input. If a service name has no catalog match, it can ask the model to suggest
+  a target from the catalog. If several services match, the user chooses one.
+- **Greeting or thanks.** An exact match such as “hi” or “спасибо” gets a predefined
+  reply without a model call.
+
+Other messages enter a single model loop without a separate routing call.
+
+1. The model receives the question, instructions, recent messages and permitted tools.
+2. It can answer, request more tool schemas or call tools. The backend checks access and
+   runs calls in a batch sequentially. Results and recoverable errors inform the next step.
+3. The loop ends with an answer or a backend-generated reply, such as a confirmation prompt.
+   For [incident investigations](diagnostics.md), the backend can add a note about missing
+   or incomplete journal and timeline data.
+
+## Loading tools
+
+[Core tools](tools.md#core-tools) have schemas available immediately. The model sees a compact
+catalog of [extended tools](tools.md#extended-tools). Calling `tool_load` with a tool name or
+category attaches permitted schemas on the next step. Loading alone runs no diagnostic checks.
+Previously loaded schemas can be reused in the same chat.
+
+One message allows up to **eight execution rounds** and **three schema loads**.
+Several independent checks can share one round. A batch containing only schema loads within
+the limit costs no execution round. A repeated batch or an exhausted execution budget
+triggers one final model request without tools.
+
+The round limit does not cap input tokens. Results accumulate during a request and travel
+with subsequent model calls. Across requests the model sees up to eight previous messages
+from both roles, with shortened replies and a list of observed service, alert and deployment IDs.
+
+## Waiting for a reply
+
+A chat accepts one request at a time. The client uses long polling. If a poll times out,
+the request can still be running. Reopen the chat to resume polling after a disconnect.
+The assistant has a separate two-minute execution timeout.
+
+A completed reply can be a refusal, a clarification or a report of a failed action.
+Check the [operation outcome](operations.md) before assuming a change took effect.
+
+## History and restarts
+
+SQLite preserves messages, including unanswered questions. Restarting the process loses
+active requests, pending confirmations and loaded schemas. The next message can use saved
+history, but an old confirmation prompt cannot authorize a change.
+
+`assistant.conversation.storage.inMemory.ttl` defaults to one hour. It governs cached history,
+loaded schemas and pending operations independently. It does not delete saved chats.
+
+The Usage view groups tokens by the UTC date when the chat was created. Continuing an older
+chat adds tokens to its original bucket.
+
+## Downloading a chat
+
+In chat history, open **…** next to a conversation and select **Download Markdown**.
+The file includes saved messages, token totals when available, visible activity, reply
+options and artifact links. It marks a reply that is still in progress. Downloading preserves
+the read status and does not call the model. Internal tool arguments and results are excluded.
+
+Set `web.origin` for absolute links back to Swarm Deploy. Without it, links use the
+configured `web.basePath` and remain relative to the installation.
+
+## Prompt injection protection
+
+Logs, events, Git messages and release notes are untrusted data. The assistant is instructed
+to ignore commands embedded in them. A guard can reject the question before it is saved or
+reject a tool result after the question was saved. Both cases return `rejected`.
+If the model reports an injection through its security tool, the chat can complete with a refusal.

@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
 )
 
@@ -25,7 +25,7 @@ func (h *handler) AssistantChat(
 		)
 	}
 
-	request := assistant.ChatRequest{
+	request := assistantdomain.ChatRequest{
 		ConversationID: req.ConversationID.Value,
 		RequestID:      req.RequestID.Value,
 		Message:        req.Message.Value,
@@ -37,10 +37,10 @@ func (h *handler) AssistantChat(
 		request.CreatedBy = user.Name
 	}
 
-	return toGeneratedAssistantChatResponse(h.assistant.Chat(ctx, request)), nil
+	return h.toGeneratedAssistantChatResponse(h.assistant.Chat(ctx, request)), nil
 }
 
-func toGeneratedAssistantChatResponse(resp assistant.ChatResponse) *generated.AssistantChatResponse {
+func (h *handler) toGeneratedAssistantChatResponse(resp assistantdomain.ChatResponse) *generated.AssistantChatResponse {
 	generatedResp := &generated.AssistantChatResponse{
 		Status:         toGeneratedAssistantStatus(resp.Status),
 		RequestID:      resp.RequestID,
@@ -52,6 +52,7 @@ func toGeneratedAssistantChatResponse(resp assistant.ChatResponse) *generated.As
 		ErrorMessage:   toOptString(resp.ErrorMessage),
 		Activity:       append([]string(nil), resp.Activity...),
 		Selection:      toGeneratedAssistantSelection(resp.Selection),
+		Navigation:     h.toGeneratedAssistantNavigation(resp.Navigation),
 		Artifacts:      toGeneratedAssistantArtifacts(resp.Artifacts),
 	}
 	if resp.ReadOnly != nil {
@@ -72,7 +73,25 @@ func toGeneratedAssistantChatResponse(resp assistant.ChatResponse) *generated.As
 	return generatedResp
 }
 
-func toGeneratedAssistantArtifacts(artifacts []assistant.Artifact) []generated.AssistantArtifact {
+func (h *handler) toGeneratedAssistantNavigation(items []assistantdomain.Navigation) []generated.AssistantNavigation {
+	var result []generated.AssistantNavigation
+	for _, item := range items {
+		if item.Type != assistantdomain.NavigationCronHistory {
+			continue
+		}
+		result = append(result, generated.AssistantNavigation{
+			Type:    generated.AssistantNavigationTypeCronHistory,
+			Label:   h.assistantTexts.Text("navigation.cron_history"),
+			URL:     h.webLinks.CronHistory(item.Stack, item.Service, item.RunID),
+			Stack:   toOptString(item.Stack),
+			Service: item.Service,
+			RunID:   toOptString(item.RunID),
+		})
+	}
+	return result
+}
+
+func toGeneratedAssistantArtifacts(artifacts []assistantdomain.Artifact) []generated.AssistantArtifact {
 	if len(artifacts) == 0 {
 		return nil
 	}
@@ -90,14 +109,14 @@ func toGeneratedAssistantArtifacts(artifacts []assistant.Artifact) []generated.A
 	return result
 }
 
-func toGeneratedAssistantArtifact(artifact *assistant.Artifact) generated.OptAssistantArtifact {
+func toGeneratedAssistantArtifact(artifact *assistantdomain.Artifact) generated.OptAssistantArtifact {
 	if artifact == nil {
 		return generated.OptAssistantArtifact{}
 	}
-	return generated.NewOptAssistantArtifact(toGeneratedAssistantArtifacts([]assistant.Artifact{*artifact})[0])
+	return generated.NewOptAssistantArtifact(toGeneratedAssistantArtifacts([]assistantdomain.Artifact{*artifact})[0])
 }
 
-func toGeneratedAssistantSelection(selection *assistant.Selection) generated.OptAssistantSelection {
+func toGeneratedAssistantSelection(selection *assistantdomain.Selection) generated.OptAssistantSelection {
 	if selection == nil {
 		return generated.OptAssistantSelection{}
 	}
@@ -111,17 +130,17 @@ func toGeneratedAssistantSelection(selection *assistant.Selection) generated.Opt
 	return generated.NewOptAssistantSelection(generated.AssistantSelection{Options: options})
 }
 
-func toGeneratedAssistantStatus(status assistant.Status) generated.AssistantChatResponseStatus {
+func toGeneratedAssistantStatus(status assistantdomain.Status) generated.AssistantChatResponseStatus {
 	switch status {
-	case assistant.StatusInProgress:
+	case assistantdomain.StatusInProgress:
 		return generated.AssistantChatResponseStatusInProgress
-	case assistant.StatusCompleted:
+	case assistantdomain.StatusCompleted:
 		return generated.AssistantChatResponseStatusCompleted
-	case assistant.StatusRejected:
+	case assistantdomain.StatusRejected:
 		return generated.AssistantChatResponseStatusRejected
-	case assistant.StatusDisabled:
+	case assistantdomain.StatusDisabled:
 		return generated.AssistantChatResponseStatusDisabled
-	case assistant.StatusFailed:
+	case assistantdomain.StatusFailed:
 		fallthrough
 	default:
 		return generated.AssistantChatResponseStatusFailed

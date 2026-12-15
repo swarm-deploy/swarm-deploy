@@ -21,6 +21,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
@@ -56,6 +57,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		&event.Module{},
 		&resources.Module{Secrets: &resourcesecrets.Domain{Store: secretsStore}},
 		&cluster.Module{NodeStore: clusterrepository.NewNodeRepository(db)},
+		&cron.Module{},
 		nil,
 		nil,
 		nil,
@@ -76,11 +78,11 @@ func TestGetUIConfig(t *testing.T) {
 		{
 			name:       "configured links",
 			linkFields: map[string]string{"trace-id": "http://tracer.example/{value}"},
-			wantJSON:   `{"web":{"ui":{"logViewer":{"linkFields":{"trace-id":"http://tracer.example/{value}"}}}}}`,
+			wantJSON:   `{"web":{"ui":{"cronEnabled":false,"logViewer":{"linkFields":{"trace-id":"http://tracer.example/{value}"}}}}}`,
 		},
 		{
 			name:     "empty links",
-			wantJSON: `{"web":{"ui":{"logViewer":{"linkFields":{}}}}}`,
+			wantJSON: `{"web":{"ui":{"cronEnabled":false,"logViewer":{"linkFields":{}}}}}`,
 		},
 	}
 	for _, tc := range testCases {

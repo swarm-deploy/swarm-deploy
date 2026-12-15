@@ -12,17 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
@@ -54,10 +49,13 @@ func TestDiagnosticsJSONAndExecutorRegistration(t *testing.T) {
 		runtime.GitAccess = &model.GitAccess{Repository: diagnosticIdentity, Available: true}
 	}))
 	repository := expectLocalDiagnostics(t, nil, nil, nil)
-	executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{GitRepository: repository, Store: state}, nil, nil, nil,
-		&alertmanagement.Module{Store: alertrepository.NewSQLStore(db)}, &event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{Namespace: "test_repository_diagnostics"}).MCP,
-		config.Spec{GitOps: config.GitOpsSpec{Git: config.GitSpec{Repository: diagnosticRemote}}}, nil, nil)
+	executor := NewExecutor(Dependencies{
+		GitRepository: repository,
+		GitOpsState:   state,
+		Alerts:        alertrepository.NewSQLStore(db),
+		Metrics:       metrics.NewGroup(metrics.CreateGroupParams{Namespace: "test_repository_diagnostics"}).MCP,
+		Spec:          config.Spec{GitOps: config.GitOpsSpec{Git: config.GitSpec{Repository: diagnosticRemote}}},
+	})
 	var definition *routing.ToolDefinition
 	for _, item := range executor.Definitions() {
 		if item.Name == config.AssistantToolNameGitRepositoryDiagnostics {

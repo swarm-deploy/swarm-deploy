@@ -10,6 +10,7 @@ func (h *handler) GetConfig(_ context.Context) (*generated.UIConfigResponse, err
 	return &generated.UIConfigResponse{
 		Web: generated.UIConfigResponseWeb{
 			UI: generated.UIConfigResponseWebUI{
+				CronEnabled: h.cronEnabled,
 				LogViewer: generated.UIConfigResponseWebUILogViewer{
 					LinkFields: h.uiConfig.LogViewer.LinkFields,
 				},

@@ -34,7 +34,7 @@ func (a *ScheduledServiceSelfHealAnalyzer) Analyze(_ context.Context, stack doma
 
 	recs := make([]domain.Recommendation, 0)
 	for _, service := range stack.Definition.Compose.Services {
-		if !isSwarmCronjobService(service) {
+		if !isScheduledService(service) || (hasCronSchedule(service) && legacySchedulerEnabled(service)) {
 			continue
 		}
 		enabled := selfHeal

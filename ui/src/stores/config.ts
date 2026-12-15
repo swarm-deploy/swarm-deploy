@@ -1,17 +1,20 @@
 import { defineStore } from "pinia";
 
-import { fetchLogLinkFields } from "../api/config";
+import { fetchUIConfig } from "../api/config";
 
 export const useConfigStore = defineStore("config", {
   state: () => ({
+    cronEnabled: false,
     logLinkFields: {} as Record<string, string>,
   }),
   actions: {
-    async loadLogLinkFields() {
+    async load() {
       try {
-        this.logLinkFields = await fetchLogLinkFields();
+        const { cronEnabled, logLinkFields } = await fetchUIConfig();
+        this.cronEnabled = cronEnabled;
+        this.logLinkFields = logLinkFields;
       } catch {
-        // The log viewer can display fields as plain text without configuration.
+        // Keep the defaults when configuration is unavailable.
       }
     },
   },

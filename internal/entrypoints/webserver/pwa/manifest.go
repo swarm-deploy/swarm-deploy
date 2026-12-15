@@ -11,6 +11,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	sharedlanguage "github.com/swarm-deploy/swarm-deploy/internal/shared/language"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 )
 
 // ManifestFile is the public path of the web application manifest.
@@ -100,15 +101,17 @@ func Prepare(uiFS fs.FS, locale string, pwaConfig config.WebPWASpec) ([]byte, er
 		return nil, err
 	}
 
+	// Shortcut URLs are resolved relative to the manifest itself.
+	router := weblinks.NewRouter("", ".")
 	manifest.Shortcuts = []Shortcut{
 		{
 			Name:  localizer.Text("shortcut.ask_assistant"),
-			URL:   "./overview?assistant=new",
+			URL:   router.NewAssistantChat(),
 			Icons: []Icon{assistantIcon},
 		},
 		{
 			Name:  localizer.Text("shortcut.events_alerts"),
-			URL:   "./events",
+			URL:   router.Events(),
 			Icons: []Icon{eventsIcon},
 		},
 	}

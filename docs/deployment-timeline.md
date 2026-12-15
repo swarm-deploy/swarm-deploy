@@ -2,8 +2,7 @@
 
 `aggregation.Module.DeploymentTimeline.Build(ctx, deploymentID)` provides a read-only
 projection shared by consumers. The assistant exposes it as `deploy_timeline_get`
-with the single required input `deployment_id`, in the existing
-`deployment_history` capability. Use `deployment_list` to find an unknown ID.
+with the single required input `deployment_id`. Use `deployment_list` to find an unknown ID.
 
 The response contains a compact deployment summary, a flat chronological event
 stream, and explicit completeness. It reads the existing Deployment Store, Git

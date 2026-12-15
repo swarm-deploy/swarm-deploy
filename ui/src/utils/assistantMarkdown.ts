@@ -36,8 +36,7 @@ function renderInlineMarkdown(text: string): string {
     return `@@INLINE_${idx}@@`;
   });
 
-  let html = escapeHtml(tokenized);
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (full, label: string, href: string) => {
+  const withLinkTokens = tokenized.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (full, label: string, href: string) => {
     const safeHref = sanitizeLinkHref(href);
     if (!safeHref) {
       return full;
@@ -53,6 +52,7 @@ function renderInlineMarkdown(text: string): string {
     return `@@INLINE_${idx}@@`;
   });
 
+  let html = escapeHtml(withLinkTokens);
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/\*([^*]+)\*/g, "<em>$1</em>");
 

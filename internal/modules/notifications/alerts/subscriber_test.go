@@ -26,6 +26,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/actions"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/notifiers"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -145,7 +146,7 @@ func TestAlertTelegramActions(t *testing.T) {
 			route := &routes.Telegram[0]
 			route.Resolved.Action = tt.action
 			recipients := spec.AlertRecipients("sync_failed")
-			actionBuilder, err := actions.NewBuilder("https://example.com", "/swarm", "ru")
+			actionBuilder, err := actions.NewBuilder(weblinks.NewRouter("https://example.com", "/swarm"), "ru")
 			require.NoError(t, err)
 			subscriber := &Subscriber{
 				store: NewStore(db), outbox: outbox.New(db), db: db,

@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import DeploymentDetailsModal from "../components/overview/DeploymentDetailsModal.vue";
 import SecretDetailsView from "./SecretDetailsView.vue";
 import ServiceConfigView from "./ServiceConfigView.vue";
+import { useConfigStore } from "../stores/config";
 import ServiceView from "./ServiceView.vue";
 
 vi.hoisted(() => {
@@ -70,7 +71,7 @@ const storedSpec = {
 };
 const blank = { template: "<div />" };
 
-async function mountPage(path = "/services/infra/api") {
+async function mountPage(path = "/services/infra/api", pinia = createPinia()) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -88,7 +89,7 @@ async function mountPage(path = "/services/infra/api") {
   const wrapper = mount({
     components: { DeploymentDetailsModal },
     template: "<RouterView /><DeploymentDetailsModal />",
-  }, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
+  }, { attachTo: document.body, global: { plugins: [pinia, router] } });
   cleanup.push(() => wrapper.unmount());
   await flushPromises();
   return wrapper;
@@ -136,6 +137,24 @@ afterEach(() => {
 });
 
 describe("ServiceView", () => {
+  it("opens the selected live service's Cron history in Realtime", async () => {
+    api.fetchSwarmServices.mockResolvedValue({ services: [{ ...liveAPI, cron: true }, liveWorker] });
+    const pinia = createPinia();
+    const wrapper = await mountPage(undefined, pinia);
+    expect(wrapper.find('a[href*="cronHistory"]').exists()).toBe(false);
+    useConfigStore(pinia).cronEnabled = true;
+    await flushPromises();
+    expect(wrapper.get('a[href*="cronHistory"]').attributes("href")).toBe("/realtime?stack=infra&service=api&cronHistory=1");
+    expect(wrapper.get('a[href*="cronHistory"]').text()).toBe("Run history");
+  });
+
+  it("omits Cron history for an ordinary service", async () => {
+    const pinia = createPinia();
+    useConfigStore(pinia).cronEnabled = true;
+    const wrapper = await mountPage(undefined, pinia);
+    expect(wrapper.find('a[href*="cronHistory"]').exists()).toBe(false);
+  });
+
   it("closes the service actions when clicking outside", async () => {
     const wrapper = await mountPage();
     const menu = wrapper.get<HTMLDetailsElement>(".app-action-menu");

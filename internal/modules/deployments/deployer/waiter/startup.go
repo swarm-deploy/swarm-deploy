@@ -87,7 +87,7 @@ func (s *serviceStartupFailures) observe(instance string, tasks services.Service
 		return false
 	}
 	fresh := streak.lastID == "" || (failed.ID != streak.lastID && failed.CreatedAt.After(streak.created)) ||
-		(streak.since.IsZero() && failed.ID == streak.lastID && failed.ID == tasks.Latest.ID)
+		(streak.since.IsZero() && failed.ID == streak.lastID)
 	if fresh {
 		if streak.since.IsZero() {
 			streak.since = now

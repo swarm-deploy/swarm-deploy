@@ -30,7 +30,15 @@ func withStatusError(code int, err error) error {
 	}
 }
 
-func HandleHTTPError(_ context.Context, w http.ResponseWriter, _ *http.Request, err error) {
+func HandleHTTPError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
+	var cronErr *cronHTTPError
+	if errors.As(err, &cronErr) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(cronErr.status)
+		_ = json.MarshalEncode(jsontext.NewEncoder(w, jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true),
+			jsontext.AllowInvalidUTF8(true)), &cronErr.body)
+		return
+	}
 	code := ogenerrors.ErrorCode(err)
 	var sErr *statusError
 	if errors.As(err, &sErr) {

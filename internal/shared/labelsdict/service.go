@@ -22,6 +22,9 @@ const (
 	ServiceType        = "org.swarm-deploy.service.type"
 	ServiceDescription = "org.swarm-deploy.service.description"
 
+	// CronScheduleLabelKey marks a service managed by Cron Controller.
+	CronScheduleLabelKey = "org.swarm-deploy.cron.schedule"
+
 	GrafanaURL = "org.swarm-deploy.grafana.url"
 	OpenAPIURL = "org.swarm-deploy.service.openapi.url"
 )

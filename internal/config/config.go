@@ -77,6 +77,8 @@ type Spec struct {
 	Event EventSpec `yaml:"event"`
 	// Cluster contains cluster observation and integration settings.
 	Cluster ClusterSpec `yaml:"cluster"`
+	// Cron configures the optional Cron Controller integration.
+	Cron CronSpec `yaml:"cron"`
 	// System contains installation-wide language, calendar timezone, logging, and tracing settings.
 	System SystemSpec `yaml:"system"`
 	// Notifications contains notification channel configuration.
@@ -763,6 +765,7 @@ func (c *Config) validate() error {
 	errs = append(errs, c.validateResourceRotation()...)
 	errs = append(errs, c.validateGitAuth()...)
 	errs = append(errs, c.validateWeb()...)
+	errs = append(errs, c.Spec.Cron.normalizeAndValidate())
 	errs = append(errs, c.validateSecurity()...)
 	errs = append(errs, c.Spec.Notifications.validate()...)
 	errs = append(errs, c.validateAssistant()...)

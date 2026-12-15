@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -27,6 +28,7 @@ func (h *handler) ListSwarmServices(
 		if len(networks) == 0 {
 			networks = service.ServiceSpec.Networks //nolint:staticcheck // Legacy service-level attachments.
 		}
+		_, cron := service.Labels[labelsdict.CronScheduleLabelKey]
 		item := generated.SwarmService{
 			ID:       service.ID,
 			Name:     service.Name,
@@ -34,6 +36,7 @@ func (h *handler) ListSwarmServices(
 			Stack:    service.Stack,
 			Image:    service.Image,
 			Mode:     service.Mode,
+			Cron:     cron,
 			Replicas: generated.SwarmServiceReplicas{
 				Running: toInt64FromUint64(service.RunningTasks),
 				Desired: toInt64FromUint64(service.DesiredTasks),

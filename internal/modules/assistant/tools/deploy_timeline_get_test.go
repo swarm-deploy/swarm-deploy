@@ -14,13 +14,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.uber.org/mock/gomock"
@@ -52,10 +47,7 @@ func TestDeploymentTimelineExecutorRegistrationSerializationAndTracing(t *testin
 		Completeness: deploymenttimeline.Completeness{CommitResolved: true, JournalAvailable: false, JournalTruncated: true, Truncated: true},
 	}
 	builder.EXPECT().Build(gomock.Any(), "deployment").Return(expected, nil).Times(1)
-	executor := NewExecutor(&resources.Module{}, nil, &gitops.Module{}, nil, nil, nil, &alertmanagement.Module{},
-		&event.Module{}, &swarm.Swarm{}, nil, nil, nil, nil, nil,
-		metrics.NewGroup(metrics.CreateGroupParams{}).MCP, config.Spec{}, nil, nil)
-	executor.RegisterDeploymentTimelineTool(builder)
+	executor := NewExecutor(Dependencies{Metrics: metrics.NopMCP{}, DeploymentTimeline: builder})
 	var registered int
 	for _, definition := range executor.Definitions() {
 		if definition.Name == config.AssistantToolNameDeployTimelineGet {

@@ -129,6 +129,7 @@ export interface SwarmService {
   stack: string;
   image: string;
   mode: string;
+  cron: boolean;
   replicas: SwarmServiceReplicas;
   configured_replicas?: number;
   updated_at: string;
@@ -618,8 +619,18 @@ export interface AssistantChatResponse {
   error_message?: string;
   poll_after_ms?: number;
   activity?: string[];
+  navigation?: AssistantNavigation[];
   selection?: AssistantSelection;
   artifacts?: AssistantArtifact[];
+}
+
+export interface AssistantNavigation {
+  type: "cron_history";
+  label: string;
+  url: string;
+  stack?: string;
+  service: string;
+  run_id?: string;
 }
 
 export interface AssistantArtifact {
@@ -708,6 +719,7 @@ export interface AssistantChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
   activity?: string[];
+  navigation?: AssistantNavigation[];
   selection?: AssistantSelection;
   artifacts?: AssistantArtifact[];
 }

@@ -11,3 +11,5 @@ stacks:
     composeFile: init.yaml
   - name: testenv-injection
     composeFile: injection.yaml
+  - name: testenv-cron
+    composeFile: cron.yaml

@@ -100,6 +100,15 @@ func (s *waitState) emit(span trace.Span, callback ServiceProgressCallback, prog
 	}
 }
 
+func (s *waitState) exhaustedStartupBudget() bool {
+	for _, progress := range s.last {
+		if progress.startupBudgetExceeded {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *waitState) terminalError() error {
 	var failures []error
 	retryable := true

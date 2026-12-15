@@ -12,6 +12,7 @@ import type {
   AssistantChatResponse,
   AssistantChatSummary,
   AssistantArtifact,
+  AssistantNavigation,
   AssistantSelection,
 } from "../api/types";
 import { t } from "../i18n";
@@ -32,6 +33,7 @@ export interface AssistantMessage {
   selection?: AssistantSelection;
   sequence?: number;
   artifacts?: AssistantArtifact[];
+  navigation?: AssistantNavigation[];
 }
 
 interface AssistantState {
@@ -82,15 +84,8 @@ export const useAssistantStore = defineStore("assistant", {
         uiStore.closeAssistantDrawer();
       }
     },
-    pushMessage(
-      role: AssistantMessageRole,
-      text: string,
-      activity?: string[],
-      sequence?: number,
-      selection?: AssistantSelection,
-      artifacts?: AssistantArtifact[],
-    ) {
-      this.messages.push({ role, text, activity, sequence, selection, artifacts });
+    pushMessage(role: AssistantMessageRole, text: string, details?: Omit<AssistantMessage, "role" | "text">) {
+      this.messages.push({ role, text, ...details });
     },
     async requestAssistant(payload: AssistantChatRequest): Promise<AssistantChatResponse> {
       return sendAssistantChat(payload);
@@ -194,6 +189,7 @@ export const useAssistantStore = defineStore("assistant", {
         selection: message.selection,
         sequence: message.sequence,
         artifacts: message.artifacts,
+        navigation: message.navigation,
       }));
       this.unreadReplySequence = chat.unread
         ? chat.messages.filter((message) => message.role === "assistant").at(-1)?.sequence
@@ -267,14 +263,13 @@ export const useAssistantStore = defineStore("assistant", {
     async finishAssistantMessage(response?: AssistantChatResponse) {
       this.activeRequestID = "";
       if (response?.status === "completed") {
-        this.pushMessage(
-          "assistant",
-          response.answer || t("assistant.emptyAnswer"),
-          this.activity.length > 0 ? [...this.activity] : undefined,
-          response.answer_sequence,
-          response.selection,
-          response.artifacts,
-        );
+        this.pushMessage("assistant", response.answer || t("assistant.emptyAnswer"), {
+          activity: this.activity.length > 0 ? [...this.activity] : undefined,
+          sequence: response.answer_sequence,
+          selection: response.selection,
+          artifacts: response.artifacts,
+          navigation: response.navigation,
+        });
         this.unreadReplySequence = response.answer_sequence;
         this.activity = [];
         await this.loadChats(false);

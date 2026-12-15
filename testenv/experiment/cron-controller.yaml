@@ -1,0 +1,12 @@
+storage:
+  path: /data/cron-controller.sqlite
+docker:
+  host: unix:///var/run/docker.sock
+scheduler:
+  timezone: UTC
+  discoveryInterval: 2s
+  pollInterval: 1s
+healthServer:
+  address: ":8081"
+grpc:
+  listen: ":9443"

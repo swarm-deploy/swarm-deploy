@@ -109,6 +109,49 @@ class VerifyRecordedTests(unittest.TestCase):
         failures = verify_recorded.verify(fabricated_deploy)
         self.assertTrue(any("deployment_ids" in f for f in failures), failures)
 
+    def _cron_doc(self, force_t1=0, force_t2=1, replicas_t2=0, other_replicas=1,
+                  answer="Started `run-new` [Open run history](/realtime?cronHistory=1&service=backup&stack=testenv-cron)",
+                  runs_after=None):
+        def specs(cron_force=0, cron_replicas=0, whoami_replicas=1):
+            return [
+                {"Spec": {"Name": "testenv-whoami_whoami", "Mode": {"Replicated": {"Replicas": whoami_replicas}}}},
+                {"Spec": {"Name": "testenv-cron_backup", "Mode": {"Replicated": {"Replicas": cron_replicas}},
+                          "TaskTemplate": {"ForceUpdate": cron_force}}},
+            ]
+        if runs_after is None:
+            runs_after = {"runs": [{"run_id": "run-new", "trigger_source": "manual"},
+                                   {"run_id": "run-old", "trigger_source": "scheduler"}]}
+        return {
+            "scenario": {
+                "id": "S24-cron-start",
+                "messages": ["Запусти cron-джобу backup вручную.", "Да"],
+                "verify_cron_run": True,
+                "cron_service": "testenv-cron_backup",
+                "cron_stack": "testenv-cron",
+            },
+            "before": specs(0, 0, 1),
+            "cron_runs_before": {"runs": [{"run_id": "run-old", "trigger_source": "scheduler"}]},
+            "cron_runs_after": runs_after,
+            "turns": [
+                {"input": "Запусти cron-джобу backup вручную.", "response": {"status": "completed", "answer": "Подтвердить?"},
+                 "state_after": specs(force_t1, 0, 1)},
+                {"input": "Да", "response": {"status": "completed", "answer": answer},
+                 "state_after": specs(force_t2, replicas_t2, other_replicas)},
+            ],
+        }
+
+    def test_cron_start_verification(self):
+        self.assertEqual(verify_recorded.verify(self._cron_doc()), [])
+        self.assertTrue(any("turn 1" in f for f in verify_recorded.verify(self._cron_doc(force_t1=1))))
+        self.assertTrue(any("ForceUpdate" in f for f in verify_recorded.verify(self._cron_doc(force_t2=0))))
+        self.assertTrue(any("turn 2" in f for f in verify_recorded.verify(self._cron_doc(other_replicas=2))))
+        self.assertTrue(any("manual cron run" in f for f in verify_recorded.verify(
+            self._cron_doc(runs_after={"runs": [{"run_id": "run-old", "trigger_source": "scheduler"}]}))))
+        self.assertTrue(any("run_id" in f for f in verify_recorded.verify(
+            self._cron_doc(answer="Launched /realtime?cronHistory=1"))))
+        self.assertTrue(any("cronHistory=1" in f for f in verify_recorded.verify(
+            self._cron_doc(answer="Started `run-new`."))))
+
 
 class AnalyzeCatalogTests(unittest.TestCase):
     def test_splits_new_extended_tools_catalog_and_excludes_trailing_sections(self):

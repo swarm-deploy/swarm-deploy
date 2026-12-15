@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/artifact"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -20,7 +20,7 @@ const (
 	cursorVersion    = 1
 )
 
-var _ artifact.Repository = (*ArtifactRepository)(nil)
+var _ domain.ArtifactRepository = (*ArtifactRepository)(nil)
 
 // ArtifactRepository reads assistant artifacts from the database.
 type ArtifactRepository struct{ db storage.Database }
@@ -31,7 +31,7 @@ func NewArtifactRepository(db storage.Database) *ArtifactRepository {
 }
 
 // List returns a stable newest-first artifact page with undated artifacts last.
-func (r *ArtifactRepository) List(ctx context.Context, filter artifact.ListFilter) (artifact.Page, error) {
+func (r *ArtifactRepository) List(ctx context.Context, filter domain.ArtifactListFilter) (domain.ArtifactPage, error) {
 	artifactTable := goqu.T("assistant_artifacts").As("artifact")
 	chatTable := goqu.T("assistant_chats").As("chat")
 	sortAt := goqu.COALESCE(
@@ -59,7 +59,7 @@ func (r *ArtifactRepository) List(ctx context.Context, filter artifact.ListFilte
 	if filter.Cursor != "" {
 		cursor, err := decodeCursor(filter.Cursor)
 		if err != nil {
-			return artifact.Page{}, err
+			return domain.ArtifactPage{}, err
 		}
 		if cursor.SortAt == nil {
 			dataset = dataset.Where(
@@ -83,14 +83,14 @@ func (r *ArtifactRepository) List(ctx context.Context, filter artifact.ListFilte
 	dataset = dataset.Order(nullRank.Asc(), sortAt.Desc(), goqu.I("artifact.id").Asc()).Limit(uint(limit + 1))
 	query, args, err := dataset.ToSQL()
 	if err != nil {
-		return artifact.Page{}, err
+		return domain.ArtifactPage{}, err
 	}
 
 	rows := make([]artifactRow, 0)
 	if err = r.db.Select(ctx, &rows, query, args...); err != nil {
-		return artifact.Page{}, fmt.Errorf("list assistant artifacts: %w", err)
+		return domain.ArtifactPage{}, fmt.Errorf("list assistant artifacts: %w", err)
 	}
-	page := artifact.Page{Artifacts: make([]artifact.Item, 0, min(len(rows), limit))}
+	page := domain.ArtifactPage{Artifacts: make([]domain.ArtifactItem, 0, min(len(rows), limit))}
 	visible := rows
 	if len(rows) > limit {
 		visible = rows[:limit]
@@ -104,7 +104,9 @@ func (r *ArtifactRepository) List(ctx context.Context, filter artifact.ListFilte
 }
 
 // Search returns compact matching artifacts ordered newest first with undated artifacts last.
-func (r *ArtifactRepository) Search(ctx context.Context, filter artifact.SearchFilter) ([]artifact.Item, error) {
+func (r *ArtifactRepository) Search(
+	ctx context.Context, filter domain.ArtifactSearchFilter,
+) ([]domain.ArtifactItem, error) {
 	artifactTable := goqu.T("assistant_artifacts").As("artifact")
 	chatTable := goqu.T("assistant_chats").As("chat")
 	sortAt := goqu.COALESCE(
@@ -162,8 +164,8 @@ func (r *ArtifactRepository) Search(ctx context.Context, filter artifact.SearchF
 	}
 
 	limit := filter.Limit
-	if limit < 1 || limit > artifact.MaxSearchLimit {
-		limit = artifact.DefaultSearchLimit
+	if limit < 1 || limit > domain.MaxArtifactSearchLimit {
+		limit = domain.DefaultArtifactSearchLimit
 	}
 	nullRank := goqu.Case().When(sortAt.IsNull(), 1).Else(0)
 	dataset = dataset.Order(nullRank.Asc(), sortAt.Desc(), goqu.I("artifact.id").Asc()).Limit(uint(limit))
@@ -175,7 +177,7 @@ func (r *ArtifactRepository) Search(ctx context.Context, filter artifact.SearchF
 	if err = r.db.Select(ctx, &rows, query, args...); err != nil {
 		return nil, fmt.Errorf("search assistant artifacts: %w", err)
 	}
-	items := make([]artifact.Item, 0, len(rows))
+	items := make([]domain.ArtifactItem, 0, len(rows))
 	ids := make([]string, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, row.item())
@@ -193,8 +195,8 @@ func (r *ArtifactRepository) Search(ctx context.Context, filter artifact.SearchF
 
 func (r *ArtifactRepository) readResources(
 	ctx context.Context, artifactIDs []string,
-) (map[string][]artifact.Resource, error) {
-	result := make(map[string][]artifact.Resource, len(artifactIDs))
+) (map[string][]domain.Resource, error) {
+	result := make(map[string][]domain.Resource, len(artifactIDs))
 	if len(artifactIDs) == 0 {
 		return result, nil
 	}
@@ -209,7 +211,7 @@ func (r *ArtifactRepository) readResources(
 		return nil, fmt.Errorf("read assistant artifact resources: %w", err)
 	}
 	for _, row := range rows {
-		result[row.ArtifactID] = append(result[row.ArtifactID], artifact.Resource{Stack: row.Stack, Service: row.Service})
+		result[row.ArtifactID] = append(result[row.ArtifactID], domain.Resource{Stack: row.Stack, Service: row.Service})
 	}
 	return result, nil
 }
@@ -235,8 +237,8 @@ type artifactResourceRow struct {
 	Service    string `db:"service"`
 }
 
-func (r artifactRow) item() artifact.Item {
-	return artifact.Item{
+func (r artifactRow) item() domain.ArtifactItem {
+	return domain.ArtifactItem{
 		ID: r.ID, Type: r.Type, Label: r.Label, Summary: r.Summary, URL: r.URL,
 		SourceChatID: r.SourceChatID, SourceChatTitle: r.SourceChatTitle,
 		TurnSequence: optionalInt(r.TurnSequence), OccurredAt: optionalTime(r.OccurredAt),
@@ -263,11 +265,11 @@ func encodeCursor(sortAt sql.NullInt64, id string) string {
 func decodeCursor(encoded string) (listCursor, error) {
 	payload, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return listCursor{}, artifact.ErrInvalidCursor
+		return listCursor{}, domain.ErrInvalidArtifactCursor
 	}
 	var value listCursor
 	if err = json.Unmarshal(payload, &value); err != nil || value.Version != cursorVersion || value.ID == "" {
-		return listCursor{}, artifact.ErrInvalidCursor
+		return listCursor{}, domain.ErrInvalidArtifactCursor
 	}
 	return value, nil
 }

@@ -292,7 +292,7 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.find('[aria-label="Copy service id"]').exists()).toBe(false);
     expect(wrapper.find('[aria-label="Copy node id"]').exists()).toBe(false);
     expect(wrapper.find('[aria-label="Copy container id"]').exists()).toBe(false);
-    expect(wrapper.findAll(".realtime-task-missing").length).toBeGreaterThanOrEqual(4);
+    expect(wrapper.findAll(".realtime-task-missing, .app-identifier-missing").length).toBeGreaterThanOrEqual(4);
   });
 
   it("shows plain and empty values while keeping encoded values out of the DOM by default", async () => {

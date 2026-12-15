@@ -491,7 +491,7 @@ components:
           minimum: 0
     SwarmService:
       type: object
-      required: [id, name, full_name, stack, image, mode, replicas, updated_at]
+      required: [id, name, full_name, stack, image, mode, cron, replicas, updated_at]
       properties:
         id:
           type: string
@@ -506,6 +506,9 @@ components:
           type: string
         mode:
           type: string
+        cron:
+          type: boolean
+          description: The live service carries the Cron Controller schedule label.
         replicas:
           $ref: '#/components/schemas/SwarmServiceReplicas'
         configured_replicas:

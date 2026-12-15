@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
+	"time"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
 func (h *handler) ListAssistantChats(ctx context.Context) (*generated.AssistantChatsResponse, error) {
@@ -43,13 +46,14 @@ func (h *handler) GetAssistantChat(
 	messages := make([]generated.AssistantChatMessage, 0, len(chat.Messages))
 	for _, message := range chat.Messages {
 		messages = append(messages, generated.AssistantChatMessage{
-			Sequence:  message.Sequence,
-			CreatedAt: toOptDateTime(message.CreatedAt),
-			Role:      toGeneratedAssistantChatMessageRole(message.Role),
-			Content:   message.Content,
-			Activity:  append([]string(nil), message.Activity...),
-			Selection: toGeneratedAssistantSelection(message.Selection),
-			Artifacts: toGeneratedAssistantArtifacts(message.Artifacts),
+			Sequence:   message.Sequence,
+			CreatedAt:  toOptDateTime(message.CreatedAt),
+			Role:       toGeneratedAssistantChatMessageRole(message.Role),
+			Content:    message.Content,
+			Activity:   append([]string(nil), message.Activity...),
+			Selection:  toGeneratedAssistantSelection(message.Selection),
+			Navigation: h.toGeneratedAssistantNavigation(message.Navigation),
+			Artifacts:  toGeneratedAssistantArtifacts(message.Artifacts),
 		})
 	}
 
@@ -65,6 +69,32 @@ func (h *handler) GetAssistantChat(
 		Messages:              messages,
 		ActiveRequest:         toGeneratedAssistantActiveChatRequest(chat.ActiveRequest),
 	}, nil
+}
+
+var unsafeFilenameChars = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+func (h *handler) ExportAssistantChatMarkdown(
+	ctx context.Context, params generated.ExportAssistantChatMarkdownParams, w http.ResponseWriter,
+) error {
+	id := params.ConversationID
+	document, err := h.assistant.ExportChatMarkdown(ctx, id)
+	if errors.Is(err, assistantdomain.ErrChatNotFound) {
+		message := h.assistantTexts.Format("http.chat_not_found", map[string]any{"ID": id})
+		return withStatusError(http.StatusNotFound, errors.New(message))
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_read_failed"), err)
+	}
+	const shortIDLength = 8
+	shortID := unsafeFilenameChars.ReplaceAllString(id[:min(len(id), shortIDLength)], "_")
+	filename := fmt.Sprintf("chat-%s-%s.md", time.Now().UTC().Format(time.DateOnly), shortID)
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.Header().Set("Cache-Control", "private, no-store")
+	if _, err = io.WriteString(w, document); err != nil {
+		return fmt.Errorf("write chat markdown: %w", err)
+	}
+	return nil
 }
 
 func (h *handler) MarkAssistantChatRead(
@@ -85,17 +115,17 @@ func (h *handler) RenameAssistantChat(
 ) (generated.RenameAssistantChatRes, error) {
 	title, found, err := h.assistant.RenameChat(ctx, params.ConversationID, request.Title)
 	switch {
-	case errors.Is(err, assistant.ErrConversationIDRequired):
+	case errors.Is(err, assistantdomain.ErrConversationIDRequired):
 		return nil, withStatusError(
 			http.StatusBadRequest,
 			errors.New(h.assistantTexts.Text("http.chat_id_required")),
 		)
-	case errors.Is(err, assistant.ErrChatTitleRequired):
+	case errors.Is(err, assistantdomain.ErrChatTitleRequired):
 		return nil, withStatusError(
 			http.StatusBadRequest,
 			errors.New(h.assistantTexts.Text("http.chat_title_required")),
 		)
-	case errors.Is(err, assistant.ErrChatTitleTooLong):
+	case errors.Is(err, assistantdomain.ErrChatTitleTooLong):
 		return nil, withStatusError(
 			http.StatusBadRequest,
 			errors.New(h.assistantTexts.Text("http.chat_title_too_long")),
@@ -122,7 +152,7 @@ func (h *handler) RenameAssistantChat(
 }
 
 func toGeneratedAssistantActiveChatRequest(
-	request *assistant.ActiveChatRequest,
+	request *assistantdomain.ActiveChatRequest,
 ) generated.OptAssistantActiveChatRequest {
 	if request == nil {
 		return generated.OptAssistantActiveChatRequest{}
@@ -143,7 +173,7 @@ func (h *handler) GetAssistantUsage(
 		return nil, withStatusError(http.StatusBadRequest, errors.New(h.assistantTexts.Text("http.usage_invalid_range")))
 	}
 
-	buckets, err := h.assistant.GetUsage(ctx, params.From, params.To, assistant.UsageInterval(params.Interval))
+	buckets, err := h.assistant.GetUsage(ctx, params.From, params.To, assistantdomain.UsageInterval(params.Interval))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.usage_failed"), err)
 	}
@@ -158,7 +188,7 @@ func (h *handler) GetAssistantUsage(
 	return &generated.AssistantUsageResponse{Buckets: items}, nil
 }
 
-func toGeneratedAssistantChatSummary(chat assistant.ChatSummary) generated.AssistantChatSummary {
+func toGeneratedAssistantChatSummary(chat assistantdomain.ChatSummary) generated.AssistantChatSummary {
 	return generated.AssistantChatSummary{
 		ID:                    chat.ID,
 		Title:                 chat.Title,
@@ -172,7 +202,7 @@ func toGeneratedAssistantChatSummary(chat assistant.ChatSummary) generated.Assis
 	}
 }
 
-func toGeneratedAssistantTokenUsage(usage *assistant.TokenUsage) generated.OptAssistantTokenUsage {
+func toGeneratedAssistantTokenUsage(usage *assistantdomain.TokenUsage) generated.OptAssistantTokenUsage {
 	if usage == nil {
 		return generated.OptAssistantTokenUsage{}
 	}

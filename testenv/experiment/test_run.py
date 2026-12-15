@@ -123,6 +123,29 @@ class RunTests(unittest.TestCase):
         self.tasks.assert_called_once()
         self.assert_cleaned(output)
 
+    def test_verify_cron_run_captures_before_and_after_runs(self):
+        def respond_cron(path, data=None):
+            if path.startswith("/api/v1/cron/runs?"):
+                if "after_check" in getattr(self, "_cron_calls", []):
+                    return {"runs": [{"run_id": "run-2", "trigger_source": "manual"}]}
+                self._cron_calls = ["before_check", "after_check"]
+                return {"runs": [{"run_id": "run-1", "trigger_source": "scheduler"}]}
+            return self.respond(path, data)
+
+        self.request.side_effect = respond_cron
+        scenario = {
+            "id": "S24-cron-start",
+            "verify_cron_run": True,
+            "cron_service": "testenv-cron_backup",
+            "cron_stack": "testenv-cron",
+            "messages": ["Start backup", "Yes"],
+        }
+        output = run.run(scenario, "C", "smoke")
+        self.assertNotIn("runner_error", output)
+        self.assertEqual(output["cron_runs_before"]["runs"][0]["run_id"], "run-1")
+        self.assertEqual(output["cron_runs_after"]["runs"][0]["run_id"], "run-2")
+        self.assertEqual(len(output["calls"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

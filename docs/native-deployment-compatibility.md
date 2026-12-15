@@ -190,7 +190,9 @@ running or completed replacement resets it. A pending replacement alone cannot
 exhaust the budget, so slow pulls without repeated failure evidence retain the
 normal convergence timeout. A new failure can still count when Swarm has already
 created the next replacement. Only matching tasks from the verified generation
-count, and an incomplete poll cannot exhaust the budget.
+count, and an incomplete poll cannot exhaust the budget. A global replacement
+held at desired state `ready` during Swarm's restart delay is still pending on
+an eligible node, even when Swarm excludes it from `DesiredTasks`.
 This ends the Attempt, not Swarm's own task retries. Other unverified targets remain
 unresolved for the next Attempt, and the successful deployment baseline is unchanged.
 

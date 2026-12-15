@@ -11,7 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/conversation"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 )
 
 func TestAssistantChatRejectsOversizedRequest(t *testing.T) {
@@ -47,19 +48,25 @@ func TestAssistantChatAcceptsRequestAtLimit(t *testing.T) {
 }
 
 func TestGeneratedAssistantChatResponseIncludesSelection(t *testing.T) {
-	response := toGeneratedAssistantChatResponse(assistant.ChatResponse{
-		Status:      assistant.StatusCompleted,
-		Outcome:     assistant.ChatOutcomeOperationBlocked,
-		Restriction: assistant.ChatRestrictionReadOnly,
+	h := &handler{assistantTexts: newTestAssistantTexts(t, "ru"), webLinks: weblinks.NewRouter("https://swarm.example", "/swarm")}
+	response := h.toGeneratedAssistantChatResponse(assistantdomain.ChatResponse{
+		Navigation:  []assistantdomain.Navigation{{Type: "cron_history", Service: "backup", Stack: "prod", RunID: "run-42"}},
+		Status:      assistantdomain.StatusCompleted,
+		Outcome:     assistantdomain.ChatOutcomeOperationBlocked,
+		Restriction: assistantdomain.ChatRestrictionReadOnly,
 		Operation:   "deploy_sync_trigger",
-		Selection: &assistant.Selection{Options: []assistant.SelectionOption{{
+		Selection: &assistantdomain.Selection{Options: []assistantdomain.SelectionOption{{
 			Label: "api", Description: "core", Value: "core/api",
 		}}},
-		Artifacts: []assistant.Artifact{{
-			Type: conversation.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
+		Artifacts: []assistantdomain.Artifact{{
+			Type: assistantdomain.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
 		}},
 	})
 
+	require.Len(t, response.Navigation, 1)
+	assert.Equal(t, "История запусков", response.Navigation[0].Label)
+	assert.Equal(t, "https://swarm.example/swarm/realtime?cronHistory=1&cronRun=run-42&service=backup&stack=prod",
+		response.Navigation[0].URL)
 	selection, ok := response.Selection.Get()
 	require.True(t, ok)
 	require.Len(t, selection.Options, 1)
@@ -70,15 +77,15 @@ func TestGeneratedAssistantChatResponseIncludesSelection(t *testing.T) {
 	assert.Equal(t, "pull_request", response.Artifacts[0].Type)
 	assert.Equal(t, "PR #42", response.Artifacts[0].Label)
 	assert.Equal(t, "https://example.com/pull/42", response.Artifacts[0].URL.Value)
-	assert.Equal(t, assistant.ChatOutcomeOperationBlocked, response.Outcome.Value)
-	assert.Equal(t, assistant.ChatRestrictionReadOnly, response.Restriction.Value)
+	assert.Equal(t, assistantdomain.ChatOutcomeOperationBlocked, response.Outcome.Value)
+	assert.Equal(t, assistantdomain.ChatRestrictionReadOnly, response.Restriction.Value)
 	assert.Equal(t, "deploy_sync_trigger", response.Operation.Value)
 }
 
 func TestGeneratedAssistantPostmortemArtifactIsCompact(t *testing.T) {
 	createdAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	artifacts := toGeneratedAssistantArtifacts([]assistant.Artifact{{
-		ID: "postmortem-1", Type: conversation.ArtifactTypePostmortem, Label: "API outage",
+	artifacts := toGeneratedAssistantArtifacts([]assistantdomain.Artifact{{
+		ID: "postmortem-1", Type: assistantdomain.ArtifactTypePostmortem, Label: "API outage",
 		Summary: "Requests failed", CreatedAt: &createdAt,
 	}})
 

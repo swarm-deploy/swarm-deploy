@@ -1,0 +1,208 @@
+.cron-content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cron-content h3,
+.cron-content p {
+  margin: 0;
+}
+
+.cron-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cron-notice {
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-card-soft);
+  overflow-wrap: anywhere;
+}
+
+.cron-link {
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cron-link:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 2px;
+}
+
+.cron-notice[role="alert"] > strong {
+  color: var(--error);
+}
+
+.cron-banner {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  background: var(--warning-muted);
+  overflow-wrap: anywhere;
+}
+
+.cron-table th,
+.cron-table td {
+  overflow-wrap: anywhere;
+}
+
+.cron-table time {
+  white-space: nowrap;
+}
+
+.cron-responsive-table .cron-mobile-cell {
+  display: none;
+}
+
+.cron-artifacts-table .cron-artifacts-mobile-cell {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .cron-responsive-table {
+    min-width: 0 !important;
+    table-layout: fixed;
+  }
+
+  .app-table-scroll:has(.cron-responsive-table) {
+    overflow: visible;
+  }
+
+  .cron-responsive-table .cron-desktop-cell {
+    display: none;
+  }
+
+  .cron-responsive-table .cron-mobile-cell {
+    display: table-cell;
+    vertical-align: top;
+  }
+
+  .cron-responsive-table td.cron-mobile-cell {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .cron-mobile-summary, .cron-mobile-details {
+    min-width: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .cron-mobile-summary > button { justify-self: start; text-align: start; }
+  .cron-mobile-summary time { white-space: normal; font-size: .7rem; color: var(--muted); }
+  .cron-mobile-details { margin: 0; gap: 5px; }
+  .cron-mobile-details div { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; font-size: .7rem; }
+  .cron-mobile-details dt { color: var(--muted); }
+  .cron-mobile-details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+
+  .cron-artifacts-table {
+    table-layout: fixed;
+  }
+
+  .cron-artifacts-table .cron-artifacts-desktop-cell {
+    display: none;
+  }
+
+  .cron-artifacts-table .cron-artifacts-mobile-cell {
+    display: table-cell;
+    padding: 12px 8px;
+    vertical-align: top;
+  }
+
+  .cron-artifacts-mobile-summary,
+  .cron-artifacts-mobile-details {
+    min-width: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .cron-artifacts-mobile-summary time {
+    white-space: normal;
+  }
+
+  .cron-artifacts-mobile-details {
+    margin: 0;
+    gap: 5px;
+  }
+
+  .cron-artifacts-mobile-details div {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 8px;
+    font-size: .75rem;
+    overflow-wrap: anywhere;
+  }
+
+  .cron-artifacts-mobile-details dt {
+    color: var(--muted);
+  }
+
+  .cron-artifacts-mobile-details dd {
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.cron-status-stack,
+.cron-cell-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.cron-table .meta {
+  display: block;
+  margin: 0;
+}
+
+.cron-gap-list {
+  min-width: 0;
+  margin: 0;
+  padding-inline-start: 20px;
+  font-size: 0.88rem;
+}
+
+.cron-drawer-body {
+  padding: 12px 16px 20px;
+}
+
+.cron-history-drawer-title { min-width: 0; display: grid; gap: 2px; }
+.cron-history-drawer-title span { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; overflow-wrap: anywhere; }
+.cron-history-drawer-title h2 { overflow-wrap: anywhere; }
+
+.cron-run-time {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: inherit;
+}
+
+.cron-run-time:focus-visible {
+  outline: none;
+}
+
+.cron-run-row:has(.cron-run-time:focus-visible) {
+  background: var(--surface-hover-soft);
+  outline: 1px solid var(--accent-border);
+  outline-offset: -1px;
+}
+
+.cron-artifacts-row > td {
+  background: var(--surface-card-soft);
+}

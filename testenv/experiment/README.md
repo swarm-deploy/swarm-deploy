@@ -18,8 +18,8 @@ python3 testenv/experiment/prepare.py
 
 C builds committed HEAD without experimental build tags.
 
-The Compose overlay starts swarm-deploy, GitOps, Jaeger, node-journal 0.2.2 and
-node-agent 0.2.2. The agent observes real Docker events and cgroup metrics on the
+The Compose overlay starts swarm-deploy, GitOps, Jaeger, node-journal 0.2.2,
+node-agent 0.2.2, and cron-controller 0.1.1. The agent observes real Docker events and cgroup metrics on the
 single inner Swarm node and persists its delivery spool. swarm-deploy connects
 through `cluster.journal.endpoint`. Multi-node experiments need an agent on each
 node. `prepare.py` creates real Git revisions/deployments and waits for delivered
@@ -87,7 +87,7 @@ python3 testenv/experiment/label_chats.py
 python3 testenv/experiment/analyze.py
 ```
 
-The main suite has 22 short-name dialogues (including `S22-node-postmortem`, which seeds three historical 48h-old resolved `node_disconnected` alerts plus node/container journal events via the `node-disconnect-history` fixture and cleans up the seeded alerts afterwards). `finish_short.py` runs six frozen
+The main suite has 24 short-name dialogues (including `S22-node-postmortem`, which seeds three historical 48h-old resolved `node_disconnected` alerts plus node/container journal events via the `node-disconnect-history` fixture and cleans up the seeded alerts afterwards, as well as `S23-cron-list` and `S24-cron-start` against `cron-controller`). `finish_short.py` runs six frozen
 held-out paraphrases and two additional repetitions of seven key cases. The suite uses separate chats and resets replicas before each dialogue. Git failure starts
 only after a real error alert is visible; a fixture timeout is recorded separately
 without a model call. Faults are restored in `finally`. Journal history is real

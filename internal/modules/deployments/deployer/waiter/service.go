@@ -71,6 +71,7 @@ type ServiceProgress struct {
 	pendingTaskFaults     []faults.Coded
 	placementConstraints  []string
 	taskLookupFailed      bool
+	needsGlobalNodes      bool
 	startup               *startupObservation
 	startupBudgetExceeded bool
 }
@@ -206,7 +207,11 @@ func (w *ServiceWaiter) wait(
 			}
 			state.retryPending(span, request.Progress, targets, observeErr)
 		case settled:
-			return state.terminalError()
+			failure := state.terminalError()
+			if state.exhaustedStartupBudget() {
+				return w.withPendingTaskFaults(ctx, failure, state.last)
+			}
+			return failure
 		default:
 			state.lastObservationError = nil
 		}

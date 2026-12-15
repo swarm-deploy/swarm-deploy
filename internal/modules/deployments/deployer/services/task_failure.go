@@ -121,7 +121,31 @@ func ObserveServiceTasks(
 		}
 		observations[instance] = observation
 	}
+	if spec.Mode.Global != nil {
+		observeGlobalStartupProgress(observations, spec.TaskTemplate, tasks, since)
+	}
 	return observations
+}
+
+func observeGlobalStartupProgress(
+	observations map[string]ServiceTaskObservation, template dockerswarm.TaskSpec,
+	tasks []swarm.ServiceTask, since time.Time,
+) {
+	for _, task := range tasks {
+		if task.Node == "" || task.CreatedAt.Before(since) ||
+			(task.CurrentState != swarm.TaskStateRunning && task.CurrentState != swarm.TaskStateComplete) ||
+			!task.Spec.CompareServiceTemplate(template).Equal() {
+			continue
+		}
+		// A running task proves progress even after rejected history (and
+		// the accompanying node metadata) disappears from the snapshot.
+		// It does not make the node eligible for counting failures.
+		observation := observations[task.Node]
+		if observation.LastStarted.ID == "" || task.CreatedAt.After(observation.LastStarted.CreatedAt) {
+			observation.LastStarted = task
+			observations[task.Node] = observation
+		}
+	}
 }
 
 func taskFailedToStart(task swarm.ServiceTask) bool {

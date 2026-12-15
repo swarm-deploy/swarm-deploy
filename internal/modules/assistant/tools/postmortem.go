@@ -9,8 +9,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem"
-	postmortemmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/postmortem/model"
+	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
 
@@ -18,12 +17,12 @@ import (
 type PostmortemService interface {
 	// Generate creates or regenerates the postmortem for the trusted current chat.
 	Generate(
-		ctx context.Context, sourceChatID string, current postmortem.CurrentInvestigation,
-	) (postmortem.GenerationResult, error)
+		ctx context.Context, sourceChatID string, current assistantdomain.CurrentInvestigation,
+	) (assistantdomain.PostmortemGenerationResult, error)
 	// Get returns one full postmortem by ID.
-	Get(ctx context.Context, id string) (postmortemmodel.Postmortem, error)
+	Get(ctx context.Context, id string) (assistantdomain.Postmortem, error)
 	// Search returns compact persisted incident history.
-	Search(ctx context.Context, filter postmortemmodel.SearchFilter) ([]postmortemmodel.Summary, error)
+	Search(ctx context.Context, filter assistantdomain.PostmortemSearchFilter) ([]assistantdomain.PostmortemSummary, error)
 }
 
 type postmortemSearchRequest struct {
@@ -63,7 +62,7 @@ func (s *PostmortemSearch) Definition() routing.ToolDefinition {
 				"service": map[string]any{"type": "string", "description": "Optional exact affected service."},
 				"from":    map[string]any{"type": "string", "format": "date-time", "description": "Optional inclusive start."},
 				"to":      map[string]any{"type": "string", "format": "date-time", "description": "Optional exclusive end."},
-				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": postmortem.MaxSearchLimit,
+				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": assistantdomain.MaxPostmortemSearchLimit,
 					"description": "Maximum results. Defaults to 20 and never exceeds 50."},
 			},
 		},
@@ -79,12 +78,12 @@ func (s *PostmortemSearch) Execute(ctx context.Context, request routing.Request)
 	}
 	limit := 0
 	if parsed.Limit != nil {
-		if *parsed.Limit < 1 || *parsed.Limit > postmortem.MaxSearchLimit {
+		if *parsed.Limit < 1 || *parsed.Limit > assistantdomain.MaxPostmortemSearchLimit {
 			return routing.Response{}, fmt.Errorf("limit must be between 1 and 50")
 		}
 		limit = *parsed.Limit
 	}
-	items, err := s.service.Search(ctx, postmortemmodel.SearchFilter{
+	items, err := s.service.Search(ctx, assistantdomain.PostmortemSearchFilter{
 		Query: parsed.Query, Stack: parsed.Stack, Service: parsed.Service,
 		From: parsed.From, To: parsed.To, Limit: limit,
 	})
@@ -92,7 +91,7 @@ func (s *PostmortemSearch) Execute(ctx context.Context, request routing.Request)
 		return routing.Response{}, err
 	}
 	return routing.Response{Payload: struct {
-		Postmortems []postmortemmodel.Summary `json:"postmortems"`
+		Postmortems []assistantdomain.PostmortemSummary `json:"postmortems"`
 	}{Postmortems: items}}, nil
 }
 
@@ -134,7 +133,7 @@ func (g *PostmortemGet) Execute(ctx context.Context, request routing.Request) (r
 		return routing.Response{}, err
 	}
 	return routing.Response{Payload: struct {
-		Postmortem postmortemmodel.Postmortem `json:"postmortem"`
+		Postmortem assistantdomain.Postmortem `json:"postmortem"`
 	}{Postmortem: item}}, nil
 }
 
@@ -170,7 +169,7 @@ func (g *PostmortemGenerate) Execute(ctx context.Context, _ routing.Request) (ro
 	if !ok || strings.TrimSpace(execution.ConversationID) == "" {
 		return routing.Response{}, fmt.Errorf("current assistant conversation is unavailable")
 	}
-	result, err := g.service.Generate(ctx, execution.ConversationID, postmortem.CurrentInvestigation{
+	result, err := g.service.Generate(ctx, execution.ConversationID, assistantdomain.CurrentInvestigation{
 		ToolCalls: execution.ToolCalls, Investigated: execution.Investigated,
 	})
 	if err != nil {

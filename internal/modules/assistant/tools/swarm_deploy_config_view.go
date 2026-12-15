@@ -21,6 +21,7 @@ type globalConfiguration struct {
 }
 
 type configOverview struct {
+	Cron              cronSettings              `json:"cron"`
 	Cluster           clusterSettings           `json:"cluster"`
 	GitOps            gitOpsSettings            `json:"gitops"`
 	Deployments       deploymentSettings        `json:"deployments"`
@@ -32,6 +33,10 @@ type configOverview struct {
 	HealthServer      healthServerSettings      `json:"healthServer"`
 	Assistant         assistantSettings         `json:"assistant"`
 	Hostings          hostingSettings           `json:"hostings"`
+}
+
+type cronSettings struct {
+	Enabled bool `json:"enabled"`
 }
 
 type clusterSettings struct {
@@ -163,6 +168,7 @@ func projectGlobalConfiguration(
 
 	return globalConfiguration{
 		overview: configOverview{
+			Cron:    cronSettings{Enabled: strings.TrimSpace(spec.Cron.Endpoint) != ""},
 			Cluster: clusterSettings{JournalEnabled: strings.TrimSpace(spec.Cluster.Journal.Endpoint) != ""},
 			GitOps:  gitOps,
 			Deployments: deploymentSettings{
@@ -198,6 +204,8 @@ func projectGlobalConfiguration(
 
 func (c *globalConfiguration) section(section string) any {
 	switch section {
+	case "cron":
+		return c.overview.Cron
 	case "cluster":
 		return c.overview.Cluster
 	case "gitops":

@@ -36,11 +36,12 @@ func (w *ServiceWaiter) withPendingTaskFaults(
 	nodesLoaded := false
 	for _, name := range sortedProgressNames(progress) {
 		service := progress[name]
-		if service.State != ServicePending || len(service.pendingTaskFaults) == 0 {
+		additional := service.additionalTaskFaults()
+		if len(additional) == 0 {
 			continue
 		}
 		constraints := placementDiagnosticConstraints(service.placementConstraints)
-		for _, fault := range service.pendingTaskFaults {
+		for _, fault := range additional {
 			if fault.FaultCode() == faults.CodeNoSuitableNode && len(constraints) != 0 && ctx.Err() == nil {
 				if !nodesLoaded {
 					nodes = w.listPlacementDiagnosticNodes(ctx)
@@ -59,6 +60,18 @@ func (w *ServiceWaiter) withPendingTaskFaults(
 		return err
 	}
 	return errors.Join(causes...)
+}
+
+func (p ServiceProgress) additionalTaskFaults() []faults.Coded {
+	if p.State != ServicePending && !p.startupBudgetExceeded {
+		return nil
+	}
+	if !p.startupBudgetExceeded || p.taskFault == nil {
+		return p.pendingTaskFaults
+	}
+	return slices.DeleteFunc(slices.Clone(p.pendingTaskFaults), func(fault faults.Coded) bool {
+		return fault.FaultCode() == p.taskFault.FaultCode() && fault.FaultSummary() == p.taskFault.FaultSummary()
+	})
 }
 
 func placementDiagnosticConstraints(raw []string) []constraint.Constraint {

@@ -49,12 +49,12 @@ const themeOptions: Array<{ value: ThemeMode; label: string }> = [
   { value: "dark", label: t("navigation.dark") },
 ];
 
-const moreLinks = [
+const moreLinks = computed(() => [
   { to: "/graph", label: t("navigation.graph"), icon: "graph" },
   { to: "/cluster", label: t("navigation.cluster"), icon: "cluster" },
   { to: "/networks", label: t("common.networks"), icon: "networks" },
   { to: "/secrets", label: t("common.secrets"), icon: "secrets" },
-];
+]);
 
 const appVersion = computed(() => {
   const version = __SWARM_DEPLOY_VERSION__.trim() || "dev";
@@ -64,7 +64,7 @@ const currentThemeLabel = computed(
   () => themeOptions.find((option) => option.value === uiStore.themeMode)?.label ?? t("navigation.system"),
 );
 const moreActive = computed(
-  () => moreOpen.value || moreLinks.some((link) => isActive(link.to)),
+  () => moreOpen.value || moreLinks.value.some((link) => isActive(link.to)),
 );
 const scrimOpacity = computed(() => Math.max(0.35, 1 - dragOffset.value / 320));
 

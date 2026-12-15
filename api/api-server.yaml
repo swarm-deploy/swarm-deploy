@@ -8,6 +8,12 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /api/v1/cron/runs:
+    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs'
+  /api/v1/cron/runs/{runID}/artifacts:
+    $ref: './cron.yaml#/paths/~1api~1v1~1cron~1runs~1{runID}~1artifacts'
+  /api/v1/swarm/services/{serviceID}/cron/runs:
+    $ref: './cron.yaml#/paths/~1api~1v1~1swarm~1services~1{serviceID}~1cron~1runs'
   /api/assistant/suggestions:
     $ref: './assistant.yaml#/paths/~1api~1assistant~1suggestions'
   /api/v1/config:
@@ -46,6 +52,8 @@ paths:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats'
   /api/v1/assistant/chats/{conversationID}:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}'
+  /api/v1/assistant/chats/{conversationID}/export.md:
+    $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1export.md'
   /api/v1/assistant/chats/{conversationID}/title:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1title'
   /api/v1/assistant/chats/{conversationID}/read:
@@ -354,3 +362,17 @@ components:
       $ref: './search.yaml#/components/schemas/SearchResult'
     CurrentUserResponse:
       $ref: './users.yaml#/components/schemas/CurrentUserResponse'
+    CronRunSummary:
+      $ref: './cron.yaml#/components/schemas/CronRunSummary'
+    CronListRunsResult:
+      $ref: './cron.yaml#/components/schemas/CronListRunsResult'
+    CronScheduleGap:
+      $ref: './cron.yaml#/components/schemas/CronScheduleGap'
+    CronListArtifactsResult:
+      $ref: './cron.yaml#/components/schemas/CronListArtifactsResult'
+    CronArtifact:
+      $ref: './cron.yaml#/components/schemas/CronArtifact'
+    CronError:
+      $ref: './cron.yaml#/components/schemas/CronError'
+    CronStartRunResult:
+      $ref: './cron.yaml#/components/schemas/CronStartRunResult'

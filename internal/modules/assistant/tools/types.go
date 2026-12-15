@@ -7,6 +7,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	crondomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
@@ -80,6 +81,13 @@ type ServiceDeploymentReader interface {
 	Get(ctx context.Context, id string) (deploymentmodel.Deployment, error)
 }
 
+// DeploymentStore provides full read access to persisted deployments for assistant tools.
+type DeploymentStore interface {
+	DeploymentReader
+	DeploymentDetailReader
+	ServiceDeploymentReader
+}
+
 // SyncTrigger triggers synchronization run.
 type SyncTrigger interface {
 	// Manual enqueues synchronization.
@@ -148,4 +156,15 @@ type CommitDiffer interface {
 type GitHostingProviderManager interface {
 	// Get resolves repository URL to a referenced provider.
 	Get(uri string) (*githosting.ReferencedProvider, error)
+}
+
+// CronReader supplies Cron history and projected artifacts to read-only tools.
+type CronReader interface {
+	crondomain.Reader
+}
+
+// CronLauncher starts a manual Cron job run by its current Swarm service ID.
+type CronLauncher interface {
+	// StartServiceRun submits a manual launch by its current Swarm service ID.
+	StartServiceRun(ctx context.Context, serviceID, actor, idempotencyKey string) (string, error)
 }
