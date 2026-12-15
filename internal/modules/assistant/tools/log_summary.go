@@ -76,7 +76,11 @@ func summarizeLogs(entries []logparser.Entry) (*logSummary, bool) {
 			FirstSeen: group.FirstSeen, LastSeen: entry.Timestamp, Example: sample,
 		}
 		encoded, err := json.Marshal(example, jsonv1.DefaultOptionsV1())
-		if err != nil || len(encoded)+1 > remaining {
+		if err != nil {
+			truncated = true
+			continue
+		}
+		if len(encoded)+1 > remaining {
 			truncated = true
 			break
 		}
@@ -125,7 +129,11 @@ func logPriority(entry logparser.Entry) int {
 
 func hasLogFailureFields(fields map[string]any) bool {
 	for _, key := range []string{"error", "err"} {
-		if value := fields[key]; value != nil && value != "" && value != false {
+		value := fields[key]
+		if text, ok := value.(string); ok && strings.EqualFold(strings.TrimSpace(text), "false") {
+			continue
+		}
+		if value != nil && value != "" && value != false {
 			return true
 		}
 	}

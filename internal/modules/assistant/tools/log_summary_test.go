@@ -88,3 +88,53 @@ func TestLogModeValidation(t *testing.T) {
 	_, err = parseGetTaskLogsParams(getTaskLogsRequest{TaskID: "a", Mode: "bad"})
 	require.ErrorContains(t, err, "mode")
 }
+
+func TestLogSummaryFallsBackToDockerTime(t *testing.T) {
+	t.Parallel()
+	entries := parseServiceLogEntries([]string{
+		`2026-04-18T12:00:01Z {"ts":1760000000000000000,"level":"error","msg":"socket closed"}`,
+		`2026-04-18T12:00:02Z {"level":"warn","msg":"retry"}`,
+	})
+	summary, truncated := summarizeLogs(entries)
+	require.False(t, truncated)
+	require.Len(t, summary.Groups, 2)
+	assert.Equal(t, "2026-04-18T12:00:01Z", summary.Groups[0].LastSeen.Format(time.RFC3339))
+	assert.Contains(t, summary.Groups[0].Example, "socket closed")
+	assert.Contains(t, summary.Groups[1].Example, "retry")
+
+	// An unencodable sample must not suppress the remaining groups.
+	entries[0].Timestamp = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	summary, truncated = summarizeLogs(entries)
+	require.True(t, truncated)
+	assert.Equal(t, 2, summary.TotalGroups)
+	require.Len(t, summary.Groups, 1)
+	assert.Contains(t, summary.Groups[0].Example, "retry")
+}
+
+func TestLogSummaryIgnoresFalseErrorFlags(t *testing.T) {
+	t.Parallel()
+	for _, probe := range []string{
+		"msg=probe status=200 error=false",
+		"msg=probe status=200 err=False",
+		`{"msg":"probe","status":200,"error":false}`,
+		`{"msg":"probe","status":200,"err":"false"}`,
+	} {
+		t.Run(probe, func(t *testing.T) {
+			t.Parallel()
+			lines := []string{"2026-04-18T12:00:01Z msg=response status=503"}
+			for range 20 {
+				lines = append(lines, "2026-04-18T12:00:02Z "+probe)
+			}
+			summary, truncated := summarizeLogs(parseServiceLogEntries(lines))
+			require.False(t, truncated)
+			require.Len(t, summary.Groups, 2)
+			assert.Contains(t, summary.Groups[0].Example, "status=503")
+
+			page, err := json.Marshal(map[string]any{"logs": lines, "count": len(lines)})
+			require.NoError(t, err)
+			compact := LogResultForHistory(string(page))
+			assert.Contains(t, compact, "status=503")
+			assert.NotContains(t, compact, "probe")
+		})
+	}
+}

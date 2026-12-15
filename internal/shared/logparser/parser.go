@@ -247,7 +247,10 @@ func normalizeFields(entry Entry, fields map[string]any) Entry {
 
 	if timestampValue, path, ok := findField(fields, timestampKeys); ok {
 		deleteField(attributes, path)
-		if timestamp, parsed := parseTimestamp(timestampValue); parsed {
+		// Keep Docker time when the application timestamp cannot be encoded as RFC3339.
+		const maxRFC3339Year = 9999
+		timestamp, parsed := parseTimestamp(timestampValue)
+		if parsed && timestamp.Year() >= 0 && timestamp.Year() <= maxRFC3339Year {
 			entry.Timestamp = timestamp
 		}
 	}

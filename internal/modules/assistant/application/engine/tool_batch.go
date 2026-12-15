@@ -254,6 +254,10 @@ func (e *observedEntities) walkObject(toolName string, object map[string]any) {
 	if stack != "" && service != "" {
 		e.targets = appendBoundedUnique(e.targets, stack+"/"+service)
 	}
+	// Only the top-level service target is relevant. Task filters can contain arbitrary IDs.
+	if isLogTool(toolName) {
+		return
+	}
 	if id := firstNonEmptyString(object, "deployment_id"); id != "" {
 		e.deploymentIDs = appendBoundedUnique(e.deploymentIDs, id)
 	}

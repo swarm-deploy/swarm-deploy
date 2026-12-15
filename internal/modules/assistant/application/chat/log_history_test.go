@@ -19,7 +19,8 @@ import (
 
 func TestLogResultsReachModelInFullOnlyOnce(t *testing.T) {
 	const serviceArgs = `{"stack_name":"prod","service_name":"api","mode":"raw"}`
-	const taskArgs = `{"task_id":"task-1","mode":"raw","parse":true}`
+	const taskArgs = `{"task_id":"task-1","mode":"raw","parse":true,"attributes":` +
+		`{"deployment_id":"app-42","alert_id":"external-1","stack":"ext","service":"billing"}}`
 	const tasks = `{"tasks":[{"id":"task-1"}]}`
 	serviceLogs := `{"count":2,"logs":["2026-12-10T06:52:01Z ERROR connection refused","2026-12-10T06:52:02Z ` +
 		strings.Repeat("service-noise ", 1000) + `"]}`
@@ -98,6 +99,9 @@ func TestLogResultsReachModelInFullOnlyOnce(t *testing.T) {
 	require.Len(t, requests, 6)
 	require.NotEmpty(t, requests[5].Messages)
 	assert.Contains(t, requests[5].Messages[0].Content, "prod/api")
+	assert.NotContains(t, requests[5].Messages[0].Content, "app-42")
+	assert.NotContains(t, requests[5].Messages[0].Content, "external-1")
+	assert.NotContains(t, requests[5].Messages[0].Content, "ext/billing")
 	for _, msg := range requests[5].Messages {
 		assert.NotEqual(t, "tool", msg.Role)
 		assert.NotContains(t, msg.Content, "from-log-only")

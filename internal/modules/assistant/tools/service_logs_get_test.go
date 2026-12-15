@@ -377,3 +377,63 @@ func TestServiceLogsRawOutputLimit(t *testing.T) {
 	assert.Contains(t, payload.Logs[0], "[truncated]")
 	assert.NotContains(t, string(data), `"summary":`)
 }
+
+func TestServiceLogsRawTimestampBoundary(t *testing.T) {
+	t.Parallel()
+	const older = "2026-04-18T12:00:01Z "
+	const newest = "2026-04-18T12:00:02Z "
+	for _, tc := range []struct {
+		name   string
+		limit  int
+		lines  []string
+		reason string
+	}{
+		{
+			name:  "byte limit defers the entire timestamp",
+			limit: 3,
+			lines: []string{
+				older + strings.Repeat("a", 6000),
+				older + strings.Repeat("b", 6000),
+				newest + strings.Repeat("c", 6000),
+			},
+			reason: "output_limit",
+		},
+		{
+			name:  "line limit defers the entire timestamp",
+			limit: 2,
+			lines: []string{older + "a", older + "b", newest + "c"},
+		},
+		{
+			name:   "single timestamp exceeds byte budget",
+			limit:  3,
+			lines:  []string{older + "a", newest + strings.Repeat("b", 9000), newest + strings.Repeat("c", 9000)},
+			reason: "partial_timestamp",
+		},
+		{
+			name:   "single timestamp exceeds line limit",
+			limit:  1,
+			lines:  []string{newest + "b", newest + "c"},
+			reason: "partial_timestamp",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			params := getServiceLogsParams{Limit: tc.limit}
+			response, err := serviceLogsResponse(swarm.ServiceLogsResult{Lines: tc.lines}, params, true)
+			require.NoError(t, err)
+			data, err := json.Marshal(response.Payload)
+			require.NoError(t, err)
+			var page struct {
+				Logs      []string `json:"logs"`
+				NextUntil string   `json:"next_until"`
+				Truncated bool     `json:"truncated"`
+				Reason    string   `json:"truncation_reason"`
+			}
+			require.NoError(t, json.Unmarshal(data, &page))
+			assert.Equal(t, tc.lines[len(tc.lines)-1:], page.Logs)
+			assert.Equal(t, strings.TrimSpace(newest), page.NextUntil)
+			assert.Equal(t, tc.reason != "", page.Truncated)
+			assert.Equal(t, tc.reason, page.Reason)
+		})
+	}
+}

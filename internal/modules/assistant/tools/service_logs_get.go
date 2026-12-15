@@ -130,11 +130,11 @@ func serviceLogsResponse(
 		logs = logs[1:]
 	}
 	hasMore = hasMore || result.Truncated
-	var pageTruncated bool
+	var pageTruncated, partialTimestamp bool
 	if raw {
-		pageSize := len(logs)
 		logs, pageTruncated = rawServiceLogPage(logs)
-		hasMore = hasMore || len(logs) < pageSize
+		logs, partialTimestamp = alignRawLogPage(result.Lines, logs)
+		hasMore = hasMore || len(logs) < len(result.Lines)
 	}
 
 	nextUntil := ""
@@ -174,7 +174,7 @@ func serviceLogsResponse(
 		// NextUntil is a cursor for the next page of older logs.
 		NextUntil string `json:"next_until,omitempty"`
 
-		// Truncated reports that the byte budget omitted part of the selected logs.
+		// Truncated reports that a limit omitted part of the selected logs.
 		Truncated bool `json:"truncated"`
 
 		// TruncationReason identifies why the selected logs are incomplete.
@@ -205,8 +205,32 @@ func serviceLogsResponse(
 	if result.Truncated {
 		payload.TruncationReason = "byte_limit"
 	}
+	if partialTimestamp {
+		payload.Truncated = true
+		payload.TruncationReason = "partial_timestamp"
+	}
 
 	return routing.Response{Payload: payload}, nil
+}
+
+// The exclusive cursor skips every line at its timestamp. Defer a split group to the
+// next page unless it fills the entire page, in which case report the gap explicitly.
+func alignRawLogPage(lines, page []string) ([]string, bool) {
+	start := len(lines) - len(page)
+	if start == 0 || len(page) == 0 {
+		return page, false
+	}
+	previous, err := parseLogTimestamp(lines[start-1])
+	if err != nil {
+		return page, false
+	}
+	for i, line := range page {
+		at, parseErr := parseLogTimestamp(line)
+		if parseErr != nil || !at.Equal(previous) {
+			return page[i:], false
+		}
+	}
+	return page, true
 }
 
 func parseServiceLogEntries(lines []string) []logparser.Entry {
