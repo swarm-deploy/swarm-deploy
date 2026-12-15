@@ -56,8 +56,9 @@ and reports `level_counts` over the entire inspected window. Set `parse=true` to
   addresses and long numeric ID suffixes can vary too.
 - Each group shows its count, first and last times, and one recent example. Its variable
   values describe that example only. Times use the application timestamp when available.
-- The summary has a 4 KiB JSON budget. Fatal and error groups take priority over routine
-  messages. Check `truncated` and `summary.total_groups` for shortened or omitted evidence.
+- The summary has a 4 KiB JSON budget. The assistant prioritizes fatal and error groups,
+  including plain-text error prefixes, error fields and HTTP 5xx responses.
+  Check `truncated` and `summary.total_groups` for shortened or omitted evidence.
 - Use `mode="raw"` for exact lines, stack traces and ordering. Narrow the Docker time range
   when output is truncated. Raw service pages retain up to 16 KiB of the latest lines.
   For older service logs, pass `next_until` as `until`. The cursor uses Docker timestamps.

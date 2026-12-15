@@ -68,12 +68,14 @@ func entryKey(entry Entry) groupKey {
 			}
 		}
 
-		// Sort map keys recursively so field order never determines group membership.
-		encoded, err := json.Marshal(fields, jsonv1.DefaultOptionsV1())
-		if err != nil {
-			return groupKey{level: entry.Level, stream: entry.Stream, message: entry.RawMessage}
+		if len(fields) > 0 {
+			// Sort map keys recursively so field order never determines group membership.
+			encoded, err := json.Marshal(fields, jsonv1.DefaultOptionsV1())
+			if err != nil {
+				return groupKey{level: entry.Level, stream: entry.Stream, message: entry.RawMessage}
+			}
+			key.attributes = string(encoded)
 		}
-		key.attributes = string(encoded)
 		// A structured record without a message field uses its raw body as Message.
 		if entry.Message == entry.RawMessage {
 			key.message = ""

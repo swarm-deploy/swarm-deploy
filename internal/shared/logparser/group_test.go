@@ -19,6 +19,7 @@ func TestGroupEntries(t *testing.T) {
 			`{"msg":"done","request_id":"a","duration_ms":42,"ctx":{"a":1,"b":2}}`,
 			`{"ctx":{"b":2,"a":1},"duration_ms":12,"request_id":"b","msg":"done"}`, true,
 		},
+		{"optional correlation field", "msg=ready", "msg=ready request_id=abc", true},
 		{"logfmt", "level=warn msg=slow trace_id=a", "level=warn msg=slow trace_id=b", true},
 		{"no message key", "status=500 span_id=a", "span_id=b status=500", true},
 		{"different severity", "level=warn msg=slow", "level=error msg=slow", false},

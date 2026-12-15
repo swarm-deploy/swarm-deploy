@@ -36,6 +36,29 @@ func TestLogSummaryBoundsEncodedGroups(t *testing.T) {
 	assert.LessOrEqual(t, len(data), maxLogSummaryBytes)
 }
 
+func TestLogSummaryPrioritizesRareFailureSignals(t *testing.T) {
+	t.Parallel()
+	parser := logparser.NewParser()
+	for _, message := range []string{
+		"panic: crash", "ERROR cannot connect", "FATAL: database unreachable",
+		`{"msg":"query","error":"timeout"}`, `{"msg":"GET","status":500}`, "msg=GET status_code=503",
+	} {
+		t.Run(message, func(t *testing.T) {
+			t.Parallel()
+			entries := []logparser.Entry{parser.Parse(logparser.RawEntry{Message: message})}
+			for i := range 199 {
+				entries = append(entries, parser.Parse(logparser.RawEntry{
+					Timestamp: time.Unix(int64(i), 0), Message: fmt.Sprintf("ready %d", i),
+				}))
+			}
+			summary, truncated := summarizeLogs(entries)
+			require.True(t, truncated)
+			require.NotEmpty(t, summary.Groups)
+			assert.Equal(t, message, summary.Groups[0].Example)
+		})
+	}
+}
+
 func TestLogSummaryTruncatesOnlyExample(t *testing.T) {
 	t.Parallel()
 	parser := logparser.NewParser()

@@ -5,7 +5,9 @@ import (
 	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"fmt"
+	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,16 +102,50 @@ func logPriority(entry logparser.Entry) int {
 		failure
 		fatal
 	)
-	if entry.Level == logparser.LevelFatal || strings.HasPrefix(entry.Message, "panic:") {
+	// Plain text can fall back to INFO. Use leading severity markers only
+	// for ranking so the original level and task filter semantics stay intact.
+	level := entry.Level
+	if level == logparser.LevelInfo && entry.Message == entry.RawMessage {
+		prefix, _, _ := strings.Cut(entry.Message, " ")
+		if parsed, ok := logparser.ParseLevel(strings.Trim(prefix, "[]:")); ok {
+			level = parsed
+		}
+	}
+	if level == logparser.LevelFatal {
 		return fatal
 	}
-	if entry.Level == logparser.LevelError {
+	if level == logparser.LevelError || hasLogFailureFields(entry.Attributes) {
 		return failure
 	}
-	if entry.Level == logparser.LevelWarn {
+	if level == logparser.LevelWarn {
 		return warning
 	}
 	return normal
+}
+
+func hasLogFailureFields(fields map[string]any) bool {
+	for _, key := range []string{"error", "err"} {
+		if value := fields[key]; value != nil && value != "" && value != false {
+			return true
+		}
+	}
+	for _, key := range []string{"status", "status_code", "http.status_code"} {
+		var status string
+		switch value := fields[key].(type) {
+		case jsonv1.Number:
+			status = value.String()
+		case string:
+			status = value
+		default:
+			continue
+		}
+		const maxServerError = 599
+		code, err := strconv.Atoi(status)
+		if err == nil && code >= http.StatusInternalServerError && code <= maxServerError {
+			return true
+		}
+	}
+	return false
 }
 
 // Keep a contiguous suffix so the oldest returned Docker timestamp remains the page cursor.
