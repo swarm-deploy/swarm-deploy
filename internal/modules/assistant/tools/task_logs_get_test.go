@@ -38,6 +38,7 @@ func TestGetTaskLogsExecuteReturnsBoundedStructuredLogs(t *testing.T) {
 	}).Return((<-chan swarm.LogEntry)(entries), (<-chan error)(errorsChannel), nil)
 
 	response, err := tool.Execute(context.Background(), routing.Request{Payload: getTaskLogsRequest{
+		Mode:       logModeRaw,
 		TaskID:     " task-1 ",
 		Parse:      true,
 		Levels:     []string{"ERROR"},
@@ -135,4 +136,42 @@ func TestLogToolResultsAreNotTraced(t *testing.T) {
 	assert.False(t, toolResultCanBeTraced(string(config.AssistantToolNameServiceLogsGet)))
 	assert.False(t, toolResultCanBeTraced(string(config.AssistantToolNameServiceTaskLogsGet)))
 	assert.True(t, toolResultCanBeTraced(string(config.AssistantToolNameServiceSpecGet)))
+}
+
+func TestTaskLogsSummaryGroupsFilteredEntries(t *testing.T) {
+	t.Parallel()
+	source := swarm.NewMockServiceManager(gomock.NewController(t))
+	entries := make(chan swarm.LogEntry, 4)
+	for _, message := range []string{
+		"level=info msg=ready",
+		"level=error msg=failed component=db",
+		"level=error msg=failed component=api request_id=a",
+		"level=error msg=failed component=api request_id=b",
+	} {
+		entries <- swarm.LogEntry{Timestamp: time.Unix(1, 0), Stream: "stderr", Message: message}
+	}
+	close(entries)
+	errs := make(chan error)
+	close(errs)
+	source.EXPECT().TaskLogs(gomock.Any(), "task", swarm.TaskLogsOptions{Limit: defaultTaskLogsLimit}).
+		Return((<-chan swarm.LogEntry)(entries), (<-chan error)(errs), nil)
+	response, err := NewGetTaskLogs(logparser.NewService(source)).Execute(t.Context(), routing.Request{Payload: getTaskLogsRequest{
+		TaskID: "task", Parse: true, Levels: []string{"ERROR"}, Attributes: map[string]any{"component": "api"},
+	}})
+	require.NoError(t, err)
+	data, err := json.Marshal(response.Payload)
+	require.NoError(t, err)
+	var payload struct {
+		Summary logSummary     `json:"summary"`
+		Count   int            `json:"count"`
+		Counts  map[string]int `json:"level_counts"`
+	}
+	require.NoError(t, json.Unmarshal(data, &payload))
+	assert.NotContains(t, string(data), `"entries":`)
+	assert.Equal(t, 3, payload.Counts["ERROR"])
+	assert.Equal(t, 2, payload.Count)
+	require.Len(t, payload.Summary.Groups, 1)
+	assert.Equal(t, 2, payload.Summary.Groups[0].Count)
+	assert.Equal(t, "stderr", payload.Summary.Groups[0].Stream)
+	assert.Contains(t, payload.Summary.Groups[0].Example, "request_id=b")
 }

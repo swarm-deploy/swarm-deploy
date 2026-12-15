@@ -8,6 +8,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -22,6 +23,7 @@ type GetServiceLogs struct {
 }
 
 type getServiceLogsRequest struct {
+	Mode        string `json:"mode"`
 	StackName   string `json:"stack_name"`
 	ServiceName string `json:"service_name"`
 	Limit       *int   `json:"limit"`
@@ -39,7 +41,7 @@ func NewGetServiceLogs(logsInspector swarm.ServiceManager) *GetServiceLogs {
 // Definition returns tool metadata visible to the model.
 func (g *GetServiceLogs) Definition() routing.ToolDefinition {
 	limitDescription := fmt.Sprintf(
-		"Page size from 1 to %d. Defaults to %d.",
+		"Inspect 1 to %d recent lines before grouping. Defaults to %d.",
 		maxServiceLogsLimit,
 		defaultServiceLogsLimit,
 	)
@@ -48,7 +50,7 @@ func (g *GetServiceLogs) Definition() routing.ToolDefinition {
 		Name:                  config.AssistantToolNameServiceLogsGet,
 		Tier:                  routing.ToolTierCore,
 		Category:              "services",
-		Description:           "Returns recent logs from a specific stack service.",
+		Description:           "Summarizes recent service logs by default. Use raw for individual lines.",
 		IncidentInvestigation: true,
 		ParametersJSONSchema: map[string]any{
 			"type": "object",
@@ -57,6 +59,7 @@ func (g *GetServiceLogs) Definition() routing.ToolDefinition {
 				"service_name",
 			},
 			"properties": map[string]any{
+				"mode": logModeSchema(),
 				"stack_name": map[string]any{
 					"type":        "string",
 					"description": "Docker Swarm stack name.",
@@ -115,12 +118,24 @@ func (g *GetServiceLogs) Execute(ctx context.Context, request routing.Request) (
 		return routing.Response{}, err
 	}
 
+	return serviceLogsResponse(result, params, parsedRequest.Mode == logModeRaw)
+}
+
+func serviceLogsResponse(
+	result swarm.ServiceLogsResult, params getServiceLogsParams, raw bool,
+) (routing.Response, error) {
 	logs := result.Lines
 	hasMore := len(logs) > params.Limit
 	if hasMore {
 		logs = logs[1:]
 	}
 	hasMore = hasMore || result.Truncated
+	var pageTruncated bool
+	if raw {
+		pageSize := len(logs)
+		logs, pageTruncated = rawServiceLogPage(logs)
+		hasMore = hasMore || len(logs) < pageSize
+	}
 
 	nextUntil := ""
 	if hasMore && len(logs) > 0 {
@@ -139,10 +154,12 @@ func (g *GetServiceLogs) Execute(ctx context.Context, request routing.Request) (
 		// ServiceName is a target service name.
 		ServiceName string `json:"service_name"`
 
-		// Logs contains latest service log lines.
-		Logs []string `json:"logs"`
+		// Summary groups the selected page before applying the model output limit.
+		Summary *logSummary `json:"summary,omitempty"`
+		// Logs contains latest service log lines in raw mode.
+		Logs []string `json:"logs,omitempty"`
 
-		// Count is number of returned log lines.
+		// Count is the number of lines selected before grouping.
 		Count int `json:"count"`
 
 		// AppliedSince is an applied lower time boundary.
@@ -168,7 +185,6 @@ func (g *GetServiceLogs) Execute(ctx context.Context, request routing.Request) (
 	}{
 		StackName:        params.StackName,
 		ServiceName:      params.ServiceName,
-		Logs:             logs,
 		Count:            len(logs),
 		AppliedSince:     formatTimePointer(params.Since),
 		AppliedUntil:     formatTimePointer(params.Until),
@@ -177,11 +193,33 @@ func (g *GetServiceLogs) Execute(ctx context.Context, request routing.Request) (
 		Truncated:        result.Truncated,
 		AppliedByteLimit: result.AppliedByteLimit,
 	}
+	if raw {
+		payload.Logs = logs
+	} else {
+		payload.Summary, pageTruncated = summarizeLogs(parseServiceLogEntries(logs))
+	}
+	if pageTruncated {
+		payload.Truncated = true
+		payload.TruncationReason = "output_limit"
+	}
 	if result.Truncated {
 		payload.TruncationReason = "byte_limit"
 	}
 
 	return routing.Response{Payload: payload}, nil
+}
+
+func parseServiceLogEntries(lines []string) []logparser.Entry {
+	parser := logparser.NewParser()
+	entries := make([]logparser.Entry, 0, len(lines))
+	for _, line := range lines {
+		at, err := parseLogTimestamp(line)
+		if err == nil {
+			_, line, _ = strings.Cut(line, " ")
+		}
+		entries = append(entries, parser.Parse(logparser.RawEntry{Timestamp: at, Message: line}))
+	}
+	return entries
 }
 
 type getServiceLogsParams struct {
@@ -193,6 +231,9 @@ type getServiceLogsParams struct {
 }
 
 func parseGetServiceLogsParams(request getServiceLogsRequest) (getServiceLogsParams, error) {
+	if err := validateLogMode(request.Mode); err != nil {
+		return getServiceLogsParams{}, err
+	}
 	stackName := strings.TrimSpace(request.StackName)
 	if stackName == "" {
 		return getServiceLogsParams{}, fmt.Errorf("stack_name is required")
