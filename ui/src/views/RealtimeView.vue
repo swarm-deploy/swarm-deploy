@@ -625,8 +625,8 @@ watch([() => route.query.cronHistory, linkedService, linkedStack, services, () =
     if (open !== "1" || !name) return;
     const service = liveServices.find((item) => item.name === name && item.stack === stack && hasCronActions(item));
     if (!service) return;
-    openCronHistory(service);
-    void router.replace({ query: { ...route.query, cronHistory: undefined } });
+    openCronHistory(service, typeof route.query.cronRun === "string" ? route.query.cronRun : undefined);
+    void router.replace({ query: { ...route.query, cronHistory: undefined, cronRun: undefined } });
   }, { immediate: true });
 
 onMounted(() => {

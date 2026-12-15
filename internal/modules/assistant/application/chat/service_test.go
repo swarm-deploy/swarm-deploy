@@ -641,12 +641,12 @@ func TestServiceChatDeduplicatesAtRunCapacity(t *testing.T) {
 				&metrics.NopAssistant{},
 			)
 			oldest := newChatRun("request-0", "conversation", "привет", false, false)
-			oldest.complete("original answer", nil, nil, nil, nil)
+			oldest.complete(domain.Turn{Content: "original answer"}, nil, nil)
 			oldest.finishedAt = time.Now().Add(-time.Minute)
 			serviceInstance.runs.runs[oldest.requestID] = oldest
 			for index := 1; index < maxRetainedRuns; index++ {
 				run := newChatRun("request-"+strconv.Itoa(index), "conversation", "привет", false, false)
-				run.complete("answer", nil, nil, nil, nil)
+				run.complete(domain.Turn{Content: "answer"}, nil, nil)
 				serviceInstance.runs.runs[run.requestID] = run
 			}
 

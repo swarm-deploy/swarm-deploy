@@ -22,6 +22,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretservice"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
@@ -29,6 +30,7 @@ import (
 type handler struct {
 	deployments *deploymentstore.Store
 	generated.UnimplementedHandler
+	webLinks         weblinks.Router
 	uiConfig         config.WebUISpec
 	cron             crondomain.Client
 	cronEnabled      bool
@@ -63,7 +65,7 @@ var _ generated.Handler = (*handler)(nil)
 var _ generated.RawHandler = (*handler)(nil)
 
 func New(
-	uiConfig config.WebUISpec,
+	webConfig config.WebSpec,
 	cron crondomain.Client,
 	cronEnabled bool,
 	stackProvider config.StackProvider,
@@ -89,7 +91,8 @@ func New(
 	profiles *usecase.ResourceProfiles,
 ) *handler {
 	return &handler{deployments: deployments,
-		uiConfig:         uiConfig,
+		uiConfig:         webConfig.UI,
+		webLinks:         weblinks.NewRouter(webConfig.Origin, webConfig.BasePath),
 		cron:             cron,
 		cronEnabled:      cronEnabled,
 		stackProvider:    stackProvider,

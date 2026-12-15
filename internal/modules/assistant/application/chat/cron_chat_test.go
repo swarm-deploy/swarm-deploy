@@ -18,6 +18,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain/cronmock"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
@@ -97,19 +98,19 @@ func TestCronJobStartThroughChat(t *testing.T) {
 		historyURL string
 	}{
 		{
-			name:       "browser adds the mount path when the public origin is unset",
+			name:       "relative export includes the mount path",
 			web:        config.WebSpec{BasePath: "/infrastructure/swarm"},
-			historyURL: "/realtime?cronHistory=1&service=backup&stack=prod",
+			historyURL: "/infrastructure/swarm/realtime?cronHistory=1&cronRun=run-77&service=backup&stack=prod",
 		},
 		{
-			name:       "Telegram can open the public URL at the root",
+			name:       "export includes the public URL at the root",
 			web:        config.WebSpec{Origin: "https://swarm.example", BasePath: "/"},
-			historyURL: "https://swarm.example/realtime?cronHistory=1&service=backup&stack=prod",
+			historyURL: "https://swarm.example/realtime?cronHistory=1&cronRun=run-77&service=backup&stack=prod",
 		},
 		{
-			name:       "Telegram can open the public URL under the mount path",
+			name:       "export includes the public URL under the mount path",
 			web:        config.WebSpec{Origin: "https://swarm.example:8443", BasePath: "/infrastructure/swarm"},
-			historyURL: "https://swarm.example:8443/infrastructure/swarm/realtime?cronHistory=1&service=backup&stack=prod",
+			historyURL: "https://swarm.example:8443/infrastructure/swarm/realtime?cronHistory=1&cronRun=run-77&service=backup&stack=prod",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -137,9 +138,14 @@ func TestCronJobStartThroughChat(t *testing.T) {
 				}}}, nil)
 
 			history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
+			links := weblinks.NewRouter(test.web.Origin, test.web.BasePath)
+			texts := testAssistantTexts(t, "en")
+			renderer, err := NewMarkdownRenderer(texts.Text, time.UTC, links)
+			require.NoError(t, err)
 			service := NewService(Config{
-				Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
-				MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, CronJobs: launcher,
+				Localizer: texts, SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
+				MarkdownRenderer: renderer,
+				MaxTokens:        200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, CronJobs: launcher,
 			}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
 				&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
@@ -153,8 +159,25 @@ func TestCronJobStartThroughChat(t *testing.T) {
 				Message:        "yes",
 			})
 			require.Equal(t, assistantdomain.StatusCompleted, second.Status, second.ErrorMessage)
-			assert.Contains(t, second.Answer, "run-77")
-			assert.Contains(t, second.Answer, "[Open run history]("+test.historyURL+")")
+			assert.Empty(t, first.Navigation)
+			assert.NotContains(t, second.Answer, "run-77")
+			assert.NotContains(t, second.Answer, "realtime")
+			polled := service.Chat(t.Context(), assistantdomain.ChatRequest{
+				ConversationID: first.ConversationID, RequestID: second.RequestID,
+			})
+			assert.Equal(t, second, polled)
+			assert.Equal(t, []assistantdomain.Navigation{{
+				Type: "cron_history", Stack: "prod", Service: "backup", RunID: "run-77",
+			}}, second.Navigation)
+			saved, found, err := service.GetChat(t.Context(), first.ConversationID)
+			require.NoError(t, err)
+			require.True(t, found)
+			require.Len(t, saved.Messages, 4)
+			assert.Equal(t, second.Navigation, saved.Messages[3].Navigation)
+			assert.Equal(t, second.Answer, saved.Messages[3].Content)
+			md, err := service.ExportChatMarkdown(t.Context(), first.ConversationID)
+			require.NoError(t, err)
+			assert.Contains(t, md, "[Run history]("+test.historyURL+") · Run ID: `run-77`")
 		})
 	}
 

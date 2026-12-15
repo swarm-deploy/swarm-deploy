@@ -441,8 +441,9 @@ func (s *Service) runAssistant(
 
 	reply := domain.Turn{
 		Role: "assistant", Content: answer, Activity: run.activitySnapshot(), Selection: turn.Selection(),
-		Artifacts: append([]domain.Artifact(nil), turn.Artifacts()...),
-		ToolCalls: append([]domain.ToolCall(nil), result.ToolCalls...),
+		Navigation: turn.Navigation(),
+		Artifacts:  append([]domain.Artifact(nil), turn.Artifacts()...),
+		ToolCalls:  append([]domain.ToolCall(nil), result.ToolCalls...),
 	}
 
 	var sequence int
@@ -474,7 +475,7 @@ func (s *Service) runAssistant(
 	if sequence >= 0 {
 		answerSequence = &sequence
 	}
-	run.complete(answer, answerSequence, turn.Selection(), turn.Artifacts(), turn.Blocked())
+	run.complete(reply, answerSequence, turn.Blocked())
 }
 
 func (s *Service) markIncidentInvestigation(ctx context.Context, conversationID string) error {
@@ -634,7 +635,8 @@ func (s *Service) GetChat(ctx context.Context, id string) (domain.ChatHistory, b
 		messages = append(messages, domain.ChatMessage{
 			Sequence: turn.Sequence, CreatedAt: turn.CreatedAt, Role: turn.Role, Content: turn.Content,
 			Activity: append([]string(nil), turn.Activity...), Selection: turn.Selection,
-			Artifacts: append([]domain.Artifact(nil), turn.Artifacts...),
+			Navigation: turn.Navigation,
+			Artifacts:  append([]domain.Artifact(nil), turn.Artifacts...),
 		})
 	}
 

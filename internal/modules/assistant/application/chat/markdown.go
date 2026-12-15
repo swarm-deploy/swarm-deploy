@@ -21,9 +21,10 @@ func NewMarkdownRenderer(
 	text func(string) string, zone *time.Location, router weblinks.Router,
 ) (*markdown.Renderer, error) {
 	return markdown.NewRenderer(chatTemplate, template.FuncMap{
-		"t":       text,
-		"date":    func(at time.Time) string { return at.In(zone).Format("02.01.2006 15:04:05 UTC-07:00") },
-		"chatURL": router.AssistantChat,
+		"t":              text,
+		"date":           func(at time.Time) string { return at.In(zone).Format("02.01.2006 15:04:05 UTC-07:00") },
+		"chatURL":        router.AssistantChat,
+		"cronHistoryURL": router.CronHistory,
 		"content": func(message domain.ChatMessage) string {
 			if message.Role != "assistant" {
 				return message.Content

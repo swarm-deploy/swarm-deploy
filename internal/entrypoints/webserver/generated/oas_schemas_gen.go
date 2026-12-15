@@ -912,12 +912,13 @@ type AssistantChatMessage struct {
 	Sequence int `json:"sequence"`
 	// Message creation timestamp. Omitted for messages persisted before timestamp tracking was
 	// introduced.
-	CreatedAt OptDateTime              `json:"created_at"`
-	Role      AssistantChatMessageRole `json:"role"`
-	Content   string                   `json:"content"`
-	Activity  []string                 `json:"activity"`
-	Selection OptAssistantSelection    `json:"selection"`
-	Artifacts []AssistantArtifact      `json:"artifacts"`
+	CreatedAt  OptDateTime              `json:"created_at"`
+	Role       AssistantChatMessageRole `json:"role"`
+	Content    string                   `json:"content"`
+	Activity   []string                 `json:"activity"`
+	Navigation []AssistantNavigation    `json:"navigation"`
+	Selection  OptAssistantSelection    `json:"selection"`
+	Artifacts  []AssistantArtifact      `json:"artifacts"`
 }
 
 // GetSequence returns the value of Sequence.
@@ -943,6 +944,11 @@ func (s *AssistantChatMessage) GetContent() string {
 // GetActivity returns the value of Activity.
 func (s *AssistantChatMessage) GetActivity() []string {
 	return s.Activity
+}
+
+// GetNavigation returns the value of Navigation.
+func (s *AssistantChatMessage) GetNavigation() []AssistantNavigation {
+	return s.Navigation
 }
 
 // GetSelection returns the value of Selection.
@@ -978,6 +984,11 @@ func (s *AssistantChatMessage) SetContent(val string) {
 // SetActivity sets the value of Activity.
 func (s *AssistantChatMessage) SetActivity(val []string) {
 	s.Activity = val
+}
+
+// SetNavigation sets the value of Navigation.
+func (s *AssistantChatMessage) SetNavigation(val []AssistantNavigation) {
+	s.Navigation = val
 }
 
 // SetSelection sets the value of Selection.
@@ -1147,6 +1158,7 @@ type AssistantChatResponse struct {
 	ErrorMessage   OptString             `json:"error_message"`
 	PollAfterMs    OptInt32              `json:"poll_after_ms"`
 	Activity       []string              `json:"activity"`
+	Navigation     []AssistantNavigation `json:"navigation"`
 	Selection      OptAssistantSelection `json:"selection"`
 	Artifacts      []AssistantArtifact   `json:"artifacts"`
 }
@@ -1209,6 +1221,11 @@ func (s *AssistantChatResponse) GetPollAfterMs() OptInt32 {
 // GetActivity returns the value of Activity.
 func (s *AssistantChatResponse) GetActivity() []string {
 	return s.Activity
+}
+
+// GetNavigation returns the value of Navigation.
+func (s *AssistantChatResponse) GetNavigation() []AssistantNavigation {
+	return s.Navigation
 }
 
 // GetSelection returns the value of Selection.
@@ -1279,6 +1296,11 @@ func (s *AssistantChatResponse) SetPollAfterMs(val OptInt32) {
 // SetActivity sets the value of Activity.
 func (s *AssistantChatResponse) SetActivity(val []string) {
 	s.Activity = val
+}
+
+// SetNavigation sets the value of Navigation.
+func (s *AssistantChatResponse) SetNavigation(val []AssistantNavigation) {
+	s.Navigation = val
 }
 
 // SetSelection sets the value of Selection.
@@ -1503,6 +1525,116 @@ func (s *AssistantChatsResponse) GetChats() []AssistantChatSummary {
 // SetChats sets the value of Chats.
 func (s *AssistantChatsResponse) SetChats(val []AssistantChatSummary) {
 	s.Chats = val
+}
+
+// Server-selected destination attached to a reply.
+// Ref: #/components/schemas/AssistantNavigation
+type AssistantNavigation struct {
+	// Localized button text for clients without a UI catalog.
+	Label string `json:"label"`
+	// Link to the destination, absolute when web.origin is configured.
+	URL  string                  `json:"url"`
+	Type AssistantNavigationType `json:"type"`
+	// Omitted for standalone services.
+	Stack OptString `json:"stack"`
+	// Short service name within the stack or standalone service name.
+	Service string `json:"service"`
+	// Accepted or blocking run to expand when available.
+	RunID OptString `json:"run_id"`
+}
+
+// GetLabel returns the value of Label.
+func (s *AssistantNavigation) GetLabel() string {
+	return s.Label
+}
+
+// GetURL returns the value of URL.
+func (s *AssistantNavigation) GetURL() string {
+	return s.URL
+}
+
+// GetType returns the value of Type.
+func (s *AssistantNavigation) GetType() AssistantNavigationType {
+	return s.Type
+}
+
+// GetStack returns the value of Stack.
+func (s *AssistantNavigation) GetStack() OptString {
+	return s.Stack
+}
+
+// GetService returns the value of Service.
+func (s *AssistantNavigation) GetService() string {
+	return s.Service
+}
+
+// GetRunID returns the value of RunID.
+func (s *AssistantNavigation) GetRunID() OptString {
+	return s.RunID
+}
+
+// SetLabel sets the value of Label.
+func (s *AssistantNavigation) SetLabel(val string) {
+	s.Label = val
+}
+
+// SetURL sets the value of URL.
+func (s *AssistantNavigation) SetURL(val string) {
+	s.URL = val
+}
+
+// SetType sets the value of Type.
+func (s *AssistantNavigation) SetType(val AssistantNavigationType) {
+	s.Type = val
+}
+
+// SetStack sets the value of Stack.
+func (s *AssistantNavigation) SetStack(val OptString) {
+	s.Stack = val
+}
+
+// SetService sets the value of Service.
+func (s *AssistantNavigation) SetService(val string) {
+	s.Service = val
+}
+
+// SetRunID sets the value of RunID.
+func (s *AssistantNavigation) SetRunID(val OptString) {
+	s.RunID = val
+}
+
+type AssistantNavigationType string
+
+const (
+	AssistantNavigationTypeCronHistory AssistantNavigationType = "cron_history"
+)
+
+// AllValues returns all AssistantNavigationType values.
+func (AssistantNavigationType) AllValues() []AssistantNavigationType {
+	return []AssistantNavigationType{
+		AssistantNavigationTypeCronHistory,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantNavigationType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantNavigationTypeCronHistory:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantNavigationType) UnmarshalText(data []byte) error {
+	switch AssistantNavigationType(data) {
+	case AssistantNavigationTypeCronHistory:
+		*s = AssistantNavigationTypeCronHistory
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Ref: #/components/schemas/AssistantPostmortem

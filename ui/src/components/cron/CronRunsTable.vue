@@ -29,6 +29,9 @@ function toggleArtifacts(runID: string) {
 </script>
 
 <template>
+  <p v-if="runs.length && initialRunID && !runs.some(run => run.run_id === initialRunID)" class="meta" role="status">
+    {{ t('cron.runNotOnPage') }}
+  </p>
   <div v-if="gaps.length" class="cron-banner" role="status">
     <strong>{{ t('cron.scheduleGaps') }}</strong>
     <ul class="cron-gap-list">

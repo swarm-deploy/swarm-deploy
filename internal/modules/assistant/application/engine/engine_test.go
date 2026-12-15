@@ -57,6 +57,16 @@ func TestHistoryMessageForModelPreservesAssistantReplyAndSystemObservedEntities(
 	assert.Equal(t, "Previous deployment details.", stripLeakedInternalNotes(leaked))
 }
 
+func TestCronNavigationGroundsFollowUpWithoutChangingMessage(t *testing.T) {
+	turn := domain.Turn{Role: "assistant", Content: "Accepted.", Navigation: []domain.Navigation{
+		{Type: domain.NavigationCronHistory, Stack: "prod", Service: "backup", RunID: "run-42"},
+		{Type: domain.NavigationCronHistory, Service: "nightly", RunID: "run-21"},
+	}}
+	checker := guard.NewInjectionChecker()
+	assert.Equal(t, turn.Content, HistoryMessageForModel(turn, checker).Content)
+	assert.Contains(t, SummarizeHistoryObservedEntities([]domain.Turn{turn}, checker), "cron_run_ids=prod/backup=run-42,nightly=run-21")
+}
+
 func TestHistoryMessageForModelBoundsLongRepliesAndRedactsInjection(t *testing.T) {
 	checker := guard.NewInjectionChecker()
 

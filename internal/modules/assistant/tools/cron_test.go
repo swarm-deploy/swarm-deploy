@@ -222,7 +222,7 @@ func TestCronJobStartTool(t *testing.T) {
 			},
 			wantResult: &CronJobStartResult{
 				RunID: "run-1", JobID: "job-1", Stack: "prod", Service: "backup",
-				ServiceName: "prod_backup", HistoryURL: "/realtime?cronHistory=1&service=backup&stack=prod",
+				ServiceName: "prod_backup",
 			},
 		},
 		{
@@ -235,7 +235,7 @@ func TestCronJobStartTool(t *testing.T) {
 			},
 			wantResult: &CronJobStartResult{
 				RunID: "run-2", JobID: "job-2", Service: "nightly",
-				ServiceName: "nightly", HistoryURL: "/realtime?cronHistory=1&service=nightly",
+				ServiceName: "nightly",
 			},
 		},
 		{

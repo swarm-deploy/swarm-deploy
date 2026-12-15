@@ -57,8 +57,11 @@ func (r Router) Realtime() string {
 }
 
 // CronHistory opens the run history drawer for the service on Realtime.
-func (r Router) CronHistory(stack, service string) string {
+func (r Router) CronHistory(stack, service, runID string) string {
 	query := url.Values{"cronHistory": {"1"}, "service": {service}}
+	if runID != "" {
+		query.Set("cronRun", runID)
+	}
 	if stack != "" {
 		query.Set("stack", stack)
 	}

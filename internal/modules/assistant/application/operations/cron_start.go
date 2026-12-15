@@ -80,7 +80,8 @@ func (t *Turn) prepareCronJobStart(op PendingOperation, job crondomain.Job) stri
 	}
 	if job.Blocked {
 		t.pending.delete(t.conversationID)
-		return t.formatCronBlocked(display, job.BlockReason, job.BlockingRunID)
+		t.navigation = cronHistoryNavigation(job.StackName, cronComposeService(job), job.BlockingRunID)
+		return t.formatCronBlocked(display, job.BlockReason)
 	}
 
 	op.Stack = job.StackName
@@ -137,9 +138,8 @@ func (t *Turn) formatCronStartError(plan CronStartPlan, err error) string {
 	job := cronPlanDisplayTarget(plan.Request)
 	switch {
 	case errors.Is(err, crondomain.ErrConflict):
-		if blockingRunID != "" || reason != "" {
-			return t.formatCronBlocked(job, reason, blockingRunID)
-		}
+		t.navigation = cronHistoryNavigation(plan.Request.Stack, plan.Request.Service, blockingRunID)
+		return t.formatCronBlocked(job, reason)
 	case errors.Is(err, crondomain.ErrUnprocessable):
 		if reason != "" {
 			return t.texts.Format("operation.cron_spec_invalid", map[string]any{"Job": job, "Reason": reason})
@@ -148,17 +148,16 @@ func (t *Turn) formatCronStartError(plan CronStartPlan, err error) string {
 	return t.texts.Format("operation.failed", map[string]any{"Error": strings.TrimSpace(err.Error())})
 }
 
-func (t *Turn) formatCronBlocked(job, reason, blockingRunID string) string {
+func cronHistoryNavigation(stack, service, runID string) []domain.Navigation {
+	return []domain.Navigation{{
+		Type: domain.NavigationCronHistory, Stack: stack, Service: service, RunID: strings.TrimSpace(runID),
+	}}
+}
+
+func (t *Turn) formatCronBlocked(job, reason string) string {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		reason = "blocked"
-	}
-	if blockingRunID = strings.TrimSpace(blockingRunID); blockingRunID != "" {
-		return t.texts.Format("operation.cron_blocked_by_run", map[string]any{
-			"Job":    job,
-			"Reason": reason,
-			"RunID":  blockingRunID,
-		})
 	}
 	return t.texts.Format("operation.cron_blocked", map[string]any{"Job": job, "Reason": reason})
 }

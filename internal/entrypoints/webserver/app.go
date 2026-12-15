@@ -207,7 +207,7 @@ func NewApplication(
 	profiles *usecase.ResourceProfiles,
 ) (*Application, error) {
 	h := handlers.New(
-		webConfig.UI,
+		webConfig,
 		cronModule.Client, cronModule.Enabled,
 		stackProvider,
 		gitopsModule.Store,

@@ -19,6 +19,10 @@
 ## {{ t (printf "export.%s" .Role) }}{{ if not .CreatedAt.IsZero }} · {{ date .CreatedAt }}{{ end }}
 
 {{ content . }}
+{{- range .Navigation }}{{ if eq .Type "cron_history" }}
+
+[{{ t "navigation.cron_history" }}]({{ cronHistoryURL .Stack .Service .RunID }}){{ with .RunID }} · {{ t "export.run_id" }}: {{ code . }}{{ end }}
+{{- end }}{{ end }}
 {{- with .Selection }}{{ with .Options }}
 
 **{{ t "export.options" }}**

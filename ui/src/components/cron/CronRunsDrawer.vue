@@ -7,6 +7,7 @@ import AppPagination from "../common/AppPagination.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import CronErrorNotice from "./CronErrorNotice.vue";
 import CronRunsTable from "./CronRunsTable.vue";
+import "./cron.css";
 
 const props = defineProps<{
   serviceName: string;

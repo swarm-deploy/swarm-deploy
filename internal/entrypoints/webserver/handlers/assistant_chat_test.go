@@ -12,6 +12,7 @@ import (
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 )
 
 func TestAssistantChatRejectsOversizedRequest(t *testing.T) {
@@ -47,7 +48,9 @@ func TestAssistantChatAcceptsRequestAtLimit(t *testing.T) {
 }
 
 func TestGeneratedAssistantChatResponseIncludesSelection(t *testing.T) {
-	response := toGeneratedAssistantChatResponse(assistantdomain.ChatResponse{
+	h := &handler{assistantTexts: newTestAssistantTexts(t, "ru"), webLinks: weblinks.NewRouter("https://swarm.example", "/swarm")}
+	response := h.toGeneratedAssistantChatResponse(assistantdomain.ChatResponse{
+		Navigation:  []assistantdomain.Navigation{{Type: "cron_history", Service: "backup", Stack: "prod", RunID: "run-42"}},
 		Status:      assistantdomain.StatusCompleted,
 		Outcome:     assistantdomain.ChatOutcomeOperationBlocked,
 		Restriction: assistantdomain.ChatRestrictionReadOnly,
@@ -60,6 +63,10 @@ func TestGeneratedAssistantChatResponseIncludesSelection(t *testing.T) {
 		}},
 	})
 
+	require.Len(t, response.Navigation, 1)
+	assert.Equal(t, "История запусков", response.Navigation[0].Label)
+	assert.Equal(t, "https://swarm.example/swarm/realtime?cronHistory=1&cronRun=run-42&service=backup&stack=prod",
+		response.Navigation[0].URL)
 	selection, ok := response.Selection.Get()
 	require.True(t, ok)
 	require.Len(t, selection.Options, 1)
