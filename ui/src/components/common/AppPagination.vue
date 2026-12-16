@@ -1,4 +1,4 @@
-<script setup lang="ts" generic="T, Q">
+<script setup lang="ts" generic="T, Q, M = undefined">
 import { formatNumber, t } from "../../i18n";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import AppButton from "./AppButton.vue";
@@ -7,17 +7,19 @@ defineOptions({ inheritAttrs: false });
 const props = defineProps<{
   label: string;
   query: Q;
-  loadPage: (query: Q, cursor?: string) => Promise<{ items: T[]; nextCursor?: string }>;
+  loadPage: (query: Q, cursor?: string) => Promise<{ items: T[]; nextCursor?: string; metadata?: M }>;
   hideWhenEmpty?: boolean;
 }>();
 defineSlots<{
-  default(props: { items: T[]; loading: boolean; error: string; retry: () => void }): unknown;
+  default(props: { items: T[]; loading: boolean; error: string; errorCause: unknown; metadata: M | undefined; retry: () => void }): unknown;
 }>();
 
 const items = shallowRef<T[]>([]);
 const page = ref(0);
 const loading = ref(false);
 const error = ref("");
+const errorCause = shallowRef<unknown>();
+const metadata = shallowRef<M>();
 const nextCursor = ref<string>();
 let cursors: (string | undefined)[] = [undefined];
 let target: { index: number; cursor?: string } = { index: 0 };
@@ -28,16 +30,20 @@ async function load(index: number, cursor?: string) {
   target = { index, cursor };
   loading.value = true;
   error.value = "";
+  errorCause.value = undefined;
   try {
     const result = await props.loadPage(props.query, cursor);
     if (requestId !== current) return;
     items.value = result.items;
+    metadata.value = result.metadata;
     nextCursor.value = result.nextCursor;
     page.value = index;
     cursors[index] = cursor;
     cursors.length = index + 1;
   } catch (reason) {
-    if (requestId === current) error.value = reason instanceof Error && reason.message ? reason.message : t("common.requestFailed");
+    if (requestId !== current) return;
+    errorCause.value = reason;
+    error.value = reason instanceof Error && reason.message ? reason.message : t("common.requestFailed");
   } finally {
     if (requestId === current) loading.value = false;
   }
@@ -49,6 +55,7 @@ function retry() {
 
 watch(() => props.query, () => {
   items.value = [];
+  metadata.value = undefined;
   nextCursor.value = undefined;
   page.value = 0;
   cursors = [undefined];
@@ -58,9 +65,9 @@ onBeforeUnmount(() => { requestId++; });
 </script>
 
 <template>
-  <slot :items="items" :loading="loading" :error="error" :retry="retry" />
+  <slot :items="items" :loading="loading" :error="error" :error-cause="errorCause" :metadata="metadata" :retry="retry" />
   <nav
-    v-if="!hideWhenEmpty || items.length > 0 || page > 0"
+    v-if="!hideWhenEmpty || items.length > 0 || page > 0 || nextCursor"
     v-bind="$attrs"
     class="app-pagination"
     :aria-label="label"

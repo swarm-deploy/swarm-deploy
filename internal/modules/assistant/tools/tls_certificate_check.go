@@ -21,7 +21,9 @@ func NewTLSCertificateCheck() *TLSCertificateCheck {
 // Definition returns the TLS tool's schema.
 func (t *TLSCertificateCheck) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameTLSCertificateCheck,
+		Name:                  config.AssistantToolNameTLSCertificateCheck,
+		Category:              "network",
+		IncidentInvestigation: true,
 		Description: "Performs a direct TLS handshake to inspect an endpoint's certificate, expiry, identity, " +
 			"system trust chain, and negotiated protocol. Use a single DNS name or IP supplied by the user or service metadata.",
 		ParametersJSONSchema: map[string]any{

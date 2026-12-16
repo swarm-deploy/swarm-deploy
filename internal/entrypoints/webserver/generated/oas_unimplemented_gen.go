@@ -64,6 +64,20 @@ func (UnimplementedHandler) DeleteStackSyncPause(ctx context.Context, params Del
 	return ht.ErrNotImplemented
 }
 
+// ExportAssistantChatMarkdown implements exportAssistantChatMarkdown operation.
+//
+// GET /api/v1/assistant/chats/{conversationID}/export.md
+func (UnimplementedHandler) ExportAssistantChatMarkdown(ctx context.Context, params ExportAssistantChatMarkdownParams, w http.ResponseWriter) error {
+	return ht.ErrNotImplemented
+}
+
+// GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
+//
+// POST /api/v1/assistant/chats/{conversationID}/postmortem
+func (UnimplementedHandler) GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (r *AssistantPostmortem, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetAlert implements getAlert operation.
 //
 // GET /api/v1/alerts/{id}
@@ -75,6 +89,13 @@ func (UnimplementedHandler) GetAlert(ctx context.Context, params GetAlertParams)
 //
 // GET /api/v1/assistant/chats/{conversationID}
 func (UnimplementedHandler) GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (r *AssistantChatHistory, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAssistantPostmortem implements getAssistantPostmortem operation.
+//
+// GET /api/v1/assistant/postmortems/{postmortemID}
+func (UnimplementedHandler) GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (r *AssistantPostmortem, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -91,6 +112,20 @@ func (UnimplementedHandler) GetAssistantSuggestions(ctx context.Context) (r *Ass
 //
 // GET /api/v1/assistant/usage
 func (UnimplementedHandler) GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (r *AssistantUsageResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetClusterInfo implements getClusterInfo operation.
+//
+// GET /api/v1/cluster
+func (UnimplementedHandler) GetClusterInfo(ctx context.Context) (r *ClusterInfo, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetClusterJournalEvent implements getClusterJournalEvent operation.
+//
+// GET /api/v1/cluster/events/{id}
+func (UnimplementedHandler) GetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (r GetClusterJournalEventRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -164,6 +199,20 @@ func (UnimplementedHandler) GetNetwork(ctx context.Context, params GetNetworkPar
 	return r, ht.ErrNotImplemented
 }
 
+// GetNode implements getNode operation.
+//
+// GET /api/v1/nodes/{id}
+func (UnimplementedHandler) GetNode(ctx context.Context, params GetNodeParams) (r GetNodeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetNodeTopConsumers implements getNodeTopConsumers operation.
+//
+// GET /api/v1/nodes/{nodeId}/top-consumers
+func (UnimplementedHandler) GetNodeTopConsumers(ctx context.Context, params GetNodeTopConsumersParams) (r GetNodeTopConsumersRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetSecretByName implements getSecretByName operation.
 //
 // GET /api/v1/secrets/{name}
@@ -178,10 +227,29 @@ func (UnimplementedHandler) GetService(ctx context.Context, params GetServicePar
 	return r, ht.ErrNotImplemented
 }
 
+// GetServiceResourceProfile implements getServiceResourceProfile operation.
+//
+// GET /api/v1/swarm/services/{service}/resource-profile
+func (UnimplementedHandler) GetServiceResourceProfile(ctx context.Context, params GetServiceResourceProfileParams) (r GetServiceResourceProfileRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetServiceSyncPause implements getServiceSyncPause operation.
 //
 // GET /api/v1/stacks/{stack}/services/{service}/sync-pause
 func (UnimplementedHandler) GetServiceSyncPause(ctx context.Context, params GetServiceSyncPauseParams) (r *ServiceSyncPauseResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetStack implements getStack operation.
+//
+// Exact page identity for a configured GitOps stack or a stack referenced by
+// persisted catalog services. GitOps fields are null for catalog-only stacks.
+// Contains no services. Empty names are invalid (400). Read failures return
+// 500 with error_message, never a false 404.
+//
+// GET /api/v1/stacks/{stack}
+func (UnimplementedHandler) GetStack(ctx context.Context, params GetStackParams) (r GetStackRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -203,12 +271,13 @@ func (UnimplementedHandler) GetStackManifestos(ctx context.Context, params GetSt
 
 // GetStackResources implements getStackResources operation.
 //
-// Current Docker resources owned by a configured stack, selected by the exact
+// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 // com.docker.stack.namespace label. Unlabelled external resources are excluded.
-// Returns metadata only, never secret values or config payloads.
+// Returns metadata only, never secret values or config payloads. Invalid names
+// return 400; catalog/resource read failures return 500 with error_message.
 //
 // GET /api/v1/stacks/{stack}/resources
-func (UnimplementedHandler) GetStackResources(ctx context.Context, params GetStackResourcesParams) (r *StackResourcesResponse, _ error) {
+func (UnimplementedHandler) GetStackResources(ctx context.Context, params GetStackResourcesParams) (r GetStackResourcesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -233,6 +302,13 @@ func (UnimplementedHandler) GetTaskLogs(ctx context.Context, params GetTaskLogsP
 	return ht.ErrNotImplemented
 }
 
+// GetTaskResourceTimeline implements getTaskResourceTimeline operation.
+//
+// GET /api/v1/swarm/tasks/{taskId}/resource-timeline
+func (UnimplementedHandler) GetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (r GetTaskResourceTimelineRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListAlerts implements listAlerts operation.
 //
 // GET /api/v1/alerts
@@ -240,10 +316,38 @@ func (UnimplementedHandler) ListAlerts(ctx context.Context, params ListAlertsPar
 	return r, ht.ErrNotImplemented
 }
 
+// ListAssistantArtifacts implements listAssistantArtifacts operation.
+//
+// GET /api/v1/assistant/artifacts
+func (UnimplementedHandler) ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (r *AssistantArtifactsResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListAssistantChats implements listAssistantChats operation.
 //
 // GET /api/v1/assistant/chats
 func (UnimplementedHandler) ListAssistantChats(ctx context.Context) (r *AssistantChatsResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListClusterJournalEvents implements listClusterJournalEvents operation.
+//
+// GET /api/v1/cluster/events
+func (UnimplementedHandler) ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (r ListClusterJournalEventsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListCronRunArtifacts implements listCronRunArtifacts operation.
+//
+// GET /api/v1/cron/runs/{runID}/artifacts
+func (UnimplementedHandler) ListCronRunArtifacts(ctx context.Context, params ListCronRunArtifactsParams) (r ListCronRunArtifactsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListCronRuns implements listCronRuns operation.
+//
+// GET /api/v1/cron/runs
+func (UnimplementedHandler) ListCronRuns(ctx context.Context, params ListCronRunsParams) (r ListCronRunsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -312,8 +416,12 @@ func (UnimplementedHandler) ListServiceDeployments(ctx context.Context, params L
 
 // ListServices implements listServices operation.
 //
+// Returns the existing service projection, optionally scoped to an exact persisted
+// stack name. No matches return an empty services array. Empty stack filters
+// return 400; catalog/runtime read failures return 500 with error_message.
+//
 // GET /api/v1/services
-func (UnimplementedHandler) ListServices(ctx context.Context) (r *ServicesResponse, _ error) {
+func (UnimplementedHandler) ListServices(ctx context.Context, params ListServicesParams) (r *ServicesResponse, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -334,7 +442,7 @@ func (UnimplementedHandler) ListSwarmServiceTasks(ctx context.Context, params Li
 // ListSwarmServices implements listSwarmServices operation.
 //
 // GET /api/v1/swarm/services
-func (UnimplementedHandler) ListSwarmServices(ctx context.Context) (r *SwarmServicesResponse, _ error) {
+func (UnimplementedHandler) ListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (r *SwarmServicesResponse, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -356,6 +464,13 @@ func (UnimplementedHandler) PutServiceSyncPause(ctx context.Context, req *SyncPa
 //
 // PUT /api/v1/stacks/{stack}/sync-pause
 func (UnimplementedHandler) PutStackSyncPause(ctx context.Context, req *SyncPauseRequest, params PutStackSyncPauseParams) (r *StackSyncPausesResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RenameAssistantChat implements renameAssistantChat operation.
+//
+// PUT /api/v1/assistant/chats/{conversationID}/title
+func (UnimplementedHandler) RenameAssistantChat(ctx context.Context, req *AssistantChatTitleRequest, params RenameAssistantChatParams) (r RenameAssistantChatRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -389,6 +504,20 @@ func (UnimplementedHandler) ScaleSwarmService(ctx context.Context, req *ScaleSwa
 //
 // GET /api/v1/search
 func (UnimplementedHandler) Search(ctx context.Context, params SearchParams) (r *SearchResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SearchAssistantPostmortems implements searchAssistantPostmortems operation.
+//
+// GET /api/v1/assistant/postmortems
+func (UnimplementedHandler) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (r *AssistantPostmortemsResponse, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// StartCronRun implements startCronRun operation.
+//
+// POST /api/v1/swarm/services/{serviceID}/cron/runs
+func (UnimplementedHandler) StartCronRun(ctx context.Context, params StartCronRunParams) (r StartCronRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

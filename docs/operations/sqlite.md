@@ -54,8 +54,7 @@ restart to change.
 The default database owns the Outbox and Event History, Deployments and Attempts,
 GitOps state, Resources, Alerts, Notifications, Recommendations, Release
 Management, and all other non-assistant projections. The assistant database owns
-only `assistant_chats`, `assistant_turns`, `assistant_rag_embeddings`, and
-`assistant_rag_metadata`. `ServiceCatalogUpdated` remains in the default database's
+the chat, turn, artifact, artifact resource, and RAG tables. `ServiceCatalogUpdated` remains in the default database's
 Outbox; the assistant RAG subscriber reads the Resources catalog through its module
 interface and persists the resulting index in the assistant database.
 
@@ -84,7 +83,7 @@ upgrade databases that stopped at an older schema version; migrate those databas
 through the previous release before deploying this one.
 
 Assistant-owned schema changes use `migrations/assistant` and the separate
-`assistant_goose_db_version` table. Its baseline creates the four current assistant
+`assistant_goose_db_version` table. Its baseline creates the current assistant
 tables in a new assistant file and safely adopts compatible tables already created
 by the default migration history in a shared file. Startup rejects an incompatible
 existing assistant schema instead of recording it as compatible. The default

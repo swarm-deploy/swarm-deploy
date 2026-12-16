@@ -13,6 +13,7 @@
 - For Pull Request reviews, use the `.cursor/skills/pr-review/SKILL.md` skill.
 - For Go changes, run `make check` before finishing. For UI changes, run `npm test` and `npm run build` in `ui/`. If a check cannot run, report why.
 - If instructed to create a pull request, always assign appropriate repository labels to the PR before finishing the task. Use only the allowed labels from the file `.github/workflows/pr-labels.yaml`
+- When changing runtime configuration fields, defaults, validation, or supported YAML shapes, update the affected files in `testenv/` and the examples in `https://github.com/swarm-deploy/deploy-examples` in the same task. Open a companion PR in `deploy-examples` and link it from the main repository PR. The main repository's `testenv/` remains the executable compatibility fixture; do not copy deployment examples back into this repository.
 
 ## Pull Request Descriptions
 
@@ -27,6 +28,11 @@
 - Format: `<type>[(scope)]: <description>`.
 - Use lowercase types and concise English imperative descriptions.
 - Examples: `feat: add notifications`, `fix: correct tracing keys`, `docs: update architecture`.
+
+## Release Notes
+
+- Before preparing or updating release notes, read and follow `.cursor/rules/release-notes.md`, even when the notes are produced outside the repository.
+- Release notes and pull request descriptions have separate formats.
 
 ## Maintainer Approval and Architecture Decisions
 

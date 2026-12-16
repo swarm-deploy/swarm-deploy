@@ -3,10 +3,9 @@ package actions
 import (
 	"embed"
 	"fmt"
-	"net/url"
-	"strings"
 
 	sharedlanguage "github.com/swarm-deploy/swarm-deploy/internal/shared/language"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 )
 
 //go:embed messages.en.json messages.ru.json
@@ -21,55 +20,42 @@ type Action struct {
 }
 
 // Builder creates transport-neutral actions for notification payloads.
+// Its zero value omits actions.
 type Builder struct {
-	origin    *url.URL
-	basePath  string
+	enabled   bool
+	router    weblinks.Router
 	localizer *sharedlanguage.Localizer
 }
 
-// NewBuilder creates an action builder. An empty origin disables actions.
-func NewBuilder(origin, basePath, language string) (Builder, error) {
+// NewBuilder creates an action builder using the supplied UI router.
+func NewBuilder(router weblinks.Router, language string) (Builder, error) {
 	localizer, err := sharedlanguage.New(language, catalogs, "messages.en.json", "messages.ru.json")
 	if err != nil {
 		return Builder{}, fmt.Errorf("load notification action texts: %w", err)
 	}
-	if origin == "" {
-		return Builder{localizer: localizer}, nil
-	}
-	parsed, err := url.Parse(origin)
-	if err != nil {
-		return Builder{}, fmt.Errorf("parse notification origin: %w", err)
-	}
-	return Builder{origin: parsed, basePath: basePath, localizer: localizer}, nil
+	return Builder{
+		enabled:   true,
+		router:    router,
+		localizer: localizer,
+	}, nil
 }
 
 // Deployment returns the action that opens a deployment in the web interface.
 func (b Builder) Deployment(deploymentID string) []Action {
-	if b.origin == nil || deploymentID == "" {
+	if !b.enabled || deploymentID == "" {
 		return nil
 	}
-	query := url.Values{"deployment_id": []string{deploymentID}}
 	return []Action{{
-		Text: b.localizer.Text("action.deployment"), URL: b.buildURL("/deployments", query),
+		Text: b.localizer.Text("action.deployment"), URL: b.router.Deployment(deploymentID),
 	}}
 }
 
 // Alert returns the action that opens an alert in the web interface.
 func (b Builder) Alert(alertID string) []Action {
-	if b.origin == nil || alertID == "" {
+	if !b.enabled || alertID == "" {
 		return nil
 	}
-	query := url.Values{"tab": []string{"alerts"}, "alert_id": []string{alertID}}
-	return []Action{{Text: b.localizer.Text("action.alert"), URL: b.buildURL("/events", query)}}
-}
-
-func (b Builder) buildURL(route string, query url.Values) string {
-	target := *b.origin
-	if b.basePath == "/" {
-		target.Path = route
-	} else {
-		target.Path = strings.TrimSuffix(b.basePath, "/") + route
-	}
-	target.RawQuery = query.Encode()
-	return target.String()
+	return []Action{{
+		Text: b.localizer.Text("action.alert"), URL: b.router.Alert(alertID),
+	}}
 }

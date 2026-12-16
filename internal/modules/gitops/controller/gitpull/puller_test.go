@@ -1,13 +1,15 @@
 package gitpull
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"github.com/go-git/go-git/v5/plumbing/transport"
+	"log/slog"
 	"strings"
 	"testing"
 
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
@@ -122,6 +124,7 @@ func TestPullerFailureMonitoringCoversEveryPullTrigger(t *testing.T) {
 					failed := event.(*events.GitPullFailed)
 					assert.Equal(t, reason, failed.TriggerReason)
 					assert.Equal(t, "git.example.com/team/app", failed.Repository)
+					assert.Equal(t, events.GitFailureCodePullFailed, failed.Code)
 					assert.NotContains(t, failed.Description, "private-token")
 					return nil
 				},
@@ -138,6 +141,30 @@ func TestPullerFailureMonitoringCoversEveryPullTrigger(t *testing.T) {
 			assert.NotContains(t, err.Error(), "private-token")
 		})
 	}
+}
+
+func TestPullerLogsSafeErrorTypesForUnclassifiedFailure(t *testing.T) {
+	const secret = "private-token"
+	previousLogger := slog.Default()
+	var logs bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previousLogger) })
+
+	db, store := newSQLState(t)
+	repository := gitx.NewMockRepository(gomock.NewController(t))
+	repository.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{},
+		fmt.Errorf("pull failed: %w", errors.New(secret)))
+	puller := NewPuller(repository, NewMonitor(db, store, &dispatcher.NopDispatcher{}),
+		metrics.NewGroup(metrics.CreateGroupParams{Namespace: "test_git_pull_error_types"}).Git,
+		config.GitSpec{Repository: "https://git.example.com/team/app.git"},
+	)
+
+	_, err := puller.Pull(t.Context(), "poll")
+
+	require.Error(t, err)
+	assert.Contains(t, logs.String(), `"code":"git_pull_failed"`)
+	assert.Contains(t, logs.String(), `"error_types":["*fmt.wrapError","*errors.errorString"]`)
+	assert.NotContains(t, logs.String(), secret)
 }
 
 func TestPullerFailureWithMalformedCredentialURLPublishesSafeIdentifier(t *testing.T) {

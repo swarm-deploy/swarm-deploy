@@ -19,8 +19,6 @@ type Assistant interface {
 	RecordIndexRestore(status string, size int, duration time.Duration, updatedAt time.Time)
 	// RecordRetrieveFallback tracks fallback reasons during retrieval.
 	RecordRetrieveFallback(reason string)
-	// RecordRouterFallback tracks reasons that assistant routing used the fallback profile.
-	RecordRouterFallback(reason string)
 }
 
 type prometheusAssistant struct {
@@ -31,7 +29,6 @@ type prometheusAssistant struct {
 	ragIndexRestoreTotal     *prometheus.CounterVec
 	ragIndexRestoreDuration  *prometheus.HistogramVec
 	ragRetrieveFallbackTotal *prometheus.CounterVec
-	routerFallbackTotal      *prometheus.CounterVec
 	ragIndexSize             prometheus.Gauge
 	ragIndexUpdatedAt        prometheus.Gauge
 }
@@ -51,8 +48,6 @@ func (NopAssistant) RecordIndexRebuild(string, int, time.Duration, time.Time) {}
 func (NopAssistant) RecordIndexRestore(string, int, time.Duration, time.Time) {}
 
 func (NopAssistant) RecordRetrieveFallback(string) {}
-
-func (NopAssistant) RecordRouterFallback(string) {}
 
 func newAssistant(namespace string, enabled bool) Assistant {
 	if enabled {
@@ -127,15 +122,6 @@ func newPrometheusAssistant(namespace string) Assistant {
 			},
 			[]string{"reason"},
 		),
-		routerFallbackTotal: prometheus.NewCounterVec(
-			prometheus.CounterOpts{
-				Namespace: namespace,
-				Subsystem: "assistant",
-				Name:      "router_fallback_total",
-				Help:      "Number of assistant router fallbacks grouped by reason.",
-			},
-			[]string{"reason"},
-		),
 		ragIndexSize: prometheus.NewGauge(
 			prometheus.GaugeOpts{
 				Namespace: namespace,
@@ -194,10 +180,6 @@ func (m *prometheusAssistant) RecordRetrieveFallback(reason string) {
 	m.ragRetrieveFallbackTotal.WithLabelValues(reason).Inc()
 }
 
-func (m *prometheusAssistant) RecordRouterFallback(reason string) {
-	m.routerFallbackTotal.WithLabelValues(reason).Inc()
-}
-
 func (m *prometheusAssistant) collectors() []prometheus.Collector {
 	return []prometheus.Collector{
 		m.chatCreatedTotal,
@@ -207,7 +189,6 @@ func (m *prometheusAssistant) collectors() []prometheus.Collector {
 		m.ragIndexRestoreTotal,
 		m.ragIndexRestoreDuration,
 		m.ragRetrieveFallbackTotal,
-		m.routerFallbackTotal,
 		m.ragIndexSize,
 		m.ragIndexUpdatedAt,
 	}

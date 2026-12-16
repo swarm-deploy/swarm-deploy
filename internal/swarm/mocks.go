@@ -208,6 +208,20 @@ func (mr *MockServiceManagerMockRecorder) Remove(ctx, serviceIDOrName any) *gomo
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Remove", reflect.TypeOf((*MockServiceManager)(nil).Remove), ctx, serviceIDOrName)
 }
 
+// RerunJob mocks base method.
+func (m *MockServiceManager) RerunJob(ctx context.Context, serviceRef ServiceReference) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RerunJob", ctx, serviceRef)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RerunJob indicates an expected call of RerunJob.
+func (mr *MockServiceManagerMockRecorder) RerunJob(ctx, serviceRef any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RerunJob", reflect.TypeOf((*MockServiceManager)(nil).RerunJob), ctx, serviceRef)
+}
+
 // Restart mocks base method.
 func (m *MockServiceManager) Restart(ctx context.Context, serviceRef ServiceReference) (uint64, error) {
 	m.ctrl.T.Helper()
@@ -221,20 +235,6 @@ func (m *MockServiceManager) Restart(ctx context.Context, serviceRef ServiceRefe
 func (mr *MockServiceManagerMockRecorder) Restart(ctx, serviceRef any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Restart", reflect.TypeOf((*MockServiceManager)(nil).Restart), ctx, serviceRef)
-}
-
-// RerunJob mocks base method.
-func (m *MockServiceManager) RerunJob(ctx context.Context, serviceRef ServiceReference) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RerunJob", ctx, serviceRef)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// RerunJob indicates an expected call of RerunJob.
-func (mr *MockServiceManagerMockRecorder) RerunJob(ctx, serviceRef any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RerunJob", reflect.TypeOf((*MockServiceManager)(nil).RerunJob), ctx, serviceRef)
 }
 
 // Scale mocks base method.

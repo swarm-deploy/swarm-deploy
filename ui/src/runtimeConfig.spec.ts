@@ -53,6 +53,8 @@ describe("runtime web base path", () => {
   it("configures Vue Router history for a nested deployment", async () => {
     setRuntimeBasePath("/infrastructure/swarm");
 
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+
     const { router } = await import("./router");
 
     expect(router.resolve("/overview").href).toBe("/infrastructure/swarm/overview");
@@ -66,6 +68,26 @@ describe("runtime web base path", () => {
     expect(html).toContain(`${window.location.origin}/infrastructure/swarm/services`);
     expect(html).toContain(`${window.location.origin}/infrastructure/swarm/overview`);
     expect(html).not.toContain(`href="${window.location.origin}/services"`);
+  });
+
+  it.each([
+    { basePath: "/", prefix: "", origin: "" },
+    { basePath: "/infrastructure/swarm", prefix: "/infrastructure/swarm", origin: "" },
+    { basePath: "/", prefix: "", origin: "https://swarm.example" },
+    { basePath: "/infrastructure/swarm", prefix: "/infrastructure/swarm", origin: "https://swarm.example:8443" },
+  ])("preserves Cron history query parameters for $basePath and '$origin'", ({ basePath, prefix, origin }) => {
+    setRuntimeBasePath(basePath);
+    const address = origin ? origin + prefix : "";
+    const markdown = `[Open & review <history>](${address}/realtime?cronHistory=1&service=back%2Bup&stack=infra%2Fprod)`;
+    const container = document.createElement("div");
+    container.innerHTML = renderAssistantMarkdown(markdown);
+    const link = container.querySelector("a")!;
+    const url = new URL(link.href);
+
+    expect(link.textContent).toBe("Open & review <history>");
+    expect(url.origin).toBe(origin || window.location.origin);
+    expect(url.pathname).toBe(`${prefix}/realtime`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({ cronHistory: "1", service: "back+up", stack: "infra/prod" });
   });
 
   it("keeps external, mailto, and unsafe assistant links unchanged", () => {

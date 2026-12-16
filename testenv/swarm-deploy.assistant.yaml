@@ -1,0 +1,39 @@
+gitops:
+  git:
+    repository: git://git/stacks.git
+    branch: main
+    pull:
+      interval: 5s
+  sync:
+    mode: pull
+    interval: 10s
+    policy:
+      prune: true
+      selfHeal: true
+  stacks:
+    file: stacks.yaml
+
+assistant:
+  enabled: true
+  model:
+    name: gpt-4o-mini
+    # Set to "" (or omit) for lexical retrieval without embedding-provider requests.
+    embeddingName: text-embedding-3-small
+    openai:
+      baseUrl: https://api.openai.com/v1
+      apiTokenPath: /run/secrets/openai_api_token
+      # Empty or omitted keeps the provider default. Set only values supported by the model.
+      reasoningEffort: ""
+
+system:
+  tracing:
+    transport: http
+    exporter:
+      endpoint: http://jaeger:4318/v1/traces
+
+cluster:
+  journal:
+    endpoint: node-journal:9090
+
+healthServer:
+  address: ":8082"

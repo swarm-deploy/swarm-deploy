@@ -30,6 +30,7 @@ type GetTaskLogs struct {
 }
 
 type getTaskLogsRequest struct {
+	Mode       string         `json:"mode"`
 	TaskID     string         `json:"task_id"`
 	Parse      bool           `json:"parse"`
 	Levels     []string       `json:"levels"`
@@ -47,20 +48,23 @@ func NewGetTaskLogs(logs *logparser.Service) *GetTaskLogs {
 // Definition returns tool metadata visible to the model.
 func (g *GetTaskLogs) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameServiceTaskLogsGet,
+		Name:                  config.AssistantToolNameServiceTaskLogsGet,
+		Category:              "services",
+		IncidentInvestigation: true,
 		Description: "Returns bounded logs for a specific Docker Swarm task with optional shared " +
 			"JSON/logfmt parsing, normalized level filtering, and exact attribute filtering.",
 		ParametersJSONSchema: map[string]any{
 			"type":     "object",
 			"required": []string{"task_id"},
 			"properties": map[string]any{
+				"mode": logModeSchema(),
 				"task_id": map[string]any{
 					"type":        "string",
 					"description": "Docker Swarm task ID.",
 				},
 				"parse": map[string]any{
 					"type":               "boolean",
-					"description":        "Parse JSON/logfmt logs into timestamp, level, message, attributes, and raw_message.",
+					"description":        "Enable filters or return parsed fields in raw mode. Summaries always parse logs.",
 					toolSchemaDefaultKey: false,
 				},
 				"levels": map[string]any{
@@ -78,7 +82,7 @@ func (g *GetTaskLogs) Definition() routing.ToolDefinition {
 				},
 				"limit": map[string]any{
 					"type":               "integer",
-					"description":        fmt.Sprintf("Maximum inspected and returned lines from 1 to %d.", maxTaskLogsLimit),
+					"description":        fmt.Sprintf("Inspect 1 to %d lines before filtering and grouping.", maxTaskLogsLimit),
 					toolSchemaDefaultKey: defaultTaskLogsLimit,
 					"minimum":            1,
 					"maximum":            maxTaskLogsLimit,
@@ -123,7 +127,16 @@ func (g *GetTaskLogs) Execute(ctx context.Context, request routing.Request) (rou
 		return routing.Response{}, err
 	}
 
-	entries, truncated := boundTaskLogEntries(result.Entries)
+	var summary *logSummary
+	var entries []logparser.Entry
+	var truncated bool
+	count := len(result.Entries)
+	if parsedRequest.Mode == logModeRaw {
+		entries, truncated = boundTaskLogEntries(result.Entries)
+		count = len(entries)
+	} else {
+		summary, truncated = summarizeLogs(result.Entries)
+	}
 	counts := result.Counts
 	if !params.Parse {
 		counts = nil
@@ -133,9 +146,11 @@ func (g *GetTaskLogs) Execute(ctx context.Context, request routing.Request) (rou
 		TaskID string `json:"task_id"`
 		// Parsed reports whether structured parsing was enabled.
 		Parsed bool `json:"parsed"`
-		// Entries contains bounded task logs accepted by backend filtering.
-		Entries []logparser.Entry `json:"entries"`
-		// Count is the number of returned entries.
+		// Summary groups only entries accepted by the filters.
+		Summary *logSummary `json:"summary,omitempty"`
+		// Entries contains bounded task logs in raw mode.
+		Entries []logparser.Entry `json:"entries,omitempty"`
+		// Count is the number of matched lines represented in the response window.
 		Count int `json:"count"`
 		// Truncated reports whether fields or entries were shortened to bound tool output.
 		Truncated bool `json:"truncated"`
@@ -149,7 +164,8 @@ func (g *GetTaskLogs) Execute(ctx context.Context, request routing.Request) (rou
 		TaskID:       params.TaskID,
 		Parsed:       params.Parse,
 		Entries:      entries,
-		Count:        len(entries),
+		Summary:      summary,
+		Count:        count,
 		Truncated:    truncated,
 		LevelCounts:  counts,
 		AppliedSince: formatTimePointer(params.Since),
@@ -222,6 +238,9 @@ type getTaskLogsParams struct {
 }
 
 func parseGetTaskLogsParams(request getTaskLogsRequest) (getTaskLogsParams, error) {
+	if err := validateLogMode(request.Mode); err != nil {
+		return getTaskLogsParams{}, err
+	}
 	taskID := strings.TrimSpace(request.TaskID)
 	if taskID == "" {
 		return getTaskLogsParams{}, fmt.Errorf("task_id is required")
@@ -272,7 +291,7 @@ func parseGetTaskLogsParams(request getTaskLogsRequest) (getTaskLogsParams, erro
 
 	return getTaskLogsParams{
 		TaskID:     taskID,
-		Parse:      request.Parse,
+		Parse:      request.Parse || request.Mode != logModeRaw,
 		Levels:     levels,
 		Attributes: request.Attributes,
 		Limit:      limit,

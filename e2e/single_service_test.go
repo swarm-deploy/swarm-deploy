@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/waiter"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
@@ -49,7 +49,7 @@ func TestRealSwarmSingleServiceIsolationAndFailure(t *testing.T) {
 	for i := range desired.Compose.Services {
 		desired.Compose.Services[i].Deploy.Labels = compose.Labels{Map: map[string]string{labelsdict.ServiceManagedLabelKey: "true"}}
 	}
-	req := deployments.ExecuteServiceRequest{
+	req := deploymentcontroller.ExecuteServiceRequest{
 		StackName: f.stack, SourceComposePath: f.path, ServiceName: "job", Desired: desired.Compose,
 	}
 	result, err := f.executor.ExecuteService(f.ctx, req)

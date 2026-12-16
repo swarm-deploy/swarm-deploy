@@ -82,7 +82,8 @@ func TestAssistantMigrationsRejectIncompatibleExistingSchema(t *testing.T) {
         created_by TEXT,
         unread BOOLEAN NOT NULL DEFAULT FALSE,
         primary_artifact TEXT,
-        read_only BOOLEAN NOT NULL DEFAULT FALSE
+        read_only BOOLEAN NOT NULL DEFAULT FALSE,
+        incident_investigation BOOLEAN NOT NULL DEFAULT FALSE
     )`)
 	require.NoError(t, err)
 	require.NoError(t, db.Close())

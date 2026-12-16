@@ -9,27 +9,34 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/node"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/network"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/subscriber"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
 type Module struct {
-	NodeStore     node.Repository
-	NodeCollector *node.Collector
+	// NetworkStore persists and queries observed network snapshots.
+	NetworkStore network.Repository
+	// NetworkCollector refreshes the observed network snapshot from Docker.
+	NetworkCollector *network.Collector
 	// ServiceStore persists and queries service metadata snapshots.
-	ServiceStore modelstore.Store
+	ServiceStore servicestore.Store
+	// ServiceBootstrapper imports the initial Docker service snapshot once at startup.
+	ServiceBootstrapper *service.Bootstrapper
 	// Secrets exposes persisted secret metadata and its collector.
 	Secrets *secrets.Domain
 	// SecretManagers discovers and controls Secret Manager services.
 	SecretManagers *secretmanager.Domain
 
-	cfg *config.Config
+	catalog *application.Catalog
+	cfg     *config.Config
 }
 
 type Container interface {
@@ -50,16 +57,17 @@ func InitModule(
 		cfg: cfg,
 	}
 
-	nodeStore := node.NewSQLStore(cnt.GetStorage())
-	srv.NodeStore = nodeStore
-	srv.ServiceStore = modelstore.NewSQLStore(cnt.GetStorage())
+	networkStore := network.NewSQLStore(cnt.GetStorage())
+	srv.NetworkStore = networkStore
+	srv.ServiceStore = servicestore.NewSQLStore(cnt.GetStorage())
+	srv.catalog = application.NewCatalog(srv.ServiceStore, cnt.GetDeploymentsModule().Store,
+		cnt.GetStorage(), cnt.GetEventModule().Dispatcher, cnt.GetSwarm(), enrichment.NewExtractor())
+	srv.ServiceBootstrapper = service.NewBootstrapper(srv.catalog)
 
-	srv.NodeCollector = node.NewNodeCollector(
-		cnt.GetSwarm().Nodes,
-		nodeStore,
-		cnt.GetEventModule().Dispatcher,
-		cnt.GetStorage(),
-		cnt.GetSwarm().Events.SubscribeNodes(),
+	srv.NetworkCollector = network.NewCollector(
+		cnt.GetSwarm().Networks,
+		networkStore,
+		cnt.GetSwarm().Events.SubscribeNetworks(),
 	)
 	secretDomain, err := secrets.NewDomain(
 		cnt.GetStorage(),
@@ -81,8 +89,5 @@ func InitModule(
 
 func (s *Module) registerEventSubscribers(cnt Container) error {
 	return cnt.GetEventModule().Dispatcher.Subscribe(events.TypeNameDeploySuccess, "service-metadata",
-		dispatcher.External(service.NewSubscriber(
-			s.ServiceStore, cnt.GetDeploymentsModule().Store, cnt.GetSwarm(), metadata.NewExtractor(),
-			cnt.GetStorage(), cnt.GetEventModule().Dispatcher,
-		)))
+		dispatcher.External(subscriber.NewSubscriber(s.catalog)))
 }

@@ -1,0 +1,46 @@
+# API outage
+
+## Summary
+
+Requests failed
+
+## Affected resources
+
+- `prod/api`
+
+
+## Impact
+
+API was unavailable
+
+## Timeline
+
+- `2026-12-01T10:00:00Z` — Alert opened _(assumption)_
+
+
+## Root cause
+
+Network failure
+
+## Resolution
+
+Route restored
+
+## Corrective actions
+
+- Add probe
+  - **Status:** planned
+  - **Owner:** platform
+  - **Due:** `2026-12-02T10:00:00Z`
+
+
+## References
+
+- **Alert IDs:** `alert-1`
+- **Deployment IDs:** `deployment-1`
+
+
+## Incident period
+
+- **Started:** `2026-12-01T10:00:00Z`
+- **Ended:** `2026-12-01T11:00:00Z`

@@ -136,4 +136,13 @@ describe("NetworkView", () => {
     expect(metadata.text()).toContain("swarm");
     expect(metadata.text()).not.toContain("Область действия");
   });
+
+  it("shows network not-found and loading errors", async () => {
+    api.fetchNetwork.mockRejectedValueOnce(new Error("Network not found"));
+    const wrapper = await mountPage();
+
+    expect(wrapper.get('[role="alert"]').text()).toContain("Network not found");
+    expect(wrapper.find(".network-heading").exists()).toBe(false);
+    expect(wrapper.find('table[aria-label="Connected services"]').exists()).toBe(false);
+  });
 });

@@ -1,11 +1,18 @@
 import { defineStore } from "pinia";
 
-import { getAssistantChat, listAssistantChats, markAssistantChatRead, sendAssistantChat } from "../api/assistant";
+import {
+  getAssistantChat,
+  listAssistantChats,
+  markAssistantChatRead,
+  renameAssistantChat,
+  sendAssistantChat,
+} from "../api/assistant";
 import type {
   AssistantChatRequest,
   AssistantChatResponse,
   AssistantChatSummary,
   AssistantArtifact,
+  AssistantNavigation,
   AssistantSelection,
 } from "../api/types";
 import { t } from "../i18n";
@@ -26,10 +33,12 @@ export interface AssistantMessage {
   selection?: AssistantSelection;
   sequence?: number;
   artifacts?: AssistantArtifact[];
+  navigation?: AssistantNavigation[];
 }
 
 interface AssistantState {
   enabled: boolean;
+  prefilledPrompt: string;
   pending: boolean;
   conversationID: string;
   readOnly: boolean;
@@ -50,6 +59,7 @@ interface AssistantState {
 export const useAssistantStore = defineStore("assistant", {
   state: (): AssistantState => ({
     enabled: true,
+    prefilledPrompt: "",
     pending: false,
     conversationID: "",
     readOnly: false,
@@ -74,15 +84,8 @@ export const useAssistantStore = defineStore("assistant", {
         uiStore.closeAssistantDrawer();
       }
     },
-    pushMessage(
-      role: AssistantMessageRole,
-      text: string,
-      activity?: string[],
-      sequence?: number,
-      selection?: AssistantSelection,
-      artifacts?: AssistantArtifact[],
-    ) {
-      this.messages.push({ role, text, activity, sequence, selection, artifacts });
+    pushMessage(role: AssistantMessageRole, text: string, details?: Omit<AssistantMessage, "role" | "text">) {
+      this.messages.push({ role, text, ...details });
     },
     async requestAssistant(payload: AssistantChatRequest): Promise<AssistantChatResponse> {
       return sendAssistantChat(payload);
@@ -117,6 +120,13 @@ export const useAssistantStore = defineStore("assistant", {
       } finally {
         this.readRequests.delete(key);
       }
+    },
+    async renameChat(conversationID: string, title: string): Promise<string> {
+      const response = await renameAssistantChat(conversationID, title);
+      const chat = this.chats.find((item) => item.id === conversationID);
+      if (chat) chat.title = response.title;
+      if (this.conversationID === conversationID) this.conversationTitle = response.title;
+      return response.title;
     },
     async toggleHistory() {
       this.historyOpen = !this.historyOpen;
@@ -179,6 +189,7 @@ export const useAssistantStore = defineStore("assistant", {
         selection: message.selection,
         sequence: message.sequence,
         artifacts: message.artifacts,
+        navigation: message.navigation,
       }));
       this.unreadReplySequence = chat.unread
         ? chat.messages.filter((message) => message.role === "assistant").at(-1)?.sequence
@@ -252,14 +263,13 @@ export const useAssistantStore = defineStore("assistant", {
     async finishAssistantMessage(response?: AssistantChatResponse) {
       this.activeRequestID = "";
       if (response?.status === "completed") {
-        this.pushMessage(
-          "assistant",
-          response.answer || t("assistant.emptyAnswer"),
-          this.activity.length > 0 ? [...this.activity] : undefined,
-          response.answer_sequence,
-          response.selection,
-          response.artifacts,
-        );
+        this.pushMessage("assistant", response.answer || t("assistant.emptyAnswer"), {
+          activity: this.activity.length > 0 ? [...this.activity] : undefined,
+          sequence: response.answer_sequence,
+          selection: response.selection,
+          artifacts: response.artifacts,
+          navigation: response.navigation,
+        });
         this.unreadReplySequence = response.answer_sequence;
         this.activity = [];
         await this.loadChats(false);

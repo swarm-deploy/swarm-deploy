@@ -15,7 +15,7 @@ import (
 
 	deployments "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	event "github.com/swarm-deploy/swarm-deploy/internal/modules/event"
-	model "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
+	domain "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
 	storage "github.com/swarm-deploy/swarm-deploy/internal/storage"
 	gomock "go.uber.org/mock/gomock"
 )
@@ -45,10 +45,10 @@ func (m *MockReader) EXPECT() *MockReaderMockRecorder {
 }
 
 // ByDeployment mocks base method.
-func (m *MockReader) ByDeployment(ctx context.Context, deploymentID string) ([]model.Release, error) {
+func (m *MockReader) ByDeployment(ctx context.Context, deploymentID string) ([]domain.Release, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ByDeployment", ctx, deploymentID)
-	ret0, _ := ret[0].([]model.Release)
+	ret0, _ := ret[0].([]domain.Release)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -75,10 +75,10 @@ func (mr *MockReaderMockRecorder) DeploymentIDs(ctx, releaseID, limit any) *gomo
 }
 
 // Get mocks base method.
-func (m *MockReader) Get(ctx context.Context, id string) (model.Release, error) {
+func (m *MockReader) Get(ctx context.Context, id string) (domain.Release, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Get", ctx, id)
-	ret0, _ := ret[0].(model.Release)
+	ret0, _ := ret[0].(domain.Release)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -90,10 +90,10 @@ func (mr *MockReaderMockRecorder) Get(ctx, id any) *gomock.Call {
 }
 
 // List mocks base method.
-func (m *MockReader) List(ctx context.Context, filter model.ListFilter) (model.Page, error) {
+func (m *MockReader) List(ctx context.Context, filter domain.ListFilter) (domain.Page, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "List", ctx, filter)
-	ret0, _ := ret[0].(model.Page)
+	ret0, _ := ret[0].(domain.Page)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

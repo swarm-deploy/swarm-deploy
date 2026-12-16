@@ -21,8 +21,11 @@ components:
           properties:
             ui:
               type: object
-              required: [logViewer]
+              required: [logViewer, cronEnabled]
               properties:
+                cronEnabled:
+                  type: boolean
+                  description: Whether the Cron Controller integration is configured.
                 logViewer:
                   type: object
                   required: [linkFields]

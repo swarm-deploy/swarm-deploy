@@ -1,0 +1,278 @@
+paths:
+  /api/v1/cron/runs:
+    get:
+      operationId: listCronRuns
+      parameters:
+      - name: service_name
+        in: query
+        required: true
+        description: Full Swarm service name, including the stack prefix when present.
+        schema:
+          type: string
+          minLength: 1
+      - name: stack_name
+        in: query
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Manual and scheduled runs, each with its first page of artifacts, for the selected service.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CronListRunsResult'
+        '400':
+          $ref: '#/components/responses/CronBadRequest'
+        '403':
+          $ref: '#/components/responses/CronForbidden'
+        '404':
+          $ref: '#/components/responses/CronNotFound'
+        '409':
+          $ref: '#/components/responses/CronConflict'
+        '422':
+          $ref: '#/components/responses/CronUnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/CronServiceUnavailable'
+  /api/v1/cron/runs/{runID}/artifacts:
+    get:
+      operationId: listCronRunArtifacts
+      parameters:
+      - name: runID
+        in: path
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A page of projected run artifacts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CronListArtifactsResult'
+        '400':
+          $ref: '#/components/responses/CronBadRequest'
+        '403':
+          $ref: '#/components/responses/CronForbidden'
+        '404':
+          $ref: '#/components/responses/CronNotFound'
+        '409':
+          $ref: '#/components/responses/CronConflict'
+        '422':
+          $ref: '#/components/responses/CronUnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/CronServiceUnavailable'
+  /api/v1/swarm/services/{serviceID}/cron/runs:
+    post:
+      operationId: startCronRun
+      parameters:
+      - name: serviceID
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      responses:
+        '202':
+          description: The controller accepted the manual run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CronStartRunResult'
+        '400':
+          $ref: '#/components/responses/CronBadRequest'
+        '403':
+          $ref: '#/components/responses/CronForbidden'
+        '404':
+          $ref: '#/components/responses/CronNotFound'
+        '409':
+          $ref: '#/components/responses/CronConflict'
+        '422':
+          $ref: '#/components/responses/CronUnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/CronServiceUnavailable'
+components:
+  responses:
+    CronBadRequest:
+      description: Invalid request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CronError'
+    CronForbidden:
+      description: Operation forbidden.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CronError'
+    CronNotFound:
+      description: Cron is disabled or the requested resource was not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CronError'
+    CronConflict:
+      description: The operation conflicts with current controller state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CronError'
+    CronUnprocessableEntity:
+      description: The service specification does not allow the operation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CronError'
+    CronServiceUnavailable:
+      description: The Cron Controller is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CronError'
+  schemas:
+    CronRunSummary:
+      type: object
+      required: [run_id, trigger_source, actor, status, reason, artifacts, artifacts_next_cursor]
+      properties:
+        run_id:
+          type: string
+        trigger_source:
+          type: string
+        actor:
+          type: string
+        status:
+          type: string
+        reason:
+          type: string
+        scheduled_at:
+          description: Scheduled occurrence time for scheduler-triggered runs, including missed occurrences.
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CronArtifact'
+        artifacts_next_cursor:
+          description: Cursor for the next page of artifacts, if any.
+          type: string
+    CronListRunsResult:
+      type: object
+      required:
+      - runs
+      - next_cursor
+      - schedule_gaps
+      properties:
+        runs:
+          description: Matching runs ordered by scheduled_at when present, otherwise created_at, newest first.
+          type: array
+          items:
+            $ref: '#/components/schemas/CronRunSummary'
+        next_cursor:
+          description: Cursor for the next page, if any.
+          type: string
+        schedule_gaps:
+          description: Gaps in the selected service's schedule.
+          type: array
+          items:
+            $ref: '#/components/schemas/CronScheduleGap'
+        last_reconcile_at:
+          description: Time of the last successful scheduler reconcile.
+          type: string
+          format: date-time
+    CronScheduleGap:
+      type: object
+      required:
+      - reason
+      properties:
+        from:
+          description: First omitted occurrence or start of discontinued scheduling.
+          type: string
+          format: date-time
+        to:
+          description: Last omitted occurrence or end of discontinued scheduling.
+          type: string
+          format: date-time
+        count:
+          description: Number of omitted occurrences, when known.
+          type: integer
+          format: int64
+        reason:
+          description: Stable gap reason.
+          type: string
+    CronListArtifactsResult:
+      type: object
+      required:
+      - artifacts
+      - output_fields
+      - next_cursor
+      properties:
+        artifacts:
+          description: Matching artifacts in ascending observation order.
+          type: array
+          items:
+            $ref: '#/components/schemas/CronArtifact'
+        output_fields:
+          description: Output fields known from task snapshots and collected artifacts.
+          type: array
+          items:
+            type: string
+        next_cursor:
+          description: Cursor for the next page, if any.
+          type: string
+    CronArtifact:
+      type: object
+      required: [artifact_id, fields]
+      properties:
+        artifact_id:
+          type: string
+        observed_at:
+          type: string
+          format: date-time
+        fields:
+          type: object
+          description: Projected field values in their canonical text representation.
+          additionalProperties:
+            type: string
+    CronError:
+      type: object
+      required:
+      - error_code
+      - error_message
+      properties:
+        error_code:
+          type: string
+        error_message:
+          type: string
+        reason:
+          type: string
+        blocking_run_id:
+          type: string
+    CronStartRunResult:
+      type: object
+      required: [run_id]
+      properties:
+        run_id:
+          type: string

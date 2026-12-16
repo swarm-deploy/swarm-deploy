@@ -13,7 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	model "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/model"
+	domain "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -57,10 +57,10 @@ func (mr *MockReleaseReaderMockRecorder) DeploymentIDs(ctx, releaseID, limit any
 }
 
 // Get mocks base method.
-func (m *MockReleaseReader) Get(ctx context.Context, id string) (model.Release, error) {
+func (m *MockReleaseReader) Get(ctx context.Context, id string) (domain.Release, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Get", ctx, id)
-	ret0, _ := ret[0].(model.Release)
+	ret0, _ := ret[0].(domain.Release)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -72,10 +72,10 @@ func (mr *MockReleaseReaderMockRecorder) Get(ctx, id any) *gomock.Call {
 }
 
 // List mocks base method.
-func (m *MockReleaseReader) List(ctx context.Context, filter model.ListFilter) (model.Page, error) {
+func (m *MockReleaseReader) List(ctx context.Context, filter domain.ListFilter) (domain.Page, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "List", ctx, filter)
-	ret0, _ := ret[0].(model.Page)
+	ret0, _ := ret[0].(domain.Page)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

@@ -2,7 +2,9 @@ package tools
 
 import (
 	"context"
+	jsonv1 "encoding/json"
 	"encoding/json/v2"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +37,7 @@ func TestGetServiceLogsExecuteAppliesTimePagination(t *testing.T) {
 
 	response, err := tool.Execute(context.Background(), routing.Request{
 		Payload: getServiceLogsRequest{
+			Mode:        logModeRaw,
 			StackName:   "core",
 			ServiceName: "api",
 			Limit:       intPointer(2),
@@ -315,4 +318,122 @@ func TestGetServiceLogsExecuteReturnsInspectorError(t *testing.T) {
 	})
 	require.Error(t, err, "expected inspector error")
 	assert.ErrorIs(t, err, assert.AnError, "unexpected inspector error")
+}
+
+func TestServiceLogsSummaryUsesDockerCursorBeforeGrouping(t *testing.T) {
+	t.Parallel()
+	source := swarm.NewMockServiceManager(gomock.NewController(t))
+	lines := []string{
+		"2026-04-18T12:00:00Z older",
+		`2026-04-18T12:00:01Z {"msg":"ready","request_id":"1","time":"2026-04-18T11:00:00Z"}`,
+		`2026-04-18T12:00:02Z {"msg":"failed","level":"error","error":"timeout"}`,
+		`2026-04-18T12:00:03Z {"msg":"ready","request_id":"3"}`,
+	}
+	source.EXPECT().Logs(gomock.Any(), swarm.NewServiceReference("core", "api"), swarm.ServiceLogsOptions{Limit: 4}).
+		Return(swarm.ServiceLogsResult{Lines: lines}, nil)
+	response, err := NewGetServiceLogs(source).Execute(t.Context(), routing.Request{Payload: getServiceLogsRequest{
+		StackName: "core", ServiceName: "api", Limit: intPointer(3),
+	}})
+	require.NoError(t, err)
+	data, err := json.Marshal(response.Payload)
+	require.NoError(t, err)
+	var payload struct {
+		Summary   logSummary `json:"summary"`
+		Count     int        `json:"count"`
+		NextUntil string     `json:"next_until"`
+	}
+	require.NoError(t, json.Unmarshal(data, &payload))
+	assert.NotContains(t, string(data), `"logs":`)
+	assert.Equal(t, 3, payload.Count)
+	assert.Equal(t, "2026-04-18T12:00:01Z", payload.NextUntil)
+	require.Len(t, payload.Summary.Groups, 2)
+	assert.Contains(t, payload.Summary.Groups[0].Example, "timeout")
+	assert.Equal(t, 2, payload.Summary.Groups[1].Count)
+	assert.Equal(t, `{"msg":"ready","request_id":"3"}`, payload.Summary.Groups[1].Example)
+}
+
+func TestServiceLogsRawOutputLimit(t *testing.T) {
+	t.Parallel()
+	source := swarm.NewMockServiceManager(gomock.NewController(t))
+	source.EXPECT().Logs(gomock.Any(), gomock.Any(), gomock.Any()).Return(swarm.ServiceLogsResult{Lines: []string{
+		"2026-04-18T12:00:01Z older",
+		"2026-04-18T12:00:02Z " + strings.Repeat("<", maxRawServiceLogBytes),
+	}}, nil)
+	response, err := NewGetServiceLogs(source).Execute(t.Context(), routing.Request{Payload: getServiceLogsRequest{
+		StackName: "core", ServiceName: "api", Mode: logModeRaw,
+	}})
+	require.NoError(t, err)
+	data, err := json.Marshal(response.Payload, jsonv1.DefaultOptionsV1())
+	require.NoError(t, err)
+	var payload struct {
+		Logs      []string `json:"logs"`
+		Truncated bool     `json:"truncated"`
+		NextUntil string   `json:"next_until"`
+	}
+	require.NoError(t, json.Unmarshal(data, &payload))
+	require.Len(t, payload.Logs, 1)
+	assert.True(t, payload.Truncated)
+	assert.Equal(t, "2026-04-18T12:00:02Z", payload.NextUntil)
+	assert.Contains(t, payload.Logs[0], "[truncated]")
+	assert.NotContains(t, string(data), `"summary":`)
+}
+
+func TestServiceLogsRawTimestampBoundary(t *testing.T) {
+	t.Parallel()
+	const older = "2026-04-18T12:00:01Z "
+	const newest = "2026-04-18T12:00:02Z "
+	for _, tc := range []struct {
+		name   string
+		limit  int
+		lines  []string
+		reason string
+	}{
+		{
+			name:  "byte limit defers the entire timestamp",
+			limit: 3,
+			lines: []string{
+				older + strings.Repeat("a", 6000),
+				older + strings.Repeat("b", 6000),
+				newest + strings.Repeat("c", 6000),
+			},
+			reason: "output_limit",
+		},
+		{
+			name:  "line limit defers the entire timestamp",
+			limit: 2,
+			lines: []string{older + "a", older + "b", newest + "c"},
+		},
+		{
+			name:   "single timestamp exceeds byte budget",
+			limit:  3,
+			lines:  []string{older + "a", newest + strings.Repeat("b", 9000), newest + strings.Repeat("c", 9000)},
+			reason: "partial_timestamp",
+		},
+		{
+			name:   "single timestamp exceeds line limit",
+			limit:  1,
+			lines:  []string{newest + "b", newest + "c"},
+			reason: "partial_timestamp",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			params := getServiceLogsParams{Limit: tc.limit}
+			response, err := serviceLogsResponse(swarm.ServiceLogsResult{Lines: tc.lines}, params, true)
+			require.NoError(t, err)
+			data, err := json.Marshal(response.Payload)
+			require.NoError(t, err)
+			var page struct {
+				Logs      []string `json:"logs"`
+				NextUntil string   `json:"next_until"`
+				Truncated bool     `json:"truncated"`
+				Reason    string   `json:"truncation_reason"`
+			}
+			require.NoError(t, json.Unmarshal(data, &page))
+			assert.Equal(t, tc.lines[len(tc.lines)-1:], page.Logs)
+			assert.Equal(t, strings.TrimSpace(newest), page.NextUntil)
+			assert.Equal(t, tc.reason != "", page.Truncated)
+			assert.Equal(t, tc.reason, page.Reason)
+		})
+	}
 }

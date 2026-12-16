@@ -60,7 +60,7 @@ func TestHandlerGetStackManifestos(t *testing.T) {
 		stackProvider:    cfg,
 		git:              gitRepository,
 		serviceInspector: serviceInspector,
-		networks:         networkManager,
+		liveNetworks:     networkManager,
 	}
 
 	resp, err := h.GetStackManifestos(context.Background(), generated.GetStackManifestosParams{
@@ -242,7 +242,7 @@ func TestHandlerGetStackManifestos_LiveManifestError(t *testing.T) {
 		stackProvider:    cfg,
 		git:              gitRepository,
 		serviceInspector: serviceInspector,
-		networks:         networkManager,
+		liveNetworks:     networkManager,
 	}
 
 	_, err := h.GetStackManifestos(context.Background(), generated.GetStackManifestosParams{

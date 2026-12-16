@@ -19,17 +19,21 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/middlewares"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops"
-	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/modelstore"
+	recommendationstore "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 	"github.com/swarm-deploy/swarm-deploy/ui"
 )
 
@@ -136,11 +140,13 @@ func buildRouter(
 	}
 
 	mux.Handle(joinBasePath(basePath, "/api/"), mountedAPIHandler)
+	router := weblinks.NewRouter("", basePath)
+	overview := router.Overview()
 	mux.HandleFunc(joinBasePath(basePath, "/ui"), func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, joinBasePath(basePath, "/overview"), http.StatusMovedPermanently)
+		http.Redirect(w, r, overview, http.StatusMovedPermanently)
 	})
 	mux.HandleFunc(joinBasePath(basePath, "/ui/"), func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, joinBasePath(basePath, "/overview"), http.StatusMovedPermanently)
+		http.Redirect(w, r, overview, http.StatusMovedPermanently)
 	})
 	mux.Handle(basePathWithTrailingSlash(basePath), mountedUIHandler)
 
@@ -191,14 +197,18 @@ func NewApplication(
 	swarmService *swarm.Swarm,
 	eventModule *event.Module,
 	resourcesModule *resources.Module,
+	clusterModule *cluster.Module,
+	cronModule *cron.Module,
 	recommendations recommendationstore.Store,
-	alerts alertstore.Store,
+	alerts alertdomain.Store,
 	assistantService assistant.Assistant,
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,
+	profiles *usecase.ResourceProfiles,
 ) (*Application, error) {
 	h := handlers.New(
-		webConfig.UI,
+		webConfig,
+		cronModule.Client, cronModule.Enabled,
 		stackProvider,
 		gitopsModule.Store,
 		gitopsModule.SyncPauses,
@@ -207,7 +217,9 @@ func NewApplication(
 		swarmService,
 		eventModule.History,
 		resourcesModule.ServiceStore,
-		resourcesModule.NodeStore,
+		clusterModule.NodeStore,
+		clusterModule.Journal,
+		resourcesModule.NetworkStore,
 		resourcesModule.Secrets.Store,
 		resourcesModule.SecretManagers,
 		recommendations,
@@ -217,6 +229,7 @@ func NewApplication(
 		deploymentsModule.Store,
 		taskLogs,
 		eventModule.Dispatcher,
+		profiles,
 	)
 
 	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(handlers.HandleHTTPError))
@@ -230,8 +243,9 @@ func NewApplication(
 		return nil, fmt.Errorf("build authenticator: %w", err)
 	}
 
+	handler = middlewares.Authorize(handler, auth, eventModule.Dispatcher, webConfig.BasePath)
 	handler = middlewares.NewLog(
-		middlewares.Authorize(handler, auth, eventModule.Dispatcher, webConfig.BasePath),
+		handler,
 		routeFinderWithBasePath(webConfig.BasePath, apiHandler.FindRoute),
 	)
 

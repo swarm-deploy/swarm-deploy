@@ -1,0 +1,10 @@
+services:
+  swarm-deploy:
+    volumes:
+      - ./swarm-deploy.assistant.yaml:/etc/swarm-deploy/swarm-deploy.yaml:ro
+    secrets:
+      - openai_api_token
+
+secrets:
+  openai_api_token:
+    file: ./.openai-api-token

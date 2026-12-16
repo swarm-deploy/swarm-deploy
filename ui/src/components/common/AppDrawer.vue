@@ -15,9 +15,13 @@ const props = withDefaults(defineProps<{
   keepMounted?: boolean;
   busy?: boolean;
   initialFocus?: string;
+  mobileViewportEdge?: boolean;
+  mobileFullscreen?: boolean;
+  showClose?: boolean;
 }>(), {
   closeLabel: t("common.closeModal"),
   closeOnEscape: true,
+  showClose: true,
 });
 
 const emit = defineEmits<{ close: []; escape: [event: KeyboardEvent] }>();
@@ -92,7 +96,11 @@ defineExpose({ forgetReturnFocus });
   <div
     v-if="open || keepMounted"
     class="app-drawer-layer"
-    :class="{ hidden: !open }"
+    :class="{
+      hidden: !open,
+      'app-drawer-layer--mobile-viewport-edge': mobileViewportEdge,
+      'app-drawer-layer--mobile-fullscreen': mobileFullscreen,
+    }"
     :aria-hidden="!open || inactive"
     :inert="inactive || undefined"
   >
@@ -122,6 +130,7 @@ defineExpose({ forgetReturnFocus });
         <div class="app-drawer-title"><slot name="title" /></div>
         <div v-if="$slots.actions" class="app-drawer-header-actions"><slot name="actions" /></div>
         <button
+          v-if="showClose"
           ref="closeButton"
           class="app-drawer-close"
           type="button"
@@ -151,8 +160,8 @@ defineExpose({ forgetReturnFocus });
   position: absolute;
   inset: 0;
   background: var(--backdrop-soft);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
   transition: opacity 160ms ease-out;
 }
 
@@ -160,7 +169,7 @@ defineExpose({ forgetReturnFocus });
   position: absolute;
   inset: 0 0 0 auto;
   display: flex;
-  width: min(400px, 100vw);
+  width: min(560px, 96vw);
   height: 100dvh;
   min-width: 0;
   flex-direction: column;
@@ -257,6 +266,11 @@ defineExpose({ forgetReturnFocus });
     inset: 0 0 var(--mobile-navigation-height);
   }
 
+  .app-drawer-layer--mobile-viewport-edge,
+  .app-drawer-layer--mobile-fullscreen {
+    inset: 0;
+  }
+
   .app-drawer-panel {
     inset: auto 0 0;
     width: 100vw;
@@ -284,6 +298,18 @@ defineExpose({ forgetReturnFocus });
 
   .app-drawer-panel--dragging .app-drawer-drag-zone {
     cursor: grabbing;
+  }
+
+  .app-drawer-layer--mobile-fullscreen .app-drawer-panel {
+    inset: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-width: 0;
+    border-radius: 0;
+  }
+
+  .app-drawer-layer--mobile-fullscreen .app-drawer-drag-zone {
+    display: none;
   }
 
   .app-drawer-handle {

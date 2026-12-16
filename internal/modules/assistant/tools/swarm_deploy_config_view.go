@@ -7,7 +7,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 )
@@ -21,6 +21,8 @@ type globalConfiguration struct {
 }
 
 type configOverview struct {
+	Cron              cronSettings              `json:"cron"`
+	Cluster           clusterSettings           `json:"cluster"`
 	GitOps            gitOpsSettings            `json:"gitops"`
 	Deployments       deploymentSettings        `json:"deployments"`
 	ReleaseManagement releaseManagementSettings `json:"releaseManagement"`
@@ -31,6 +33,14 @@ type configOverview struct {
 	HealthServer      healthServerSettings      `json:"healthServer"`
 	Assistant         assistantSettings         `json:"assistant"`
 	Hostings          hostingSettings           `json:"hostings"`
+}
+
+type cronSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
+type clusterSettings struct {
+	JournalEnabled bool `json:"journalEnabled"`
 }
 
 type gitOpsSettings struct {
@@ -158,7 +168,9 @@ func projectGlobalConfiguration(
 
 	return globalConfiguration{
 		overview: configOverview{
-			GitOps: gitOps,
+			Cron:    cronSettings{Enabled: strings.TrimSpace(spec.Cron.Endpoint) != ""},
+			Cluster: clusterSettings{JournalEnabled: strings.TrimSpace(spec.Cluster.Journal.Endpoint) != ""},
+			GitOps:  gitOps,
 			Deployments: deploymentSettings{
 				PollInterval:          configDuration(spec.Deployments.PollInterval.Value),
 				InitJobDefaultTimeout: configDuration(spec.Deployments.InitJobs.MaxDuration.Value),
@@ -192,6 +204,10 @@ func projectGlobalConfiguration(
 
 func (c *globalConfiguration) section(section string) any {
 	switch section {
+	case "cron":
+		return c.overview.Cron
+	case "cluster":
+		return c.overview.Cluster
 	case "gitops":
 		settings := c.overview.GitOps
 		settings.GlobalPolicy.ImageTag = &c.imageTag
@@ -304,10 +320,10 @@ func projectEventNotifications(spec config.NotificationSpec) (notificationSettin
 }
 
 func projectAlertRouting(spec config.NotificationSpec, telegramConfigured bool) []alertRouteSettings {
-	kinds := [...]alertmodel.AlertKind{
-		alertmodel.AlertKindSyncFailed, alertmodel.AlertKindNodeDisconnected, alertmodel.AlertKindGitRepositoryUnavailable,
-		alertmodel.AlertKindServiceDrift, alertmodel.AlertKindMessengerUnavailable,
-		alertmodel.AlertKindMessengerMisconfigured,
+	kinds := [...]alertdomain.AlertKind{
+		alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected, alertdomain.AlertKindGitRepositoryUnavailable,
+		alertdomain.AlertKindServiceDrift, alertdomain.AlertKindMessengerUnavailable,
+		alertdomain.AlertKindMessengerMisconfigured,
 	}
 	routingSettings := make([]alertRouteSettings, 0, len(kinds))
 	for _, kind := range kinds {
@@ -316,13 +332,13 @@ func projectAlertRouting(spec config.NotificationSpec, telegramConfigured bool) 
 		if telegramConfigured {
 			settings.ConfiguredRecipients = len(spec.AlertRecipients(string(kind)))
 			switch kind {
-			case alertmodel.AlertKindMessengerUnavailable:
+			case alertdomain.AlertKindMessengerUnavailable:
 				settings.ConfiguredRecipients = 0
 				settings.RecipientPolicy = "disabledForMessengerUnavailable"
-			case alertmodel.AlertKindMessengerMisconfigured:
+			case alertdomain.AlertKindMessengerMisconfigured:
 				settings.RecipientPolicy = "excludeFailingDestination"
-			case alertmodel.AlertKindSyncFailed, alertmodel.AlertKindNodeDisconnected,
-				alertmodel.AlertKindGitRepositoryUnavailable, alertmodel.AlertKindServiceDrift:
+			case alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected,
+				alertdomain.AlertKindGitRepositoryUnavailable, alertdomain.AlertKindServiceDrift:
 			}
 		}
 		if settings.ConfiguredRecipients > 0 {

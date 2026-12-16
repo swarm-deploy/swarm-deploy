@@ -1,0 +1,11 @@
+{
+  "base_url": "https://MODEL_API_HOST/v1",
+  "model": "REPLACE_WITH_EXACT_MODEL_ID",
+  "price_verified_at": "REPLACE_WITH_DATE_AND_REGION",
+  "input_usd_per_million": 0.15,
+  "output_usd_per_million": 0.60,
+  "max_billable_input_tokens": 32768,
+  "max_billable_output_tokens": 8192,
+  "attempt_reserve_usd": 0.05,
+  "request_options": {}
+}

@@ -7,12 +7,15 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
 // ListSwarmServices returns live services directly from Docker Swarm.
-func (h *handler) ListSwarmServices(ctx context.Context) (*generated.SwarmServicesResponse, error) {
-	services, err := h.serviceInspector.ListServices(ctx, swarm.ListServicesFilter{})
+func (h *handler) ListSwarmServices(
+	ctx context.Context, params generated.ListSwarmServicesParams,
+) (*generated.SwarmServicesResponse, error) {
+	services, err := h.serviceInspector.ListServices(ctx, swarm.ListServicesFilter{NodeIDs: params.NodeID})
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to list swarm services", slog.Any("err", err))
 
@@ -25,6 +28,7 @@ func (h *handler) ListSwarmServices(ctx context.Context) (*generated.SwarmServic
 		if len(networks) == 0 {
 			networks = service.ServiceSpec.Networks //nolint:staticcheck // Legacy service-level attachments.
 		}
+		_, cron := service.Labels[labelsdict.CronScheduleLabelKey]
 		item := generated.SwarmService{
 			ID:       service.ID,
 			Name:     service.Name,
@@ -32,6 +36,7 @@ func (h *handler) ListSwarmServices(ctx context.Context) (*generated.SwarmServic
 			Stack:    service.Stack,
 			Image:    service.Image,
 			Mode:     service.Mode,
+			Cron:     cron,
 			Replicas: generated.SwarmServiceReplicas{
 				Running: toInt64FromUint64(service.RunningTasks),
 				Desired: toInt64FromUint64(service.DesiredTasks),

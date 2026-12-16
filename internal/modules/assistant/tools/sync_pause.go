@@ -12,12 +12,19 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
 )
 
-type syncPauseService interface {
+// SyncPauseService reads and mutates GitOps Pause Sync policies.
+type SyncPauseService interface {
+	// GetStack returns the active Pause Sync state for a stack and its services.
 	GetStack(ctx context.Context, stack string) (syncpause.StackState, error)
+	// GetService returns the active Pause Sync state for a single service.
 	GetService(ctx context.Context, stack, service string) (syncpause.ServiceState, error)
+	// SetStack sets or updates a stack-level Pause Sync policy.
 	SetStack(ctx context.Context, stack string, expiresAt *time.Time) (bool, error)
+	// SetService sets or updates a service-level Pause Sync policy.
 	SetService(ctx context.Context, stack, service string, expiresAt *time.Time) (bool, error)
+	// ResumeStack removes a direct stack-level Pause Sync policy.
 	ResumeStack(ctx context.Context, stack string) (bool, error)
+	// ResumeService removes a direct service-level Pause Sync policy.
 	ResumeService(ctx context.Context, stack, service string) (bool, error)
 }
 
@@ -87,14 +94,18 @@ func validatePauseTarget(request syncPauseRequest) (syncpause.Scope, error) {
 }
 
 // SyncPauseGet reads direct and effective GitOps pause policy.
-type SyncPauseGet struct{ pauses syncPauseService }
+type SyncPauseGet struct{ pauses SyncPauseService }
 
-func NewSyncPauseGet(pauses syncPauseService) *SyncPauseGet { return &SyncPauseGet{pauses: pauses} }
+// NewSyncPauseGet creates the sync_pause_get tool.
+func NewSyncPauseGet(pauses SyncPauseService) *SyncPauseGet { return &SyncPauseGet{pauses: pauses} }
 
 func (t *SyncPauseGet) Definition() routing.ToolDefinition {
-	return routing.ToolDefinition{Name: config.AssistantToolNameSyncPauseGet,
+	return routing.ToolDefinition{
+		Name:                 config.AssistantToolNameSyncPauseGet,
+		Category:             "deployments",
 		Description:          "Reads direct and effective Pause Sync state from GitOps.",
-		ParametersJSONSchema: pauseRequestSchema(false), Request: syncPauseRequest{}}
+		ParametersJSONSchema: pauseRequestSchema(false), Request: syncPauseRequest{},
+	}
 }
 
 func (t *SyncPauseGet) Execute(ctx context.Context, request routing.Request) (routing.Response, error) {
@@ -146,9 +157,10 @@ func (t *SyncPauseGet) Execute(ctx context.Context, request routing.Request) (ro
 }
 
 // SyncPauseSet creates or changes a direct GitOps pause.
-type SyncPauseSet struct{ pauses syncPauseService }
+type SyncPauseSet struct{ pauses SyncPauseService }
 
-func NewSyncPauseSet(pauses syncPauseService) *SyncPauseSet { return &SyncPauseSet{pauses: pauses} }
+// NewSyncPauseSet creates the sync_pause_set tool.
+func NewSyncPauseSet(pauses SyncPauseService) *SyncPauseSet { return &SyncPauseSet{pauses: pauses} }
 
 func (t *SyncPauseSet) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{Name: config.AssistantToolNameSyncPauseSet,
@@ -180,9 +192,10 @@ func (t *SyncPauseSet) Execute(ctx context.Context, request routing.Request) (ro
 }
 
 // SyncPauseResume removes only the requested direct pause.
-type SyncPauseResume struct{ pauses syncPauseService }
+type SyncPauseResume struct{ pauses SyncPauseService }
 
-func NewSyncPauseResume(pauses syncPauseService) *SyncPauseResume {
+// NewSyncPauseResume creates the sync_pause_resume tool.
+func NewSyncPauseResume(pauses SyncPauseService) *SyncPauseResume {
 	return &SyncPauseResume{pauses: pauses}
 }
 

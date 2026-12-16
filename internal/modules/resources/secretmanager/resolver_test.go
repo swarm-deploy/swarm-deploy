@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -52,9 +52,9 @@ func TestResolverUsesPersistedServiceResources(t *testing.T) {
 
 	ctx := context.Background()
 	store := servicestore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, store.ReplaceStack(ctx, "infra", []model.Info{
+	require.NoError(t, store.ReplaceStack(ctx, "infra", []servicedomain.Info{
 		{
-			Metadata: metadata.Metadata{Type: stype.SecretManager},
+			Metadata: servicedomain.Metadata{Type: stype.SecretManager},
 			Name:     "cloud-secrets",
 			Image:    "ghcr.io/swarm-deploy/cloud-secrets:v0.4.1",
 			Environment: map[string]string{
@@ -62,7 +62,7 @@ func TestResolverUsesPersistedServiceResources(t *testing.T) {
 			},
 		},
 		{
-			Metadata: metadata.Metadata{Type: stype.Database},
+			Metadata: servicedomain.Metadata{Type: stype.Database},
 			Name:     "postgres",
 			Image:    "postgres:18",
 		},
@@ -85,9 +85,9 @@ func TestResolverKeepsClassificationSeparateFromControlCapability(t *testing.T) 
 
 	ctx := context.Background()
 	store := servicestore.NewSQLStore(testutil.OpenSQLite(t))
-	require.NoError(t, store.ReplaceStack(ctx, "infra", []model.Info{
+	require.NoError(t, store.ReplaceStack(ctx, "infra", []servicedomain.Info{
 		{
-			Metadata: metadata.Metadata{Type: stype.SecretManager},
+			Metadata: servicedomain.Metadata{Type: stype.SecretManager},
 			Name:     "cloud-secrets",
 			Image:    "ghcr.io/swarm-deploy/cloud-secrets:v0.4.1",
 		},

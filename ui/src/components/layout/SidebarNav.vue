@@ -28,14 +28,14 @@ const themeOptions: Array<{ value: ThemeMode; label: string }> = [
 const appVersion = computed(() => formatVersion(__SWARM_DEPLOY_VERSION__));
 const buildTimeTitle = computed(() => formatBuildTime(__SWARM_DEPLOY_BUILD_TIME__));
 
-const links = [
+const links = computed(() => [
   { to: "/overview", label: t("common.overview"), icon: "overview" },
   { to: "/realtime", label: t("common.realtime"), icon: "realtime" },
   { to: "/graph", label: t("navigation.graph"), icon: "graph" },
   { to: "/cluster", label: t("navigation.cluster"), icon: "cluster" },
   { to: "/networks", label: t("common.networks"), icon: "networks" },
   { to: "/secrets", label: t("common.secrets"), icon: "secrets" },
-];
+]);
 
 const secondaryLinks = [{ to: "/events", label: t("navigation.eventsAlerts"), icon: "events" }];
 

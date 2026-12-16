@@ -95,4 +95,13 @@ describe("NetworksView", () => {
     expect(summaries[0].get(".networks-managed-label").classes()).toContain("network-managed-tooltip");
     expect(summaries[1].findAll(".networks-mobile-details dt").map((item) => item.text())).not.toContain("Labels:");
   });
+
+  it("shows catalog loading errors", async () => {
+    vi.mocked(fetchNetworks).mockReset().mockRejectedValue(new Error("Catalog unavailable"));
+    const wrapper = mount(NetworksView, { global: { stubs: { RouterLink: RouterLinkStub } } });
+    await flushPromises();
+
+    expect(wrapper.get('[role="alert"]').text()).toContain("Catalog unavailable");
+    expect(wrapper.findAll("tbody tr")).toHaveLength(0);
+  });
 });

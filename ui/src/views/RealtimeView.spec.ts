@@ -1,10 +1,16 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import RealtimeView from "./RealtimeView.vue";
+import { usePageStore } from "../stores/page";
+
+vi.hoisted(() => {
+  window.matchMedia = () => ({ matches: false }) as MediaQueryList;
+});
 
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }));
-vi.mock("vue-router", () => ({ useRoute: () => route }));
+vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ replace: vi.fn() }) }));
 
 const apiMocks = vi.hoisted(() => ({
   fetchSwarmServices: vi.fn(),
@@ -55,7 +61,11 @@ function taskDetails(id: string) {
 }
 
 async function mountView() {
-  const wrapper = mount(RealtimeView, { global: { stubs: { Teleport: true, RouterLink: true } } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const wrapper = mount(RealtimeView, {
+    global: { plugins: [pinia], stubs: { Teleport: true, RouterLink: true } },
+  });
   await flushPromises();
   return wrapper;
 }
@@ -71,6 +81,19 @@ describe("RealtimeView", () => {
     expect(wrapper.find(".meta").exists()).toBe(false);
     expect(wrapper.get('[aria-label="Collapse api"]').attributes("aria-expanded")).toBe("true");
     expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledExactlyOnceWith("one");
+    wrapper.unmount();
+  });
+
+  it("filters a standalone link separately from a stack service with the same name", async () => {
+    route.query = { service: "proxy" };
+    apiMocks.fetchSwarmServices.mockResolvedValue({ services: [
+      ...services,
+      { ...services[0], id: "stack-proxy", name: "proxy", full_name: "infra_proxy" },
+    ] });
+    const wrapper = await mountView();
+    expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
+    expect(wrapper.get(".realtime-service-row").text()).toContain("Standalone");
+    expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledExactlyOnceWith("four");
     wrapper.unmount();
   });
 
@@ -103,6 +126,7 @@ describe("RealtimeView", () => {
     expect(wrapper.find(".realtime-auto-refresh").exists()).toBe(false);
     expect(wrapper.find(".realtime-refresh-status").exists()).toBe(false);
     expect(wrapper.get(".realtime-live-indicator").text()).toBe("Live");
+    expect(usePageStore().status).toEqual({ label: "Live", tone: "success" });
     expect(wrapper.findAll(".realtime-refresh-option").map((option) => option.text())).toEqual([
       "Off", "5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h",
     ]);
@@ -116,6 +140,7 @@ describe("RealtimeView", () => {
     await wrapper.findAll(".realtime-refresh-option")[0].trigger("click");
     expect(wrapper.get(".realtime-refresh-dropdown > summary").text()).toBe("Off");
     expect(wrapper.get(".realtime-live-indicator").text()).toBe("Paused");
+    expect(usePageStore().status).toEqual({ label: "Paused", tone: "muted" });
     expect(window.localStorage.getItem("realtime.refreshInterval")).toBe("0");
 
     await vi.advanceTimersByTimeAsync(60_000);
@@ -329,12 +354,18 @@ describe("RealtimeView", () => {
     await taskButtons[0].trigger("click");
     await taskButtons[1].trigger("click");
     await flushPromises();
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-history");
+    const drawer = wrapper.get('.app-drawer-layer--mobile-fullscreen [aria-labelledby="realtime-task-drawer-title"]');
+    expect(drawer.attributes("aria-modal")).toBe("true");
+    expect(drawer.get("#realtime-task-drawer-title").text()).toBe("Slot 1");
+    expect(drawer.get(".realtime-task-details").text()).toContain("task-history");
 
     resolveFirst(taskDetails("task-current"));
     await flushPromises();
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-history");
-    expect(wrapper.get(".realtime-task-panel").text()).not.toContain("task-current");
+    expect(drawer.get(".realtime-task-details").text()).toContain("task-history");
+    expect(drawer.get(".realtime-task-details").text()).not.toContain("task-current");
+
+    await drawer.get('[aria-label="Close task details"]').trigger("click");
+    expect(wrapper.find('[aria-labelledby="realtime-task-drawer-title"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -515,14 +546,15 @@ describe("Realtime service scaling", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(apiMocks.scaleSwarmService).toHaveBeenCalledExactlyOnceWith("one", 0);
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(wrapper.find('form[role="dialog"]').exists()).toBe(false);
+    expect(wrapper.get('[aria-labelledby="realtime-task-drawer-title"]').attributes("aria-modal")).toBe("true");
     expect(apiMocks.fetchSwarmServices).toHaveBeenCalledTimes(2);
     expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledTimes(2);
     expect(wrapper.get<HTMLInputElement>('input[type="search"]').element.value).toBe("infra_api");
     expect(wrapper.findAll(".realtime-service-row")).toHaveLength(1);
     expect(wrapper.findAll(".realtime-task-row")).toHaveLength(2);
     expect(wrapper.get(".realtime-state-cell").text()).toBe("2/0");
-    expect(wrapper.get(".realtime-task-panel").text()).toContain("task-current");
+    expect(wrapper.get(".realtime-task-details").text()).toContain("task-current");
     wrapper.unmount();
   });
 

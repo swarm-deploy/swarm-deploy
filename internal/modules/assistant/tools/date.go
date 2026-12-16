@@ -31,7 +31,8 @@ func NewDate(defaultLocation *time.Location) *Date {
 // Definition returns tool metadata visible to the model.
 func (d *Date) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name: config.AssistantToolNameDate,
+		Name:     config.AssistantToolNameDate,
+		Category: "platform",
 		Description: fmt.Sprintf(
 			"Returns current time in the configured system.timezone (%s) by default. "+
 				"Call before interpreting relative dates such as today, yesterday, this morning, after midnight, "+

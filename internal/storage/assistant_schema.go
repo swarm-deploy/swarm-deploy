@@ -10,7 +10,10 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-const secondPrimaryKeyColumn = 2
+const (
+	secondPrimaryKeyColumn = 2
+	thirdPrimaryKeyColumn  = 3
+)
 
 type sqliteColumn struct {
 	Name       string  `db:"name"`
@@ -41,11 +44,33 @@ var assistantTableColumns = map[string][]expectedSQLiteColumn{
 		{name: "unread", typeName: "BOOLEAN", notNull: true, defaultSQL: "FALSE"},
 		{name: "primary_artifact", typeName: "TEXT"},
 		{name: "read_only", typeName: "BOOLEAN", notNull: true, defaultSQL: "FALSE"},
+		{name: "incident_investigation", typeName: "BOOLEAN", notNull: true, defaultSQL: "FALSE"},
 	},
 	"assistant_turns": {
 		{name: "chat_id", typeName: "TEXT", notNull: true, primaryKey: 1},
 		{name: "sequence", typeName: "INTEGER", notNull: true, primaryKey: secondPrimaryKeyColumn},
 		{name: "payload", typeName: "TEXT", notNull: true},
+		{name: "created_at", typeName: "TIMESTAMP"},
+	},
+	"assistant_artifacts": {
+		{name: "id", typeName: "TEXT", notNull: true, primaryKey: 1},
+		{name: "chat_id", typeName: "TEXT", notNull: true},
+		{name: "turn_sequence", typeName: "INTEGER"},
+		{name: "type", typeName: "TEXT", notNull: true},
+		{name: "logical_key", typeName: "TEXT"},
+		{name: "label", typeName: "TEXT", notNull: true},
+		{name: "summary", typeName: "TEXT", notNull: true, defaultSQL: "''"},
+		{name: "search_text", typeName: "TEXT", notNull: true, defaultSQL: "''"},
+		{name: "url", typeName: "TEXT", notNull: true, defaultSQL: "''"},
+		{name: "payload", typeName: "TEXT", notNull: true, defaultSQL: "'{}'"},
+		{name: "occurred_at", typeName: "TIMESTAMP"},
+		{name: "created_at", typeName: "TIMESTAMP"},
+		{name: "updated_at", typeName: "TIMESTAMP"},
+	},
+	"assistant_artifact_resources": {
+		{name: "artifact_id", typeName: "TEXT", notNull: true, primaryKey: 1},
+		{name: "stack", typeName: "TEXT", notNull: true, primaryKey: secondPrimaryKeyColumn},
+		{name: "service", typeName: "TEXT", notNull: true, primaryKey: thirdPrimaryKeyColumn},
 	},
 	"assistant_rag_embeddings": {
 		{name: "stack", typeName: "TEXT", notNull: true, primaryKey: 1},

@@ -7,6 +7,7 @@ import { computed, ref, watch } from "vue";
 import AppModal from "../common/AppModal.vue";
 import { useOverviewStore } from "../../stores/overview";
 import AppTabs from "../common/AppTabs.vue";
+import DeploymentIcon from "./DeploymentIcon.vue";
 
 type ManifestTab = "desired" | "live";
 
@@ -17,14 +18,7 @@ const tabs = [
   { value: "live", label: t("stack.live"), id: "live-manifest-tab", panelId: "stack-manifest-panel" },
 ] as const;
 
-const modalTitle = computed(() => {
-  const stackName = String(overviewStore.stackManifestStack || "").trim();
-  if (!stackName) {
-    return t("stack.manifest");
-  }
-
-  return t("stack.manifestFor", { stack: stackName });
-});
+const composeFile = computed(() => overviewStore.stackManifestComposeFile || t("common.notApplicable"));
 const desiredManifest = computed(() => overviewStore.stackManifestDesired);
 const liveManifest = computed(() => overviewStore.stackManifestLive);
 const desiredManifestHtml = computed(() => highlightManifest(desiredManifest.value));
@@ -88,10 +82,14 @@ watch(
     @close="closeStackManifestModal"
   >
     <template #title>
-      <h2 id="stack-manifest-title">{{ modalTitle }}</h2>
+      <h2 id="stack-manifest-title">{{ t('stack.manifestComparisonTitle') }}</h2>
     </template>
 
     <div class="modal-body">
+      <div class="manifest-source">
+        <DeploymentIcon name="config" />
+        <span>{{ t('stack.composeSource', { path: composeFile }) }}</span>
+      </div>
       <p v-if="overviewStore.stackManifestLoading" class="meta">{{ t('stack.loadingManifest') }}</p>
       <p v-else-if="overviewStore.stackManifestError" class="meta">
         {{ t('stack.manifestError', { error: overviewStore.stackManifestError }) }}
@@ -123,3 +121,9 @@ watch(
     </div>
   </AppModal>
 </template>
+
+<style scoped>
+.manifest-source { display: flex; align-items: flex-start; gap: 7px; min-width: 0; color: var(--muted); font-size: .82rem; }
+.manifest-source :deep(svg) { width: 16px; height: 16px; margin-top: 1px; }
+.manifest-source span { min-width: 0; overflow-wrap: anywhere; }
+</style>

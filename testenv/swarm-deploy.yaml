@@ -13,20 +13,19 @@ gitops:
   stacks:
     file: stacks.yaml
 
-assistant:
-  enabled: true
-  model:
-    name: gpt-4o-mini
-    embeddingName: text-embedding-3-small
-    openai:
-      baseUrl: https://api.openai.com/v1
-      apiTokenPath: /run/secrets/openai_api_token
-
 system:
   tracing:
     transport: http
     exporter:
       endpoint: http://jaeger:4318/v1/traces
+
+cluster:
+  journal:
+    endpoint: node-journal:9090
+
+# The test environment runs without an external Cron Controller.
+cron:
+  endpoint: ""
 
 healthServer:
   address: ":8082"

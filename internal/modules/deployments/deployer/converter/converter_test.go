@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -605,11 +604,19 @@ func TestConvertStopGracePeriod(t *testing.T) {
 	}
 }
 
-func TestConvertProjectComposeExample(t *testing.T) {
-	// Read the actual repository example to catch unsupported fields in supported Swarm options.
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "example", "01-basic", "docker-compose.yaml"))
-	require.NoError(t, err)
-	desired := parseStack(t, string(raw))
+func TestConvertSwarmDeployCompose(t *testing.T) {
+	desired := parseStack(t, `
+services:
+  swarm-deploy:
+    image: swarmdeployorg/swarm-deploy:0.16.2
+    stop_grace_period: 30s
+    configs:
+      - source: swarm-deploy
+        target: /etc/swarm-deploy/swarm-deploy.yaml
+        mode: 0400
+configs:
+  swarm-deploy: {}
+`)
 	require.Len(t, desired.Services, 1)
 
 	converter, networks, configs, _ := newTestConverter(t)

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { enumLabel, plural, t } from "../i18n";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import { fetchNetworks } from "../api/cluster";
 import { fetchServiceDeployments, fetchServiceStatus } from "../api/overview";
 import { fetchServices, fetchSwarmServices } from "../api/services";
 import type { NetworkInfo, ServiceDeploymentStatus, ServiceDeploymentResponse, ServiceInfo, ServiceStatusResponse, SwarmService } from "../api/types";
+import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
 import AppModal from "../components/common/AppModal.vue";
@@ -16,10 +17,12 @@ import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
+import ServiceResourceProfile from "../components/services/ServiceResourceProfile.vue";
 import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import ServiceSyncPauseModal from "../components/services/ServiceSyncPauseModal.vue";
+import { useConfigStore } from "../stores/config";
 import { useOverviewStore } from "../stores/overview";
-import { formatBytes, formatDate, formatNanoCPU } from "../utils/format";
+import { formatDate } from "../utils/format";
 
 const repositoryIcons = new Map([
   ["github.com", "M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.88c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.64-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02A9.58 9.58 0 0 1 12 6.52c.85 0 1.69.11 2.48.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v3.08c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"],
@@ -30,6 +33,7 @@ const repositoryIcons = new Map([
 
 const route = useRoute();
 const overviewStore = useOverviewStore();
+const configStore = useConfigStore();
 
 const stackName = computed(() => String(route.params.stack ?? ""));
 const serviceName = computed(() => String(route.params.service ?? ""));
@@ -46,20 +50,16 @@ const networks = ref<NetworkInfo[]>([]);
 const deployments = ref<ServiceDeploymentResponse[]>([]);
 const deploymentsLoading = ref(true);
 const deploymentsError = ref("");
-const menu = ref<HTMLDetailsElement | null>(null);
 const labelsModalOpen = ref(false);
 const syncPauseOpen = ref(false);
-
-function handleDocumentClick(event: MouseEvent) {
-  if (menu.value && !menu.value.contains(event.target as Node)) menu.value.open = false;
-}
-
-onMounted(() => document.addEventListener("click", handleDocumentClick, true));
-onUnmounted(() => document.removeEventListener("click", handleDocumentClick, true));
 
 const spec = computed(() => serviceStatus.value?.spec);
 const liveService = computed(() => swarmServices.value?.find((service) =>
   service.stack === stackName.value && service.name === serviceName.value));
+const cronHistoryRoute = computed(() => {
+  if (!configStore.cronEnabled || !liveService.value?.cron) return;
+  return { name: "realtime", query: { stack: stackName.value, service: serviceName.value, cronHistory: "1" } };
+});
 const replicaCounts = computed(() => liveService.value?.replicas);
 const image = computed(() => serviceInfo.value?.image || spec.value?.image);
 const repository = computed(() => {
@@ -138,8 +138,8 @@ const attachedNetworks = computed(() => networkTargets.value.map((target) => ({
 const configs = computed(() => spec.value?.configs ?? []);
 const secrets = computed(() => spec.value?.secrets ?? []);
 
-function openPause() {
-  if (menu.value) menu.value.open = false;
+function openPause(closeMenu: () => void) {
+  closeMenu();
   syncPauseOpen.value = true;
 }
 
@@ -163,7 +163,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   deploymentsError.value = "";
   labelsModalOpen.value = false;
   syncPauseOpen.value = false;
-  if (menu.value) menu.value.open = false;
 
   void fetchServiceStatus(stack, service).then((status) => {
     if (current) serviceStatus.value = status;
@@ -213,15 +212,20 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
         </div>
       </div>
       <div class="service-heading-actions">
+        <AppButton
+          v-if="cronHistoryRoute" :to="cronHistoryRoute" variant="secondary" compact class="service-realtime-link"
+          :aria-label="t('cron.historyLink')" :title="t('cron.historyLink')"
+        >
+          <SidebarIcon name="cron" /><span>{{ t('cron.historyLink') }}</span>
+        </AppButton>
         <AppButton :to="realtimeRoute" variant="secondary" compact class="service-realtime-link" :aria-label="t('service.openRealtime', { service: serviceName })" :title="t('common.realtime')">
           <SidebarIcon name="realtime" /><span>{{ t('common.realtime') }}</span>
         </AppButton>
-        <details v-if="serviceStatus" ref="menu" class="service-actions" @keydown.esc="menu && (menu.open = false)">
-          <summary :aria-label="t('service.actions')" :title="t('service.actions')">⋯</summary>
-          <div class="service-actions-items">
-            <button type="button" @click="openPause">{{ t('common.pauseSync') }}</button>
-          </div>
-        </details>
+        <AppActionMenu v-if="serviceStatus" :label="t('service.actions')">
+          <template #default="{ close }">
+            <button type="button" @click="openPause(close)">{{ t('common.pauseSync') }}</button>
+          </template>
+        </AppActionMenu>
       </div>
     </header>
 
@@ -232,7 +236,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
       <p v-if="loadingError || runtimeError" class="meta" role="status">{{ loadingError || runtimeError }}</p>
       <div class="service-dossier">
         <div class="service-primary">
-          <AppPanel tag="section" class="service-section service-metadata" header-class="service-metadata-header" aria-labelledby="service-metadata-title">
+          <AppPanel tag="section" class="service-section detail-section service-metadata" header-class="service-metadata-header" aria-labelledby="service-metadata-title">
             <template #header>
               <h3 id="service-metadata-title">{{ t('common.service') }}</h3>
               <ServiceReplicasBadge
@@ -314,17 +318,14 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             </AppTable>
           </AppPanel>
 
-          <AppPanel v-if="spec" tag="section" class="service-section" aria-labelledby="service-resources-title">
-            <template #header><h3 id="service-resources-title">{{ t('common.resources') }}</h3></template>
-            <AppTable summary fixed :aria-label="t('service.resources')">
-              <tr><th scope="row">{{ t('service.memory') }}</th><td>{{ spec.requested_ram_bytes ? formatBytes(spec.requested_ram_bytes) : 0 }} / {{ spec.limit_ram_bytes ? formatBytes(spec.limit_ram_bytes) : "∞" }}</td></tr>
-              <tr><th scope="row">{{ t('service.cpu') }}</th><td>{{ spec.requested_cpu_nano ? formatNanoCPU(spec.requested_cpu_nano) : 0 }} / {{ spec.limit_cpu_nano ? formatNanoCPU(spec.limit_cpu_nano) : "∞" }}</td></tr>
-            </AppTable>
-          </AppPanel>
+          <ServiceResourceProfile
+            :service="liveService?.full_name || (stackName ? stackName + '_' + serviceName : serviceName)"
+            :spec="spec"
+          />
         </div>
 
         <div class="service-related">
-          <AppPanel tag="section" class="service-section" aria-labelledby="service-related-title">
+          <AppPanel tag="section" class="service-section detail-section" aria-labelledby="service-related-title">
             <template #header><h3 id="service-related-title">{{ t('service.related') }}</h3></template>
             <ul v-if="attachedNetworks.length || secrets.length || configs.length" class="service-entities">
               <li v-for="{ target, info } in attachedNetworks" :key="`network-${target}`">
@@ -346,7 +347,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             <AppTableEmpty v-else :message="t('service.noRelated')" />
           </AppPanel>
 
-          <AppPanel tag="section" class="service-section service-deployments" aria-labelledby="service-deployments-title">
+          <AppPanel tag="section" class="service-section detail-section service-deployments" aria-labelledby="service-deployments-title">
             <template #header>
               <h3 id="service-deployments-title"><RouterLink :to="{ name: 'deployments', query: { stack_name: stackName, service_name: serviceName } }">{{ t('service.deployments') }}</RouterLink></h3>
             </template>
@@ -496,66 +497,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   stroke-width: 1.7;
 }
 
-.service-actions {
-  position: relative;
-}
-
-.service-actions > summary {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--surface-control);
-  cursor: pointer;
-  list-style: none;
-}
-
-.service-actions > summary::-webkit-details-marker {
-  display: none;
-}
-
-.service-actions-items {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 6px);
-  right: 0;
-  display: grid;
-  width: max-content;
-  min-width: 150px;
-  padding: 4px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--shell-chrome-bg);
-}
-
-.service-actions-items > button {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text);
-  font: inherit;
-  font-size: .8rem;
-  text-align: left;
-}
-
-.service-actions-items > button:hover {
-  background: var(--surface-hover);
-  transform: none;
-  filter: none;
-}
-
-.service-actions-items > button:focus-visible {
-  outline: 2px solid var(--accent-focus);
-  outline-offset: -2px;
-}
-
 .service-dossier {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -573,19 +514,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
 .service-related {
   border-inline-start: 1px solid var(--border-subtle);
   padding-inline-start: 24px;
-}
-
-.service-section {
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.service-section h3 {
-  margin: 0 0 8px;
-  color: var(--text);
-  font-size: 1rem;
 }
 
 .service-section h3 a {
@@ -608,29 +536,6 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
 
 .service-section h3 a:hover {
   color: var(--accent-strong);
-}
-
-.service-section :deep(.app-table-wrap) {
-  border-radius: 0;
-  border: 0;
-  border-block-start: 1px solid var(--border-subtle);
-  background: transparent;
-}
-
-.service-section :deep(.app-table--summary tbody th),
-.service-section :deep(.app-table--summary tbody td) {
-  padding: 8px 0;
-  vertical-align: middle;
-  font-size: .84rem;
-}
-
-.service-section :deep(.app-table--summary tbody th) {
-  padding-inline-end: 8px;
-  overflow-wrap: anywhere;
-}
-
-.service-section :deep(.app-table tr:last-child > *) {
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .service-metadata-label {

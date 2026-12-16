@@ -9,12 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/model"
-	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/modelstore"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
+	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
+	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -23,9 +25,9 @@ import (
 )
 
 type serviceHealthTestStores struct {
-	alerts      *alertstore.SQLStore
+	alerts      *alertrepository.SQLStore
 	deployments *deploymentstore.Store
-	service     *deployments.Service
+	service     *deploymentcontroller.Service
 }
 
 func newServiceHealthTestStores(t *testing.T) serviceHealthTestStores {
@@ -34,23 +36,23 @@ func newServiceHealthTestStores(t *testing.T) serviceHealthTestStores {
 	clock := serviceHealthTestNow.Add(-time.Hour)
 
 	return serviceHealthTestStores{
-		alerts:      alertstore.NewSQLStore(db),
+		alerts:      alertrepository.NewSQLStore(db),
 		deployments: deploymentstore.NewStore(db),
-		service: deployments.NewService(db, &dispatcher.NopDispatcher{}, deployments.WithClock(func() time.Time {
+		service: deploymentcontroller.NewService(db, &dispatcher.NopDispatcher{}, deploymentcontroller.WithClock(func() time.Time {
 			clock = clock.Add(time.Minute)
 			return clock
 		})),
 	}
 }
 
-func (s serviceHealthTestStores) deploy(t *testing.T, index int, outcome deployments.CompletionOutcome) string {
+func (s serviceHealthTestStores) deploy(t *testing.T, index int, outcome deploymentcontroller.CompletionOutcome) string {
 	t.Helper()
 	attempt, err := s.service.StartIfChanged(
 		t.Context(), "shop", string(rune('a'+index)), deploymentToolCompose(index), true,
 	)
 	require.NoError(t, err)
-	completion := deployments.Completion{Outcome: outcome}
-	if outcome != deployments.CompletionSucceeded {
+	completion := deploymentcontroller.Completion{Outcome: outcome}
+	if outcome != deploymentcontroller.CompletionSucceeded {
 		completion.Diagnostic = errors.New("apply failed")
 	}
 	require.NoError(t, s.service.Complete(t.Context(), attempt.ID, completion))
@@ -95,33 +97,33 @@ func expectServiceHealthLiveAPI(services *swarm.MockServiceManager, live *swarm.
 
 func TestServiceHealthGetCollectsAndLinksEvidence(t *testing.T) {
 	stores := newServiceHealthTestStores(t)
-	succeededID := stores.deploy(t, 0, deployments.CompletionSucceeded)
-	failedID := stores.deploy(t, 1, deployments.CompletionApplyFailed)
+	succeededID := stores.deploy(t, 0, deploymentcontroller.CompletionSucceeded)
+	failedID := stores.deploy(t, 1, deploymentcontroller.CompletionApplyFailed)
 
 	openedAt := serviceHealthTestNow.Add(-time.Hour)
 	resolvedAt := openedAt.Add(time.Minute)
-	alerts := []alertmodel.Alert{
-		{ID: "drift", Fingerprint: "service_drift:service:shop/api", Kind: alertmodel.AlertKindServiceDrift,
-			ResourceType: alertmodel.ResourceTypeService, ResourceID: "shop/api", Status: alertmodel.AlertStatusOpen,
+	alerts := []alertdomain.Alert{
+		{ID: "drift", Fingerprint: "service_drift:service:shop/api", Kind: alertdomain.AlertKindServiceDrift,
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: "shop/api", Status: alertdomain.AlertStatusOpen,
 			Title: "Service drifted", Occurrences: 1, OpenedAt: openedAt, UpdatedAt: openedAt},
-		{ID: "linked", Fingerprint: "sync_failed:stack:shop:linked", Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: alertmodel.ResourceTypeStack, ResourceID: "shop", Status: alertmodel.AlertStatusOpen,
+		{ID: "linked", Fingerprint: "sync_failed:stack:shop:linked", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "shop", Status: alertdomain.AlertStatusOpen,
 			Title: "Synchronization failed", DeploymentID: failedID, Occurrences: 2,
-			Findings: []alertmodel.Finding{{Code: faults.CodeImageNotFound, Summary: "api:b is missing",
+			Findings: []alertdomain.Finding{{Code: faults.CodeImageNotFound, Summary: "api:b is missing",
 				DetectedAt: openedAt}},
 			OpenedAt: openedAt, UpdatedAt: openedAt.Add(time.Minute)},
-		{ID: "unrelated", Fingerprint: "sync_failed:stack:shop:unrelated", Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: alertmodel.ResourceTypeStack, ResourceID: "shop", Status: alertmodel.AlertStatusOpen,
+		{ID: "unrelated", Fingerprint: "sync_failed:stack:shop:unrelated", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "shop", Status: alertdomain.AlertStatusOpen,
 			Title: "Synchronization failed", DeploymentID: "deployment-of-another-service", Occurrences: 1,
 			OpenedAt: openedAt, UpdatedAt: openedAt},
-		{ID: "preparation", Fingerprint: "sync_failed:stack:shop:preparation", Kind: alertmodel.AlertKindSyncFailed,
-			ResourceType: alertmodel.ResourceTypeStack, ResourceID: "shop", Status: alertmodel.AlertStatusOpen,
+		{ID: "preparation", Fingerprint: "sync_failed:stack:shop:preparation", Kind: alertdomain.AlertKindSyncFailed,
+			ResourceType: alertdomain.ResourceTypeStack, ResourceID: "shop", Status: alertdomain.AlertStatusOpen,
 			Title: "Synchronization failed", Occurrences: 1,
 			OpenedAt: openedAt, UpdatedAt: openedAt.Add(-time.Minute)},
-		{ID: "resolved", Fingerprint: "service_drift:service:shop/api:resolved", Kind: alertmodel.AlertKindServiceDrift,
-			ResourceType: alertmodel.ResourceTypeService, ResourceID: "shop/api", Status: alertmodel.AlertStatusResolved,
+		{ID: "resolved", Fingerprint: "service_drift:service:shop/api:resolved", Kind: alertdomain.AlertKindServiceDrift,
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: "shop/api", Status: alertdomain.AlertStatusResolved,
 			Title: "Service drifted", Occurrences: 1, OpenedAt: openedAt, UpdatedAt: resolvedAt, ResolvedAt: &resolvedAt,
-			Resolution: &alertmodel.AlertResolution{Reason: alertmodel.ResolutionReasonRecovered, Message: "recovered"}},
+			Resolution: &alertdomain.AlertResolution{Reason: alertdomain.ResolutionReasonRecovered, Message: "recovered"}},
 	}
 	for _, alert := range alerts {
 		require.NoError(t, stores.alerts.Create(t.Context(), alert))
@@ -130,7 +132,7 @@ func TestServiceHealthGetCollectsAndLinksEvidence(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	services := swarm.NewMockServiceManager(ctrl)
 	expectServiceHealthLiveAPI(services, serviceHealthTestLive(1, time.Hour))
-	tool := newServiceHealthTestTool(t, services, nodeStore(t, []swarm.Node{{ID: "node-1", Status: "ready"}}), stores)
+	tool := newServiceHealthTestTool(t, services, nodeStore(t, []clusterdomain.Node{{ID: "node-1", Status: "ready"}}), stores)
 
 	payload := executeServiceHealth(t.Context(), t, tool)
 
@@ -230,32 +232,32 @@ func TestServiceHealthGetSourceAvailability(t *testing.T) {
 
 func TestServiceHealthGetUsesLastAttemptForRequestedService(t *testing.T) {
 	stores := newServiceHealthTestStores(t)
-	succeededID := stores.deploy(t, 0, deployments.CompletionSucceeded)
+	succeededID := stores.deploy(t, 0, deploymentcontroller.CompletionSucceeded)
 	desired := deploymentToolCompose(1)
 	desired.Compose.Services = append(desired.Compose.Services, compose.Service{Name: "worker", Image: "worker:v1"})
 
-	failed, err := stores.service.StartIfChanged(t.Context(), "shop", "stack-commit", desired, true, deployments.StartOptions{
+	failed, err := stores.service.StartIfChanged(t.Context(), "shop", "stack-commit", desired, true, deploymentcontroller.StartOptions{
 		TargetServices: []string{"api"}, ServiceCommits: map[string]string{"api": "api-commit"},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, failed)
-	require.NoError(t, stores.service.Complete(t.Context(), failed.ID, deployments.Completion{
-		Outcome:    deployments.CompletionConvergenceFailed,
+	require.NoError(t, stores.service.Complete(t.Context(), failed.ID, deploymentcontroller.Completion{
+		Outcome:    deploymentcontroller.CompletionConvergenceFailed,
 		Diagnostic: errors.New("api did not converge"),
 	}))
-	retry, err := stores.service.StartIfChanged(t.Context(), "shop", "retry-commit", desired, false, deployments.StartOptions{
+	retry, err := stores.service.StartIfChanged(t.Context(), "shop", "retry-commit", desired, false, deploymentcontroller.StartOptions{
 		TargetServices: []string{"worker"}, ManualRetry: true,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, retry)
 	require.Equal(t, failed.DeploymentID, retry.DeploymentID)
-	require.NoError(t, stores.service.Complete(t.Context(), retry.ID, deployments.Completion{
-		Outcome: deployments.CompletionSucceeded,
+	require.NoError(t, stores.service.Complete(t.Context(), retry.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionSucceeded,
 	}))
 
 	services := swarm.NewMockServiceManager(gomock.NewController(t))
 	expectServiceHealthLiveAPI(services, serviceHealthTestLive(1, time.Hour))
-	tool := newServiceHealthTestTool(t, services, nodeStore(t, []swarm.Node{{ID: "node-1", Status: "ready"}}), stores)
+	tool := newServiceHealthTestTool(t, services, nodeStore(t, []clusterdomain.Node{{ID: "node-1", Status: "ready"}}), stores)
 	payload := executeServiceHealth(t.Context(), t, tool)
 
 	require.Len(t, payload.Deployments, 2)
@@ -275,9 +277,9 @@ func TestServiceHealthGetUsesLastAttemptForRequestedService(t *testing.T) {
 
 func TestServiceHealthGetReportsPreparationFailureWithoutDeployment(t *testing.T) {
 	stores := newServiceHealthTestStores(t)
-	require.NoError(t, stores.alerts.Create(t.Context(), alertmodel.Alert{
-		ID: "prepare", Fingerprint: "sync_failed:stack:shop", Kind: alertmodel.AlertKindSyncFailed,
-		ResourceType: alertmodel.ResourceTypeStack, ResourceID: "shop", Status: alertmodel.AlertStatusOpen,
+	require.NoError(t, stores.alerts.Create(t.Context(), alertdomain.Alert{
+		ID: "prepare", Fingerprint: "sync_failed:stack:shop", Kind: alertdomain.AlertKindSyncFailed,
+		ResourceType: alertdomain.ResourceTypeStack, ResourceID: "shop", Status: alertdomain.AlertStatusOpen,
 		Title: "Synchronization failed", Message: "services.api: undefined network", FailureStage: "validation",
 		Occurrences: 1, OpenedAt: serviceHealthTestNow, UpdatedAt: serviceHealthTestNow,
 	}))
@@ -334,7 +336,9 @@ func TestServiceHealthGetErrors(t *testing.T) {
 			setup: func(services *swarm.MockServiceManager) {
 				services.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{}, nil)
 			},
-			message: `service "api" not found in stack "shop": no live service and no deployment contains it`,
+			message: `service "api" not found in stack "shop": no live service and no deployment contains it. ` +
+				"Only this exact pair was checked, not all stacks. If the stack was not verified, " +
+				"call service_list with {} and use its stack/service pair before concluding the service is absent",
 		},
 	}
 	for _, testCase := range testCases {
@@ -349,6 +353,35 @@ func TestServiceHealthGetErrors(t *testing.T) {
 			_, err := tool.Execute(t.Context(), routing.Request{Payload: testCase.request})
 
 			require.EqualError(t, err, testCase.message)
+		})
+	}
+}
+
+func TestServiceHealthGetUsesPersistedNodeReadiness(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		nodes       []clusterdomain.Node
+		wantRunning uint64
+	}{
+		{name: "ready", nodes: []clusterdomain.Node{{ID: "node-1", Status: "ready"}}, wantRunning: 1},
+		{name: "down", nodes: []clusterdomain.Node{{ID: "node-1", Status: "down"}}},
+		{name: "missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))
+			require.NoError(t, store.ReplaceSnapshot(t.Context(), tc.nodes))
+			services := swarm.NewMockServiceManager(gomock.NewController(t))
+			expectServiceHealthLiveAPI(services, serviceHealthTestLive(1, time.Hour))
+			tool := newServiceHealthTestTool(t, services, store, newServiceHealthTestStores(t))
+
+			payload := executeServiceHealth(t.Context(), t, tool)
+			assert.Equal(t, serviceHealthSourceOK, payload.Sources.Nodes)
+			require.NotNil(t, payload.Service)
+			assert.Equal(t, tc.wantRunning, payload.Service.Running)
+			if tc.wantRunning == 0 {
+				flag := findServiceHealthFlag(t, payload.Flags, serviceHealthFlagNoRunningTasks)
+				assert.Equal(t, serviceHealthReasonNodeUnavailable, flag.Reason)
+			}
 		})
 	}
 }

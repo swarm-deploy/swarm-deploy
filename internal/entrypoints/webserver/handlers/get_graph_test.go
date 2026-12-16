@@ -8,9 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/enrichment/metadata"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/model"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/modelstore"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	webroute "github.com/swarm-deploy/webroute/api"
@@ -21,16 +20,16 @@ func TestHandlerGetGraph(t *testing.T) {
 
 	testCases := []struct {
 		name     string
-		stacks   map[string][]model.Info
+		stacks   map[string][]servicedomain.Info
 		expected map[string]graphResponseNodeSnapshot
 	}{
 		{
 			name: "builds graph response from stored services",
-			stacks: map[string][]model.Info{
+			stacks: map[string][]servicedomain.Info{
 				"payments": {
 					{
 						Name:     "api",
-						Metadata: metadata.Metadata{Type: serviceType.Application},
+						Metadata: servicedomain.Metadata{Type: serviceType.Application},
 						WebRoutes: []webroute.WebRoute{
 							{From: webroute.Address{Port: "443", Address: "api.example.com"}},
 						},
@@ -41,22 +40,22 @@ func TestHandlerGetGraph(t *testing.T) {
 					},
 					{
 						Name:     "db",
-						Metadata: metadata.Metadata{Type: serviceType.Database},
+						Metadata: servicedomain.Metadata{Type: serviceType.Database},
 					},
 					{
 						Name:     "redis",
-						Metadata: metadata.Metadata{Type: serviceType.Monitoring},
+						Metadata: servicedomain.Metadata{Type: serviceType.Monitoring},
 						WebRoutes: []webroute.WebRoute{
 							{From: webroute.Address{Port: "6379", Address: "redis.internal"}},
 						},
 					},
 					{
 						Name:     "cron",
-						Metadata: metadata.Metadata{Type: serviceType.CronManager},
+						Metadata: servicedomain.Metadata{Type: serviceType.CronManager},
 					},
 					{
 						Name:     "postgres-mcp",
-						Metadata: metadata.Metadata{Type: serviceType.MCP},
+						Metadata: servicedomain.Metadata{Type: serviceType.MCP},
 					},
 				},
 			},
@@ -83,7 +82,7 @@ func TestHandlerGetGraph(t *testing.T) {
 		},
 		{
 			name:     "returns empty graph for empty store",
-			stacks:   map[string][]model.Info{},
+			stacks:   map[string][]servicedomain.Info{},
 			expected: map[string]graphResponseNodeSnapshot{},
 		},
 	}
@@ -93,7 +92,7 @@ func TestHandlerGetGraph(t *testing.T) {
 			t.Parallel()
 
 			ctx := context.Background()
-			store := modelstore.NewSQLStore(testutil.OpenSQLite(t))
+			store := servicestore.NewSQLStore(testutil.OpenSQLite(t))
 
 			stackNames := make([]string, 0, len(testCase.stacks))
 			for stackName := range testCase.stacks {

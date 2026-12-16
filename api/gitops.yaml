@@ -12,13 +12,33 @@ paths:
               examples:
                 development:
                   $ref: './mocks/overview.yaml#/components/examples/StacksResponse'
+  /api/v1/stacks/{stack}:
+    get:
+      operationId: getStack
+      description: |
+        Exact page identity for a configured GitOps stack or a stack referenced by
+        persisted catalog services. GitOps fields are null for catalog-only stacks.
+        Contains no services. Empty names are invalid (400). Read failures return
+        500 with error_message, never a false 404.
+      parameters:
+        - $ref: '#/components/parameters/StackName'
+      responses:
+        '200':
+          description: Stack identity with optional configured GitOps projection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDetailsResponse'
+        '404':
+          description: Neither a configured GitOps stack nor a persisted catalog stack.
   /api/v1/stacks/{stack}/resources:
     get:
       operationId: getStackResources
       description: |
-        Current Docker resources owned by a configured stack, selected by the exact
+        Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
         com.docker.stack.namespace label. Unlabelled external resources are excluded.
-        Returns metadata only, never secret values or config payloads.
+        Returns metadata only, never secret values or config payloads. Invalid names
+        return 400; catalog/resource read failures return 500 with error_message.
       parameters:
         - in: path
           name: stack
@@ -33,6 +53,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StackResourcesResponse'
+        '404':
+          description: Neither a configured GitOps stack nor a persisted catalog stack.
   /api/v1/stacks/{stack}/sync-pauses:
     get:
       operationId: getStackSyncPauses
@@ -330,6 +352,39 @@ components:
           type: integer
           format: int64
           minimum: 0
+    StackDetailsResponse:
+      type: object
+      required: [name, gitops]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        gitops:
+          $ref: '#/components/schemas/GitOpsStackProjection'
+    GitOpsStackProjection:
+      type: object
+      nullable: true
+      required: [compose_file, status]
+      properties:
+        compose_file:
+          type: string
+        status:
+          $ref: '#/components/schemas/StackStatus'
+        last_error:
+          type: string
+        last_commit:
+          type: string
+        last_deploy_at:
+          type: string
+          format: date-time
+        source_digest:
+          type: string
+        effectively_paused_services:
+          type: integer
+          minimum: 0
+        stack_pause_active:
+          type: boolean
+          description: Whether synchronization is paused for the entire stack.
     StackView:
       type: object
       required: [name, compose_file, status]

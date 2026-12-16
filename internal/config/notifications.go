@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/artarts36/specw"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/eventnotify"
 	notificationtemplate "github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/template"
@@ -80,7 +80,7 @@ func (c NotificationSpec) AlertTelegramRoutes(kind string) []TelegramAlertChanne
 
 // AlertTelegramRoutesWithSource reports the chosen rules and whether they are specific to the kind.
 func (c NotificationSpec) AlertTelegramRoutesWithSource(kind string) ([]TelegramAlertChannel, string) {
-	if route, ok := c.Alerts[notificationAlertConfigKey(alertmodel.AlertKind(kind))]; ok {
+	if route, ok := c.Alerts[notificationAlertConfigKey(alertdomain.AlertKind(kind))]; ok {
 		return route.Telegram, "kind"
 	}
 	if route, ok := c.Alerts[notificationAlertNameDefault]; ok {
@@ -116,9 +116,9 @@ func (c NotificationSpec) AlertRecipients(kind string) []events.AlertRecipient {
 func (c NotificationSpec) AlertRecipientsFor(kind, resourceID string) []events.AlertRecipient {
 	recipients := c.AlertRecipients(kind)
 	switch kind {
-	case string(alertmodel.AlertKindMessengerUnavailable):
+	case string(alertdomain.AlertKindMessengerUnavailable):
 		return nil
-	case string(alertmodel.AlertKindMessengerMisconfigured):
+	case string(alertdomain.AlertKindMessengerMisconfigured):
 		channelName, ok := strings.CutPrefix(resourceID, "telegram:")
 		if !ok {
 			return nil
@@ -157,10 +157,10 @@ func (c TelegramAlertChannel) AlertOpenedTemplate(kind string) string {
 	if strings.TrimSpace(c.Opened.Message) != "" {
 		return c.Opened.Message
 	}
-	if kind == string(alertmodel.AlertKindSyncFailed) {
+	if kind == string(alertdomain.AlertKindSyncFailed) {
 		return defaultSyncFailedAlertOpenedTemplate
 	}
-	if kind == string(alertmodel.AlertKindGitRepositoryUnavailable) {
+	if kind == string(alertdomain.AlertKindGitRepositoryUnavailable) {
 		return defaultGitOpenedTemplate
 	}
 	return defaultAlertOpenedTemplate
@@ -171,7 +171,7 @@ func (c TelegramAlertChannel) AlertResolvedTemplate(kind ...string) string {
 	if strings.TrimSpace(c.Resolved.Message) != "" {
 		return c.Resolved.Message
 	}
-	if len(kind) > 0 && kind[0] == string(alertmodel.AlertKindGitRepositoryUnavailable) {
+	if len(kind) > 0 && kind[0] == string(alertdomain.AlertKindGitRepositoryUnavailable) {
 		return defaultGitResolvedTemplate
 	}
 	return defaultAlertResolvedTemplate
@@ -316,41 +316,41 @@ func (c *NotificationSpec) validateTelegramMessenger() []error {
 	return errs
 }
 
-func notificationAlertConfigKey(kind alertmodel.AlertKind) string {
+func notificationAlertConfigKey(kind alertdomain.AlertKind) string {
 	switch kind {
-	case alertmodel.AlertKindSyncFailed:
+	case alertdomain.AlertKindSyncFailed:
 		return notificationAlertNameSyncFailed
-	case alertmodel.AlertKindNodeDisconnected:
+	case alertdomain.AlertKindNodeDisconnected:
 		return notificationAlertNameNodeDisconnected
-	case alertmodel.AlertKindGitRepositoryUnavailable:
+	case alertdomain.AlertKindGitRepositoryUnavailable:
 		return notificationAlertNameGitRepositoryUnavailable
-	case alertmodel.AlertKindMessengerUnavailable:
+	case alertdomain.AlertKindMessengerUnavailable:
 		return notificationAlertNameMessengerUnavailable
-	case alertmodel.AlertKindMessengerMisconfigured:
+	case alertdomain.AlertKindMessengerMisconfigured:
 		return notificationAlertNameMessengerMisconfigured
-	case alertmodel.AlertKindServiceDrift:
+	case alertdomain.AlertKindServiceDrift:
 		return notificationAlertNameServiceDrift
 	default:
 		return string(kind)
 	}
 }
 
-func notificationAlertKind(configKey string) alertmodel.AlertKind {
+func notificationAlertKind(configKey string) alertdomain.AlertKind {
 	switch configKey {
 	case notificationAlertNameSyncFailed:
-		return alertmodel.AlertKindSyncFailed
+		return alertdomain.AlertKindSyncFailed
 	case notificationAlertNameNodeDisconnected:
-		return alertmodel.AlertKindNodeDisconnected
+		return alertdomain.AlertKindNodeDisconnected
 	case notificationAlertNameGitRepositoryUnavailable:
-		return alertmodel.AlertKindGitRepositoryUnavailable
+		return alertdomain.AlertKindGitRepositoryUnavailable
 	case notificationAlertNameMessengerUnavailable:
-		return alertmodel.AlertKindMessengerUnavailable
+		return alertdomain.AlertKindMessengerUnavailable
 	case notificationAlertNameMessengerMisconfigured:
-		return alertmodel.AlertKindMessengerMisconfigured
+		return alertdomain.AlertKindMessengerMisconfigured
 	case notificationAlertNameServiceDrift:
-		return alertmodel.AlertKindServiceDrift
+		return alertdomain.AlertKindServiceDrift
 	default:
-		return alertmodel.AlertKind(configKey)
+		return alertdomain.AlertKind(configKey)
 	}
 }
 

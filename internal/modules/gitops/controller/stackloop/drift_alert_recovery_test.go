@@ -9,9 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
-	alertmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/model"
-	alertstore "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/modelstore"
+	alertlifecycle "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/lifecycle"
+	alertsubscriber "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/application/subscriber"
+	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop/drift"
@@ -27,21 +28,21 @@ func TestDriftAlertRecoveryAfterManualReplicaScale(t *testing.T) {
 		retryDeferred  bool
 		protected      bool
 		wantFixed      bool
-		wantStatus     alertmodel.AlertStatus
+		wantStatus     alertdomain.AlertStatus
 	}{
 		{
 			name:           "regular reconciliation confirms manual recovery",
-			actualReplicas: 3, wantFixed: true, wantStatus: alertmodel.AlertStatusResolved,
+			actualReplicas: 3, wantFixed: true, wantStatus: alertdomain.AlertStatusResolved,
 		},
 		{
 			name:           "deferred retry must not hide confirmed manual recovery",
 			actualReplicas: 3, retryDeferred: true, protected: true,
-			wantFixed: true, wantStatus: alertmodel.AlertStatusResolved,
+			wantFixed: true, wantStatus: alertdomain.AlertStatusResolved,
 		},
 		{
 			name:           "deferred retry retains alert while replica drift remains",
 			actualReplicas: 2, retryDeferred: true, protected: true,
-			wantStatus: alertmodel.AlertStatusOpen,
+			wantStatus: alertdomain.AlertStatusOpen,
 		},
 	}
 
@@ -49,11 +50,9 @@ func TestDriftAlertRecoveryAfterManualReplicaScale(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
 			db, _ := newSQLState(t)
-			alerts := alertstore.NewSQLStore(db)
-			subscriber := alertmanagement.NewSQLSubscriber(
-				alerts, &dispatcher.NopDispatcher{},
-				func(alertmodel.AlertKind) []events.AlertRecipient { return nil }, &config.Config{},
-			)
+			alerts := alertrepository.NewSQLStore(db)
+			subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
+				alertlifecycle.NewLifecycle(alerts, &dispatcher.NopDispatcher{}, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), &config.Config{}))
 			at := time.Now().UTC()
 			require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 				ID: "drift-detected", OccurredAt: at,
@@ -116,7 +115,7 @@ func TestDriftAlertRecoveryAfterManualReplicaScale(t *testing.T) {
 			} else {
 				assert.Zero(t, fixedEvents, "unresolved drift must not publish ServiceDriftFixed")
 			}
-			stored, err := alerts.List(ctx, alertstore.ListFilter{Kind: alertmodel.AlertKindServiceDrift})
+			stored, err := alerts.List(ctx, alertdomain.ListFilter{Kind: alertdomain.AlertKindServiceDrift})
 			require.NoError(t, err)
 			require.Len(t, stored, 1)
 			assert.Equal(t, tt.wantStatus, stored[0].Status)
