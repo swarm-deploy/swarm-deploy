@@ -138,3 +138,71 @@ func TestLogSummaryIgnoresFalseErrorFlags(t *testing.T) {
 		})
 	}
 }
+
+func TestSwarmHTTPLogSummary(t *testing.T) {
+	t.Parallel()
+	var lines []string
+	for i := range 100 {
+		status := 200
+		if i == 5 {
+			status = 503
+		}
+		fields := fmt.Sprintf(`"req_method":"GET","req_uri":"/api/v1/stacks","req_handler":"GET /api/v1/stacks",`+
+			`"x-request-id":"request-%d","trace-id":"%032x"`, i, i+1)
+		lines = append(lines,
+			`{"level":"INFO","msg":"handling request",`+fields+`}`,
+			fmt.Sprintf(`{"level":"INFO","msg":"request handled",%s,"req_status":%d,"latency":%d}`, fields, status, i),
+		)
+	}
+
+	summary, truncated := summarizeLogs(parseServiceLogEntries(lines))
+	require.False(t, truncated)
+	require.Len(t, summary.Groups, 3)
+	assert.Equal(t, 1, summary.Groups[0].Count)
+	assert.Equal(t, 100, summary.Groups[1].Count)
+	assert.Equal(t, 99, summary.Groups[2].Count)
+	assert.Contains(t, summary.Groups[0].Example, "/api/v1/stacks")
+	assertLogSignal(t, lines, summary, "req_status=503")
+}
+
+func TestSwarmDeploymentErrorSummary(t *testing.T) {
+	t.Parallel()
+	const cause = "state=failed exit_code=23: task: non-zero exit (23)"
+	for _, tc := range []struct{ name, message string }{
+		{"Go text", `2026/12/15 23:40:41 ERROR [gopipe] step failed err="` + strings.Repeat("wait: ", 100) + cause + `\ntask logs"`},
+		{"JSON", `{"level":"ERROR","msg":"[gopipe] step failed","pipeline.run_id":"run-1",` +
+			`"pipeline.step_name":"wait for service convergence","err":"` +
+			strings.Repeat("服务: ", 100) + cause + `\nservice job task logs: unavailable"}`},
+		{"logfmt", `level=error msg="sync failed" error="` + strings.Repeat("retry: ", 100) + cause + `"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			lines := []string{tc.message, "2026/12/15 23:40:42 INFO ready"}
+			summary, truncated := summarizeLogs(parseServiceLogEntries(lines))
+			require.True(t, truncated)
+			require.Len(t, summary.Groups, 2)
+			assert.Equal(t, logparser.LevelError, summary.Groups[0].Level)
+			assert.True(t, utf8.ValidString(summary.Groups[0].Example))
+			if tc.name == "JSON" {
+				assert.Contains(t, summary.Groups[0].Example, "wait for service convergence")
+			}
+			assertLogSignal(t, lines, summary, cause)
+		})
+	}
+}
+
+func assertLogSignal(t *testing.T, lines []string, summary *logSummary, signal string) {
+	t.Helper()
+	assert.Contains(t, summary.Groups[0].Example, signal)
+	assert.LessOrEqual(t, len(summary.Groups[0].Example), maxLogExampleBytes)
+	for _, page := range []map[string]any{
+		{"summary": summary, "count": len(lines)},
+		{"logs": lines, "count": len(lines)},
+	} {
+		data, err := json.Marshal(page)
+		require.NoError(t, err)
+		compact := LogResultForHistory(string(data))
+		assert.LessOrEqual(t, len(compact), maxLogHistoryBytes)
+		assert.Contains(t, compact, signal)
+	}
+}

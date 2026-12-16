@@ -50,8 +50,7 @@ func LogResultForHistory(content string) string {
 	if len(page.Summary.Groups) > 0 {
 		page.Summary.Groups = page.Summary.Groups[:1]
 		group := &page.Summary.Groups[0]
-		const previewBytes = 160
-		group.Example, _ = truncateTaskLogText(group.Example, previewBytes)
+		group.Example, _ = truncateLogExample(group.Example, maxLogPreviewBytes)
 	}
 	encoded, err := json.Marshal(page)
 	// Escaping control characters can expand even a short preview.

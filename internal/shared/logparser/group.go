@@ -59,7 +59,8 @@ var variableText = regexp.MustCompile(
 
 func variableAttribute(name string) bool {
 	switch strings.ToLower(name) {
-	case "request_id", "requestid", "request.id", "request-id", "x-request-id", "x_request_id",
+	case "latency", "pipeline.run_id",
+		"request_id", "requestid", "request.id", "request-id", "x-request-id", "x_request_id",
 		"correlation_id", "correlationid", "correlation.id", "correlation-id", "x-correlation-id", "x_correlation_id",
 		"trace_id", "traceid", "trace.id", "trace-id", "x-trace-id", "x_trace_id",
 		"span_id", "spanid", "span.id", "span-id", "x-span-id", "x_span_id",

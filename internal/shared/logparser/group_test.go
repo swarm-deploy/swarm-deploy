@@ -24,6 +24,31 @@ func TestGroupEntries(t *testing.T) {
 		{"request aliases", `{"msg":"done","request.id":"a"}`, `{"msg":"done","request-id":"b"}`, true},
 		{"correlation header", "msg=done X-Correlation-ID=a", "msg=done correlation_id=b", true},
 		{"trace and span", "msg=done trace-id=a span-id=b", "msg=done traceId=c span.id=d", true},
+		{
+			"swarm HTTP timings",
+			`{"msg":"request handled","x-request-id":"abc","req_status":200,"latency":20000}`,
+			`{"msg":"request handled","x-request-id":"def","req_status":200,"latency":30000}`, true,
+		},
+		{
+			"pipeline retries",
+			`{"msg":"[gopipe] step failed","pipeline.run_id":"a","pipeline.step_name":"apply","err":"timeout"}`,
+			`{"msg":"[gopipe] step failed","pipeline.run_id":"b","pipeline.step_name":"apply","err":"timeout"}`, true,
+		},
+		{
+			"different pipeline steps",
+			"msg=failed pipeline.run_id=a pipeline.step_name=apply err=timeout",
+			"msg=failed pipeline.run_id=b pipeline.step_name=wait err=timeout", false,
+		},
+		{
+			"different HTTP targets",
+			"msg=handled req_uri=/api/v1/stacks/a latency=10",
+			"msg=handled req_uri=/api/v1/stacks/b latency=12", false,
+		},
+		{
+			"Go timestamp",
+			"2026/12/15 23:28:30 INFO [controller] run sync reason=interval",
+			"2026/12/15 23:28:34 INFO [controller] run sync reason=interval", true,
+		},
 		{"timing", "msg=done durationMs=1 elapsed-ms=2", "msg=done duration_ms=3 elapsed_ms=4", true},
 		{"different field names", "msg=done status=500", "msg=done code=500", false},
 		{"different nested status", `{"msg":"done","ctx":{"status":200}}`, `{"msg":"done","ctx":{"status":500}}`, false},

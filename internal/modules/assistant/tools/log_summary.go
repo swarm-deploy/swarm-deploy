@@ -19,6 +19,7 @@ const (
 	logModeSummary        = "summary"
 	maxLogSummaryBytes    = 4 << 10
 	maxLogExampleBytes    = 384
+	maxLogPreviewBytes    = 160
 	maxRawServiceLogBytes = 16 << 10
 )
 
@@ -57,7 +58,7 @@ type logExample struct {
 	FirstSeen time.Time `json:"first_seen"`
 	// LastSeen is the observation represented by Example.
 	LastSeen time.Time `json:"last_seen"`
-	// Example is one bounded original message, not a reconstruction.
+	// Example contains a recent log line or its diagnostic fields.
 	Example string `json:"example"`
 }
 
@@ -70,7 +71,7 @@ func summarizeLogs(entries []logparser.Entry) (*logSummary, bool) {
 	truncated := false
 	for _, group := range groups {
 		entry := group.Example
-		sample, shortened := truncateTaskLogText(entry.RawMessage, maxLogExampleBytes)
+		sample, shortened := formatLogExample(entry)
 		example := logExample{
 			Level: entry.Level, Stream: entry.Stream, Count: group.Count,
 			FirstSeen: group.FirstSeen, LastSeen: entry.Timestamp, Example: sample,
@@ -137,7 +138,7 @@ func hasLogFailureFields(fields map[string]any) bool {
 			return true
 		}
 	}
-	for _, key := range []string{"status", "status_code", "http.status_code"} {
+	for _, key := range logStatusFields {
 		var status string
 		switch value := fields[key].(type) {
 		case jsonv1.Number:

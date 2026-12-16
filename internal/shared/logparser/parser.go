@@ -36,7 +36,7 @@ var levels = []Level{LevelTrace, LevelDebug, LevelInfo, LevelWarn, LevelError, L
 const (
 	unixMillisecondsThreshold = 1e12
 	severityCaptureIndex      = 1
-	plainTextTimestampPattern = `\d{4}-\d{2}-\d{2}(?:T|\s)\d{2}:\d{2}:\d{2}` +
+	plainTextTimestampPattern = `\d{4}(?:-\d{2}-\d{2}|/\d{2}/\d{2})(?:T|\s)\d{2}:\d{2}:\d{2}` +
 		`(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?`
 	plainTextLevelPattern = `TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|CRITICAL`
 )
