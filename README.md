@@ -164,19 +164,6 @@ healthServer:
     path: /healthz
 ```
 
-Swarm Deploy stores application data in `<dataDir>/swarm-deploy.sqlite`. To place
-assistant history, artifacts, and the RAG cache in a separate SQLite file, add the
-following field to the existing assistant settings.
-
-```yaml
-assistant:
-  databasePath: .swarm-deploy/assistant.sqlite
-```
-
-Relative paths resolve from the runtime configuration directory. See
-[SQLite storage](./docs/operations/sqlite.md#database-configuration) for backup
-and data-switching behavior.
-
 `gitops.git.pull.interval` defaults to `30s` and controls Git polling. `gitops.sync.interval` defaults to `1m` and controls reconciliation against the local desired state. `gitops.git.pull.timeout` defaults to `2m` and bounds pull operations, including waiting for Git access. `gitops.sync.parallelism` defaults to `1`, running stacks one at a time; increase it explicitly to enable parallel stack reconciliation. Git sync runs dispatch operations asynchronously even when parallelism is `1`.
 
 The 0.15.0 runtime configuration uses module sections. Update older configurations before starting this version. The loader rejects unknown fields, including legacy paths. Stack and network definition files keep their existing formats.
