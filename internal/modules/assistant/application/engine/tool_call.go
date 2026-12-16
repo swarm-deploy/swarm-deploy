@@ -60,6 +60,33 @@ func (e *Engine) executeToolCall(
 	return result, usage, definition.IncidentInvestigation, nil
 }
 
+func isLogTool(name string) bool {
+	return name == string(config.AssistantToolNameServiceLogsGet) ||
+		name == string(config.AssistantToolNameServiceTaskLogsGet)
+}
+
+// The just-completed model request saw the full batch. Shorten only its log
+// messages for future requests. Keep the original calls for postmortems.
+func (s *executionState) compactReviewedLogs() {
+	start := len(s.modelMessages) - len(s.lastToolResults)
+	cloned := false
+	for i, result := range s.lastToolResults {
+		if !result.success || !isLogTool(result.toolName) {
+			continue
+		}
+		content := tools.LogResultForHistory(result.content)
+		if content == result.content {
+			continue
+		}
+		if !cloned {
+			// A provider may still hold the previous request's message slice.
+			s.modelMessages = slices.Clone(s.modelMessages)
+			cloned = true
+		}
+		s.modelMessages[start+i].Content = content
+	}
+}
+
 func (e *Engine) effectiveToolDefinitions(effectiveToolSet map[string]struct{}) []routing.ToolDefinition {
 	const extraMetaToolCapacity = 2
 	definitions := e.tools.Definitions()

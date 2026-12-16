@@ -173,11 +173,17 @@ func collectTurnObservedEntities(
 			call.Name == OperationBlockedToolName || call.Name == OperationPrepareToolName {
 			continue
 		}
-		if checker != nil && (checker.Check(call.Result) || checker.Check(call.Arguments)) {
+		// Log attributes are application data, not verified platform IDs.
+		// The requested service is already present in the tool arguments.
+		result := call.Result
+		if isLogTool(call.Name) {
+			result = ""
+		}
+		if checker != nil && (checker.Check(result) || checker.Check(call.Arguments)) {
 			continue
 		}
 		entities.collectFromJSON(call.Name, call.Arguments)
-		entities.collectFromJSON(call.Name, call.Result)
+		entities.collectFromJSON(call.Name, result)
 	}
 }
 
@@ -247,6 +253,10 @@ func (e *observedEntities) walkObject(toolName string, object map[string]any) {
 	service := firstNonEmptyString(object, "service", "service_name")
 	if stack != "" && service != "" {
 		e.targets = appendBoundedUnique(e.targets, stack+"/"+service)
+	}
+	// Only the top-level service target is relevant. Task filters can contain arbitrary IDs.
+	if isLogTool(toolName) {
+		return
 	}
 	if id := firstNonEmptyString(object, "deployment_id"); id != "" {
 		e.deploymentIDs = appendBoundedUnique(e.deploymentIDs, id)

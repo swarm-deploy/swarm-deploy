@@ -34,9 +34,16 @@ Several independent checks can share one round. A batch containing only schema l
 the limit costs no execution round. A repeated batch or an exhausted execution budget
 triggers one final model request without tools.
 
-The round limit does not cap input tokens. Results accumulate during a request and travel
-with subsequent model calls. Across requests the model sees up to eight previous messages
-from both roles, with shortened replies and a list of observed service, alert and deployment IDs.
+The model sees each fresh service or task log result in full once. If it requests another
+tool, earlier log results larger than 512 bytes are reduced to at most 512 bytes each. The
+compact copy keeps the count, a priority example when available and the service cursor.
+This applies to both raw and grouped logs, including before a final answer without tools.
+The original results remain available for postmortems. Other tools still accumulate during
+the request, so the round limit does not cap total input tokens.
+
+Across user messages the model sees up to eight previous messages from both roles, with
+shortened replies and observed platform IDs. Log bodies are excluded from this history.
+The assistant can request fresh evidence when needed.
 
 ## Waiting for a reply
 
