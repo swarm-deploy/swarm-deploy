@@ -26,6 +26,7 @@ import (
 
 const (
 	maxReadConnections             = 4
+	primarySQLiteFilename          = "swarm-deploy.sqlite"
 	assistantMigrationVersionTable = "assistant_goose_db_version"
 )
 
@@ -39,7 +40,11 @@ type SQLiteDatabases struct {
 
 // OpenSQLite opens the primary SQLite file and applies the application migrations.
 func OpenSQLite(ctx context.Context, dataDir string) (*SQLXDatabase, error) {
-	path, err := canonicalSQLitePath(filepath.Join(dataDir, "swarm-deploy.sqlite"))
+	return openPrimarySQLite(ctx, filepath.Join(dataDir, primarySQLiteFilename))
+}
+
+func openPrimarySQLite(ctx context.Context, path string) (*SQLXDatabase, error) {
+	path, err := canonicalSQLitePath(path)
 	if err != nil {
 		return nil, fmt.Errorf("resolve primary database path: %w", err)
 	}
@@ -50,9 +55,12 @@ func OpenSQLite(ctx context.Context, dataDir string) (*SQLXDatabase, error) {
 
 // OpenSQLiteDatabases opens the primary database and initializes assistant storage when enabled.
 func OpenSQLiteDatabases(
-	ctx context.Context, dataDir string, assistantEnabled bool, assistantPath string,
+	ctx context.Context, dataDir, defaultPath, assistantPath string, assistantEnabled bool,
 ) (*SQLiteDatabases, error) {
-	defaultDB, err := OpenSQLite(ctx, dataDir)
+	if defaultPath == "" {
+		defaultPath = filepath.Join(dataDir, primarySQLiteFilename)
+	}
+	defaultDB, err := openPrimarySQLite(ctx, defaultPath)
 	if err != nil {
 		return nil, fmt.Errorf("open primary database: %w", err)
 	}

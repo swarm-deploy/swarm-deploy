@@ -17,7 +17,7 @@ func TestOpenSQLiteDatabasesSharesCanonicalPath(t *testing.T) {
 	alias := filepath.Join(dir, "assistant.sqlite")
 	require.NoError(t, os.Symlink(path, alias))
 
-	databases, err := OpenSQLiteDatabases(t.Context(), dir, true, alias)
+	databases, err := OpenSQLiteDatabases(t.Context(), dir, "", alias, true)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })
 
@@ -28,7 +28,7 @@ func TestOpenSQLiteDatabasesSharesCanonicalPath(t *testing.T) {
 
 func TestOpenSQLiteDatabasesSkipsDisabledAssistant(t *testing.T) {
 	// A directory cannot be opened as an SQLite file.
-	databases, err := OpenSQLiteDatabases(t.Context(), t.TempDir(), false, t.TempDir())
+	databases, err := OpenSQLiteDatabases(t.Context(), t.TempDir(), "", t.TempDir(), false)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })
 
@@ -38,13 +38,16 @@ func TestOpenSQLiteDatabasesSkipsDisabledAssistant(t *testing.T) {
 
 func TestOpenSQLiteDatabasesUsesIndependentFiles(t *testing.T) {
 	dir := t.TempDir()
+	primaryPath := filepath.Join(dir, "primary.sqlite")
 	databases, err := OpenSQLiteDatabases(
-		t.Context(), dir, true, filepath.Join(dir, "assistant.sqlite"),
+		t.Context(), dir, primaryPath, filepath.Join(dir, "assistant.sqlite"), true,
 	)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })
 
 	assert.NotSame(t, databases.Default, databases.Assistant)
+	assert.FileExists(t, primaryPath)
+	assert.NoFileExists(t, filepath.Join(dir, "swarm-deploy.sqlite"))
 	assertSQLiteTableExists(t, databases.Default, "outbox_events")
 	assertSQLiteTableExists(t, databases.Default, "assistant_chats")
 	assertSQLiteTableDoesNotExist(t, databases.Assistant, "outbox_events")
@@ -66,7 +69,7 @@ func TestAssistantMigrationsAdoptCommonMigrationSchema(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, legacy.Close())
 
-	databases, err := OpenSQLiteDatabases(t.Context(), dir, true, "")
+	databases, err := OpenSQLiteDatabases(t.Context(), dir, "", "", true)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })
 
@@ -90,7 +93,7 @@ func TestAssistantMigrationsRejectUntrackedDatabase(t *testing.T) {
 	_, err = db.ExecContext(t.Context(), "CREATE TABLE assistant_chats (id TEXT PRIMARY KEY)")
 	require.NoError(t, err)
 
-	_, err = OpenSQLiteDatabases(t.Context(), dir, true, path)
+	_, err = OpenSQLiteDatabases(t.Context(), dir, "", path, true)
 	require.ErrorContains(t, err, "existing SQLite database has no assistant migration history")
 
 	var count int
@@ -102,13 +105,13 @@ func TestAssistantMigrationsRejectUntrackedDatabase(t *testing.T) {
 func TestAssistantDatabaseReopensWithAnAddedColumn(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "assistant.sqlite")
-	databases, err := OpenSQLiteDatabases(t.Context(), dir, true, path)
+	databases, err := OpenSQLiteDatabases(t.Context(), dir, "", path, true)
 	require.NoError(t, err)
 	_, err = databases.Assistant.Exec(t.Context(), "ALTER TABLE assistant_chats ADD COLUMN storage_test_added_column INTEGER")
 	require.NoError(t, err)
 	require.NoError(t, databases.Close())
 
-	reopened, err := OpenSQLiteDatabases(t.Context(), dir, true, path)
+	reopened, err := OpenSQLiteDatabases(t.Context(), dir, "", path, true)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, reopened.Close()) })
 

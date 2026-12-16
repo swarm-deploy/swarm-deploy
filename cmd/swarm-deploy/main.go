@@ -262,7 +262,8 @@ func main() {
 	metricsGroup.BuildInfo.Set(Version, BuildDate)
 
 	databases, err := storage.OpenSQLiteDatabases(
-		ctx, cfg.Spec.DataDir, cfg.Spec.Assistant.Enabled, cfg.Spec.Assistant.DatabasePath,
+		ctx, cfg.Spec.DataDir, cfg.Spec.Database.Default.DSN, cfg.Spec.Database.Assistant.DSN,
+		cfg.Spec.Assistant.Enabled,
 	)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to open databases", slog.Any("err", err))

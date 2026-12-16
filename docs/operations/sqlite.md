@@ -3,23 +3,27 @@
 SQLite is the only supported persistent application store. This is an
 intentional breaking change: data from the previous JSON repositories is not migrated.
 
-At startup, swarm-deploy opens `<dataDir>/swarm-deploy.sqlite` and applies the
+At startup, swarm-deploy opens the primary SQLite file and applies the
 application's Goose migrations. When the assistant is enabled, it then applies
 the assistant migrations to the selected file before initializing the module.
 
 ## Database configuration
 
-The assistant uses the main SQLite file by default. To place assistant data in a
-separate file, add this field to the existing assistant settings.
+The primary database defaults to `<dataDir>/swarm-deploy.sqlite`. Set
+`database.default.dsn` to choose another file. The assistant uses the primary
+file by default. To place assistant data in a separate file, set
+`database.assistant.dsn`.
 
 ```yaml
-assistant:
-  databasePath: .swarm-deploy/assistant.sqlite
+database:
+  assistant:
+    dsn: .swarm-deploy/assistant.sqlite
 ```
 
-Use a persistent SQLite file path. Relative paths resolve from the directory
-containing the runtime configuration. The setting is used only when
-`assistant.enabled` is true and takes effect after a restart.
+Each configured DSN is a persistent SQLite file path. Relative paths resolve
+from the directory containing the runtime configuration. Swarm Deploy uses the
+assistant DSN only when `assistant.enabled` is true. Path changes take effect
+after a restart.
 
 The main database owns the Outbox, Event History, Deployments and Attempts,
 GitOps state, Resources, Alerts, Notifications, Recommendations, and Release
@@ -61,7 +65,7 @@ Back up the main file and any separate assistant file before rollout.
 Each file keeps its own data. Selecting a new empty file starts with empty
 assistant history, artifacts, and cache. Retrieval falls back to lexical search
 until catalog updates rebuild the cache. To move existing assistant data between
-files, use an offline migration. Removing `assistant.databasePath` resumes using
+files, use an offline migration. Removing `database.assistant.dsn` resumes using
 the assistant data in the main file.
 
 Migration `0002_deployment_attempts.sql` is forward-only and strictly additive. It

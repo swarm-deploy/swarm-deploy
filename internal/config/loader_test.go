@@ -28,6 +28,7 @@ func TestLoadRejectsUnknownRuntimeFields(t *testing.T) {
 		{"unknown root", "unknown: true\n", "unknown"},
 		{"legacy git", "git: {}\n", "git"},
 		{"legacy swarm", "swarm: {}\n", "swarm"},
+		{"short database form", "database: {dsn: primary.sqlite}\n", "dsn"},
 		{"removed init jobs timeout", "initJobsTimeout: 10m\n", "initJobsTimeout"},
 		{"legacy nested timeout", "gitops: {git: {pullTimeout: 2m}}\n", "pullTimeout"},
 		{"legacy poll interval", "gitops: {sync: {pollInterval: 30s}}\n", "pollInterval"},
@@ -145,46 +146,70 @@ func TestLoadRuntimeModuleDefaults(t *testing.T) {
 	assert.False(t, cfg.Spec.ReleaseManagement.Enabled)
 }
 
-func TestLoadAssistantDatabasePath(t *testing.T) {
-	absolutePath := filepath.Join(t.TempDir(), "assistant.sqlite")
+func TestLoadDatabasePaths(t *testing.T) {
+	absolutePath := filepath.Join(t.TempDir(), "primary.sqlite")
 	for _, testCase := range []struct {
-		name    string
-		enabled bool
-		path    string
-		want    string
-		wantErr bool
+		name          string
+		assistant     bool
+		database      string
+		wantDefault   string
+		wantAssistant string
+		wantError     string
 	}{
-		{name: "shared", enabled: true},
-		{name: "relative path", enabled: true, path: "data/assistant.sqlite", want: "data/assistant.sqlite"},
-		{name: "absolute path", enabled: true, path: absolutePath, want: absolutePath},
-		{name: "disabled ignores path", path: "file:assistant.sqlite?mode=rwc"},
-		{name: "SQLite URI", enabled: true, path: "file:assistant.sqlite?mode=rwc", wantErr: true},
-		{name: "in memory", enabled: true, path: ":memory:", wantErr: true},
+		{name: "omitted", assistant: true},
+		{
+			name: "default only", database: "database: {default: {dsn: data/primary.sqlite}}\n",
+			wantDefault: "data/primary.sqlite",
+		},
+		{
+			name: "assistant only", assistant: true, database: "database: {assistant: {dsn: data/assistant.sqlite}}\n",
+			wantAssistant: "data/assistant.sqlite",
+		},
+		{
+			name: "split", assistant: true,
+			database:    fmt.Sprintf("database: {default: {dsn: %q}, assistant: {dsn: data/assistant.sqlite}}\n", absolutePath),
+			wantDefault: absolutePath, wantAssistant: "data/assistant.sqlite",
+		},
+		{
+			name: "disabled ignores assistant path", database: "database: {assistant: {dsn: 'file:assistant.sqlite?mode=rwc'}}\n",
+		},
+		{
+			name: "SQLite URI", assistant: true, database: "database: {assistant: {dsn: 'file:assistant.sqlite?mode=rwc'}}\n",
+			wantError: "database.assistant.dsn: must be a SQLite file path",
+		},
+		{
+			name: "empty default DSN", database: "database: {default: {dsn: ''}}\n",
+			wantError: "database.default.dsn: must not be empty",
+		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			token := filepath.Join(t.TempDir(), "token")
 			require.NoError(t, os.WriteFile(token, []byte("test-token"), 0o600))
-			runtime := writeRuntimeYAML(t, minimalRuntimeYAML+fmt.Sprintf(`assistant:
+			runtime := writeRuntimeYAML(t, minimalRuntimeYAML+testCase.database+fmt.Sprintf(`assistant:
   enabled: %t
-  databasePath: %q
   model:
     name: test-model
     openai:
       apiTokenPath: %q
-`, testCase.enabled, testCase.path, token))
+`, testCase.assistant, token))
 			cfg, err := Load(runtime)
-			if testCase.wantErr {
-				require.ErrorContains(t, err, "assistant.databasePath must be a SQLite file path")
+			if testCase.wantError != "" {
+				require.ErrorContains(t, err, testCase.wantError)
 				return
 			}
 			require.NoError(t, err)
-			want := testCase.want
-			if want != "" && !filepath.IsAbs(want) {
-				want = filepath.Join(filepath.Dir(runtime), want)
-			}
-			assert.Equal(t, want, cfg.Spec.Assistant.DatabasePath)
+			configDir := filepath.Dir(runtime)
+			assert.Equal(t, configRelativePath(configDir, testCase.wantDefault), cfg.Spec.Database.Default.DSN)
+			assert.Equal(t, configRelativePath(configDir, testCase.wantAssistant), cfg.Spec.Database.Assistant.DSN)
 		})
 	}
+}
+
+func configRelativePath(configDir, path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(configDir, path)
 }
 
 func TestLoadRuntimeModuleOverrides(t *testing.T) {

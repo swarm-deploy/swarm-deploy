@@ -13,9 +13,12 @@ gitops:
   stacks:
     file: stacks.yaml
 
+database:
+  assistant:
+    dsn: .swarm-deploy/assistant.sqlite
+
 assistant:
   enabled: true
-  databasePath: .swarm-deploy/assistant.sqlite
   model:
     name: gpt-4o-mini
     # Set to "" (or omit) for lexical retrieval without embedding-provider requests.
