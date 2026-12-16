@@ -1,6 +1,10 @@
 package config
 
 import (
+	"errors"
+	"fmt"
+	"net/url"
+	"path/filepath"
 	"strings"
 
 	"github.com/artarts36/specw"
@@ -85,6 +89,8 @@ func NormalizeAssistantToolAllowlist(names []string) map[string]struct{} {
 type AssistantSpec struct {
 	// Enabled toggles assistant API and UI visibility.
 	Enabled bool `yaml:"enabled"`
+	// DatabasePath optionally selects a separate SQLite file for assistant data.
+	DatabasePath string `yaml:"databasePath,omitempty"`
 	// Tools contains a list of allowed tool names. Empty means all built-in tools.
 	Tools []string `yaml:"tools"`
 	// SystemPrompt is an extra system instruction appended to built-in safety prompt.
@@ -93,6 +99,27 @@ type AssistantSpec struct {
 	Model AssistantModelSpec `yaml:"model"`
 	// Conversation contains assistant conversation storage settings.
 	Conversation AssistantConversationSpec `yaml:"conversation"`
+}
+
+func (a *AssistantSpec) resolveDatabasePath(configDir string) error {
+	path := strings.TrimSpace(a.DatabasePath)
+	if !a.Enabled || path == "" {
+		a.DatabasePath = ""
+		return nil
+	}
+	parsed, parseErr := url.Parse(path)
+	if path == ":memory:" || (parseErr == nil && parsed.Scheme != "") {
+		return errors.New("assistant.databasePath must be a SQLite file path")
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(configDir, path)
+	}
+	absolutePath, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("resolve assistant.databasePath: %w", err)
+	}
+	a.DatabasePath = absolutePath
+	return nil
 }
 
 // AssistantModelSpec contains model-level settings.

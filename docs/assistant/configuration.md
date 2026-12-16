@@ -22,6 +22,14 @@ assistant:
       maxTokens: 800
 ```
 
+## Storage
+
+Chat history, artifacts, postmortems, and the RAG cache share the main SQLite
+file by default. Set `assistant.databasePath` to use a separate persistent file.
+Relative paths resolve from the configuration directory. See
+[SQLite storage](../operations/sqlite.md#database-configuration) for backup and
+data-switching behavior.
+
 ## Model settings
 
 Choose a model that supports tool calls. `apiTokenPath` must point to a non-empty token file.

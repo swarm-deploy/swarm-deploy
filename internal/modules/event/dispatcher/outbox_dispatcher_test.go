@@ -19,7 +19,7 @@ import (
 func TestServiceCatalogUpdatedOutboxRemainsInDefaultDatabase(t *testing.T) {
 	dir := t.TempDir()
 	databases, err := storage.OpenSQLiteDatabases(
-		t.Context(), filepath.Join(dir, "default.sqlite"), filepath.Join(dir, "assistant.sqlite"),
+		t.Context(), dir, true, filepath.Join(dir, "assistant.sqlite"),
 	)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })

@@ -2,37 +2,44 @@ package storage
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/migrations/sqlite"
-	"go.uber.org/mock/gomock"
 	_ "modernc.org/sqlite"
 )
 
 func TestOpenSQLiteDatabasesSharesCanonicalPath(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "database.sqlite")
-	databases, err := OpenSQLiteDatabases(t.Context(), path, filepath.Join(dir, "nested", "..", "database.sqlite"))
+	path := filepath.Join(dir, "swarm-deploy.sqlite")
+	alias := filepath.Join(dir, "assistant.sqlite")
+	require.NoError(t, os.Symlink(path, alias))
+
+	databases, err := OpenSQLiteDatabases(t.Context(), dir, true, alias)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })
 
 	assert.Same(t, databases.Default, databases.Assistant)
-	defaultDB, ok := databases.Default.(*SQLXDatabase)
-	require.True(t, ok)
-	assistantDB, ok := databases.Assistant.(*SQLXDatabase)
-	require.True(t, ok)
-	assert.Same(t, defaultDB.writer, assistantDB.writer)
 	assertSQLiteTableExists(t, databases.Default, "goose_db_version")
 	assertSQLiteTableExists(t, databases.Default, assistantMigrationVersionTable)
+}
+
+func TestOpenSQLiteDatabasesSkipsDisabledAssistant(t *testing.T) {
+	// A directory cannot be opened as an SQLite file.
+	databases, err := OpenSQLiteDatabases(t.Context(), t.TempDir(), false, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databases.Close()) })
+
+	assertSQLiteTableExists(t, databases.Default, "outbox_events")
+	assertSQLiteTableDoesNotExist(t, databases.Default, assistantMigrationVersionTable)
 }
 
 func TestOpenSQLiteDatabasesUsesIndependentFiles(t *testing.T) {
 	dir := t.TempDir()
 	databases, err := OpenSQLiteDatabases(
-		t.Context(), filepath.Join(dir, "default.sqlite"), filepath.Join(dir, "assistant.sqlite"),
+		t.Context(), dir, true, filepath.Join(dir, "assistant.sqlite"),
 	)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })
@@ -49,74 +56,67 @@ func TestOpenSQLiteDatabasesUsesIndependentFiles(t *testing.T) {
 }
 
 func TestAssistantMigrationsAdoptCommonMigrationSchema(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "existing.sqlite")
-	legacy, err := openSQLiteFile(t.Context(), path, sqlitemigrations.Files, "")
+	dir := t.TempDir()
+	legacy, err := OpenSQLite(t.Context(), dir)
+	require.NoError(t, err)
+	_, err = legacy.Exec(t.Context(),
+		"INSERT INTO assistant_chats (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+		"existing-chat", "Existing chat", 1, 1,
+	)
 	require.NoError(t, err)
 	require.NoError(t, legacy.Close())
 
-	databases, err := OpenSQLiteDatabases(t.Context(), path, path)
+	databases, err := OpenSQLiteDatabases(t.Context(), dir, true, "")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })
 
-	assertSQLiteTableExists(t, databases.Default, assistantMigrationVersionTable)
-	var version int
-	require.NoError(t, databases.Default.Get(
-		t.Context(), &version,
-		"SELECT MAX(version_id) FROM assistant_goose_db_version WHERE is_applied = TRUE",
+	var title string
+	require.NoError(t, databases.Assistant.Get(t.Context(), &title, "SELECT title FROM assistant_chats WHERE id = ?", "existing-chat"))
+	assert.Equal(t, "Existing chat", title)
+	var applied int
+	require.NoError(t, databases.Assistant.Get(
+		t.Context(), &applied,
+		"SELECT COUNT(*) FROM assistant_goose_db_version WHERE version_id = 1 AND is_applied = TRUE",
 	))
-	assert.Equal(t, 1, version)
+	assert.Equal(t, 1, applied)
 }
 
-func TestAssistantMigrationsRejectIncompatibleExistingSchema(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "assistant.sqlite")
+func TestAssistantMigrationsRejectUntrackedDatabase(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "assistant.sqlite")
 	db, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
-	_, err = db.Exec(`CREATE TABLE assistant_chats (
-        id TEXT NOT NULL PRIMARY KEY,
-        title TEXT NOT NULL,
-        created_at TIMESTAMP NOT NULL,
-        updated_at TIMESTAMP NOT NULL,
-        input_tokens INTEGER,
-        output_tokens INTEGER,
-        total_tokens INTEGER,
-        created_by TEXT,
-        unread BOOLEAN NOT NULL DEFAULT FALSE,
-        primary_artifact TEXT,
-        read_only BOOLEAN NOT NULL DEFAULT FALSE,
-        incident_investigation BOOLEAN NOT NULL DEFAULT FALSE
-    )`)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	_, err = db.ExecContext(t.Context(), "CREATE TABLE assistant_chats (id TEXT PRIMARY KEY)")
 	require.NoError(t, err)
-	require.NoError(t, db.Close())
 
-	_, err = OpenSQLiteDatabases(t.Context(), filepath.Join(t.TempDir(), "default.sqlite"), path)
-	require.ErrorContains(t, err, "validate assistant database")
-	require.ErrorContains(t, err, "assistant_chats is missing expected constraint")
+	_, err = OpenSQLiteDatabases(t.Context(), dir, true, path)
+	require.ErrorContains(t, err, "existing SQLite database has no assistant migration history")
+
+	var count int
+	err = db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM sqlite_schema WHERE name = ?", assistantMigrationVersionTable).Scan(&count)
+	require.NoError(t, err)
+	assert.Zero(t, count)
 }
 
-func TestSQLiteDatabasesClosesUniqueConnectionsOnce(t *testing.T) {
-	tests := []struct {
-		name   string
-		shared bool
-	}{
-		{name: "shared", shared: true},
-		{name: "split"},
-	}
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			defaultDB := NewMockDatabase(ctrl)
-			defaultDB.EXPECT().Close().Return(nil).Times(1)
-			assistantDB := Database(defaultDB)
-			if !testCase.shared {
-				assistant := NewMockDatabase(ctrl)
-				assistant.EXPECT().Close().Return(nil).Times(1)
-				assistantDB = assistant
-			}
-			databases := newSQLiteDatabases(defaultDB, assistantDB)
-			require.NoError(t, databases.Close())
-			require.NoError(t, databases.Close())
-		})
-	}
+func TestAssistantDatabaseReopensWithAnAddedColumn(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "assistant.sqlite")
+	databases, err := OpenSQLiteDatabases(t.Context(), dir, true, path)
+	require.NoError(t, err)
+	_, err = databases.Assistant.Exec(t.Context(), "ALTER TABLE assistant_chats ADD COLUMN storage_test_added_column INTEGER")
+	require.NoError(t, err)
+	require.NoError(t, databases.Close())
+
+	reopened, err := OpenSQLiteDatabases(t.Context(), dir, true, path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, reopened.Close()) })
+
+	var count int
+	require.NoError(t, reopened.Assistant.Get(
+		t.Context(), &count, "SELECT COUNT(*) FROM pragma_table_info('assistant_chats') WHERE name = 'storage_test_added_column'",
+	))
+	assert.Equal(t, 1, count)
 }
 
 func assertSQLiteTableExists(t *testing.T, db Database, table string) {

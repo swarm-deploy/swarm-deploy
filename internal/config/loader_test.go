@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -144,63 +145,46 @@ func TestLoadRuntimeModuleDefaults(t *testing.T) {
 	assert.False(t, cfg.Spec.ReleaseManagement.Enabled)
 }
 
-func TestLoadDatabaseConfiguration(t *testing.T) {
-	tests := []struct {
-		name          string
-		databaseYAML  string
-		wantDefault   string
-		wantAssistant string
+func TestLoadAssistantDatabasePath(t *testing.T) {
+	absolutePath := filepath.Join(t.TempDir(), "assistant.sqlite")
+	for _, testCase := range []struct {
+		name    string
+		enabled bool
+		path    string
+		want    string
+		wantErr bool
 	}{
-		{name: "absent", wantDefault: ".swarm-deploy/swarm-deploy.sqlite", wantAssistant: ".swarm-deploy/swarm-deploy.sqlite"},
-		{name: "short form", databaseYAML: "database: {dsn: data/shared.sqlite}\n", wantDefault: "data/shared.sqlite", wantAssistant: "data/shared.sqlite"},
-		{name: "default only", databaseYAML: "database: {default: {dsn: data/default.sqlite}}\n", wantDefault: "data/default.sqlite", wantAssistant: "data/default.sqlite"},
-		{name: "split", databaseYAML: "database: {default: {dsn: data/default.sqlite}, assistant: {dsn: data/assistant.sqlite}}\n", wantDefault: "data/default.sqlite", wantAssistant: "data/assistant.sqlite"},
-		{name: "clean relative paths", databaseYAML: "database: {dsn: data/../shared.sqlite}\n", wantDefault: "shared.sqlite", wantAssistant: "shared.sqlite"},
-	}
-	for _, testCase := range tests {
+		{name: "shared", enabled: true},
+		{name: "relative path", enabled: true, path: "data/assistant.sqlite", want: "data/assistant.sqlite"},
+		{name: "absolute path", enabled: true, path: absolutePath, want: absolutePath},
+		{name: "disabled ignores path", path: "file:assistant.sqlite?mode=rwc"},
+		{name: "SQLite URI", enabled: true, path: "file:assistant.sqlite?mode=rwc", wantErr: true},
+		{name: "in memory", enabled: true, path: ":memory:", wantErr: true},
+	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			path := writeRuntimeYAML(t, minimalRuntimeYAML+testCase.databaseYAML)
-			cfg, err := Load(path)
+			token := filepath.Join(t.TempDir(), "token")
+			require.NoError(t, os.WriteFile(token, []byte("test-token"), 0o600))
+			runtime := writeRuntimeYAML(t, minimalRuntimeYAML+fmt.Sprintf(`assistant:
+  enabled: %t
+  databasePath: %q
+  model:
+    name: test-model
+    openai:
+      apiTokenPath: %q
+`, testCase.enabled, testCase.path, token))
+			cfg, err := Load(runtime)
+			if testCase.wantErr {
+				require.ErrorContains(t, err, "assistant.databasePath must be a SQLite file path")
+				return
+			}
 			require.NoError(t, err)
-			configDir := filepath.Dir(path)
-			assert.Equal(t, filepath.Join(configDir, testCase.wantDefault), cfg.Spec.Database.Default.DSN)
-			assert.Equal(t, filepath.Join(configDir, testCase.wantAssistant), cfg.Spec.Database.Assistant.DSN)
-			assert.Nil(t, cfg.Spec.Database.DSN)
+			want := testCase.want
+			if want != "" && !filepath.IsAbs(want) {
+				want = filepath.Join(filepath.Dir(runtime), want)
+			}
+			assert.Equal(t, want, cfg.Spec.Assistant.DatabasePath)
 		})
 	}
-}
-
-func TestLoadRejectsInvalidDatabaseConfiguration(t *testing.T) {
-	tests := []struct {
-		name string
-		yaml string
-		want string
-	}{
-		{name: "mixed forms", yaml: "database: {dsn: shared.sqlite, default: {dsn: default.sqlite}}\n", want: "cannot be combined"},
-		{name: "assistant without default", yaml: "database: {assistant: {dsn: assistant.sqlite}}\n", want: "database.default.dsn is required"},
-		{name: "empty block", yaml: "database: {}\n", want: "database.default.dsn is required"},
-		{name: "empty short DSN", yaml: "database: {dsn: '  '}\n", want: "database.dsn: must not be empty"},
-		{name: "empty default DSN", yaml: "database: {default: {dsn: ''}}\n", want: "database.default.dsn: must not be empty"},
-		{name: "empty assistant DSN", yaml: "database: {default: {dsn: default.sqlite}, assistant: {dsn: ''}}\n", want: "database.assistant.dsn: must not be empty"},
-		{name: "SQLite URI", yaml: "database: {dsn: 'file:data.sqlite?mode=rwc'}\n", want: "not a URI"},
-		{name: "in-memory DSN", yaml: "database: {dsn: ':memory:'}\n", want: "not a URI"},
-	}
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			_, err := Load(writeRuntimeYAML(t, minimalRuntimeYAML+testCase.yaml))
-			require.ErrorContains(t, err, testCase.want)
-		})
-	}
-}
-
-func TestLoadRejectsDatabaseDirectory(t *testing.T) {
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "swarm-deploy.yaml")
-	require.NoError(t, os.WriteFile(
-		configPath, []byte(minimalRuntimeYAML+"database: {dsn: .}\n"), 0o600,
-	))
-	_, err := Load(configPath)
-	require.ErrorContains(t, err, "must be a SQLite file path, not a directory")
 }
 
 func TestLoadRuntimeModuleOverrides(t *testing.T) {

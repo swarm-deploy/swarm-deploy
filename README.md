@@ -164,21 +164,18 @@ healthServer:
     path: /healthz
 ```
 
-Persistent data uses `<dataDir>/swarm-deploy.sqlite` when `database` is omitted.
-To keep assistant chat history and the RAG cache in a separate SQLite file, use:
+Swarm Deploy stores application data in `<dataDir>/swarm-deploy.sqlite`. To place
+assistant history, artifacts, and the RAG cache in a separate SQLite file, add the
+following field to the existing assistant settings.
 
 ```yaml
-database:
-  default:
-    dsn: /data/swarm-deploy.sqlite
-  assistant:
-    dsn: /data/swarm-deploy-assistant.sqlite
+assistant:
+  databasePath: .swarm-deploy/assistant.sqlite
 ```
 
-For one explicit shared file, use `database: {dsn: /data/swarm-deploy.sqlite}`;
-`assistant` inherits `default` when omitted. Relative paths are resolved from the
-runtime config directory. See [SQLite storage](./docs/operations/sqlite.md#database-configuration)
-for ownership, backup, and data-switching behavior.
+Relative paths resolve from the runtime configuration directory. See
+[SQLite storage](./docs/operations/sqlite.md#database-configuration) for backup
+and data-switching behavior.
 
 `gitops.git.pull.interval` defaults to `30s` and controls Git polling. `gitops.sync.interval` defaults to `1m` and controls reconciliation against the local desired state. `gitops.git.pull.timeout` defaults to `2m` and bounds pull operations, including waiting for Git access. `gitops.sync.parallelism` defaults to `1`, running stacks one at a time; increase it explicitly to enable parallel stack reconciliation. Git sync runs dispatch operations asynchronously even when parallelism is `1`.
 

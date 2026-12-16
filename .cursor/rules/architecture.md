@@ -337,7 +337,7 @@ Path: `internal/modules/assistant`.
 - Tools query module repositories, trigger GitOps `Manual`, or use Swarm managers for scale/restart/inspection. These runtime operations are distinct from Git-driven deployments and do not edit Git.
 - `target_resolve` grounds fuzzy service/stack names deterministically across Services, GitOps runtime/configured stacks, and open Alerts before falling back to Assistant's semantic RAG index (`ragSemanticFinder` wired in `module.go`).
 - `incident_context_get` and `application/postmortem.Service` reuse `aggregation/application/incidentdossier.Builder` so incident investigations and 2-phase postmortems read the same authoritative dossier projection.
-- `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Conversation history uses shared SQLite; active requests, pending operations, per-conversation loaded extended tool cache, and the index also have process-local state.
+- `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Assistant repositories use the shared SQLite file by default and support an optional dedicated file; active requests, pending operations, per-conversation loaded extended tool cache, and the index also have process-local state.
 
 ### Architectural Invariants
 

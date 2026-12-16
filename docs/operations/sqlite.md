@@ -3,65 +3,33 @@
 SQLite is the only supported persistent application store. This is an
 intentional breaking change: data from the previous JSON repositories is not migrated.
 
-At startup, swarm-deploy:
-
-1. creates or opens the configured default SQLite file (or `<dataDir>/swarm-deploy.sqlite` when `database` is absent);
-2. opens the assistant SQLite file when it is different from the default file;
-3. applies the default and assistant Goose migration streams;
-4. initializes modules and workers against those databases.
+At startup, swarm-deploy opens `<dataDir>/swarm-deploy.sqlite` and applies the
+application's Goose migrations. When the assistant is enabled, it then applies
+the assistant migrations to the selected file before initializing the module.
 
 ## Database configuration
 
-Omit `database` to preserve the original behavior. Both roles then use
-`<dataDir>/swarm-deploy.sqlite`:
+The assistant uses the main SQLite file by default. To place assistant data in a
+separate file, add this field to the existing assistant settings.
 
 ```yaml
-# database is absent
+assistant:
+  databasePath: .swarm-deploy/assistant.sqlite
 ```
 
-The short form assigns one file to both roles:
+Use a persistent SQLite file path. Relative paths resolve from the directory
+containing the runtime configuration. The setting is used only when
+`assistant.enabled` is true and takes effect after a restart.
 
-```yaml
-database:
-  dsn: /data/swarm-deploy.sqlite
-```
+The main database owns the Outbox, Event History, Deployments and Attempts,
+GitOps state, Resources, Alerts, Notifications, Recommendations, and Release
+Management. The assistant uses its selected file for chats, turns, artifacts,
+postmortems, and the RAG cache. `ServiceCatalogUpdated` is published through the
+main Outbox. The RAG subscriber reads the catalog through the Resources module
+and writes the index to the assistant's file.
 
-Its equivalent named form is:
-
-```yaml
-database:
-  default:
-    dsn: /data/swarm-deploy.sqlite
-```
-
-When `database.assistant` is omitted, it inherits `database.default`. To use a
-separate assistant file:
-
-```yaml
-database:
-  default:
-    dsn: /data/swarm-deploy.sqlite
-  assistant:
-    dsn: /data/swarm-deploy-assistant.sqlite
-```
-
-Relative paths are resolved from the directory containing the runtime config.
-Each `dsn` must be a non-empty SQLite file path; directories and SQLite URIs are
-not accepted. The short and named forms cannot be combined, and the named form
-requires `default`. Database settings are read only at startup and require a
-restart to change.
-
-The default database owns the Outbox and Event History, Deployments and Attempts,
-GitOps state, Resources, Alerts, Notifications, Recommendations, Release
-Management, and all other non-assistant projections. The assistant database owns
-the chat, turn, artifact, artifact resource, and RAG tables. `ServiceCatalogUpdated` remains in the default database's
-Outbox; the assistant RAG subscriber reads the Resources catalog through its module
-interface and persists the resulting index in the assistant database.
-
-If the normalized paths identify the same file, swarm-deploy opens one storage
-instance with one writer pool and one reader pool. If they differ, each file gets
-independent pools. The controller lock always remains in the working `dataDir`; a
-custom assistant path does not change lock ownership or lifetime.
+A shared file uses one writer pool and one reader pool. Separate files have
+independent pools. The controller lock lives in the working `dataDir`.
 
 It does not inspect, parse, import, update or delete old files such as
 `controller.state.json`, `event-history.json`, `alerts.state.json`,
@@ -82,26 +50,19 @@ its state and applies only pending future migrations. This squashed baseline doe
 upgrade databases that stopped at an older schema version; migrate those databases
 through the previous release before deploying this one.
 
-Assistant-owned schema changes use `migrations/assistant` and the separate
-`assistant_goose_db_version` table. Its baseline creates the current assistant
-tables in a new assistant file and safely adopts compatible tables already created
-by the default migration history in a shared file. Startup rejects an incompatible
-existing assistant schema instead of recording it as compatible. The default
-migrations run before the assistant stream. Future assistant schema changes must be
-added only to the assistant stream.
+Assistant schema changes use `migrations/assistant` and the
+`assistant_goose_db_version` table. In a shared file, the assistant baseline adopts
+the tables created by the application migrations. A separate file must be empty
+or have an existing assistant migration history. Goose applies future assistant
+migrations from the same directory in either mode.
 
-Back up every configured SQLite file before rollout. In split mode, a backup is
-complete only when it contains both the default and assistant files. Do not delete a SQLite database
-or edit Goose migration history to bypass a startup failure.
+Back up the main file and any separate assistant file before rollout.
 
-Changing `database.assistant.dsn` does not copy, merge, or delete data. A new empty
-assistant file starts with empty chat history and RAG cache and continues with lexical
-fallback until catalog events populate the cache; startup does not call the embedding
-API to rebuild it. Moving existing assistant data between files is a separate offline
-operation. When switching to split mode, legacy assistant tables remain in the default
-database for rollback compatibility but are no longer used. Switching back to a shared
-file resumes using the assistant tables in that selected shared file; data from the
-other file is not merged automatically.
+Each file keeps its own data. Selecting a new empty file starts with empty
+assistant history, artifacts, and cache. Retrieval falls back to lexical search
+until catalog updates rebuild the cache. To move existing assistant data between
+files, use an offline migration. Removing `assistant.databasePath` resumes using
+the assistant data in the main file.
 
 Migration `0002_deployment_attempts.sql` is forward-only and strictly additive. It
 only creates `deployment_attempts` and its indexes; it does not alter or backfill
@@ -147,7 +108,7 @@ instance; opening another instance for the same file does not share its writer q
 
 ## Consistent backup and incident evidence
 
-Do not copy only a configured `.sqlite` file while the application is running: committed data may still be in
+Do not copy only a `.sqlite` file while the application is running: committed data may still be in
 its matching `-wal` file. Prefer SQLite's online backup API, for example from a host with `sqlite3`:
 
 ```shell

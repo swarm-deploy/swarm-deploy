@@ -676,7 +676,7 @@ func TestSQLIncidentInvestigationMigrationDefaultsExistingChatsToFalse(t *testin
 
 func TestSplitAssistantDatabasePersistsChatAndArtifacts(t *testing.T) {
 	dir := t.TempDir()
-	databases, err := storage.OpenSQLiteDatabases(t.Context(), filepath.Join(dir, "default.sqlite"), filepath.Join(dir, "assistant.sqlite"))
+	databases, err := storage.OpenSQLiteDatabases(t.Context(), dir, true, filepath.Join(dir, "assistant.sqlite"))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databases.Close()) })
 
