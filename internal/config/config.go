@@ -67,6 +67,8 @@ type Config struct {
 type Spec struct {
 	// DataDir is an internal working directory derived from config location.
 	DataDir string `yaml:"-"`
+	// Database configures the SQLite files used by the application.
+	Database DatabaseSpec `yaml:"database"`
 	// GitOps contains desired-state sources and reconciliation settings.
 	GitOps GitOpsSpec `yaml:"gitops"`
 	// Deployments contains deployment execution settings.
@@ -335,6 +337,9 @@ type ResourceRotationCleanupSpec struct {
 
 func (c *Config) applyDefaults(configDir string) error {
 	c.Spec.DataDir = filepath.Join(configDir, ".swarm-deploy")
+	if err := c.Spec.Database.resolvePaths(configDir, c.Spec.Assistant.Enabled); err != nil {
+		return err
+	}
 	c.applyGitAndSyncDefaults()
 	c.applyWebhookDefaults()
 	c.applyWebAndHealthDefaults()

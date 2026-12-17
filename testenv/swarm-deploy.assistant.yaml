@@ -13,6 +13,10 @@ gitops:
   stacks:
     file: stacks.yaml
 
+database:
+  assistant:
+    dsn: .swarm-deploy/assistant.sqlite
+
 assistant:
   enabled: true
   model:

@@ -45,8 +45,8 @@ type Module struct {
 
 // Container supplies dependencies required by the assistant module.
 type Container interface {
-	// GetStorage returns the shared database.
-	GetStorage() storage.Database
+	// GetAssistantStorage returns the database for assistant-owned persistence.
+	GetAssistantStorage() storage.Database
 	GetMetrics() *metrics.Group
 	GetSwarm() *swarm.Swarm
 	// GetTaskLogs returns the shared task log parsing and filtering service.
@@ -90,7 +90,7 @@ func InitModule(
 	resourcesModule := cnt.GetResourcesModule()
 	gitopsModule := cnt.GetGitOpsModule()
 	eventModule := cnt.GetEventModule()
-	db := cnt.GetStorage()
+	db := cnt.GetAssistantStorage()
 	artifactRepository := assistantrepository.NewArtifactRepository(db)
 	embeddingRepository := assistantrepository.NewEmbeddingRepository(db)
 	history := assistantrepository.NewConversationHistoryRepository(db)
