@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -67,11 +68,11 @@ func (h *handler) GetDeployment(
 	if err != nil {
 		return nil, err
 	}
-	result := toGeneratedDeployment(item)
 	desired, err := h.deployments.Desired(ctx, params.ID)
 	if err != nil {
 		return nil, err
 	}
+	result := toGeneratedDeployment(item, desired)
 	result.Services = make([]generated.DeploymentService, 0, len(desired.Compose.Services))
 	for _, service := range desired.Compose.Services {
 		result.Services = append(result.Services, generated.DeploymentService{
@@ -159,7 +160,7 @@ func toGeneratedDeploymentSummary(item deploymentmodel.DeploymentSummary) genera
 	return result
 }
 
-func toGeneratedDeployment(item deploymentmodel.Deployment) generated.Deployment {
+func toGeneratedDeployment(item deploymentmodel.Deployment, desired compose.File) generated.Deployment {
 	result := generated.Deployment{
 		ID: item.ID, Stack: item.Stack, Commit: item.Commit,
 		Status:             generated.DeploymentStatus(item.Status),
@@ -217,8 +218,11 @@ func toGeneratedDeployment(item deploymentmodel.Deployment) generated.Deployment
 			ActualStateStatus:  generated.DeploymentActualStateStatus(attempt.ActualStateStatus),
 			StartedAt:          attempt.StartedAt,
 			InitJobs:           make([]generated.DeploymentInitJobExecution, 0, len(attempt.InitJobs)),
+			PlannedInitJobs:    []generated.DeploymentPlannedInitJob{},
+			TargetServices:     []string{},
 			SkippedServices:    append(make([]string, 0, len(attempt.SkippedServices)), attempt.SkippedServices...),
 		}
+		setGeneratedAttemptPlan(&mapped, attempt, desired)
 		for _, execution := range attempt.InitJobs {
 			mapped.InitJobs = append(mapped.InitJobs, generated.DeploymentInitJobExecution{
 				Ordinal: execution.Ordinal, ServiceName: execution.ServiceName, JobName: execution.JobName,
@@ -238,6 +242,26 @@ func toGeneratedDeployment(item deploymentmodel.Deployment) generated.Deployment
 		result.Attempts = append(result.Attempts, mapped)
 	}
 	return result
+}
+
+func setGeneratedAttemptPlan(
+	mapped *generated.DeploymentAttempt,
+	attempt deploymentmodel.Attempt,
+	desired compose.File,
+) {
+	ordinal := 0
+	for _, service := range attempt.Services(desired) {
+		if slices.Contains(attempt.SkippedServices, service.Name) {
+			continue
+		}
+		mapped.TargetServices = append(mapped.TargetServices, service.Name)
+		for _, job := range service.InitJobs {
+			ordinal++
+			mapped.PlannedInitJobs = append(mapped.PlannedInitJobs, generated.DeploymentPlannedInitJob{
+				Ordinal: ordinal, ServiceName: service.Name, JobName: job.Name,
+			})
+		}
+	}
 }
 
 func setGeneratedDeploymentSummaryOptional(

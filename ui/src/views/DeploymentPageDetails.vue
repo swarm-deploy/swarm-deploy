@@ -34,6 +34,12 @@ type TimelineRecord = {
   targets?: string[];
   skipped?: string[];
 };
+type PlanRecord = {
+  key: string;
+  label: string;
+  detail: string;
+  status: string;
+};
 const props = defineProps<{
   selectedNumber: number;
   deployment: Deployment;
@@ -108,12 +114,38 @@ async function readLogs(job: DeploymentInitJobExecution) {
 function logFor(job: DeploymentInitJobExecution) { return logs.value[logKey(job)]?.text ?? ""; }
 watch(() => props.selectedNumber, revealSelectedAttempt);
 watch(tab, value => { if (value === "attempts") revealSelectedAttempt(); });
-const stageSteps = computed(() => [
-  ...(jobs.value.length ? [{ label: t("deploymentMock.initStage"), status: jobs.value.some(j => j.status === "failed") ? "failed" : jobs.value.some(j => j.status === "interrupted") ? "interrupted" : "succeeded" }] : []),
-  { label: t("deploymentPhases.apply"), status: selected.value.apply_status },
-  { label: t("deploymentPhases.verification"), status: selected.value.verification_status },
-  { label: t("deploymentPhases.cleanup"), status: selected.value.cleanup_status },
-]);
+const executionPlan = computed<PlanRecord[]>(() => {
+  const attempt = selected.value;
+  const jobResults = new Map(attempt.init_jobs.map(job => [job.ordinal, job.status]));
+  return [
+    ...(attempt.planned_init_jobs ?? []).map(job => ({
+      key: `job:${job.ordinal}`,
+      label: `${t("deploymentMock.initStage")}: ${job.job_name}`,
+      detail: job.service_name,
+      status: jobResults.get(job.ordinal) ?? "planned",
+    })),
+    {
+      key: "apply",
+      label: deploymentPhase("apply"),
+      detail: attempt.target_services?.length
+        ? t("deploymentMock.applyTargets", { services: attempt.target_services.join(", ") })
+        : t("deploymentMock.noApplyTargets"),
+      status: attempt.apply_status,
+    },
+    {
+      key: "verification",
+      label: deploymentPhase("verification"),
+      detail: t("deploymentMock.verificationIntent"),
+      status: attempt.verification_status,
+    },
+    {
+      key: "cleanup",
+      label: deploymentPhase("cleanup"),
+      detail: t("deploymentMock.cleanupIntent"),
+      status: attempt.cleanup_status,
+    },
+  ];
+});
 const attemptEvidence = computed(() => (props.evidence?.events ?? []).filter(event =>
   event.attempt_id === selected.value.id));
 const events = computed(() => attemptEvidence.value.filter(event =>
@@ -170,6 +202,7 @@ function variant(status: string): "success" | "error" | "info" | "warning" | "ne
   return status === "succeeded" ? "success" : status === "failed" ? "error" : status === "running" ? "info" : status === "interrupted" ? "error" : "neutral";
 }
 function stageLabel(status: string) {
+  if (status === "planned") return t("deploymentMock.planned");
   return status === "skipped" ? t("deploymentMock.skippedStage") : deploymentStatus(status);
 }
 const zone = computed(() => props.mockTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -269,7 +302,7 @@ function changeSections(changes: DeploymentChange[]) {
       <AppPanel class="attempt-main detail-section" content-class="attempt-content">
         <template #header>
           <div class="attempt-panel-heading">
-            <h2>{{ t("deploymentMock.timelineHeading") }} <span class="count">{{ timeline.length }}</span><span v-if="errorCount" class="journal-errors">{{ t("deploymentMock.errorCount", {count:errorCount}) }}</span></h2>
+            <h2>{{ t("deploymentMock.execution", { number: selected.number }) }} <span v-if="errorCount" class="journal-errors">{{ t("deploymentMock.errorCount", {count:errorCount}) }}</span></h2>
           </div>
           <div v-if="attempts.length > 1" class="attempt-carousel" role="group" :aria-label="t('deploymentMock.attemptCarousel')" @keydown.left.prevent="moveAttempt(-1)" @keydown.right.prevent="moveAttempt(1)">
             <AppButton class="carousel-arrow carousel-newer" variant="secondary" compact :disabled="selectedIndex === 0" :aria-label="t('deploymentMock.newerAttempt')" :title="t('deploymentMock.newerAttempt')" @click="moveAttempt(-1)">
@@ -288,6 +321,21 @@ function changeSections(changes: DeploymentChange[]) {
           </div>
           <div class="timeline-range meta"><span>{{ mockTimeZone ? "UTC+3" : zone }}</span><AppInfoPopover id="a4-timeline-info" :label="t('deploymentMock.timelineEvidence')">{{ t("deploymentMock.noInventedStageTimes") }} {{ t("deploymentMock.correlationCaveat") }}</AppInfoPopover></div>
         </template>
+        <section class="execution-plan" aria-labelledby="execution-plan-title">
+          <div class="execution-plan-heading">
+            <div><h3 id="execution-plan-title">{{ t("deploymentMock.executionPlan") }}</h3><p class="meta">{{ t("deploymentMock.executionPlanDescription") }}</p></div>
+            <span class="timeline-source">{{ t("deploymentMock.swarmDeploySource") }}</span>
+          </div>
+          <ol class="execution-plan-list">
+            <li v-for="step in executionPlan" :key="step.key" class="execution-plan-step">
+              <span class="execution-plan-marker" aria-hidden="true"></span>
+              <div><strong>{{ step.label }}</strong><small class="meta">{{ step.detail }}</small></div>
+              <AppStatusBadge :variant="variant(step.status)" dot>{{ stageLabel(step.status) }}</AppStatusBadge>
+            </li>
+          </ol>
+          <p v-if="selected.skipped_services?.length" class="meta execution-plan-skipped">{{ t("deploymentMock.skippedTargets", { services: selected.skipped_services.join(", ") }) }}</p>
+        </section>
+        <div class="execution-facts-heading"><h3>{{ t("deploymentMock.executionFacts") }}</h3><span class="count">{{ timeline.length }}</span></div>
         <ol class="execution-timeline" :aria-label="t('deploymentMock.timelineTitle', {number:selected.number})">
           <li v-for="row in timeline" :key="row.key" :data-kind="row.kind" :class="['timeline-record', 'timeline-record--' + row.level]">
             <time class="timeline-clock mono" :datetime="row.at">{{ clock(row.at) }}</time>
@@ -343,13 +391,7 @@ function changeSections(changes: DeploymentChange[]) {
             <tr><th scope="row">{{ t("deployments.stage") }}</th><td>{{ deploymentPhase(deployment.phase) }}</td></tr>
           </AppTable>
         </section>
-        <section class="detail-section attempt-context-section" aria-labelledby="a4-stages-title">
-          <h3 id="a4-stages-title">{{ t("deploymentMock.timelineStages") }} <AppInfoPopover id="a4-stages-info" :label="t('deployments.stage')">{{ t("deploymentMock.noInventedStageTimes") }}</AppInfoPopover></h3>
-          <div class="attempt-context-id mono"><span>{{ selected.id }}</span><AppCopyButton :value="selected.id" :label="t('common.copy')" /></div>
-          <dl class="attempt-stages" :aria-label="t('deployments.stage')">
-            <div v-for="stage in stageSteps" :key="stage.label" class="attempt-stage"><dt>{{ stage.label }}</dt><dd><AppStatusBadge :variant="variant(stage.status)" dot>{{ stageLabel(stage.status) }}</AppStatusBadge></dd></div>
-          </dl>
-        </section>
+        <div class="attempt-context-id mono"><span>{{ selected.id }}</span><AppCopyButton :value="selected.id" :label="t('common.copy')" /></div>
       </aside>
     </section>
 
@@ -410,8 +452,8 @@ function changeSections(changes: DeploymentChange[]) {
 </template>
 
 <style scoped>
-/* Flat two-column dossier, with all timestamped records on one continuous
-   timeline. Stage status and deployment metadata remain non-timed context. */
+/* Flat two-column dossier: untimed swarm-deploy intent stays separate from
+   the continuous timeline of persisted execution facts. */
 .attempt-page { display:grid; gap:12px; min-width:0; container:deployment-attempt / inline-size; }
 .attempt-header { min-width:0; display:flex; justify-content:space-between; align-items:center; gap:12px; }
 .attempt-heading { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px; }
@@ -466,10 +508,19 @@ function changeSections(changes: DeploymentChange[]) {
 .attempt-choice .meta { font-size:.75rem; }
 .attempt-panel-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
 .attempt-panel-heading h2 { font-size:1rem; margin:0; display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
-.attempt-stages { display:grid; margin:0; border-top:1px solid var(--border-subtle); }
-.attempt-stage { display:flex; align-items:center; justify-content:space-between; gap:5px 7px; padding:7px 0; border-bottom:1px solid var(--border-subtle); font-size:.84rem; }
-.attempt-stage dt { color:var(--muted); }
-.attempt-stage dd { margin:0; }
+.execution-plan { margin:8px 0 14px; padding:10px 12px; border:1px solid var(--border-subtle); border-radius:6px; background:var(--surface-muted); }
+.execution-plan-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.execution-plan-heading h3,.execution-facts-heading h3 { margin:0; font-size:.9rem; }
+.execution-plan-heading p { margin:2px 0 0; font-size:.76rem; }
+.execution-plan-heading .timeline-source::after { content:none; }
+.execution-plan-list { display:grid; list-style:none; margin:9px 0 0; padding:0; }
+.execution-plan-step { position:relative; display:grid; grid-template-columns:12px minmax(0,1fr) auto; gap:8px; align-items:start; min-height:38px; padding:5px 0; font-size:.84rem; }
+.execution-plan-step:not(:last-child)::before { content:""; position:absolute; left:5.5px; top:17px; bottom:-6px; width:1px; background:var(--border-default); }
+.execution-plan-marker { z-index:1; width:9px; height:9px; margin-top:5px; border:2px solid var(--interactive-primary); border-radius:50%; background:var(--surface-muted); }
+.execution-plan-step > div { display:grid; gap:1px; }
+.execution-plan-step small { font-size:.76rem; }
+.execution-plan-skipped { margin:6px 0 0 20px; font-size:.76rem; }
+.execution-facts-heading { display:flex; align-items:center; gap:7px; margin:0 0 5px; }
 .attempt-observation { font-size:.76rem; margin:6px 0 0; line-height:1.4; }
 .attempt-diagnostic { border-inline-start:2px solid var(--border-default); background:var(--surface-muted); padding:7px 10px; }
 .attempt-diagnostic strong { display:flex; align-items:center; gap:6px; color:var(--text); }

@@ -446,6 +446,8 @@ components:
         - actual_state_status
         - started_at
         - init_jobs
+        - planned_init_jobs
+        - target_services
         - skipped_services
       properties:
         id:
@@ -486,11 +488,32 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeploymentInitJobExecution'
+        planned_init_jobs:
+          type: array
+          description: Init Jobs swarm-deploy intends to run for this Attempt, in execution order.
+          items:
+            $ref: '#/components/schemas/DeploymentPlannedInitJob'
+        target_services:
+          type: array
+          description: Effective service execution scope for this Attempt.
+          items:
+            type: string
         skipped_services:
           type: array
           description: Services intentionally preserved and not applied or observed by this Attempt.
           items:
             type: string
+    DeploymentPlannedInitJob:
+      type: object
+      required: [ordinal, service_name, job_name]
+      properties:
+        ordinal:
+          type: integer
+          minimum: 1
+        service_name:
+          type: string
+        job_name:
+          type: string
     DeploymentInitJobExecution:
       type: object
       required:

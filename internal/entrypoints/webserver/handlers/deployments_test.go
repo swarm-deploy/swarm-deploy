@@ -107,6 +107,10 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 	require.Len(t, detail.Attempts, 1)
 	assert.Equal(t, attempt.ID, detail.Attempts[0].ID)
 	assert.Equal(t, generated.DeploymentAttemptStatusFailed, detail.Attempts[0].Status)
+	assert.Equal(t, []string{"api", "batch", "metrics", "worker"}, detail.Attempts[0].TargetServices)
+	require.Len(t, detail.Attempts[0].PlannedInitJobs, 1)
+	assert.Equal(t, "api", detail.Attempts[0].PlannedInitJobs[0].ServiceName)
+	assert.Equal(t, "init", detail.Attempts[0].PlannedInitJobs[0].JobName)
 	require.Len(t, detail.Attempts[0].InitJobs, 2)
 	assert.Equal(t, []int{1, 2}, []int{
 		detail.Attempts[0].InitJobs[0].Ordinal,

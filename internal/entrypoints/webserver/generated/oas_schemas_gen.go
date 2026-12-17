@@ -3566,6 +3566,10 @@ type DeploymentAttempt struct {
 	FinishedAt         OptDateTime                  `json:"finished_at"`
 	DurationMs         OptInt64                     `json:"duration_ms"`
 	InitJobs           []DeploymentInitJobExecution `json:"init_jobs"`
+	// Init Jobs swarm-deploy intends to run for this Attempt, in execution order.
+	PlannedInitJobs []DeploymentPlannedInitJob `json:"planned_init_jobs"`
+	// Effective service execution scope for this Attempt.
+	TargetServices []string `json:"target_services"`
 	// Services intentionally preserved and not applied or observed by this Attempt.
 	SkippedServices []string `json:"skipped_services"`
 }
@@ -3643,6 +3647,16 @@ func (s *DeploymentAttempt) GetDurationMs() OptInt64 {
 // GetInitJobs returns the value of InitJobs.
 func (s *DeploymentAttempt) GetInitJobs() []DeploymentInitJobExecution {
 	return s.InitJobs
+}
+
+// GetPlannedInitJobs returns the value of PlannedInitJobs.
+func (s *DeploymentAttempt) GetPlannedInitJobs() []DeploymentPlannedInitJob {
+	return s.PlannedInitJobs
+}
+
+// GetTargetServices returns the value of TargetServices.
+func (s *DeploymentAttempt) GetTargetServices() []string {
+	return s.TargetServices
 }
 
 // GetSkippedServices returns the value of SkippedServices.
@@ -3723,6 +3737,16 @@ func (s *DeploymentAttempt) SetDurationMs(val OptInt64) {
 // SetInitJobs sets the value of InitJobs.
 func (s *DeploymentAttempt) SetInitJobs(val []DeploymentInitJobExecution) {
 	s.InitJobs = val
+}
+
+// SetPlannedInitJobs sets the value of PlannedInitJobs.
+func (s *DeploymentAttempt) SetPlannedInitJobs(val []DeploymentPlannedInitJob) {
+	s.PlannedInitJobs = val
+}
+
+// SetTargetServices sets the value of TargetServices.
+func (s *DeploymentAttempt) SetTargetServices(val []string) {
+	s.TargetServices = val
 }
 
 // SetSkippedServices sets the value of SkippedServices.
@@ -4308,6 +4332,43 @@ func (s *DeploymentPhase) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// Ref: #/components/schemas/DeploymentPlannedInitJob
+type DeploymentPlannedInitJob struct {
+	Ordinal     int    `json:"ordinal"`
+	ServiceName string `json:"service_name"`
+	JobName     string `json:"job_name"`
+}
+
+// GetOrdinal returns the value of Ordinal.
+func (s *DeploymentPlannedInitJob) GetOrdinal() int {
+	return s.Ordinal
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *DeploymentPlannedInitJob) GetServiceName() string {
+	return s.ServiceName
+}
+
+// GetJobName returns the value of JobName.
+func (s *DeploymentPlannedInitJob) GetJobName() string {
+	return s.JobName
+}
+
+// SetOrdinal sets the value of Ordinal.
+func (s *DeploymentPlannedInitJob) SetOrdinal(val int) {
+	s.Ordinal = val
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *DeploymentPlannedInitJob) SetServiceName(val string) {
+	s.ServiceName = val
+}
+
+// SetJobName sets the value of JobName.
+func (s *DeploymentPlannedInitJob) SetJobName(val string) {
+	s.JobName = val
 }
 
 // Ref: #/components/schemas/DeploymentResourceSummary

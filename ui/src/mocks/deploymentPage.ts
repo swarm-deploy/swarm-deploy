@@ -71,6 +71,9 @@ export const deployment: Deployment = {
       started_at: "2026-12-09T10:04:13+03:00",
       finished_at: "2026-12-09T10:05:08+03:00",
       duration_ms: 55000,
+      target_services: ["api", "worker"],
+      skipped_services: [],
+      planned_init_jobs: [{ ordinal: 1, service_name: "api", job_name: "migrate-db" }],
       init_jobs: [
         {
           ordinal: 1,
@@ -96,6 +99,9 @@ export const deployment: Deployment = {
       started_at: "2026-12-09T10:08:02+03:00",
       finished_at: "2026-12-09T10:10:17+03:00",
       duration_ms: 135000,
+      target_services: ["api", "worker"],
+      skipped_services: [],
+      planned_init_jobs: [{ ordinal: 1, service_name: "api", job_name: "migrate-db" }],
       init_jobs: [
         {
           ordinal: 1,

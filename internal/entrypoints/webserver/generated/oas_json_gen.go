@@ -8643,6 +8643,22 @@ func (s *DeploymentAttempt) encodeFields(e *jx.Encoder) {
 		e.ArrEnd()
 	}
 	{
+		e.FieldStart("planned_init_jobs")
+		e.ArrStart()
+		for _, elem := range s.PlannedInitJobs {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+	{
+		e.FieldStart("target_services")
+		e.ArrStart()
+		for _, elem := range s.TargetServices {
+			e.Str(elem)
+		}
+		e.ArrEnd()
+	}
+	{
 		e.FieldStart("skipped_services")
 		e.ArrStart()
 		for _, elem := range s.SkippedServices {
@@ -8652,7 +8668,7 @@ func (s *DeploymentAttempt) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfDeploymentAttempt = [16]string{
+var jsonFieldsNameOfDeploymentAttempt = [18]string{
 	0:  "id",
 	1:  "number",
 	2:  "status",
@@ -8668,7 +8684,9 @@ var jsonFieldsNameOfDeploymentAttempt = [16]string{
 	12: "finished_at",
 	13: "duration_ms",
 	14: "init_jobs",
-	15: "skipped_services",
+	15: "planned_init_jobs",
+	16: "target_services",
+	17: "skipped_services",
 }
 
 // Decode decodes DeploymentAttempt from json.
@@ -8676,7 +8694,7 @@ func (s *DeploymentAttempt) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode DeploymentAttempt to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -8844,8 +8862,46 @@ func (s *DeploymentAttempt) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"init_jobs\"")
 			}
-		case "skipped_services":
+		case "planned_init_jobs":
 			requiredBitSet[1] |= 1 << 7
+			if err := func() error {
+				s.PlannedInitJobs = make([]DeploymentPlannedInitJob, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem DeploymentPlannedInitJob
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.PlannedInitJobs = append(s.PlannedInitJobs, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"planned_init_jobs\"")
+			}
+		case "target_services":
+			requiredBitSet[2] |= 1 << 0
+			if err := func() error {
+				s.TargetServices = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.TargetServices = append(s.TargetServices, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"target_services\"")
+			}
+		case "skipped_services":
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				s.SkippedServices = make([]string, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -8873,9 +8929,10 @@ func (s *DeploymentAttempt) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b11001111,
 		0b11001011,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -9977,6 +10034,136 @@ func (s DeploymentPhase) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *DeploymentPhase) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *DeploymentPlannedInitJob) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *DeploymentPlannedInitJob) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("ordinal")
+		e.Int(s.Ordinal)
+	}
+	{
+		e.FieldStart("service_name")
+		e.Str(s.ServiceName)
+	}
+	{
+		e.FieldStart("job_name")
+		e.Str(s.JobName)
+	}
+}
+
+var jsonFieldsNameOfDeploymentPlannedInitJob = [3]string{
+	0: "ordinal",
+	1: "service_name",
+	2: "job_name",
+}
+
+// Decode decodes DeploymentPlannedInitJob from json.
+func (s *DeploymentPlannedInitJob) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeploymentPlannedInitJob to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "ordinal":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.Ordinal = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"ordinal\"")
+			}
+		case "service_name":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.ServiceName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"service_name\"")
+			}
+		case "job_name":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.JobName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_name\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode DeploymentPlannedInitJob")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfDeploymentPlannedInitJob) {
+					name = jsonFieldsNameOfDeploymentPlannedInitJob[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DeploymentPlannedInitJob) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeploymentPlannedInitJob) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

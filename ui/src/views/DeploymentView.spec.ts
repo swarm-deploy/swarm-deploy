@@ -106,7 +106,7 @@ describe("deployment page", () => {
     const { wrapper } = await render();
     expect(wrapper.get('[data-kind="journal"] .timeline-action').text()).toBe(title);
     expect(wrapper.find(".heading-divider").exists()).toBe(false);
-    expect(wrapper.get(".attempt-stages").text()).toContain(stage);
+    expect(wrapper.get(".execution-plan-list").text()).toContain(stage);
     await wrapper.get(".attempt-event-open").trigger("click");
     await flushPromises();
     expect(fetchClusterJournalEvent).toHaveBeenCalledExactlyOnceWith(journalEvents[2].id);
@@ -116,14 +116,50 @@ describe("deployment page", () => {
     wrapper.unmount();
   });
 
-  it("omits the init job stage for attempts without executions", async () => {
+  it("keeps a planned init job visible before an execution result exists", async () => {
     vi.mocked(fetchDeployment).mockResolvedValue({
       ...deployment, attempts: deployment.attempts.map(attempt => ({ ...attempt, init_jobs: [] })),
     });
     const { wrapper } = await render();
-    expect(wrapper.findAll(".attempt-stage")).toHaveLength(3);
-    expect(wrapper.get(".attempt-stages").text()).not.toContain("Init Job");
+    expect(wrapper.findAll(".execution-plan-step")).toHaveLength(4);
+    expect(wrapper.get(".execution-plan-list").text()).toContain("Init Job");
+    expect(wrapper.get(".execution-plan-list").text()).toContain("Planned");
     expect(wrapper.find('[data-kind="job-end"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("shows current and future swarm-deploy intent while an attempt is running", async () => {
+    const running = {
+      ...deployment.attempts[1],
+      status: "running" as const,
+      phase: "apply" as const,
+      apply_status: "running" as const,
+      verification_status: "pending" as const,
+      cleanup_status: "pending" as const,
+      finished_at: undefined,
+      duration_ms: undefined,
+      init_jobs: [],
+    };
+    vi.mocked(fetchDeployment).mockResolvedValue({
+      ...deployment,
+      status: "running",
+      phase: "apply",
+      apply_status: "running",
+      verification_status: "pending",
+      cleanup_status: "pending",
+      finished_at: undefined,
+      duration_ms: undefined,
+      attempts: [running],
+      latest_attempt_id: running.id,
+      attempt_count: 1,
+    });
+    const { wrapper } = await render();
+    expect(wrapper.findAll(".execution-plan-step").map(step => step.text())).toEqual([
+      "Init Job: migrate-dbapiPlanned",
+      "ApplyApply services: api, workerRunning",
+      "VerificationWait for the selected services to convergePending",
+      "CleanupRemove obsolete services if they are foundPending",
+    ]);
     wrapper.unmount();
   });
 

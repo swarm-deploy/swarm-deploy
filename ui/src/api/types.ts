@@ -848,6 +848,14 @@ export interface DeploymentAttempt {
   finished_at?: string;
   duration_ms?: number;
   init_jobs: DeploymentInitJobExecution[];
+  planned_init_jobs: DeploymentPlannedInitJob[];
+  target_services: string[];
+  skipped_services: string[];
+}
+export interface DeploymentPlannedInitJob {
+  ordinal: number;
+  service_name: string;
+  job_name: string;
 }
 export interface DeploymentInitJobExecution {
   ordinal: number;
