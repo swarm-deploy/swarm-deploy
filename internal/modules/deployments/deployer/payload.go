@@ -23,15 +23,16 @@ func (p *applyPayload) stageContext(ctx context.Context) (context.Context, conte
 
 type deployStackPayload struct {
 	applyPayload
-	stackName          string
-	sourceComposePath  string
-	desired            compose.Compose
-	converted          *converter.StackSpec
-	resolved           resolvedResources
-	result             Result
-	retryFailedUpdates bool
-	unresolvedServices []string
-	beforeUpdate       func(context.Context, string, services.UpdateGeneration) (func(context.Context) error, error)
+	stackName           string
+	sourceComposePath   string
+	desired             compose.Compose
+	converted           *converter.StackSpec
+	resolved            resolvedResources
+	result              Result
+	retryFailedUpdates  bool
+	unresolvedServices  []string
+	beforeUpdate        func(context.Context, string, services.UpdateGeneration) (func(context.Context) error, error)
+	onVerificationStart func(context.Context)
 }
 
 type deployServicePayload struct {

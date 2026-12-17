@@ -80,6 +80,34 @@ func TestSuccessfulDeploymentTimeline(t *testing.T) {
 	assert.NotContains(t, kinds(result.Events), EventKind("verification_succeeded"))
 }
 
+func TestStageTransitionsUseOnlyPersistedTimestamps(t *testing.T) {
+	deployment := sampleDeployment()
+	deployment.Attempts[0].Stages = []deploymentmodel.StageExecution{
+		{Phase: deploymentmodel.PhaseApply, Status: deploymentmodel.StageSucceeded,
+			StartedAt: at(1), FinishedAt: timeRef(4)},
+		{Phase: deploymentmodel.PhaseVerification, Status: deploymentmodel.StageSucceeded,
+			StartedAt: at(4), FinishedAt: timeRef(8)},
+		{Phase: deploymentmodel.PhaseCleanup, Status: deploymentmodel.StageSucceeded,
+			StartedAt: at(8), FinishedAt: timeRef(10)},
+	}
+	builder, _, journal := setupBuilder(t, deployment)
+	journal.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(clusterdomain.JournalEventPage{}, nil)
+
+	result, err := builder.Build(t.Context(), "deployment")
+	require.NoError(t, err)
+	assert.Equal(t, []EventKind{
+		CommitCreated, AttemptStarted,
+		StageFinished, StageStarted, StageFinished, StageStarted, StageFinished,
+		AttemptSucceeded,
+	}, kinds(result.Events))
+	assert.Equal(t, deploymentmodel.PhaseApply, result.Events[2].Stage.Phase)
+	assert.Equal(t, at(4), result.Events[2].OccurredAt)
+	assert.Equal(t, deploymentmodel.PhaseVerification, result.Events[3].Stage.Phase)
+	assert.Equal(t, at(4), result.Events[3].OccurredAt)
+	assert.Equal(t, deploymentmodel.PhaseCleanup, result.Events[5].Stage.Phase)
+	assert.Equal(t, at(8), result.Events[5].OccurredAt)
+}
+
 func TestFailureTransitions(t *testing.T) {
 	for _, tc := range []struct {
 		name           string

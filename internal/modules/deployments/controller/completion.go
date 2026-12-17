@@ -111,6 +111,7 @@ func (s *Service) complete(
 	attempt.Phase, attempt.ApplyStatus = state.phase, state.apply
 	attempt.VerificationStatus, attempt.CleanupStatus = state.verification, state.cleanup
 	attempt.ActualStateStatus, attempt.ObservedAt = state.actual, state.observedAt
+	finishCurrentStage(&attempt, finishedAt)
 	unresolved := slices.DeleteFunc(slices.Clone(deployment.Verification.UnresolvedServices), func(name string) bool {
 		return attempt.Targets(name) &&
 			(state.status == deploymentmodel.Succeeded || state.phase != deploymentmodel.PhaseApply)
@@ -135,6 +136,28 @@ func (s *Service) complete(
 		}
 	}
 	return s.publishCompletion(ctx, deployment, attempt, desired, state)
+}
+
+func finishCurrentStage(attempt *deploymentmodel.Attempt, finishedAt time.Time) {
+	if len(attempt.Stages) == 0 {
+		return
+	}
+	stage := &attempt.Stages[len(attempt.Stages)-1]
+	if stage.FinishedAt != nil {
+		return
+	}
+	switch stage.Phase {
+	case deploymentmodel.PhaseApply:
+		stage.Status = attempt.ApplyStatus
+	case deploymentmodel.PhaseVerification:
+		stage.Status = attempt.VerificationStatus
+	case deploymentmodel.PhaseCleanup:
+		stage.Status = attempt.CleanupStatus
+	case deploymentmodel.PhaseCompleted:
+		return
+	}
+	value := finishedAt.UTC()
+	stage.FinishedAt = &value
 }
 
 // recordSuccess confirms the applied services and advances the baseline once

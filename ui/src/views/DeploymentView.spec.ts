@@ -22,6 +22,18 @@ vi.mock("../api/cluster", () => ({ fetchClusterJournalEvent: vi.fn() }));
 
 const timeline: DeploymentTimelineResponse = {
   events: [{
+    id: "attempt-start", occurred_at: "2026-12-09T07:08:02Z", kind: "attempt_started",
+    severity: "info", title: "Deployment attempt started", attempt_id: "attempt-2", attempt_number: 2,
+    target_services: ["api", "worker"], skipped_services: ["cron"],
+  }, {
+    id: "apply-finished", occurred_at: "2026-12-09T07:08:50Z", kind: "stage_finished",
+    severity: "info", title: "Deployment stage succeeded", attempt_id: "attempt-2",
+    stage: "apply", stage_status: "succeeded",
+  }, {
+    id: "verification-started", occurred_at: "2026-12-09T07:08:50Z", kind: "stage_started",
+    severity: "info", title: "Deployment stage started", attempt_id: "attempt-2",
+    stage: "verification", stage_status: "running",
+  }, {
     id: "event-1", journal_event_id: journalEvents[2].id, occurred_at: "2026-12-09T07:09:00Z", kind: "task_rejected",
     severity: "error", title: "Task rejected", attempt_id: "attempt-2",
     node_id: "node-id", node_name: "worker-long-name", service_name: "checklist_api",
@@ -62,7 +74,11 @@ describe("deployment page", () => {
     expect(fetchDeployment).toHaveBeenCalledWith("deployment-id");
     expect(fetchDeploymentTimeline).toHaveBeenCalledWith("deployment-id");
     expect(wrapper.findAll('[data-kind="journal"]')).toHaveLength(1);
-    expect(wrapper.get(".timeline-source[title='worker-long-name']").text()).toBe("worker-…");
+    expect(wrapper.get('[data-kind="journal"] .timeline-source').text()).toBe("Node Journal");
+    expect(wrapper.get('[data-kind="journal"] .timeline-resource').text()).toContain("worker-long-name");
+    expect(wrapper.findAll('[data-kind="stage"]')).toHaveLength(2);
+    expect(wrapper.get('[data-kind="attempt-start"]').text()).toContain("Targets: api, worker");
+    expect(wrapper.get('[data-kind="attempt-start"]').text()).toContain("Skipped: cron");
     expect(wrapper.get(".timeline-record--error").text()).toContain("task-id");
     expect(fetchDeploymentInitJobLogs).not.toHaveBeenCalled();
     await wrapper.get('[data-kind="job-end"] button').trigger("click");

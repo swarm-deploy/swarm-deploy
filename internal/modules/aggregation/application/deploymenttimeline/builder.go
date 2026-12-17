@@ -184,6 +184,7 @@ func lifecycle(attempt deploymentmodel.Attempt, stack string) []TimelineEvent {
 	for _, job := range attempt.InitJobs {
 		events = append(events, initJobEvents(job, stack, ref)...)
 	}
+	events = append(events, stageEvents(attempt, ref)...)
 	if attempt.FinishedAt == nil {
 		return events
 	}
@@ -198,6 +199,43 @@ func lifecycle(attempt deploymentmodel.Attempt, stack string) []TimelineEvent {
 			Detail: safeText(attempt.ErrorDiagnostic)}
 	}
 	return append(events, event)
+}
+
+func stageEvents(attempt deploymentmodel.Attempt, ref *AttemptRef) []TimelineEvent {
+	events := []TimelineEvent{}
+	for index, stage := range attempt.Stages {
+		stageRef := &StageRef{Phase: stage.Phase, Status: stage.Status}
+		id := fmt.Sprintf("attempt:%s:stage:%s:", ref.ID, stage.Phase)
+		if index > 0 && !stage.StartedAt.IsZero() {
+			events = append(events, TimelineEvent{
+				ID: id + "start", OccurredAt: stage.StartedAt, Kind: StageStarted, Severity: Info,
+				Attempt: ref, Stage: stageRef, Title: "Deployment stage started",
+			})
+		}
+		if stage.FinishedAt == nil || stage.FinishedAt.IsZero() {
+			continue
+		}
+		events = append(events, TimelineEvent{
+			ID: id + "finish", OccurredAt: *stage.FinishedAt, Kind: StageFinished,
+			Severity: stageSeverity(stage.Status), Attempt: ref, Stage: stageRef,
+			Title: "Deployment stage " + string(stage.Status),
+		})
+	}
+	return events
+}
+
+func stageSeverity(status deploymentmodel.StageStatus) Severity {
+	switch status {
+	case deploymentmodel.StageFailed:
+		return Error
+	case deploymentmodel.StageUnknown:
+		return Warning
+	case deploymentmodel.StagePending, deploymentmodel.StageRunning, deploymentmodel.StageSucceeded,
+		deploymentmodel.StageSkipped:
+		return Info
+	default:
+		return Info
+	}
 }
 
 func attemptOutcome(status deploymentmodel.Status) (EventKind, Severity) {

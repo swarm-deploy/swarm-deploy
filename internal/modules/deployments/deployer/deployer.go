@@ -145,11 +145,12 @@ func (d *Deployer) DeployStack(ctx context.Context, request StackRequest) (Resul
 	d.attachPipelines()
 	payload := &deployStackPayload{
 		stackName: request.StackName, sourceComposePath: request.SourceComposePath, desired: desired,
-		result:             Result{Verification: deploymentmodel.Verification{Known: true}},
-		retryFailedUpdates: request.Options.RetryFailedUpdates,
-		unresolvedServices: request.Options.UnresolvedServices,
-		beforeUpdate:       request.BeforeUpdate,
-		applyPayload:       applyPayload{updateGenerations: maps.Clone(request.Options.UpdateGenerations)},
+		result:              Result{Verification: deploymentmodel.Verification{Known: true}},
+		retryFailedUpdates:  request.Options.RetryFailedUpdates,
+		unresolvedServices:  request.Options.UnresolvedServices,
+		beforeUpdate:        request.BeforeUpdate,
+		onVerificationStart: request.OnVerificationStart,
+		applyPayload:        applyPayload{updateGenerations: maps.Clone(request.Options.UpdateGenerations)},
 	}
 
 	ctx, span := otel.GetTracerProvider().Tracer(deployerTracerName).Start(

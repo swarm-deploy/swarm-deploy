@@ -330,6 +330,8 @@ func (s *Service) persistHistoricalAttempt(ctx context.Context, deployment deplo
 	attempt.VerificationStatus, attempt.CleanupStatus = deployment.VerificationStatus, deployment.CleanupStatus
 	attempt.ActualStateStatus, attempt.ObservedAt = deployment.ActualStateStatus, deployment.ObservedAt
 	attempt.ErrorDiagnostic, attempt.Retryable = deployment.ErrorDiagnostic, deployment.Retryable
+	// Legacy rows have no source timestamps for their intermediate stages.
+	attempt.Stages = nil
 	return s.store.InsertLegacyAttempt(ctx, attempt)
 }
 
@@ -391,13 +393,83 @@ func (s *Service) newDeployment(
 }
 
 func newAttempt(deploymentID string, number int, now time.Time) deploymentmodel.Attempt {
+	startedAt := now.UTC()
 	return deploymentmodel.Attempt{
 		ID: uuid.NewString(), DeploymentID: deploymentID, Number: number, Status: deploymentmodel.Running,
-		StartedAt: now.UTC(), Phase: deploymentmodel.PhaseApply, ApplyStatus: deploymentmodel.StageRunning,
+		StartedAt: startedAt, Phase: deploymentmodel.PhaseApply, ApplyStatus: deploymentmodel.StageRunning,
 		VerificationStatus: deploymentmodel.StagePending,
 		CleanupStatus:      deploymentmodel.StagePending,
 		ActualStateStatus:  deploymentmodel.ActualStateUnknown,
+		Stages: []deploymentmodel.StageExecution{{
+			Phase: deploymentmodel.PhaseApply, Status: deploymentmodel.StageRunning, StartedAt: startedAt,
+		}},
 	}
+}
+
+// AdvanceStage records a running Attempt crossing an owned execution-stage boundary.
+func (s *Service) AdvanceStage(
+	ctx context.Context,
+	attemptID string,
+	next deploymentmodel.Phase,
+	verificationStatus deploymentmodel.StageStatus,
+) error {
+	return s.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		attempt, err := s.store.GetAttempt(ctx, attemptID)
+		if err != nil {
+			return err
+		}
+		deployment, err := s.store.Get(ctx, attempt.DeploymentID)
+		if err != nil {
+			return err
+		}
+		if attempt.Status != deploymentmodel.Running || deployment.Status != deploymentmodel.Running ||
+			deployment.LatestAttemptID != attempt.ID {
+			return deploymentstore.ErrNotRunning
+		}
+		if err = advanceAttemptStage(&attempt, next, verificationStatus, s.now().UTC()); err != nil {
+			return err
+		}
+		return s.store.UpdateRunningStage(ctx, deployment, attempt)
+	})
+}
+
+func advanceAttemptStage(
+	attempt *deploymentmodel.Attempt,
+	next deploymentmodel.Phase,
+	verificationStatus deploymentmodel.StageStatus,
+	at time.Time,
+) error {
+	previousStatus := deploymentmodel.StageSucceeded
+	switch {
+	case attempt.Phase == deploymentmodel.PhaseApply && next == deploymentmodel.PhaseVerification:
+		attempt.ApplyStatus = deploymentmodel.StageSucceeded
+		attempt.VerificationStatus = deploymentmodel.StageRunning
+	case attempt.Phase == deploymentmodel.PhaseVerification && next == deploymentmodel.PhaseCleanup:
+		if verificationStatus != deploymentmodel.StageSucceeded && verificationStatus != deploymentmodel.StageSkipped {
+			return fmt.Errorf("cleanup requires succeeded or skipped verification, got %q", verificationStatus)
+		}
+		previousStatus = verificationStatus
+		attempt.VerificationStatus = verificationStatus
+		attempt.CleanupStatus = deploymentmodel.StageRunning
+	default:
+		return fmt.Errorf("invalid deployment stage transition %q -> %q", attempt.Phase, next)
+	}
+	if len(attempt.Stages) == 0 {
+		attempt.Stages = append(attempt.Stages, deploymentmodel.StageExecution{
+			Phase: attempt.Phase, Status: previousStatus, StartedAt: attempt.StartedAt,
+		})
+	}
+	current := &attempt.Stages[len(attempt.Stages)-1]
+	if current.Phase != attempt.Phase || current.FinishedAt != nil {
+		return fmt.Errorf("invalid current deployment stage %q for phase %q", current.Phase, attempt.Phase)
+	}
+	finishedAt := at
+	current.Status, current.FinishedAt = previousStatus, &finishedAt
+	attempt.Stages = append(attempt.Stages, deploymentmodel.StageExecution{
+		Phase: next, Status: deploymentmodel.StageRunning, StartedAt: at,
+	})
+	attempt.Phase = next
+	return nil
 }
 
 func (s *Service) comparisonBasis(

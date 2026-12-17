@@ -79,6 +79,18 @@ const (
 	StageSkipped StageStatus = "skipped"
 )
 
+// StageExecution records one observed deployment stage interval.
+type StageExecution struct {
+	// Phase identifies the deployment stage.
+	Phase Phase `json:"phase"`
+	// Status is the latest durable outcome for this stage.
+	Status StageStatus `json:"status"`
+	// StartedAt is recorded when swarm-deploy enters the stage.
+	StartedAt time.Time `json:"started_at"`
+	// FinishedAt is absent while the stage is running.
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+}
+
 // ActualStateStatus describes whether live Swarm state was observed after apply.
 type ActualStateStatus string
 
@@ -223,6 +235,8 @@ type Attempt struct {
 	ObservedAt *time.Time `json:"observed_at,omitempty"`
 	// InitJobs contains execution metadata in original execution order; raw logs are loaded separately.
 	InitJobs []InitJobExecution `json:"init_jobs,omitempty"`
+	// Stages contains durable swarm-deploy stage intervals in execution order.
+	Stages []StageExecution `json:"stages,omitempty"`
 }
 
 // Deployment is one immutable effective desired state with zero or more persisted execution attempts.

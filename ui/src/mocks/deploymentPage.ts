@@ -234,8 +234,26 @@ export function refinedDeployment(base: Deployment): Deployment {
 }
 
 export function mockDeploymentTimeline(base: Deployment): DeploymentTimelineResponse {
+  const attempt = base.attempts.find(item => item.id === base.latest_attempt_id) ?? base.attempts[0];
   return {
-    events: journalEvents.map(event => ({
+    events: [{
+      id: `attempt:${attempt.id}:start`, occurred_at: attempt.started_at, kind: "attempt_started",
+      severity: "info", title: "Deployment attempt started", attempt_id: attempt.id,
+      attempt_number: attempt.number, target_services: base.services?.map(service => service.name) ?? [],
+      skipped_services: [],
+    }, {
+      id: `attempt:${attempt.id}:stage:apply:finish`, occurred_at: "2026-12-09T10:09:20+03:00",
+      kind: "stage_finished", severity: "info", title: "Deployment stage succeeded",
+      attempt_id: attempt.id, stage: "apply", stage_status: "succeeded",
+    }, {
+      id: `attempt:${attempt.id}:stage:verification:start`, occurred_at: "2026-12-09T10:09:20+03:00",
+      kind: "stage_started", severity: "info", title: "Deployment stage started",
+      attempt_id: attempt.id, stage: "verification", stage_status: "running",
+    }, {
+      id: `attempt:${attempt.id}:stage:verification:finish`, occurred_at: "2026-12-09T10:10:02+03:00",
+      kind: "stage_finished", severity: "info", title: "Deployment stage succeeded",
+      attempt_id: attempt.id, stage: "verification", stage_status: "succeeded",
+    }, ...journalEvents.map(event => ({
       id: "timeline:" + event.id, journal_event_id: event.id,
       journal_reason: event.severity_reason,
       occurred_at: event.occurred_at, severity: event.severity,
@@ -243,7 +261,7 @@ export function mockDeploymentTimeline(base: Deployment): DeploymentTimelineResp
       title: [event.object_type, event.action].join(" "), runtime_action: event.action, object_type: event.object_type,
       attempt_id: base.latest_attempt_id, node_id: event.node_id,
       service_name: event.service_name, task_id: event.task_id, diagnostic_summary: event.severity_reason,
-    })),
+    }))],
     completeness: { commit_resolved: true, journal_available: true, journal_truncated: false,
       correlation_incomplete: false, omitted_events: 0, truncated: false },
   };

@@ -24,13 +24,15 @@ type Drawer = "commit" | "assistant" | null;
 type TimelineRecord = {
   key: string;
   at: string;
-  kind: "attempt-start" | "attempt-end" | "job-start" | "job-end" | "journal";
+  kind: "attempt-start" | "attempt-end" | "job-start" | "job-end" | "stage" | "journal";
   source: string;
   action: string;
   level: "success" | "error" | "warning" | "info" | "neutral";
   outcome?: string;
   job?: DeploymentInitJobExecution;
   event?: DeploymentTimelineEvent;
+  targets?: string[];
+  skipped?: string[];
 };
 const props = defineProps<{
   selectedNumber: number;
@@ -112,8 +114,11 @@ const stageSteps = computed(() => [
   { label: t("deploymentPhases.verification"), status: selected.value.verification_status },
   { label: t("deploymentPhases.cleanup"), status: selected.value.cleanup_status },
 ]);
-const events = computed(() => (props.evidence?.events ?? []).filter(event =>
-  event.attempt_id === selected.value.id && event.runtime_action !== undefined));
+const attemptEvidence = computed(() => (props.evidence?.events ?? []).filter(event =>
+  event.attempt_id === selected.value.id));
+const events = computed(() => attemptEvidence.value.filter(event =>
+  event.runtime_action !== undefined || event.kind === "stage_started" || event.kind === "stage_finished"));
+const runtimeEvents = computed(() => events.value.filter(event => event.runtime_action !== undefined));
 function journalDiagnostic(event: DeploymentTimelineEvent): string {
   const reason = event.journal_reason || event.diagnostic_code;
   // Keep unclassified diagnostic details, but avoid repeating a localized title.
@@ -124,30 +129,39 @@ function journalDiagnostic(event: DeploymentTimelineEvent): string {
 // exclusively by the backend builder, never by a client-side time heuristic.
 const timeline = computed<TimelineRecord[]>(() => {
   const attempt = selected.value;
+  const start = attemptEvidence.value.find(event => event.kind === "attempt_started");
   const rows: TimelineRecord[] = [{
     key: `${attempt.id}:start`, at: attempt.started_at, kind: "attempt-start",
-    source: t("deploymentMock.timelineAttempt"), action: t("deploymentMock.timelineStart"), level: "info",
+    source: t("deploymentMock.swarmDeploySource"), action: t("deploymentMock.attemptStarted", { number: attempt.number }), level: "info",
+    targets: start?.target_services, skipped: start?.skipped_services,
   }];
   for (const job of jobs.value) {
     rows.push({
       key: `${attempt.id}:job:${job.ordinal}:start`, at: job.started_at, kind: "job-start",
-      source: t("deploymentMock.initStage"), action: t("deploymentMock.timelineStart"), level: "info", job,
+      source: t("deploymentMock.swarmDeploySource"), action: t("deploymentMock.initJobStarted"), level: "info", job,
     });
     if (job.finished_at && !job.finished_at.startsWith("0001-")) rows.push({
       key: `${attempt.id}:job:${job.ordinal}:end`, at: job.finished_at, kind: "job-end",
-      source: t("deploymentMock.initStage"), action: t("deploymentMock.timelineEnd"), level: variant(job.status), outcome: job.status, job,
+      source: t("deploymentMock.swarmDeploySource"), action: t("deploymentMock.initJobFinished"), level: variant(job.status), outcome: job.status, job,
     });
   }
   for (const event of events.value) {
+    const stage = event.stage ? deploymentPhase(event.stage) : "";
+    const stageEvent = event.kind === "stage_started" || event.kind === "stage_finished";
     rows.push({
-      key: event.id, at: event.occurred_at, kind: "journal",
-      source: event.node_name || event.node_id || t("cluster.nodeEvents.unknownNode"), action: journalTimelineEventTitle(event),
-      level: journalSeverityVariant(event.severity), event,
+      key: event.id, at: event.occurred_at, kind: stageEvent ? "stage" : "journal",
+      source: stageEvent ? t("deploymentMock.swarmDeploySource") : t("deploymentMock.nodeJournalSource"),
+      action: stageEvent
+        ? t(event.kind === "stage_started" ? "deploymentMock.stageStarted" : "deploymentMock.stageFinished", { stage })
+        : journalTimelineEventTitle(event),
+      level: journalSeverityVariant(event.severity),
+      outcome: event.kind === "stage_finished" ? event.stage_status : undefined,
+      event,
     });
   }
   if (attempt.finished_at) rows.push({
     key: `${attempt.id}:end`, at: attempt.finished_at, kind: "attempt-end",
-    source: t("deploymentMock.timelineAttempt"), action: t("deploymentMock.timelineEnd"), level: variant(attempt.status), outcome: attempt.status,
+    source: t("deploymentMock.swarmDeploySource"), action: t("deploymentMock.attemptFinished", { number: attempt.number }), level: variant(attempt.status), outcome: attempt.status,
   });
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 });
@@ -157,10 +171,6 @@ function variant(status: string): "success" | "error" | "info" | "warning" | "ne
 }
 function stageLabel(status: string) {
   return status === "skipped" ? t("deploymentMock.skippedStage") : deploymentStatus(status);
-}
-function shortNodeName(name: string): string {
-  const characters = Array.from(name);
-  return characters.length > 8 ? characters.slice(0, 7).join("") + "…" : name;
 }
 const zone = computed(() => props.mockTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone);
 function clock(raw?: string) { return raw ? formatDate(raw, { timeZone: zone.value, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) : "—"; }
@@ -283,17 +293,18 @@ function changeSections(changes: DeploymentChange[]) {
             <time class="timeline-clock mono" :datetime="row.at">{{ clock(row.at) }}</time>
             <span class="timeline-marker" aria-hidden="true"></span>
             <div class="timeline-event">
-              <span class="timeline-source" :title="row.event ? row.source : undefined"><span>{{ row.event ? shortNodeName(row.source) : row.source }}</span></span>
+              <span class="timeline-source"><span>{{ row.source }}</span></span>
               <div class="timeline-event-detail">
                 <span class="timeline-action">{{ row.action }}</span>
                 <AppStatusBadge v-if="row.outcome" :variant="row.level === 'error' ? 'neutral' : row.level">{{ deploymentStatus(row.outcome) }}</AppStatusBadge>
-                <span v-if="row.event" class="sr-only">{{ t("cluster.nodeEvents.severities." + row.event.severity) }}</span>
+                <span v-if="row.kind === 'journal' && row.event" class="sr-only">{{ t("cluster.nodeEvents.severities." + row.event.severity) }}</span>
                 <small v-if="row.event && journalDiagnostic(row.event)" class="event-reason">{{ journalDiagnostic(row.event) }}</small>
               </div>
             </div>
             <div class="timeline-resource">
               <template v-if="row.job"><span class="meta mono">#{{ row.job.ordinal }}</span><strong>{{ row.job.job_name }}</strong><span class="meta">{{ row.job.service_name }}</span><span v-if="row.kind === 'job-end'" class="meta">{{ duration(Date.parse(row.job.finished_at)-Date.parse(row.job.started_at)) }}</span></template>
-              <template v-else-if="row.event"><span>{{ row.event.service_name }}</span><span v-if="row.event.task_id" class="meta mono">{{ row.event.task_id }}</span></template>
+              <template v-else-if="row.kind === 'attempt-start'"><span v-if="row.targets?.length" class="meta">{{ t("deploymentMock.targets", { services: row.targets.join(", ") }) }}</span><span v-if="row.skipped?.length" class="meta">{{ t("deploymentMock.skippedTargets", { services: row.skipped.join(", ") }) }}</span></template>
+              <template v-else-if="row.kind === 'journal' && row.event"><span v-if="row.event.node_name || row.event.node_id" class="meta">{{ row.event.node_name || row.event.node_id }}</span><span>{{ row.event.service_name }}</span><span v-if="row.event.task_id" class="meta mono">{{ row.event.task_id }}</span></template>
               <span v-else-if="row.kind === 'attempt-end'" class="meta">{{ duration(selected.duration_ms) }}</span>
             </div>
             <div class="timeline-actions">
@@ -318,7 +329,7 @@ function changeSections(changes: DeploymentChange[]) {
         <p v-if="evidenceLoading" class="meta" role="status">{{ t("deployments.timelineLoading") }}</p>
         <p v-else-if="evidenceError" role="alert" class="meta">{{ evidenceError }} <AppButton compact @click="emit('retryEvidence')">{{ t("common.retry") }}</AppButton></p>
         <p v-else-if="evidence && (!evidence.completeness.journal_available || evidence.completeness.correlation_incomplete || evidence.completeness.truncated)" class="meta" role="status">{{ t("deployments.timelineIncomplete") }}</p>
-        <p v-else-if="!events.length" class="attempt-observation meta">{{ t("deploymentMock.noAttemptEvents") }}</p>
+        <p v-else-if="!runtimeEvents.length" class="attempt-observation meta">{{ t("deploymentMock.noAttemptEvents") }}</p>
       </AppPanel>
 
       <aside class="attempt-context">

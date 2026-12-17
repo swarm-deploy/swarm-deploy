@@ -385,6 +385,7 @@ type deploymentDetails struct {
 	CleanupStatus      deploymentmodel.StageStatus       `json:"cleanup_status"`
 	ActualStateStatus  deploymentmodel.ActualStateStatus `json:"actual_state_status"`
 	ObservedAt         *time.Time                        `json:"observed_at,omitempty"`
+	Stages             []deploymentmodel.StageExecution  `json:"stages,omitempty"`
 	ComparisonBasis    deploymentmodel.ComparisonBasis   `json:"comparison_basis"`
 	ComparisonStatus   deploymentmodel.ComparisonStatus  `json:"comparison_status"`
 	BasisDeploymentID  string                            `json:"basis_deployment_id,omitempty"`
@@ -458,6 +459,7 @@ func marshalAttemptDetails(attempt deploymentmodel.Attempt) ([]byte, error) {
 		ErrorDiagnostic: attempt.ErrorDiagnostic, Retryable: attempt.Retryable, ApplyStatus: attempt.ApplyStatus,
 		VerificationStatus: attempt.VerificationStatus, CleanupStatus: attempt.CleanupStatus,
 		ActualStateStatus: attempt.ActualStateStatus, ObservedAt: attempt.ObservedAt,
+		Stages: attempt.Stages,
 	}, json.FormatNilSliceAsNull(true), jsontext.AllowInvalidUTF8(true))
 }
 
@@ -546,13 +548,41 @@ func (row attemptRow) attempt() (deploymentmodel.Attempt, error) {
 		ApplyStatus: details.ApplyStatus, VerificationStatus: details.VerificationStatus,
 		CleanupStatus: details.CleanupStatus, ActualStateStatus: details.ActualStateStatus,
 		ObservedAt: details.ObservedAt, TargetServices: details.TargetServices, ServiceRevisions: details.ServiceRevisions,
-		SkippedServices: details.SkippedServices,
+		SkippedServices: details.SkippedServices, Stages: details.Stages,
 	}
 	if row.FinishedAt.Valid {
 		finished := row.FinishedAt.Time.UTC()
 		result.FinishedAt = &finished
 	}
 	return result, nil
+}
+
+// UpdateRunningStage persists one intermediate stage boundary for the current Attempt.
+func (s *Store) UpdateRunningStage(
+	ctx context.Context,
+	d deploymentmodel.Deployment,
+	attempt deploymentmodel.Attempt,
+) error {
+	attemptDetails, err := marshalAttemptDetails(attempt)
+	if err != nil {
+		return err
+	}
+	query, args, err := s.db.Dialect().Update("deployment_attempts").Prepared(true).Set(goqu.Record{
+		"phase": attempt.Phase, "details_payload": string(attemptDetails),
+	}).Where(goqu.Ex{
+		"id": attempt.ID, "deployment_id": d.ID, "status": deploymentmodel.Running,
+	}).ToSQL()
+	if err != nil {
+		return err
+	}
+	result, err := s.db.Exec(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	if err = requireOneRunning(result); err != nil {
+		return err
+	}
+	return nil
 }
 
 type initJobExecutionRow struct {
@@ -1143,7 +1173,8 @@ func (s *Store) SynchronizeRunningAttempt(
 			details_payload = json_set(
 				(SELECT details_payload FROM deployments WHERE id = deployment_attempts.deployment_id),
 				'$.target_services', json_extract(deployment_attempts.details_payload, '$.target_services'),
-				'$.service_revisions', json_extract(deployment_attempts.details_payload, '$.service_revisions'))
+				'$.service_revisions', json_extract(deployment_attempts.details_payload, '$.service_revisions'),
+				'$.stages', json_extract(deployment_attempts.details_payload, '$.stages'))
 		WHERE id = ? AND deployment_id = ? AND status = 'running'
 			AND EXISTS (
 				SELECT 1 FROM deployments

@@ -9,6 +9,8 @@ const (
 	commitOrder = iota
 	attemptStartOrder
 	jobStartOrder
+	stageFinishOrder
+	stageStartOrder
 	runtimeOrder
 	jobFinishOrder
 	attemptFinishOrder
@@ -53,6 +55,10 @@ func eventRank(kind EventKind) int {
 		return attemptStartOrder
 	case InitJobStarted:
 		return jobStartOrder
+	case StageFinished:
+		return stageFinishOrder
+	case StageStarted:
+		return stageStartOrder
 	case InitJobSucceeded, InitJobFailed, InitJobInterrupted:
 		return jobFinishOrder
 	case AttemptSucceeded, AttemptFailed, AttemptInterrupted:

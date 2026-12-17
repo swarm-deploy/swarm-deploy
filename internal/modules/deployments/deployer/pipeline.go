@@ -178,6 +178,9 @@ func (d *Deployer) applyStack(ctx context.Context, payload *deployStackPayload) 
 }
 
 func (d *Deployer) waitForStack(ctx context.Context, payload *deployStackPayload) error {
+	if payload.onVerificationStart != nil {
+		payload.onVerificationStart(ctx)
+	}
 	waitCtx, cancel := payload.stageContext(ctx)
 	defer cancel()
 	if len(payload.converted.Services) == 0 {

@@ -118,10 +118,13 @@ func TestControllerExecuteCompletesSuccessAndAvoidsDuplicateExecution(t *testing
 	stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
 		return req.StackName == "app" &&
 			req.SourceComposePath == "app.yaml"
-	})).
-		Return(deployer.Result{
+	})).DoAndReturn(func(ctx context.Context, request deployer.StackRequest) (deployer.Result, error) {
+		require.NotNil(t, request.OnVerificationStart)
+		request.OnVerificationStart(ctx)
+		return deployer.Result{
 			Verification: deploymentmodel.Verification{Known: true}, VerificationPerformed: true,
-		}, nil)
+		}, nil
+	})
 	services.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(nil, nil).Times(2)
 
 	result, err := controller.Execute(t.Context(), req)
@@ -132,6 +135,10 @@ func TestControllerExecuteCompletesSuccessAndAvoidsDuplicateExecution(t *testing
 	require.NoError(t, err)
 	assert.Equal(t, deploymentmodel.Succeeded, stored.Status)
 	assert.Equal(t, deploymentmodel.StageSucceeded, stored.VerificationStatus)
+	require.Len(t, stored.Attempts, 1)
+	require.Len(t, stored.Attempts[0].Stages, 3)
+	assert.Equal(t, deploymentmodel.PhaseVerification, stored.Attempts[0].Stages[1].Phase)
+	assert.Equal(t, deploymentmodel.PhaseCleanup, stored.Attempts[0].Stages[2].Phase)
 
 	stackDeployer.EXPECT().RefreshRegistryAuth(gomock.Any(), deployer.StackRequest{
 		StackName: req.Stack.Name, SourceComposePath: req.Desired.Path, Desired: req.Desired.Compose,

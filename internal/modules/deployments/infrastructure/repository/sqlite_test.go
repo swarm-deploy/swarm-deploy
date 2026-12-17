@@ -29,6 +29,9 @@ func TestDeploymentPersistenceAndSuccessfulBaseline(t *testing.T) {
 		VerificationStatus: deploymentmodel.StagePending, CleanupStatus: deploymentmodel.StagePending,
 		ActualStateStatus: deploymentmodel.ActualStateUnknown,
 		SkippedServices:   []string{"api"},
+		Stages: []deploymentmodel.StageExecution{{
+			Phase: deploymentmodel.PhaseApply, Status: deploymentmodel.StageRunning, StartedAt: startedAt,
+		}},
 	}
 	deployment := deploymentmodel.Deployment{
 		ID: "deployment-1", Stack: "app", Commit: "commit-1", Status: deploymentmodel.Running,
@@ -46,6 +49,18 @@ func TestDeploymentPersistenceAndSuccessfulBaseline(t *testing.T) {
 	assert.Equal(t, attempt, stored.Attempts[0])
 	assert.Equal(t, []string{"api"}, stored.SkippedServices)
 	assert.Equal(t, deploymentmodel.Running, stored.Status)
+
+	verificationAt := startedAt.Add(10 * time.Second)
+	attempt.Stages[0].Status, attempt.Stages[0].FinishedAt = deploymentmodel.StageSucceeded, &verificationAt
+	attempt.Stages = append(attempt.Stages, deploymentmodel.StageExecution{
+		Phase: deploymentmodel.PhaseVerification, Status: deploymentmodel.StageRunning, StartedAt: verificationAt,
+	})
+	attempt.Phase, attempt.ApplyStatus = deploymentmodel.PhaseVerification, deploymentmodel.StageSucceeded
+	attempt.VerificationStatus = deploymentmodel.StageRunning
+	require.NoError(t, store.UpdateRunningStage(ctx, deployment, attempt))
+	stored, err = store.Get(ctx, deployment.ID)
+	require.NoError(t, err)
+	assert.Equal(t, attempt.Stages, stored.Attempts[0].Stages)
 
 	finishedAt := startedAt.Add(time.Minute)
 	attempt.Status, attempt.FinishedAt = deploymentmodel.Succeeded, &finishedAt

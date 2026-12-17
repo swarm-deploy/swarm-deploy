@@ -11027,6 +11027,38 @@ func (s *DeploymentTimelineEvent) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.TargetServices != nil {
+			e.FieldStart("target_services")
+			e.ArrStart()
+			for _, elem := range s.TargetServices {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.SkippedServices != nil {
+			e.FieldStart("skipped_services")
+			e.ArrStart()
+			for _, elem := range s.SkippedServices {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Stage.Set {
+			e.FieldStart("stage")
+			s.Stage.Encode(e)
+		}
+	}
+	{
+		if s.StageStatus.Set {
+			e.FieldStart("stage_status")
+			s.StageStatus.Encode(e)
+		}
+	}
+	{
 		if s.ServiceName.Set {
 			e.FieldStart("service_name")
 			s.ServiceName.Encode(e)
@@ -11142,7 +11174,7 @@ func (s *DeploymentTimelineEvent) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfDeploymentTimelineEvent = [26]string{
+var jsonFieldsNameOfDeploymentTimelineEvent = [30]string{
 	0:  "id",
 	1:  "occurred_at",
 	2:  "kind",
@@ -11150,25 +11182,29 @@ var jsonFieldsNameOfDeploymentTimelineEvent = [26]string{
 	4:  "title",
 	5:  "attempt_id",
 	6:  "attempt_number",
-	7:  "service_name",
-	8:  "task_id",
-	9:  "node_id",
-	10: "node_name",
-	11: "journal_event_id",
-	12: "journal_reason",
-	13: "runtime_action",
-	14: "object_type",
-	15: "object_id",
-	16: "container_id",
-	17: "exit_code",
-	18: "init_job_ordinal",
-	19: "init_job_name",
-	20: "diagnostic_code",
-	21: "diagnostic_summary",
-	22: "diagnostic_detail",
-	23: "commit_hash",
-	24: "commit_message",
-	25: "author",
+	7:  "target_services",
+	8:  "skipped_services",
+	9:  "stage",
+	10: "stage_status",
+	11: "service_name",
+	12: "task_id",
+	13: "node_id",
+	14: "node_name",
+	15: "journal_event_id",
+	16: "journal_reason",
+	17: "runtime_action",
+	18: "object_type",
+	19: "object_id",
+	20: "container_id",
+	21: "exit_code",
+	22: "init_job_ordinal",
+	23: "init_job_name",
+	24: "diagnostic_code",
+	25: "diagnostic_summary",
+	26: "diagnostic_detail",
+	27: "commit_hash",
+	28: "commit_message",
+	29: "author",
 }
 
 // Decode decodes DeploymentTimelineEvent from json.
@@ -11257,6 +11293,64 @@ func (s *DeploymentTimelineEvent) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"attempt_number\"")
+			}
+		case "target_services":
+			if err := func() error {
+				s.TargetServices = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.TargetServices = append(s.TargetServices, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"target_services\"")
+			}
+		case "skipped_services":
+			if err := func() error {
+				s.SkippedServices = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.SkippedServices = append(s.SkippedServices, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"skipped_services\"")
+			}
+		case "stage":
+			if err := func() error {
+				s.Stage.Reset()
+				if err := s.Stage.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stage\"")
+			}
+		case "stage_status":
+			if err := func() error {
+				s.StageStatus.Reset()
+				if err := s.StageStatus.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stage_status\"")
 			}
 		case "service_name":
 			if err := func() error {
@@ -11547,6 +11641,96 @@ func (s DeploymentTimelineEventSeverity) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *DeploymentTimelineEventSeverity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DeploymentTimelineEventStage as json.
+func (s DeploymentTimelineEventStage) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes DeploymentTimelineEventStage from json.
+func (s *DeploymentTimelineEventStage) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeploymentTimelineEventStage to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch DeploymentTimelineEventStage(v) {
+	case DeploymentTimelineEventStageApply:
+		*s = DeploymentTimelineEventStageApply
+	case DeploymentTimelineEventStageVerification:
+		*s = DeploymentTimelineEventStageVerification
+	case DeploymentTimelineEventStageCleanup:
+		*s = DeploymentTimelineEventStageCleanup
+	default:
+		*s = DeploymentTimelineEventStage(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s DeploymentTimelineEventStage) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeploymentTimelineEventStage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DeploymentTimelineEventStageStatus as json.
+func (s DeploymentTimelineEventStageStatus) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes DeploymentTimelineEventStageStatus from json.
+func (s *DeploymentTimelineEventStageStatus) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeploymentTimelineEventStageStatus to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch DeploymentTimelineEventStageStatus(v) {
+	case DeploymentTimelineEventStageStatusPending:
+		*s = DeploymentTimelineEventStageStatusPending
+	case DeploymentTimelineEventStageStatusRunning:
+		*s = DeploymentTimelineEventStageStatusRunning
+	case DeploymentTimelineEventStageStatusSucceeded:
+		*s = DeploymentTimelineEventStageStatusSucceeded
+	case DeploymentTimelineEventStageStatusFailed:
+		*s = DeploymentTimelineEventStageStatusFailed
+	case DeploymentTimelineEventStageStatusUnknown:
+		*s = DeploymentTimelineEventStageStatusUnknown
+	case DeploymentTimelineEventStageStatusSkipped:
+		*s = DeploymentTimelineEventStageStatusSkipped
+	default:
+		*s = DeploymentTimelineEventStageStatus(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s DeploymentTimelineEventStageStatus) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeploymentTimelineEventStageStatus) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -16434,6 +16618,72 @@ func (s OptDateTime) MarshalJSON() ([]byte, error) {
 func (s *OptDateTime) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d, json.DecodeDateTime)
+}
+
+// Encode encodes DeploymentTimelineEventStage as json.
+func (o OptDeploymentTimelineEventStage) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes DeploymentTimelineEventStage from json.
+func (o *OptDeploymentTimelineEventStage) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptDeploymentTimelineEventStage to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptDeploymentTimelineEventStage) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptDeploymentTimelineEventStage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DeploymentTimelineEventStageStatus as json.
+func (o OptDeploymentTimelineEventStageStatus) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes DeploymentTimelineEventStageStatus from json.
+func (o *OptDeploymentTimelineEventStageStatus) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptDeploymentTimelineEventStageStatus to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptDeploymentTimelineEventStageStatus) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptDeploymentTimelineEventStageStatus) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
 }
 
 // Encode encodes EffectiveSyncPauseSource as json.

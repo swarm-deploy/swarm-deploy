@@ -183,6 +183,20 @@ components:
           type: string
         attempt_number:
           type: integer
+        target_services:
+          type: array
+          items:
+            type: string
+        skipped_services:
+          type: array
+          items:
+            type: string
+        stage:
+          type: string
+          enum: [apply, verification, cleanup]
+        stage_status:
+          type: string
+          enum: [pending, running, succeeded, failed, unknown, skipped]
         service_name:
           type: string
         task_id:

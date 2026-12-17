@@ -66,7 +66,7 @@ it.each([
   expect(times).toEqual([...times].sort());
   expect(wrapper.findAll(".execution-timeline > li").map(el => el.attributes("data-kind"))).toEqual([
     "attempt-start", "job-start", "job-end", "job-start", "job-end",
-    "journal", "journal", "journal", "journal", "journal", "attempt-end",
+    "journal", "journal", "journal", "journal", "journal", "stage", "stage", "stage", "attempt-end",
   ]);
   expect(wrapper.find(".job-unavailable").exists()).toBe(true);
   expect(wrapper.find(".attempt-log").exists()).toBe(false);
@@ -82,7 +82,7 @@ it("omits the carousel when the deployment has only one attempt", async () => {
   expect(wrapper.find(".carousel-newer").exists()).toBe(false);
   expect(wrapper.find(".carousel-older").exists()).toBe(false);
   expect(wrapper.get(".execution-timeline").attributes("aria-label")).toBe("Timeline · attempt #1");
-  expect(wrapper.findAll(".execution-timeline > li")).toHaveLength(11);
+  expect(wrapper.findAll(".execution-timeline > li")).toHaveLength(14);
   expect(wrapper.get(".attempt-metadata").text()).toContain("10:08:02");
   expect(wrapper.get(".attempt-context-id").text()).toContain("attempt-single-1");
   await wrapper.get('[data-kind="job-end"] button').trigger("click");
@@ -128,13 +128,13 @@ it("preserves grouped changes, source comparison, and copyable recorded YAML", a
   await wrapper.get("#attempt-v2-configuration-panel button.app-button").trigger("click");
   expect(clipboard.copyText).toHaveBeenCalledWith(expect.stringContaining("image: example/checklist:v0.16.6"));
   await wrapper.get("#attempt-v2-attempts-tab").trigger("click");
-  expect(wrapper.findAll(".execution-timeline > li")).toHaveLength(11);
+  expect(wrapper.findAll(".execution-timeline > li")).toHaveLength(14);
   const rejected = wrapper.get('[data-kind="journal"].timeline-record--error');
-  expect(rejected.get(".timeline-source").text()).toBe("worker-…");
-  expect(rejected.get(".timeline-source").attributes("title")).toBe("worker-long-name");
-  expect(wrapper.get('[data-kind="journal"] .timeline-source').text()).toBe("node-1");
+  expect(rejected.get(".timeline-source").text()).toBe("Node Journal");
+  expect(wrapper.get('[data-kind="journal"] .timeline-source').text()).toBe("Node Journal");
+  expect(wrapper.get('[data-kind="stage"] .timeline-source').text()).toBe("swarm-deploy");
   expect(rejected.get(".timeline-action").text()).toBe("Task rejected");
-  expect(rejected.get(".timeline-resource").text()).not.toContain("worker-long-name");
+  expect(rejected.get(".timeline-resource").text()).toContain("worker-long-name");
   expect(rejected.text()).toContain("node draining");
   await rejected.get(".attempt-event-open").trigger("click");
   await flushPromises();

@@ -110,6 +110,8 @@ type StackRequest struct {
 	Options StackOptions
 	// BeforeUpdate optionally records a service generation durably before Docker apply.
 	BeforeUpdate func(context.Context, string, deploymentmodel.UpdateGeneration) (func(context.Context) error, error)
+	// OnVerificationStart observes the boundary after apply and before convergence verification.
+	OnVerificationStart func(context.Context)
 }
 
 // ServiceRequest contains one service remediation without stack-wide Init Jobs or pruning.

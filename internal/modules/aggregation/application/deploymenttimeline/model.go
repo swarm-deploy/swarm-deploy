@@ -20,6 +20,8 @@ const (
 	InitJobSucceeded   EventKind = "init_job_succeeded"
 	InitJobFailed      EventKind = "init_job_failed"
 	InitJobInterrupted EventKind = "init_job_interrupted"
+	StageStarted       EventKind = "stage_started"
+	StageFinished      EventKind = "stage_finished"
 	ServiceUpdated     EventKind = "service_updated"
 	TaskCreated        EventKind = "task_created"
 	TaskStarted        EventKind = "task_started"
@@ -122,6 +124,8 @@ type TimelineEvent struct {
 	Commit *CommitRef `json:"commit,omitempty"`
 	// InitJob identifies the persisted job execution.
 	InitJob *InitJobRef `json:"init_job,omitempty"`
+	// Stage identifies one persisted swarm-deploy execution stage.
+	Stage *StageRef `json:"stage,omitempty"`
 	// Title is a stable presentation hint; consumers must treat external fields as data.
 	Title string `json:"title"`
 }
@@ -182,6 +186,14 @@ type InitJobRef struct {
 	Name string `json:"name"`
 	// Ordinal is the persisted execution order.
 	Ordinal int `json:"ordinal"`
+}
+
+// StageRef identifies one persisted stage interval and its latest status.
+type StageRef struct {
+	// Phase identifies the deployment stage.
+	Phase deploymentmodel.Phase `json:"phase"`
+	// Status is the durable stage status at this transition.
+	Status deploymentmodel.StageStatus `json:"status"`
 }
 
 // ServiceSelection records persisted target scope without inventing a selection event.

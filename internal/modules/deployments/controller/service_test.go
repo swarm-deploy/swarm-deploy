@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,6 +17,43 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
+
+func TestAttemptStageTransitionsArePersistedWithTwoBoundaries(t *testing.T) {
+	now := time.Date(2026, time.December, 17, 12, 0, 0, 0, time.UTC)
+	db, service, _ := openService(t, WithClock(func() time.Time { return now }))
+	attempt, err := service.StartIfChanged(
+		t.Context(), "app", "commit", desiredServices("api"), true,
+		StartOptions{TargetServices: []string{"api"}},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, attempt)
+
+	now = now.Add(5 * time.Second)
+	require.NoError(t, service.AdvanceStage(
+		t.Context(), attempt.ID, deploymentmodel.PhaseVerification, deploymentmodel.StagePending,
+	))
+	now = now.Add(7 * time.Second)
+	require.NoError(t, service.AdvanceStage(
+		t.Context(), attempt.ID, deploymentmodel.PhaseCleanup, deploymentmodel.StageSkipped,
+	))
+	now = now.Add(3 * time.Second)
+	require.NoError(t, service.Complete(t.Context(), attempt.ID, Completion{Outcome: CompletionSucceeded}))
+
+	stored, err := deploymentstore.NewStore(db).Get(t.Context(), attempt.DeploymentID)
+	require.NoError(t, err)
+	require.Len(t, stored.Attempts, 1)
+	stages := stored.Attempts[0].Stages
+	require.Len(t, stages, 3)
+	assert.Equal(t, []deploymentmodel.Phase{
+		deploymentmodel.PhaseApply, deploymentmodel.PhaseVerification, deploymentmodel.PhaseCleanup,
+	}, []deploymentmodel.Phase{stages[0].Phase, stages[1].Phase, stages[2].Phase})
+	assert.Equal(t, []deploymentmodel.StageStatus{
+		deploymentmodel.StageSucceeded, deploymentmodel.StageSkipped, deploymentmodel.StageSucceeded,
+	}, []deploymentmodel.StageStatus{stages[0].Status, stages[1].Status, stages[2].Status})
+	assert.Equal(t, attempt.StartedAt.Add(5*time.Second), *stages[0].FinishedAt)
+	assert.Equal(t, attempt.StartedAt.Add(12*time.Second), *stages[1].FinishedAt)
+	assert.Equal(t, attempt.StartedAt.Add(15*time.Second), *stages[2].FinishedAt)
+}
 
 func desiredServices(names ...string) compose.File {
 	services := make(compose.Services, 0, len(names))

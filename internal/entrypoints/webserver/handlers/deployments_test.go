@@ -14,6 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/deploymenttimeline"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
 	clusterrepo "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
@@ -26,6 +27,25 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.uber.org/mock/gomock"
 )
+
+func TestMapDeploymentTimelineLifecycleFields(t *testing.T) {
+	mapped := mapTimelineEvent(deploymenttimeline.TimelineEvent{
+		ID: "stage", OccurredAt: time.Now().UTC(), Kind: deploymenttimeline.StageStarted,
+		Severity: deploymenttimeline.Info, Title: "Deployment stage started",
+		Attempt:   &deploymenttimeline.AttemptRef{ID: "attempt", Number: 2},
+		Selection: &deploymenttimeline.ServiceSelection{Targets: []string{"api"}, Skipped: []string{"cron"}},
+		Stage: &deploymenttimeline.StageRef{
+			Phase: deploymentmodel.PhaseVerification, Status: deploymentmodel.StageRunning,
+		},
+	}, nil)
+
+	assert.Equal(t, []string{"api"}, mapped.TargetServices)
+	assert.Equal(t, []string{"cron"}, mapped.SkippedServices)
+	require.True(t, mapped.Stage.IsSet())
+	assert.Equal(t, generated.DeploymentTimelineEventStageVerification, mapped.Stage.Value)
+	require.True(t, mapped.StageStatus.IsSet())
+	assert.Equal(t, generated.DeploymentTimelineEventStageStatusRunning, mapped.StageStatus.Value)
+}
 
 func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 	ctx := context.Background()

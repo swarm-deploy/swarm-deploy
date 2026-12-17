@@ -874,6 +874,10 @@ export interface DeploymentTimelineEvent {
   title: string;
   attempt_id?: string;
   attempt_number?: number;
+  target_services?: string[];
+  skipped_services?: string[];
+  stage?: "apply" | "verification" | "cleanup";
+  stage_status?: DeploymentStageStatus;
   service_name?: string;
   task_id?: string;
   node_id?: string;

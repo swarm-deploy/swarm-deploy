@@ -4860,16 +4860,20 @@ func (s *DeploymentTimelineCompleteness) SetTruncated(val bool) {
 
 // Ref: #/components/schemas/DeploymentTimelineEvent
 type DeploymentTimelineEvent struct {
-	ID            string                          `json:"id"`
-	OccurredAt    time.Time                       `json:"occurred_at"`
-	Kind          string                          `json:"kind"`
-	Severity      DeploymentTimelineEventSeverity `json:"severity"`
-	Title         string                          `json:"title"`
-	AttemptID     OptString                       `json:"attempt_id"`
-	AttemptNumber OptInt                          `json:"attempt_number"`
-	ServiceName   OptString                       `json:"service_name"`
-	TaskID        OptString                       `json:"task_id"`
-	NodeID        OptString                       `json:"node_id"`
+	ID              string                                `json:"id"`
+	OccurredAt      time.Time                             `json:"occurred_at"`
+	Kind            string                                `json:"kind"`
+	Severity        DeploymentTimelineEventSeverity       `json:"severity"`
+	Title           string                                `json:"title"`
+	AttemptID       OptString                             `json:"attempt_id"`
+	AttemptNumber   OptInt                                `json:"attempt_number"`
+	TargetServices  []string                              `json:"target_services"`
+	SkippedServices []string                              `json:"skipped_services"`
+	Stage           OptDeploymentTimelineEventStage       `json:"stage"`
+	StageStatus     OptDeploymentTimelineEventStageStatus `json:"stage_status"`
+	ServiceName     OptString                             `json:"service_name"`
+	TaskID          OptString                             `json:"task_id"`
+	NodeID          OptString                             `json:"node_id"`
 	// Last observed hostname, when known.
 	NodeName OptString `json:"node_name"`
 	// ID of the original retained Node Journal event.
@@ -4924,6 +4928,26 @@ func (s *DeploymentTimelineEvent) GetAttemptID() OptString {
 // GetAttemptNumber returns the value of AttemptNumber.
 func (s *DeploymentTimelineEvent) GetAttemptNumber() OptInt {
 	return s.AttemptNumber
+}
+
+// GetTargetServices returns the value of TargetServices.
+func (s *DeploymentTimelineEvent) GetTargetServices() []string {
+	return s.TargetServices
+}
+
+// GetSkippedServices returns the value of SkippedServices.
+func (s *DeploymentTimelineEvent) GetSkippedServices() []string {
+	return s.SkippedServices
+}
+
+// GetStage returns the value of Stage.
+func (s *DeploymentTimelineEvent) GetStage() OptDeploymentTimelineEventStage {
+	return s.Stage
+}
+
+// GetStageStatus returns the value of StageStatus.
+func (s *DeploymentTimelineEvent) GetStageStatus() OptDeploymentTimelineEventStageStatus {
+	return s.StageStatus
 }
 
 // GetServiceName returns the value of ServiceName.
@@ -5054,6 +5078,26 @@ func (s *DeploymentTimelineEvent) SetAttemptID(val OptString) {
 // SetAttemptNumber sets the value of AttemptNumber.
 func (s *DeploymentTimelineEvent) SetAttemptNumber(val OptInt) {
 	s.AttemptNumber = val
+}
+
+// SetTargetServices sets the value of TargetServices.
+func (s *DeploymentTimelineEvent) SetTargetServices(val []string) {
+	s.TargetServices = val
+}
+
+// SetSkippedServices sets the value of SkippedServices.
+func (s *DeploymentTimelineEvent) SetSkippedServices(val []string) {
+	s.SkippedServices = val
+}
+
+// SetStage sets the value of Stage.
+func (s *DeploymentTimelineEvent) SetStage(val OptDeploymentTimelineEventStage) {
+	s.Stage = val
+}
+
+// SetStageStatus sets the value of StageStatus.
+func (s *DeploymentTimelineEvent) SetStageStatus(val OptDeploymentTimelineEventStageStatus) {
+	s.StageStatus = val
 }
 
 // SetServiceName sets the value of ServiceName.
@@ -5200,6 +5244,123 @@ func (s *DeploymentTimelineEventSeverity) UnmarshalText(data []byte) error {
 		return nil
 	case DeploymentTimelineEventSeverityCritical:
 		*s = DeploymentTimelineEventSeverityCritical
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type DeploymentTimelineEventStage string
+
+const (
+	DeploymentTimelineEventStageApply        DeploymentTimelineEventStage = "apply"
+	DeploymentTimelineEventStageVerification DeploymentTimelineEventStage = "verification"
+	DeploymentTimelineEventStageCleanup      DeploymentTimelineEventStage = "cleanup"
+)
+
+// AllValues returns all DeploymentTimelineEventStage values.
+func (DeploymentTimelineEventStage) AllValues() []DeploymentTimelineEventStage {
+	return []DeploymentTimelineEventStage{
+		DeploymentTimelineEventStageApply,
+		DeploymentTimelineEventStageVerification,
+		DeploymentTimelineEventStageCleanup,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentTimelineEventStage) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentTimelineEventStageApply:
+		return []byte(s), nil
+	case DeploymentTimelineEventStageVerification:
+		return []byte(s), nil
+	case DeploymentTimelineEventStageCleanup:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentTimelineEventStage) UnmarshalText(data []byte) error {
+	switch DeploymentTimelineEventStage(data) {
+	case DeploymentTimelineEventStageApply:
+		*s = DeploymentTimelineEventStageApply
+		return nil
+	case DeploymentTimelineEventStageVerification:
+		*s = DeploymentTimelineEventStageVerification
+		return nil
+	case DeploymentTimelineEventStageCleanup:
+		*s = DeploymentTimelineEventStageCleanup
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type DeploymentTimelineEventStageStatus string
+
+const (
+	DeploymentTimelineEventStageStatusPending   DeploymentTimelineEventStageStatus = "pending"
+	DeploymentTimelineEventStageStatusRunning   DeploymentTimelineEventStageStatus = "running"
+	DeploymentTimelineEventStageStatusSucceeded DeploymentTimelineEventStageStatus = "succeeded"
+	DeploymentTimelineEventStageStatusFailed    DeploymentTimelineEventStageStatus = "failed"
+	DeploymentTimelineEventStageStatusUnknown   DeploymentTimelineEventStageStatus = "unknown"
+	DeploymentTimelineEventStageStatusSkipped   DeploymentTimelineEventStageStatus = "skipped"
+)
+
+// AllValues returns all DeploymentTimelineEventStageStatus values.
+func (DeploymentTimelineEventStageStatus) AllValues() []DeploymentTimelineEventStageStatus {
+	return []DeploymentTimelineEventStageStatus{
+		DeploymentTimelineEventStageStatusPending,
+		DeploymentTimelineEventStageStatusRunning,
+		DeploymentTimelineEventStageStatusSucceeded,
+		DeploymentTimelineEventStageStatusFailed,
+		DeploymentTimelineEventStageStatusUnknown,
+		DeploymentTimelineEventStageStatusSkipped,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentTimelineEventStageStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentTimelineEventStageStatusPending:
+		return []byte(s), nil
+	case DeploymentTimelineEventStageStatusRunning:
+		return []byte(s), nil
+	case DeploymentTimelineEventStageStatusSucceeded:
+		return []byte(s), nil
+	case DeploymentTimelineEventStageStatusFailed:
+		return []byte(s), nil
+	case DeploymentTimelineEventStageStatusUnknown:
+		return []byte(s), nil
+	case DeploymentTimelineEventStageStatusSkipped:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentTimelineEventStageStatus) UnmarshalText(data []byte) error {
+	switch DeploymentTimelineEventStageStatus(data) {
+	case DeploymentTimelineEventStageStatusPending:
+		*s = DeploymentTimelineEventStageStatusPending
+		return nil
+	case DeploymentTimelineEventStageStatusRunning:
+		*s = DeploymentTimelineEventStageStatusRunning
+		return nil
+	case DeploymentTimelineEventStageStatusSucceeded:
+		*s = DeploymentTimelineEventStageStatusSucceeded
+		return nil
+	case DeploymentTimelineEventStageStatusFailed:
+		*s = DeploymentTimelineEventStageStatusFailed
+		return nil
+	case DeploymentTimelineEventStageStatusUnknown:
+		*s = DeploymentTimelineEventStageStatusUnknown
+		return nil
+	case DeploymentTimelineEventStageStatusSkipped:
+		*s = DeploymentTimelineEventStageStatusSkipped
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -7815,6 +7976,98 @@ func (o OptDeploymentActivityInterval) Get() (v DeploymentActivityInterval, ok b
 
 // Or returns value if set, or given parameter if does not.
 func (o OptDeploymentActivityInterval) Or(d DeploymentActivityInterval) DeploymentActivityInterval {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptDeploymentTimelineEventStage returns new OptDeploymentTimelineEventStage with value set to v.
+func NewOptDeploymentTimelineEventStage(v DeploymentTimelineEventStage) OptDeploymentTimelineEventStage {
+	return OptDeploymentTimelineEventStage{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDeploymentTimelineEventStage is optional DeploymentTimelineEventStage.
+type OptDeploymentTimelineEventStage struct {
+	Value DeploymentTimelineEventStage
+	Set   bool
+}
+
+// IsSet returns true if OptDeploymentTimelineEventStage was set.
+func (o OptDeploymentTimelineEventStage) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDeploymentTimelineEventStage) Reset() {
+	var v DeploymentTimelineEventStage
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDeploymentTimelineEventStage) SetTo(v DeploymentTimelineEventStage) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDeploymentTimelineEventStage) Get() (v DeploymentTimelineEventStage, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDeploymentTimelineEventStage) Or(d DeploymentTimelineEventStage) DeploymentTimelineEventStage {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptDeploymentTimelineEventStageStatus returns new OptDeploymentTimelineEventStageStatus with value set to v.
+func NewOptDeploymentTimelineEventStageStatus(v DeploymentTimelineEventStageStatus) OptDeploymentTimelineEventStageStatus {
+	return OptDeploymentTimelineEventStageStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDeploymentTimelineEventStageStatus is optional DeploymentTimelineEventStageStatus.
+type OptDeploymentTimelineEventStageStatus struct {
+	Value DeploymentTimelineEventStageStatus
+	Set   bool
+}
+
+// IsSet returns true if OptDeploymentTimelineEventStageStatus was set.
+func (o OptDeploymentTimelineEventStageStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDeploymentTimelineEventStageStatus) Reset() {
+	var v DeploymentTimelineEventStageStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDeploymentTimelineEventStageStatus) SetTo(v DeploymentTimelineEventStageStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDeploymentTimelineEventStageStatus) Get() (v DeploymentTimelineEventStageStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDeploymentTimelineEventStageStatus) Or(d DeploymentTimelineEventStageStatus) DeploymentTimelineEventStageStatus {
 	if v, ok := o.Get(); ok {
 		return v
 	}

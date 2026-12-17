@@ -26,6 +26,7 @@ const (
 	deploymentExecutionTimeout   = 15 * time.Minute
 	completionPersistenceTimeout = 5 * time.Second
 	initJobPersistenceTimeout    = 2 * time.Second
+	stagePersistenceTimeout      = 2 * time.Second
 )
 
 // ErrRegistryAuthRefresh marks credential maintenance failure without a deployment Attempt.
@@ -172,6 +173,7 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 		c.record(req, *attempt, "failed")
 		return result, errors.Join(err, completeErr)
 	}
+	stages := attemptStages{controller: c, attemptID: attempt.ID}
 	deployResult, deployErr := c.deployer.DeployStack(ctx, deployer.StackRequest{
 		TargetServices:    attempt.TargetServices,
 		StackName:         req.Stack.Name,
@@ -183,6 +185,7 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 		) (func(context.Context) error, error) {
 			return c.lifecycle.RecordUpdateGeneration(ctx, attempt.ID, name, generation)
 		},
+		OnVerificationStart: stages.startVerification,
 	})
 	c.persistInitJobs(ctx, attempt.ID, deployResult.InitJobs)
 	deployErr = executionError(ctx, deployErr)
@@ -194,6 +197,7 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 		c.record(req, *attempt, "failed")
 		return result, errors.Join(deployErr, completeErr)
 	}
+	stages.afterDeploy(ctx)
 
 	live, observeErr := c.services.ListServices(ctx, swarm.ListServicesFilter{Stack: req.Stack.Name})
 	observeErr = executionError(ctx, observeErr)
@@ -209,6 +213,7 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 	}
 	result.LiveServices = live
 	result.ObservedAt = time.Now().UTC()
+	stages.startCleanup(ctx, deployResult.VerificationPerformed)
 
 	pruned, cleanupErr := c.pruner.Prune(ctx, pruner.PruneServicesRequest{
 		Stack: req.Stack, Commit: req.Commit, Desired: req.Desired.Compose.Services, Live: live,
@@ -228,6 +233,56 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 	}
 
 	return c.succeed(ctx, req, *attempt, deployResult.VerificationPerformed, result)
+}
+
+func (c *Controller) persistStage(
+	ctx context.Context,
+	attemptID string,
+	next deploymentmodel.Phase,
+	verificationStatus deploymentmodel.StageStatus,
+) bool {
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stagePersistenceTimeout)
+	defer cancel()
+	if err := c.lifecycle.AdvanceStage(persistCtx, attemptID, next, verificationStatus); err != nil {
+		slog.WarnContext(ctx, "persist deployment stage", slog.String("attempt_id", attemptID),
+			slog.String("phase", string(next)), slog.Any("err", err))
+		return false
+	}
+	return true
+}
+
+type attemptStages struct {
+	controller            *Controller
+	attemptID             string
+	verificationStarted   bool
+	verificationPersisted bool
+}
+
+func (s *attemptStages) startVerification(ctx context.Context) {
+	s.verificationStarted = true
+	s.verificationPersisted = s.controller.persistStage(
+		ctx, s.attemptID, deploymentmodel.PhaseVerification, deploymentmodel.StagePending,
+	)
+}
+
+func (s *attemptStages) afterDeploy(ctx context.Context) {
+	if !s.verificationStarted {
+		s.startVerification(ctx)
+	}
+}
+
+func (s *attemptStages) startCleanup(ctx context.Context, verificationPerformed bool) {
+	if !s.verificationPersisted {
+		s.startVerification(ctx)
+	}
+	if !s.verificationPersisted {
+		return
+	}
+	status := deploymentmodel.StageSkipped
+	if verificationPerformed {
+		status = deploymentmodel.StageSucceeded
+	}
+	s.controller.persistStage(ctx, s.attemptID, deploymentmodel.PhaseCleanup, status)
 }
 
 // succeed completes a successful Attempt and reports the receipts of its desired state.

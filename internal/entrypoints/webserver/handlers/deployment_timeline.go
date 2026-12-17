@@ -54,6 +54,18 @@ func mapTimelineEvent(
 		result.AttemptID = generated.NewOptString(event.Attempt.ID)
 		result.AttemptNumber = generated.NewOptInt(event.Attempt.Number)
 	}
+	if event.Selection != nil {
+		result.TargetServices = event.Selection.Targets
+		result.SkippedServices = event.Selection.Skipped
+	}
+	if event.Stage != nil {
+		result.Stage = generated.NewOptDeploymentTimelineEventStage(
+			generated.DeploymentTimelineEventStage(event.Stage.Phase),
+		)
+		result.StageStatus = generated.NewOptDeploymentTimelineEventStageStatus(
+			generated.DeploymentTimelineEventStageStatus(event.Stage.Status),
+		)
+	}
 	if event.Service != nil {
 		result.ServiceName = generated.NewOptString(event.Service.Name)
 	}
