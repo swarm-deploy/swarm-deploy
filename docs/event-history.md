@@ -50,9 +50,17 @@ The table above describes public event types, not a promise that every
 signal appears in user history. `DeployFailed`, preparation failures, and interrupted attempts are internal
 deployment lifecycle facts consumed by Deployment Model and Alert Management; they are
 not public event names and are not available under `notifications.events`.
-Known terminal service convergence failures publish internal `DeployFailed` with
+Confirmed service convergence failures publish internal `DeployFailed` with
 `error_code=convergence_failed` and `stage=verification`; observation failures and
 verification interruptions publish `DeployInterrupted` with `verification_unknown`.
+Repeated task failures without startup progress can finish an Attempt after a
+30-second failure budget and publish `DeployFailed` before the full convergence
+timeout. The budget starts at the first observed failure and requires distinct
+failed tasks in the same desired replica slot or global node. Running replacements
+reset it; pending replacements alone and incomplete observations cannot exhaust it.
+Early completion retains other current typed task diagnostics alongside the primary
+failure. The Attempt remains retryable through the existing backoff unless a terminal Swarm failure was also
+observed. Unverified services remain unresolved, and no successful baseline is recorded.
 A reconciliation step can fail after a successful Attempt. GitOps publishes internal
 `DeployPreparationFailed` with the failed stage and safe diagnostic. Alert Management
 opens or updates `sync_failed`, while the Attempt keeps its successful outcome.

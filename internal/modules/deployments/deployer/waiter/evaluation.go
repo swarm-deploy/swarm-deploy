@@ -4,6 +4,7 @@ package waiter
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
@@ -64,12 +65,8 @@ func evaluateService(
 	mode := serviceVerificationMode(baseline, service, unresolved, generation)
 	desired = observedDesiredTasks(service, tasks)
 	progress.Desired = desired
-	if globalSchedulerPending(baseline, service, desired) {
-		progress.Message = "waiting for global scheduler to create tasks"
-		return progress
-	}
-	if desired == 0 {
-		return zeroDesiredProgress(progress, tasks)
+	if desired == 0 && (service.Mode != globalServiceMode || !slices.ContainsFunc(tasks, waitingForGlobalRestart)) {
+		return zeroDesiredServiceProgress(baseline, service, progress, tasks)
 	}
 
 	// A no-op sync of the restored spec verifies its existing tasks, even when
@@ -80,7 +77,23 @@ func evaluateService(
 		return progress
 	}
 
-	return runningServiceProgress(progress, service, tasks, mode, cutoff, placementNodes)
+	evaluated := runningServiceProgress(progress, service, tasks, mode, cutoff, placementNodes)
+	if service.Mode != globalServiceMode || evaluated.Desired != 0 ||
+		evaluated.State == ServiceFailed {
+		return evaluated
+	}
+	progress.needsGlobalNodes = evaluated.needsGlobalNodes
+	return zeroDesiredServiceProgress(baseline, service, progress, tasks)
+}
+
+func zeroDesiredServiceProgress(
+	baseline, service swarm.StackService, progress ServiceProgress, tasks []swarm.ServiceTask,
+) ServiceProgress {
+	if globalSchedulerPending(baseline, service, progress.Desired) {
+		progress.Message = "waiting for global scheduler to create tasks"
+		return progress
+	}
+	return zeroDesiredProgress(progress, tasks)
 }
 
 func runningServiceProgress(
@@ -95,14 +108,30 @@ func runningServiceProgress(
 		return progress
 	}
 	updating := updatePending(service.UpdateStatus)
-	if !updating && progress.Running == progress.Desired && countDesiredTasks(tasks) == progress.Desired {
+	observations := services.ObserveServiceTasks(service.ServiceSpec, tasks, cutoff)
+	desired := countDesiredTasks(tasks)
+	restarting := false
+	if service.Mode == globalServiceMode {
+		// SwarmKit sets DesiredState=Ready during restart delay and omits the
+		// replacement from DesiredTasks. It is still an unfinished rollout.
+		waiting, additional := globalRestartingTasks(tasks, observations)
+		restarting = waiting
+		progress.Desired = max(progress.Desired, desired+additional)
+		progress.needsGlobalNodes = globalTasksNeedNodes(service.ServiceSpec.TaskTemplate, tasks, cutoff, false)
+	}
+	if !updating && !restarting &&
+		progress.Running == progress.Desired && desired == progress.Desired {
 		progress.State = ServiceReady
 		progress.Message = "service converged"
 		return progress
 	}
 
 	progress.pendingSchedulingFault(tasks, service.ServiceSpec.TaskTemplate, cutoff)
-	failed := progress.pendingFailureFaults(service.ServiceSpec, tasks, cutoff)
+	if service.Mode == globalServiceMode && !progress.needsGlobalNodes {
+		progress.needsGlobalNodes = globalTasksNeedNodes(service.ServiceSpec.TaskTemplate, tasks, cutoff, true)
+	}
+	progress.startup = &startupObservation{cutoff: cutoff, tasks: observations}
+	failed := progress.pendingFailureFaults(observations)
 	if updating {
 		progress.Message = updateProgressMessage(service.UpdateStatus)
 		return progress

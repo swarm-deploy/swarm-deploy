@@ -50,22 +50,68 @@ func (w *ServiceWaiter) observeService(
 		progress.Message = boundedDiagnostic(fmt.Sprintf("list tasks: %v", err))
 		return progress, fmt.Errorf("list tasks for service %s: %w", name, err)
 	}
+	var nodes []swarm.Node
+	var nodesObserved bool
 	var placementNodes map[string]*swarmkitapi.Node
 	mode := serviceVerificationMode(baseline, service, unresolved, generation)
-	if (mode == services.VerifyExistingTasks || mode == services.VerifyPlacementCompatibleTasks) &&
-		slices.ContainsFunc(tasks, func(task swarm.ServiceTask) bool {
-			comparison := task.Spec.CompareServiceTemplate(service.ServiceSpec.TaskTemplate)
-			return task.DesiredState == swarm.TaskStateRunning && task.CurrentState == swarm.TaskStateRunning &&
-				(comparison.PlacementOnly() || (mode == services.VerifyPlacementCompatibleTasks && comparison.Equal()))
-		}) {
-		nodes, listErr := w.nodes.List(ctx)
-		if listErr != nil {
-			progress.State = ServicePending
-			progress.taskLookupFailed = true
-			progress.Message = boundedDiagnostic(fmt.Sprintf("list nodes: %v", listErr))
-			return progress, fmt.Errorf("list nodes for service %s placement: %w", name, listErr)
+	if restoredCompletedRollback(baseline, service, expected) {
+		mode = serviceVerificationMode(baseline, service, false, services.UpdateGeneration{})
+	}
+	if needsPlacementNodes(mode, service.ServiceSpec.TaskTemplate, tasks) {
+		nodes, err = w.nodes.List(ctx)
+		if err != nil {
+			return taskNodeLookupFailure(progress, name, "placement", err)
 		}
+		nodesObserved = true
 		placementNodes = placementNodesByID(nodes)
 	}
-	return evaluateService(name, baseline, service, tasks, unresolved, expected, placementNodes, generation), nil
+	progress = evaluateService(name, baseline, service, tasks, unresolved, expected, placementNodes, generation)
+	if !progress.needsGlobalNodes {
+		return progress, nil
+	}
+	if !nodesObserved {
+		nodes, err = w.nodes.List(ctx)
+		if err != nil {
+			return taskNodeLookupFailure(progress, name, "tasks", err)
+		}
+	}
+	tasks = enrichGlobalTaskNodes(tasks, nodes)
+	progress = evaluateService(name, baseline, service, tasks, unresolved, expected, placementNodes, generation)
+	progress.needsGlobalNodes = false // Missing nodes in a complete snapshot are not eligible.
+	return progress, nil
+}
+
+func taskNodeLookupFailure(progress ServiceProgress, service, purpose string, err error) (ServiceProgress, error) {
+	progress.State = ServicePending
+	progress.taskLookupFailed = true
+	progress.needsGlobalNodes = false
+	progress.Message = boundedDiagnostic(fmt.Sprintf("list nodes: %v", err))
+	return progress, fmt.Errorf("list nodes for service %s %s: %w", service, purpose, err)
+}
+
+func needsPlacementNodes(
+	mode services.VerificationMode, template dockerswarm.TaskSpec, tasks []swarm.ServiceTask,
+) bool {
+	if mode != services.VerifyExistingTasks && mode != services.VerifyPlacementCompatibleTasks {
+		return false
+	}
+	return slices.ContainsFunc(tasks, func(task swarm.ServiceTask) bool {
+		comparison := task.Spec.CompareServiceTemplate(template)
+		return task.DesiredState == swarm.TaskStateRunning && task.CurrentState == swarm.TaskStateRunning &&
+			(comparison.PlacementOnly() || (mode == services.VerifyPlacementCompatibleTasks && comparison.Equal()))
+	})
+}
+
+func enrichGlobalTaskNodes(tasks []swarm.ServiceTask, nodes []swarm.Node) []swarm.ServiceTask {
+	byID := make(map[string]*swarm.Node, len(nodes))
+	for i := range nodes {
+		byID[nodes[i].ID] = &nodes[i]
+	}
+	enriched := slices.Clone(tasks)
+	for i := range enriched {
+		if enriched[i].NodeInfo == nil && enriched[i].Node != "" {
+			enriched[i].NodeInfo = byID[enriched[i].Node]
+		}
+	}
+	return enriched
 }
