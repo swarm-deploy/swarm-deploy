@@ -374,7 +374,7 @@ func TestBuildNodeJournalSampling(t *testing.T) {
 					From:        opened.Add(-nodePreWindow),
 					To:          &expectedTo,
 					NodeIDs:     []string{"node-1"},
-					ObjectTypes: []string{nodeObjectTypeNode, nodeObjectTypeContainer},
+					ObjectTypes: []string{nodeObjectTypeNode, nodeObjectTypeContainer, nodeObjectTypeDaemon},
 					Ascending:   true,
 					Limit:       nodeJournalScanLimit,
 				}).Return(tc.page, tc.searchErr)

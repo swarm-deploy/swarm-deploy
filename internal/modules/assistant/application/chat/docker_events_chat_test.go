@@ -136,7 +136,7 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 		}))
 		reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{
 			From: opened.Add(-time.Minute), To: new(recovered.Add(5 * time.Minute)),
-			NodeIDs: []string{node}, ObjectTypes: []string{"node", "container"}, Ascending: true, Limit: 100,
+			NodeIDs: []string{node}, ObjectTypes: []string{"node", "container", "daemon"}, Ascending: true, Limit: 100,
 		}).Return(domain.JournalEventPage{Events: []domain.JournalEvent{
 			{ID: "exit-" + node, NodeID: node, OccurredAt: opened.Add(20 * time.Second), ObjectType: "container",
 				Action: "die", StackName: "prod", ServiceName: "prod_api", TaskID: "old-" + node, ExitCode: new(int32(137)),
