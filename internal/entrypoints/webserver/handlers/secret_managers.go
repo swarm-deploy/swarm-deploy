@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/swarm-deploy/cloud-secrets/pkg/secretlabels"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
-	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -152,7 +152,7 @@ func resolveSynchronizedSecret(
 	}
 
 	secrets, err := manager.List(ctx, swarm.ListSecretsFilter{
-		Labels: map[string]string{secretmodel.ManagedLabel: "true"},
+		Labels: map[string]string{secretlabels.ManagedLabel: "true"},
 	})
 	if err != nil {
 		return swarm.Secret{}, false, err
@@ -165,12 +165,16 @@ func resolveSynchronizedSecret(
 
 	matches := make([]swarm.Secret, 0, 1)
 	for _, secret := range secrets {
-		labels := secret.Labels
-		if labels[secretmodel.ManagedLabel] != "true" || labels[secretmodel.LogicalPathLabel] != secret.Name {
+		meta, parseErr := secretlabels.Parse(secret.Labels)
+		if parseErr != nil {
+			slog.ErrorContext(ctx, "invalid synchronized secret metadata",
+				slog.String("secret.id", secret.ID), slog.Any("err", parseErr))
+		}
+		if !meta.IsParent(secret.Name) {
 			continue
 		}
 
-		candidatePath := strings.Trim(labels[secretmodel.ExternalPathLabel], "/")
+		candidatePath := strings.Trim(meta.ExternalPath, "/")
 		pathMatches := candidatePath == externalPath
 		if createdKey == "" {
 			pathMatches = pathMatches || strings.HasSuffix(candidatePath, "/"+externalPath)

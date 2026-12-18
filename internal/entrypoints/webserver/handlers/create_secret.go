@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/swarm-deploy/cloud-secrets/pkg/secretlabels"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -30,7 +31,7 @@ func (h *handler) CreateSecret(
 
 	labels := map[string]string(nil)
 	if description, ok := req.Description.Get(); ok && strings.TrimSpace(description) != "" {
-		labels = map[string]string{"description": strings.TrimSpace(description)}
+		labels = secretlabels.Metadata{Description: strings.TrimSpace(description)}.Labels()
 	}
 	id, err := h.dockerSecrets.Create(ctx, swarm.CreateSecretRequest{
 		Name:   req.Name,

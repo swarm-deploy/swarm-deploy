@@ -40,6 +40,7 @@ require (
 	github.com/prometheus/client_model v0.6.2
 	github.com/stretchr/testify v1.12.1
 	github.com/swarm-deploy/cloud-secrets/pkg/grpc-api v0.1.1
+	github.com/swarm-deploy/cloud-secrets/pkg/secretlabels v0.0.0-20261218194005-0de5451ca2f0
 	github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.1
 	github.com/swarm-deploy/dockertester v0.2.0
 	github.com/swarm-deploy/downward-otel/go v0.1.0

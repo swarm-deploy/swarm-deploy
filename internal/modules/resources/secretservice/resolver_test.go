@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/cloud-secrets/pkg/secretlabels"
 	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	secretstore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/modelstore"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
@@ -144,11 +145,13 @@ func TestResolverServicesUsingSecretByLogicalPath(t *testing.T) {
 
 	logical := secretmodel.Secret{
 		ID: "logical-id", Name: "database-password",
-		Labels: map[string]string{secretmodel.LogicalPathLabel: "database-password"},
+		LogicalPath: "database-password",
+		Labels:      map[string]string{secretlabels.LogicalPathLabel: "database-password"},
 	}
 	version := secretmodel.Secret{
 		ID: "version-id", Name: "database-password-v2",
-		Labels: map[string]string{secretmodel.LogicalPathLabel: "database-password"},
+		LogicalPath: "database-password",
+		Labels:      map[string]string{secretlabels.LogicalPathLabel: "database-password"},
 	}
 	resolver := newTestResolver(t, []secretmodel.Secret{logical, version}, []servicemodel.Info{{
 		Name: "api",
@@ -169,11 +172,13 @@ func TestResolverListSecretsWithUsageByLogicalPath(t *testing.T) {
 
 	logical := secretmodel.Secret{
 		ID: "logical-id", Name: "database-password",
-		Labels: map[string]string{secretmodel.LogicalPathLabel: "database-password"},
+		LogicalPath: "database-password",
+		Labels:      map[string]string{secretlabels.LogicalPathLabel: "database-password"},
 	}
 	version := secretmodel.Secret{
 		ID: "version-id", Name: "database-password-v2",
-		Labels: map[string]string{secretmodel.LogicalPathLabel: "database-password"},
+		LogicalPath: "database-password",
+		Labels:      map[string]string{secretlabels.LogicalPathLabel: "database-password"},
 	}
 	resolver := newTestResolver(t, []secretmodel.Secret{logical, version}, []servicemodel.Info{{
 		Name: "api",
