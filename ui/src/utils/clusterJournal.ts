@@ -22,8 +22,11 @@ export function journalEventName(event: ClusterJournalEvent): string {
   return [event.object_type, event.action].filter(Boolean).join(" ") || event.action;
 }
 
-export function journalEventObject(event: ClusterJournalEvent): string {
-  return event.actor_name || event.task_name || event.service_name || event.actor_id || t("cluster.nodeEvents.unknownObject");
+export function journalEventObject(event: ClusterJournalEvent, nodeNames?: ReadonlyMap<string, string>): string {
+  const fallbackName = event.object_type === "node"
+    ? nodeNames?.get(event.actor_id)
+    : event.task_name || event.service_name;
+  return event.actor_name || fallbackName || event.actor_id || t("cluster.nodeEvents.unknownObject");
 }
 
 export function journalEventResource(event: ClusterJournalEvent): string {
