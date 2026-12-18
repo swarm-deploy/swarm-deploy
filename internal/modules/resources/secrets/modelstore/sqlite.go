@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/swarm-deploy/cloud-secrets/pkg/secretlabels"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
@@ -134,17 +135,20 @@ func secretPayloadForStorage(secret model.Secret) ([]byte, error) {
 // checkDerivedFields rejects secrets whose label-derived fields disagree with Labels,
 // because only Labels are persisted and such values would be silently lost.
 func checkDerivedFields(secret model.Secret) error {
+	// The collector reports invalid optional metadata at ingestion.
+	meta, _ := secretlabels.Parse(secret.Labels)
 	derived := map[string][2]string{
-		"description":         {secret.Description, secret.Labels[model.DescriptionLabel]},
-		"external_path":       {secret.ExternalPath, secret.Labels[model.ExternalPathLabel]},
-		"external_version_id": {secret.ExternalVersionID, secret.Labels[model.ExternalVersionIDLabel]},
+		secretlabels.DescriptionLabel:       {secret.Description, meta.Description},
+		secretlabels.LogicalPathLabel:       {secret.LogicalPath, meta.LogicalPath},
+		secretlabels.ExternalPathLabel:      {secret.ExternalPath, meta.ExternalPath},
+		secretlabels.ExternalVersionIDLabel: {secret.ExternalVersionID, meta.ExternalVersionID},
 	}
 	for field, values := range derived {
 		if values[0] != values[1] {
 			return fmt.Errorf("secret %q: %s %q is not backed by labels", secret.Name, field, values[0])
 		}
 	}
-	if secret.Managed != (secret.Labels[model.ManagedLabel] == "true") {
+	if secret.Managed != meta.Managed {
 		return fmt.Errorf("secret %q: managed=%t is not backed by labels", secret.Name, secret.Managed)
 	}
 	return nil
@@ -155,17 +159,16 @@ func buildSecret(row secretRow) (model.Secret, error) {
 	if err := json.Unmarshal(row.Payload, &payload); err != nil {
 		return model.Secret{}, err
 	}
-	return model.Secret{
-		ID:                row.ID,
-		Name:              row.Name,
-		Description:       payload.Labels[model.DescriptionLabel],
-		VersionID:         payload.VersionID,
-		CreatedAt:         row.CreatedAt.UTC(),
-		UpdatedAt:         row.UpdatedAt.UTC(),
-		Driver:            payload.Driver,
-		ExternalPath:      payload.Labels[model.ExternalPathLabel],
-		ExternalVersionID: payload.Labels[model.ExternalVersionIDLabel],
-		Managed:           payload.Labels[model.ManagedLabel] == "true",
-		Labels:            payload.Labels,
-	}, nil
+	secret := model.Secret{
+		ID:        row.ID,
+		Name:      row.Name,
+		VersionID: payload.VersionID,
+		CreatedAt: row.CreatedAt.UTC(),
+		UpdatedAt: row.UpdatedAt.UTC(),
+		Driver:    payload.Driver,
+		Labels:    payload.Labels,
+	}
+	// Keep older snapshots readable even if an optional label is malformed.
+	_ = secret.ReadLabels()
+	return secret, nil
 }

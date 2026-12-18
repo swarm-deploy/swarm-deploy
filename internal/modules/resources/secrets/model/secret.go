@@ -1,19 +1,9 @@
 package model
 
-import "time"
+import (
+	"time"
 
-// Docker secret labels from which Secret attributes are derived.
-const (
-	// DescriptionLabel is the label holding the secret description.
-	DescriptionLabel = "description"
-	// ExternalPathLabel is the label holding the external secret manager path.
-	ExternalPathLabel = "external_path"
-	// ExternalVersionIDLabel is the label holding the external secret version.
-	ExternalVersionIDLabel = "external_version_id"
-	// ManagedLabel is the label marking secrets managed by cloud-secrets.
-	ManagedLabel = "cloud-secrets.secret.managed"
-	// LogicalPathLabel groups a cloud-secrets logical secret and its physical versions.
-	LogicalPathLabel = "logical_path"
+	"github.com/swarm-deploy/cloud-secrets/pkg/secretlabels"
 )
 
 // Secret contains persisted Docker secret metadata without its payload.
@@ -32,13 +22,26 @@ type Secret struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// Driver is the external secret driver name.
 	Driver string `json:"driver,omitempty"`
+	// LogicalPath groups the parent and temporary versions during rotation.
+	LogicalPath string `json:"-"`
 	// ExternalPath is the path in the external secret manager.
 	ExternalPath string `json:"external_path,omitempty"`
 	// ExternalVersionID is the version in the external secret manager.
 	ExternalVersionID string `json:"external_version_id,omitempty"`
 	// Managed is true when cloud-secrets manages the secret.
 	Managed bool `json:"managed"`
-	// Labels is the single source of truth for Description, Managed, ExternalPath and
-	// ExternalVersionID: persistence stores only Labels and derives these fields on read.
+	// Labels retains every Docker label and is the source of all derived fields.
 	Labels map[string]string `json:"labels,omitempty"`
+}
+
+// ReadLabels derives catalog fields from the raw Docker labels. Invalid optional
+// metadata does not invalidate the fields available to the catalog.
+func (s *Secret) ReadLabels() error {
+	meta, err := secretlabels.Parse(s.Labels)
+	s.Description = meta.Description
+	s.LogicalPath = meta.LogicalPath
+	s.ExternalPath = meta.ExternalPath
+	s.ExternalVersionID = meta.ExternalVersionID
+	s.Managed = meta.Managed
+	return err
 }

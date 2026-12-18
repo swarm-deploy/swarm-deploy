@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/cloud-secrets/pkg/secretlabels"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -43,6 +44,55 @@ func TestCollectorRefreshNormalizesAndPersistsSecretMetadata(t *testing.T) {
 	assert.Equal(t, "kv/prod/database", secret.ExternalPath)
 	assert.Equal(t, "v7", secret.ExternalVersionID)
 	assert.True(t, secret.Managed)
+}
+
+func TestCollectorPreservesCertificateLabels(t *testing.T) {
+	t.Parallel()
+	expires := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, tt := range []struct {
+		name    string
+		invalid bool
+	}{
+		{name: "certificate"},
+		{name: "malformed expiry", invalid: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			meta := secretlabels.Metadata{
+				Managed: true, LogicalPath: "certs-web", ExternalPath: "certificate-manager/a", ExternalVersionID: "a-4",
+				Description: "TLS", Type: secretlabels.TypeCertificate, ExpiresAt: &expires,
+				Certificate: &secretlabels.Certificate{Domains: []string{"a.test", "b.test"}},
+			}
+			labels := meta.Labels()
+			labels["custom"] = "preserved"
+			if tt.invalid {
+				labels[secretlabels.ExpiresAtLabel] = "invalid"
+				meta.ExpiresAt = nil
+			}
+			store := newTestStore(t)
+			manager := swarm.NewMockSecretManager(gomock.NewController(t))
+			manager.EXPECT().List(gomock.Any(), swarm.ListSecretsFilter{}).Return([]swarm.Secret{{
+				ID: "id", Name: "certs-web-a-4", CreatedAt: time.Now(), UpdatedAt: time.Now(), Labels: labels,
+			}}, nil)
+			collector := NewCollector(manager, store, newTestSubscription())
+			require.NoError(t, collector.refresh(t.Context()))
+			got, err := store.GetByID(t.Context(), "id")
+			require.NoError(t, err)
+			assert.Equal(t, labels, got.Labels)
+			assert.Equal(t, meta.Managed, got.Managed)
+			assert.Equal(t, meta.LogicalPath, got.LogicalPath)
+			assert.Equal(t, meta.ExternalPath, got.ExternalPath)
+			assert.Equal(t, meta.ExternalVersionID, got.ExternalVersionID)
+			assert.Equal(t, meta.Description, got.Description)
+			parsed, err := secretlabels.Parse(got.Labels)
+			if tt.invalid {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, meta, parsed)
+		})
+	}
 }
 
 func TestCollectorRunDebouncesEvents(t *testing.T) {
@@ -178,7 +228,6 @@ func TestCollectorInitialRefreshFailureKeepsPersistedSnapshot(t *testing.T) {
 	require.Len(t, listed, 1)
 	assert.Equal(t, "persisted-secret", listed[0].Name)
 }
-
 
 func TestCollectorRunRetriesFailedResyncWithoutEvents(t *testing.T) {
 	t.Parallel()
