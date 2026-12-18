@@ -109,6 +109,9 @@ func (e chatTraceExtractor) redactRequest(body otelhttp.JSONObject) bool {
 			id, _ := message["tool_call_id"].(string)
 			if replacement, ok := omittedResults[id]; ok {
 				switch replacement {
+				case logTraceMarker:
+					content, _ := message["content"].(string)
+					replacement = logResultSize(content)
 				case dockerEventTraceMarker:
 					content, _ := message["content"].(string)
 					replacement = dockerEventResultSize(content)
@@ -166,6 +169,8 @@ func redactToolCalls(message otelhttp.JSONObject, omittedResults map[string]stri
 			function["arguments"] = "{}"
 			changed = true
 			replacement = "[configuration result omitted]"
+		case string(config.AssistantToolNameServiceLogsGet), string(config.AssistantToolNameServiceTaskLogsGet):
+			replacement = logTraceMarker
 		case string(config.AssistantToolNameReleaseList), string(config.AssistantToolNameReleaseGet):
 			replacement = "[release result omitted]"
 		case string(config.AssistantToolNameDockerEventList), string(config.AssistantToolNameDockerEventGet):
@@ -181,6 +186,17 @@ func redactToolCalls(message otelhttp.JSONObject, omittedResults map[string]stri
 		}
 	}
 	return changed
+}
+
+const logTraceMarker = "[log result omitted]"
+
+func logResultSize(content string) string {
+	return fmt.Sprintf("[log result omitted: %d chars]", utf8.RuneCountInString(content))
+}
+
+func isLogToolName(name string) bool {
+	return name == string(config.AssistantToolNameServiceLogsGet) ||
+		name == string(config.AssistantToolNameServiceTaskLogsGet)
 }
 
 const dockerEventTraceMarker = "[docker event result omitted]"
@@ -218,6 +234,7 @@ func redactPriorControllerEvidence(message otelhttp.JSONObject) bool {
 	changed := false
 	for i, line := range lines {
 		for _, tool := range []config.AssistantToolName{
+			config.AssistantToolNameServiceLogsGet, config.AssistantToolNameServiceTaskLogsGet,
 			config.AssistantToolNameDockerEventList, config.AssistantToolNameDockerEventGet,
 			config.AssistantToolNameCronJobList, config.AssistantToolNameCronRunList,
 			config.AssistantToolNameCronRunGet, config.AssistantToolNameCronJobStart,
@@ -227,7 +244,9 @@ func redactPriorControllerEvidence(message otelhttp.JSONObject) bool {
 				// Arguments can contain delimiters or be truncated. Omit the compact entry
 				// rather than risk leaking a fragment.
 				replacement := cronResultSize(line)
-				if isDockerEventToolName(name) {
+				if isLogToolName(name) {
+					replacement = logResultSize(line)
+				} else if isDockerEventToolName(name) {
 					replacement = dockerEventResultSize(line)
 				}
 				lines[i] = "- " + name + ": " + replacement
@@ -269,6 +288,8 @@ func redactPostmortemControllerEvidence(message otelhttp.JSONObject) bool {
 				continue
 			}
 			switch {
+			case isLogToolName(name):
+				call["result"] = logResultSize(result)
 			case isDockerEventToolName(name):
 				call["result"] = dockerEventResultSize(result)
 			case isCronToolName(name):
