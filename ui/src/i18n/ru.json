@@ -384,9 +384,9 @@
         "image_untagged": "Тег образа удалён",
         "image_tagged": "Образу присвоен тег",
         "image_pruned": "Выполнена очистка образов",
-        "node_rebooted": "Обнаружена перезагрузка ноды",
+        "node_rebooted": "Перезагрузка ноды",
         "daemon_reloaded": "Конфигурация Docker перечитана",
-        "daemon_restarted": "Обнаружен перезапуск процесса Docker",
+        "daemon_restarted": "Перезапуск процесса Docker",
         "event_history_gap": "Обнаружен пропуск в истории событий",
         "event_spool_overflow": "Локальная очередь событий переполнена",
         "unclassified_event": "Событие не классифицировано"

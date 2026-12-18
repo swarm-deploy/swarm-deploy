@@ -139,9 +139,9 @@ func TestDockerEventValidation(t *testing.T) {
 func TestDockerEventToolsShowLocalObservations(t *testing.T) {
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	events := []domain.JournalEvent{
-		{ID: "reboot", NodeID: "worker", OccurredAt: now, Severity: domain.JournalSeverityInfo, Source: "procfs",
+		{ID: "reboot", NodeID: "worker", OccurredAt: now.Add(-time.Minute), Severity: domain.JournalSeverityInfo, Source: "procfs",
 			Scope: "local", ObjectType: "node", Action: "rebooted", ActorID: "worker", SeverityReason: "node_rebooted"},
-		{ID: "restart", NodeID: "worker", OccurredAt: now, Severity: domain.JournalSeverityInfo, Source: "procfs",
+		{ID: "restart", NodeID: "worker", OccurredAt: now.Add(-time.Second), Severity: domain.JournalSeverityInfo, Source: "procfs",
 			Scope: "local", ObjectType: "daemon", Action: "restarted", ActorID: "engine", SeverityReason: "daemon_restarted"},
 		{ID: "reload", NodeID: "worker", OccurredAt: now, Severity: domain.JournalSeverityInfo, Source: "docker_events",
 			Scope: "local", ObjectType: "daemon", Action: "reload", ActorID: "engine", SeverityReason: "daemon_reloaded"},
@@ -177,8 +177,11 @@ func TestDockerEventToolsShowLocalObservations(t *testing.T) {
 		assert.Equal(t, event.Source, detail.Source)
 		assert.Empty(t, detail.Attributes)
 	}
-	assert.Contains(t, list.Definition().Description, "UTC detection times")
-	assert.Contains(t, get.Definition().Description, "UTC detection time")
+	for _, description := range []string{list.Definition().Description, get.Definition().Description} {
+		assert.Contains(t, description, "OS boot time (node/rebooted)")
+		assert.Contains(t, description, "dockerd process start time (daemon/restarted)")
+		assert.Contains(t, description, "detection time as a fallback")
+	}
 }
 
 func TestDockerEventGetFullDetailsAndBounds(t *testing.T) {

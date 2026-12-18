@@ -124,10 +124,10 @@ describe("NodeEventsView", () => {
   it.each([
     ["en", ["Docker image pulled", "Docker image deleted", "Docker image tag removed", "Docker image tagged",
       "Docker images pruned", "Container health check started", "Signal sent to container", "Unclassified event",
-      "Node reboot detected", "Docker daemon process restart detected", "Docker daemon configuration reloaded"]],
+      "Node rebooted", "Docker daemon restarted", "Docker daemon configuration reloaded"]],
     ["ru", ["Docker-образ загружен", "Образ удалён", "Тег образа удалён", "Образу присвоен тег",
       "Выполнена очистка образов", "Проверка здоровья контейнера запущена", "Контейнеру отправлен сигнал",
-      "Событие не классифицировано", "Обнаружена перезагрузка ноды", "Обнаружен перезапуск процесса Docker",
+      "Событие не классифицировано", "Перезагрузка ноды", "Перезапуск процесса Docker",
       "Конфигурация Docker перечитана"]],
   ] as const)("renders classified journal events in %s and preserves historical unclassified events", async (locale, descriptions) => {
     i18n.global.locale.value = locale;
