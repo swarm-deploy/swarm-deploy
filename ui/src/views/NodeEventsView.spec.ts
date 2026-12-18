@@ -123,10 +123,12 @@ describe("NodeEventsView", () => {
 
   it.each([
     ["en", ["Docker image pulled", "Docker image deleted", "Docker image tag removed", "Docker image tagged",
-      "Docker images pruned", "Container health check started", "Signal sent to container", "Unclassified event"]],
+      "Docker images pruned", "Container health check started", "Signal sent to container", "Unclassified event",
+      "Node reboot detected", "Docker daemon process restart detected", "Docker daemon configuration reloaded"]],
     ["ru", ["Docker-образ загружен", "Образ удалён", "Тег образа удалён", "Образу присвоен тег",
       "Выполнена очистка образов", "Проверка здоровья контейнера запущена", "Контейнеру отправлен сигнал",
-      "Событие не классифицировано"]],
+      "Событие не классифицировано", "Обнаружена перезагрузка ноды", "Обнаружен перезапуск процесса Docker",
+      "Конфигурация Docker перечитана"]],
   ] as const)("renders classified journal events in %s and preserves historical unclassified events", async (locale, descriptions) => {
     i18n.global.locale.value = locale;
     const cases = [
@@ -138,11 +140,15 @@ describe("NodeEventsView", () => {
       ["container", "health_status", "container_health_running"],
       ["container", "kill", "container_signal_sent"],
       ["image", "delete", "unclassified_event"],
+      ["node", "rebooted", "node_rebooted"],
+      ["daemon", "restarted", "daemon_restarted"],
+      ["daemon", "reload", "daemon_reloaded"],
     ];
     vi.mocked(fetchClusterJournalEvents).mockResolvedValue({
       events: cases.map(([object_type, action, severity_reason], index) => ({
         ...event, id: `event-${index}`, object_type, action, severity_reason, severity: "info",
-        classifier: index === cases.length - 1 ? "docker-events/v2" : "docker-events/v3",
+        source: action === "rebooted" || action === "restarted" ? "procfs" : "docker_events",
+        classifier: severity_reason === "unclassified_event" ? "docker-events/v2" : "docker-events/v4",
       })),
     });
     const wrapper = mount(NodeEventsView, { props: { nodes } });

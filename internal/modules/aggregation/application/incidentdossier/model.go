@@ -156,11 +156,11 @@ type NodeJournalSample struct {
 	Status SourceStatus `json:"status"`
 	// Truncated indicates additional events beyond the scan or response limit.
 	Truncated bool `json:"truncated"`
-	// Events contains node events and container lifecycle observations in chronological order.
+	// Events contains node and container lifecycle observations and daemon process restarts in chronological order.
 	Events []NodeJournalEvent `json:"events"`
 }
 
-// NodeJournalEvent is one compact, sanitized Docker lifecycle observation from Node Journal.
+// NodeJournalEvent is one compact, sanitized lifecycle observation from Node Journal.
 type NodeJournalEvent struct {
 	// ID supports follow-up with docker_event_get.
 	ID string `json:"id"`
@@ -222,7 +222,7 @@ type Dossier struct {
 	Deployments []DeploymentEntry `json:"deployments"`
 	// Timelines contains bounded deployment timelines when requested and available.
 	Timelines []TimelineSummary `json:"timelines,omitempty"`
-	// NodeJournal contains bounded node and container observations for correlated node_disconnected alerts.
+	// NodeJournal contains bounded lifecycle observations for correlated node_disconnected alerts.
 	NodeJournal []NodeJournalSample `json:"node_journal,omitempty"`
 	// Completeness documents missing or partial evidence explicitly.
 	Completeness Completeness `json:"completeness"`
