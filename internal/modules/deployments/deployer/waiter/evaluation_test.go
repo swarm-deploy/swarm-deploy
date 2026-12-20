@@ -9,6 +9,7 @@ import (
 	swarmkitapi "github.com/moby/swarmkit/v2/api"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"go.uber.org/mock/gomock"
@@ -293,7 +294,7 @@ func TestWaiterWaitsForRecoverableOrHistoricalFailures(t *testing.T) {
 }
 
 func TestJobsVerifyExpectedSpecification(t *testing.T) {
-	for _, mode := range []string{replicatedJobServiceMode, globalJobServiceMode} {
+	for _, mode := range []string{compose.ModeReplicatedJob, compose.ModeGlobalJob} {
 		for _, tc := range []struct {
 			name        string
 			image       string
@@ -311,7 +312,7 @@ func TestJobsVerifyExpectedSpecification(t *testing.T) {
 				}
 				service.ServiceSpec.Name = "job"
 				service.ServiceSpec.TaskTemplate.ContainerSpec = &dockerswarm.ContainerSpec{Image: tc.image}
-				if mode == replicatedJobServiceMode {
+				if mode == compose.ModeReplicatedJob {
 					service.ServiceSpec.Mode.ReplicatedJob = &dockerswarm.ReplicatedJob{}
 				} else {
 					service.ServiceSpec.Mode.GlobalJob = &dockerswarm.GlobalJob{}

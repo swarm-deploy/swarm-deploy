@@ -33,7 +33,7 @@ func TestDriftAlertRecovery(t *testing.T) {
 	}{
 		{
 			name: "completed replicated job clears prior replica drift",
-			mode: "replicated-job", wantFixed: true, wantStatus: alertdomain.AlertStatusResolved,
+			mode: compose.ModeReplicatedJob, wantFixed: true, wantStatus: alertdomain.AlertStatusResolved,
 		},
 		{
 			name:           "regular reconciliation confirms manual recovery",
@@ -61,7 +61,7 @@ func TestDriftAlertRecovery(t *testing.T) {
 			desiredReplicas := uint64(3)
 			reason := "replica count differs: desired=3 actual=1"
 			live := swarm.StackService{Name: "api", Replicas: &tt.actualReplicas}
-			if tt.mode == "replicated-job" {
+			if tt.mode == compose.ModeReplicatedJob {
 				desiredReplicas = 1
 				reason = "replica count differs: desired=1 actual=0"
 				live = swarm.StackService{Name: "api", Mode: tt.mode, CompletedTasks: 1}

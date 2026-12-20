@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -45,7 +46,7 @@ func (h *handler) ListSwarmServices(
 			CreatedAt:      toOptDateTime(service.CreatedAt),
 			NetworkTargets: make([]string, 0, len(networks)),
 		}
-		if service.Mode == "replicated" && service.Replicas != nil {
+		if service.Mode == compose.ModeReplicated && service.Replicas != nil {
 			item.ConfiguredReplicas.SetTo(toInt64FromUint64(*service.Replicas))
 		}
 		if endpoint := service.ServiceSpec.EndpointSpec; endpoint != nil {

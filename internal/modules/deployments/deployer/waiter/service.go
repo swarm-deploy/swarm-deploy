@@ -22,10 +22,6 @@ import (
 const (
 	defaultServiceWaitTimeout  = 10 * time.Minute
 	maxServiceDiagnosticLength = 256
-	globalServiceMode          = "global"
-	replicatedServiceMode      = "replicated"
-	globalJobServiceMode       = "global-job"
-	replicatedJobServiceMode   = "replicated-job"
 )
 
 var serviceWaiterTracer = otel.Tracer(

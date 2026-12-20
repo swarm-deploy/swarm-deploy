@@ -114,16 +114,16 @@ func (h *handler) GetDeploymentInitJobLogs(
 
 func deploymentServiceReplicas(deploy compose.ServiceDeploy) string {
 	switch deploy.Mode {
-	case "", "replicated":
+	case "", compose.ModeReplicated:
 		if deploy.Replicas == nil {
 			return "1"
 		}
 		return strconv.FormatUint(*deploy.Replicas, 10)
-	case "global":
+	case compose.ModeGlobal:
 		return "Global"
-	case "global-job":
+	case compose.ModeGlobalJob:
 		return "Global job"
-	case "replicated-job":
+	case compose.ModeReplicatedJob:
 		return "Replicated job"
 	default:
 		return "—"

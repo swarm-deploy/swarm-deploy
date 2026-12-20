@@ -52,13 +52,13 @@ func (m *DeployMapper) resolveDeployMode(mode dockerswarm.ServiceMode) (string, 
 		if mode.Replicated.Replicas != nil {
 			replicas = *mode.Replicated.Replicas
 		}
-		return "replicated", &replicas
+		return compose.ModeReplicated, &replicas
 	case mode.Global != nil:
-		return "global", nil
+		return compose.ModeGlobal, nil
 	case mode.ReplicatedJob != nil:
-		return "replicated-job", nil
+		return compose.ModeReplicatedJob, nil
 	case mode.GlobalJob != nil:
-		return "global-job", nil
+		return compose.ModeGlobalJob, nil
 	default:
 		return "", nil
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -40,7 +41,7 @@ func jobProgress(
 		progress.Message = boundedDiagnostic(faults.SafeDiagnostic(errors.New(progress.Message)))
 		return progress
 	}
-	if service.Mode == globalJobServiceMode && desired == 0 {
+	if service.Mode == compose.ModeGlobalJob && desired == 0 {
 		return progress
 	}
 	if service.CompletedTasks >= desired {

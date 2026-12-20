@@ -6,6 +6,7 @@ import (
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
+	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -82,7 +83,7 @@ func TestEndpointRolloutVerification(t *testing.T) {
 }
 
 func TestEndpointAndPlacementPreservesOnlyCompatibleTasks(t *testing.T) {
-	before, after := placementUpdateServices(replicatedServiceMode, 1)
+	before, after := placementUpdateServices(compose.ModeReplicated, 1)
 	before.ServiceSpec.EndpointSpec = &dockerswarm.EndpointSpec{Ports: []dockerswarm.PortConfig{{TargetPort: 80, PublishedPort: 8080}}}
 	after.ServiceSpec.EndpointSpec = &dockerswarm.EndpointSpec{Ports: []dockerswarm.PortConfig{{TargetPort: 80, PublishedPort: 8081}}}
 	after.PreviousSpec = &before.ServiceSpec

@@ -13,18 +13,18 @@ import (
 
 func deployment(spec *dockerswarm.ServiceSpec, source compose.ServiceDeploy, legacyRestart string) error {
 	switch source.Mode {
-	case "", "replicated":
+	case "", compose.ModeReplicated:
 		spec.Mode.Replicated = &dockerswarm.ReplicatedService{Replicas: clonePointer(source.Replicas)}
-	case "replicated-job":
+	case compose.ModeReplicatedJob:
 		spec.Mode.ReplicatedJob = &dockerswarm.ReplicatedJob{
 			MaxConcurrent: clonePointer(source.Replicas), TotalCompletions: clonePointer(source.Replicas),
 		}
-	case "global-job":
+	case compose.ModeGlobalJob:
 		if source.Replicas != nil {
 			return fmt.Errorf("deploy.replicas: incompatible with global-job mode")
 		}
 		spec.Mode.GlobalJob = &dockerswarm.GlobalJob{}
-	case "global":
+	case compose.ModeGlobal:
 		if source.Replicas != nil {
 			return fmt.Errorf("deploy.replicas: incompatible with global mode")
 		}

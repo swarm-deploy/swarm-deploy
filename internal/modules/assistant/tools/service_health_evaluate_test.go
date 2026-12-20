@@ -8,6 +8,7 @@ import (
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
@@ -26,7 +27,7 @@ func serviceHealthTestLive(replicas uint64, updatedAgo time.Duration) *swarm.Sta
 		Name:      "api",
 		Stack:     "shop",
 		FullName:  "shop_api",
-		Mode:      serviceModeReplicated,
+		Mode:      compose.ModeReplicated,
 		Replicas:  &replicas,
 		CreatedAt: serviceHealthTestNow.Add(-24 * time.Hour),
 		UpdatedAt: serviceHealthTestNow.Add(-updatedAgo),
@@ -325,7 +326,7 @@ func TestServiceHealthZeroDesiredAndJobs(t *testing.T) {
 	assert.Equal(t, serviceHealthSeverityInfo, flag.Severity)
 
 	job := serviceHealthTestLive(1, time.Hour)
-	job.Mode = serviceModeReplicatedJob
+	job.Mode = compose.ModeReplicatedJob
 	response = buildServiceHealthResponse(serviceHealthTestInput(job))
 	assert.Equal(t, serviceHealthStatusHealthy, response.Status)
 	assert.Empty(t, response.Flags)

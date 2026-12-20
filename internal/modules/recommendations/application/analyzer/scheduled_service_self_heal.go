@@ -77,7 +77,7 @@ func scheduledPolicyChanges(service compose.Service, selfHeal bool) []string {
 	if selfHeal {
 		changes = append(changes, labelsdict.ServiceSyncPolicySelfHealLabelKey+`: "false"`)
 	}
-	replicated := service.Deploy.Mode == "" || service.Deploy.Mode == "replicated"
+	replicated := service.Deploy.Mode == "" || service.Deploy.Mode == compose.ModeReplicated
 	if replicated && (!specified || managed) {
 		changes = append(changes, labelsdict.ServiceSyncPolicyReplicasManagedLabelKey+`: "false"`)
 	}

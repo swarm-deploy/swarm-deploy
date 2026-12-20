@@ -44,8 +44,7 @@ func (a *Analyzer) Analyze(req AnalyzeRequest) (AnalyzeResponse, error) {
 		}
 
 		// Native jobs have no persistent replica count to compare with Compose.
-		switch desiredService.Deploy.Mode {
-		case "replicated-job", "global-job":
+		if desiredService.Deploy.IsJob() {
 			continue
 		}
 

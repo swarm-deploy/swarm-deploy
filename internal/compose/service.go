@@ -135,7 +135,7 @@ func (s Service) ReplicaDriftPolicy() (bool, bool, error) {
 // ReplicasManagedPolicy returns replica ownership and whether it was specified.
 func (s Service) ReplicasManagedPolicy() (bool, bool, error) {
 	managed, specified, err := s.booleanPolicy(labelsdict.ServiceSyncPolicyReplicasManagedLabelKey)
-	if err == nil && specified && !managed && s.Deploy.Mode != "" && s.Deploy.Mode != "replicated" {
+	if err == nil && specified && !managed && s.Deploy.Mode != "" && s.Deploy.Mode != ModeReplicated {
 		err = fmt.Errorf("replicasManaged=false is supported only for replicated services")
 	}
 	return managed, specified, err
