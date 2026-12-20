@@ -33,8 +33,10 @@ type storeInfo struct {
 	Environment map[string]string `json:"environment,omitempty"`
 	// Spec is a compact persisted service spec snapshot.
 	Spec swarm.ServiceSpec `json:"spec"`
-	// WebRoutes is a list of public web routes resolved from service environment.
+	// WebRoutes contains routes served by this service.
 	WebRoutes []webroute.WebRoute `json:"web_routes,omitempty"`
+	// ExportedRoutes contains nginx routes delivered by an ingress-gen job.
+	ExportedRoutes []webroute.WebRoute `json:"exported_routes,omitempty"`
 }
 
 func (i storeInfo) toInfo(stack, name string, managed bool) domain.Info {
@@ -48,12 +50,13 @@ func (i storeInfo) toInfo(stack, name string, managed bool) domain.Info {
 			RepositoryProvider: i.RepositoryProvider,
 			Links:              i.Links,
 		},
-		Name:        name,
-		Stack:       stack,
-		Image:       i.Image,
-		Environment: i.Environment,
-		Spec:        i.Spec,
-		WebRoutes:   i.WebRoutes,
+		Name:           name,
+		Stack:          stack,
+		Image:          i.Image,
+		Environment:    i.Environment,
+		Spec:           i.Spec,
+		WebRoutes:      i.WebRoutes,
+		ExportedRoutes: i.ExportedRoutes,
 	}
 }
 
@@ -70,5 +73,6 @@ func storeInfoFromServiceInfo(info domain.Info) storeInfo {
 		Environment:        info.Environment,
 		Spec:               info.Spec,
 		WebRoutes:          info.WebRoutes,
+		ExportedRoutes:     info.ExportedRoutes,
 	}
 }

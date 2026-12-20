@@ -27,11 +27,30 @@ type Info struct {
 	Environment map[string]string `json:"environment,omitempty"`
 	// Spec is a compact persisted service spec snapshot.
 	Spec swarm.ServiceSpec `json:"spec"`
-	// WebRoutes is a list of public web routes resolved from service environment.
+	// WebRoutes contains routes served by this service.
 	WebRoutes []webroute.WebRoute `json:"web_routes,omitempty"`
+	// ExportedRoutes contains nginx routes delivered by an ingress-gen job.
+	ExportedRoutes []webroute.WebRoute `json:"exported_routes,omitempty"`
 }
 
 // GetName returns the service name.
 func (i *Info) GetName() string {
 	return i.Name
+}
+
+// PublicRouteAddresses lists frontend addresses without multiplying an nginx
+// location by the number of servers in its upstream.
+func PublicRouteAddresses(routes []webroute.WebRoute) []webroute.Address {
+	addresses := make([]webroute.Address, 0, len(routes))
+	seen := make(map[webroute.Address]bool)
+	for _, route := range routes {
+		if route.Provider == webroute.ProviderNameNginx {
+			if route.From == (webroute.Address{}) || seen[route.From] {
+				continue
+			}
+			seen[route.From] = true
+		}
+		addresses = append(addresses, route.From)
+	}
+	return addresses
 }

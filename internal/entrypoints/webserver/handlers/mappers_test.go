@@ -9,6 +9,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
+	webroute "github.com/swarm-deploy/webroute/api"
 )
 
 func TestToGeneratedStack(t *testing.T) {
@@ -200,4 +201,16 @@ func TestServiceCatalogIdentityMapping(t *testing.T) {
 		assert.Equal(t, info.FullName, result.FullName)
 		assert.Equal(t, managed, result.Managed)
 	}
+}
+
+func TestNginxPublicAddresses(t *testing.T) {
+	from := webroute.Address{Domain: "api.test", Address: "api.test/"}
+	routes := []webroute.WebRoute{
+		{Provider: webroute.ProviderNameNginx, From: from, To: &webroute.Address{Domain: "blue"}},
+		{Provider: webroute.ProviderNameNginx, From: from, To: &webroute.Address{Domain: "green"}},
+		{Provider: webroute.ProviderNameNginx, To: &webroute.Address{Domain: "fallback"}},
+		{Provider: webroute.ProviderNameIngressGen, From: from},
+	}
+	endpoint := generated.WebRoute{Domain: "api.test", Address: "api.test/"}
+	assert.Equal(t, []generated.WebRoute{endpoint, endpoint}, toGeneratedWebRoutes(routes))
 }

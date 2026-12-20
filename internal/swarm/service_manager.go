@@ -21,6 +21,7 @@ import (
 	"github.com/avast/retry-go/v5"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
+	"github.com/docker/docker/api/types/mount"
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/docker/docker/client"
 )
@@ -1052,6 +1053,11 @@ func ProjectServiceSpec(spec dockerswarm.ServiceSpec) ServiceSpec {
 		mapped.Image = containerSpec.Image
 		mapped.Secrets = toServiceSecrets(containerSpec)
 		mapped.Configs = toServiceConfigRefs(containerSpec.Configs)
+		for _, m := range containerSpec.Mounts {
+			if m.Type == mount.TypeVolume && m.Source != "" {
+				mapped.NamedVolumes = append(mapped.NamedVolumes, m.Source)
+			}
+		}
 	}
 
 	if resources := spec.TaskTemplate.Resources; resources != nil && resources.Reservations != nil {
