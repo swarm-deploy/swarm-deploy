@@ -44,7 +44,7 @@ func (c *Catalog) enrich(ctx context.Context, status swarm.ServiceStatus,
 		return info
 	}
 	info.Metadata = c.extractor.Extract(service.Image, labels)
-	info.WebRoutes = c.routes.Resolve(ctx, info.Environment, configs)
+	info.WebRoutes = c.routes.Resolve(ctx, info.Environment, configs, labels.Service)
 	return info
 }
 
