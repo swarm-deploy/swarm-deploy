@@ -12,6 +12,7 @@ import (
 	"github.com/moby/swarmkit/v2/manager/constraint"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 const waitingForUpdateStatus = "waiting for current rolling update status"
@@ -53,10 +54,10 @@ func evaluateService(
 		progress.Message = "waiting for expected service specification"
 		return progress
 	}
-	if service.Mode == replicatedJobServiceMode || service.Mode == globalJobServiceMode {
+	if service.Mode == consts.ServiceModeReplicatedJob || service.Mode == consts.ServiceModeGlobalJob {
 		return jobProgress(progress, baseline, service, tasks)
 	}
-	if service.Mode != replicatedServiceMode && service.Mode != globalServiceMode {
+	if service.Mode != consts.ServiceModeReplicated && service.Mode != consts.ServiceModeGlobal {
 		progress.State = ServiceFailed
 		progress.Message = boundedDiagnostic(fmt.Sprintf("unsupported service mode %q", service.Mode))
 		return progress
@@ -176,7 +177,7 @@ func restoredCompletedRollback(baseline, service swarm.StackService, expected do
 }
 
 func serviceDesiredTasks(service swarm.StackService) uint64 {
-	if service.Mode == replicatedServiceMode && service.Replicas != nil {
+	if service.Mode == consts.ServiceModeReplicated && service.Replicas != nil {
 		return *service.Replicas
 	}
 	return service.DesiredTasks
@@ -184,7 +185,7 @@ func serviceDesiredTasks(service swarm.StackService) uint64 {
 
 func observedDesiredTasks(service swarm.StackService, tasks []swarm.ServiceTask) uint64 {
 	desired := serviceDesiredTasks(service)
-	if service.Mode != globalServiceMode {
+	if service.Mode != consts.ServiceModeGlobal {
 		return desired
 	}
 	desiredFromTasks := countDesiredTasks(tasks)
@@ -199,7 +200,7 @@ func globalSchedulerPending(
 	service swarm.StackService,
 	desired uint64,
 ) bool {
-	if service.Mode != globalServiceMode || desired != 0 {
+	if service.Mode != consts.ServiceModeGlobal || desired != 0 {
 		return false
 	}
 	if baseline.ID == "" || baseline.ID != service.ID {

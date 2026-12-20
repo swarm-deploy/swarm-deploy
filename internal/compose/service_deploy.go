@@ -1,5 +1,7 @@
 package compose
 
+import "github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
+
 type ServiceDeploy struct {
 	EndpointMode   string                       `yaml:"endpoint_mode,omitempty" json:"endpoint_mode,omitempty"`
 	Labels         Labels                       `yaml:"labels,omitempty" json:"labels,omitempty"`
@@ -10,6 +12,11 @@ type ServiceDeploy struct {
 	RestartPolicy  *ServiceDeployRestartPolicy  `yaml:"restart_policy,omitempty" json:"restart_policy,omitempty"`
 	RollbackConfig *ServiceDeployRollbackConfig `yaml:"rollback_config,omitempty" json:"rollback_config,omitempty"`
 	UpdateConfig   *ServiceDeployUpdateConfig   `yaml:"update_config,omitempty" json:"update_config,omitempty"`
+}
+
+// IsJob reports whether the service uses a native Swarm job mode.
+func (d ServiceDeploy) IsJob() bool {
+	return d.Mode == consts.ServiceModeReplicatedJob || d.Mode == consts.ServiceModeGlobalJob
 }
 
 type ServiceDeployUpdateOrder string

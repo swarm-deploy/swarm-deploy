@@ -166,6 +166,8 @@ type ServiceSpec struct {
 	Network []ServiceNetwork `json:"network,omitempty"`
 	// Configs contains compact config references from service spec.
 	Configs []ServiceConfig `json:"configs,omitempty"`
+	// NamedVolumes contains Docker volume names, excluding anonymous volumes and bind mounts.
+	NamedVolumes []string `json:"named_volumes,omitempty"`
 }
 
 // ServiceSecret is a compact service secret reference.

@@ -16,6 +16,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	webroute "github.com/swarm-deploy/webroute/api"
 	"go.uber.org/mock/gomock"
 )
 
@@ -92,6 +93,43 @@ func TestCatalogCollectsDiscoveryAndDeploymentMetadata(t *testing.T) {
 			assert.Equal(t, "value", info.Environment["PRIVATE"])
 			require.Len(t, info.WebRoutes, 1)
 			assert.Equal(t, "gateway.example.com", info.WebRoutes[0].From.Domain)
+		})
+	}
+}
+
+func TestCatalogResolvesIngressGenFromServiceLabels(t *testing.T) {
+	labels := map[string]string{
+		"http.port":               "8000",
+		"http.routes.web.url":     "https://api.example.org/web/",
+		"http.routes.web.rewrite": "/",
+	}
+	for _, tc := range []struct {
+		name   string
+		labels enrichment.Labels
+		want   []webroute.WebRoute
+	}{
+		{
+			name:   "service labels without environment or configs",
+			labels: enrichment.Labels{Service: labels},
+			want: []webroute.WebRoute{{
+				Provider: webroute.ProviderNameIngressGen,
+				From:     webroute.Address{Domain: "api.example.org", Address: "api.example.org/web/", Port: "8000"},
+			}},
+		},
+		{name: "ignore container and image labels", labels: enrichment.Labels{Container: labels, Image: labels}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			images := swarm.NewMockImageManager(ctrl)
+			images.EXPECT().Get(gomock.Any(), "gateway:1").Return(swarm.Image{Labels: tc.labels.Image}, nil)
+			db := storage.NewMockDatabase(ctrl)
+			catalog := NewCatalog(servicestore.NewSQLStore(db), deploymentstore.NewStore(db), db,
+				dispatcher.NewMockDispatcher(ctrl), &swarm.Swarm{Images: images}, enrichment.NewExtractor())
+			info := catalog.enrich(t.Context(), swarm.ServiceStatus{
+				Spec:            swarm.ServiceSpec{Image: "gateway:1", Labels: tc.labels.Service},
+				ContainerLabels: tc.labels.Container,
+			}, compose.Service{Name: "gateway", Image: "gateway:1"}, nil)
+			assert.Equal(t, tc.want, info.WebRoutes)
 		})
 	}
 }

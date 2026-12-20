@@ -384,7 +384,9 @@
         "image_untagged": "Docker image tag removed",
         "image_tagged": "Docker image tagged",
         "image_pruned": "Docker images pruned",
-        "daemon_reloaded": "Docker daemon reloaded",
+        "node_rebooted": "Node rebooted",
+        "daemon_reloaded": "Docker daemon configuration reloaded",
+        "daemon_restarted": "Docker daemon restarted",
         "event_history_gap": "A gap was detected in the event history",
         "event_spool_overflow": "The local event spool overflowed",
         "unclassified_event": "Unclassified event"

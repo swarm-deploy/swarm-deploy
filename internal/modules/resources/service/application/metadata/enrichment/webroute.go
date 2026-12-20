@@ -18,6 +18,7 @@ type WebRouteResolver struct {
 type webroutableService struct {
 	environment map[string]string
 	configs     []webroute.ServiceConfig
+	labels      map[string]string
 }
 
 // NewWebRouteResolver creates a resolver with all registered web route providers.
@@ -38,13 +39,18 @@ func (s *webroutableService) Configs() []webroute.ServiceConfig {
 	return configs
 }
 
-// Resolve resolves all routes from container environment and configs.
+func (s *webroutableService) Labels() map[string]string {
+	return s.labels
+}
+
+// Resolve resolves routes from the container environment, mounted configs and service labels.
 func (r *WebRouteResolver) Resolve(
 	ctx context.Context,
 	environment map[string]string,
 	configs []webroute.ServiceConfig,
+	labels map[string]string,
 ) []webroute.WebRoute {
-	if len(environment) == 0 && len(configs) == 0 {
+	if len(environment) == 0 && len(configs) == 0 && len(labels) == 0 {
 		return nil
 	}
 
@@ -53,6 +59,7 @@ func (r *WebRouteResolver) Resolve(
 	service := &webroutableService{
 		environment: environment,
 		configs:     configs,
+		labels:      labels,
 	}
 
 	for _, provider := range r.providers {

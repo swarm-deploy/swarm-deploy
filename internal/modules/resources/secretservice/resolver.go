@@ -174,7 +174,7 @@ func indexSecrets(secrets []secretmodel.Secret) secretIndex {
 	for index, secret := range secrets {
 		indexed.byID[secret.ID] = index
 		indexed.byName[secret.Name] = index
-		if logicalPath := strings.TrimSpace(secret.Labels[secretmodel.LogicalPathLabel]); logicalPath != "" {
+		if logicalPath := strings.TrimSpace(secret.LogicalPath); logicalPath != "" {
 			indexed.byLogicalPath[logicalPath] = append(indexed.byLogicalPath[logicalPath], index)
 		}
 	}
@@ -187,7 +187,7 @@ func relatedSecretIndexes(
 	secrets []secretmodel.Secret,
 	byLogicalPath map[string][]int,
 ) []int {
-	logicalPath := strings.TrimSpace(secrets[referencedIndex].Labels[secretmodel.LogicalPathLabel])
+	logicalPath := strings.TrimSpace(secrets[referencedIndex].LogicalPath)
 	if logicalPath == "" {
 		return []int{referencedIndex}
 	}

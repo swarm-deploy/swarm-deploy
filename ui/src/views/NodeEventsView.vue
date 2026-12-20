@@ -308,7 +308,7 @@ onMounted(async () => {
           </td>
           <td v-if="!nodeId" class="node-event-node" :title="event.node_id">{{ nodeName(event) }}</td>
           <td class="node-event-name"><code>{{ journalEventName(event) }}</code></td>
-          <td class="node-event-object" :title="event.actor_id">{{ journalEventObject(event) }}</td>
+          <td class="node-event-object" :title="event.actor_id">{{ journalEventObject(event, nodeNames) }}</td>
           <td class="node-event-resource">{{ journalEventResource(event) }}</td>
           <td class="node-event-summary">{{ journalEventSummary(event) }}</td>
         </tr>

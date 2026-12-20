@@ -136,6 +136,54 @@ func TestDockerEventValidation(t *testing.T) {
 	}
 }
 
+func TestDockerEventToolsShowLocalObservations(t *testing.T) {
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	events := []domain.JournalEvent{
+		{ID: "reboot", NodeID: "worker", OccurredAt: now.Add(-time.Minute), Severity: domain.JournalSeverityInfo, Source: "procfs",
+			Scope: "local", ObjectType: "node", Action: "rebooted", ActorID: "worker", SeverityReason: "node_rebooted"},
+		{ID: "restart", NodeID: "worker", OccurredAt: now.Add(-time.Second), Severity: domain.JournalSeverityInfo, Source: "procfs",
+			Scope: "local", ObjectType: "daemon", Action: "restarted", ActorID: "engine", SeverityReason: "daemon_restarted"},
+		{ID: "reload", NodeID: "worker", OccurredAt: now, Severity: domain.JournalSeverityInfo, Source: "docker_events",
+			Scope: "local", ObjectType: "daemon", Action: "reload", ActorID: "engine", SeverityReason: "daemon_reloaded"},
+	}
+	reader := journalmock.NewMockJournalReader(gomock.NewController(t))
+	req := dockerEventListRequest{NodeIDs: []string{"worker"}, ObjectTypes: []string{"node", "daemon"},
+		MinimumSeverity: new(domain.JournalSeverityInfo)}
+	reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{
+		From: now.Add(-24 * time.Hour), NodeIDs: req.NodeIDs, ObjectTypes: req.ObjectTypes,
+		MinimumSeverity: domain.JournalSeverityInfo, Limit: 20,
+	}).Return(domain.JournalEventPage{Events: events}, nil)
+	reader.EXPECT().SearchEvents(gomock.Any(), domain.JournalQuery{
+		From: now.Add(-24 * time.Hour), NodeIDs: req.NodeIDs, ObjectTypes: req.ObjectTypes,
+		MinimumSeverity: domain.JournalSeverityError, Limit: 5,
+	}).Return(domain.JournalEventPage{}, nil)
+
+	list := NewDockerEventList(reader, func() time.Time { return now })
+	get := NewDockerEventGet(reader)
+	result, err := list.Execute(t.Context(), routing.Request{Payload: req})
+	require.NoError(t, err)
+	summaries := result.Payload.(dockerEventListResponse).Events
+	require.Len(t, summaries, len(events))
+	for i, event := range events {
+		assert.Equal(t, event.ID, summaries[i].ID)
+		assert.Equal(t, event.OccurredAt, summaries[i].OccurredAt)
+		assert.Equal(t, event.SeverityReason, summaries[i].SeverityReason)
+		assert.Equal(t, event.Action, summaries[i].Action)
+		reader.EXPECT().GetEvent(gomock.Any(), event.ID).Return(event, nil)
+		result, err := get.Execute(t.Context(), routing.Request{Payload: dockerEventGetRequest{ID: event.ID}})
+		require.NoError(t, err)
+		detail := result.Payload.(dockerEventGetResponse).Event
+		assert.Equal(t, summaries[i], detail.dockerEventSummary)
+		assert.Equal(t, event.Source, detail.Source)
+		assert.Empty(t, detail.Attributes)
+	}
+	for _, description := range []string{list.Definition().Description, get.Definition().Description} {
+		assert.Contains(t, description, "OS boot time (node/rebooted)")
+		assert.Contains(t, description, "dockerd process start time (daemon/restarted)")
+		assert.Contains(t, description, "detection time as a fallback")
+	}
+}
+
 func TestDockerEventGetFullDetailsAndBounds(t *testing.T) {
 	for _, large := range []bool{false, true} {
 		t.Run(fmt.Sprint(large), func(t *testing.T) {

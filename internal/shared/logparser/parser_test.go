@@ -116,6 +116,20 @@ func TestParserParse(t *testing.T) {
 			wantMessage: "2026-10-20 09:12:33,123 - worker.jobs - CRITICAL - queue unavailable",
 		},
 		{
+			name:        "Go slog error",
+			message:     "2026/12/15 23:28:43 ERROR [gopipe] step failed",
+			wantTime:    dockerTimestamp,
+			wantLevel:   LevelError,
+			wantMessage: "2026/12/15 23:28:43 ERROR [gopipe] step failed",
+		},
+		{
+			name:        "Go slog warning with microseconds",
+			message:     "2026/12/15 23:28:43.123456 WARN Docker service warning",
+			wantTime:    dockerTimestamp,
+			wantLevel:   LevelWarn,
+			wantMessage: "2026/12/15 23:28:43.123456 WARN Docker service warning",
+		},
+		{
 			name:        "nginx error log",
 			message:     "2026/10/20 09:12:33 [error] 123#123: *1 connect() failed (111: Connection refused) while connecting to upstream",
 			wantTime:    dockerTimestamp,

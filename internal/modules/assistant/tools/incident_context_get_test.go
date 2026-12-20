@@ -127,6 +127,7 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 		status     incidentdossier.SourceStatus
 		truncated  bool
 		count      int
+		reasons    []string
 	}{
 		{name: "journal forbidden", deny: true, status: incidentdossier.SourceStatusUnchecked},
 		{name: "timeline omitted", skip: true},
@@ -134,6 +135,19 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 		{name: "empty", status: incidentdossier.SourceStatusOK},
 		{name: "page limit", page: cluster.JournalEventPage{NextCursor: "more"}, status: incidentdossier.SourceStatusOK, truncated: true},
 		{name: "sample limit", page: cluster.JournalEventPage{Events: many}, status: incidentdossier.SourceStatusOK, truncated: true, count: maxNodeSampleEvents},
+		{
+			name: "node observations with unrelated events", status: incidentdossier.SourceStatusOK, count: 4,
+			reasons: []string{"node_disconnected", "node_rebooted", "daemon_restarted", "container_lifecycle"},
+			page: cluster.JournalEventPage{Events: []cluster.JournalEvent{
+				{NodeID: "n", OccurredAt: at, ObjectType: "node", Action: "disconnected", SeverityReason: "node_disconnected"},
+				{NodeID: "n", OccurredAt: at, ObjectType: "daemon", Action: "reload", SeverityReason: "daemon_reloaded"},
+				{NodeID: "n", OccurredAt: at, ObjectType: "node", Action: "rebooted", Source: "procfs", SeverityReason: "node_rebooted"},
+				{NodeID: "other", OccurredAt: at, ObjectType: "daemon", Action: "restarted", Source: "procfs", SeverityReason: "daemon_restarted"},
+				{NodeID: "n", OccurredAt: at, ObjectType: "daemon", Action: "restarted", Source: "procfs", SeverityReason: "daemon_restarted"},
+				{NodeID: "n", OccurredAt: at, ObjectType: "container", Action: "start", SeverityReason: "container_lifecycle"},
+				{NodeID: "n", OccurredAt: at, ObjectType: "container", Action: "exec_start"},
+			}},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := journalmock.NewMockJournalReader(gomock.NewController(t))
@@ -145,7 +159,7 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 			if !tc.deny && !tc.skip {
 				reader.EXPECT().SearchEvents(gomock.Any(), cluster.JournalQuery{
 					From: at.Add(-time.Minute), To: new(at.Add(5 * time.Minute)), NodeIDs: []string{"n"},
-					ObjectTypes: []string{"node", "container"}, Ascending: true, Limit: 100,
+					ObjectTypes: []string{"node", "container", "daemon"}, Ascending: true, Limit: 100,
 				}).Return(tc.page, tc.err)
 			}
 			executor := NewExecutor(Dependencies{
@@ -170,6 +184,13 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 			assert.Equal(t, tc.status, sample.Status)
 			assert.Equal(t, tc.truncated, sample.Truncated)
 			assert.Len(t, sample.Events, tc.count)
+			if tc.reasons != nil {
+				var reasons []string
+				for _, event := range sample.Events {
+					reasons = append(reasons, event.Reason)
+				}
+				assert.Equal(t, tc.reasons, reasons)
+			}
 		})
 	}
 }

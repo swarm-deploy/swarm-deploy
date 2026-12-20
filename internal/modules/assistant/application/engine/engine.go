@@ -329,6 +329,7 @@ func (e *Engine) generateAnswer(ctx context.Context, state *executionState) erro
 		return nil
 	}
 
+	state.compactReviewedLogs()
 	state.modelMessages = append(state.modelMessages, assistantdomain.ModelMessage{
 		Role:      "assistant",
 		Content:   completion.Content,
