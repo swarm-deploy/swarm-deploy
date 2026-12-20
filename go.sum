@@ -266,6 +266,8 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/swarm-deploy/cloud-secrets/pkg/grpc-api v0.1.1 h1:r4+1rB8tU8XoRyELNb8+1pJU7RcDxqcKOAgeMRmCtHU=
 github.com/swarm-deploy/cloud-secrets/pkg/grpc-api v0.1.1/go.mod h1:iDdXGDQY/PLa62LhoSZKp8luOJ3DZt7mBFqnq7ocKWY=
+github.com/swarm-deploy/cloud-secrets/pkg/secret-labels v0.1.0 h1:hQb3Bw+MKL0cr7SxKsyKNcgBBD34Cm54g6irOzaQGCc=
+github.com/swarm-deploy/cloud-secrets/pkg/secret-labels v0.1.0/go.mod h1:GgUlqEt11gJj5u2HGynGpG5RVnEAoX9KGIkLpEPMXMw=
 github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.0 h1:upAlmj8F1AaTeoOL+BIPMbEF+MYbvVafcs0h5CL0Kj4=
 github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.0/go.mod h1:4Zd+IN0ykZYuzSXfIg5ukXi0oWRIpsVgAaBIIri5N+E=
 github.com/swarm-deploy/cron-controller/pkg/grpc-api v0.2.1-0.20261213202834-0ff4e98cf65d h1:uHx/NNPV4+lHt7xLOWf2UHWhX6rnV6wk0Ya5Ztw4jIg=

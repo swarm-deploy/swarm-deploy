@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	secretlabels "github.com/swarm-deploy/cloud-secrets/pkg/secret-labels"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
@@ -25,8 +26,8 @@ func TestSecretsRoundTripAndPhysicalPayload(t *testing.T) {
 		ID: "id-b", Name: "b", Description: "desc", VersionID: 7, CreatedAt: ts, UpdatedAt: ts,
 		Driver: "drv", ExternalPath: "kv/b", ExternalVersionID: "3", Managed: true,
 		Labels: map[string]string{
-			model.DescriptionLabel: "desc", model.ExternalPathLabel: "kv/b",
-			model.ExternalVersionIDLabel: "3", model.ManagedLabel: "true",
+			secretlabels.DescriptionLabel: "desc", secretlabels.ExternalPathLabel: "kv/b",
+			secretlabels.ExternalVersionIDLabel: "3", secretlabels.ManagedLabel: "true",
 		},
 	}
 	empty := model.Secret{ID: "id-a", Name: "a", CreatedAt: ts, UpdatedAt: ts}
@@ -103,11 +104,12 @@ func TestSecretsReplaceRejectsFieldsNotBackedByLabels(t *testing.T) {
 	now := time.Now().UTC()
 	for name, secret := range map[string]model.Secret{
 		"description":         {ID: "1", Name: "x", Description: "d", CreatedAt: now, UpdatedAt: now},
+		"logical_path":        {ID: "1", Name: "x", LogicalPath: "p", CreatedAt: now, UpdatedAt: now},
 		"external_path":       {ID: "1", Name: "x", ExternalPath: "p", CreatedAt: now, UpdatedAt: now},
 		"external_version_id": {ID: "1", Name: "x", ExternalVersionID: "v", CreatedAt: now, UpdatedAt: now},
 		"managed":             {ID: "1", Name: "x", Managed: true, CreatedAt: now, UpdatedAt: now},
 		"label mismatch": {ID: "1", Name: "x", Description: "d",
-			CreatedAt: now, UpdatedAt: now, Labels: map[string]string{model.DescriptionLabel: "other"}},
+			CreatedAt: now, UpdatedAt: now, Labels: map[string]string{secretlabels.DescriptionLabel: "other"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, db := newStore(t)

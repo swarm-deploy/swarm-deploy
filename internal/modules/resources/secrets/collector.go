@@ -68,7 +68,7 @@ func (c *Collector) refresh(ctx context.Context) error {
 
 	secrets := make([]model.Secret, len(dockerSecrets))
 	for index, secret := range dockerSecrets {
-		secrets[index] = mapSecret(secret)
+		secrets[index] = mapSecret(ctx, secret)
 	}
 	if err = c.store.Replace(ctx, secrets); err != nil {
 		return fmt.Errorf("save secret snapshot: %w", err)
@@ -130,21 +130,20 @@ func (c *Collector) refreshWithWarning(ctx context.Context, message string, reas
 	return true
 }
 
-func mapSecret(secret swarm.Secret) model.Secret {
-	labels := cloneLabels(secret.Labels)
-	return model.Secret{
-		ID:                secret.ID,
-		Name:              secret.Name,
-		Description:       labels[model.DescriptionLabel],
-		VersionID:         secret.VersionID,
-		CreatedAt:         secret.CreatedAt,
-		UpdatedAt:         secret.UpdatedAt,
-		Driver:            secret.Driver,
-		ExternalPath:      labels[model.ExternalPathLabel],
-		ExternalVersionID: labels[model.ExternalVersionIDLabel],
-		Managed:           labels[model.ManagedLabel] == "true",
-		Labels:            labels,
+func mapSecret(ctx context.Context, secret swarm.Secret) model.Secret {
+	result := model.Secret{
+		ID:        secret.ID,
+		Name:      secret.Name,
+		VersionID: secret.VersionID,
+		CreatedAt: secret.CreatedAt,
+		UpdatedAt: secret.UpdatedAt,
+		Driver:    secret.Driver,
+		Labels:    cloneLabels(secret.Labels),
 	}
+	if err := result.ReadLabels(); err != nil {
+		slog.ErrorContext(ctx, "[secrets] invalid secret metadata", slog.String("secret.id", secret.ID), slog.Any("err", err))
+	}
+	return result
 }
 
 func cloneLabels(labels map[string]string) map[string]string {

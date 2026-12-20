@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	secretlabels "github.com/swarm-deploy/cloud-secrets/pkg/secret-labels"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
-	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc/codes"
@@ -102,11 +102,9 @@ func TestResolveSynchronizedSecret(t *testing.T) {
 		return swarm.Secret{
 			ID:   id,
 			Name: name,
-			Labels: map[string]string{
-				secretmodel.ManagedLabel:      "true",
-				secretmodel.LogicalPathLabel:  name,
-				secretmodel.ExternalPathLabel: externalPath,
-			},
+			Labels: secretlabels.Metadata{
+				Managed: true, LogicalPath: name, ExternalPath: externalPath, Type: secretlabels.TypeSecret,
+			}.Labels(),
 		}
 	}
 	tests := []struct {
@@ -142,9 +140,9 @@ func TestResolveSynchronizedSecret(t *testing.T) {
 					ID:   "version-id",
 					Name: "prod-database-password-v2",
 					Labels: map[string]string{
-						secretmodel.ManagedLabel:      "true",
-						secretmodel.LogicalPathLabel:  "prod-database-password",
-						secretmodel.ExternalPathLabel: "prod/database/password",
+						secretlabels.ManagedLabel:      "true",
+						secretlabels.LogicalPathLabel:  "prod-database-password",
+						secretlabels.ExternalPathLabel: "prod/database/password",
 					},
 				},
 			},
@@ -166,8 +164,8 @@ func TestResolveSynchronizedSecret(t *testing.T) {
 				ID:   "unmanaged",
 				Name: "api-password",
 				Labels: map[string]string{
-					secretmodel.LogicalPathLabel:  "api-password",
-					secretmodel.ExternalPathLabel: "api/password",
+					secretlabels.LogicalPathLabel:  "api-password",
+					secretlabels.ExternalPathLabel: "api/password",
 				},
 			}},
 		},
@@ -179,7 +177,7 @@ func TestResolveSynchronizedSecret(t *testing.T) {
 
 			manager := swarm.NewMockSecretManager(gomock.NewController(t))
 			manager.EXPECT().List(gomock.Any(), swarm.ListSecretsFilter{
-				Labels: map[string]string{secretmodel.ManagedLabel: "true"},
+				Labels: map[string]string{secretlabels.ManagedLabel: "true"},
 			}).Return(testCase.secrets, nil)
 
 			got, found, err := resolveSynchronizedSecret(
