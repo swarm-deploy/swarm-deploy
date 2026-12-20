@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/swarm-deploy/cloud-secrets/pkg/secretlabels"
+	secretlabels "github.com/swarm-deploy/cloud-secrets/pkg/secret-labels"
 )
 
 // Secret contains persisted Docker secret metadata without its payload.

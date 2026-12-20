@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
-	"github.com/swarm-deploy/cloud-secrets/pkg/secretlabels"
+	secretlabels "github.com/swarm-deploy/cloud-secrets/pkg/secret-labels"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
