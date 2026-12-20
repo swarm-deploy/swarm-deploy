@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 
 	"github.com/avast/retry-go/v5"
 	"github.com/docker/docker/api/types/container"
@@ -167,7 +167,7 @@ func (m *serviceManager) ListServices(ctx context.Context, filter ListServicesFi
 
 		mode, replicas := resolveServiceDeployMode(service.Spec.Mode)
 		replicasPtr := (*uint64)(nil)
-		if mode == compose.ModeReplicated {
+		if mode == consts.ServiceModeReplicated {
 			replicasCopy := replicas
 			replicasPtr = &replicasCopy
 		}
@@ -1073,17 +1073,17 @@ func resolveServiceDeployMode(mode dockerswarm.ServiceMode) (string, uint64) {
 		if mode.Replicated.Replicas != nil {
 			replicas = *mode.Replicated.Replicas
 		}
-		return compose.ModeReplicated, replicas
+		return consts.ServiceModeReplicated, replicas
 	case mode.Global != nil:
-		return compose.ModeGlobal, 0
+		return consts.ServiceModeGlobal, 0
 	case mode.ReplicatedJob != nil:
 		replicas := uint64(0)
 		if mode.ReplicatedJob.MaxConcurrent != nil {
 			replicas = *mode.ReplicatedJob.MaxConcurrent
 		}
-		return compose.ModeReplicatedJob, replicas
+		return consts.ServiceModeReplicatedJob, replicas
 	case mode.GlobalJob != nil:
-		return compose.ModeGlobalJob, 0
+		return consts.ServiceModeGlobalJob, 0
 	default:
 		return "unknown", 0
 	}

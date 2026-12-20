@@ -8,9 +8,9 @@ import (
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	swarmkitapi "github.com/moby/swarmkit/v2/api"
-	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 func (w *ServiceWaiter) observeService(
@@ -36,8 +36,8 @@ func (w *ServiceWaiter) observeService(
 	if terminal && progress.State != ServiceFailed {
 		return progress, nil // The status belongs to the previous rollout.
 	}
-	if !terminal && service.Mode != compose.ModeReplicated && service.Mode != compose.ModeGlobal &&
-		service.Mode != compose.ModeReplicatedJob && service.Mode != compose.ModeGlobalJob {
+	if !terminal && service.Mode != consts.ServiceModeReplicated && service.Mode != consts.ServiceModeGlobal &&
+		service.Mode != consts.ServiceModeReplicatedJob && service.Mode != consts.ServiceModeGlobalJob {
 		return progress, nil
 	}
 	tasks, err := w.services.ListTasks(ctx, service.ID)

@@ -8,6 +8,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 func TestAnalyzerAnalyze(t *testing.T) {
@@ -76,19 +77,19 @@ func TestAnalyzerReplicaDriftPolicy(t *testing.T) {
 		wantErr   bool
 	}{
 		{name: "default detects replicas", wantDrift: true},
-		{name: "replicated job ignores replica count", mode: compose.ModeReplicatedJob, policy: "true"},
-		{name: "global job ignores replica count", mode: compose.ModeGlobalJob},
-		{name: "missing replicated job", mode: compose.ModeReplicatedJob, missing: true, wantDrift: true},
-		{name: "missing global job", mode: compose.ModeGlobalJob, missing: true, wantDrift: true},
+		{name: "replicated job ignores replica count", mode: consts.ServiceModeReplicatedJob, policy: "true"},
+		{name: "global job ignores replica count", mode: consts.ServiceModeGlobalJob},
+		{name: "missing replicated job", mode: consts.ServiceModeReplicatedJob, missing: true, wantDrift: true},
+		{name: "missing global job", mode: consts.ServiceModeGlobalJob, missing: true, wantDrift: true},
 		{name: "explicit enabled", policy: "true", wantDrift: true},
 		{name: "explicit disabled", policy: "false"},
 		{name: "disabled boolean alias", policy: "off"},
 		{name: "missing still detected", policy: "false", missing: true, wantDrift: true},
 		{name: "self heal disabled still detects", selfHeal: "false", wantDrift: true},
 		{name: "external replicas", managed: "false"},
-		{name: "explicit replicated external", mode: compose.ModeReplicated, managed: "false"},
-		{name: "global external rejected", mode: compose.ModeGlobal, managed: "false", wantErr: true},
-		{name: "global external missing rejected", mode: compose.ModeGlobal, managed: "false", missing: true, wantErr: true},
+		{name: "explicit replicated external", mode: consts.ServiceModeReplicated, managed: "false"},
+		{name: "global external rejected", mode: consts.ServiceModeGlobal, managed: "false", wantErr: true},
+		{name: "global external missing rejected", mode: consts.ServiceModeGlobal, managed: "false", missing: true, wantErr: true},
 		{name: "external overrides enabled drift", managed: "off", policy: "true"},
 		{name: "managed replicas default drift", managed: "true", wantDrift: true},
 		{name: "managed replicas disabled drift", managed: "true", policy: "false"},

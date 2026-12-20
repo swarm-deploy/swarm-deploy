@@ -12,6 +12,7 @@ import (
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 // GetDeploymentFilters returns stack and service names with recorded desired-state deployments.
@@ -114,16 +115,16 @@ func (h *handler) GetDeploymentInitJobLogs(
 
 func deploymentServiceReplicas(deploy compose.ServiceDeploy) string {
 	switch deploy.Mode {
-	case "", compose.ModeReplicated:
+	case "", consts.ServiceModeReplicated:
 		if deploy.Replicas == nil {
 			return "1"
 		}
 		return strconv.FormatUint(*deploy.Replicas, 10)
-	case compose.ModeGlobal:
+	case consts.ServiceModeGlobal:
 		return "Global"
-	case compose.ModeGlobalJob:
+	case consts.ServiceModeGlobalJob:
 		return "Global job"
-	case compose.ModeReplicatedJob:
+	case consts.ServiceModeReplicatedJob:
 		return "Replicated job"
 	default:
 		return "—"

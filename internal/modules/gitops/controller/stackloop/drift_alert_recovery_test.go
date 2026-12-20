@@ -18,6 +18,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop/drift"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 	"go.uber.org/mock/gomock"
 )
 
@@ -33,7 +34,7 @@ func TestDriftAlertRecovery(t *testing.T) {
 	}{
 		{
 			name: "completed replicated job clears prior replica drift",
-			mode: compose.ModeReplicatedJob, wantFixed: true, wantStatus: alertdomain.AlertStatusResolved,
+			mode: consts.ServiceModeReplicatedJob, wantFixed: true, wantStatus: alertdomain.AlertStatusResolved,
 		},
 		{
 			name:           "regular reconciliation confirms manual recovery",
@@ -61,7 +62,7 @@ func TestDriftAlertRecovery(t *testing.T) {
 			desiredReplicas := uint64(3)
 			reason := "replica count differs: desired=3 actual=1"
 			live := swarm.StackService{Name: "api", Replicas: &tt.actualReplicas}
-			if tt.mode == compose.ModeReplicatedJob {
+			if tt.mode == consts.ServiceModeReplicatedJob {
 				desiredReplicas = 1
 				reason = "replica count differs: desired=1 actual=0"
 				live = swarm.StackService{Name: "api", Mode: tt.mode, CompletedTasks: 1}

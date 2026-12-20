@@ -1,11 +1,6 @@
 package compose
 
-const (
-	ModeReplicated    = "replicated"
-	ModeGlobal        = "global"
-	ModeReplicatedJob = "replicated-job"
-	ModeGlobalJob     = "global-job"
-)
+import "github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 
 type ServiceDeploy struct {
 	EndpointMode   string                       `yaml:"endpoint_mode,omitempty" json:"endpoint_mode,omitempty"`
@@ -21,7 +16,7 @@ type ServiceDeploy struct {
 
 // IsJob reports whether the service uses a native Swarm job mode.
 func (d ServiceDeploy) IsJob() bool {
-	return d.Mode == ModeReplicatedJob || d.Mode == ModeGlobalJob
+	return d.Mode == consts.ServiceModeReplicatedJob || d.Mode == consts.ServiceModeGlobalJob
 }
 
 type ServiceDeployUpdateOrder string

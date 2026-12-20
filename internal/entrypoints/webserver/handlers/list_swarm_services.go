@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 // ListSwarmServices returns live services directly from Docker Swarm.
@@ -46,7 +46,7 @@ func (h *handler) ListSwarmServices(
 			CreatedAt:      toOptDateTime(service.CreatedAt),
 			NetworkTargets: make([]string, 0, len(networks)),
 		}
-		if service.Mode == compose.ModeReplicated && service.Replicas != nil {
+		if service.Mode == consts.ServiceModeReplicated && service.Replicas != nil {
 			item.ConfiguredReplicas.SetTo(toInt64FromUint64(*service.Replicas))
 		}
 		if endpoint := service.ServiceSpec.EndpointSpec; endpoint != nil {

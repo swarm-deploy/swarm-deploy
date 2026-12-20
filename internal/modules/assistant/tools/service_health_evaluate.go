@@ -7,9 +7,9 @@ import (
 	"time"
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
-	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 const (
@@ -257,7 +257,7 @@ func serviceRuntimeFlags(
 	analysis *serviceRuntimeAnalysis,
 	now time.Time,
 ) []serviceHealthFlag {
-	if live.Mode == compose.ModeReplicatedJob || live.Mode == compose.ModeGlobalJob {
+	if live.Mode == consts.ServiceModeReplicatedJob || live.Mode == consts.ServiceModeGlobalJob {
 		return nil
 	}
 	if analysis.desired == 0 {
@@ -275,7 +275,7 @@ func serviceRuntimeFlags(
 
 func serviceZeroDesiredFlags(live *swarm.StackService, analysis *serviceRuntimeAnalysis) []serviceHealthFlag {
 	since := analysis.reference
-	if live.Mode == compose.ModeReplicated {
+	if live.Mode == consts.ServiceModeReplicated {
 		return []serviceHealthFlag{{
 			Code:     serviceHealthFlagScaledToZero,
 			Severity: serviceHealthSeverityInfo,
@@ -284,7 +284,7 @@ func serviceZeroDesiredFlags(live *swarm.StackService, analysis *serviceRuntimeA
 			Since:    &since,
 		}}
 	}
-	if live.Mode != compose.ModeGlobal {
+	if live.Mode != consts.ServiceModeGlobal {
 		return nil
 	}
 	flag := serviceHealthFlag{
@@ -421,7 +421,7 @@ func serviceTaskNodeReady(task swarm.ServiceTask, readyNodes map[string]bool) bo
 }
 
 func serviceDesiredTaskCount(live *swarm.StackService, desiredTasks uint64) uint64 {
-	if live.Mode == compose.ModeReplicated {
+	if live.Mode == consts.ServiceModeReplicated {
 		if live.Replicas == nil {
 			return 0
 		}

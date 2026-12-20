@@ -9,6 +9,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 // ScheduledServiceSelfHealAnalyzer recommends disabling self-heal for externally scheduled services.
@@ -77,7 +78,7 @@ func scheduledPolicyChanges(service compose.Service, selfHeal bool) []string {
 	if selfHeal {
 		changes = append(changes, labelsdict.ServiceSyncPolicySelfHealLabelKey+`: "false"`)
 	}
-	replicated := service.Deploy.Mode == "" || service.Deploy.Mode == compose.ModeReplicated
+	replicated := service.Deploy.Mode == "" || service.Deploy.Mode == consts.ServiceModeReplicated
 	if replicated && (!specified || managed) {
 		changes = append(changes, labelsdict.ServiceSyncPolicyReplicasManagedLabelKey+`: "false"`)
 	}

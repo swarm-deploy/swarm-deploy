@@ -9,14 +9,14 @@ import (
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 	"go.uber.org/mock/gomock"
 )
 
 func TestMetadataUpdateAfterPlacementUpdateReusesOriginalTask(t *testing.T) {
-	for _, mode := range []string{compose.ModeReplicated, compose.ModeGlobal} {
+	for _, mode := range []string{consts.ServiceModeReplicated, consts.ServiceModeGlobal} {
 		t.Run(mode, func(t *testing.T) {
 			controller := gomock.NewController(t)
 			manager := swarm.NewMockServiceManager(controller)
@@ -65,7 +65,7 @@ func TestMetadataUpdateAfterPlacementUpdateReusesOriginalTask(t *testing.T) {
 
 func TestMetadataUpdateVerifiesPreservedTaskCompatibility(t *testing.T) {
 	lookupErr := errors.New("node lookup unavailable")
-	for _, mode := range []string{compose.ModeReplicated, compose.ModeGlobal} {
+	for _, mode := range []string{consts.ServiceModeReplicated, consts.ServiceModeGlobal} {
 		for _, tc := range []struct {
 			name      string
 			exact     bool
@@ -138,7 +138,7 @@ func TestMetadataUpdateVerifiesPreservedTaskCompatibility(t *testing.T) {
 }
 
 func TestPlacementUpdateChecksNodesForMatchingTasks(t *testing.T) {
-	for _, mode := range []string{compose.ModeReplicated, compose.ModeGlobal} {
+	for _, mode := range []string{consts.ServiceModeReplicated, consts.ServiceModeGlobal} {
 		for _, tc := range []struct {
 			name string
 			node swarm.Node
@@ -176,7 +176,7 @@ func TestPlacementUpdateChecksNodesForMatchingTasks(t *testing.T) {
 }
 
 func TestPlacementOnlyUpdateReusesCompatibleRunningTasks(t *testing.T) {
-	for _, mode := range []string{compose.ModeReplicated, compose.ModeGlobal} {
+	for _, mode := range []string{consts.ServiceModeReplicated, consts.ServiceModeGlobal} {
 		t.Run(mode, func(t *testing.T) {
 			controller := gomock.NewController(t)
 			services := swarm.NewMockServiceManager(controller)
@@ -208,7 +208,7 @@ func TestPlacementOnlyUpdateReusesCompatibleRunningTasks(t *testing.T) {
 }
 
 func TestPlacementOnlyUpdateWaitsForExpectedServiceSpecification(t *testing.T) {
-	before, after := placementUpdateServices(compose.ModeReplicated, 1)
+	before, after := placementUpdateServices(consts.ServiceModeReplicated, 1)
 	tasks := placementTasks(1, before.ServiceSpec.TaskTemplate, before.CreatedAt, "node-east")
 	expected := after.ServiceSpec
 	container := *expected.TaskTemplate.ContainerSpec
@@ -226,7 +226,7 @@ func TestPlacementOnlyUpdateWaitsForExpectedServiceSpecification(t *testing.T) {
 }
 
 func TestPlacementUpdateWaitsForIncompatibleTasksToBeReplaced(t *testing.T) {
-	for _, mode := range []string{compose.ModeReplicated, compose.ModeGlobal} {
+	for _, mode := range []string{consts.ServiceModeReplicated, consts.ServiceModeGlobal} {
 		t.Run(mode, func(t *testing.T) {
 			controller := gomock.NewController(t)
 			services := swarm.NewMockServiceManager(controller)
@@ -269,7 +269,7 @@ func TestPlacementAndImageUpdateStillRequiresNewTaskGeneration(t *testing.T) {
 	controller := gomock.NewController(t)
 	services := swarm.NewMockServiceManager(controller)
 	nodes := swarm.NewMockNodeManager(controller)
-	before, after := placementUpdateServices(compose.ModeReplicated, 1)
+	before, after := placementUpdateServices(consts.ServiceModeReplicated, 1)
 	container := *after.ServiceSpec.TaskTemplate.ContainerSpec
 	container.Image = "api:2"
 	after.ServiceSpec.TaskTemplate.ContainerSpec = &container
@@ -321,7 +321,7 @@ func TestPlacementGenerationExemptionRemainsStrictForTaskReplacingChanges(t *tes
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			before, after := placementUpdateServices(compose.ModeReplicated, 1)
+			before, after := placementUpdateServices(consts.ServiceModeReplicated, 1)
 			container := *after.ServiceSpec.TaskTemplate.ContainerSpec
 			tc.edit(&container)
 			after.ServiceSpec.TaskTemplate.ContainerSpec = &container
@@ -332,7 +332,7 @@ func TestPlacementGenerationExemptionRemainsStrictForTaskReplacingChanges(t *tes
 }
 
 func TestUnresolvedPlacementUpdateRecoversPreservedTasks(t *testing.T) {
-	for _, mode := range []string{compose.ModeReplicated, compose.ModeGlobal} {
+	for _, mode := range []string{consts.ServiceModeReplicated, consts.ServiceModeGlobal} {
 		t.Run(mode, func(t *testing.T) {
 			controller := gomock.NewController(t)
 			services := swarm.NewMockServiceManager(controller)
@@ -357,7 +357,7 @@ func TestUnresolvedPlacementUpdateRecoversPreservedTasks(t *testing.T) {
 }
 
 func TestUnresolvedPlacementUpdateWaitsForCompatibleTasks(t *testing.T) {
-	for _, mode := range []string{compose.ModeReplicated, compose.ModeGlobal} {
+	for _, mode := range []string{consts.ServiceModeReplicated, consts.ServiceModeGlobal} {
 		t.Run(mode, func(t *testing.T) {
 			before, accepted := placementUpdateServices(mode, 1)
 			old := placementTasks(1, before.ServiceSpec.TaskTemplate, before.CreatedAt, "node-west")
@@ -408,7 +408,7 @@ func TestUnresolvedTaskReplacingUpdateRejectsOldTasks(t *testing.T) {
 }
 
 func TestUnresolvedPlacementRecoveryRequiresCurrentSpecAndTaskTemplateEvidence(t *testing.T) {
-	before, accepted := placementUpdateServices(compose.ModeReplicated, 1)
+	before, accepted := placementUpdateServices(consts.ServiceModeReplicated, 1)
 	oldImage := before.ServiceSpec.TaskTemplate
 	oldImage.ContainerSpec = &dockerswarm.ContainerSpec{Image: "api:0"}
 	staleTask := placementTasks(1, oldImage, before.CreatedAt, "node-east")
@@ -450,7 +450,7 @@ func TestUnresolvedUpdateStatesRemainStrict(t *testing.T) {
 		swarm.ServiceUpdateStateRollbackCompleted,
 	} {
 		t.Run(string(state), func(t *testing.T) {
-			before, accepted := placementUpdateServices(compose.ModeReplicated, 1)
+			before, accepted := placementUpdateServices(consts.ServiceModeReplicated, 1)
 			accepted.UpdateStatus = &swarm.ServiceUpdateStatus{State: state, StartedAt: accepted.UpdatedAt}
 			baseline := accepted
 			expected := accepted.ServiceSpec
@@ -465,7 +465,7 @@ func TestUnresolvedUpdateStatesRemainStrict(t *testing.T) {
 		})
 	}
 
-	before, accepted := placementUpdateServices(compose.ModeReplicated, 1)
+	before, accepted := placementUpdateServices(consts.ServiceModeReplicated, 1)
 	accepted.UpdateStatus = &swarm.ServiceUpdateStatus{
 		State: swarm.ServiceUpdateStateUpdating, StartedAt: accepted.UpdatedAt,
 	}
@@ -476,7 +476,7 @@ func TestUnresolvedUpdateStatesRemainStrict(t *testing.T) {
 }
 
 func TestPlacementRoleConstraintsUseMappedNodeRole(t *testing.T) {
-	before, accepted := placementUpdateServices(compose.ModeReplicated, 1)
+	before, accepted := placementUpdateServices(consts.ServiceModeReplicated, 1)
 	tasks := placementTasks(1, before.ServiceSpec.TaskTemplate, before.CreatedAt, "transitioning")
 	for _, tc := range []struct {
 		name string
@@ -502,7 +502,7 @@ func TestPlacementUpdateWaitsForAcceptedSpecificationObservation(t *testing.T) {
 	controller := gomock.NewController(t)
 	services := swarm.NewMockServiceManager(controller)
 	nodes := swarm.NewMockNodeManager(controller)
-	before, after := placementUpdateServices(compose.ModeReplicated, 1)
+	before, after := placementUpdateServices(consts.ServiceModeReplicated, 1)
 	stale := before
 	tasks := placementTasks(1, before.ServiceSpec.TaskTemplate, before.CreatedAt, "node-east")
 
@@ -529,7 +529,7 @@ func TestPlacementUpdateWaitsForAcceptedSpecificationObservation(t *testing.T) {
 
 func placementUpdateServices(mode string, desired uint64) (swarm.StackService, swarm.StackService) {
 	var before swarm.StackService
-	if mode == compose.ModeGlobal {
+	if mode == consts.ServiceModeGlobal {
 		before = testGlobalService("api", "api-id", desired, serviceWaitTestTime.Add(-time.Minute))
 	} else {
 		before = testReplicatedService("api", "api-id", desired, serviceWaitTestTime.Add(-time.Minute), "api:1")

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -135,7 +136,7 @@ func (s Service) ReplicaDriftPolicy() (bool, bool, error) {
 // ReplicasManagedPolicy returns replica ownership and whether it was specified.
 func (s Service) ReplicasManagedPolicy() (bool, bool, error) {
 	managed, specified, err := s.booleanPolicy(labelsdict.ServiceSyncPolicyReplicasManagedLabelKey)
-	if err == nil && specified && !managed && s.Deploy.Mode != "" && s.Deploy.Mode != ModeReplicated {
+	if err == nil && specified && !managed && s.Deploy.Mode != "" && s.Deploy.Mode != consts.ServiceModeReplicated {
 		err = fmt.Errorf("replicasManaged=false is supported only for replicated services")
 	}
 	return managed, specified, err
