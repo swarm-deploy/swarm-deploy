@@ -10,6 +10,7 @@ import (
 	swarmkitapi "github.com/moby/swarmkit/v2/api"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 func (w *ServiceWaiter) observeService(
@@ -35,8 +36,8 @@ func (w *ServiceWaiter) observeService(
 	if terminal && progress.State != ServiceFailed {
 		return progress, nil // The status belongs to the previous rollout.
 	}
-	if !terminal && service.Mode != replicatedServiceMode && service.Mode != globalServiceMode &&
-		service.Mode != replicatedJobServiceMode && service.Mode != globalJobServiceMode {
+	if !terminal && service.Mode != consts.ServiceModeReplicated && service.Mode != consts.ServiceModeGlobal &&
+		service.Mode != consts.ServiceModeReplicatedJob && service.Mode != consts.ServiceModeGlobalJob {
 		return progress, nil
 	}
 	tasks, err := w.services.ListTasks(ctx, service.ID)

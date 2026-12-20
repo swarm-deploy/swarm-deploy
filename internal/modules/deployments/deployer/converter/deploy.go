@@ -9,22 +9,23 @@ import (
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 func deployment(spec *dockerswarm.ServiceSpec, source compose.ServiceDeploy, legacyRestart string) error {
 	switch source.Mode {
-	case "", "replicated":
+	case "", consts.ServiceModeReplicated:
 		spec.Mode.Replicated = &dockerswarm.ReplicatedService{Replicas: clonePointer(source.Replicas)}
-	case "replicated-job":
+	case consts.ServiceModeReplicatedJob:
 		spec.Mode.ReplicatedJob = &dockerswarm.ReplicatedJob{
 			MaxConcurrent: clonePointer(source.Replicas), TotalCompletions: clonePointer(source.Replicas),
 		}
-	case "global-job":
+	case consts.ServiceModeGlobalJob:
 		if source.Replicas != nil {
 			return fmt.Errorf("deploy.replicas: incompatible with global-job mode")
 		}
 		spec.Mode.GlobalJob = &dockerswarm.GlobalJob{}
-	case "global":
+	case consts.ServiceModeGlobal:
 		if source.Replicas != nil {
 			return fmt.Errorf("deploy.replicas: incompatible with global mode")
 		}

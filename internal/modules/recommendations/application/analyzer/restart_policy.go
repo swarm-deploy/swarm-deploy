@@ -28,7 +28,9 @@ func (a *RestartPolicyUnspecifiedAnalyzer) Analyze(_ context.Context, stack doma
 	recs := make([]domain.Recommendation, 0)
 
 	for _, service := range stack.Definition.Compose.Services {
-		if service.Deploy.RestartPolicy != nil || isNativeJobService(service) || isScheduledService(service) {
+		deploy := service.Deploy
+		deploy.Mode = strings.ToLower(strings.TrimSpace(deploy.Mode))
+		if deploy.RestartPolicy != nil || deploy.IsJob() || isScheduledService(service) {
 			continue
 		}
 
@@ -47,11 +49,6 @@ func (a *RestartPolicyUnspecifiedAnalyzer) Analyze(_ context.Context, stack doma
 	}
 
 	return recs
-}
-
-func isNativeJobService(service compose.Service) bool {
-	mode := strings.ToLower(strings.TrimSpace(service.Deploy.Mode))
-	return mode == "replicated-job" || mode == "global-job"
 }
 
 func isScheduledService(service compose.Service) bool {
