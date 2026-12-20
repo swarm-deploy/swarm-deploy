@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -337,6 +338,33 @@ func TestExportedRoutesAreIsolatedByNamedVolume(t *testing.T) {
 			assert.Empty(t, nodes["export-a"].Depends)
 			assert.Empty(t, nodes["export-b"].Depends)
 			assert.Empty(t, services[0].WebRoutes)
+			slices.Reverse(services)
+			assert.Equal(t, nodes, graphDependenciesByNodeName(NewBuilder().Build(services)))
+		})
+	}
+}
+
+func TestNginxUsesExactServiceHosts(t *testing.T) {
+	for _, tc := range []struct {
+		host string
+		want []string
+	}{
+		{"api.example.org", nil},
+		{"api.example", nil},
+		{"tasks.api.external.test", nil},
+		{"app_api", []string{"app_api"}},
+		{"tasks.app_api", []string{"app_api"}},
+		{"api", []string{"app_api"}},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			services := []servicedomain.Info{
+				{Stack: "app", Name: "api"},
+				{Stack: "app", Name: "proxy", WebRoutes: []webroute.WebRoute{
+					{Provider: webroute.ProviderNameNginx, To: &webroute.Address{Domain: tc.host}},
+				}},
+			}
+			nodes := graphDependenciesByNodeName(NewBuilder().Build(services))
+			assert.Equal(t, tc.want, nodes["app_proxy"].Depends)
 		})
 	}
 }

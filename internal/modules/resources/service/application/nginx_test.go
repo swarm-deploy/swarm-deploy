@@ -1,12 +1,14 @@
 package application
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/docker/docker/api/types/mount"
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -102,4 +104,58 @@ func nginxService(name, image, target string, mounts []mount.Mount) swarm.StackS
 	return swarm.StackService{Name: name, Stack: "edge", Image: image, ServiceSpec: dockerswarm.ServiceSpec{
 		TaskTemplate: dockerswarm.TaskSpec{ContainerSpec: container},
 	}}
+}
+
+func TestNginxManagedCatalogRefresh(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	store := servicestore.NewSQLStore(db)
+	services := swarm.NewMockServiceManager(ctrl)
+	configs := swarm.NewMockConfigManager(ctrl)
+	images := swarm.NewMockImageManager(ctrl)
+	bus := dispatcher.NewMockDispatcher(ctrl)
+	catalog := NewCatalog(store, deploymentstore.NewStore(db), db, bus,
+		&swarm.Swarm{Services: services, Configs: configs, Images: images}, enrichment.NewExtractor())
+
+	mounts := []mount.Mount{{Type: mount.TypeVolume, Source: "runtime"}}
+	export := nginxService("export", "ingress-gen:1", "/input/nginx.generated.conf", mounts)
+	export.ServiceSpec.Mode.ReplicatedJob = &dockerswarm.ReplicatedJob{}
+	live := []swarm.StackService{
+		export, nginxService("proxy", "nginx:alpine", "", mounts),
+		nginxService("api", "api:1", "", nil),
+	}
+	var desired compose.File
+	for _, svc := range live {
+		desired.Compose.Services = append(desired.Compose.Services, compose.Service{Name: svc.Name, Image: svc.Image})
+		spec := swarm.ProjectServiceSpec(svc.ServiceSpec)
+		services.EXPECT().GetStatus(gomock.Any(), swarm.NewServiceReference("edge", svc.Name)).
+			Return(swarm.ServiceStatus{Spec: spec, ContainerConfigs: spec.Configs}, nil)
+	}
+	images.EXPECT().Get(gomock.Any(), gomock.Any()).Return(swarm.Image{}, nil).Times(len(live))
+	configs.EXPECT().Get(gomock.Any(), "export").Return(swarm.Config{Data: []byte(
+		"server { server_name edge.test; location / { proxy_pass http://api; } }",
+	)}, nil)
+	bus.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{StackName: "edge"}).Return(nil)
+	id := saveSuccessfulDeployment(t, db, "edge", desired)
+	require.NoError(t, catalog.ApplyDeployment(t.Context(), "source", &events.DeploySuccess{
+		DeployEvent: events.DeployEvent{DeploymentID: id, StackName: "edge"},
+	}))
+
+	all, err := store.ReadAll(t.Context())
+	require.NoError(t, err)
+	require.Len(t, all, len(live))
+	nodes := graph.NewBuilder().Build(all).Nodes
+	require.Len(t, nodes, len(live))
+	assert.Equal(t, "edge_export", nodes[1].Name)
+	assert.Empty(t, nodes[1].Depends)
+	assert.Empty(t, nodes[1].Endpoints)
+	assert.Equal(t, "edge_proxy", nodes[2].Name)
+	assert.Equal(t, []string{"edge_api"}, nodes[2].Depends)
+	assert.Equal(t, []string{"edge.test/"}, nodes[2].Endpoints)
+	again, err := store.ReadAll(t.Context())
+	require.NoError(t, err)
+	slices.Reverse(again)
+	assert.Equal(t, nodes, graph.NewBuilder().Build(again).Nodes)
 }

@@ -119,7 +119,7 @@ func (b *Builder) resolveDependencies(
 			continue
 		}
 
-		dependency, ok := b.resolveDependency(source, host, serviceByName)
+		dependency, ok := b.resolveDependency(source, b.dependencyHostAliases(host), serviceByName)
 		if !ok {
 			continue
 		}
@@ -158,7 +158,15 @@ func (b *Builder) resolveWebRouteDependencies(
 			continue
 		}
 
-		dependency, ok := b.resolveDependency(source, host, serviceByName)
+		// An external nginx upstream such as api.example.org must not
+		// become a dependency on a service named api.
+		var aliases []string
+		if route.Provider == webroute.ProviderNameNginx {
+			aliases = []string{host, strings.TrimPrefix(host, "tasks.")}
+		} else {
+			aliases = b.dependencyHostAliases(host)
+		}
+		dependency, ok := b.resolveDependency(source, aliases, serviceByName)
 		if !ok {
 			continue
 		}
@@ -346,16 +354,16 @@ func (b *Builder) trimAddressDecorators(value string) string {
 
 func (b *Builder) resolveDependency(
 	source servicedomain.Info,
-	host string,
+	aliases []string,
 	serviceByName map[string][]servicedomain.Info,
 ) (servicedomain.Info, bool) {
-	for _, candidate := range b.dependencyHostAliases(host) {
+	for _, candidate := range aliases {
 		if dependency, ok := b.findServiceInStack(serviceByName[candidate], source.Stack); ok {
 			return dependency, true
 		}
 	}
 
-	for _, candidate := range b.dependencyHostAliases(host) {
+	for _, candidate := range aliases {
 		dependencies := serviceByName[candidate]
 		if len(dependencies) == 1 {
 			return dependencies[0], true
