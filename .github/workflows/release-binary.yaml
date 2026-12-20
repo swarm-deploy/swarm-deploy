@@ -7,9 +7,6 @@ on:
       - prereleased
   workflow_dispatch:
 
-env:
-  GO_VERSION: 1.27.5
-
 permissions:
   contents: read
 
@@ -23,6 +20,11 @@ jobs:
       - name: Check out code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
       - name: Generate builder values
         id: values
         run: |
@@ -30,20 +32,23 @@ jobs:
           echo "buildDate=$(echo $(date +%FT%T%z))" >> $GITHUB_OUTPUT
 
       - name: Compile binary files
-        uses: crazy-max/ghaction-xgo@acf46aa99b919eb9ef6bba89dfd13bafa680667f # v3
-        with:
-          xgo_version: latest
-          go_version: ${{ env.GO_VERSION }}
-          dest: dist
-          pkg: ./cmd/sd
-          prefix: sd
-          targets: windows/amd64,linux/amd64,linux/arm64,darwin/arm64,darwin/amd64
-          v: true
-          x: false
-          race: false
-          ldflags: -s -w -X main.Version=${{ steps.values.outputs.version }} -X main.BuildDate=${{ steps.values.outputs.buildDate }}
-          buildmode: default
-          trimpath: true
+        env:
+          CGO_ENABLED: '0'
+          VERSION: ${{ steps.values.outputs.version }}
+          BUILD_DATE: ${{ steps.values.outputs.buildDate }}
+        run: |
+          mkdir -p dist
+          for target in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            filename="sd-$os-$arch"
+            if [ "$os" = windows ]; then
+              filename="$filename.exe"
+            fi
+            GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X main.Version=$VERSION -X main.BuildDate=$BUILD_DATE" \
+              -o "dist/$filename" ./cmd/sd
+          done
 
       - name: Print compiled files
         run: ls -la ./dist
@@ -57,21 +62,14 @@ jobs:
           cd dist
 
           for file in "${files[@]}"; do
-            if [ -f "$file" ]; then
-              filename=$(basename -- "$file")
-              extension="${filename##*.}"
-              newFilename="sd.$extension"
-              if [ "${filename}" == "${extension}" ]; then
-                extension=""
-                newFilename="sd"
-              fi
-
-              mv $file $newFilename
-
-              zip -r "$file.zip" "$newFilename" README.md LICENSE
-          
-              rm $newFilename
+            newFilename="sd"
+            if [[ "$file" == *.exe ]]; then
+              newFilename="sd.exe"
             fi
+
+            mv "$file" "$newFilename"
+            zip -r "$file.zip" "$newFilename" README.md LICENSE
+            rm "$newFilename"
           done
 
       - name: Attach binary files to release
