@@ -66,7 +66,7 @@ func evaluateService(
 	mode := serviceVerificationMode(baseline, service, unresolved, generation)
 	desired = observedDesiredTasks(service, tasks)
 	progress.Desired = desired
-	if desired == 0 && (service.Mode != globalServiceMode || !slices.ContainsFunc(tasks, waitingForGlobalRestart)) {
+	if desired == 0 && (service.Mode != consts.ServiceModeGlobal || !slices.ContainsFunc(tasks, waitingForGlobalRestart)) {
 		return zeroDesiredServiceProgress(baseline, service, progress, tasks)
 	}
 
@@ -79,7 +79,7 @@ func evaluateService(
 	}
 
 	evaluated := runningServiceProgress(progress, service, tasks, mode, cutoff, placementNodes)
-	if service.Mode != globalServiceMode || evaluated.Desired != 0 ||
+	if service.Mode != consts.ServiceModeGlobal || evaluated.Desired != 0 ||
 		evaluated.State == ServiceFailed {
 		return evaluated
 	}
@@ -112,7 +112,7 @@ func runningServiceProgress(
 	observations := services.ObserveServiceTasks(service.ServiceSpec, tasks, cutoff)
 	desired := countDesiredTasks(tasks)
 	restarting := false
-	if service.Mode == globalServiceMode {
+	if service.Mode == consts.ServiceModeGlobal {
 		// SwarmKit sets DesiredState=Ready during restart delay and omits the
 		// replacement from DesiredTasks. It is still an unfinished rollout.
 		waiting, additional := globalRestartingTasks(tasks, observations)
@@ -128,7 +128,7 @@ func runningServiceProgress(
 	}
 
 	progress.pendingSchedulingFault(tasks, service.ServiceSpec.TaskTemplate, cutoff)
-	if service.Mode == globalServiceMode && !progress.needsGlobalNodes {
+	if service.Mode == consts.ServiceModeGlobal && !progress.needsGlobalNodes {
 		progress.needsGlobalNodes = globalTasksNeedNodes(service.ServiceSpec.TaskTemplate, tasks, cutoff, true)
 	}
 	progress.startup = &startupObservation{cutoff: cutoff, tasks: observations}
