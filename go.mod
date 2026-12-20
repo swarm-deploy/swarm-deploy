@@ -46,7 +46,7 @@ require (
 	github.com/swarm-deploy/downward-otel/go v0.1.0
 	github.com/swarm-deploy/downward/go v0.1.1
 	github.com/swarm-deploy/node-journal/pkg/grpc-api v0.2.2
-	github.com/swarm-deploy/webroute v0.2.0
+	github.com/swarm-deploy/webroute v0.3.0
 	github.com/tg123/go-htpasswd v1.2.4
 	github.com/uptrace/opentelemetry-go-extra/otelsql v0.4.0
 	github.com/uptrace/opentelemetry-go-extra/otelsqlx v0.4.0
@@ -124,6 +124,7 @@ require (
 	github.com/shopspring/decimal v1.4.0 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/skeema/knownhosts v1.3.1 // indirect
+	github.com/swarm-deploy/ingress-gen/pkg/httproutes v0.0.0-20261220141554-5745607d09bd // indirect
 	github.com/tidwall/gjson v1.19.0 // indirect
 	github.com/tidwall/match v1.1.1 // indirect
 	github.com/tidwall/pretty v1.2.1 // indirect
