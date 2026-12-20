@@ -76,6 +76,10 @@ func TestAnalyzerReplicaDriftPolicy(t *testing.T) {
 		wantErr   bool
 	}{
 		{name: "default detects replicas", wantDrift: true},
+		{name: "replicated job ignores replica count", mode: "replicated-job", policy: "true"},
+		{name: "global job ignores replica count", mode: "global-job"},
+		{name: "missing replicated job", mode: "replicated-job", missing: true, wantDrift: true},
+		{name: "missing global job", mode: "global-job", missing: true, wantDrift: true},
 		{name: "explicit enabled", policy: "true", wantDrift: true},
 		{name: "explicit disabled", policy: "false"},
 		{name: "disabled boolean alias", policy: "off"},

@@ -21,15 +21,20 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestDriftAlertRecoveryAfterManualReplicaScale(t *testing.T) {
+func TestDriftAlertRecovery(t *testing.T) {
 	tests := []struct {
 		name           string
+		mode           string
 		actualReplicas uint64
 		retryDeferred  bool
 		protected      bool
 		wantFixed      bool
 		wantStatus     alertdomain.AlertStatus
 	}{
+		{
+			name: "completed replicated job clears prior replica drift",
+			mode: "replicated-job", wantFixed: true, wantStatus: alertdomain.AlertStatusResolved,
+		},
 		{
 			name:           "regular reconciliation confirms manual recovery",
 			actualReplicas: 3, wantFixed: true, wantStatus: alertdomain.AlertStatusResolved,
@@ -53,32 +58,41 @@ func TestDriftAlertRecoveryAfterManualReplicaScale(t *testing.T) {
 			alerts := alertrepository.NewSQLStore(db)
 			subscriber := alertsubscriber.NewTransactionalSubscriber(alerts, alertsubscriber.NewSubscriber(alerts,
 				alertlifecycle.NewLifecycle(alerts, &dispatcher.NopDispatcher{}, func(alertdomain.AlertKind, string) []events.AlertRecipient { return nil }), &config.Config{}))
+			desiredReplicas := uint64(3)
+			reason := "replica count differs: desired=3 actual=1"
+			live := swarm.StackService{Name: "api", Replicas: &tt.actualReplicas}
+			if tt.mode == "replicated-job" {
+				desiredReplicas = 1
+				reason = "replica count differs: desired=1 actual=0"
+				live = swarm.StackService{Name: "api", Mode: tt.mode, CompletedTasks: 1}
+			}
 			at := time.Now().UTC()
 			require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 				ID: "drift-detected", OccurredAt: at,
 				Event: &events.ServiceDrifted{
 					StackName: "app", ServiceName: "api",
-					Reason: "replica count differs: desired=3 actual=1",
+					Reason: reason,
 				},
 			}))
 
-			// The manual API operation reports a mutation, not verified convergence.
-			require.NoError(t, subscriber.Handle(ctx, events.Envelope{
-				ID: "replicas-changed", OccurredAt: at.Add(time.Second),
-				Event: &events.ServiceReplicasIncreased{
-					StackName: "app", ServiceName: "api",
-					PreviousReplicas: 1, CurrentReplicas: tt.actualReplicas,
-				},
-			}))
+			if live.Replicas != nil {
+				// The manual API operation reports a mutation, not verified convergence.
+				require.NoError(t, subscriber.Handle(ctx, events.Envelope{
+					ID: "replicas-changed", OccurredAt: at.Add(time.Second),
+					Event: &events.ServiceReplicasIncreased{
+						StackName: "app", ServiceName: "api",
+						PreviousReplicas: 1, CurrentReplicas: tt.actualReplicas,
+					},
+				}))
+			}
 
-			desiredReplicas := uint64(3)
 			desired := &compose.File{Compose: compose.Compose{Services: compose.Services{{
-				Name: "api", Deploy: compose.ServiceDeploy{Replicas: &desiredReplicas},
+				Name: "api", Deploy: compose.ServiceDeploy{Mode: tt.mode, Replicas: &desiredReplicas},
 			}}}}
 			verified, err := drift.NewAnalyzer().Analyze(drift.AnalyzeRequest{
 				Stack:   config.StackSpec{Name: "app"},
 				Desired: *desired,
-				Live:    []swarm.StackService{{Name: "api", Replicas: &tt.actualReplicas}},
+				Live:    []swarm.StackService{live},
 			})
 			require.NoError(t, err)
 
