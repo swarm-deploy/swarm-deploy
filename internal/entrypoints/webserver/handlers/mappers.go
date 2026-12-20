@@ -455,11 +455,11 @@ func toGeneratedWebRoutes(routes []webroute.WebRoute) []generated.WebRoute {
 	}
 
 	mapped := make([]generated.WebRoute, 0, len(routes))
-	for _, route := range routes {
+	for _, address := range servicemodel.PublicRouteAddresses(routes) {
 		mapped = append(mapped, generated.WebRoute{
-			Domain:  route.From.Domain,
-			Address: route.From.Address,
-			Port:    route.From.Port,
+			Domain:  address.Domain,
+			Address: address.Address,
+			Port:    address.Port,
 		})
 	}
 

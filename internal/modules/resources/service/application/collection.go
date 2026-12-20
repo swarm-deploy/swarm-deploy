@@ -7,7 +7,9 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
@@ -44,7 +46,21 @@ func (c *Catalog) enrich(ctx context.Context, status swarm.ServiceStatus,
 		return info
 	}
 	info.Metadata = c.extractor.Extract(service.Image, labels)
-	info.WebRoutes = c.routes.Resolve(ctx, info.Environment, configs, labels.Service)
+	routes := c.routes.Resolve(ctx, info.Environment, configs, labels.Service)
+	isJob := info.Spec.Mode == consts.ServiceModeReplicatedJob || info.Spec.Mode == consts.ServiceModeGlobalJob
+	if !isJob || utils.ImageName(info.Image) != "ingress-gen" {
+		info.WebRoutes = routes
+		return info
+	}
+
+	// Exported config describes traffic served by nginx, never by the export job.
+	for _, route := range routes {
+		if route.Provider == webroute.ProviderNameNginx {
+			info.ExportedRoutes = append(info.ExportedRoutes, route)
+		} else {
+			info.WebRoutes = append(info.WebRoutes, route)
+		}
+	}
 	return info
 }
 
