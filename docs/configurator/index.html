@@ -415,12 +415,8 @@
             <code>swarm-deploy</code> автоматически подтягивает изменения из Git и
             обновляет Docker Swarm стеки.
           </p>
-          <ul class="feature-list">
-            <li id="step1Feature1">Поддерживает <code>pull</code>, <code>webhook</code> и <code>hybrid</code> режимы синхронизации.</li>
-            <li id="step1Feature2">Работает с <code>none/http/ssh</code> аутентификацией Git.</li>
-            <li id="step1Feature3">Позволяет отправлять нотификации по событиям деплоя, swarm и безопасности.</li>
-          </ul>
-          <p id="step1Desc2">Далее соберем минимально рабочий, валидный <code>swarm-deploy.yaml</code>.</p>
+          <p><a id="demoLink" href="https://github.com/swarm-deploy/deploy-examples/tree/main/01-basic">Запустить публичный пример</a></p>
+          <p id="step1Desc2">На отдельном Swarm-менеджере пример развернёт один сервис whoami. Свой Git-репозиторий не нужен. Если у вас уже есть репозиторий с манифестами, подключите его через мастер.</p>
         </section>
 
         <section class="step" data-step="2">
@@ -760,7 +756,7 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
         <section class="step" data-step="5">
           <h2 id="step5Title">Результат</h2>
           <p id="step5Desc">
-            Ниже валидный <code>swarm-deploy.yaml</code>, сформированный из введенных данных.
+            Это конфигурация контроллера. Мастер не проверяет доступ к Git и наличие файла стеков.
           </p>
           <textarea id="yamlOutput" readonly></textarea>
           <div class="actions">
@@ -768,13 +764,21 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
             <button id="downloadBtn" type="button">Скачать файл</button>
           </div>
           <p id="resultStatus"></p>
+          <section aria-labelledby="firstDeployTitle">
+            <h3 id="firstDeployTitle">Первый деплой</h3>
+            <ol>
+              <li id="firstDeployRepo">Убедитесь, что путь из <code>gitops.stacks.file</code> существует в выбранной ветке Git. Этот файл остаётся в GitOps-репозитории.</li>
+              <li id="firstDeployInstall">На отдельном Swarm-менеджере возьмите <a href="https://github.com/swarm-deploy/deploy-examples/tree/main/01-basic">Compose-файл и команды установки из примера</a>. Сохраните скачанный <code>swarm-deploy.yaml</code> рядом с <code>docker-compose.yaml</code> вместо демо-конфига. Если настроили доступ к приватному Git, сначала подключите нужные файлы учётных данных к контроллеру.</li>
+              <li id="firstDeployVerify">Запустите стек контроллера по инструкции. После первой синхронизации откройте нужный стек в UI и проверьте ревизию Git, статус деплоя и число запущенных реплик.</li>
+            </ol>
+          </section>
         </section>
 
         <p class="error" id="stepError" aria-live="polite"></p>
 
         <div class="actions">
           <button id="prevBtn" type="button">Назад</button>
-          <button id="nextBtn" type="button">Далее</button>
+          <button id="nextBtn" type="button">Подключить свой Git</button>
         </div>
       </section>
     </main>
@@ -795,11 +799,9 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
           step1Title: "О swarm-deploy",
           step1Desc1:
             "<code>swarm-deploy</code> автоматически подтягивает изменения из Git и обновляет Docker Swarm стеки.",
-          step1Feature1:
-            "Поддерживает <code>pull</code>, <code>webhook</code> и <code>hybrid</code> режимы синхронизации.",
-          step1Feature2: "Работает с <code>none/http/ssh</code> аутентификацией Git.",
-          step1Feature3: "Позволяет отправлять нотификации по событиям деплоя, swarm и безопасности.",
-          step1Desc2: "Далее соберем минимально рабочий, валидный <code>swarm-deploy.yaml</code>.",
+          demoLink: "Запустить публичный пример",
+          btnConnectGit: "Подключить свой Git",
+          step1Desc2: "На отдельном Swarm-менеджере пример развернёт один сервис whoami. Свой Git-репозиторий не нужен. Если у вас уже есть репозиторий с манифестами, подключите его через мастер.",
           step2Title: "Git",
           step2Desc: "Укажите репозиторий и способ доступа к нему.",
           labelGitRepository: "Ссылка на репозиторий *",
@@ -881,7 +883,11 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
           legendEvents: "События для уведомлений *",
           legendTemplatePreview: "Сгенерированные шаблоны сообщений (Telegram)",
           step5Title: "Результат",
-          step5Desc: "Ниже валидный <code>swarm-deploy.yaml</code>, сформированный из введенных данных.",
+          step5Desc: "Это конфигурация контроллера. Мастер не проверяет доступ к Git и наличие файла стеков.",
+          firstDeployTitle: "Первый деплой",
+          firstDeployRepo: "Убедитесь, что путь из <code>gitops.stacks.file</code> существует в выбранной ветке Git. Этот файл остаётся в GitOps-репозитории.",
+          firstDeployInstall: "На отдельном Swarm-менеджере возьмите <a href=\"https://github.com/swarm-deploy/deploy-examples/tree/main/01-basic\">Compose-файл и команды установки из примера</a>. Сохраните скачанный <code>swarm-deploy.yaml</code> рядом с <code>docker-compose.yaml</code> вместо демо-конфига. Если настроили доступ к приватному Git, сначала подключите нужные файлы учётных данных к контроллеру.",
+          firstDeployVerify: "Запустите стек контроллера по инструкции. После первой синхронизации откройте нужный стек в UI и проверьте ревизию Git, статус деплоя и число запущенных реплик.",
           btnPrev: "Назад",
           btnNext: "Далее",
           btnGenerate: "Сгенерировать YAML",
@@ -957,11 +963,9 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
           step1Title: "About swarm-deploy",
           step1Desc1:
             "<code>swarm-deploy</code> automatically pulls updates from Git and deploys Docker Swarm stacks.",
-          step1Feature1:
-            "Supports <code>pull</code>, <code>webhook</code>, and <code>hybrid</code> sync modes.",
-          step1Feature2: "Works with <code>none/http/ssh</code> Git authentication.",
-          step1Feature3: "Can send notifications for deploy, swarm, and security events.",
-          step1Desc2: "Next, we will assemble a minimal valid <code>swarm-deploy.yaml</code>.",
+          demoLink: "Run the public demo",
+          btnConnectGit: "Connect your Git repository",
+          step1Desc2: "The demo deploys one whoami service on a dedicated Swarm manager. You don't need your own Git repository. If you already have a repository with manifests, connect it with this wizard.",
           step2Title: "Git",
           step2Desc: "Provide repository details and the access method.",
           labelGitRepository: "Repository URL *",
@@ -1043,7 +1047,11 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
           legendEvents: "Events for notifications *",
           legendTemplatePreview: "Generated message templates (Telegram)",
           step5Title: "Result",
-          step5Desc: "Below is a valid <code>swarm-deploy.yaml</code> generated from your inputs.",
+          step5Desc: "This file configures the controller. The wizard does not check Git access or whether your stacks file exists.",
+          firstDeployTitle: "First deployment",
+          firstDeployRepo: "Check that the path in <code>gitops.stacks.file</code> exists on the selected Git branch. That file stays in your GitOps repository.",
+          firstDeployInstall: "On a dedicated Swarm manager, use the <a href=\"https://github.com/swarm-deploy/deploy-examples/tree/main/01-basic\">controller Compose file and install commands from the example</a>. Save the downloaded <code>swarm-deploy.yaml</code> next to <code>docker-compose.yaml</code>, replacing the demo config. If you configured private Git access, mount the required credential files into the controller first.",
+          firstDeployVerify: "Deploy the controller stack as documented. After the first sync, open your stack in the UI and check the Git revision, deployment status, and running replica count.",
           btnPrev: "Back",
           btnNext: "Next",
           btnGenerate: "Generate YAML",
@@ -1177,10 +1185,8 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
 
         setText("step1Title", "step1Title");
         setHTML("step1Desc1", "step1Desc1");
-        setHTML("step1Feature1", "step1Feature1");
-        setHTML("step1Feature2", "step1Feature2");
-        setHTML("step1Feature3", "step1Feature3");
-        setHTML("step1Desc2", "step1Desc2");
+        setText("demoLink", "demoLink");
+        setText("step1Desc2", "step1Desc2");
 
         setText("step2Title", "step2Title");
         setText("step2Desc", "step2Desc");
@@ -1256,7 +1262,11 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
         setText("legendTemplatePreview", "legendTemplatePreview");
 
         setText("step5Title", "step5Title");
-        setHTML("step5Desc", "step5Desc");
+        setText("step5Desc", "step5Desc");
+        setText("firstDeployTitle", "firstDeployTitle");
+        setHTML("firstDeployRepo", "firstDeployRepo");
+        setHTML("firstDeployInstall", "firstDeployInstall");
+        setText("firstDeployVerify", "firstDeployVerify");
         setText("copyBtn", "btnCopy");
         setText("downloadBtn", "btnDownload");
         setText("prevBtn", "btnPrev");
@@ -1278,7 +1288,7 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
         progressFill.style.width = `${(step / totalSteps) * 100}%`;
 
         prevBtn.classList.toggle("hidden", step === 1);
-        nextBtn.textContent = step === 4 ? t("btnGenerate") : t("btnNext");
+        nextBtn.textContent = t(step === 1 ? "btnConnectGit" : step === 4 ? "btnGenerate" : "btnNext");
         if (step === 5) {
           nextBtn.textContent = t("btnRefresh");
           generateYamlToResult();
