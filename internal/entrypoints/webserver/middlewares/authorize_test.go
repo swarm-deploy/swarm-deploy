@@ -8,10 +8,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/authenticator"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"go.uber.org/mock/gomock"
+	"go.yaml.in/yaml/v3"
 )
 
 type fakeAuthenticator struct {
@@ -125,6 +128,54 @@ func TestAuthorizeDoesNotExposeDeploymentEndpointsWithoutAuthentication(t *testi
 			assert.False(t, nextCalled)
 			assert.True(t, auth.challenged)
 			assert.Empty(t, recorder.Body.String())
+		})
+	}
+}
+
+func TestAuthorizeAuthProxyChecksDirectPeer(t *testing.T) {
+	const proxies = "[192.0.2.7, 198.51.100.0/24, '2001:db8::1', '2001:db8:1::/64']"
+	for _, tt := range []struct {
+		name, trusted, remote, login string
+		status                       int
+	}{
+		{"empty list", "[]", "203.0.113.1:80", "dev", http.StatusNoContent},
+		{"IPv4 host", proxies, "192.0.2.7:8080", "dev", http.StatusNoContent},
+		{"mapped IPv4", proxies, "[::ffff:192.0.2.7]:80", "dev", http.StatusNoContent},
+		{"mapped subnet", "['::ffff:192.0.2.0/120']", "192.0.2.7:80", "dev", http.StatusNoContent},
+		{"IPv4 subnet", proxies, "198.51.100.21:443", "dev", http.StatusNoContent},
+		{"IPv6 host", proxies, "[2001:db8::1]:80", "dev", http.StatusNoContent},
+		{"IPv6 subnet", proxies, "[2001:db8:1::2]:80", "dev", http.StatusNoContent},
+		{"other IPv4 host", proxies, "192.0.2.8:80", "dev", http.StatusUnauthorized},
+		{"outside IPv6 subnet", proxies, "[2001:db8:2::1]:80", "dev", http.StatusUnauthorized},
+		{"malformed peer", proxies, "192.0.2.7:invalid", "dev", http.StatusUnauthorized},
+		{"missing peer", proxies, "", "dev", http.StatusUnauthorized},
+		{"blank login", proxies, "192.0.2.7:80", " ", http.StatusUnauthorized},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var cfg config.AuthenticationSpec
+			data := "authProxy:\n  loginHeader: X-User\n  trustedProxies: " + tt.trusted
+			require.NoError(t, yaml.Unmarshal([]byte(data), &cfg))
+			auth, err := authenticator.Create(cfg)
+			require.NoError(t, err)
+			eventBus := dispatcher.NewMockDispatcher(gomock.NewController(t))
+			if tt.status == http.StatusNoContent {
+				eventBus.EXPECT().Publish(gomock.Any(), &events.UserAuthenticated{Username: "dev"})
+			}
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				user, ok := security.UserFromContext(r.Context())
+				require.True(t, ok)
+				assert.Equal(t, "dev", user.Name)
+				w.WriteHeader(http.StatusNoContent)
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.RemoteAddr = tt.remote
+			req.Header.Set("X-User", tt.login)
+			req.Header.Set("X-Forwarded-For", "192.0.2.7")
+			req.Header.Set("X-Real-IP", "192.0.2.7")
+			req.Header.Set("Forwarded", "for=192.0.2.7")
+			rec := httptest.NewRecorder()
+			Authorize(next, auth, eventBus, "/").ServeHTTP(rec, req)
+			assert.Equal(t, tt.status, rec.Code)
 		})
 	}
 }

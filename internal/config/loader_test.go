@@ -200,3 +200,22 @@ func writeRuntimeYAML(t *testing.T, content string) string {
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 	return path
 }
+
+func TestLoadRejectsInvalidTrustedProxies(t *testing.T) {
+	for _, tt := range []struct {
+		name, proxy, wantError string
+	}{
+		{"not a list", "loginHeader: X-User, trustedProxies: 192.0.2.1", "trustedProxies must be a list"},
+		{"invalid IP", "loginHeader: X-User, trustedProxies: [192.0.2.1, 192.0.2.256]", "trustedProxies[1]"},
+		{"invalid CIDR", "loginHeader: X-User, trustedProxies: [192.0.2.0/33]", "trustedProxies[0]"},
+		{"blank entry", "loginHeader: X-User, trustedProxies: [' ']", "trustedProxies[0]"},
+		{"null entry", "loginHeader: X-User, trustedProxies: [null]", "trustedProxies[0]"},
+		{"missing login header", "trustedProxies: [192.0.2.1]", "trustedProxies requires loginHeader"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := minimalRuntimeYAML + "web:\n  security:\n    authentication:\n      authProxy: {" + tt.proxy + "}\n"
+			_, err := Load(writeRuntimeYAML(t, data))
+			require.ErrorContains(t, err, "web.security.authentication.authProxy."+tt.wantError)
+		})
+	}
+}
