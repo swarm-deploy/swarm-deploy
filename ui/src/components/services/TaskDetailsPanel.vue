@@ -12,14 +12,17 @@ import TaskStatusBadge from "./TaskStatusBadge.vue";
 import AppTabs from "../common/AppTabs.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import TaskEventsPanel from "./TaskEventsPanel.vue";
+import TaskLogsPanel from "./TaskLogsPanel.vue";
 import TaskResourceTimeline from "./TaskResourceTimeline.vue";
 
 const props = defineProps<{
+  logsTaskId?: string;
   task: SwarmTaskDetails | null;
   loading: boolean;
   error: string;
 }>();
 
+const logsPanel = ref<InstanceType<typeof TaskLogsPanel> | null>(null);
 const environmentSearch = ref("");
 const revealed = ref(new Set<string>());
 const activeTab = ref("overview");
@@ -32,6 +35,9 @@ const tabs = computed(() => [
   }] : []),
   { value: "environment", label: t("realtime.environment"), id: "task-environment-tab", panelId: "task-environment-panel" },
   { value: "events", label: t("realtime.events"), id: "task-events-tab", panelId: "task-events-panel" },
+  ...(props.logsTaskId ? [{
+    value: "logs", label: t("realtime.logs"), id: "task-logs-tab", panelId: "task-logs-panel",
+  }] : []),
 ]);
 
 interface ImageReferenceParts {
@@ -65,7 +71,7 @@ onMounted(async () => {
 });
 
 watch(
-  () => props.task?.id,
+  () => props.logsTaskId ?? props.task?.id,
   () => {
     activeTab.value = "overview";
     environmentSearch.value = "";
@@ -127,20 +133,31 @@ function displayedValue(variable: EnvironmentVariable): string {
 function hasResources(resources: SwarmTaskResources | undefined): boolean {
   return Boolean(resources && (resources.nano_cpus > 0 || resources.memory_bytes > 0));
 }
+
+function focusLogSearch(event: KeyboardEvent): void {
+  logsPanel.value?.focusSearch(event);
+}
+
+function dismissLogSelect(event: KeyboardEvent): void {
+  logsPanel.value?.dismissLogSelect(event);
+}
+
+defineExpose({ focusLogSearch, dismissLogSelect });
 </script>
 
 <template>
-  <div class="realtime-task-details">
+  <div class="realtime-task-details" :class="{ 'realtime-task-details--with-logs': logsTaskId }">
     <AppTabs v-model="activeTab" class="realtime-task-tabs" :tabs="tabs" :label="t('realtime.taskSections')" density="compact">
       <template #tab="{ tab }">
         <span>{{ tab.label }}</span>
-        <span v-if="tab.value === 'environment'" class="realtime-task-tab-count" :aria-label="plural('realtime.variableCount', task?.environment.length ?? 0)">
+        <span v-if="tab.value === 'environment' && !logsTaskId" class="realtime-task-tab-count" :aria-label="plural('realtime.variableCount', task?.environment.length ?? 0)">
           {{ formatNumber(task?.environment.length ?? 0) }}
         </span>
       </template>
     </AppTabs>
 
-    <div class="realtime-task-content">
+    <TaskLogsPanel v-if="activeTab === 'logs' && logsTaskId" :key="logsTaskId" ref="logsPanel" :task-id="logsTaskId" />
+    <div v-else class="realtime-task-content" :key="activeTab">
       <AppTableEmpty v-if="loading && !task" :message="t('realtime.loadingTaskDetails')" />
       <AppTableEmpty v-else-if="error && !task" role="alert">{{ t('realtime.loadTaskError', { error }) }}</AppTableEmpty>
 
@@ -165,7 +182,20 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
             <div><dt>{{ t('realtime.exitCode') }}</dt><dd>{{ displayedExitCode(task) }}</dd></div>
           </dl>
           <dl v-if="task.error" class="realtime-task-runtime-error">
-            <div><dt>{{ t('realtime.runtimeError') }}</dt><dd>{{ task.error }}</dd></div>
+            <div>
+              <dt>{{ t('realtime.runtimeError') }}</dt>
+              <dd :class="{ 'realtime-task-runtime-error--copyable': logsTaskId }">
+                <span>{{ task.error }}</span>
+                <AppCopyButton
+                  v-if="logsTaskId"
+                  :value="task.error"
+                  color="var(--muted)"
+                  :label="t('realtime.copyTaskError')"
+                  :title="t('realtime.copyFullError')"
+                  :copied-label="t('realtime.taskErrorCopied')"
+                />
+              </dd>
+            </div>
           </dl>
         </section>
 
@@ -283,11 +313,16 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
 
 <style scoped>
 .realtime-task-details { min-width: 0; }
+.realtime-task-details--with-logs { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
 .realtime-task-tabs { position: sticky; z-index: 2; top: 0; padding: 0 6px; border-bottom: 1px solid var(--border-subtle); background: var(--surface-modal); }
 .realtime-task-tabs :deep(.app-tabs-tab) { display: inline-flex; align-items: center; gap: 6px; font-size: .76rem; font-weight: 600; }
 .realtime-task-tab-count { min-width: 20px; height: 18px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--surface-muted-strong); color: var(--muted); padding: 0 5px; font-size: .65rem; font-variant-numeric: tabular-nums; }
 .realtime-task-tabs :deep(.app-tabs-tab--active) .realtime-task-tab-count { color: inherit; }
 .realtime-task-content { min-width: 0; }
+.realtime-task-details--with-logs .realtime-task-tabs { position: static; flex: 0 0 auto; overflow-x: auto; }
+.realtime-task-details--with-logs .realtime-task-tabs :deep(.app-tabs-tab) { flex-shrink: 0; }
+.realtime-task-details--with-logs .realtime-task-tabs :deep(.app-tabs-tab:focus-visible) { outline-offset: -2px; }
+.realtime-task-details--with-logs .realtime-task-content { min-height: 0; flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; }
 .realtime-task-tab-panel { min-width: 0; }
 .realtime-task-section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .realtime-task-runtime, .realtime-task-timestamps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
@@ -297,6 +332,7 @@ function hasResources(resources: SwarmTaskResources | undefined): boolean {
 .realtime-task-runtime-error { margin: 0; border-top: 1px solid var(--border-subtle); padding-top: 10px; }
 .realtime-task-runtime-error > div { display: grid; gap: 4px; }
 .realtime-task-runtime-error dd { color: var(--error); line-height: 1.4; }
+.realtime-task-runtime-error--copyable { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .realtime-task-image { min-width: 0; display: grid; gap: 8px; }
 .realtime-task-image-primary { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; gap: 8px; }
 .realtime-task-image-primary code { min-width: 0; overflow: hidden; color: var(--text); font-size: .75rem; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }

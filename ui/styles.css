@@ -2738,41 +2738,38 @@ button.app-copy-button.service-image-copy-button {
   width: min(760px, 94vw);
 }
 
-.modal-card.task-logs-modal-card {
-  --log-gutter: 24px;
-  --log-time-width: 120px;
+.task-logs-panel {
+  --log-gutter: 16px;
+  --log-time-width: 108px;
   --log-level-width: 64px;
-  --log-column-gap: 12px;
+  --log-column-gap: 10px;
   --log-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
-  width: min(1216px, calc(100% - 64px));
-  max-height: calc(100dvh - 64px);
-  margin: 32px auto;
   overflow: auto;
-  border-color: var(--border-default);
-  border-radius: 14px;
-  box-shadow: var(--shadow-popover);
+  overscroll-behavior: contain;
 }
 
-.task-logs-modal-card button {
+.task-logs-panel button {
   font-family: inherit;
 }
 
-.task-logs-modal-card button:hover {
+.task-logs-panel button:hover {
   transform: none;
   filter: none;
 }
 
-.task-logs-modal-card button:focus-visible,
-.task-logs-modal-card input:focus-visible,
-.task-logs-modal-card select:focus-visible,
+.task-logs-panel button:focus-visible,
+.task-logs-panel input:focus-visible,
+.task-logs-panel select:focus-visible,
 .task-logs-search:focus-within {
   outline: 2px solid var(--accent-focus);
   outline-offset: 1px;
 }
 
-.task-logs-modal-card svg:not(:where(.app-copy-button svg)) {
+.task-logs-panel svg:not(:where(.app-copy-button svg)) {
   width: 16px;
   height: 16px;
   flex: none;
@@ -2781,40 +2778,6 @@ button.app-copy-button.service-image-copy-button {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.task-logs-modal-card .task-logs-modal-header {
-  position: relative;
-  flex: none;
-  padding: 18px calc(var(--log-gutter) + 48px) 18px var(--log-gutter);
-}
-
-.task-logs-modal-header .modal-close {
-  top: 50%;
-  right: var(--log-gutter);
-  width: 40px;
-  height: 40px;
-  translate: 0 -50%;
-}
-
-.task-logs-modal-header .modal-close svg {
-  width: 20px;
-  height: 20px;
-}
-
-.task-logs-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.task-logs-title h2 {
-  min-width: 0;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .task-log-method {
@@ -2841,7 +2804,7 @@ button.app-copy-button.service-image-copy-button {
   min-width: 0;
 }
 
-.task-logs-modal-card .task-logs-controls > .task-logs-mode-button {
+.task-logs-panel .task-logs-controls > .task-logs-mode-button {
   width: 40px;
   height: 40px;
   padding: 0;
@@ -2851,7 +2814,7 @@ button.app-copy-button.service-image-copy-button {
   width: 160px;
 }
 
-.task-logs-modal-card .task-logs-controls .task-logs-select > summary {
+.task-logs-panel .task-logs-controls .task-logs-select > summary {
   font-size: var(--log-filter-font-size);
 }
 
@@ -3078,7 +3041,7 @@ button.app-copy-button.service-image-copy-button {
   font-weight: 400;
 }
 
-.task-logs-modal-card .task-log-summary:focus-visible {
+.task-logs-panel .task-log-summary:focus-visible {
   outline-offset: -2px;
 }
 
@@ -3108,8 +3071,8 @@ button.app-copy-button.service-image-copy-button {
   font: 500 11px var(--log-mono);
 }
 
-.modal-card.task-logs-modal-card:lang(ru) {
-  --log-level-width: clamp(84px, 28vw, 112px);
+.task-logs-panel:lang(ru) {
+  --log-level-width: 104px;
 }
 
 .task-log-level-label {
@@ -3176,7 +3139,7 @@ button.app-copy-button.service-image-copy-button {
   min-width: 0;
 }
 
-.task-logs-modal-card .task-log-copy {
+.task-logs-panel .task-log-copy {
   min-height: 32px;
   padding: 0 10px;
   font-size: 13px;
@@ -3245,18 +3208,15 @@ button.app-copy-button.service-image-copy-button {
 .task-log-json .shj-syn-var { color: var(--syntax-variable); }
 
 @media (max-width: 650px) {
-  .modal-card.task-logs-modal-card {
+  .task-logs-panel {
     --log-gutter: 12px;
     --log-time-width: 94px;
     --log-level-width: 45px;
     --log-column-gap: 6px;
-    width: calc(100% - 16px);
-    max-height: calc(100dvh - 16px);
-    margin: 8px auto;
   }
 
-  .task-logs-modal-card .task-logs-modal-header {
-    padding-block: 10px;
+  .task-logs-panel:lang(ru) {
+    --log-level-width: clamp(84px, 27vw, 104px);
   }
 
   .task-logs-toolbar {
@@ -3274,10 +3234,10 @@ button.app-copy-button.service-image-copy-button {
 
   .task-logs-controls {
     position: relative;
-    flex-wrap: nowrap;
   }
 
   .task-logs-search {
+    flex: 1 0 100%;
     gap: 6px;
     padding-inline: 8px;
   }
@@ -3287,14 +3247,18 @@ button.app-copy-button.service-image-copy-button {
     width: 40px;
   }
 
-  .task-logs-modal-card .task-logs-controls > .task-logs-select {
+  .task-logs-panel .task-logs-controls > .task-logs-select {
     position: static;
   }
 
-  .task-logs-modal-card .task-logs-controls .task-logs-select > summary {
+  .task-logs-panel .task-logs-controls .task-logs-select > summary {
     height: 40px;
     justify-content: center;
     padding: 0;
+  }
+
+  .task-logs-live {
+    margin-inline-start: auto;
   }
 
   .task-logs-select > summary > :is(.app-select-selection, .app-select-chevron) {
