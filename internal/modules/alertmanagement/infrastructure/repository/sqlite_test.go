@@ -3,6 +3,7 @@ package repository
 import (
 	"database/sql"
 	"encoding/json/v2"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +60,135 @@ func TestSQLStoreListAppliesAlertFiltersAndNewestOrdering(t *testing.T) {
 			assert.Equal(t, testCase.want, ids)
 		})
 	}
+}
+
+func TestSQLStoreRetainsOpenAlertsAndNewestResolvedAlerts(t *testing.T) {
+	testCases := []struct {
+		name                string
+		resolved            int
+		open                int
+		closeFirst          bool
+		createResolved      bool
+		wantOpen            int
+		wantResolved        int
+		wantOldestHistoryID string
+	}{
+		{
+			name: "close the first of 101 open alerts",
+			open: 101, closeFirst: true, wantOpen: 100, wantResolved: 1,
+		},
+		{
+			name:     "open and update alerts with a full history",
+			resolved: 100, open: 20, wantOpen: 20, wantResolved: 100, wantOldestHistoryID: "history-000",
+		},
+		{
+			name:     "close an open alert with a full history",
+			resolved: 100, open: 20, closeFirst: true, wantOpen: 19, wantResolved: 100, wantOldestHistoryID: "history-001",
+		},
+		{
+			name:     "create an already resolved alert with a full history",
+			resolved: 100, open: 20, createResolved: true, wantOpen: 20, wantResolved: 100, wantOldestHistoryID: "history-001",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			store := NewSQLStore(testutil.OpenSQLite(t))
+			base := time.Date(2026, time.October, 11, 10, 0, 0, 0, time.UTC)
+
+			makeAlert := func(id string) domain.Alert {
+				return domain.Alert{
+					ID: id, Fingerprint: domain.SyncFailedFingerprint(id), Kind: domain.AlertKindSyncFailed,
+					ResourceType: domain.ResourceTypeStack, ResourceID: id, Status: domain.AlertStatusOpen,
+					OpenedAt: base, UpdatedAt: base, Occurrences: 1,
+				}
+			}
+			resolve := func(alert domain.Alert, at time.Time) domain.Alert {
+				alert.Status = domain.AlertStatusResolved
+				alert.ResolvedAt = &at
+				alert.UpdatedAt = at
+				return alert
+			}
+			for i := range tc.resolved {
+				id := fmt.Sprintf("history-%03d", i)
+				alert := makeAlert(id)
+				if i%2 == 0 {
+					alert.Kind = domain.AlertKindNodeDisconnected
+					alert.ResourceType = domain.ResourceTypeNode
+					alert.Fingerprint = domain.NodeDisconnectedFingerprint(id)
+				}
+				// The two oldest records have the same resolution time and different kinds.
+				require.NoError(t, store.Create(ctx, resolve(alert, base.Add(time.Duration(i/2)*time.Minute))))
+			}
+
+			var first domain.Alert
+			for i := range tc.open {
+				alert := makeAlert(fmt.Sprintf("active-%03d", i))
+				require.NoError(t, store.Create(ctx, alert))
+				alert.Occurrences++
+				alert.UpdatedAt = base.Add(time.Hour)
+				require.NoError(t, store.Update(ctx, alert))
+				if i == 0 {
+					first = alert
+				}
+			}
+
+			if tc.closeFirst {
+				require.NoError(t, store.Update(ctx, resolve(first, base.Add(2*time.Hour))))
+				stored, err := store.Get(ctx, first.ID)
+				require.NoError(t, err)
+				assert.Equal(t, domain.AlertStatusResolved, stored.Status)
+			}
+			if tc.createResolved {
+				require.NoError(t, store.Create(ctx, resolve(makeAlert("added"), base.Add(2*time.Hour))))
+				_, err := store.Get(ctx, "added")
+				require.NoError(t, err)
+			}
+
+			open, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
+			require.NoError(t, err)
+			require.Len(t, open, tc.wantOpen)
+			for i, alert := range open {
+				index := tc.open - tc.wantOpen + i
+				assert.Equal(t, fmt.Sprintf("active-%03d", index), alert.ID)
+				assert.EqualValues(t, 2, alert.Occurrences)
+			}
+
+			resolved, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusResolved})
+			require.NoError(t, err)
+			require.Len(t, resolved, tc.wantResolved)
+			if tc.wantOldestHistoryID != "" {
+				_, err = store.Get(ctx, tc.wantOldestHistoryID)
+				require.NoError(t, err)
+			}
+			if tc.resolved == 100 && (tc.closeFirst || tc.createResolved) {
+				_, err = store.Get(ctx, "history-000")
+				require.ErrorIs(t, err, domain.ErrAlertNotFound)
+			}
+		})
+	}
+}
+
+func TestSQLStoreIncrementFailureStreak(t *testing.T) {
+	ctx := t.Context()
+	store := NewSQLStore(testutil.OpenSQLite(t))
+	for _, step := range []struct {
+		fingerprint string
+		want        uint64
+	}{
+		{fingerprint: "first", want: 1},
+		{fingerprint: "first", want: 2},
+		{fingerprint: "second", want: 1},
+		{fingerprint: "first", want: 3},
+	} {
+		failures, err := store.IncrementFailureStreak(ctx, step.fingerprint)
+		require.NoError(t, err)
+		assert.Equal(t, step.want, failures, step.fingerprint)
+	}
+	require.NoError(t, store.ResetFailureStreak(ctx, "first"))
+	failures, err := store.IncrementFailureStreak(ctx, "first")
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, failures)
 }
 
 func TestSQLStorePersistsAndSynchronizesIndexedFields(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 
 const (
 	latestDeploymentSuggestionLimit = 100
+	latestAlertSuggestionLimit      = 100
 	maxAssistantSuggestions         = 4
 )
 
@@ -130,7 +131,7 @@ func desiredHasService(services compose.Services, name string) bool {
 func (h *handler) latestAlertSuggestion(
 	ctx context.Context,
 ) (generated.AssistantSuggestion, bool, error) {
-	alerts, err := h.alerts.List(ctx, alertdomain.ListFilter{Limit: alertdomain.MaxStoredAlerts})
+	alerts, err := h.alerts.List(ctx, alertdomain.ListFilter{Limit: latestAlertSuggestionLimit})
 	if err != nil {
 		return generated.AssistantSuggestion{}, false, err
 	}

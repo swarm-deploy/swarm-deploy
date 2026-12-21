@@ -5,10 +5,8 @@ import (
 	"errors"
 )
 
-const (
-	// MaxStoredAlerts is the maximum persisted alert count when resolved alerts can be pruned.
-	MaxStoredAlerts = 100
-)
+// MaxStoredResolvedAlerts is the maximum number of retained resolved alerts across all kinds and resources.
+const MaxStoredResolvedAlerts = 100
 
 var (
 	ErrAlertNotFound        = errors.New("alert not found")

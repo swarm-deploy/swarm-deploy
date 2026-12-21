@@ -3,6 +3,7 @@ package subscriber
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
+	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
 
@@ -145,31 +147,53 @@ func TestAlertLifecyclePublicationRollback(t *testing.T) {
 }
 
 func TestAlertResolutionPublicationRollback(t *testing.T) {
-	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
-	require.NoError(t, err)
-	defer db.Close()
+	ctx := t.Context()
+	db := testutil.OpenSQLite(t)
 	repo := repository.NewSQLStore(db)
+	at := time.Now().UTC()
+	oldestID := "history-000"
+	for i := range domain.MaxStoredResolvedAlerts {
+		id := fmt.Sprintf("history-%03d", i)
+		resolvedAt := at.Add(time.Duration(i-domain.MaxStoredResolvedAlerts) * time.Second)
+		require.NoError(t, repo.Create(ctx, domain.Alert{
+			ID: id, Fingerprint: domain.SyncFailedFingerprint(id), Kind: domain.AlertKindSyncFailed,
+			ResourceType: domain.ResourceTypeStack, ResourceID: id, Status: domain.AlertStatusResolved,
+			OpenedAt: resolvedAt.Add(-time.Hour), UpdatedAt: resolvedAt, ResolvedAt: &resolvedAt,
+		}))
+	}
 	publisher := dispatcher.NewMockDispatcher(gomock.NewController(t))
-	publisher.EXPECT().Publish(gomock.Any(), gomock.Any()).Return(nil)
-	publisher.EXPECT().Publish(gomock.Any(), gomock.Any()).Return(assert.AnError)
+	publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.AlertOpened{})).Return(nil)
+	publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.AlertResolved{})).
+		DoAndReturn(func(ctx context.Context, event events.Event) error {
+			_, err := repo.Get(ctx, oldestID)
+			assert.ErrorIs(t, err, domain.ErrAlertNotFound, "history is pruned inside the publication transaction")
+			resolved, err := repo.Get(ctx, event.(*events.AlertResolved).Alert.ID)
+			require.NoError(t, err)
+			assert.Equal(t, domain.AlertStatusResolved, resolved.Status)
+			return assert.AnError
+		})
 	subscriber := NewTransactionalSubscriber(repo, NewSubscriber(repo,
 		lifecycle.NewLifecycle(repo, publisher, func(domain.AlertKind, string) []events.AlertRecipient { return nil }), &config.Config{}))
-	at := time.Now().UTC()
-	require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{
+	require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 		ID: "failed", OccurredAt: at,
 		Event: &events.DeployFailed{DeployEvent: events.DeployEvent{StackName: "app"}},
 	}))
-	err = subscriber.Handle(t.Context(), events.Envelope{
+	open, err := repo.FindOpenByFingerprint(ctx, domain.SyncFailedFingerprint("app"))
+	require.NoError(t, err)
+	err = subscriber.Handle(ctx, events.Envelope{
 		ID: "success", OccurredAt: at.Add(time.Second),
 		Event: &events.DeploySuccess{DeployEvent: events.DeployEvent{StackName: "app"}},
 	})
 	require.ErrorIs(t, err, assert.AnError)
-	alert, err := repo.FindOpenByFingerprint(t.Context(), domain.SyncFailedFingerprint("app"))
+	alert, err := repo.Get(ctx, open.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.AlertStatusOpen, alert.Status)
+	assert.Equal(t, open, alert)
+	oldest, err := repo.Get(ctx, oldestID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.AlertStatusResolved, oldest.Status)
 }
 
-func alertSignalCount(t *testing.T, db storage.Database, kind string) int {
+func alertSignalCount(t *testing.T, db storage.Database, kind events.TypeName) int {
 	t.Helper()
 	var count int
 	require.NoError(t, db.Get(context.Background(), &count, "SELECT count(*) FROM outbox_events WHERE event_type=?", kind))

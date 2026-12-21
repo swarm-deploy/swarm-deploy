@@ -69,18 +69,16 @@ func (s *SQLStore) write(ctx context.Context, alert domain.Alert, update bool) e
 		if count != 1 {
 			return s.alertWriteMiss(ctx, alert.ID, update)
 		}
-		alertsCount := s.db.Dialect().From("alerts").Prepared(true).Select(goqu.COUNT("*"))
-		rankedResolved := s.db.Dialect().From("alerts").Prepared(true).Select(
-			"id",
-			goqu.L("row_number() OVER (ORDER BY resolved_at,id)").As("prune_rank"),
-		).
-			Where(goqu.Ex{"status": "resolved"}).
-			Order(goqu.I("resolved_at").Asc(), goqu.I("id").Asc())
-		pruned := s.db.Dialect().From(rankedResolved.As("resolved")).Prepared(true).
+		if alert.Status != domain.AlertStatusResolved {
+			return nil
+		}
+		retained := s.db.Dialect().From("alerts").Prepared(true).
 			Select("id").
-			Where(goqu.C("prune_rank").Lte(goqu.L("max((?)-?,0)", alertsCount, domain.MaxStoredAlerts)))
+			Where(goqu.Ex{"status": domain.AlertStatusResolved}).
+			Order(goqu.I("resolved_at").Desc(), goqu.I("id").Desc()).
+			Limit(domain.MaxStoredResolvedAlerts)
 		query, args, buildErr = s.db.Dialect().Delete("alerts").Prepared(true).
-			Where(goqu.C("id").In(pruned)).
+			Where(goqu.Ex{"status": domain.AlertStatusResolved}, goqu.C("id").NotIn(retained)).
 			ToSQL()
 		if buildErr != nil {
 			return buildErr
@@ -221,17 +219,11 @@ func (s *SQLStore) List(ctx context.Context, filter domain.ListFilter) ([]domain
 func (s *SQLStore) IncrementFailureStreak(ctx context.Context, fingerprint string) (uint64, error) {
 	var failures uint64
 	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		query, args, buildErr := s.db.Dialect().Insert("alert_failure_streaks").Prepared(true).
+		// goqu's SQLite dialect disables RETURNING, which the SQLite driver supports.
+		query, args, buildErr := goqu.Insert("alert_failure_streaks").Prepared(true).
 			Rows(goqu.Record{"fingerprint": fingerprint, "failures": 1}).
-			OnConflict(goqu.DoUpdate("fingerprint", goqu.Record{"failures": goqu.L("failures+1")})).ToSQL()
-		if buildErr != nil {
-			return buildErr
-		}
-		if _, execErr := s.db.Exec(ctx, query, args...); execErr != nil {
-			return execErr
-		}
-		query, args, buildErr = s.db.Dialect().From("alert_failure_streaks").Prepared(true).
-			Select("failures").Where(goqu.Ex{"fingerprint": fingerprint}).ToSQL()
+			OnConflict(goqu.DoUpdate("fingerprint", goqu.Record{"failures": goqu.L("? + ?", goqu.C("failures"), 1)})).
+			Returning("failures").ToSQL()
 		if buildErr != nil {
 			return buildErr
 		}
