@@ -105,7 +105,7 @@ func TestAssistantSuggestionsReturnsAllSourcesInDeterministicOrder(t *testing.T)
 	}
 }
 
-func TestAssistantSuggestionsUsesLatestActuallyChangedService(t *testing.T) {
+func TestAssistantSuggestionsUsesServiceFromLatestSuccessfulAttempt(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	createSuccessfulDeployment(t, db, "app", assistantCompose("api"), "baseline")
 	withWorker := compose.File{Compose: compose.Compose{Services: compose.Services{
@@ -124,8 +124,8 @@ func TestAssistantSuggestionsUsesLatestActuallyChangedService(t *testing.T) {
 
 	require.Len(t, response.Suggestions, 3)
 	assert.Equal(t, "latest-service-logs", response.Suggestions[0].ID)
-	assert.Equal(t, "Analyze logs of service worker", response.Suggestions[0].Title)
-	assert.Contains(t, response.Suggestions[0].Prompt, "in stack app")
+	assert.Equal(t, "Analyze logs of service api", response.Suggestions[0].Title)
+	assert.Contains(t, response.Suggestions[0].Prompt, "service api in stack app")
 }
 
 func TestAssistantSuggestionsSelectsLatestAlertByCreationTime(t *testing.T) {

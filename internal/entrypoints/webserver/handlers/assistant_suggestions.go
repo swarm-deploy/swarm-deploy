@@ -8,17 +8,13 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
-	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
+	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 )
 
-const (
-	latestDeploymentSuggestionLimit = 100
-	maxAssistantSuggestions         = 4
-)
+const maxAssistantSuggestions = 4
 
 // GetAssistantSuggestions returns best-effort prompts for an empty assistant chat.
 func (h *handler) GetAssistantSuggestions(ctx context.Context) (*generated.AssistantSuggestionsResponse, error) {
@@ -56,76 +52,25 @@ func (h *handler) GetAssistantSuggestions(ctx context.Context) (*generated.Assis
 func (h *handler) latestServiceSuggestion(
 	ctx context.Context,
 ) (generated.AssistantSuggestion, bool, error) {
-	page, err := h.deployments.List(ctx, deploymentmodel.ListFilter{
-		Status: deploymentmodel.Succeeded,
-		Limit:  latestDeploymentSuggestionLimit,
-	})
+	service, err := h.deployments.LatestSuccessfulService(ctx)
+	if errors.Is(err, deploymentstore.ErrNotFound) {
+		return generated.AssistantSuggestion{}, false, nil
+	}
 	if err != nil {
 		return generated.AssistantSuggestion{}, false, err
 	}
 
-	for _, summary := range page.Deployments {
-		if summary.Resources.Services == 0 {
-			continue
-		}
-
-		deployed, getErr := h.deployments.Get(ctx, summary.ID)
-		if getErr != nil {
-			return generated.AssistantSuggestion{}, false, getErr
-		}
-		changedServices := changedServiceNames(deployed.Changes)
-		if len(changedServices) == 0 {
-			continue
-		}
-
-		desired, desiredErr := h.deployments.Desired(ctx, summary.ID)
-		if desiredErr != nil {
-			return generated.AssistantSuggestion{}, false, desiredErr
-		}
-		for _, serviceName := range changedServices {
-			if !desiredHasService(desired.Compose.Services, serviceName) {
-				continue
-			}
-			stackName := singleLine(summary.Stack)
-			serviceName = singleLine(serviceName)
-			if stackName == "" || serviceName == "" {
-				continue
-			}
-			data := map[string]any{"Service": serviceName, "Stack": stackName}
-			return generated.AssistantSuggestion{
-				ID:     "latest-service-logs",
-				Title:  h.assistantTexts.Format("suggestions.service_logs.title", data),
-				Prompt: h.assistantTexts.Format("suggestions.service_logs.prompt", data),
-			}, true, nil
-		}
+	stackName := singleLine(service.StackName)
+	serviceName := singleLine(service.ServiceName)
+	if stackName == "" || serviceName == "" {
+		return generated.AssistantSuggestion{}, false, nil
 	}
-
-	return generated.AssistantSuggestion{}, false, nil
-}
-
-func changedServiceNames(changes []deploymentmodel.Change) []string {
-	names := make([]string, 0)
-	seen := make(map[string]struct{})
-	for _, change := range changes {
-		if change.ResourceType != "service" || change.ResourceName == "" {
-			continue
-		}
-		if _, exists := seen[change.ResourceName]; exists {
-			continue
-		}
-		seen[change.ResourceName] = struct{}{}
-		names = append(names, change.ResourceName)
-	}
-	return names
-}
-
-func desiredHasService(services compose.Services, name string) bool {
-	for _, service := range services {
-		if service.Name == name {
-			return true
-		}
-	}
-	return false
+	data := map[string]any{"Service": serviceName, "Stack": stackName}
+	return generated.AssistantSuggestion{
+		ID:     "latest-service-logs",
+		Title:  h.assistantTexts.Format("suggestions.service_logs.title", data),
+		Prompt: h.assistantTexts.Format("suggestions.service_logs.prompt", data),
+	}, true, nil
 }
 
 func (h *handler) latestAlertSuggestion(
