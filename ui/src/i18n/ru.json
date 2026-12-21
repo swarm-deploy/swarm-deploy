@@ -1039,6 +1039,7 @@
     "loadingTaskDetails": "Загрузка сведений о задаче…",
     "loadingTaskEvents": "Загрузка событий задачи…",
     "loadingTasks": "Загрузка задач…",
+    "logs": "Логи",
     "noEnvironment": "Переменных окружения нет.",
     "noExpiration": "Бессрочно",
     "noFilterMatches": "Нет сервисов, соответствующих фильтрам.",
@@ -1047,8 +1048,6 @@
     "noTasks": "У этого сервиса нет задач.",
     "noTaskEvents": "Для этой задачи события не записаны.",
     "nodeId": "ID узла",
-    "openTaskDetails": "Открыть сведения о задаче {task}",
-    "openTaskLogs": "Открыть логи задачи {task}",
     "pauseDuration": "Длительность паузы",
     "paused": "На паузе",
     "pausedByScope": "Область паузы: {scope}",
@@ -1110,7 +1109,6 @@
       "signal": "Сигнал"
     },
     "taskId": "ID задачи",
-    "taskLogs": "Логи задачи",
     "taskSections": "Разделы сведений о задаче",
     "valueCopiedFor": "Значение {name} скопировано",
     "variableCount": "{count} переменная | {count} переменные | {count} переменных"

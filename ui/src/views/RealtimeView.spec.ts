@@ -29,7 +29,6 @@ vi.mock("../api/syncPauses", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/syncPauses")>()),
   ...pauseMocks,
 }));
-vi.mock("../components/services/TaskLogsModal.vue", () => ({ default: { template: "<div />" } }));
 
 const services = [
   { id: "one", name: "api", full_name: "infra_api", stack: "infra", image: "example/api:v1", mode: "replicated", configured_replicas: 4, replicas: { running: 2, desired: 2 }, updated_at: "2026-10-28T20:00:00Z" },
@@ -290,11 +289,9 @@ describe("RealtimeView", () => {
     expect(wrapper.find(".realtime-tasks-container").exists()).toBe(false);
     expect(wrapper.find(".realtime-tasks-table").exists()).toBe(false);
     expect(wrapper.find(".realtime-task-row .realtime-expand-button").exists()).toBe(false);
-    expect(wrapper.findAll(".realtime-task-action-button")).toHaveLength(4);
-    expect(wrapper.findAll(".realtime-task-action-button").every((button) => button.text() === "")).toBe(true);
-    expect(wrapper.findAll(".realtime-task-action-button")[0].attributes("aria-label")).toContain("Open details for task");
-    expect(wrapper.findAll(".realtime-task-action-button")[1].attributes("aria-label")).toContain("Open logs for task");
-    expect(wrapper.get(".realtime-task-error-cell--failed > span").attributes("title")).toBe(taskError);
+    expect(wrapper.findAll(".realtime-task-row button")).toHaveLength(2);
+    expect(wrapper.findAll(".realtime-task-row button svg")).toHaveLength(0);
+    expect(wrapper.get(".realtime-task-error-cell--failed").attributes("title")).toBe(taskError);
     wrapper.unmount();
   });
 
@@ -313,7 +310,7 @@ describe("RealtimeView", () => {
     wrapper.unmount();
   });
 
-  it("copies the full task error from the compact task row", async () => {
+  it("opens the drawer from the task error cell and copies the full error from Overview", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -321,10 +318,16 @@ describe("RealtimeView", () => {
 
     await wrapper.findAll(".realtime-expand-button")[0].trigger("click");
     await flushPromises();
-    await wrapper.get(".realtime-task-error-copy").trigger("click");
+    apiMocks.fetchSwarmTask.mockResolvedValueOnce({ ...taskDetails("task-history"), error: taskError });
+    const row = wrapper.findAll(".realtime-task-row")[1];
+    expect(row.findAll("button")).toHaveLength(1);
+    await row.get(".realtime-task-error-cell").trigger("click");
+    await flushPromises();
 
+    const drawer = wrapper.get('[aria-labelledby="realtime-task-drawer-title"]');
+    await drawer.get('[aria-label="Copy full task error"]').trigger("click");
     expect(writeText).toHaveBeenCalledExactlyOnceWith(taskError);
-    expect(wrapper.get(".realtime-task-error-copy").attributes("aria-label")).toBe("Task error copied");
+    expect(drawer.find('[aria-label="Task error copied"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

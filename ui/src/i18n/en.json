@@ -1039,6 +1039,7 @@
     "loadingTaskDetails": "Loading task details...",
     "loadingTaskEvents": "Loading task events...",
     "loadingTasks": "Loading tasks...",
+    "logs": "Logs",
     "noEnvironment": "No environment variables.",
     "noExpiration": "No expiration",
     "noFilterMatches": "No services match the current filters.",
@@ -1047,8 +1048,6 @@
     "noTasks": "No tasks for this service.",
     "noTaskEvents": "No events were recorded for this task.",
     "nodeId": "Node ID",
-    "openTaskDetails": "Open details for task {task}",
-    "openTaskLogs": "Open logs for task {task}",
     "pauseDuration": "Pause duration",
     "paused": "Paused",
     "pausedByScope": "Sync paused by: {scope}",
@@ -1110,7 +1109,6 @@
       "signal": "Signal"
     },
     "taskId": "Task ID",
-    "taskLogs": "Task logs",
     "taskSections": "Task details sections",
     "valueCopiedFor": "Value copied for {name}",
     "variableCount": "{count} variable | {count} variables"
