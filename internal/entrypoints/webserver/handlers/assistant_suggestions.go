@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -130,20 +131,12 @@ func desiredHasService(services compose.Services, name string) bool {
 func (h *handler) latestAlertSuggestion(
 	ctx context.Context,
 ) (generated.AssistantSuggestion, bool, error) {
-	alerts, err := h.alerts.List(ctx, alertdomain.ListFilter{Limit: alertdomain.MaxStoredAlerts})
-	if err != nil {
-		return generated.AssistantSuggestion{}, false, err
-	}
-	if len(alerts) == 0 {
+	latest, err := h.alerts.FindLatestByOpenedAt(ctx)
+	if errors.Is(err, alertdomain.ErrAlertNotFound) {
 		return generated.AssistantSuggestion{}, false, nil
 	}
-
-	latest := alerts[0]
-	for _, alert := range alerts[1:] {
-		if alert.OpenedAt.After(latest.OpenedAt) ||
-			(alert.OpenedAt.Equal(latest.OpenedAt) && alert.ID < latest.ID) {
-			latest = alert
-		}
+	if err != nil {
+		return generated.AssistantSuggestion{}, false, err
 	}
 	suggestion, ok := assistantAlertSuggestion(h.assistantTexts, latest)
 	return suggestion, ok, nil

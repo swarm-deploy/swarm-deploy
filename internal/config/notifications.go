@@ -68,7 +68,9 @@ const (
 	defaultAlertResolvedTemplate = "✅ Resolved: {{ .Title }}\n{{ .Resolution }}"
 	defaultGitOpenedTemplate     = "🚨 {{ .Title }}\nRepository: <code>{{ .ResourceID }}</code>\nError: {{ .Message }}" +
 		"\nCategory: {{ .ErrorCode }}\nFailed attempts: {{ .Occurrences }}"
-	defaultGitResolvedTemplate = "✅ Git repository recovered\nRepository: <code>{{ .ResourceID }}</code>" +
+	defaultGitResolvedTemplate = `{{ if eq .ResolutionReason "resource_removed" }}` +
+		"Git repository removed from configuration" +
+		"{{ else }}✅ Git repository recovered{{ end }}\nRepository: <code>{{ .ResourceID }}</code>" +
 		"\nFailed attempts: {{ .Occurrences }}\nIncident duration: {{ .Duration }}"
 )
 

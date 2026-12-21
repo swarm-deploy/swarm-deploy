@@ -38,6 +38,10 @@ without sending another message. Resolution replies to or edits that initial mes
 `reply` is the default action. A new opening after resolution has a new alert ID and a
 new initial message.
 
+Alert history retains every open alert and the 100 most recently resolved alerts across
+all kinds and resources. The standard Git resolution message reports when a repository
+was removed from configuration. When access returns, it reports recovery.
+
 Each alert rule may route to one chat (`chats: deployments`) or several
 (`chats: [default, infrastructure]`). An omitted `chats` selects `default`.
 Empty lists, unknown names and repeated names are errors. The initial physical chat ID
