@@ -4,7 +4,6 @@ package waiter
 import (
 	"fmt"
 	"reflect"
-	"slices"
 	"time"
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
@@ -66,8 +65,8 @@ func evaluateService(
 	mode := serviceVerificationMode(baseline, service, unresolved, generation)
 	desired = observedDesiredTasks(service, tasks)
 	progress.Desired = desired
-	if desired == 0 && (service.Mode != consts.ServiceModeGlobal || !slices.ContainsFunc(tasks, waitingForGlobalRestart)) {
-		return zeroDesiredServiceProgress(baseline, service, progress, tasks)
+	if desired == 0 {
+		return zeroDesiredServiceEvaluation(baseline, service, progress, tasks, mode, placementNodes)
 	}
 
 	// A no-op sync of the restored spec verifies its existing tasks, even when
@@ -78,19 +77,31 @@ func evaluateService(
 		return progress
 	}
 
-	evaluated := runningServiceProgress(progress, service, tasks, mode, cutoff, placementNodes)
-	if service.Mode != consts.ServiceModeGlobal || evaluated.Desired != 0 ||
-		evaluated.State == ServiceFailed {
+	return runningServiceProgress(progress, service, tasks, mode, cutoff, placementNodes)
+}
+
+func zeroDesiredServiceEvaluation(
+	baseline, service swarm.StackService, progress ServiceProgress, tasks []swarm.ServiceTask,
+	mode services.VerificationMode, placementNodes map[string]*swarmkitapi.Node,
+) ServiceProgress {
+	if service.Mode != consts.ServiceModeGlobal {
+		return zeroDesiredServiceProgress(baseline, service, progress, tasks)
+	}
+	// Matching task specs identify the global generation even before Swarm
+	// publishes rolling-update metadata. Inspect terminal and restart-delay
+	// tasks before accepting an empty scheduler count.
+	evaluated := runningServiceProgress(progress, service, tasks, mode, service.CreatedAt, placementNodes)
+	if evaluated.Desired != 0 || evaluated.State == ServiceFailed {
 		return evaluated
 	}
-	progress.needsGlobalNodes = evaluated.needsGlobalNodes
-	return zeroDesiredServiceProgress(baseline, service, progress, tasks)
+	return zeroDesiredServiceProgress(baseline, service, evaluated, tasks)
 }
 
 func zeroDesiredServiceProgress(
 	baseline, service swarm.StackService, progress ServiceProgress, tasks []swarm.ServiceTask,
 ) ServiceProgress {
 	if globalSchedulerPending(baseline, service, progress.Desired) {
+		progress.State = ServicePending
 		progress.Message = "waiting for global scheduler to create tasks"
 		return progress
 	}
@@ -104,12 +115,13 @@ func runningServiceProgress(
 	progress.Running = countVerifiedRunningTasks(
 		tasks, service.ServiceSpec.TaskTemplate, mode, cutoff, placementNodes,
 	)
+	observations := services.ObserveServiceTasks(service.ServiceSpec, tasks, cutoff)
+	progress.startup = &startupObservation{cutoff: cutoff, tasks: observations}
 	if failed, terminal := services.TerminalServiceTaskFailure(service.ServiceSpec, tasks, cutoff); terminal {
 		progress.failTask(failed, "task failed with no restarts remaining")
 		return progress
 	}
 	updating := updatePending(service.UpdateStatus)
-	observations := services.ObserveServiceTasks(service.ServiceSpec, tasks, cutoff)
 	desired := countDesiredTasks(tasks)
 	restarting := false
 	if service.Mode == consts.ServiceModeGlobal {
@@ -131,7 +143,6 @@ func runningServiceProgress(
 	if service.Mode == consts.ServiceModeGlobal && !progress.needsGlobalNodes {
 		progress.needsGlobalNodes = globalTasksNeedNodes(service.ServiceSpec.TaskTemplate, tasks, cutoff, true)
 	}
-	progress.startup = &startupObservation{cutoff: cutoff, tasks: observations}
 	failed := progress.pendingFailureFaults(observations)
 	if updating {
 		progress.Message = updateProgressMessage(service.UpdateStatus)

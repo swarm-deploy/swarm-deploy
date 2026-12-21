@@ -170,6 +170,62 @@ func TestStartupFailuresIgnoreIrrelevantTaskHistory(t *testing.T) {
 	}
 }
 
+func TestStartupFailureBudgetKeepsRecoveryBoundaryAfterReady(t *testing.T) {
+	service := testReplicatedService("api", "api-id", 1, serviceWaitTestTime, "api:2")
+	state := waitState{}
+	a := testTask("a", 1, swarm.TaskStateShutdown, swarm.TaskStateRejected, serviceWaitTestTime)
+	a.Spec = swarm.NewTaskSpec(service.ServiceSpec.TaskTemplate)
+
+	progress := runningServiceProgress(ServiceProgress{Name: "api", State: ServicePending, Desired: 1}, service,
+		[]swarm.ServiceTask{a}, services.VerifyNewGeneration, service.CreatedAt, nil)
+	_, exhausted := state.observeStartupFailures(service, progress, serviceWaitTestTime)
+	require.Empty(t, exhausted)
+
+	b := testTask("b", 1, swarm.TaskStateRunning, swarm.TaskStateRunning, serviceWaitTestTime.Add(10*time.Second))
+	b.Spec = a.Spec
+	progress = runningServiceProgress(ServiceProgress{Name: "api", State: ServicePending, Desired: 1}, service,
+		[]swarm.ServiceTask{a, b}, services.VerifyNewGeneration, service.CreatedAt, nil)
+	require.Equal(t, ServiceReady, progress.State)
+	_, exhausted = state.observeStartupFailures(service, progress, serviceWaitTestTime.Add(10*time.Second))
+	require.Empty(t, exhausted)
+
+	b.DesiredState, b.CurrentState = swarm.TaskStateShutdown, swarm.TaskStateShutdown
+	c := testTask("c", 1, swarm.TaskStateRunning, swarm.TaskStatePreparing, serviceWaitTestTime.Add(11*time.Second))
+	c.Spec = a.Spec
+	progress = runningServiceProgress(ServiceProgress{Name: "api", State: ServicePending, Desired: 1}, service,
+		[]swarm.ServiceTask{a, b, c}, services.VerifyNewGeneration, service.CreatedAt, nil)
+	_, exhausted = state.observeStartupFailures(service, progress, serviceWaitTestTime.Add(11*time.Second))
+	require.Empty(t, exhausted)
+
+	c.DesiredState, c.CurrentState = swarm.TaskStateShutdown, swarm.TaskStateRejected
+	progress = runningServiceProgress(ServiceProgress{Name: "api", State: ServicePending, Desired: 1}, service,
+		[]swarm.ServiceTask{a, b, c}, services.VerifyNewGeneration, service.CreatedAt, nil)
+	_, exhausted = state.observeStartupFailures(service, progress, serviceWaitTestTime.Add(41*time.Second))
+	assert.Empty(t, exhausted, "the first failure after recovery must start a new budget")
+}
+
+func TestStartupFailureBudgetIgnoresConfirmedMissingGlobalNode(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		ctrl := gomock.NewController(t)
+		manager := swarm.NewMockServiceManager(ctrl)
+		nodes := swarm.NewMockNodeManager(ctrl)
+		service := testGlobalService("agent", "agent-id", 1, start)
+		manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{service}, nil).AnyTimes()
+		manager.EXPECT().ListTasks(gomock.Any(), service.ID).DoAndReturn(func(context.Context, string) ([]swarm.ServiceTask, error) {
+			task := testGlobalStartupTask(service, fmt.Sprint(time.Since(start)), "removed-node",
+				swarm.TaskStateRunning, swarm.TaskStateRejected, time.Now())
+			return []swarm.ServiceTask{task}, nil
+		}).AnyTimes()
+		nodes.EXPECT().List(gomock.Any()).Return([]swarm.Node{}, nil).AnyTimes()
+
+		_, err := NewServiceWaiter(manager, nodes, 5*time.Second, 35*time.Second).Wait(t.Context(),
+			ServiceWaitRequest{StackName: "app", ServiceNames: []string{"agent"}})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.NotErrorIs(t, err, ErrRepeatedTaskFailures)
+	})
+}
+
 func TestStartupFailureBudgetResetsWhenServiceGenerationChanges(t *testing.T) {
 	for _, scenario := range []string{"recreated service", "new template", "new generation boundary"} {
 		t.Run(scenario, func(t *testing.T) {

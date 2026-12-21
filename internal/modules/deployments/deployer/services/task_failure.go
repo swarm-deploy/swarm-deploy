@@ -198,7 +198,7 @@ func globalServiceTaskNodes(spec dockerswarm.ServiceSpec, tasks []swarm.ServiceT
 	for _, task := range tasks {
 		node := task.NodeInfo
 		if node == nil {
-			if task.DesiredState == swarm.TaskStateRunning && len(constraints) == 0 {
+			if globalTaskEligibleWithoutNodeInfo(task, constraints) {
 				desired[task.Node] = true
 			}
 			continue
@@ -217,6 +217,10 @@ func globalServiceTaskNodes(spec dockerswarm.ServiceSpec, tasks []swarm.ServiceT
 		}
 	}
 	return desired
+}
+
+func globalTaskEligibleWithoutNodeInfo(task swarm.ServiceTask, constraints []constraint.Constraint) bool {
+	return !task.NodeInfoKnown && task.DesiredState == swarm.TaskStateRunning && len(constraints) == 0
 }
 
 func terminalExhaustedTask(

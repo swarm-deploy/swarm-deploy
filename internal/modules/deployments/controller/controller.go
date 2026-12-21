@@ -164,7 +164,7 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 		return c.unchangedResult(ctx, req)
 	}
 
-	options, err := c.stackOptions(ctx, *attempt)
+	options, err := c.stackOptions(ctx, *attempt, req.ManualRetry)
 	if err != nil {
 		completion := Completion{Outcome: CompletionApplyFailed, Diagnostic: err, Retryable: true}
 		result.Status, result.ErrorCode = deploymentmodel.Failed, completion.ErrorCode()
@@ -451,7 +451,7 @@ func withInitJobLogs(err error) (error, bool) {
 }
 
 func (c *Controller) stackOptions(
-	ctx context.Context, attempt deploymentmodel.Attempt,
+	ctx context.Context, attempt deploymentmodel.Attempt, manualRetry bool,
 ) (deployer.StackOptions, error) {
 	current, err := c.lifecycle.store.Get(ctx, attempt.DeploymentID)
 	if err != nil {
@@ -461,7 +461,9 @@ func (c *Controller) stackOptions(
 		return deployer.StackOptions{}, nil
 	}
 	return deployer.StackOptions{
-		RetryFailedUpdates: attempt.Number > 1,
+		// Automatic retries keep observing the accepted Swarm generation. Only an
+		// explicit retry may replace a generation whose restart policy is exhausted.
+		RetryFailedUpdates: attempt.Number > 1 && manualRetry,
 		UnresolvedServices: slices.DeleteFunc(slices.Clone(current.Verification.UnresolvedServices), func(name string) bool {
 			return !attempt.Targets(name)
 		}),

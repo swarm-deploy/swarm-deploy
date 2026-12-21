@@ -12,6 +12,12 @@ import (
 func globalRestartingTasks(
 	tasks []swarm.ServiceTask, observations map[string]services.ServiceTaskObservation,
 ) (bool, uint64) {
+	runningNodes := make(map[string]struct{}, len(tasks))
+	for _, task := range tasks {
+		if task.Node != "" && task.DesiredState == swarm.TaskStateRunning {
+			runningNodes[task.Node] = struct{}{}
+		}
+	}
 	var additional uint64
 	restarting := false
 	for node, history := range observations {
@@ -20,9 +26,7 @@ func globalRestartingTasks(
 			continue
 		}
 		restarting = true
-		if !slices.ContainsFunc(tasks, func(other swarm.ServiceTask) bool {
-			return other.Node == node && other.DesiredState == swarm.TaskStateRunning
-		}) {
+		if _, present := runningNodes[node]; !present {
 			additional++
 		}
 	}
@@ -33,7 +37,7 @@ func globalTasksNeedNodes(
 	template dockerswarm.TaskSpec, tasks []swarm.ServiceTask, cutoff time.Time, includeFailures bool,
 ) bool {
 	return slices.ContainsFunc(tasks, func(task swarm.ServiceTask) bool {
-		if task.Node == "" || task.NodeInfo != nil || task.CreatedAt.Before(cutoff) ||
+		if task.Node == "" || task.NodeInfo != nil || task.NodeInfoKnown || task.CreatedAt.Before(cutoff) ||
 			!task.Spec.CompareServiceTemplate(template).Equal() {
 			return false
 		}

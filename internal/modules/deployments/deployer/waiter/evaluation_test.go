@@ -193,6 +193,40 @@ func TestServiceWaiterGlobalFailureAfterNodeExclusion(t *testing.T) {
 	}
 }
 
+func TestGlobalZeroDesiredRetainsTerminalFailure(t *testing.T) {
+	service := testGlobalService("agent", "agent-id", 0, serviceWaitTestTime)
+	service.ServiceSpec.TaskTemplate.RestartPolicy = &dockerswarm.RestartPolicy{
+		Condition: dockerswarm.RestartPolicyConditionNone,
+	}
+	baseline := service
+	baseline.DesiredTasks = 1
+	failed := testTask("failed", 0, swarm.TaskStateShutdown, swarm.TaskStateRejected, serviceWaitTestTime)
+	failed.Node = "node-a"
+	failed.NodeInfo = &swarm.Node{ID: "node-a", Availability: "active", Status: "ready"}
+	failed.NodeInfoKnown = true
+	failed.Spec = swarm.NewTaskSpec(service.ServiceSpec.TaskTemplate)
+
+	progress := evaluateTestService("agent", baseline, service, []swarm.ServiceTask{failed}, false, service.ServiceSpec, nil)
+	assert.Equal(t, ServiceFailed, progress.State)
+	assert.Equal(t, failed.ID, progress.FailedTaskID)
+}
+
+func TestGlobalFailureIgnoresConfirmedMissingNode(t *testing.T) {
+	service := testGlobalService("agent", "agent-id", 1, serviceWaitTestTime)
+	service.ServiceSpec.TaskTemplate.RestartPolicy = &dockerswarm.RestartPolicy{
+		Condition: dockerswarm.RestartPolicyConditionNone,
+	}
+	failed := testTask("failed", 0, swarm.TaskStateRunning, swarm.TaskStateRejected, serviceWaitTestTime)
+	failed.Node = "removed-node"
+	failed.NodeInfoKnown = true
+	failed.Spec = swarm.NewTaskSpec(service.ServiceSpec.TaskTemplate)
+
+	progress := evaluateTestService("agent", swarm.StackService{}, service,
+		[]swarm.ServiceTask{failed}, false, service.ServiceSpec, nil)
+	assert.Equal(t, ServicePending, progress.State)
+	assert.Empty(t, progress.FailedTaskID)
+}
+
 func TestServiceWaiterGlobalFailureAfterPlacementChange(t *testing.T) {
 	for _, tc := range []struct {
 		name        string

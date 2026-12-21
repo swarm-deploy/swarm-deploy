@@ -112,6 +112,7 @@ func enrichGlobalTaskNodes(tasks []swarm.ServiceTask, nodes []swarm.Node) []swar
 	for i := range enriched {
 		if enriched[i].NodeInfo == nil && enriched[i].Node != "" {
 			enriched[i].NodeInfo = byID[enriched[i].Node]
+			enriched[i].NodeInfoKnown = true
 		}
 	}
 	return enriched

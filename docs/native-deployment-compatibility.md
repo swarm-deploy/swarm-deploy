@@ -195,6 +195,8 @@ held at desired state `ready` during Swarm's restart delay is still pending on
 an eligible node, even when Swarm excludes it from `DesiredTasks`.
 This ends the Attempt, not Swarm's own task retries. Other unverified targets remain
 unresolved for the next Attempt, and the successful deployment baseline is unchanged.
+Automatic retries keep observing that accepted task generation instead of resetting
+its restart policy. A later terminal Swarm failure therefore stops automatic retries.
 
 The native applier supplies the exact created/updated service names to the waiter.
 The waiter waits for the applied service version and a fresh rollout status before
@@ -209,11 +211,12 @@ With no mutations or active updates, stack apply is a no-op rather than a health
 
 Periodic reconciliation does not retry an unchanged non-retryable failure,
 including terminal Swarm update failures. Exhausting the repeated task failure
-budget is retryable unless a terminal Swarm failure was also observed. Fault codes
-such as `image_not_found` describe the cause and do not by themselves disable retry.
-These failures and transient failures (such as interrupted verification or
-explicitly classified temporary infrastructure errors) are retried indefinitely
-with exponential delays of 1, 2, 4, ...
+budget is retryable while the accepted Swarm generation remains nonterminal. Fault
+codes such as `image_not_found` describe the cause and do not by themselves disable
+retry. A finite Swarm restart policy can subsequently make that generation terminal
+and stop automatic retries. Otherwise these failures and transient failures (such as
+interrupted verification or explicitly classified temporary infrastructure errors)
+are retried with exponential delays of 1, 2, 4, ...
 minutes, capped at 1 hour. The retry classification, persisted Attempt count,
 and finish time preserve the delay across restarts. Unclassified apply, Init Job,
 and cleanup failures are not assumed to be temporary.
@@ -223,7 +226,8 @@ failed Attempts rather than scheduler ticks.
 
 A new effective desired digest starts a new Deployment with fresh retry state. Manual Sync
 retries a failed/interrupted deployment regardless of automatic retry backoff. During
-retry, terminal failed services receive a new `ForceUpdate` generation, including
+an explicit manual retry, terminal failed services receive a new `ForceUpdate`
+generation, including
 when the accepted ServiceSpec is already equal to desired. Retries reverify accepted unchanged specifications too, so interrupted observation
 cannot turn an unfinished rollout into a successful no-op. Healthy unchanged
 services keep their tasks. No automatic attempt limit, new configuration, or database schema is required.

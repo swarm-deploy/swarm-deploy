@@ -46,7 +46,13 @@ func (s *waitState) observeStartupFailures(
 	if progress.taskLookupFailed {
 		return progress, nil // A failed lookup is not evidence.
 	}
-	if progress.State != ServicePending || observation == nil {
+	if observation == nil {
+		if progress.State != ServicePending {
+			delete(s.startupFailures, progress.Name)
+		}
+		return progress, nil
+	}
+	if progress.State != ServicePending && progress.State != ServiceReady {
 		delete(s.startupFailures, progress.Name)
 		return progress, nil
 	}
@@ -62,6 +68,12 @@ func (s *waitState) observeStartupFailures(
 		}
 		s.startupFailures[progress.Name] = failures
 	}
+	if progress.State == ServiceReady {
+		for instance, tasks := range observation.tasks {
+			failures.observeRecovery(instance, tasks.LastStarted)
+		}
+		return progress, nil
+	}
 	var exhausted []swarm.ServiceTask
 	for _, instance := range slices.Sorted(maps.Keys(observation.tasks)) {
 		tasks := observation.tasks[instance]
@@ -70,6 +82,17 @@ func (s *waitState) observeStartupFailures(
 		}
 	}
 	return progress, exhausted
+}
+
+func (s *serviceStartupFailures) observeRecovery(instance string, started swarm.ServiceTask) {
+	if started.ID == "" {
+		return
+	}
+	streak := s.instances[instance]
+	if started.CreatedAt.Before(streak.created) {
+		return
+	}
+	s.instances[instance] = startupFailureStreak{lastID: started.ID, created: started.CreatedAt}
 }
 
 func (p *ServiceProgress) failStartupTasks(tasks []swarm.ServiceTask) {

@@ -92,6 +92,7 @@ func TestServiceManagerTerminalGlobalTaskNodes(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, tasks, 2)
 			for _, task := range tasks {
+				assert.Equal(t, tc.lookups != 0, task.NodeInfoKnown)
 				if tc.lookups == 0 || tc.nodeMissing {
 					assert.Nil(t, task.NodeInfo)
 					continue

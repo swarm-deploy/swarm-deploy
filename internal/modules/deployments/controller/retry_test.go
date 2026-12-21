@@ -68,6 +68,9 @@ func TestAutomaticRetryBackoffIsCappedAndPersistsAcrossRestart(t *testing.T) {
 			for number := 1; number <= 20; number++ {
 				require.NotNil(t, attempt)
 				assert.Equal(t, number, attempt.Number)
+				options, optionsErr := (&Controller{lifecycle: service}).stackOptions(t.Context(), *attempt, false)
+				require.NoError(t, optionsErr)
+				assert.False(t, options.RetryFailedUpdates, "automatic retry must not replace a terminal Swarm generation")
 				require.NoError(t, service.Complete(t.Context(), attempt.ID, completion))
 				service = NewService(db, bus, WithClock(clock))
 				for range 3 {
@@ -89,6 +92,9 @@ func TestAutomaticRetryBackoffIsCappedAndPersistsAcrossRestart(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, manual)
 			assert.Equal(t, 22, manual.Number)
+			options, err := (&Controller{lifecycle: service}).stackOptions(t.Context(), *manual, true)
+			require.NoError(t, err)
+			assert.True(t, options.RetryFailedUpdates, "manual retry may replace an exhausted Swarm generation")
 			require.NoError(t, service.Complete(t.Context(), manual.ID, Completion{Outcome: CompletionSucceeded}))
 			stored, _, err := deploymentstore.NewStore(db).Latest(t.Context(), "app")
 			require.NoError(t, err)

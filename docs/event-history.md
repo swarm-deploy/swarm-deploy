@@ -59,8 +59,11 @@ timeout. The budget starts at the first observed failure and requires distinct
 failed tasks in the same desired replica slot or global node. Running replacements
 reset it; pending replacements alone and incomplete observations cannot exhaust it.
 Early completion retains other current typed task diagnostics alongside the primary
-failure. The Attempt remains retryable through the existing backoff unless a terminal Swarm failure was also
-observed. Unverified services remain unresolved, and no successful baseline is recorded.
+failure. The Attempt remains retryable through the existing backoff while Swarm can
+still restart the accepted task generation. Automatic retries do not reset an
+exhausted restart policy; an explicit manual retry may create a new `ForceUpdate`
+generation. Unverified services remain unresolved, and no successful baseline is
+recorded.
 A reconciliation step can fail after a successful Attempt. GitOps publishes internal
 `DeployPreparationFailed` with the failed stage and safe diagnostic. Alert Management
 opens or updates `sync_failed`, while the Attempt keeps its successful outcome.
