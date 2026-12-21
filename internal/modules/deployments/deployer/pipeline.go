@@ -156,7 +156,8 @@ func (d *Deployer) applyStack(ctx context.Context, payload *deployStackPayload) 
 	defer cancel()
 	changed, err := d.serviceApplier.Apply(applyCtx, payload.stackName, payload.converted.Services,
 		services.ApplyOptions{
-			RetryFailedUpdates: payload.retryFailedUpdates, BeforeUpdate: payload.beforeUpdate,
+			AutomaticRetry: payload.automaticRetry, RetryFailedUpdates: payload.retryFailedUpdates,
+			BeforeUpdate:      payload.beforeUpdate,
 			UpdateGenerations: payload.updateGenerations,
 		})
 	payload.changed = changed.ChangedServices
@@ -184,7 +185,7 @@ func (d *Deployer) waitForStack(ctx context.Context, payload *deployStackPayload
 		return nil
 	}
 	names := verificationServiceNames(payload.stackName, payload.converted.Services, payload.applyPayload)
-	if payload.retryFailedUpdates {
+	if payload.automaticRetry || payload.retryFailedUpdates {
 		// A prior apply may have succeeded before observation was interrupted.
 		// Reverify accepted, unchanged services too, without forcing healthy tasks.
 		names = convertedServiceNames(payload.stackName, payload.converted.Services)

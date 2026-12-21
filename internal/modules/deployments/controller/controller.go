@@ -463,6 +463,7 @@ func (c *Controller) stackOptions(
 	return deployer.StackOptions{
 		// Automatic retries keep observing the accepted Swarm generation. Only an
 		// explicit retry may replace a generation whose restart policy is exhausted.
+		AutomaticRetry:     attempt.Number > 1 && !manualRetry,
 		RetryFailedUpdates: attempt.Number > 1 && manualRetry,
 		UnresolvedServices: slices.DeleteFunc(slices.Clone(current.Verification.UnresolvedServices), func(name string) bool {
 			return !attempt.Targets(name)

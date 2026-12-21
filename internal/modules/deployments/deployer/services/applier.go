@@ -41,6 +41,8 @@ func New(manager swarm.ServiceManager, authManager registry.AuthManager) *Applie
 
 // ApplyOptions controls recovery when a deployment is retried.
 type ApplyOptions struct {
+	// AutomaticRetry preserves rollbacks of updates belonging to the current deployment.
+	AutomaticRetry bool
 	// RetryFailedUpdates restarts terminal failed updates and non-restarting jobs only when replicas are managed.
 	RetryFailedUpdates bool
 	// UpdateGenerations carries unresolved obligations from earlier applies.
@@ -181,11 +183,8 @@ func (a *Applier) apply(
 	if err != nil || !required {
 		return displayName, false, err
 	}
-	err = a.update(ctx, stackName, displayName, desired, current, options, generations)
-	if err != nil {
-		return displayName, false, err
-	}
-	return displayName, true, nil
+	changed, err := a.update(ctx, stackName, displayName, desired, current, options, generations)
+	return displayName, changed, err
 }
 
 func (a *Applier) updateRequired(
@@ -245,20 +244,20 @@ func (a *Applier) update(
 	desired dockerswarm.ServiceSpec,
 	current dockerswarm.Service,
 	options ApplyOptions, generations map[string]UpdateGeneration,
-) error {
+) (bool, error) {
 	for attempt := 0; attempt < serviceUpdateAttempts; attempt++ {
+		if options.AutomaticRetry && rolledBackGeneration(current, generations[displayName]) {
+			return false, nil // Let the waiter report the terminal status of the accepted update.
+		}
 		refreshed, done, err := a.updateAttempt(
 			ctx, stackName, displayName, desired, current, options, generations,
 		)
-		if err != nil {
-			return err
-		}
-		if done {
-			return nil
+		if err != nil || done {
+			return done, err
 		}
 		current = refreshed
 	}
-	return fmt.Errorf(
+	return false, fmt.Errorf(
 		"update service %s: version conflict after %d attempts: %w",
 		displayName,
 		serviceUpdateAttempts,

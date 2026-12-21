@@ -61,40 +61,39 @@ func evaluateService(
 		progress.Message = boundedDiagnostic(fmt.Sprintf("unsupported service mode %q", service.Mode))
 		return progress
 	}
-	unresolved = unresolved && !restored
+	return evaluateServiceTasks(baseline, service, progress, tasks, unresolved && !restored, placementNodes, generation)
+}
+
+func evaluateServiceTasks(
+	baseline, service swarm.StackService, progress ServiceProgress, tasks []swarm.ServiceTask, unresolved bool,
+	placementNodes map[string]*swarmkitapi.Node, generation services.UpdateGeneration,
+) ServiceProgress {
 	mode := serviceVerificationMode(baseline, service, unresolved, generation)
-	desired = observedDesiredTasks(service, tasks)
+	desired := observedDesiredTasks(service, tasks)
 	progress.Desired = desired
-	if desired == 0 {
-		return zeroDesiredServiceEvaluation(baseline, service, progress, tasks, mode, placementNodes)
+	if desired == 0 && service.Mode != consts.ServiceModeGlobal {
+		return zeroDesiredProgress(progress, tasks)
 	}
 
 	// A no-op sync of the restored spec verifies its existing tasks, even when
 	// an earlier failed desired spec left an unresolved verification obligation.
 	cutoff, generationPending := verificationTaskCutoff(baseline, service, mode, unresolved, generation)
+	updating := updatePending(service.UpdateStatus)
 	if generationPending {
-		progress.Message = waitingForUpdateStatus
-		return progress
+		if desired != 0 || updating {
+			progress.Message = waitingForUpdateStatus
+			return progress
+		}
+		// Global tasks can fail without a rollout status if they start on a
+		// newly eligible node. Only inspect tasks created after the spec write.
+		cutoff = service.UpdatedAt
 	}
 
-	return runningServiceProgress(progress, service, tasks, mode, cutoff, placementNodes)
-}
-
-func zeroDesiredServiceEvaluation(
-	baseline, service swarm.StackService, progress ServiceProgress, tasks []swarm.ServiceTask,
-	mode services.VerificationMode, placementNodes map[string]*swarmkitapi.Node,
-) ServiceProgress {
-	if service.Mode != consts.ServiceModeGlobal {
+	progress = runningServiceProgress(progress, service, tasks, mode, cutoff, placementNodes)
+	if progress.Desired == 0 && progress.State != ServiceFailed && !updating {
 		return zeroDesiredServiceProgress(baseline, service, progress, tasks)
 	}
-	// Matching task specs identify the global generation even before Swarm
-	// publishes rolling-update metadata. Inspect terminal and restart-delay
-	// tasks before accepting an empty scheduler count.
-	evaluated := runningServiceProgress(progress, service, tasks, mode, service.CreatedAt, placementNodes)
-	if evaluated.Desired != 0 || evaluated.State == ServiceFailed {
-		return evaluated
-	}
-	return zeroDesiredServiceProgress(baseline, service, evaluated, tasks)
+	return progress
 }
 
 func zeroDesiredServiceProgress(
@@ -230,6 +229,7 @@ func zeroDesiredProgress(progress ServiceProgress, tasks []swarm.ServiceTask) Se
 		progress.Message = "service converged"
 		return progress
 	}
+	progress.State = ServicePending
 	progress.Message = fmt.Sprintf("waiting for active tasks to stop: %d remaining", active)
 	return progress
 }

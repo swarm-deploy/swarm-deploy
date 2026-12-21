@@ -87,6 +87,8 @@ type StackOptions struct {
 	UnresolvedServices []string
 	// UpdateGenerations carries durable boundaries from interrupted verification.
 	UpdateGenerations map[string]deploymentmodel.UpdateGeneration
+	// AutomaticRetry reverifies the same deployment while preserving Swarm rollbacks.
+	AutomaticRetry bool
 	// RetryFailedUpdates restarts terminal failed updates only when replicas are managed.
 	RetryFailedUpdates bool
 }

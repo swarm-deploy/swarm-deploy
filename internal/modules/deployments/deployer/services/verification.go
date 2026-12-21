@@ -94,6 +94,24 @@ func updateGeneration(
 	return generation
 }
 
+// rolledBackGeneration identifies a rollback that began with the recorded update.
+func rolledBackGeneration(current dockerswarm.Service, generation UpdateGeneration) bool {
+	status := current.UpdateStatus
+	if generation.ServiceID != current.ID || generation.After.IsZero() ||
+		status == nil || status.StartedAt == nil || !status.StartedAt.After(generation.After) {
+		return false
+	}
+	switch status.State {
+	case dockerswarm.UpdateStateRollbackStarted, dockerswarm.UpdateStateRollbackPaused,
+		dockerswarm.UpdateStateRollbackCompleted:
+		// Swarm clears PreviousSpec when it restores the predecessor.
+		return generation.BeforeSpecDigest == "" || generation.BeforeSpecDigest == verificationSpecDigest(current.Spec)
+	case dockerswarm.UpdateStateUpdating, dockerswarm.UpdateStatePaused, dockerswarm.UpdateStateCompleted:
+		return false
+	}
+	return false
+}
+
 // ResolveUpdateGeneration uses the accepted transition only while PreviousSpec
 // still identifies this write. Engine/SDK normalization may preserve tasks even
 // when the submitted spec appeared to require replacement. A later write must

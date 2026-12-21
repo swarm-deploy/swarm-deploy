@@ -146,6 +146,7 @@ func (d *Deployer) DeployStack(ctx context.Context, request StackRequest) (Resul
 	payload := &deployStackPayload{
 		stackName: request.StackName, sourceComposePath: request.SourceComposePath, desired: desired,
 		result:             Result{Verification: deploymentmodel.Verification{Known: true}},
+		automaticRetry:     request.Options.AutomaticRetry,
 		retryFailedUpdates: request.Options.RetryFailedUpdates,
 		unresolvedServices: request.Options.UnresolvedServices,
 		beforeUpdate:       request.BeforeUpdate,
