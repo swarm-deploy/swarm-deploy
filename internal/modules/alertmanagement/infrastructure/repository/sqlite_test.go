@@ -62,6 +62,25 @@ func TestSQLStoreListAppliesAlertFiltersAndNewestOrdering(t *testing.T) {
 	}
 }
 
+func TestSQLStoreFindLatestByOpenedAt(t *testing.T) {
+	ctx := t.Context()
+	store := NewSQLStore(testutil.OpenSQLite(t))
+	_, err := store.FindLatestByOpenedAt(ctx)
+	require.ErrorIs(t, err, domain.ErrAlertNotFound)
+
+	at := time.Date(2026, time.October, 11, 10, 0, 0, 0, time.UTC)
+	for _, id := range []string{"b", "a"} {
+		require.NoError(t, store.Create(ctx, domain.Alert{
+			ID: id, Fingerprint: domain.SyncFailedFingerprint(id), Kind: domain.AlertKindSyncFailed,
+			ResourceType: domain.ResourceTypeStack, ResourceID: id, Status: domain.AlertStatusOpen,
+			OpenedAt: at, UpdatedAt: at,
+		}))
+	}
+	latest, err := store.FindLatestByOpenedAt(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "a", latest.ID)
+}
+
 func TestSQLStoreRetainsOpenAlertsAndNewestResolvedAlerts(t *testing.T) {
 	testCases := []struct {
 		name                string

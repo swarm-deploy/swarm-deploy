@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -151,6 +152,39 @@ func TestAssistantSuggestionsSelectsLatestAlertByCreationTime(t *testing.T) {
 	assert.Equal(t, "latest-alert", response.Suggestions[0].ID)
 	assert.Equal(t, "Why is node worker-2 unavailable?", response.Suggestions[0].Title)
 	assert.Contains(t, response.Suggestions[0].Prompt, "- Status: resolved")
+}
+
+func TestAssistantSuggestionsSelectsLatestAlertAfterBulkResolution(t *testing.T) {
+	ctx := t.Context()
+	alerts := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
+	openedAt := time.Date(2026, time.October, 21, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, alerts.Create(ctx, alertdomain.Alert{
+		ID: "latest-node", Fingerprint: alertdomain.NodeDisconnectedFingerprint("worker-new"),
+		Kind: alertdomain.AlertKindNodeDisconnected, ResourceType: alertdomain.ResourceTypeNode,
+		ResourceID: "worker-new", Status: alertdomain.AlertStatusOpen, OpenedAt: openedAt, UpdatedAt: openedAt,
+	}))
+
+	// All 100 most recent updates belong to incidents opened before the node disconnected.
+	resolvedAt := openedAt.Add(time.Hour)
+	for i := range 100 {
+		service := fmt.Sprintf("svc-%03d", i)
+		require.NoError(t, alerts.Create(ctx, alertdomain.Alert{
+			ID: service, Fingerprint: alertdomain.ServiceDriftFingerprint("app", service),
+			Kind: alertdomain.AlertKindServiceDrift, ResourceType: alertdomain.ResourceTypeService,
+			ResourceID: "app/" + service, Status: alertdomain.AlertStatusResolved,
+			OpenedAt: openedAt.Add(-time.Hour), UpdatedAt: resolvedAt, ResolvedAt: &resolvedAt,
+		}))
+	}
+
+	response, _ := requestAssistantSuggestions(t, "en", &handler{
+		deployments: deploymentstore.NewStore(testutil.OpenSQLite(t)),
+		alerts:      alerts,
+	})
+	require.NotEmpty(t, response.Suggestions)
+	suggestion := response.Suggestions[0]
+	require.Equal(t, "latest-alert", suggestion.ID)
+	assert.Equal(t, "Why is node worker-new unavailable?", suggestion.Title)
+	assert.Contains(t, suggestion.Prompt, "- Alert ID: latest-node")
 }
 
 func TestAlertSuggestionQuestionTemplates(t *testing.T) {

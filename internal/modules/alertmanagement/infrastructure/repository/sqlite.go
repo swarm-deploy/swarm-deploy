@@ -162,6 +162,16 @@ func (s *SQLStore) FindOpenByFingerprint(ctx context.Context, fingerprint string
 	return s.get(ctx, query, args...)
 }
 
+// FindLatestByOpenedAt returns the most recently opened incident regardless of status.
+func (s *SQLStore) FindLatestByOpenedAt(ctx context.Context) (domain.Alert, error) {
+	query, args, err := s.db.Dialect().From("alerts").Prepared(true).Select(alertColumns...).
+		Order(goqu.I("opened_at").Desc(), goqu.I("id").Asc()).Limit(1).ToSQL()
+	if err != nil {
+		return domain.Alert{}, err
+	}
+	return s.get(ctx, query, args...)
+}
+
 func (s *SQLStore) get(ctx context.Context, query string, args ...any) (domain.Alert, error) {
 	var row alertRow
 	err := s.db.Get(ctx, &row, query, args...)

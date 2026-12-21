@@ -40,6 +40,9 @@ type Store interface {
 	Get(ctx context.Context, id string) (Alert, error)
 	// FindOpenByFingerprint returns the active incident for a fingerprint.
 	FindOpenByFingerprint(ctx context.Context, fingerprint string) (Alert, error)
+	// FindLatestByOpenedAt returns the most recently opened incident regardless of status.
+	// The smallest ID wins ties. An empty store returns ErrAlertNotFound.
+	FindLatestByOpenedAt(ctx context.Context) (Alert, error)
 	// List returns alerts matching the filter.
 	List(ctx context.Context, filter ListFilter) ([]Alert, error)
 	// IncrementFailureStreak records another consecutive failure and returns the new count.
