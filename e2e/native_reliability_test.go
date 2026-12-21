@@ -35,6 +35,8 @@ import (
 )
 
 func TestRealSwarmPlacementOnlyUpdatePreservesCompatibleTask(t *testing.T) {
+	// Pin the image so intermittent registry resolution cannot change the task template during the update.
+	const image = "busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
 	f := newExternalSwarmFixture(t)
 	replicas := uint64(1)
 	spec := dockerswarm.ServiceSpec{
@@ -42,11 +44,11 @@ func TestRealSwarmPlacementOnlyUpdatePreservesCompatibleTask(t *testing.T) {
 			Name: f.stack + "_job",
 			Labels: map[string]string{
 				labelsdict.StackNamespace: f.stack,
-				"com.docker.stack.image":  "busybox:1.36",
+				"com.docker.stack.image":  image,
 			},
 		},
 		TaskTemplate: dockerswarm.TaskSpec{
-			ContainerSpec: &dockerswarm.ContainerSpec{Image: "busybox:1.36", Command: []string{"sleep", "600"}},
+			ContainerSpec: &dockerswarm.ContainerSpec{Image: image, Command: []string{"sleep", "600"}},
 		},
 		Mode: dockerswarm.ServiceMode{Replicated: &dockerswarm.ReplicatedService{Replicas: &replicas}},
 	}
