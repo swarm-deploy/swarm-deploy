@@ -7,10 +7,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
 )
 
 func TestAuthProxyAuthenticatorAuthenticatesUserFromHeader(t *testing.T) {
-	auth, err := newAuthProxyAuthenticator("X-User-Name")
+	auth, err := newAuthProxyAuthenticator(config.AuthProxyAuthenticationSpec{LoginHeader: "X-User-Name"})
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -23,7 +24,7 @@ func TestAuthProxyAuthenticatorAuthenticatesUserFromHeader(t *testing.T) {
 }
 
 func TestAuthProxyAuthenticatorRejectsRequestWithoutLoginHeader(t *testing.T) {
-	auth, err := newAuthProxyAuthenticator("X-User-Name")
+	auth, err := newAuthProxyAuthenticator(config.AuthProxyAuthenticationSpec{LoginHeader: "X-User-Name"})
 	require.NoError(t, err)
 
 	user, authenticated := auth.Authenticate(httptest.NewRequest(http.MethodGet, "/", nil))
@@ -33,14 +34,14 @@ func TestAuthProxyAuthenticatorRejectsRequestWithoutLoginHeader(t *testing.T) {
 }
 
 func TestAuthProxyAuthenticatorRequiresLoginHeaderConfiguration(t *testing.T) {
-	auth, err := newAuthProxyAuthenticator(" ")
+	auth, err := newAuthProxyAuthenticator(config.AuthProxyAuthenticationSpec{LoginHeader: " "})
 
 	require.Error(t, err)
 	assert.Nil(t, auth)
 }
 
 func TestAuthProxyAuthenticatorChallengesWithUnauthorized(t *testing.T) {
-	auth, err := newAuthProxyAuthenticator("X-User-Name")
+	auth, err := newAuthProxyAuthenticator(config.AuthProxyAuthenticationSpec{LoginHeader: "X-User-Name"})
 	require.NoError(t, err)
 	rec := httptest.NewRecorder()
 

@@ -30,7 +30,7 @@ Requests to the UI and API must then use HTTP Basic credentials from that file.
 
 ## Trusted reverse-proxy authentication
 
-When swarm-deploy is deployed behind an authentication proxy or SSO gateway, authentication can be delegated to that proxy.
+Configure your reverse proxy or SSO gateway to authenticate each request, discard any client-supplied login header and set it to the authenticated user's login. swarm-deploy uses this login for the request and its audit events.
 
 ```yaml
 web:
@@ -38,13 +38,18 @@ web:
     authentication:
       authProxy:
         loginHeader: X-Forwarded-User
+        trustedProxies:
+          - 192.0.2.10
+          - 2001:db8:1::/64
 ```
 
-The configured header must contain the authenticated user's login. swarm-deploy uses this value as the current user identity for authenticated requests and audit events.
+Set `trustedProxies` to the IPv4 or IPv6 addresses or CIDR ranges of the proxies that connect directly to swarm-deploy. With multiple proxies, list the last hop. swarm-deploy checks the connection's remote address before reading the login header and ignores forwarding headers such as `X-Forwarded-For` for this check.
 
-This mode trusts the reverse proxy completely. The swarm-deploy web server must not be reachable directly by untrusted clients, and the proxy must remove or overwrite the configured login header so clients cannot spoof another identity.
+- With a non-empty list, an unlisted or unreadable peer address returns `401 Unauthorized`, even with a valid login header.
+- Omitting `trustedProxies` or setting it to `[]` accepts the login header from any peer. Keep the web server inaccessible to untrusted clients.
+- Invalid entries or a non-empty list without `loginHeader` prevent startup.
 
-This setup can be used with forward-auth and identity-aware proxies that authenticate users before forwarding requests to swarm-deploy.
+In Docker Swarm, trusting an entire overlay subnet allows every service on that subnet to supply a login. Use a dedicated overlay network for the proxy and swarm-deploy if you trust a subnet.
 
 ## No authentication
 
