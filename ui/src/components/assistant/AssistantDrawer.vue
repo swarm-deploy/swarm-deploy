@@ -104,7 +104,13 @@ const historyOpen = computed(
 const chatOpen = computed(
   () => !historyOpen.value && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
 );
-const visibleContext = computed(() => chatOpen.value && assistantStore.suppressPageContext ? [] : pageContext.value);
+const visibleContext = computed(() => {
+  // The history composer always starts a separate chat.
+  if (historyOpen.value) return pageContext.value;
+  if (route.query.assistant !== "new" || assistantStore.suppressPageContext) return [];
+  // A rejected first question leaves a validation notice alongside the editable draft.
+  return messages.value.some((message) => message.role === "user") ? [] : pageContext.value;
+});
 const historyLoading = computed(() => assistantStore.historyLoading);
 const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
 const artifactsRoute = computed(() => ({ query: assistantQuery(route.query, "artifacts"), hash: route.hash }));
@@ -567,10 +573,6 @@ watch([isOpen, historyOpen, searchOpen], ([opened, history, search]) => {
   if (!opened || !history || search) closeChatActions();
 });
 
-// A pinned chat follows navigation, but assigning a chat ID only changes the query.
-watch(() => route.path, () => {
-  assistantStore.suppressPageContext = false;
-});
 watch(() => route.fullPath, () => {
   closeChatActions();
 });

@@ -233,7 +233,8 @@ describe("Alert details modal", () => {
     });
     await router.push("/events?assistant=stored");
     await flushPromises();
-    expect(drawer.get(composerChip).text()).toBe("Events");
+    expect(drawer.get(".assistant-chat-message-user .assistant-context-chip").text()).toContain(id);
+    expect(drawer.find(composerChip).exists()).toBe(false);
     await router.push("/events?assistant=new");
     await flushPromises();
     expect(drawer.get(composerChip).text()).toBe("Events");

@@ -487,7 +487,7 @@ describe("Assistant Drawer", () => {
     expect(wrapper.find(chip).exists()).toBe(false);
     await router.push("/services/prod/worker?assistant=explanation");
     await flushPromises();
-    expect(wrapper.get(chip).text()).toBe("prod / worker");
+    expect(wrapper.find(chip).exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -2218,6 +2218,8 @@ describe("Assistant message attachments", () => {
     const input = wrapper.get<HTMLTextAreaElement>(".assistant-chat-form textarea");
     expect(input.element.value).toBe("Check usage");
     expect(wrapper.find(chip).exists()).toBe(false);
+    await router.push(`${pageB}?assistant=new`);
+    expect(wrapper.find(chip).exists()).toBe(false);
     const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
       status: "completed", conversation_id: "chat-1", request_id: "request", answer: "Test reply",
     });
@@ -2229,7 +2231,7 @@ describe("Assistant message attachments", () => {
     expect(wrapper.find(chip).exists()).toBe(false);
     await wrapper.get('button[aria-label="New chat"]').trigger("click");
     await flushPromises();
-    expect(wrapper.get(chip).text()).toBe("prod / api");
+    expect(wrapper.get(chip).text()).toBe("prod / worker");
     wrapper.unmount();
   });
 
@@ -2258,10 +2260,58 @@ describe("Assistant message attachments", () => {
     await router.push(`${pageA}?assistant=chat-2&reply=2`);
     await flushPromises();
     expect(wrapper.find(chip).exists()).toBe(false);
-    await router.push(`${pageB}?assistant=chat-2`);
+    await router.push(`${pageA}?assistant=new`);
+    expect(wrapper.find(chip).exists()).toBe(false);
+    await router.push(`${pageB}?assistant=new`);
     expect(wrapper.get(chip).text()).toBe("prod / worker");
-    await router.push(`${pageA}?assistant=chat-2`);
+    await router.push(`${pageA}?assistant=new`);
     expect(wrapper.get(chip).text()).toBe("prod / api");
+    wrapper.unmount();
+  });
+
+  it.each(["new", "chats"])("only attaches the page to the first question from %s", async (start) => {
+    const { wrapper, router } = await mountAttachedDrawer(start);
+    const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
+      status: "completed", conversation_id: "chat-1", request_id: "request", answer: "Test reply",
+    });
+    const form = wrapper.get(start === "new" ? ".assistant-chat-form" : ".assistant-history-form");
+    await form.get("textarea").setValue("Check the service");
+    await form.trigger("submit");
+    await flushPromises();
+    expect(send.mock.calls[0][0].context).toEqual([serviceA]);
+    const chip = ".assistant-chat-form .assistant-context-chip";
+    expect(wrapper.find(chip).exists()).toBe(false);
+
+    await router.push(pageA);
+    await router.push(`${pageA}?assistant=chats`);
+    await flushPromises();
+    await router.push(`${pageA}?assistant=chat-1`);
+    await flushPromises();
+    expect(assistantApi.getAssistantChat).not.toHaveBeenCalled();
+    expect(wrapper.get(".assistant-chat-message-user .assistant-context-chip").text()).toBe("prod / api");
+    expect(wrapper.find(chip).exists()).toBe(false);
+    await wrapper.get(".assistant-chat-form textarea").setValue("Continue");
+    await wrapper.get(".assistant-chat-form").trigger("submit");
+    await flushPromises();
+    expect(send.mock.calls[1][0]).toMatchObject({ conversation_id: "chat-1", message: "Continue" });
+    expect(send.mock.calls[1][0]).not.toHaveProperty("context");
+    wrapper.unmount();
+  });
+
+  it("omits page context when opening a saved chat even if it has no messages", async () => {
+    const { wrapper, router } = await mountAttachedDrawer("chat-2");
+    const chip = ".assistant-chat-form .assistant-context-chip";
+    expect(wrapper.find(chip).exists()).toBe(false);
+    await router.push(`${pageB}?assistant=chat-2`);
+    expect(wrapper.find(chip).exists()).toBe(false);
+    const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
+      status: "completed", conversation_id: "chat-2", request_id: "request", answer: "Test reply",
+    });
+    await wrapper.get(".assistant-chat-form textarea").setValue("Continue");
+    await wrapper.get(".assistant-chat-form").trigger("submit");
+    await flushPromises();
+    expect(send.mock.calls[0][0]).toMatchObject({ conversation_id: "chat-2", message: "Continue" });
+    expect(send.mock.calls[0][0]).not.toHaveProperty("context");
     wrapper.unmount();
   });
 
@@ -2280,7 +2330,7 @@ describe("Assistant message attachments", () => {
 
     await router.push(`${pageB}?assistant=chat-1`);
     await flushPromises();
-    expect(wrapper.get(".assistant-chat-form .assistant-context-chip").text()).toBe("prod / worker");
+    expect(wrapper.find(".assistant-chat-form .assistant-context-chip").exists()).toBe(false);
     const historical = wrapper.get(".assistant-chat-message-user .assistant-context-chip");
     expect(historical.text()).toBe("prod / api");
     expect(historical.find("button").exists()).toBe(false);
@@ -2309,7 +2359,7 @@ describe("Assistant message attachments", () => {
     await router.push(`${pageB}?assistant=stored`);
     await flushPromises();
     expect(wrapper.findAll(".assistant-chat-message-user .assistant-context-chip")).toHaveLength(2);
-    expect(wrapper.get(".assistant-chat-form .assistant-context-chip").text()).toBe("prod / worker");
+    expect(wrapper.find(".assistant-chat-form .assistant-context-chip").exists()).toBe(false);
     await wrapper.get(".assistant-selection button").trigger("click");
     expect(send.mock.lastCall?.[0]).toMatchObject({
       message: "logs", context: [serviceA, { type: "task", params: { task_id: "jep5mwqqy2q8kgx3j7csf1z6p" } }],
@@ -2366,6 +2416,9 @@ describe("Assistant message attachments", () => {
     expect(wrapper.find(chip).exists()).toBe(false);
     deployment.unmount();
     overview.closeDeploymentDetailsModal();
+    await flushPromises();
+    expect(wrapper.find(chip).exists()).toBe(false);
+    await wrapper.get('button[aria-label="New chat"]').trigger("click");
     await flushPromises();
     expect(wrapper.get(chip).text()).toBe("prod / api");
     wrapper.unmount();
