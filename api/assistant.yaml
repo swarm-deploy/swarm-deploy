@@ -285,21 +285,12 @@ paths:
 components:
   responses:
     AssistantStorageUnavailable:
-      description: The configured dedicated Assistant database was unavailable at startup.
+      description: The dedicated Assistant database was unavailable at startup (error code `assistant_storage_unavailable`).
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/AssistantStorageError'
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
   schemas:
-    AssistantStorageError:
-      type: object
-      required: [error_code, error_message]
-      properties:
-        error_code:
-          type: string
-          enum: [assistant_storage_unavailable]
-        error_message:
-          type: string
     AssistantSuggestion:
       type: object
       required: [id, title, prompt]

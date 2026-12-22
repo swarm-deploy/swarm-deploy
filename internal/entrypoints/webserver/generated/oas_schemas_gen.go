@@ -2181,79 +2181,6 @@ func (s *AssistantSelectionOption) SetValue(val string) {
 	s.Value = val
 }
 
-// Ref: #/components/schemas/AssistantStorageError
-type AssistantStorageError struct {
-	ErrorCode    AssistantStorageErrorErrorCode `json:"error_code"`
-	ErrorMessage string                         `json:"error_message"`
-}
-
-// GetErrorCode returns the value of ErrorCode.
-func (s *AssistantStorageError) GetErrorCode() AssistantStorageErrorErrorCode {
-	return s.ErrorCode
-}
-
-// GetErrorMessage returns the value of ErrorMessage.
-func (s *AssistantStorageError) GetErrorMessage() string {
-	return s.ErrorMessage
-}
-
-// SetErrorCode sets the value of ErrorCode.
-func (s *AssistantStorageError) SetErrorCode(val AssistantStorageErrorErrorCode) {
-	s.ErrorCode = val
-}
-
-// SetErrorMessage sets the value of ErrorMessage.
-func (s *AssistantStorageError) SetErrorMessage(val string) {
-	s.ErrorMessage = val
-}
-
-func (*AssistantStorageError) assistantChatRes()               {}
-func (*AssistantStorageError) exportAssistantChatMarkdownRes() {}
-func (*AssistantStorageError) generateAssistantPostmortemRes() {}
-func (*AssistantStorageError) getAssistantChatRes()            {}
-func (*AssistantStorageError) getAssistantPostmortemRes()      {}
-func (*AssistantStorageError) getAssistantSuggestionsRes()     {}
-func (*AssistantStorageError) getAssistantUsageRes()           {}
-func (*AssistantStorageError) listAssistantArtifactsRes()      {}
-func (*AssistantStorageError) listAssistantChatsRes()          {}
-func (*AssistantStorageError) markAssistantChatReadRes()       {}
-func (*AssistantStorageError) renameAssistantChatRes()         {}
-func (*AssistantStorageError) searchAssistantPostmortemsRes()  {}
-
-type AssistantStorageErrorErrorCode string
-
-const (
-	AssistantStorageErrorErrorCodeAssistantStorageUnavailable AssistantStorageErrorErrorCode = "assistant_storage_unavailable"
-)
-
-// AllValues returns all AssistantStorageErrorErrorCode values.
-func (AssistantStorageErrorErrorCode) AllValues() []AssistantStorageErrorErrorCode {
-	return []AssistantStorageErrorErrorCode{
-		AssistantStorageErrorErrorCodeAssistantStorageUnavailable,
-	}
-}
-
-// MarshalText implements encoding.TextMarshaler.
-func (s AssistantStorageErrorErrorCode) MarshalText() ([]byte, error) {
-	switch s {
-	case AssistantStorageErrorErrorCodeAssistantStorageUnavailable:
-		return []byte(s), nil
-	default:
-		return nil, errors.Errorf("invalid value: %q", s)
-	}
-}
-
-// UnmarshalText implements encoding.TextUnmarshaler.
-func (s *AssistantStorageErrorErrorCode) UnmarshalText(data []byte) error {
-	switch AssistantStorageErrorErrorCode(data) {
-	case AssistantStorageErrorErrorCodeAssistantStorageUnavailable:
-		*s = AssistantStorageErrorErrorCodeAssistantStorageUnavailable
-		return nil
-	default:
-		return errors.Errorf("invalid value: %q", data)
-	}
-}
-
 // Ref: #/components/schemas/AssistantSuggestion
 type AssistantSuggestion struct {
 	ID     string `json:"id"`
@@ -5661,6 +5588,47 @@ func (s *EnvironmentVariable) SetValue(val string) {
 func (s *EnvironmentVariable) SetEncoded(val bool) {
 	s.Encoded = val
 }
+
+// Ref: #/components/schemas/ErrorResponse
+type ErrorResponse struct {
+	// Stable machine-readable error code.
+	ErrorCode string `json:"error_code"`
+	// Human-readable error message.
+	ErrorMessage string `json:"error_message"`
+}
+
+// GetErrorCode returns the value of ErrorCode.
+func (s *ErrorResponse) GetErrorCode() string {
+	return s.ErrorCode
+}
+
+// GetErrorMessage returns the value of ErrorMessage.
+func (s *ErrorResponse) GetErrorMessage() string {
+	return s.ErrorMessage
+}
+
+// SetErrorCode sets the value of ErrorCode.
+func (s *ErrorResponse) SetErrorCode(val string) {
+	s.ErrorCode = val
+}
+
+// SetErrorMessage sets the value of ErrorMessage.
+func (s *ErrorResponse) SetErrorMessage(val string) {
+	s.ErrorMessage = val
+}
+
+func (*ErrorResponse) assistantChatRes()               {}
+func (*ErrorResponse) exportAssistantChatMarkdownRes() {}
+func (*ErrorResponse) generateAssistantPostmortemRes() {}
+func (*ErrorResponse) getAssistantChatRes()            {}
+func (*ErrorResponse) getAssistantPostmortemRes()      {}
+func (*ErrorResponse) getAssistantSuggestionsRes()     {}
+func (*ErrorResponse) getAssistantUsageRes()           {}
+func (*ErrorResponse) listAssistantArtifactsRes()      {}
+func (*ErrorResponse) listAssistantChatsRes()          {}
+func (*ErrorResponse) markAssistantChatReadRes()       {}
+func (*ErrorResponse) renameAssistantChatRes()         {}
+func (*ErrorResponse) searchAssistantPostmortemsRes()  {}
 
 // Ref: #/components/schemas/EventCategory
 type EventCategory string

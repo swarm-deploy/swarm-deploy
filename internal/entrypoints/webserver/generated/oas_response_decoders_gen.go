@@ -84,7 +84,7 @@ func decodeAssistantChatResponse(resp *http.Response) (res AssistantChatRes, _ e
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -100,15 +100,6 @@ func decodeAssistantChatResponse(resp *http.Response) (res AssistantChatRes, _ e
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -261,7 +252,7 @@ func decodeExportAssistantChatMarkdownResponse(resp *http.Response) (res ExportA
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -277,15 +268,6 @@ func decodeExportAssistantChatMarkdownResponse(resp *http.Response) (res ExportA
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -355,7 +337,7 @@ func decodeGenerateAssistantPostmortemResponse(resp *http.Response) (res Generat
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -371,15 +353,6 @@ func decodeGenerateAssistantPostmortemResponse(resp *http.Response) (res Generat
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -499,7 +472,7 @@ func decodeGetAssistantChatResponse(resp *http.Response) (res GetAssistantChatRe
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -515,15 +488,6 @@ func decodeGetAssistantChatResponse(resp *http.Response) (res GetAssistantChatRe
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -593,7 +557,7 @@ func decodeGetAssistantPostmortemResponse(resp *http.Response) (res GetAssistant
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -609,15 +573,6 @@ func decodeGetAssistantPostmortemResponse(resp *http.Response) (res GetAssistant
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -687,7 +642,7 @@ func decodeGetAssistantSuggestionsResponse(resp *http.Response) (res GetAssistan
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -703,15 +658,6 @@ func decodeGetAssistantSuggestionsResponse(resp *http.Response) (res GetAssistan
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -781,7 +727,7 @@ func decodeGetAssistantUsageResponse(resp *http.Response) (res GetAssistantUsage
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -797,15 +743,6 @@ func decodeGetAssistantUsageResponse(resp *http.Response) (res GetAssistantUsage
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -2211,7 +2148,7 @@ func decodeListAssistantArtifactsResponse(resp *http.Response) (res ListAssistan
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -2227,15 +2164,6 @@ func decodeListAssistantArtifactsResponse(resp *http.Response) (res ListAssistan
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -2305,7 +2233,7 @@ func decodeListAssistantChatsResponse(resp *http.Response) (res ListAssistantCha
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -2321,15 +2249,6 @@ func decodeListAssistantChatsResponse(resp *http.Response) (res ListAssistantCha
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -3587,7 +3506,7 @@ func decodeMarkAssistantChatReadResponse(resp *http.Response) (res MarkAssistant
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -3603,15 +3522,6 @@ func decodeMarkAssistantChatReadResponse(resp *http.Response) (res MarkAssistant
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -3790,7 +3700,7 @@ func decodeRenameAssistantChatResponse(resp *http.Response) (res RenameAssistant
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -3806,15 +3716,6 @@ func decodeRenameAssistantChatResponse(resp *http.Response) (res RenameAssistant
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:
@@ -3952,7 +3853,7 @@ func decodeSearchAssistantPostmortemsResponse(resp *http.Response) (res SearchAs
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response AssistantStorageError
+			var response ErrorResponse
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -3968,15 +3869,6 @@ func decodeSearchAssistantPostmortemsResponse(resp *http.Response) (res SearchAs
 					Err:         err,
 				}
 				return res, err
-			}
-			// Validate response.
-			if err := func() error {
-				if err := response.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return res, errors.Wrap(err, "validate")
 			}
 			return &response, nil
 		default:

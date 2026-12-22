@@ -35,7 +35,7 @@ func encodeAssistantChatResponse(response AssistantChatRes, w http.ResponseWrite
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -110,7 +110,7 @@ func encodeExportAssistantChatMarkdownResponse(response ExportAssistantChatMarkd
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -143,7 +143,7 @@ func encodeGenerateAssistantPostmortemResponse(response GenerateAssistantPostmor
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -190,7 +190,7 @@ func encodeGetAssistantChatResponse(response GetAssistantChatRes, w http.Respons
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -223,7 +223,7 @@ func encodeGetAssistantPostmortemResponse(response GetAssistantPostmortemRes, w 
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -256,7 +256,7 @@ func encodeGetAssistantSuggestionsResponse(response GetAssistantSuggestionsRes, 
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -289,7 +289,7 @@ func encodeGetAssistantUsageResponse(response GetAssistantUsageRes, w http.Respo
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -870,7 +870,7 @@ func encodeListAssistantArtifactsResponse(response ListAssistantArtifactsRes, w 
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -903,7 +903,7 @@ func encodeListAssistantChatsResponse(response ListAssistantChatsRes, w http.Res
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -1345,7 +1345,7 @@ func encodeMarkAssistantChatReadResponse(response MarkAssistantChatReadRes, w ht
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -1424,7 +1424,7 @@ func encodeRenameAssistantChatResponse(response RenameAssistantChatRes, w http.R
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))
@@ -1485,7 +1485,7 @@ func encodeSearchAssistantPostmortemsResponse(response SearchAssistantPostmortem
 
 		return nil
 
-	case *AssistantStorageError:
+	case *ErrorResponse:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		span.SetStatus(codes.Error, http.StatusText(503))

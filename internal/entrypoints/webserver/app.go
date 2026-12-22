@@ -126,8 +126,8 @@ func injectRuntimeConfig(indexBytes []byte, basePath, locale string) []byte {
 
 // Keep the guard inside authentication and base-path routing, including raw Markdown exports.
 func withUnavailableAssistant(next *generated.Server, localizer *texts.Localizer) http.Handler {
-	response := generated.AssistantStorageError{
-		ErrorCode:    generated.AssistantStorageErrorErrorCodeAssistantStorageUnavailable,
+	response := generated.ErrorResponse{
+		ErrorCode:    "assistant_storage_unavailable",
 		ErrorMessage: localizer.Text("http.storage_unavailable"),
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
