@@ -5,6 +5,11 @@ import "go.opentelemetry.io/otel/attribute"
 const EventDeliveryAttempt = attribute.Key("swarm-deploy.events.delivery.attempt")
 
 var (
+	AssistantContextCount     = attribute.Key("context.count")
+	AssistantValidationResult = attribute.Key("validation.result")
+	AssistantValidationRule   = attribute.Key("validation.rule")
+	AssistantValidationReason = attribute.Key("validation.reason")
+
 	FilePath                 = attribute.Key("file.path")
 	FileMode                 = attribute.Key("file.mode")
 	FileSize                 = attribute.Key("file.size")

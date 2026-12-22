@@ -13,6 +13,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
@@ -39,7 +40,7 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 		definitions:   assistantTestToolDefinitions(),
 		executeResult: `{"stack":"core","service":"api","replicas":2}`,
 	}
-	assistantService := NewService(Config{
+	assistantService := newTestChatService(Config{
 		Localizer:      testAssistantTexts(t, "en"),
 		SystemTimezone: time.UTC,
 		Enabled:        true, ModelName: "test-model", MaxTokens: 64,
@@ -59,8 +60,27 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 	assert.Equal(t, 1, requests, "initial turn must call the model once to prepare the operation")
 	assert.Empty(t, tools.calls)
 
+	invalid := assistantService.Chat(context.Background(), domain.ChatRequest{
+		ConversationID: first.ConversationID, Message: "да", RequestID: "invalid-context",
+		Context: []domain.MessageContext{
+			domain.NewMessageContext(domain.ServiceContextParams{Stack: "core", Service: "api"}),
+			domain.NewMessageContext(domain.NodeContextParams{NodeID: "invalid"}),
+		},
+	})
+	var rejection *messagecontext.ValidationError
+	require.ErrorAs(t, invalid.RequestError, &rejection)
+	assert.Nil(t, assistantService.runs.get("invalid-context"))
+	_, stillPending := assistantService.operations.Pending(first.ConversationID)
+	assert.True(t, stillPending)
+	assert.Empty(t, tools.calls)
+
 	second := assistantService.Chat(
-		context.Background(), domain.ChatRequest{ConversationID: first.ConversationID, Message: "да"},
+		context.Background(), domain.ChatRequest{
+			ConversationID: first.ConversationID, Message: "да",
+			Context: []domain.MessageContext{domain.NewMessageContext(domain.ServiceContextParams{
+				Stack: "other", Service: "web",
+			})},
+		},
 	)
 	require.Equal(t, domain.StatusCompleted, second.Status)
 	assert.Contains(t, second.Answer, "Service restart completed successfully")
@@ -98,7 +118,7 @@ func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testin
 		definitions:   assistantTestToolDefinitions(),
 		executeResult: `{"stack":"prod","service":"api","replicas":4}`,
 	}
-	assistantService := NewService(Config{
+	assistantService := newTestChatService(Config{
 		Localizer:      testAssistantTexts(t, "ru"),
 		SystemTimezone: time.UTC,
 		Enabled:        true, ModelName: "test-model", MaxTokens: 64,
@@ -153,7 +173,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 	defer server.Close()
 
 	history := newSQLHistory(t)
-	assistantService := NewService(Config{
+	assistantService := newTestChatService(Config{
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens:               64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: history,

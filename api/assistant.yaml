@@ -20,7 +20,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AssistantChatRequest'
+            example:
+              message: Why is this service restarting?
+              context:
+                - type: service
+                  params: {stack: wheremy-beer, service: web-gateway}
       responses:
+        '400':
+          description: An attached reference is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -294,6 +305,9 @@ components:
           type: string
         prompt:
           type: string
+        context:
+          $ref: '#/components/schemas/AssistantMessageContexts'
+          description: References for this suggestion alone. Omit for questions without a target.
     AssistantSuggestionsResponse:
       type: object
       required: [suggestions]
@@ -303,6 +317,225 @@ components:
           maxItems: 4
           items:
             $ref: '#/components/schemas/AssistantSuggestion'
+    AssistantMessageContexts:
+      type: array
+      maxItems: 8
+      items:
+        $ref: '#/components/schemas/AssistantMessageContext'
+    AssistantMessageContext:
+      oneOf:
+        - $ref: '#/components/schemas/AssistantContextStack'
+        - $ref: '#/components/schemas/AssistantContextService'
+        - $ref: '#/components/schemas/AssistantContextDeployment'
+        - $ref: '#/components/schemas/AssistantContextCommit'
+        - $ref: '#/components/schemas/AssistantContextAlert'
+        - $ref: '#/components/schemas/AssistantContextNode'
+        - $ref: '#/components/schemas/AssistantContextTask'
+        - $ref: '#/components/schemas/AssistantContextSecret'
+        - $ref: '#/components/schemas/AssistantContextNetwork'
+        - $ref: '#/components/schemas/AssistantContextPage'
+      discriminator:
+        propertyName: type
+        mapping:
+          stack: '#/components/schemas/AssistantContextStack'
+          service: '#/components/schemas/AssistantContextService'
+          deployment: '#/components/schemas/AssistantContextDeployment'
+          commit: '#/components/schemas/AssistantContextCommit'
+          alert: '#/components/schemas/AssistantContextAlert'
+          node: '#/components/schemas/AssistantContextNode'
+          task: '#/components/schemas/AssistantContextTask'
+          secret: '#/components/schemas/AssistantContextSecret'
+          network: '#/components/schemas/AssistantContextNetwork'
+          page: '#/components/schemas/AssistantContextPage'
+    AssistantContextStack:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [stack]
+        params:
+          type: object
+          additionalProperties: false
+          required: [stack]
+          properties:
+            stack:
+              type: string
+              minLength: 1
+              maxLength: 255
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    AssistantContextService:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [service]
+        params:
+          type: object
+          additionalProperties: false
+          required: [stack, service]
+          properties:
+            stack:
+              type: string
+              minLength: 1
+              maxLength: 255
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+            service:
+              type: string
+              minLength: 1
+              maxLength: 255
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    AssistantContextDeployment:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [deployment]
+        params:
+          type: object
+          additionalProperties: false
+          required: [deployment_id]
+          properties:
+            deployment_id:
+              type: string
+              minLength: 36
+              maxLength: 36
+              pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+            attempt_id:
+              type: string
+              minLength: 36
+              maxLength: 36
+              pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+    AssistantContextCommit:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [commit]
+        params:
+          type: object
+          additionalProperties: false
+          required: [commit]
+          properties:
+            commit:
+              type: string
+              description: Full Git commit hash.
+              minLength: 40
+              maxLength: 40
+              pattern: '^[a-f0-9]{40}$'
+    AssistantContextAlert:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [alert]
+        params:
+          type: object
+          additionalProperties: false
+          required: [alert_id]
+          properties:
+            alert_id:
+              type: string
+              minLength: 36
+              maxLength: 36
+              pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+    AssistantContextNode:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [node]
+        params:
+          type: object
+          additionalProperties: false
+          required: [node_id]
+          properties:
+            node_id:
+              type: string
+              minLength: 25
+              maxLength: 25
+              pattern: '^[a-z0-9]{25}$'
+    AssistantContextTask:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [task]
+        params:
+          type: object
+          additionalProperties: false
+          required: [task_id]
+          properties:
+            task_id:
+              type: string
+              minLength: 25
+              maxLength: 25
+              pattern: '^[a-z0-9]{25}$'
+    AssistantContextSecret:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [secret]
+        params:
+          type: object
+          additionalProperties: false
+          required: [secret_name]
+          properties:
+            secret_name:
+              type: string
+              minLength: 1
+              maxLength: 64
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    AssistantContextNetwork:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [network]
+        params:
+          type: object
+          additionalProperties: false
+          required: [network_name]
+          properties:
+            network_name:
+              type: string
+              minLength: 1
+              maxLength: 255
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    AssistantContextPage:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [page]
+        params:
+          type: object
+          additionalProperties: false
+          required: [page]
+          properties:
+            page:
+              type: string
+              enum: [secrets, deployments, cluster, realtime, events]
     AssistantChatRequest:
       type: object
       properties:
@@ -312,6 +545,9 @@ components:
           type: string
         message:
           type: string
+        context:
+          $ref: '#/components/schemas/AssistantMessageContexts'
+          description: Ordered references attached to a new user message. Omit for polling.
         title:
           type: string
           maxLength: 60
@@ -551,6 +787,9 @@ components:
           enum: [user, assistant, system]
         content:
           type: string
+        context:
+          $ref: '#/components/schemas/AssistantMessageContexts'
+          description: References saved with this user message.
         activity:
           type: array
           items:

@@ -14,12 +14,14 @@ const assistantStore = vi.hoisted(() => ({
 
 vi.mock("../../stores/assistant", () => ({ useAssistantStore: () => assistantStore }));
 
+const hash = "abcdef0123456789abcdef0123456789abcdef01";
+
 function openCommitDetails() {
   const store = useOverviewStore();
   store.commitDetailsModalOpen = true;
-  store.commitDetailsHash = "abcdef012345";
+  store.commitDetailsHash = hash;
   store.commitDetailsData = {
-    full_hash: "abcdef012345",
+    full_hash: hash,
     author: "Developer",
     message: "Keep the explanation action compact",
     date: "2026-10-10T10:00:00Z",
@@ -74,9 +76,20 @@ describe("Commit Details modal", () => {
     wrapper.unmount();
   });
 
+  it("does not submit a partial hash as a commit reference", async () => {
+    const store = openCommitDetails();
+    store.commitDetailsData!.full_hash = "abc123";
+    const wrapper = mount(CommitDetailsModal);
+    const button = wrapper.get<HTMLButtonElement>('[aria-label="Explain commit"]');
+    expect(button.element.disabled).toBe(true);
+    await button.trigger("click");
+    expect(assistantStore.sendMessage).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it.each([
-    { locale: "en", label: "Explain commit", prompt: "Explain changes in git commit: abcdef012345" },
-    { locale: "ru", label: "Объяснить коммит", prompt: "Объясни изменения в коммите Git: abcdef012345" },
+    { locale: "en", label: "Explain commit", prompt: "Explain the changes in this Git commit." },
+    { locale: "ru", label: "Объяснить коммит", prompt: "Объясни изменения в этом коммите Git." },
   ] as const)("opens an assistant chat with the commit prompt in $locale", async ({ locale, label, prompt }) => {
     i18n.global.locale.value = locale;
     const store = openCommitDetails();
@@ -87,7 +100,9 @@ describe("Commit Details modal", () => {
 
     expect(store.commitDetailsModalOpen).toBe(false);
     expect(router.currentRoute.value.fullPath).toBe("/?assistant=new&tab=services#commit");
-    expect(assistantStore.sendMessage).toHaveBeenCalledWith(prompt);
+    expect(assistantStore.sendMessage).toHaveBeenCalledWith(
+      prompt, [{ type: "commit", params: { commit: hash } }], (locale === "en" ? "Commit " : "Коммит ") + hash,
+    );
     wrapper.unmount();
   });
 });

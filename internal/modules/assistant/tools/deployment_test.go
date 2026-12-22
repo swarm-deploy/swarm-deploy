@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	deploymentmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/domain"
@@ -150,4 +151,22 @@ func deploymentToolCompose(index int) compose.File {
 		Name: "api", Image: "api:" + string(rune('a'+index)),
 		Environment: compose.Environment{Map: map[string]string{"API_TOKEN": "plaintext-secret"}},
 	}}}}
+}
+
+func TestDeploymentGetAllowed(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		tools []string
+		want  bool
+	}{
+		{name: "all tools by default", want: true},
+		{name: "deployment details enabled", tools: []string{"deployment_list", " deployment_get "}, want: true},
+		{name: "list only", tools: []string{"deployment_list"}},
+		{name: "service diagnostics only", tools: []string{"target_resolve", "service_health_get", "service_task_list", "service_logs_get"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			executor := NewExecutor(Dependencies{Spec: config.Spec{Assistant: config.AssistantSpec{Tools: tc.tools}}})
+			assert.Equal(t, tc.want, executor.DeploymentGetAllowed())
+		})
+	}
 }

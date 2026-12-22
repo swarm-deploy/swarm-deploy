@@ -15,6 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -38,6 +39,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
+	"go.opentelemetry.io/otel"
 )
 
 // State describes the outcome of assistant initialization for the process lifetime.
@@ -57,6 +59,8 @@ type Module struct {
 	State State
 	// Service is absent when dedicated storage could not be initialized.
 	Service Assistant
+	// CanExplainDeployment enables the UI action that requires deployment_get.
+	CanExplainDeployment bool
 }
 
 // Container supplies dependencies required by the assistant module.
@@ -159,6 +163,7 @@ func InitModule(
 		return nil, fmt.Errorf("initialize chat template: %w", err)
 	}
 	service := chat.NewService(chat.Config{
+		MessageContexts:         newMessageContextValidator(),
 		MarkdownRenderer:        chatRenderer,
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
@@ -180,8 +185,16 @@ func InitModule(
 	}, conversationStorage, resourcesModule.ServiceStore, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 
-	return moduleWithIndex(eventModule.Dispatcher, &Module{State: StateAvailable, Service: service},
-		dispatcher.External(ragBundle.subscriber))
+	return moduleWithIndex(eventModule.Dispatcher, &Module{
+		State: StateAvailable, Service: service, CanExplainDeployment: toolExecutor.DeploymentGetAllowed(),
+	}, dispatcher.External(ragBundle.subscriber))
+}
+
+func newMessageContextValidator() *messagecontext.MessageContextValidator {
+	return messagecontext.NewMessageContextValidator(
+		otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"),
+		messagecontext.LimitRule{}, messagecontext.ReferencesRule{}, messagecontext.DuplicatesRule{},
+	)
 }
 
 func moduleWithIndex(bus dispatcher.Dispatcher, mod *Module, index dispatcher.Subscriber) (*Module, error) {

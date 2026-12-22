@@ -1283,7 +1283,16 @@ body {
 }
 
 .assistant-history-form {
-  display: none;
+  margin: 0;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.assistant-history-error {
+  margin: 0 0 6px;
+  color: var(--error);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
 }
 
 .assistant-new-chat-row,
@@ -1731,6 +1740,31 @@ body {
 
 .assistant-composer {
   position: relative;
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--surface-input);
+}
+
+.assistant-composer:focus-within {
+  outline: 1px solid var(--accent-focus);
+  border-color: var(--accent-border);
+}
+
+.assistant-composer-context,
+.assistant-message-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.assistant-composer-context {
+  padding: 0 48px 6px 8px;
+}
+
+.assistant-message-context {
+  margin-top: 6px;
 }
 
 .assistant-composer textarea {
@@ -1742,9 +1776,9 @@ body {
   field-sizing: content;
   overflow-y: auto;
   resize: none;
-  border: 1px solid var(--border-default);
+  border: 0;
   border-radius: 10px;
-  background: var(--surface-input);
+  background: transparent;
   color: var(--text);
   padding: 13px 44px 13px 12px;
   box-shadow: none;
@@ -1754,8 +1788,7 @@ body {
 }
 
 .assistant-composer textarea:focus {
-  outline: 1px solid var(--accent-focus);
-  border-color: var(--accent-border);
+  outline: none;
 }
 
 .assistant-composer textarea::placeholder {
@@ -1914,20 +1947,6 @@ body {
   .assistant-history-actions-trigger {
     width: 36px;
     flex-basis: 36px;
-  }
-
-  .assistant-history-form {
-    display: block;
-    margin: 0;
-    padding: 8px 10px;
-    border-top: 1px solid var(--line);
-  }
-
-  .assistant-history-error {
-    margin: 0 0 6px;
-    color: var(--error);
-    font-size: 0.82rem;
-    overflow-wrap: anywhere;
   }
 
   .assistant-drawer-body {

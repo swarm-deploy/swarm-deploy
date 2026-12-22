@@ -5,11 +5,11 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
-	"time"
 	"unicode"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 )
@@ -60,17 +60,14 @@ func (h *handler) latestServiceSuggestion(
 		return generated.AssistantSuggestion{}, false, err
 	}
 
-	stackName := singleLine(service.StackName)
-	serviceName := singleLine(service.ServiceName)
-	if stackName == "" || serviceName == "" {
-		return generated.AssistantSuggestion{}, false, nil
+	ref := domain.NewMessageContext(domain.ServiceContextParams{Stack: service.StackName, Service: service.ServiceName})
+	suggestion := generated.AssistantSuggestion{
+		ID:      "latest-service-logs",
+		Title:   h.assistantTexts.Format("suggestions.service_logs.title", map[string]any{"Service": service.ServiceName}),
+		Prompt:  h.assistantTexts.Text("suggestions.service_logs.prompt"),
+		Context: toGeneratedAssistantContexts([]domain.MessageContext{ref}),
 	}
-	data := map[string]any{"Service": serviceName, "Stack": stackName}
-	return generated.AssistantSuggestion{
-		ID:     "latest-service-logs",
-		Title:  h.assistantTexts.Format("suggestions.service_logs.title", data),
-		Prompt: h.assistantTexts.Format("suggestions.service_logs.prompt", data),
-	}, true, nil
+	return suggestion, suggestion.Validate() == nil, nil
 }
 
 func (h *handler) latestAlertSuggestion(
@@ -90,41 +87,17 @@ func (h *handler) latestAlertSuggestion(
 func assistantAlertSuggestion(
 	localizer *texts.Localizer, alert alertdomain.Alert,
 ) (generated.AssistantSuggestion, bool) {
-	alertID := singleLine(alert.ID)
-	if alertID == "" || alert.OpenedAt.IsZero() {
+	if alert.OpenedAt.IsZero() {
 		return generated.AssistantSuggestion{}, false
 	}
-
-	question := alertQuestion(localizer, alert)
-	stack := ""
-	if alert.ResourceType == alertdomain.ResourceTypeStack {
-		stack = alert.ResourceID
+	ref := domain.NewMessageContext(domain.AlertContextParams{AlertID: alert.ID})
+	suggestion := generated.AssistantSuggestion{
+		ID:      "latest-alert",
+		Title:   alertQuestion(localizer, alert),
+		Prompt:  localizer.Text("suggestions.alert.prompt"),
+		Context: toGeneratedAssistantContexts([]domain.MessageContext{ref}),
 	}
-	fields := []struct{ id, value string }{
-		{"id", alertID},
-		{"type", string(alert.Kind)},
-		{"status", string(alert.Status)},
-		{"resource_type", string(alert.ResourceType)},
-		{"resource_id", alert.ResourceID},
-		{"stack", stack},
-		{"deployment_id", alert.DeploymentID},
-		{"failure_stage", alert.FailureStage},
-		{"error_code", alert.ErrorCode},
-		{"commit", alert.Commit},
-		{"created_at", alert.OpenedAt.UTC().Format(time.RFC3339Nano)},
-	}
-
-	contextLines := make([]string, 0, len(fields))
-	for _, field := range fields {
-		if value := singleLine(field.value); value != "" {
-			line := localizer.Format("suggestions.alert.field."+field.id, map[string]any{"Value": value})
-			contextLines = append(contextLines, line)
-		}
-	}
-	prompt := localizer.Format("suggestions.alert.prompt", map[string]any{
-		"Question": question, "Context": strings.Join(contextLines, "\n"),
-	})
-	return generated.AssistantSuggestion{ID: "latest-alert", Title: question, Prompt: prompt}, true
+	return suggestion, suggestion.Validate() == nil
 }
 
 func alertQuestion(localizer *texts.Localizer, alert alertdomain.Alert) string {

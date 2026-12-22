@@ -43,7 +43,7 @@ func (s *InMemoryConversationStorage) Get(conversationID string) (domain.Convers
 		return domain.Conversation{}, false
 	}
 
-	conversationData.Turns = slices.Clone(conversationData.Turns)
+	conversationData.Turns = cloneTurns(conversationData.Turns)
 	return conversationData, true
 }
 
@@ -59,7 +59,7 @@ func (s *InMemoryConversationStorage) Replace(conversationID string, readOnly bo
 	s.pruneLocked(now)
 	s.conversations[conversationID] = domain.Conversation{
 		ReadOnly:      readOnly,
-		Turns:         slices.Clone(turns),
+		Turns:         cloneTurns(turns),
 		LastMessageAt: now,
 	}
 }
@@ -81,4 +81,12 @@ func (s *InMemoryConversationStorage) isExpired(conversationData domain.Conversa
 	}
 	cutoff := now.Add(-s.ttl)
 	return conversationData.LastMessageAt.IsZero() || conversationData.LastMessageAt.Before(cutoff)
+}
+
+func cloneTurns(turns []domain.Turn) []domain.Turn {
+	cloned := slices.Clone(turns)
+	for i := range cloned {
+		cloned[i].Context = slices.Clone(cloned[i].Context)
+	}
+	return cloned
 }

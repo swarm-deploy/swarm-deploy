@@ -9,6 +9,7 @@ import AppInfoPopover from "../common/AppInfoPopover.vue";
 import AppModal from "../common/AppModal.vue";
 import { fetchDeploymentInitJobLogs } from "../../api/overview";
 import type { DeploymentAttempt, DeploymentChange, DeploymentInitJobExecution } from "../../api/types";
+import { canExplainDeployment } from "../../runtimeConfig";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
 import { openNewAssistantChat } from "../../router/assistant";
@@ -35,6 +36,8 @@ type ResourceSection = {
 const store = useOverviewStore();
 const router = useRouter();
 const assistantStore = useAssistantStore();
+const explanationAvailable = canExplainDeployment();
+const explainDisabled = computed(() => !explanationAvailable || !assistantStore.enabled || assistantStore.pending);
 const modal = ref<InstanceType<typeof AppModal> | null>(null);
 function defaultTab(status?: string): DetailsTab {
   return status === "succeeded" ? "changes" : "attempts";
@@ -362,25 +365,20 @@ async function copyAttemptDiagnostic(attempt: DeploymentAttempt) {
   }, 1200);
 }
 async function explainAttempt(attempt: DeploymentAttempt) {
-  if (!detail.value || !assistantStore.enabled || assistantStore.pending) return;
+  if (!detail.value || explainDisabled.value) return;
 
-  const changedServiceNames = detail.value.changes
-    .filter((change) => change.resourceType.replace(/s$/, "") === "service")
-    .map((change) => change.resourceName)
-    .filter(Boolean);
-  const snapshotServiceNames = (detail.value.services ?? []).map((service) => service.name).filter(Boolean);
-  const serviceNames = [...new Set(changedServiceNames.length > 0 ? changedServiceNames : snapshotServiceNames)];
-  const message = t("assistant.explainDeploymentPrompt", {
-    deployment: detail.value.id,
-    stack: detail.value.stack,
-    services: serviceNames.join(", ") || t("assistant.unknownService"),
-    diagnostic: attemptDiagnostic(attempt),
-  });
+  const reference = {
+    type: "deployment",
+    params: { deployment_id: detail.value.id, attempt_id: attempt.id },
+  } as const;
+  const message = t("assistant.explainDeploymentPrompt");
+  const title = t("assistant.deploymentChatTitle", { id: detail.value.id, attempt: attempt.number });
 
   modal.value?.forgetReturnFocus();
-  if (!await openNewAssistantChat(router, { ...router.currentRoute.value.query, deployment_id: undefined })) return;
+  const query = { ...router.currentRoute.value.query, deployment_id: undefined };
+  if (!await openNewAssistantChat(router, "prepared", query)) return;
   close();
-  await assistantStore.sendMessage(message);
+  await assistantStore.sendMessage(message, [reference], title);
 }
 function onEscape(event: KeyboardEvent) {
   if (infoOpen.value) {
@@ -555,7 +553,11 @@ watch(activeTab, dismissInfo);
                   <div v-if="attempt.status !== 'succeeded'" class="deployment-attempt-details-heading">
                     <strong>{{ t('deployments.diagnostics') }}</strong>
                     <div class="deployment-attempt-details-actions">
-                      <AppButton variant="secondary" compact :disabled="!assistantStore.enabled || assistantStore.pending" @click="explainAttempt(attempt)">{{ t('assistant.explainDeploymentError') }}</AppButton>
+                      <AppButton
+                        variant="secondary" compact :disabled="explainDisabled"
+                        :title="explanationAvailable ? undefined : t('assistant.explainDeploymentUnavailable')"
+                        @click="explainAttempt(attempt)"
+                      >{{ t('assistant.explainDeploymentError') }}</AppButton>
                       <AppButton variant="secondary" compact @click="copyAttemptDiagnostic(attempt)">{{ copiedAttemptID === attempt.id ? t('common.copied') : t('common.copy') }}</AppButton>
                     </div>
                   </div>

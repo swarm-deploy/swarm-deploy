@@ -265,6 +265,12 @@ func nodeJournalAllowedInSet(allowlist map[string]struct{}) bool {
 	return allowed
 }
 
+// DeploymentGetAllowed reports whether the assistant can inspect a selected deployment attempt.
+func (e *Executor) DeploymentGetAllowed() bool {
+	_, allowed := e.configToolAllowlist[string(config.AssistantToolNameDeploymentGet)]
+	return len(e.configToolAllowlist) == 0 || allowed
+}
+
 // Definitions returns available assistant tool metadata.
 func (e *Executor) Definitions() []routing.ToolDefinition {
 	return e.definitions

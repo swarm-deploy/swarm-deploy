@@ -102,7 +102,7 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 			return assistantdomain.CompletionResponse{}, nil
 		}
 	})
-	service := NewService(Config{
+	service := newTestChatService(Config{
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
@@ -193,7 +193,7 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 				"references":{"alert_ids":[],"deployment_ids":[]},"incident_started_at":null,"incident_ended_at":null}`}, nil
 		}),
 	)
-	service := NewService(Config{
+	service := newTestChatService(Config{
 		Localizer: localizer, SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,

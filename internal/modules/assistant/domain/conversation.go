@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json/v2"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,6 +27,8 @@ type Turn struct {
 	Role string `json:"role"`
 	// Content is a raw message text.
 	Content string `json:"content"`
+	// Context contains the references attached to this user message.
+	Context []MessageContext `json:"context,omitempty"`
 	// Activity contains safe execution trace metadata for assistant turns.
 	Activity []string `json:"activity,omitempty"`
 	// Selection contains structured reply options rendered by clients.
@@ -320,6 +323,12 @@ func buildChatTitle(turns []Turn) string {
 // MessageForModel converts a persisted conversation turn into model input.
 func MessageForModel(turn Turn) ModelMessage {
 	message := ModelMessage{Role: turn.Role, Content: turn.Content}
+	if turn.Role == "user" && len(turn.Context) > 0 {
+		// Validated references contain only typed strings and always encode as compact JSON.
+		if attached, err := json.Marshal(turn.Context); err == nil {
+			message.Content += "\n\nAttached references: " + string(attached)
+		}
+	}
 	if turn.Role != roleAssistant || len(turn.Artifacts) == 0 {
 		return message
 	}

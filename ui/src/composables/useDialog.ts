@@ -11,7 +11,11 @@ import {
 } from "vue";
 
 // The last opened dialog owns keyboard input, including dialogs nested over another dialog.
-const dialogStack = shallowRef<symbol[]>([]);
+const dialogStack = shallowRef<{ id: symbol; labelledby: string | undefined }[]>([]);
+
+export function useTopDialog() {
+  return computed(() => dialogStack.value.at(-1));
+}
 
 const focusableSelector = [
   "a[href]",
@@ -25,6 +29,7 @@ const focusableSelector = [
 
 interface DialogOptions {
   open: MaybeRefOrGetter<boolean>;
+  labelledby?: MaybeRefOrGetter<string>;
   closeDisabled: MaybeRefOrGetter<boolean>;
   closeOnEscape: MaybeRefOrGetter<boolean>;
   initialFocus?: MaybeRefOrGetter<string | undefined>;
@@ -36,7 +41,7 @@ export function useDialog(options: DialogOptions) {
   const dialog = ref<HTMLElement | null>(null);
   const closeButton = ref<HTMLButtonElement | null>(null);
   const id = Symbol("dialog");
-  const topmost = computed(() => dialogStack.value.at(-1) === id);
+  const topmost = computed(() => dialogStack.value.at(-1)?.id === id);
   const inactive = computed(() => toValue(options.open) && !topmost.value);
   let returnFocus: HTMLElement | null = null;
   let disposed = false;
@@ -85,7 +90,7 @@ export function useDialog(options: DialogOptions) {
 
   function deactivate() {
     const wasTopmost = topmost.value;
-    dialogStack.value = dialogStack.value.filter((entry) => entry !== id);
+    dialogStack.value = dialogStack.value.filter((entry) => entry.id !== id);
     const target = returnFocus;
     returnFocus = null;
     if (!wasTopmost || !target?.isConnected) return;
@@ -102,7 +107,7 @@ export function useDialog(options: DialogOptions) {
     }
 
     returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogStack.value = [...dialogStack.value.filter((entry) => entry !== id), id];
+    dialogStack.value = [...dialogStack.value.filter((entry) => entry.id !== id), { id, labelledby: toValue(options.labelledby) }];
     await nextTick();
     if (disposed || !toValue(options.open) || !topmost.value) return;
 

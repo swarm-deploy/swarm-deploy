@@ -399,7 +399,7 @@ func (e *Engine) prepareLoadedOperation(
 		state.terminalTool = OperationPrepareToolName
 		return state.answer, nil
 	}
-	if operations.IsAffirmativeReply(state.userMessage) {
+	if operations.IsAffirmativeReply(state.question.Content) {
 		state.answer = e.config.Localizer.Text("operation.none_pending")
 		state.terminalTool = OperationPrepareToolName
 		return state.answer, nil
