@@ -59,6 +59,8 @@ type Module struct {
 	State State
 	// Service is absent when dedicated storage could not be initialized.
 	Service Assistant
+	// CanExplainDeployment enables the UI action that requires deployment_get.
+	CanExplainDeployment bool
 }
 
 // Container supplies dependencies required by the assistant module.
@@ -183,8 +185,9 @@ func InitModule(
 	}, conversationStorage, resourcesModule.ServiceStore, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 
-	return moduleWithIndex(eventModule.Dispatcher, &Module{State: StateAvailable, Service: service},
-		dispatcher.External(ragBundle.subscriber))
+	return moduleWithIndex(eventModule.Dispatcher, &Module{
+		State: StateAvailable, Service: service, CanExplainDeployment: toolExecutor.DeploymentGetAllowed(),
+	}, dispatcher.External(ragBundle.subscriber))
 }
 
 func newMessageContextValidator() *messagecontext.MessageContextValidator {

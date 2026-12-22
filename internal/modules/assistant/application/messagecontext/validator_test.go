@@ -38,7 +38,7 @@ func TestMessageContextValidator(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := tracetest.NewSpanRecorder()
-			provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+			provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()), sdktrace.WithSpanProcessor(recorder))
 			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
 			tracer := provider.Tracer("test")
 			deadline := time.Now().Add(time.Minute)

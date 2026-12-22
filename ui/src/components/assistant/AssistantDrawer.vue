@@ -738,14 +738,16 @@ watch(
 );
 
 async function submitMessage() {
-  const text = messageInput.value.trim();
+  const draft = messageInput.value;
+  const text = draft.trim();
   if (!text || composerDisabled.value) {
     return;
   }
 
   const references = visibleContext.value;
   messageInput.value = "";
-  await assistantStore.sendMessage(text, references);
+  const result = await assistantStore.sendMessage(text, references);
+  if (result === "invalid_request" && !messageInput.value) messageInput.value = draft;
   await nextTick();
   focusComposer();
 }

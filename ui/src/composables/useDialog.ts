@@ -13,8 +13,8 @@ import {
 // The last opened dialog owns keyboard input, including dialogs nested over another dialog.
 const dialogStack = shallowRef<{ id: symbol; labelledby: string | undefined }[]>([]);
 
-export function useTopDialogLabel() {
-  return computed(() => dialogStack.value.at(-1)?.labelledby);
+export function useTopDialog() {
+  return computed(() => dialogStack.value.at(-1));
 }
 
 const focusableSelector = [

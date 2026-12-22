@@ -145,6 +145,10 @@
       "realtime": "В реальном времени",
       "events": "События"
     },
+    "explainDeploymentUnavailable": "Чтобы объяснить ошибку, ассистенту нужен доступ к deployment_get.",
+    "deploymentChatTitle": "Деплой №{attempt} · {id}",
+    "alertChatTitle": "Расследование · {id}",
+    "postmortemChatTitle": "Postmortem · {id}",
     "explainDeploymentPrompt": "Объясни ошибку этой попытки деплоя.",
     "from": "С",
     "generatePostmortem": "Сгенерировать postmortem",

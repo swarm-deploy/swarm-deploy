@@ -612,6 +612,7 @@ export type AssistantMessageContext =
   | { type: "page"; params: { page: AssistantContextPage } };
 
 export interface AssistantChatRequest {
+  title?: string;
   context?: AssistantMessageContext[];
   conversation_id?: string;
   request_id?: string;

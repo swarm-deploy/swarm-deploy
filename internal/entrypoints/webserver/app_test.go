@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -240,7 +241,7 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 				"index.html":    &fstest.MapFile{Data: []byte("<html><head></head><body>app</body></html>")},
 				"assets/app.js": &fstest.MapFile{Data: []byte("console.log('app')")},
 			}
-			handler := buildRouter(testCase.basePath, "en", config.WebPWASpec{}, apiHandler, uiFS)
+			handler := buildRouter(uiRuntimeConfig{BasePath: testCase.basePath, Locale: "en"}, config.WebPWASpec{}, apiHandler, uiFS)
 
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, testCase.requestPath, nil)
@@ -256,11 +257,22 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 	}
 }
 
+func TestDeploymentExplanationCapability(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		runtime := uiRuntimeConfig{BasePath: "/", Locale: "en", CanExplainDeployment: enabled}
+		handler := buildRouter(runtime, config.WebPWASpec{}, http.NotFoundHandler(), ui.FS)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/deployments", nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), `"canExplainDeployment":`+strconv.FormatBool(enabled))
+	}
+}
+
 func TestBuildSPAFallbackRejectsNonReadRequests(t *testing.T) {
 	uiFS := fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte("<html><head></head><body>app</body></html>")},
 	}
-	handler := buildSPAFallbackHandler(fs.FS(uiFS), "/", "en", config.WebPWASpec{})
+	handler := buildSPAFallbackHandler(fs.FS(uiFS), uiRuntimeConfig{BasePath: "/", Locale: "en"}, config.WebPWASpec{})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/overview", nil))
 
@@ -347,7 +359,7 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const origin = "https://swarm.example"
-			handler := buildRouter(tc.basePath, tc.locale, tc.pwa, http.NotFoundHandler(), uiFS)
+			handler := buildRouter(uiRuntimeConfig{BasePath: tc.basePath, Locale: tc.locale}, tc.pwa, http.NotFoundHandler(), uiFS)
 			page := httptest.NewRequest(http.MethodGet, origin+tc.prefix+"/services/app/api", nil)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, page)

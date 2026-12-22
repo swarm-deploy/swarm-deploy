@@ -12,6 +12,7 @@ import type { AssistantChatHistory, AssistantChatResponse, AssistantPostmortem }
 import { i18n } from "../../i18n";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
+import AppModal from "../common/AppModal.vue";
 import CommitDetailsModal from "../overview/CommitDetailsModal.vue";
 import { useUIStore } from "../../stores/ui";
 import AssistantDrawer from "./AssistantDrawer.vue";
@@ -2301,6 +2302,92 @@ describe("Assistant message attachments", () => {
     expect(send.mock.lastCall?.[0]).toMatchObject({ message: "Check restarts", context: [serviceA] });
     expect(wrapper.find(".assistant-chat-message-user").exists()).toBe(false);
     expect(wrapper.text()).toContain("Invalid attachment at context[0]");
+    wrapper.unmount();
+  });
+
+  it("hides background references under a commit and preserves a dismissed deployment", async () => {
+    const { wrapper } = await mountAttachedDrawer();
+    const overview = useOverviewStore();
+    const id = "550e8400-e29b-41d4-a716-446655440000";
+    overview.deploymentDetailsID = id;
+    overview.deploymentDetailsModalOpen = true;
+    const deployment = mount(AppModal, { props: { open: true, labelledby: "deployment-details-title" } });
+    await flushPromises();
+    const chip = ".assistant-chat-form .assistant-context-chip";
+    expect(wrapper.get(chip).text()).toContain(id);
+    await wrapper.get(chip + " button").trigger("click");
+    const commit = mount(AppModal, { props: { open: true, labelledby: "commit-details-title" } });
+    await flushPromises();
+    expect(wrapper.find(chip).exists()).toBe(false);
+    const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
+      status: "completed", conversation_id: "chat-1", request_id: "request", answer: "Test reply",
+    });
+    await wrapper.get(".assistant-chat-form textarea").setValue("Check this");
+    await wrapper.get(".assistant-chat-form").trigger("submit");
+    await flushPromises();
+    expect(send.mock.calls[0][0]).not.toHaveProperty("context");
+    commit.unmount();
+    await flushPromises();
+    expect(wrapper.find(chip).exists()).toBe(false);
+    deployment.unmount();
+    overview.closeDeploymentDetailsModal();
+    await flushPromises();
+    expect(wrapper.get(chip).text()).toBe("prod / api");
+    wrapper.unmount();
+  });
+
+  it("restores a rejected draft so it can be resent without the attachment", async () => {
+    const { wrapper } = await mountAttachedDrawer();
+    const send = vi.spyOn(assistantApi, "sendAssistantChat")
+      .mockRejectedValueOnce(new ApiError("Invalid attachment", 400, { error_code: "invalid_context" }))
+      .mockResolvedValueOnce({ status: "completed", conversation_id: "chat-1", request_id: "request", answer: "OK" });
+    const form = wrapper.get(".assistant-chat-form");
+    const input = form.get("textarea");
+    const draft = "  Check the logs\nand explain the failure  ";
+    await input.setValue(draft);
+    await form.trigger("submit");
+    await flushPromises();
+    expect(input.element.value).toBe(draft);
+    expect(wrapper.text()).toContain("Invalid attachment");
+    expect(wrapper.find(".assistant-chat-message-user").exists()).toBe(false);
+    await form.get(".assistant-context-remove").trigger("click");
+    await form.trigger("submit");
+    await flushPromises();
+    expect(send.mock.calls[1][0].message).toBe(draft.trim());
+    expect(send.mock.calls[1][0]).not.toHaveProperty("context");
+    expect(input.element.value).toBe("");
+    wrapper.unmount();
+  });
+
+  it("keeps an accepted question when refreshing the chat list returns 400", async () => {
+    const { wrapper } = await mountAttachedDrawer("chat-1");
+    vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
+      status: "completed", conversation_id: "chat-1", request_id: "request", answer: "OK",
+    });
+    vi.mocked(assistantApi.listAssistantChats).mockRejectedValueOnce(new ApiError("List failed", 400));
+    const form = wrapper.get(".assistant-chat-form");
+    await form.get("textarea").setValue("Check logs");
+    await form.trigger("submit");
+    await flushPromises();
+    expect(wrapper.get(".assistant-chat-message-user").text()).toContain("Check logs");
+    expect(form.get("textarea").element.value).toBe("");
+    expect(wrapper.text()).toContain("List failed");
+    wrapper.unmount();
+  });
+
+  it("sends a searchable action title only when creating the chat", async () => {
+    const { wrapper } = await mountAttachedDrawer();
+    const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
+      status: "completed", conversation_id: "chat-1", request_id: "request", answer: "Test reply",
+    });
+    const store = useAssistantStore();
+    const id = "550e8400-e29b-41d4-a716-446655440000";
+    const title = "Investigation · " + id;
+    const reference = { type: "alert", params: { alert_id: id } } as const;
+    await store.sendMessage("Investigate this alert.", [reference], title);
+    expect(send.mock.calls[0][0]).toMatchObject({ title, message: "Investigate this alert.", context: [reference] });
+    await store.sendMessage("Continue", [], "Other title");
+    expect(send.mock.calls[1][0]).not.toHaveProperty("title");
     wrapper.unmount();
   });
 

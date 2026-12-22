@@ -324,7 +324,9 @@ export const useAssistantStore = defineStore("assistant", {
         });
       }
     },
-    async sendMessage(message: string, references: readonly AssistantMessageContext[] = []) {
+    async sendMessage(
+      message: string, references: readonly AssistantMessageContext[] = [], title?: string,
+    ): Promise<void | "invalid_request"> {
       if (this.pending) {
         return;
       }
@@ -342,9 +344,11 @@ export const useAssistantStore = defineStore("assistant", {
       this.activity = [];
       this.pending = true;
 
+      let response: AssistantChatResponse | undefined;
       try {
-        const response = await this.pollSelectedChat({
+        response = await this.pollSelectedChat({
           conversation_id: conversationID || undefined,
+          ...(!conversationID && title && { title }),
           message,
           ...(context && { context }),
         }, generation);
@@ -360,14 +364,13 @@ export const useAssistantStore = defineStore("assistant", {
         }
       } catch (error) {
         if (this.isCurrentChat(generation)) {
-          if (error instanceof ApiError && error.status === 400) {
+          // A failed poll or history refresh must not undo an accepted question.
+          if (!response && !this.activeRequestID && error instanceof ApiError && error.status === 400) {
             this.messages.splice(optimisticIndex, 1);
-            this.activeRequestID = "";
-            this.activity = [];
             this.pushMessage("system", error.message);
-          } else {
-            this.showRequestError(error);
+            return "invalid_request";
           }
+          this.showRequestError(error);
         }
       } finally {
         if (this.isCurrentChat(generation)) {

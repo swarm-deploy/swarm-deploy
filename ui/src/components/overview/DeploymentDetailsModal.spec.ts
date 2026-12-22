@@ -73,7 +73,10 @@ describe("Deployment Details modal", () => {
     apiMocks.fetchDeploymentInitJobLogs.mockReset();
   });
   afterEach(() => {
-    i18n.global.locale.value = "en"; config.global.plugins = []; });
+    document.getElementById("swarm-deploy-runtime-config")?.remove();
+    i18n.global.locale.value = "en";
+    config.global.plugins = [];
+  });
 
   it("closes the modal and restores focus before navigating to the stack", async () => {
     const store = useOverviewStore();
@@ -266,6 +269,30 @@ describe("Deployment Details modal", () => {
     wrapper.unmount();
   });
 
+  it.each(["en", "ru"] as const)("keeps diagnostics available without deployment_get (%s)", async (locale) => {
+    i18n.global.locale.value = locale;
+    const runtime = document.createElement("script");
+    runtime.id = "swarm-deploy-runtime-config";
+    runtime.type = "application/json";
+    runtime.textContent = JSON.stringify({ canExplainDeployment: false });
+    document.head.append(runtime);
+    const store = useOverviewStore();
+    store.deploymentDetailsData = deployment();
+    store.deploymentDetailsModalOpen = true;
+    const wrapper = mount(DeploymentDetailsModal);
+    await wrapper.get(".deployment-attempt-row summary").trigger("click");
+    const details = wrapper.get(".deployment-attempt-details");
+    const [explain, copy] = details.findAll("button");
+    expect(explain.attributes("disabled")).toBeDefined();
+    expect(explain.attributes("title")).toContain("deployment_get");
+    await explain.trigger("click");
+    expect(assistantStore.sendMessage).not.toHaveBeenCalled();
+    expect(store.deploymentDetailsModalOpen).toBe(true);
+    expect(details.get("code").text()).toContain("image not found");
+    expect(copy.attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it.each([
     { locale: "en", label: "Explain", prompt: "Explain the error in this deployment attempt." },
     { locale: "ru", label: "Объяснить", prompt: "Объясни ошибку этой попытки деплоя." },
@@ -298,7 +325,7 @@ describe("Deployment Details modal", () => {
     expect(assistantStore.sendMessage).toHaveBeenCalledWith(prompt, [{
       type: "deployment",
       params: { deployment_id: deploymentID, attempt_id: olderAttemptID },
-    }]);
+    }], (locale === "en" ? "Deployment #1 · " : "Деплой №1 · ") + deploymentID);
     wrapper.unmount();
   });
 

@@ -3,7 +3,7 @@ import { useRoute, type RouteLocationNormalizedLoaded } from "vue-router";
 
 import type { AssistantMessageContext } from "../api/types";
 import { useOverviewStore } from "../stores/overview";
-import { useTopDialogLabel } from "./useDialog";
+import { useTopDialog } from "./useDialog";
 
 type ContextRoute = Pick<RouteLocationNormalizedLoaded, "name" | "params">;
 type ContextModal = { type: "alert" | "deployment"; id: string };
@@ -73,20 +73,24 @@ export function assistantContextKey(ref: AssistantMessageContext): string {
 export function useAssistantContext() {
   const route = useRoute();
   const overview = useOverviewStore();
-  const topDialog = useTopDialogLabel();
+  const topDialog = useTopDialog();
   const current = computed(() => {
-    if (topDialog.value === "alert-details-title" && overview.alertDetailsModalOpen) {
+    if (topDialog.value?.labelledby === "alert-details-title" && overview.alertDetailsModalOpen) {
       return resolveAssistantContext(route, { type: "alert", id: overview.alertDetailsID });
     }
-    if (topDialog.value === "deployment-details-title" && overview.deploymentDetailsModalOpen) {
+    if (topDialog.value?.labelledby === "deployment-details-title" && overview.deploymentDetailsModalOpen) {
       return resolveAssistantContext(route, { type: "deployment", id: overview.deploymentDetailsID });
     }
-    return resolveAssistantContext(route);
+    if (!topDialog.value) return resolveAssistantContext(route);
   });
 
   const key = computed(() => current.value ? assistantContextKey(current.value) : "");
   const dismissedKey = ref("");
-  watch(key, () => { dismissedKey.value = ""; });
+  watch(key, (next) => {
+    // A nested dialog temporarily hides the object without changing it.
+    if (!next && topDialog.value) return;
+    if (next !== dismissedKey.value) dismissedKey.value = "";
+  });
 
   const visible = computed(() => current.value && key.value !== dismissedKey.value ? [current.value] : []);
   function dismiss() {

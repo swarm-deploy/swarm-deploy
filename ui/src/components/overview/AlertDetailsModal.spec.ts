@@ -192,11 +192,11 @@ describe("Alert details modal", () => {
   });
 
   it.each([
-    ["en", "open", "Investigate with assistant", "Investigate this alert."],
-    ["en", "resolved", "Create postmortem", "Investigate this alert and create a postmortem."],
-    ["ru", "open", "Расследовать с ассистентом", "Расследуй этот алерт."],
-    ["ru", "resolved", "Создать postmortem", "Расследуй этот алерт и создай postmortem."],
-  ] as const)("opens a new chat with an attached alert (%s, %s)", async (locale, status, label, prompt) => {
+    ["en", "open", "Investigate with assistant", "Investigate this alert.", "Investigation"],
+    ["en", "resolved", "Create postmortem", "Investigate this alert and create a postmortem.", "Postmortem"],
+    ["ru", "open", "Расследовать с ассистентом", "Расследуй этот алерт.", "Расследование"],
+    ["ru", "resolved", "Создать postmortem", "Расследуй этот алерт и создай postmortem.", "Postmortem"],
+  ] as const)("opens a new chat with an attached alert (%s, %s)", async (locale, status, label, prompt, title) => {
     i18n.global.locale.value = locale;
     const id = "550e8400-e29b-41d4-a716-446655440000";
     const { router, store, wrapper } = mountAlert({ id, status });
@@ -209,7 +209,7 @@ describe("Alert details modal", () => {
     await flushPromises();
 
     expect(router.currentRoute.value.query).toEqual({ assistant: "new" });
-    expect(send.mock.calls).toEqual([[prompt, [{ type: "alert", params: { alert_id: id } }]]]);
+    expect(send.mock.calls).toEqual([[prompt, [{ type: "alert", params: { alert_id: id } }], `${title} · ${id}`]]);
     expect(store.alertDetailsModalOpen).toBe(false);
     wrapper.unmount();
   });

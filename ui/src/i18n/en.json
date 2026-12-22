@@ -145,6 +145,10 @@
       "realtime": "Realtime",
       "events": "Events"
     },
+    "explainDeploymentUnavailable": "The assistant needs access to deployment_get to explain this attempt.",
+    "deploymentChatTitle": "Deployment #{attempt} · {id}",
+    "alertChatTitle": "Investigation · {id}",
+    "postmortemChatTitle": "Postmortem · {id}",
     "explainDeploymentPrompt": "Explain the error in this deployment attempt.",
     "from": "From",
     "generatePostmortem": "Generate postmortem",
