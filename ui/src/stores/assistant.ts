@@ -47,6 +47,7 @@ export interface AssistantMessage {
 interface AssistantState {
   enabled: boolean;
   prefilledPrompt: string;
+  suppressPageContext: boolean;
   pending: boolean;
   conversationID: string;
   readOnly: boolean;
@@ -68,6 +69,7 @@ export const useAssistantStore = defineStore("assistant", {
   state: (): AssistantState => ({
     enabled: true,
     prefilledPrompt: "",
+    suppressPageContext: false,
     pending: false,
     conversationID: "",
     readOnly: false,
@@ -152,6 +154,7 @@ export const useAssistantStore = defineStore("assistant", {
     },
     newChat() {
       this.beginChatGeneration();
+      this.suppressPageContext = false;
       this.pending = false;
       this.chatHistoryStale = false;
       this.conversationID = "";
@@ -185,6 +188,7 @@ export const useAssistantStore = defineStore("assistant", {
       // Set pending together with the messages, so the chat never shows an unanswered question while a reply is running.
       this.pending = Boolean(active);
       this.chatHistoryStale = false;
+      if (this.conversationID !== chat.id) this.suppressPageContext = false;
       this.conversationID = chat.id;
       this.readOnly = chat.read_only;
       this.conversationTitle = chat.title;

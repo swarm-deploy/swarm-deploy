@@ -104,15 +104,7 @@ const historyOpen = computed(
 const chatOpen = computed(
   () => !historyOpen.value && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
 );
-const visibleContext = computed(() => {
-  const [reference] = pageContext.value;
-  // Closing the alert dialog exposes Events behind the ongoing investigation.
-  if (chatOpen.value && reference?.type === "page" && reference.params.page === "events") {
-    const firstMessage = messages.value[0];
-    if (firstMessage?.context?.some((item) => item.type === "alert")) return [];
-  }
-  return pageContext.value;
-});
+const visibleContext = computed(() => chatOpen.value && assistantStore.suppressPageContext ? [] : pageContext.value);
 const historyLoading = computed(() => assistantStore.historyLoading);
 const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
 const artifactsRoute = computed(() => ({ query: assistantQuery(route.query, "artifacts"), hash: route.hash }));
@@ -537,7 +529,7 @@ async function newChat() {
     return;
   }
 
-  await openNewAssistantChat(router);
+  await openNewAssistantChat(router, "empty");
 }
 
 async function closeDrawer() {
@@ -575,6 +567,10 @@ watch([isOpen, historyOpen, searchOpen], ([opened, history, search]) => {
   if (!opened || !history || search) closeChatActions();
 });
 
+// A pinned chat follows navigation, but assigning a chat ID only changes the query.
+watch(() => route.path, () => {
+  assistantStore.suppressPageContext = false;
+});
 watch(() => route.fullPath, () => {
   closeChatActions();
 });

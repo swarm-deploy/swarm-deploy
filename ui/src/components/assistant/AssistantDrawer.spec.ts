@@ -10,6 +10,7 @@ import * as cronApi from "../../api/cron";
 import * as assistantApi from "../../api/assistant";
 import type { AssistantChatHistory, AssistantChatResponse, AssistantPostmortem } from "../../api/types";
 import { i18n } from "../../i18n";
+import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
 import AppModal from "../common/AppModal.vue";
@@ -442,7 +443,9 @@ describe("Assistant Drawer", () => {
     wrapper.unmount();
   });
 
-  it.each(["/", "/?assistant=chat-1"])("opens an explanation from %s at its saved chat URL", async (path) => {
+  it.each([
+    "/", "/services/prod/api?assistant=chat-1", "/services/prod/api?assistant=new",
+  ])("opens an explanation from %s without the background context", async (path) => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const router = createRouter({ history: createMemoryHistory(), routes });
@@ -471,6 +474,9 @@ describe("Assistant Drawer", () => {
 
     expect(router.currentRoute.value.query.assistant).toBe("explanation");
     expect(send.mock.calls[0][0].conversation_id).toBeUndefined();
+    expect(send.mock.calls[0][0]).not.toHaveProperty("context");
+    const chip = ".assistant-chat-form .assistant-context-chip";
+    expect(wrapper.find(chip).exists()).toBe(false);
     expect(wrapper.get(".assistant-chat-message-user").text()).toContain("abc123");
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     finish({
@@ -478,6 +484,10 @@ describe("Assistant Drawer", () => {
     });
     await flushPromises();
     expect(wrapper.get<HTMLTextAreaElement>(".assistant-chat-form textarea").element.disabled).toBe(false);
+    expect(wrapper.find(chip).exists()).toBe(false);
+    await router.push("/services/prod/worker?assistant=explanation");
+    await flushPromises();
+    expect(wrapper.get(chip).text()).toBe("prod / worker");
     wrapper.unmount();
   });
 
@@ -2197,6 +2207,31 @@ describe("Assistant message attachments", () => {
     await flushPromises();
     return { wrapper, router };
   }
+
+  it("keeps a prepared draft free of page context until a fresh chat is opened", async () => {
+    const { wrapper, router } = await mountAttachedDrawer();
+    const chip = ".assistant-chat-form .assistant-context-chip";
+    expect(wrapper.get(chip).text()).toBe("prod / api");
+    await openNewAssistantChat(router, "prepared");
+    useAssistantStore().prefilledPrompt = "Check usage";
+    await flushPromises();
+    const input = wrapper.get<HTMLTextAreaElement>(".assistant-chat-form textarea");
+    expect(input.element.value).toBe("Check usage");
+    expect(wrapper.find(chip).exists()).toBe(false);
+    const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
+      status: "completed", conversation_id: "chat-1", request_id: "request", answer: "Test reply",
+    });
+    await input.setValue("Check memory usage");
+    await wrapper.get(".assistant-chat-form").trigger("submit");
+    await flushPromises();
+    expect(send.mock.calls[0][0].message).toBe("Check memory usage");
+    expect(send.mock.calls[0][0]).not.toHaveProperty("context");
+    expect(wrapper.find(chip).exists()).toBe(false);
+    await wrapper.get('button[aria-label="New chat"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get(chip).text()).toBe("prod / api");
+    wrapper.unmount();
+  });
 
   it("keeps dismissal through sends, reopens and query changes until the object changes", async () => {
     const { wrapper, router } = await mountAttachedDrawer();

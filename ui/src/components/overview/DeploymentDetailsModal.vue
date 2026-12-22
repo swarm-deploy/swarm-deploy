@@ -375,7 +375,8 @@ async function explainAttempt(attempt: DeploymentAttempt) {
   const title = t("assistant.deploymentChatTitle", { id: detail.value.id, attempt: attempt.number });
 
   modal.value?.forgetReturnFocus();
-  if (!await openNewAssistantChat(router, { ...router.currentRoute.value.query, deployment_id: undefined })) return;
+  const query = { ...router.currentRoute.value.query, deployment_id: undefined };
+  if (!await openNewAssistantChat(router, "prepared", query)) return;
   close();
   await assistantStore.sendMessage(message, [reference], title);
 }

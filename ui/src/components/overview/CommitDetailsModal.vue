@@ -66,7 +66,7 @@ async function explainWithAI() {
   }
 
   modal.value?.forgetReturnFocus();
-  if (!await openNewAssistantChat(router)) return;
+  if (!await openNewAssistantChat(router, "prepared")) return;
   closeCommitDetailsModal();
   await assistantStore.sendMessage(t("assistant.explainCommitPrompt", { commit: commitHash }));
 }

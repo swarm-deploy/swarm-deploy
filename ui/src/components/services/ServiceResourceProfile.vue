@@ -129,7 +129,7 @@ function usageClass(value: number, limit: number) {
 async function analyze() {
   if (!assistant.enabled || assistant.pending || !profile.value) return;
   const prompt = t("resourceProfiles.analyzePrompt", { service: props.service, window: window.value });
-  if (await openNewAssistantChat(router)) assistant.prefilledPrompt = prompt;
+  if (await openNewAssistantChat(router, "prepared")) assistant.prefilledPrompt = prompt;
 }
 </script>
 

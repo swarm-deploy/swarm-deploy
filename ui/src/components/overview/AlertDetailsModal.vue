@@ -93,7 +93,7 @@ async function handleAssistantAction() {
   });
   const reference = { type: "alert", params: { alert_id: currentAlert.id } } as const;
   modal.value?.forgetReturnFocus();
-  if (!await openNewAssistantChat(router, assistantDestinationQuery())) return;
+  if (!await openNewAssistantChat(router, "prepared", assistantDestinationQuery())) return;
   closeAlertDetailsModal();
   await assistantStore.sendMessage(prompt, [reference], title);
 }

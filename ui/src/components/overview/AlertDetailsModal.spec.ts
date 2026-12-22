@@ -226,6 +226,14 @@ describe("Alert details modal", () => {
     await router.push("/events?assistant=chats");
     await flushPromises();
     expect(drawer.get(".assistant-history-form .assistant-context-chip").text()).toBe("Events");
+    vi.spyOn(assistantApi, "getAssistantChat").mockResolvedValue({
+      id: "stored", title: "Previous investigation", created_at: "", updated_at: "",
+      read_only: false, unread: false, incident_investigation: true,
+      messages: [{ role: "user", sequence: 0, content: "Investigate", context: [{ type: "alert", params: { alert_id: id } }] }],
+    });
+    await router.push("/events?assistant=stored");
+    await flushPromises();
+    expect(drawer.get(composerChip).text()).toBe("Events");
     await router.push("/events?assistant=new");
     await flushPromises();
     expect(drawer.get(composerChip).text()).toBe("Events");
