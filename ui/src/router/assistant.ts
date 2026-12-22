@@ -1,5 +1,5 @@
 import { isNavigationFailure, NavigationFailureType, type LocationQueryRaw, type Router } from "vue-router";
-import { useAssistantStore } from "../stores/assistant";
+import { useAssistantStore, type AssistantChatMode } from "../stores/assistant";
 
 export function assistantQuery(currentQuery: LocationQueryRaw, assistant?: string) {
   const query = { ...currentQuery };
@@ -27,7 +27,7 @@ export function assistantArtifactQuery(currentQuery: LocationQueryRaw, artifact?
 // The drawer selects a fresh chat when the route changes to "new".
 export async function openNewAssistantChat(
   router: Router,
-  mode: "empty" | "prepared",
+  mode: AssistantChatMode,
   query: LocationQueryRaw = router.currentRoute.value.query,
 ) {
   const route = router.currentRoute.value;
@@ -35,6 +35,6 @@ export async function openNewAssistantChat(
   const failure = await router.push({ query: assistantQuery(query, "new"), hash: route.hash });
   if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return false;
   if (route.query.assistant === "new") assistant.newChat();
-  assistant.suppressPageContext = mode === "prepared";
+  assistant.chatMode = mode;
   return true;
 }

@@ -107,7 +107,7 @@ const chatOpen = computed(
 const visibleContext = computed(() => {
   // The history composer always starts a separate chat.
   if (historyOpen.value) return pageContext.value;
-  if (route.query.assistant !== "new" || assistantStore.suppressPageContext) return [];
+  if (route.query.assistant !== "new" || assistantStore.chatMode !== "empty") return [];
   // A rejected first question leaves a validation notice alongside the editable draft.
   return messages.value.some((message) => message.role === "user") ? [] : pageContext.value;
 });

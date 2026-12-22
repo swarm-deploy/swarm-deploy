@@ -2213,7 +2213,9 @@ describe("Assistant message attachments", () => {
     const chip = ".assistant-chat-form .assistant-context-chip";
     expect(wrapper.get(chip).text()).toBe("prod / api");
     await openNewAssistantChat(router, "prepared");
-    useAssistantStore().prefilledPrompt = "Check usage";
+    const assistant = useAssistantStore();
+    expect(assistant.chatMode).toBe("prepared");
+    assistant.prefilledPrompt = "Check usage";
     await flushPromises();
     const input = wrapper.get<HTMLTextAreaElement>(".assistant-chat-form textarea");
     expect(input.element.value).toBe("Check usage");
@@ -2231,6 +2233,7 @@ describe("Assistant message attachments", () => {
     expect(wrapper.find(chip).exists()).toBe(false);
     await wrapper.get('button[aria-label="New chat"]').trigger("click");
     await flushPromises();
+    expect(assistant.chatMode).toBe("empty");
     expect(wrapper.get(chip).text()).toBe("prod / worker");
     wrapper.unmount();
   });

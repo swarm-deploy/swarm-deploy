@@ -108,7 +108,7 @@ describe("ServiceResourceProfile", () => {
     expect(router.currentRoute.value.query.assistant).toBe("new");
     expect(assistant.prefilledPrompt).toContain("prod_api over 24h");
     expect(assistant.prefilledPrompt).toContain("placement headroom");
-    expect(assistant.suppressPageContext).toBe(true);
+    expect(assistant.chatMode).toBe("prepared");
     assistant.enabled = false;
     await flushPromises();
     expect(wrapper.find(".resource-analyze").exists()).toBe(false);

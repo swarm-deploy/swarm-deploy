@@ -14,7 +14,7 @@ const apiMocks = vi.hoisted(() => ({ fetchDeploymentInitJobLogs: vi.fn() }));
 const assistantStore = vi.hoisted(() => ({
   enabled: true,
   pending: false,
-  suppressPageContext: false,
+  chatMode: "empty",
   sendMessage: vi.fn(async () => undefined),
 }));
 
@@ -70,7 +70,7 @@ describe("Deployment Details modal", () => {
     config.global.plugins = [router];
     assistantStore.enabled = true;
     assistantStore.pending = false;
-    assistantStore.suppressPageContext = false;
+    assistantStore.chatMode = "empty";
     assistantStore.sendMessage.mockClear();
     apiMocks.fetchDeploymentInitJobLogs.mockReset();
   });
@@ -324,7 +324,7 @@ describe("Deployment Details modal", () => {
 
     expect(store.deploymentDetailsModalOpen).toBe(false);
     expect(router.currentRoute.value.fullPath).toBe("/deployments?tab=recent&assistant=new#details");
-    expect(assistantStore.suppressPageContext).toBe(true);
+    expect(assistantStore.chatMode).toBe("prepared");
     expect(assistantStore.sendMessage).toHaveBeenCalledWith(prompt, [{
       type: "deployment",
       params: { deployment_id: deploymentID, attempt_id: olderAttemptID },
