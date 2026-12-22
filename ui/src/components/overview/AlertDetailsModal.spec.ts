@@ -4,10 +4,12 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
+import * as assistantApi from "../../api/assistant";
 import type { Alert, AlertFinding } from "../../api/types";
 import { i18n } from "../../i18n";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
+import AssistantDrawer from "../assistant/AssistantDrawer.vue";
 import AlertDetailsModal from "./AlertDetailsModal.vue";
 
 vi.hoisted(() => {
@@ -55,6 +57,7 @@ describe("Alert details modal", () => {
   afterEach(() => {
     i18n.global.locale.value = "en";
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("shows the open incident and offers an assistant investigation", () => {
@@ -188,6 +191,45 @@ describe("Alert details modal", () => {
     expect(link.props("to")).toEqual({ name: "service-details", params: { stack: "app", service: "api" } });
     await link.trigger("click");
     expect(store.alertDetailsModalOpen).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each(["resolved", "open"] as const)("omits Events from alert chat follow-ups (status %s)", async (status) => {
+    const id = "550e8400-e29b-41d4-a716-446655440000";
+    const { router, wrapper } = mountAlert({ id, status });
+    router.addRoute({ name: "events", path: "/events", component: { template: "<div />" } });
+    await router.push({ name: "events", query: { alert_id: id } });
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [] });
+    vi.spyOn(assistantApi, "getAssistantSuggestions").mockResolvedValue({ suggestions: [] });
+    const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValueOnce({
+      status: "in_progress", conversation_id: "chat-1", request_id: "request", poll_after_ms: 100,
+    }).mockResolvedValue({
+      status: "completed", conversation_id: "chat-1", request_id: "request", answer: "Test reply",
+    });
+    const drawer = mount(AssistantDrawer, { global: { plugins: [router] } });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await wrapper.get(".alert-details-actions button").trigger("click");
+    await flushPromises();
+    expect(send.mock.calls[0]?.[0].context).toEqual([{ type: "alert", params: { alert_id: id } }]);
+    const composerChip = ".assistant-chat-form .assistant-context-chip";
+    expect(drawer.find(composerChip).exists()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(drawer.get(".assistant-chat-message-user .assistant-context-chip").text()).toContain(id);
+    expect(drawer.find(composerChip).exists()).toBe(false);
+    await drawer.get(".assistant-chat-form textarea").setValue("What next?");
+    await drawer.get(".assistant-chat-form").trigger("submit");
+    await flushPromises();
+    expect(send.mock.lastCall?.[0]).toMatchObject({ conversation_id: "chat-1", message: "What next?" });
+    expect(send.mock.lastCall?.[0]).not.toHaveProperty("context");
+
+    await router.push("/events?assistant=chats");
+    await flushPromises();
+    expect(drawer.get(".assistant-history-form .assistant-context-chip").text()).toBe("Events");
+    await router.push("/events?assistant=new");
+    await flushPromises();
+    expect(drawer.get(composerChip).text()).toBe("Events");
+    drawer.unmount();
     wrapper.unmount();
   });
 

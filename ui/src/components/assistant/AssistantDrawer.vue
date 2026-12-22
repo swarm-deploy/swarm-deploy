@@ -29,7 +29,7 @@ const uiStore = useUIStore();
 const assistantStore = useAssistantStore();
 const route = useRoute();
 const router = useRouter();
-const { visible: visibleContext, dismiss: dismissContext } = useAssistantContext();
+const { visible: pageContext, dismiss: dismissContext } = useAssistantContext();
 const { isSupported: shareSupported, share } = useShare();
 
 const messageInput = ref("");
@@ -104,6 +104,15 @@ const historyOpen = computed(
 const chatOpen = computed(
   () => !historyOpen.value && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
 );
+const visibleContext = computed(() => {
+  const [reference] = pageContext.value;
+  // Closing the alert dialog exposes Events behind the ongoing investigation.
+  if (chatOpen.value && reference?.type === "page" && reference.params.page === "events") {
+    const firstMessage = messages.value[0];
+    if (firstMessage?.context?.some((item) => item.type === "alert")) return [];
+  }
+  return pageContext.value;
+});
 const historyLoading = computed(() => assistantStore.historyLoading);
 const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
 const artifactsRoute = computed(() => ({ query: assistantQuery(route.query, "artifacts"), hash: route.hash }));
