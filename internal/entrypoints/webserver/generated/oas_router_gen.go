@@ -2561,7 +2561,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 						r.name = GetAssistantSuggestionsOperation
 						r.summary = ""
 						r.operationID = "getAssistantSuggestions"
-						r.operationGroup = ""
+						r.operationGroup = "Assistant"
 						r.pathPattern = "/api/assistant/suggestions"
 						r.args = args
 						r.count = 0
@@ -2730,7 +2730,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									r.name = ListAssistantArtifactsOperation
 									r.summary = ""
 									r.operationID = "listAssistantArtifacts"
-									r.operationGroup = ""
+									r.operationGroup = "Assistant"
 									r.pathPattern = "/api/v1/assistant/artifacts"
 									r.args = args
 									r.count = 0
@@ -2754,7 +2754,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									r.name = AssistantChatOperation
 									r.summary = ""
 									r.operationID = "assistantChat"
-									r.operationGroup = ""
+									r.operationGroup = "Assistant"
 									r.pathPattern = "/api/v1/assistant/chat"
 									r.args = args
 									r.count = 0
@@ -2778,7 +2778,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										r.name = ListAssistantChatsOperation
 										r.summary = ""
 										r.operationID = "listAssistantChats"
-										r.operationGroup = ""
+										r.operationGroup = "Assistant"
 										r.pathPattern = "/api/v1/assistant/chats"
 										r.args = args
 										r.count = 0
@@ -2811,7 +2811,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											r.name = GetAssistantChatOperation
 											r.summary = ""
 											r.operationID = "getAssistantChat"
-											r.operationGroup = ""
+											r.operationGroup = "Assistant"
 											r.pathPattern = "/api/v1/assistant/chats/{conversationID}"
 											r.args = args
 											r.count = 1
@@ -2848,7 +2848,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = ExportAssistantChatMarkdownOperation
 													r.summary = ""
 													r.operationID = "exportAssistantChatMarkdown"
-													r.operationGroup = ""
+													r.operationGroup = "Assistant"
 													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/export.md"
 													r.args = args
 													r.count = 1
@@ -2873,7 +2873,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = GenerateAssistantPostmortemOperation
 													r.summary = ""
 													r.operationID = "generateAssistantPostmortem"
-													r.operationGroup = ""
+													r.operationGroup = "Assistant"
 													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/postmortem"
 													r.args = args
 													r.count = 1
@@ -2898,7 +2898,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = MarkAssistantChatReadOperation
 													r.summary = ""
 													r.operationID = "markAssistantChatRead"
-													r.operationGroup = ""
+													r.operationGroup = "Assistant"
 													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/read"
 													r.args = args
 													r.count = 1
@@ -2923,7 +2923,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = RenameAssistantChatOperation
 													r.summary = ""
 													r.operationID = "renameAssistantChat"
-													r.operationGroup = ""
+													r.operationGroup = "Assistant"
 													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/title"
 													r.args = args
 													r.count = 1
@@ -2955,7 +2955,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									r.name = SearchAssistantPostmortemsOperation
 									r.summary = ""
 									r.operationID = "searchAssistantPostmortems"
-									r.operationGroup = ""
+									r.operationGroup = "Assistant"
 									r.pathPattern = "/api/v1/assistant/postmortems"
 									r.args = args
 									r.count = 0
@@ -2989,7 +2989,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										r.name = GetAssistantPostmortemOperation
 										r.summary = ""
 										r.operationID = "getAssistantPostmortem"
-										r.operationGroup = ""
+										r.operationGroup = "Assistant"
 										r.pathPattern = "/api/v1/assistant/postmortems/{postmortemID}"
 										r.args = args
 										r.count = 1
@@ -3016,7 +3016,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									r.name = GetAssistantUsageOperation
 									r.summary = "Read assistant token totals grouped by chat creation date"
 									r.operationID = "getAssistantUsage"
-									r.operationGroup = ""
+									r.operationGroup = "Assistant"
 									r.pathPattern = "/api/v1/assistant/usage"
 									r.args = args
 									r.count = 0

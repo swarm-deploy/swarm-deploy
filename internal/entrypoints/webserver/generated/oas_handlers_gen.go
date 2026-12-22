@@ -1179,12 +1179,12 @@ func (s *Server) handleExportAssistantChatMarkdownRequest(args [1]string, argsEs
 			mreq,
 			unpackExportAssistantChatMarkdownParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.rh.ExportAssistantChatMarkdown(ctx, params, w)
+				err = s.h.ExportAssistantChatMarkdown(ctx, params, w)
 				return response, err
 			},
 		)
 	} else {
-		err = s.rh.ExportAssistantChatMarkdown(ctx, params, w)
+		err = s.h.ExportAssistantChatMarkdown(ctx, params, w)
 	}
 	if err != nil {
 		defer recordError("Internal", err)

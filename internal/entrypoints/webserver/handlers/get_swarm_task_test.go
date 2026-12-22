@@ -119,5 +119,5 @@ func TestHandlerGetSwarmTaskNotFound(t *testing.T) {
 	require.Error(t, err)
 	var statusErr *statusError
 	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, http.StatusNotFound, statusErr.code)
+	assert.Equal(t, http.StatusNotFound, statusErr.StatusCode())
 }

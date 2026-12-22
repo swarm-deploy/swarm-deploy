@@ -5,10 +5,10 @@ import (
 	"math"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
@@ -82,31 +82,15 @@ func toGeneratedStack(stackCfg config.StackSpec, stack model.Stack, exists bool)
 		Name:        stackCfg.Name,
 		ComposeFile: stackCfg.ComposeFile,
 		Status:      status,
-		LastError:   toOptString(stack.LastError),
-		LastCommit:  toOptString(stack.LastCommit),
-		LastDeployAt: toOptDateTime(
+		LastError:   httpresponse.OptString(stack.LastError),
+		LastCommit:  httpresponse.OptString(stack.LastCommit),
+		LastDeployAt: httpresponse.OptDateTime(
 			stack.LastDeployAt,
 		),
-		SourceDigest: toOptString(stack.SourceDigest),
+		SourceDigest: httpresponse.OptString(stack.SourceDigest),
 	}
 
 	return mapped
-}
-
-func toOptString(value string) generated.OptString {
-	if value == "" {
-		return generated.OptString{}
-	}
-
-	return generated.NewOptString(value)
-}
-
-func toOptDateTime(value time.Time) generated.OptDateTime {
-	if value.IsZero() {
-		return generated.OptDateTime{}
-	}
-
-	return generated.NewOptDateTime(value)
 }
 
 func toGeneratedServiceStatusFromInfo(
@@ -190,7 +174,9 @@ func toGeneratedServiceSpec(
 	}
 	for _, config := range spec.Configs {
 		mapped.Configs = append(mapped.Configs, generated.ServiceSpecResponseConfigsItem{
-			ConfigID: toOptString(config.ConfigID), ConfigName: config.ConfigName, Target: toOptString(config.Target),
+			ConfigID:   httpresponse.OptString(config.ConfigID),
+			ConfigName: config.ConfigName,
+			Target:     httpresponse.OptString(config.Target),
 		})
 	}
 
@@ -403,8 +389,8 @@ func toGeneratedServiceInfo(serviceInfo servicemodel.Info, runtime model.Runtime
 		TypeTitle:     serviceType.Title(serviceInfo.Type),
 		Image:         serviceInfo.Image,
 		ImageVersion:  utils.ImageVersion(serviceInfo.Image),
-		RepositoryURL: toOptString(serviceInfo.RepositoryURL),
-		Description:   toOptString(serviceInfo.Description),
+		RepositoryURL: httpresponse.OptString(serviceInfo.RepositoryURL),
+		Description:   httpresponse.OptString(serviceInfo.Description),
 		WebRoutes:     toGeneratedWebRoutes(serviceInfo.WebRoutes),
 	}
 }
@@ -509,12 +495,12 @@ func toGeneratedNetwork(network resourcenetwork.Info) generated.NetworkInfo {
 		Internal:   network.Internal,
 		Attachable: network.Attachable,
 		Ingress:    network.Ingress,
-		CreatedAt:  toOptDateTime(network.CreatedAt),
+		CreatedAt:  httpresponse.OptDateTime(network.CreatedAt),
 		EnableIpv4: generated.NewOptBool(network.EnableIPv4),
 		EnableIpv6: generated.NewOptBool(network.EnableIPv6),
 		ConfigOnly: generated.NewOptBool(network.ConfigOnly),
-		ConfigFrom: toOptString(network.ConfigFrom),
-		IpamDriver: toOptString(network.IPAMDriver),
+		ConfigFrom: httpresponse.OptString(network.ConfigFrom),
+		IpamDriver: httpresponse.OptString(network.IPAMDriver),
 	}
 	if network.Stack != "" {
 		item.SetStackName(generated.NewOptString(network.Stack))
@@ -528,7 +514,9 @@ func toGeneratedNetwork(network resourcenetwork.Info) generated.NetworkInfo {
 	}
 	for _, pool := range network.IPAM {
 		mappedPool := generated.NetworkInfoIpamItem{
-			Subnet: toOptString(pool.Subnet), Gateway: toOptString(pool.Gateway), IPRange: toOptString(pool.IPRange),
+			Subnet:  httpresponse.OptString(pool.Subnet),
+			Gateway: httpresponse.OptString(pool.Gateway),
+			IPRange: httpresponse.OptString(pool.IPRange),
 		}
 		if len(pool.AuxAddresses) > 0 {
 			mappedPool.AuxAddresses = generated.NewOptNetworkInfoIpamItemAuxAddresses(cloneStringMap(pool.AuxAddresses))
@@ -539,7 +527,7 @@ func toGeneratedNetwork(network resourcenetwork.Info) generated.NetworkInfo {
 	for _, service := range network.Services {
 		item.Services = append(item.Services, generated.NetworkServiceInfo{
 			Name: service.Name,
-			Vip:  toOptString(service.VIP),
+			Vip:  httpresponse.OptString(service.VIP),
 		})
 	}
 
@@ -570,7 +558,7 @@ func toGeneratedSecret(secret secretmodel.Secret, usedBy []secretservice.Service
 	return generated.SecretInfo{
 		ID:          secret.ID,
 		Name:        secret.Name,
-		Description: toOptString(secret.Description),
+		Description: httpresponse.OptString(secret.Description),
 		VersionID:   toInt64FromUint64(secret.VersionID),
 		CreatedAt:   secret.CreatedAt,
 		External:    toGeneratedSecretExternal(secret.ExternalPath, secret.ExternalVersionID),

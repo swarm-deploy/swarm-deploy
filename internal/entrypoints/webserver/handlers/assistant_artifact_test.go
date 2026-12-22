@@ -54,9 +54,7 @@ func TestAssistantArtifactsHTTPReturnsCompactUniversalCatalog(t *testing.T) {
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
+	server := newTestAssistantServer(t, service, newTestAssistantTexts(t, "en"))
 
 	request := func(path string) *httptest.ResponseRecorder {
 		t.Helper()

@@ -9,14 +9,11 @@ import (
 
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	AssistantHandler
 	// AddNodeLabel implements addNodeLabel operation.
 	//
 	// POST /api/v1/nodes/{id}/labels
 	AddNodeLabel(ctx context.Context, req *NodeLabelCreateRequest, params AddNodeLabelParams) error
-	// AssistantChat implements assistantChat operation.
-	//
-	// POST /api/v1/assistant/chat
-	AssistantChat(ctx context.Context, req *AssistantChatRequest) (AssistantChatRes, error)
 	// CreateExternalSecret implements createExternalSecret operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/secrets
@@ -37,32 +34,10 @@ type Handler interface {
 	//
 	// DELETE /api/v1/stacks/{stack}/sync-pause
 	DeleteStackSyncPause(ctx context.Context, params DeleteStackSyncPauseParams) error
-	// GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
-	//
-	// POST /api/v1/assistant/chats/{conversationID}/postmortem
-	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (GenerateAssistantPostmortemRes, error)
 	// GetAlert implements getAlert operation.
 	//
 	// GET /api/v1/alerts/{id}
 	GetAlert(ctx context.Context, params GetAlertParams) (*Alert, error)
-	// GetAssistantChat implements getAssistantChat operation.
-	//
-	// GET /api/v1/assistant/chats/{conversationID}
-	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (GetAssistantChatRes, error)
-	// GetAssistantPostmortem implements getAssistantPostmortem operation.
-	//
-	// GET /api/v1/assistant/postmortems/{postmortemID}
-	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (GetAssistantPostmortemRes, error)
-	// GetAssistantSuggestions implements getAssistantSuggestions operation.
-	//
-	// GET /api/assistant/suggestions
-	GetAssistantSuggestions(ctx context.Context) (GetAssistantSuggestionsRes, error)
-	// GetAssistantUsage implements getAssistantUsage operation.
-	//
-	// Read assistant token totals grouped by chat creation date.
-	//
-	// GET /api/v1/assistant/usage
-	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (GetAssistantUsageRes, error)
 	// GetClusterInfo implements getClusterInfo operation.
 	//
 	// GET /api/v1/cluster
@@ -175,14 +150,6 @@ type Handler interface {
 	//
 	// GET /api/v1/alerts
 	ListAlerts(ctx context.Context, params ListAlertsParams) (*AlertsResponse, error)
-	// ListAssistantArtifacts implements listAssistantArtifacts operation.
-	//
-	// GET /api/v1/assistant/artifacts
-	ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (ListAssistantArtifactsRes, error)
-	// ListAssistantChats implements listAssistantChats operation.
-	//
-	// GET /api/v1/assistant/chats
-	ListAssistantChats(ctx context.Context) (ListAssistantChatsRes, error)
 	// ListClusterJournalEvents implements listClusterJournalEvents operation.
 	//
 	// GET /api/v1/cluster/events
@@ -251,10 +218,6 @@ type Handler interface {
 	//
 	// GET /api/v1/swarm/services
 	ListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (*SwarmServicesResponse, error)
-	// MarkAssistantChatRead implements markAssistantChatRead operation.
-	//
-	// PUT /api/v1/assistant/chats/{conversationID}/read
-	MarkAssistantChatRead(ctx context.Context, req *AssistantChatReadRequest, params MarkAssistantChatReadParams) (MarkAssistantChatReadRes, error)
 	// PutServiceSyncPause implements putServiceSyncPause operation.
 	//
 	// PUT /api/v1/stacks/{stack}/services/{service}/sync-pause
@@ -263,10 +226,6 @@ type Handler interface {
 	//
 	// PUT /api/v1/stacks/{stack}/sync-pause
 	PutStackSyncPause(ctx context.Context, req *SyncPauseRequest, params PutStackSyncPauseParams) (*StackSyncPausesResponse, error)
-	// RenameAssistantChat implements renameAssistantChat operation.
-	//
-	// PUT /api/v1/assistant/chats/{conversationID}/title
-	RenameAssistantChat(ctx context.Context, req *AssistantChatTitleRequest, params RenameAssistantChatParams) (RenameAssistantChatRes, error)
 	// RestartSwarmService implements restartSwarmService operation.
 	//
 	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -291,10 +250,6 @@ type Handler interface {
 	//
 	// GET /api/v1/search
 	Search(ctx context.Context, params SearchParams) (*SearchResponse, error)
-	// SearchAssistantPostmortems implements searchAssistantPostmortems operation.
-	//
-	// GET /api/v1/assistant/postmortems
-	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (SearchAssistantPostmortemsRes, error)
 	// StartCronRun implements startCronRun operation.
 	//
 	// POST /api/v1/swarm/services/{serviceID}/cron/runs
@@ -315,10 +270,6 @@ type Handler interface {
 
 // RawHandler handles raw response operations described by OpenAPI v3 specification.
 type RawHandler interface {
-	// ExportAssistantChatMarkdown implements exportAssistantChatMarkdown operation.
-	//
-	// GET /api/v1/assistant/chats/{conversationID}/export.md
-	ExportAssistantChatMarkdown(ctx context.Context, params ExportAssistantChatMarkdownParams, w http.ResponseWriter) error
 	// GetDeploymentInitJobLogs implements getDeploymentInitJobLogs operation.
 	//
 	// GET /api/v1/deployments/{id}/attempts/{attemptID}/init-jobs/{ordinal}/logs
@@ -327,6 +278,62 @@ type RawHandler interface {
 	//
 	// GET /api/tasks/{taskID}/logs
 	GetTaskLogs(ctx context.Context, params GetTaskLogsParams, w http.ResponseWriter) error
+}
+
+// AssistantHandler handles operations described by OpenAPI v3 specification.
+//
+// x-ogen-operation-group: Assistant
+type AssistantHandler interface {
+	// AssistantChat implements assistantChat operation.
+	//
+	// POST /api/v1/assistant/chat
+	AssistantChat(ctx context.Context, req *AssistantChatRequest) (AssistantChatRes, error)
+	// ExportAssistantChatMarkdown implements exportAssistantChatMarkdown operation.
+	//
+	// GET /api/v1/assistant/chats/{conversationID}/export.md
+	ExportAssistantChatMarkdown(ctx context.Context, params ExportAssistantChatMarkdownParams, w http.ResponseWriter) error
+	// GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
+	//
+	// POST /api/v1/assistant/chats/{conversationID}/postmortem
+	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (GenerateAssistantPostmortemRes, error)
+	// GetAssistantChat implements getAssistantChat operation.
+	//
+	// GET /api/v1/assistant/chats/{conversationID}
+	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (GetAssistantChatRes, error)
+	// GetAssistantPostmortem implements getAssistantPostmortem operation.
+	//
+	// GET /api/v1/assistant/postmortems/{postmortemID}
+	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (GetAssistantPostmortemRes, error)
+	// GetAssistantSuggestions implements getAssistantSuggestions operation.
+	//
+	// GET /api/assistant/suggestions
+	GetAssistantSuggestions(ctx context.Context) (GetAssistantSuggestionsRes, error)
+	// GetAssistantUsage implements getAssistantUsage operation.
+	//
+	// Read assistant token totals grouped by chat creation date.
+	//
+	// GET /api/v1/assistant/usage
+	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (GetAssistantUsageRes, error)
+	// ListAssistantArtifacts implements listAssistantArtifacts operation.
+	//
+	// GET /api/v1/assistant/artifacts
+	ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (ListAssistantArtifactsRes, error)
+	// ListAssistantChats implements listAssistantChats operation.
+	//
+	// GET /api/v1/assistant/chats
+	ListAssistantChats(ctx context.Context) (ListAssistantChatsRes, error)
+	// MarkAssistantChatRead implements markAssistantChatRead operation.
+	//
+	// PUT /api/v1/assistant/chats/{conversationID}/read
+	MarkAssistantChatRead(ctx context.Context, req *AssistantChatReadRequest, params MarkAssistantChatReadParams) (MarkAssistantChatReadRes, error)
+	// RenameAssistantChat implements renameAssistantChat operation.
+	//
+	// PUT /api/v1/assistant/chats/{conversationID}/title
+	RenameAssistantChat(ctx context.Context, req *AssistantChatTitleRequest, params RenameAssistantChatParams) (RenameAssistantChatRes, error)
+	// SearchAssistantPostmortems implements searchAssistantPostmortems operation.
+	//
+	// GET /api/v1/assistant/postmortems
+	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (SearchAssistantPostmortemsRes, error)
 }
 
 // Server implements http server based on OpenAPI v3 specification and

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	assistanthttp "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers/assistant"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
@@ -22,6 +23,7 @@ import (
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
@@ -70,10 +72,7 @@ func TestAssistantSuggestionsReturnsAllSourcesInDeterministicOrder(t *testing.T)
 		},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			response, body := requestAssistantSuggestions(t, tc.locale, &handler{
-				deployments: deploymentstore.NewStore(deploymentDB),
-				alerts:      alerts,
-			})
+			response, body := requestAssistantSuggestions(t, tc.locale, deploymentstore.NewStore(deploymentDB), alerts)
 
 			require.Len(t, response.Suggestions, 4)
 			assert.Equal(t, []string{
@@ -115,10 +114,7 @@ func TestAssistantSuggestionsUsesServiceFromLatestSuccessfulAttempt(t *testing.T
 	withNetwork.Compose.Networks = map[string]compose.Network{"frontend": {Name: "frontend"}}
 	createSuccessfulDeployment(t, db, "app", withNetwork, "network-only")
 
-	response, _ := requestAssistantSuggestions(t, "en", &handler{
-		deployments: deploymentstore.NewStore(db),
-		alerts:      alertrepository.NewSQLStore(testutil.OpenSQLite(t)),
-	})
+	response, _ := requestAssistantSuggestions(t, "en", deploymentstore.NewStore(db), alertrepository.NewSQLStore(testutil.OpenSQLite(t)))
 
 	require.Len(t, response.Suggestions, 3)
 	assert.Equal(t, "latest-service-logs", response.Suggestions[0].ID)
@@ -142,10 +138,7 @@ func TestAssistantSuggestionsSelectsLatestAlertByCreationTime(t *testing.T) {
 		OpenedAt: base.Add(time.Hour), UpdatedAt: closedAt, ResolvedAt: &closedAt,
 	}))
 
-	response, _ := requestAssistantSuggestions(t, "en", &handler{
-		deployments: deploymentstore.NewStore(testutil.OpenSQLite(t)),
-		alerts:      alerts,
-	})
+	response, _ := requestAssistantSuggestions(t, "en", deploymentstore.NewStore(testutil.OpenSQLite(t)), alerts)
 
 	require.Len(t, response.Suggestions, 3)
 	assert.Equal(t, "latest-alert", response.Suggestions[0].ID)
@@ -176,49 +169,13 @@ func TestAssistantSuggestionsSelectsLatestAlertAfterBulkResolution(t *testing.T)
 		}))
 	}
 
-	response, _ := requestAssistantSuggestions(t, "en", &handler{
-		deployments: deploymentstore.NewStore(testutil.OpenSQLite(t)),
-		alerts:      alerts,
-	})
+	response, _ := requestAssistantSuggestions(t, "en", deploymentstore.NewStore(testutil.OpenSQLite(t)), alerts)
 	require.NotEmpty(t, response.Suggestions)
 	suggestion := response.Suggestions[0]
 	require.Equal(t, "latest-alert", suggestion.ID)
 	assert.Equal(t, "Why is node worker-new unavailable?", suggestion.Title)
 	require.Len(t, suggestion.Context, 1)
 	assert.Equal(t, suggestionAlertID, suggestion.Context[0].AssistantContextAlert.Params.AlertID)
-}
-
-func TestAlertSuggestionQuestionTemplates(t *testing.T) {
-	createdAt := time.Date(2026, time.October, 21, 12, 0, 0, 0, time.UTC)
-	testCases := []struct {
-		name         string
-		kind         alertdomain.AlertKind
-		resourceType alertdomain.ResourceType
-		resourceID   string
-		want         string
-	}{
-		{name: "deployment", kind: alertdomain.AlertKindSyncFailed, resourceType: alertdomain.ResourceTypeStack,
-			resourceID: "payments", want: "Why did the deployment of payments fail?"},
-		{name: "git", kind: alertdomain.AlertKindGitRepositoryUnavailable,
-			resourceType: alertdomain.ResourceTypeRepository, resourceID: "origin", want: "Why is Git connectivity unavailable?"},
-		{name: "node", kind: alertdomain.AlertKindNodeDisconnected, resourceType: alertdomain.ResourceTypeNode,
-			resourceID: "worker-2", want: "Why is node worker-2 unavailable?"},
-		{name: "unknown", kind: alertdomain.AlertKind("future_kind"), resourceType: alertdomain.ResourceType("service"),
-			resourceID: "nginx", want: "What caused the alert for service nginx?"},
-		{name: "unknown without resource", kind: alertdomain.AlertKind("future_kind"), want: "What caused this alert?"},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			suggestion, ok := assistantAlertSuggestion(newTestAssistantTexts(t, "en"), alertdomain.Alert{
-				ID: suggestionAlertID, Kind: testCase.kind, ResourceType: testCase.resourceType,
-				ResourceID: testCase.resourceID, OpenedAt: createdAt,
-			})
-			require.True(t, ok)
-			assert.Equal(t, testCase.want, suggestion.Title)
-			assert.NotContains(t, suggestion.Prompt, suggestionAlertID)
-		})
-	}
 }
 
 func TestAssistantSuggestionsUnknownAlertKindOmitsUnavailableContext(t *testing.T) {
@@ -237,7 +194,7 @@ func TestAssistantSuggestionsUnknownAlertKindOmitsUnavailableContext(t *testing.
 		{"ru", "Что вызвало алерт для ресурса service nginx?"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			response, body := requestAssistantSuggestions(t, tc.locale, &handler{deployments: deployments, alerts: alerts})
+			response, body := requestAssistantSuggestions(t, tc.locale, deployments, alerts)
 			require.Equal(t, []string{"latest-alert", "cluster-state", "today-deployments"}, suggestionIDs(response.Suggestions))
 			suggestion := response.Suggestions[0]
 			assert.Equal(t, tc.title, suggestion.Title)
@@ -260,7 +217,7 @@ func TestAssistantSuggestionsSkipInvalidReferences(t *testing.T) {
 	}))
 	db := testutil.OpenSQLite(t)
 	createSuccessfulDeployment(t, db, "app", assistantCompose("bad service"), "deploy")
-	response, _ := requestAssistantSuggestions(t, "en", &handler{deployments: deploymentstore.NewStore(db), alerts: alerts})
+	response, _ := requestAssistantSuggestions(t, "en", deploymentstore.NewStore(db), alerts)
 	assert.Equal(t, []string{"cluster-state", "today-deployments"}, suggestionIDs(response.Suggestions))
 }
 
@@ -325,10 +282,7 @@ func TestAssistantSuggestionsDynamicFailuresRemainHTTP200(t *testing.T) {
 				{"en", "Explain the current cluster state", "What was deployed today?"},
 				{"ru", "Объяснить текущее состояние кластера", "Что развернули сегодня?"},
 			} {
-				response, body := requestAssistantSuggestions(t, tc.locale, &handler{
-					deployments: deploymentstore.NewStore(deploymentDB),
-					alerts:      alerts,
-				})
+				response, body := requestAssistantSuggestions(t, tc.locale, deploymentstore.NewStore(deploymentDB), alerts)
 				require.Equal(t, testCase.wantIDs, suggestionIDs(response.Suggestions))
 				assert.Equal(t, tc.clusterTitle, response.Suggestions[len(response.Suggestions)-2].Title)
 				assert.Equal(t, tc.deployTitle, response.Suggestions[len(response.Suggestions)-1].Title)
@@ -378,10 +332,13 @@ func openSuggestionDatabase(t *testing.T) storage.Database {
 func requestAssistantSuggestions(
 	t *testing.T,
 	locale string,
-	h *handler,
+	deployments *deploymentstore.Store,
+	alerts alertdomain.Store,
 ) (generated.AssistantSuggestionsResponse, []byte) {
 	t.Helper()
-	h.assistantTexts = newTestAssistantTexts(t, locale)
+	h := &handler{AssistantHandler: assistanthttp.New(
+		nil, newTestAssistantTexts(t, locale), weblinks.Router{}, deployments, alerts,
+	)}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)
 	recorder := httptest.NewRecorder()

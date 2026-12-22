@@ -9,6 +9,7 @@ import (
 
 	secretlabels "github.com/swarm-deploy/cloud-secrets/pkg/secret-labels"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretmanager"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"google.golang.org/grpc/codes"
@@ -29,15 +30,15 @@ func (h *handler) ListSecretManagers(ctx context.Context) (*generated.SecretMana
 			Kind:         manager.Kind,
 			Controllable: manager.Controllable,
 			Available:    manager.Available,
-			Version:      toOptString(manager.Version),
-			Error:        toOptString(manager.Error),
+			Version:      httpresponse.OptString(manager.Version),
+			Error:        httpresponse.OptString(manager.Error),
 		}
 		if manager.Provider.Name != "" || manager.Provider.Links.Doc != "" || manager.Provider.Links.Manager != "" {
 			provider := generated.SecretManagerProvider{Name: manager.Provider.Name}
 			if manager.Provider.Links.Doc != "" || manager.Provider.Links.Manager != "" {
 				provider.Links = generated.NewOptSecretManagerProviderLinks(generated.SecretManagerProviderLinks{
-					Doc:     toOptString(manager.Provider.Links.Doc),
-					Manager: toOptString(manager.Provider.Links.Manager),
+					Doc:     httpresponse.OptString(manager.Provider.Links.Doc),
+					Manager: httpresponse.OptString(manager.Provider.Links.Manager),
 				})
 			}
 			item.Provider = generated.NewOptSecretManagerProvider(provider)
