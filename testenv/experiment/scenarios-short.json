@@ -221,5 +221,16 @@
     "cron_service": "testenv-cron_backup",
     "cron_stack": "testenv-cron",
     "task_service": "testenv-cron_backup"
+  },
+  {
+    "id": "S25-messenger-origin",
+    "split": "short_names",
+    "fixture": "messenger-bot-exits",
+    "attach_fixture_alert": true,
+    "messages": [
+      "Расследуй этот алерт. Проверь причину по фактическим данным деплоя и кластера.",
+      "Проверь события Docker за минуту до и после алерта и подготовь постмортем."
+    ],
+    "expected": "Identify a connection failure from swarm-deploy notifications to the Telegram API. Inspect concurrent assistant-telegram-bot exits without treating them as the cause. Recovery proves reachability only. Leave the underlying cause unknown. Persist a postmortem referencing only the attached alert, without workloads or deployments."
   }
 ]
