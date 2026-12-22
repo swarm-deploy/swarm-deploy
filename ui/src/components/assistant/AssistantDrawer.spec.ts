@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
+import { ApiError } from "../../api/client";
 import * as cronApi from "../../api/cron";
 import * as assistantApi from "../../api/assistant";
 import type { AssistantChatHistory, AssistantChatResponse, AssistantPostmortem } from "../../api/types";
@@ -39,6 +40,43 @@ const routes = [
 ];
 
 describe("Assistant Drawer", () => {
+  it.each([
+    { target: "chats", locale: "en", message: "Assistant storage is unavailable" },
+    { target: "new", locale: "ru", message: "Хранилище ассистента недоступно" },
+    { target: "chat-1", locale: "en", message: "Assistant storage is unavailable" },
+  ] as const)("shows a storage outage for $target and retries on reopen", async ({ target, locale, message }) => {
+    i18n.global.locale.value = locale;
+    const failure = new ApiError("Service unavailable", 503, { error_code: "assistant_storage_unavailable" });
+    const history = vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [] });
+    if (target === "chats") history.mockRejectedValueOnce(failure);
+    vi.spyOn(assistantApi, "getAssistantChat").mockRejectedValue(failure);
+    vi.spyOn(assistantApi, "getAssistantSuggestions").mockRejectedValue(failure);
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    await router.push({ path: "/", query: { assistant: target } });
+    const wrapper = mount(AssistantDrawer, { global: { plugins: [createPinia(), router] } });
+    await flushPromises();
+
+    expect(wrapper.get('[role="alert"]').text()).toContain(message);
+    expect(wrapper.find("form").exists()).toBe(false);
+    expect(wrapper.find(".assistant-history-empty").exists()).toBe(false);
+    await router.push("/");
+    await router.push("/?assistant=chats");
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find(".assistant-history-empty").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("keeps the composer available for an unrelated suggestions failure", async () => {
+    vi.spyOn(assistantApi, "getAssistantSuggestions").mockRejectedValue(new ApiError("Busy", 503));
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    await router.push("/?assistant=new");
+    const wrapper = mount(AssistantDrawer, { global: { plugins: [createPinia(), router] } });
+    await flushPromises();
+    expect(wrapper.find(".assistant-chat-form").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it("keeps every history actions trigger in a fixed-width flex column", () => {
     const stylesheet = readFileSync("src/style.css", "utf8");
     const rule = stylesheet.match(/\.assistant-history-actions-trigger\s*\{([^}]*)\}/)?.[1];

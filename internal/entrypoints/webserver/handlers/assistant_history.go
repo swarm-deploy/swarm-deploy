@@ -14,7 +14,7 @@ import (
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
-func (h *handler) ListAssistantChats(ctx context.Context) (*generated.AssistantChatsResponse, error) {
+func (h *handler) ListAssistantChats(ctx context.Context) (generated.ListAssistantChatsRes, error) {
 	chats, err := h.assistant.ListChats(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_list_failed"), err)
@@ -31,7 +31,7 @@ func (h *handler) ListAssistantChats(ctx context.Context) (*generated.AssistantC
 func (h *handler) GetAssistantChat(
 	ctx context.Context,
 	params generated.GetAssistantChatParams,
-) (*generated.AssistantChatHistory, error) {
+) (generated.GetAssistantChatRes, error) {
 	chat, ok, err := h.assistant.GetChat(ctx, params.ConversationID)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_read_failed"), err)
@@ -101,11 +101,11 @@ func (h *handler) MarkAssistantChatRead(
 	ctx context.Context,
 	request *generated.AssistantChatReadRequest,
 	params generated.MarkAssistantChatReadParams,
-) error {
+) (generated.MarkAssistantChatReadRes, error) {
 	if err := h.assistant.MarkChatRead(ctx, params.ConversationID, request.Sequence); err != nil {
-		return fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_mark_read_failed"), err)
+		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_mark_read_failed"), err)
 	}
-	return nil
+	return &generated.MarkAssistantChatReadNoContent{}, nil
 }
 
 func (h *handler) RenameAssistantChat(
@@ -168,7 +168,7 @@ func toGeneratedAssistantActiveChatRequest(
 func (h *handler) GetAssistantUsage(
 	ctx context.Context,
 	params generated.GetAssistantUsageParams,
-) (*generated.AssistantUsageResponse, error) {
+) (generated.GetAssistantUsageRes, error) {
 	if !params.From.Before(params.To) {
 		return nil, withStatusError(http.StatusBadRequest, errors.New(h.assistantTexts.Text("http.usage_invalid_range")))
 	}

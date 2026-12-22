@@ -124,6 +124,26 @@ func injectRuntimeConfig(indexBytes []byte, basePath, locale string) []byte {
 	return bytes.Replace(indexBytes, []byte("<head>"), []byte("<head>"+injection), 1)
 }
 
+// Keep the guard inside authentication and base-path routing, including raw Markdown exports.
+func withUnavailableAssistant(next *generated.Server, localizer *texts.Localizer) http.Handler {
+	response := generated.AssistantStorageError{
+		ErrorCode:    generated.AssistantStorageErrorErrorCodeAssistantStorageUnavailable,
+		ErrorMessage: localizer.Text("http.storage_unavailable"),
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		route, ok := next.FindPath(r.Method, r.URL)
+		pattern := route.PathPattern()
+		if !ok || (!strings.HasPrefix(pattern, "/api/v1/assistant/") && pattern != "/api/assistant/suggestions") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.MarshalWrite(w, &response)
+	})
+}
+
 func buildRouter(
 	basePath, locale string,
 	pwaConfig config.WebPWASpec,
@@ -201,7 +221,7 @@ func NewApplication(
 	cronModule *cron.Module,
 	recommendations recommendationstore.Store,
 	alerts alertdomain.Store,
-	assistantService assistant.Assistant,
+	assistantModule *assistant.Module,
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,
 	profiles *usecase.ResourceProfiles,
@@ -224,7 +244,7 @@ func NewApplication(
 		resourcesModule.SecretManagers,
 		recommendations,
 		alerts,
-		assistantService,
+		assistantModule.Service,
 		assistantTexts,
 		deploymentsModule.Store,
 		taskLogs,
@@ -237,7 +257,11 @@ func NewApplication(
 		return nil, fmt.Errorf("build ogen api server: %w", err)
 	}
 
-	handler := buildRouter(webConfig.BasePath, string(language), webConfig.PWA, apiHandler, ui.FS)
+	var api http.Handler = apiHandler
+	if assistantModule.State == assistant.StateUnavailable {
+		api = withUnavailableAssistant(apiHandler, assistantTexts)
+	}
+	handler := buildRouter(webConfig.BasePath, string(language), webConfig.PWA, api, ui.FS)
 	auth, err := authenticator.Create(webConfig.Security.Authentication)
 	if err != nil {
 		return nil, fmt.Errorf("build authenticator: %w", err)

@@ -16,7 +16,7 @@ const assistantChatRequestMaxBytes = 64 * 1024
 func (h *handler) AssistantChat(
 	ctx context.Context,
 	req *generated.AssistantChatRequest,
-) (*generated.AssistantChatResponse, error) {
+) (generated.AssistantChatRes, error) {
 	requestSize := len(req.ConversationID.Value) + len(req.RequestID.Value) + len(req.Message.Value) + len(req.Title.Value)
 	if requestSize > assistantChatRequestMaxBytes {
 		return nil, withStatusError(

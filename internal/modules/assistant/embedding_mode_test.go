@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
@@ -66,7 +68,7 @@ func TestInitRAGEndpointIdentity(t *testing.T) {
 			newRAG := func(endpoint string) *ragComponents {
 				t.Helper()
 				bundle, err := initRAG(
-					t.Context(), store, repository, llmprovider.NewOpenAI(endpoint, "test-token", "", ""),
+					t.Context(), store, repository, llmprovider.NewOpenAI(endpoint, "test-token", "", ""), false,
 					"embedding-model", endpoint, metrics.NopAssistant{},
 				)
 				require.NoError(t, err)
@@ -130,7 +132,7 @@ func TestServiceEmptyEmbeddingModelPreservesCacheAcrossRestart(t *testing.T) {
 			newRAG := func(embeddingName string) *ragComponents {
 				t.Helper()
 				bundle, err := initRAG(
-					t.Context(), store, repository, embedder,
+					t.Context(), store, repository, embedder, false,
 					embeddingName, "https://provider.example/v1", metrics.NopAssistant{},
 				)
 				require.NoError(t, err)
@@ -235,7 +237,7 @@ func TestTargetResolveSemanticLookupRecordsEmbeddingUsageInChat(t *testing.T) {
 			store := testRAGServiceStore(t, []servicedomain.Info{{Stack: "billing", Name: "api", FullName: "billing_api"}})
 			history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
 			ragBundle, err := initRAG(
-				t.Context(), store, newRAGRepository(t), embedder,
+				t.Context(), store, newRAGRepository(t), embedder, false,
 				tc.embeddingModel, "https://provider.example/v1", metrics.NopAssistant{},
 			)
 			require.NoError(t, err)
@@ -272,4 +274,58 @@ func TestTargetResolveSemanticLookupRecordsEmbeddingUsageInChat(t *testing.T) {
 			assert.Equal(t, tc.wantTotalTokens, chat.Usage.TotalTokens)
 		})
 	}
+}
+
+func TestDedicatedRAGRepairsMissedStacksOnNextCatalogEvent(t *testing.T) {
+	ctx := t.Context()
+	embedder := domain.NewMockEmbedder(gomock.NewController(t))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "assistant.sqlite")
+	dbs, err := storage.OpenSQLiteDatabases(ctx, dir, "", path, true)
+	require.NoError(t, err)
+	require.NoError(t, dbs.AssistantError)
+	repository := assistantrepository.NewEmbeddingRepository(dbs.Assistant)
+	services := []servicedomain.Info{{Stack: "app", Name: "api"}, {Stack: "old", Name: "retired"}}
+	store := testRAGServiceStore(t, services)
+	start := func() *ragComponents {
+		t.Helper()
+		bundle, err := initRAG(ctx, store, repository, embedder, true, "model", "https://provider.example", metrics.NopAssistant{})
+		require.NoError(t, err)
+		return bundle
+	}
+	initial := start()
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(2)).
+		Return([][]float64{{1, 0}, {0, 1}}, domain.TokenUsage{}, nil)
+	require.NoError(t, initial.subscriber.Handle(ctx, events.Envelope{Event: &events.ServiceCatalogUpdated{}}))
+
+	require.NoError(t, dbs.Close())
+	// One stack disappeared and a new one was deployed while the database was offline.
+	services[1] = servicedomain.Info{Stack: "jobs", Name: "worker"}
+	dbs, err = storage.OpenSQLiteDatabases(ctx, dir, "", path, true)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, dbs.Close()) })
+	require.NoError(t, dbs.AssistantError)
+	repository = assistantrepository.NewEmbeddingRepository(dbs.Assistant)
+	recovered := start()
+	plan, _, err := recovered.retriever.Plan(ctx, "worker")
+	require.NoError(t, err)
+	assert.Equal(t, rag.RetrievalPlanBranchLexical, plan.Branch())
+	event := events.Envelope{Event: &events.ServiceCatalogUpdated{StackName: "app"}}
+	// The first update affects an unrelated stack. Keep the repair pending after a failed attempt.
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).
+		Return(nil, domain.TokenUsage{}, assert.AnError)
+	require.Error(t, recovered.subscriber.Handle(ctx, event))
+	embedder.EXPECT().Embed(gomock.Any(), "model", gomock.Len(1)).
+		Return([][]float64{{1, 1}}, domain.TokenUsage{}, nil)
+	require.NoError(t, recovered.subscriber.Handle(ctx, event))
+	entries, err := repository.ReadAll(ctx)
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "api", entries[0].Service)
+	assert.Equal(t, []float64{1, 0}, entries[0].Vector)
+	assert.Equal(t, "worker", entries[1].Service)
+	assert.Equal(t, []float64{1, 1}, entries[1].Vector)
+	// Subsequent events are incremental again.
+	services[1].Image = "worker:v2"
+	require.NoError(t, recovered.subscriber.Handle(ctx, event))
 }

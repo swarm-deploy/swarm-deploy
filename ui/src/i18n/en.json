@@ -94,6 +94,7 @@
     "viewStack": "View stack"
   },
   "assistant": {
+    "storageUnavailable": "Assistant storage is unavailable. Restore database access and restart swarm-deploy.",
     "activity": "Activity",
     "analyzing": "Analyzing request",
     "apply": "Apply",

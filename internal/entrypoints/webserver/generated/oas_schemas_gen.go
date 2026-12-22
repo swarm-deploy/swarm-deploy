@@ -793,6 +793,8 @@ func (s *AssistantArtifactsResponse) SetNextCursor(val OptString) {
 	s.NextCursor = val
 }
 
+func (*AssistantArtifactsResponse) listAssistantArtifactsRes() {}
+
 // Ref: #/components/schemas/AssistantChatHistory
 type AssistantChatHistory struct {
 	ID                    string                        `json:"id"`
@@ -906,6 +908,8 @@ func (s *AssistantChatHistory) SetMessages(val []AssistantChatMessage) {
 func (s *AssistantChatHistory) SetActiveRequest(val OptAssistantActiveChatRequest) {
 	s.ActiveRequest = val
 }
+
+func (*AssistantChatHistory) getAssistantChatRes() {}
 
 // Ref: #/components/schemas/AssistantChatMessage
 type AssistantChatMessage struct {
@@ -1313,6 +1317,8 @@ func (s *AssistantChatResponse) SetArtifacts(val []AssistantArtifact) {
 	s.Artifacts = val
 }
 
+func (*AssistantChatResponse) assistantChatRes() {}
+
 type AssistantChatResponseStatus string
 
 const (
@@ -1526,6 +1532,8 @@ func (s *AssistantChatsResponse) GetChats() []AssistantChatSummary {
 func (s *AssistantChatsResponse) SetChats(val []AssistantChatSummary) {
 	s.Chats = val
 }
+
+func (*AssistantChatsResponse) listAssistantChatsRes() {}
 
 // Server-selected destination attached to a reply.
 // Ref: #/components/schemas/AssistantNavigation
@@ -1816,6 +1824,9 @@ func (s *AssistantPostmortem) SetCreatedAt(val time.Time) {
 func (s *AssistantPostmortem) SetUpdatedAt(val time.Time) {
 	s.UpdatedAt = val
 }
+
+func (*AssistantPostmortem) generateAssistantPostmortemRes() {}
+func (*AssistantPostmortem) getAssistantPostmortemRes()      {}
 
 // Ref: #/components/schemas/AssistantPostmortemCorrectiveAction
 type AssistantPostmortemCorrectiveAction struct {
@@ -2116,6 +2127,8 @@ func (s *AssistantPostmortemsResponse) SetPostmortems(val []AssistantPostmortemS
 	s.Postmortems = val
 }
 
+func (*AssistantPostmortemsResponse) searchAssistantPostmortemsRes() {}
+
 // Ref: #/components/schemas/AssistantSelection
 type AssistantSelection struct {
 	Options []AssistantSelectionOption `json:"options"`
@@ -2166,6 +2179,79 @@ func (s *AssistantSelectionOption) SetDescription(val OptString) {
 // SetValue sets the value of Value.
 func (s *AssistantSelectionOption) SetValue(val string) {
 	s.Value = val
+}
+
+// Ref: #/components/schemas/AssistantStorageError
+type AssistantStorageError struct {
+	ErrorCode    AssistantStorageErrorErrorCode `json:"error_code"`
+	ErrorMessage string                         `json:"error_message"`
+}
+
+// GetErrorCode returns the value of ErrorCode.
+func (s *AssistantStorageError) GetErrorCode() AssistantStorageErrorErrorCode {
+	return s.ErrorCode
+}
+
+// GetErrorMessage returns the value of ErrorMessage.
+func (s *AssistantStorageError) GetErrorMessage() string {
+	return s.ErrorMessage
+}
+
+// SetErrorCode sets the value of ErrorCode.
+func (s *AssistantStorageError) SetErrorCode(val AssistantStorageErrorErrorCode) {
+	s.ErrorCode = val
+}
+
+// SetErrorMessage sets the value of ErrorMessage.
+func (s *AssistantStorageError) SetErrorMessage(val string) {
+	s.ErrorMessage = val
+}
+
+func (*AssistantStorageError) assistantChatRes()               {}
+func (*AssistantStorageError) exportAssistantChatMarkdownRes() {}
+func (*AssistantStorageError) generateAssistantPostmortemRes() {}
+func (*AssistantStorageError) getAssistantChatRes()            {}
+func (*AssistantStorageError) getAssistantPostmortemRes()      {}
+func (*AssistantStorageError) getAssistantSuggestionsRes()     {}
+func (*AssistantStorageError) getAssistantUsageRes()           {}
+func (*AssistantStorageError) listAssistantArtifactsRes()      {}
+func (*AssistantStorageError) listAssistantChatsRes()          {}
+func (*AssistantStorageError) markAssistantChatReadRes()       {}
+func (*AssistantStorageError) renameAssistantChatRes()         {}
+func (*AssistantStorageError) searchAssistantPostmortemsRes()  {}
+
+type AssistantStorageErrorErrorCode string
+
+const (
+	AssistantStorageErrorErrorCodeAssistantStorageUnavailable AssistantStorageErrorErrorCode = "assistant_storage_unavailable"
+)
+
+// AllValues returns all AssistantStorageErrorErrorCode values.
+func (AssistantStorageErrorErrorCode) AllValues() []AssistantStorageErrorErrorCode {
+	return []AssistantStorageErrorErrorCode{
+		AssistantStorageErrorErrorCodeAssistantStorageUnavailable,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantStorageErrorErrorCode) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantStorageErrorErrorCodeAssistantStorageUnavailable:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantStorageErrorErrorCode) UnmarshalText(data []byte) error {
+	switch AssistantStorageErrorErrorCode(data) {
+	case AssistantStorageErrorErrorCodeAssistantStorageUnavailable:
+		*s = AssistantStorageErrorErrorCodeAssistantStorageUnavailable
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Ref: #/components/schemas/AssistantSuggestion
@@ -2219,6 +2305,8 @@ func (s *AssistantSuggestionsResponse) GetSuggestions() []AssistantSuggestion {
 func (s *AssistantSuggestionsResponse) SetSuggestions(val []AssistantSuggestion) {
 	s.Suggestions = val
 }
+
+func (*AssistantSuggestionsResponse) getAssistantSuggestionsRes() {}
 
 // Ref: #/components/schemas/AssistantTokenUsage
 type AssistantTokenUsage struct {
@@ -2372,6 +2460,8 @@ func (s *AssistantUsageResponse) GetBuckets() []AssistantUsageBucket {
 func (s *AssistantUsageResponse) SetBuckets(val []AssistantUsageBucket) {
 	s.Buckets = val
 }
+
+func (*AssistantUsageResponse) getAssistantUsageRes() {}
 
 // Ref: #/components/schemas/ClusterInfo
 type ClusterInfo struct {
@@ -6856,6 +6946,8 @@ func (s *LiveNodeHeadroom) SetHeadroom(val NodeHeadroom) {
 
 // MarkAssistantChatReadNoContent is response for MarkAssistantChatRead operation.
 type MarkAssistantChatReadNoContent struct{}
+
+func (*MarkAssistantChatReadNoContent) markAssistantChatReadRes() {}
 
 // Ref: #/components/schemas/NetworkInfo
 type NetworkInfo struct {

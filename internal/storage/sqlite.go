@@ -34,8 +34,10 @@ const (
 type SQLiteDatabases struct {
 	// Default is the primary application database.
 	Default *SQLXDatabase
-	// Assistant stores assistant-owned data and can share Default.
+	// Assistant stores assistant-owned data and can share Default. It is nil on a dedicated database error.
 	Assistant *SQLXDatabase
+	// AssistantError reports failure to open or migrate a dedicated file. Default remains usable.
+	AssistantError error
 }
 
 // OpenSQLite opens the primary SQLite file and applies the application migrations.
@@ -65,36 +67,35 @@ func OpenSQLiteDatabases(
 		return nil, fmt.Errorf("open primary database: %w", err)
 	}
 	databases := &SQLiteDatabases{Default: defaultDB, Assistant: defaultDB}
-	if assistantEnabled {
-		databases.Assistant, err = openAssistantSQLite(ctx, defaultDB, assistantPath)
-		if err != nil {
-			_ = defaultDB.Close()
-			return nil, fmt.Errorf("open assistant database: %w", err)
+	if !assistantEnabled {
+		return databases, nil
+	}
+	if assistantPath != "" {
+		path, pathErr := canonicalSQLitePath(assistantPath)
+		if pathErr != nil {
+			return &SQLiteDatabases{
+				Default: defaultDB, AssistantError: fmt.Errorf("resolve assistant database path: %w", pathErr),
+			}, nil
 		}
+		if path != defaultDB.path {
+			databases.Assistant, databases.AssistantError = openSQLiteFile(ctx, path, migrateDedicatedAssistantSQLite)
+			if ctx.Err() != nil {
+				_ = databases.Close()
+				return nil, ctx.Err()
+			}
+			return databases, nil
+		}
+	}
+	if err = migrateAssistantSQLite(ctx, defaultDB.writer); err != nil {
+		_ = defaultDB.Close()
+		return nil, fmt.Errorf("migrate shared assistant database: %w", err)
 	}
 	return databases, nil
 }
 
-func openAssistantSQLite(ctx context.Context, primary *SQLXDatabase, path string) (*SQLXDatabase, error) {
-	if path != "" {
-		var err error
-		path, err = canonicalSQLitePath(path)
-		if err != nil {
-			return nil, fmt.Errorf("resolve path: %w", err)
-		}
-		if path != primary.path {
-			return openSQLiteFile(ctx, path, migrateDedicatedAssistantSQLite)
-		}
-	}
-	if err := migrateAssistantSQLite(ctx, primary.writer); err != nil {
-		return nil, err
-	}
-	return primary, nil
-}
-
 // Close releases both connections when each role has its own file.
 func (d *SQLiteDatabases) Close() error {
-	if d.Default == d.Assistant {
+	if d.Assistant == nil || d.Default == d.Assistant {
 		return d.Default.Close()
 	}
 	return errors.Join(d.Assistant.Close(), d.Default.Close())

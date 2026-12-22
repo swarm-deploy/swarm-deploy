@@ -26,9 +26,13 @@ assistant:
 
 Chat history, artifacts, postmortems, and the RAG cache share the main SQLite
 file by default. Set `database.assistant.dsn` to use a separate persistent file.
-Relative paths resolve from the configuration directory. See
-[SQLite storage](../operations/sqlite.md#database-configuration) for backup and
-data-switching behavior.
+Relative paths resolve from the configuration directory. Selecting a new file
+starts with empty history. See [SQLite storage](../operations/sqlite.md#schema-lifecycle)
+before switching an existing installation.
+
+If the dedicated file fails to initialize, the assistant returns HTTP 503 and
+GitOps keeps running. [Restore access to the database](../operations/sqlite.md#assistant-storage-failures)
+and restart swarm-deploy to bring the assistant back.
 
 ## Model settings
 

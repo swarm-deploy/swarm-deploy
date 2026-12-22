@@ -34,7 +34,7 @@ type Invoker interface {
 	// AssistantChat invokes assistantChat operation.
 	//
 	// POST /api/v1/assistant/chat
-	AssistantChat(ctx context.Context, request *AssistantChatRequest) (*AssistantChatResponse, error)
+	AssistantChat(ctx context.Context, request *AssistantChatRequest) (AssistantChatRes, error)
 	// CreateExternalSecret invokes createExternalSecret operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/secrets
@@ -62,7 +62,7 @@ type Invoker interface {
 	// GenerateAssistantPostmortem invokes generateAssistantPostmortem operation.
 	//
 	// POST /api/v1/assistant/chats/{conversationID}/postmortem
-	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (*AssistantPostmortem, error)
+	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (GenerateAssistantPostmortemRes, error)
 	// GetAlert invokes getAlert operation.
 	//
 	// GET /api/v1/alerts/{id}
@@ -70,21 +70,21 @@ type Invoker interface {
 	// GetAssistantChat invokes getAssistantChat operation.
 	//
 	// GET /api/v1/assistant/chats/{conversationID}
-	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (*AssistantChatHistory, error)
+	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (GetAssistantChatRes, error)
 	// GetAssistantPostmortem invokes getAssistantPostmortem operation.
 	//
 	// GET /api/v1/assistant/postmortems/{postmortemID}
-	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (*AssistantPostmortem, error)
+	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (GetAssistantPostmortemRes, error)
 	// GetAssistantSuggestions invokes getAssistantSuggestions operation.
 	//
 	// GET /api/assistant/suggestions
-	GetAssistantSuggestions(ctx context.Context) (*AssistantSuggestionsResponse, error)
+	GetAssistantSuggestions(ctx context.Context) (GetAssistantSuggestionsRes, error)
 	// GetAssistantUsage invokes getAssistantUsage operation.
 	//
 	// Read assistant token totals grouped by chat creation date.
 	//
 	// GET /api/v1/assistant/usage
-	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (*AssistantUsageResponse, error)
+	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (GetAssistantUsageRes, error)
 	// GetClusterInfo invokes getClusterInfo operation.
 	//
 	// GET /api/v1/cluster
@@ -208,11 +208,11 @@ type Invoker interface {
 	// ListAssistantArtifacts invokes listAssistantArtifacts operation.
 	//
 	// GET /api/v1/assistant/artifacts
-	ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (*AssistantArtifactsResponse, error)
+	ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (ListAssistantArtifactsRes, error)
 	// ListAssistantChats invokes listAssistantChats operation.
 	//
 	// GET /api/v1/assistant/chats
-	ListAssistantChats(ctx context.Context) (*AssistantChatsResponse, error)
+	ListAssistantChats(ctx context.Context) (ListAssistantChatsRes, error)
 	// ListClusterJournalEvents invokes listClusterJournalEvents operation.
 	//
 	// GET /api/v1/cluster/events
@@ -284,7 +284,7 @@ type Invoker interface {
 	// MarkAssistantChatRead invokes markAssistantChatRead operation.
 	//
 	// PUT /api/v1/assistant/chats/{conversationID}/read
-	MarkAssistantChatRead(ctx context.Context, request *AssistantChatReadRequest, params MarkAssistantChatReadParams) error
+	MarkAssistantChatRead(ctx context.Context, request *AssistantChatReadRequest, params MarkAssistantChatReadParams) (MarkAssistantChatReadRes, error)
 	// PutServiceSyncPause invokes putServiceSyncPause operation.
 	//
 	// PUT /api/v1/stacks/{stack}/services/{service}/sync-pause
@@ -324,7 +324,7 @@ type Invoker interface {
 	// SearchAssistantPostmortems invokes searchAssistantPostmortems operation.
 	//
 	// GET /api/v1/assistant/postmortems
-	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error)
+	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (SearchAssistantPostmortemsRes, error)
 	// StartCronRun invokes startCronRun operation.
 	//
 	// POST /api/v1/swarm/services/{serviceID}/cron/runs
@@ -479,12 +479,12 @@ func (c *Client) sendAddNodeLabel(ctx context.Context, request *NodeLabelCreateR
 // AssistantChat invokes assistantChat operation.
 //
 // POST /api/v1/assistant/chat
-func (c *Client) AssistantChat(ctx context.Context, request *AssistantChatRequest) (*AssistantChatResponse, error) {
+func (c *Client) AssistantChat(ctx context.Context, request *AssistantChatRequest) (AssistantChatRes, error) {
 	res, err := c.sendAssistantChat(ctx, request)
 	return res, err
 }
 
-func (c *Client) sendAssistantChat(ctx context.Context, request *AssistantChatRequest) (res *AssistantChatResponse, err error) {
+func (c *Client) sendAssistantChat(ctx context.Context, request *AssistantChatRequest) (res AssistantChatRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("assistantChat"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -1141,12 +1141,12 @@ func (c *Client) sendExportAssistantChatMarkdown(ctx context.Context, params Exp
 // GenerateAssistantPostmortem invokes generateAssistantPostmortem operation.
 //
 // POST /api/v1/assistant/chats/{conversationID}/postmortem
-func (c *Client) GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (*AssistantPostmortem, error) {
+func (c *Client) GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (GenerateAssistantPostmortemRes, error) {
 	res, err := c.sendGenerateAssistantPostmortem(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendGenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (res *AssistantPostmortem, err error) {
+func (c *Client) sendGenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (res GenerateAssistantPostmortemRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("generateAssistantPostmortem"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -1322,12 +1322,12 @@ func (c *Client) sendGetAlert(ctx context.Context, params GetAlertParams) (res *
 // GetAssistantChat invokes getAssistantChat operation.
 //
 // GET /api/v1/assistant/chats/{conversationID}
-func (c *Client) GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (*AssistantChatHistory, error) {
+func (c *Client) GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (GetAssistantChatRes, error) {
 	res, err := c.sendGetAssistantChat(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendGetAssistantChat(ctx context.Context, params GetAssistantChatParams) (res *AssistantChatHistory, err error) {
+func (c *Client) sendGetAssistantChat(ctx context.Context, params GetAssistantChatParams) (res GetAssistantChatRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("getAssistantChat"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -1412,12 +1412,12 @@ func (c *Client) sendGetAssistantChat(ctx context.Context, params GetAssistantCh
 // GetAssistantPostmortem invokes getAssistantPostmortem operation.
 //
 // GET /api/v1/assistant/postmortems/{postmortemID}
-func (c *Client) GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (*AssistantPostmortem, error) {
+func (c *Client) GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (GetAssistantPostmortemRes, error) {
 	res, err := c.sendGetAssistantPostmortem(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendGetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (res *AssistantPostmortem, err error) {
+func (c *Client) sendGetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (res GetAssistantPostmortemRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("getAssistantPostmortem"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -1502,12 +1502,12 @@ func (c *Client) sendGetAssistantPostmortem(ctx context.Context, params GetAssis
 // GetAssistantSuggestions invokes getAssistantSuggestions operation.
 //
 // GET /api/assistant/suggestions
-func (c *Client) GetAssistantSuggestions(ctx context.Context) (*AssistantSuggestionsResponse, error) {
+func (c *Client) GetAssistantSuggestions(ctx context.Context) (GetAssistantSuggestionsRes, error) {
 	res, err := c.sendGetAssistantSuggestions(ctx)
 	return res, err
 }
 
-func (c *Client) sendGetAssistantSuggestions(ctx context.Context) (res *AssistantSuggestionsResponse, err error) {
+func (c *Client) sendGetAssistantSuggestions(ctx context.Context) (res GetAssistantSuggestionsRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("getAssistantSuggestions"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -1576,12 +1576,12 @@ func (c *Client) sendGetAssistantSuggestions(ctx context.Context) (res *Assistan
 // Read assistant token totals grouped by chat creation date.
 //
 // GET /api/v1/assistant/usage
-func (c *Client) GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (*AssistantUsageResponse, error) {
+func (c *Client) GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (GetAssistantUsageRes, error) {
 	res, err := c.sendGetAssistantUsage(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendGetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (res *AssistantUsageResponse, err error) {
+func (c *Client) sendGetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (res GetAssistantUsageRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("getAssistantUsage"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -4380,12 +4380,12 @@ func (c *Client) sendListAlerts(ctx context.Context, params ListAlertsParams) (r
 // ListAssistantArtifacts invokes listAssistantArtifacts operation.
 //
 // GET /api/v1/assistant/artifacts
-func (c *Client) ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (*AssistantArtifactsResponse, error) {
+func (c *Client) ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (ListAssistantArtifactsRes, error) {
 	res, err := c.sendListAssistantArtifacts(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (res *AssistantArtifactsResponse, err error) {
+func (c *Client) sendListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (res ListAssistantArtifactsRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("listAssistantArtifacts"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -4490,12 +4490,12 @@ func (c *Client) sendListAssistantArtifacts(ctx context.Context, params ListAssi
 // ListAssistantChats invokes listAssistantChats operation.
 //
 // GET /api/v1/assistant/chats
-func (c *Client) ListAssistantChats(ctx context.Context) (*AssistantChatsResponse, error) {
+func (c *Client) ListAssistantChats(ctx context.Context) (ListAssistantChatsRes, error) {
 	res, err := c.sendListAssistantChats(ctx)
 	return res, err
 }
 
-func (c *Client) sendListAssistantChats(ctx context.Context) (res *AssistantChatsResponse, err error) {
+func (c *Client) sendListAssistantChats(ctx context.Context) (res ListAssistantChatsRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("listAssistantChats"),
 		semconv.HTTPRequestMethodKey.String("GET"),
@@ -6515,12 +6515,12 @@ func (c *Client) sendListSwarmServices(ctx context.Context, params ListSwarmServ
 // MarkAssistantChatRead invokes markAssistantChatRead operation.
 //
 // PUT /api/v1/assistant/chats/{conversationID}/read
-func (c *Client) MarkAssistantChatRead(ctx context.Context, request *AssistantChatReadRequest, params MarkAssistantChatReadParams) error {
-	_, err := c.sendMarkAssistantChatRead(ctx, request, params)
-	return err
+func (c *Client) MarkAssistantChatRead(ctx context.Context, request *AssistantChatReadRequest, params MarkAssistantChatReadParams) (MarkAssistantChatReadRes, error) {
+	res, err := c.sendMarkAssistantChatRead(ctx, request, params)
+	return res, err
 }
 
-func (c *Client) sendMarkAssistantChatRead(ctx context.Context, request *AssistantChatReadRequest, params MarkAssistantChatReadParams) (res *MarkAssistantChatReadNoContent, err error) {
+func (c *Client) sendMarkAssistantChatRead(ctx context.Context, request *AssistantChatReadRequest, params MarkAssistantChatReadParams) (res MarkAssistantChatReadRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("markAssistantChatRead"),
 		semconv.HTTPRequestMethodKey.String("PUT"),
@@ -7197,12 +7197,12 @@ func (c *Client) sendSearch(ctx context.Context, params SearchParams) (res *Sear
 // SearchAssistantPostmortems invokes searchAssistantPostmortems operation.
 //
 // GET /api/v1/assistant/postmortems
-func (c *Client) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error) {
+func (c *Client) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (SearchAssistantPostmortemsRes, error) {
 	res, err := c.sendSearchAssistantPostmortems(ctx, params)
 	return res, err
 }
 
-func (c *Client) sendSearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (res *AssistantPostmortemsResponse, err error) {
+func (c *Client) sendSearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (res SearchAssistantPostmortemsRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("searchAssistantPostmortems"),
 		semconv.HTTPRequestMethodKey.String("GET"),

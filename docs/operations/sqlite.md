@@ -46,6 +46,34 @@ Recommendations, Assistant history, resource projections and Deployment history.
 No previous Deployment or successful desired baseline is reconstructed from JSON or
 from the current Docker Swarm state.
 
+## Assistant storage failures
+
+When swarm-deploy cannot open or migrate a dedicated assistant file, or cannot
+read its embedding tables at startup, GitOps and Deployments continue running.
+The assistant stays unavailable until the next restart. It never switches to
+the main file automatically.
+
+- The assistant API returns HTTP 503 with `error_code` set to
+  `assistant_storage_unavailable`. The UI shows a storage error.
+- `/healthz` stays healthy. For an enabled assistant, monitor
+  `swarm_deploy_assistant_available`. It reports the startup result, with
+  `0` for unavailable and `1` for available. A later request failure does
+  not change it.
+- Check the startup error, repair access to the configured file or restore it
+  from backup, then restart swarm-deploy. Verify the mount first. A missing
+  file in a writable directory creates an empty database.
+
+The main Outbox acknowledges `assistant-rag-index` deliveries while the
+assistant is unavailable. On restart, the assistant checks the cache against
+the current catalog without calling the embedding provider. With a stale or
+incomplete cache it uses lexical search. The next `ServiceCatalogUpdated`
+event reconciles all stacks, reuses valid embeddings and removes obsolete
+entries. Subsequent updates resume normal per-stack processing.
+
+Invalid configuration, primary database errors and failures to migrate the
+shared file still stop startup. With `assistant.enabled: false`, swarm-deploy
+skips the dedicated file and omits the availability metric.
+
 ## Schema lifecycle
 
 The complete initial default schema is in `migrations/sqlite/0001_initial.sql`. Goose applies it on a new database and records

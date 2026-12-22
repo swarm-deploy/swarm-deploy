@@ -281,7 +281,7 @@ func (s *Server) handleAssistantChatRequest(args [0]string, argsEscaped bool, w 
 		}
 	}()
 
-	var response *AssistantChatResponse
+	var response AssistantChatRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -297,7 +297,7 @@ func (s *Server) handleAssistantChatRequest(args [0]string, argsEscaped bool, w 
 		type (
 			Request  = *AssistantChatRequest
 			Params   = struct{}
-			Response = *AssistantChatResponse
+			Response = AssistantChatRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -1280,7 +1280,7 @@ func (s *Server) handleGenerateAssistantPostmortemRequest(args [1]string, argsEs
 
 	var rawBody []byte
 
-	var response *AssistantPostmortem
+	var response GenerateAssistantPostmortemRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -1301,7 +1301,7 @@ func (s *Server) handleGenerateAssistantPostmortemRequest(args [1]string, argsEs
 		type (
 			Request  = struct{}
 			Params   = GenerateAssistantPostmortemParams
-			Response = *AssistantPostmortem
+			Response = GenerateAssistantPostmortemRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -1562,7 +1562,7 @@ func (s *Server) handleGetAssistantChatRequest(args [1]string, argsEscaped bool,
 
 	var rawBody []byte
 
-	var response *AssistantChatHistory
+	var response GetAssistantChatRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -1583,7 +1583,7 @@ func (s *Server) handleGetAssistantChatRequest(args [1]string, argsEscaped bool,
 		type (
 			Request  = struct{}
 			Params   = GetAssistantChatParams
-			Response = *AssistantChatHistory
+			Response = GetAssistantChatRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -1703,7 +1703,7 @@ func (s *Server) handleGetAssistantPostmortemRequest(args [1]string, argsEscaped
 
 	var rawBody []byte
 
-	var response *AssistantPostmortem
+	var response GetAssistantPostmortemRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -1724,7 +1724,7 @@ func (s *Server) handleGetAssistantPostmortemRequest(args [1]string, argsEscaped
 		type (
 			Request  = struct{}
 			Params   = GetAssistantPostmortemParams
-			Response = *AssistantPostmortem
+			Response = GetAssistantPostmortemRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -1830,7 +1830,7 @@ func (s *Server) handleGetAssistantSuggestionsRequest(args [0]string, argsEscape
 
 	var rawBody []byte
 
-	var response *AssistantSuggestionsResponse
+	var response GetAssistantSuggestionsRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -1846,7 +1846,7 @@ func (s *Server) handleGetAssistantSuggestionsRequest(args [0]string, argsEscape
 		type (
 			Request  = struct{}
 			Params   = struct{}
-			Response = *AssistantSuggestionsResponse
+			Response = GetAssistantSuggestionsRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -1968,7 +1968,7 @@ func (s *Server) handleGetAssistantUsageRequest(args [0]string, argsEscaped bool
 
 	var rawBody []byte
 
-	var response *AssistantUsageResponse
+	var response GetAssistantUsageRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -1997,7 +1997,7 @@ func (s *Server) handleGetAssistantUsageRequest(args [0]string, argsEscaped bool
 		type (
 			Request  = struct{}
 			Params   = GetAssistantUsageParams
-			Response = *AssistantUsageResponse
+			Response = GetAssistantUsageRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -5874,7 +5874,7 @@ func (s *Server) handleListAssistantArtifactsRequest(args [0]string, argsEscaped
 
 	var rawBody []byte
 
-	var response *AssistantArtifactsResponse
+	var response ListAssistantArtifactsRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -5899,7 +5899,7 @@ func (s *Server) handleListAssistantArtifactsRequest(args [0]string, argsEscaped
 		type (
 			Request  = struct{}
 			Params   = ListAssistantArtifactsParams
-			Response = *AssistantArtifactsResponse
+			Response = ListAssistantArtifactsRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -6005,7 +6005,7 @@ func (s *Server) handleListAssistantChatsRequest(args [0]string, argsEscaped boo
 
 	var rawBody []byte
 
-	var response *AssistantChatsResponse
+	var response ListAssistantChatsRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -6021,7 +6021,7 @@ func (s *Server) handleListAssistantChatsRequest(args [0]string, argsEscaped boo
 		type (
 			Request  = struct{}
 			Params   = struct{}
-			Response = *AssistantChatsResponse
+			Response = ListAssistantChatsRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -8425,7 +8425,7 @@ func (s *Server) handleMarkAssistantChatReadRequest(args [1]string, argsEscaped 
 		}
 	}()
 
-	var response *MarkAssistantChatReadNoContent
+	var response MarkAssistantChatReadRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -8446,7 +8446,7 @@ func (s *Server) handleMarkAssistantChatReadRequest(args [1]string, argsEscaped 
 		type (
 			Request  = *AssistantChatReadRequest
 			Params   = MarkAssistantChatReadParams
-			Response = *MarkAssistantChatReadNoContent
+			Response = MarkAssistantChatReadRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -8457,12 +8457,12 @@ func (s *Server) handleMarkAssistantChatReadRequest(args [1]string, argsEscaped 
 			mreq,
 			unpackMarkAssistantChatReadParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.h.MarkAssistantChatRead(ctx, request, params)
+				response, err = s.h.MarkAssistantChatRead(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		err = s.h.MarkAssistantChatRead(ctx, request, params)
+		response, err = s.h.MarkAssistantChatRead(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -9488,7 +9488,7 @@ func (s *Server) handleSearchAssistantPostmortemsRequest(args [0]string, argsEsc
 
 	var rawBody []byte
 
-	var response *AssistantPostmortemsResponse
+	var response SearchAssistantPostmortemsRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -9529,7 +9529,7 @@ func (s *Server) handleSearchAssistantPostmortemsRequest(args [0]string, argsEsc
 		type (
 			Request  = struct{}
 			Params   = SearchAssistantPostmortemsParams
-			Response = *AssistantPostmortemsResponse
+			Response = SearchAssistantPostmortemsRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -30,6 +31,7 @@ type IndexSubscriber struct {
 	observer     Observer
 	documents    *ServiceDocumentBuilder
 	validator    *embeddingValidator
+	reconcile    atomic.Bool
 }
 
 type stackEmbeddingPlan struct {
@@ -76,6 +78,10 @@ func (*IndexSubscriber) Name() string {
 	return "assistant-rag-index"
 }
 
+// ReconcileOnNextUpdate repairs changes missed across stacks while storage was offline.
+// The provider is only called on a catalog event. Failed rebuilds keep the request pending.
+func (s *IndexSubscriber) ReconcileOnNextUpdate() { s.reconcile.Store(true) }
+
 // Handle refreshes one stack, or the full catalog when StackName is empty.
 func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) error {
 	updated, ok := event.Event.(*events.ServiceCatalogUpdated)
@@ -83,7 +89,13 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 		return nil
 	}
 	stack := strings.TrimSpace(updated.StackName)
+	if s.reconcile.Load() {
+		stack = ""
+	}
+	return s.update(ctx, stack)
+}
 
+func (s *IndexSubscriber) update(ctx context.Context, stack string) error {
 	startedAt := time.Now()
 	services, readErr := s.store.ReadAll(ctx)
 	if readErr != nil {
@@ -141,6 +153,9 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 	}
 
 	mode, indexSize, indexUpdatedAt, metricStatus := s.replaceGlobalIndex(services, entries, plan.dimensions)
+	if stack == "" && mode == indexUpdateModeSemantic {
+		s.reconcile.Store(false)
+	}
 
 	slog.InfoContext(
 		ctx,

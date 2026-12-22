@@ -154,7 +154,7 @@ func TestEmbeddingRepositoryReplaceStackRejectsEntriesFromAnotherStack(t *testin
 	assert.Zero(t, metadata)
 }
 
-func TestEmbeddingRepositoryRejectsUndecodableStoredEmbedding(t *testing.T) {
+func TestEmbeddingRepositoryMarksUndecodableStoredEmbeddingInvalid(t *testing.T) {
 	repository, db := newEmbeddingRepository(t)
 	_, err := db.Exec(t.Context(), `
 		INSERT INTO assistant_rag_embeddings
@@ -164,9 +164,10 @@ func TestEmbeddingRepositoryRejectsUndecodableStoredEmbedding(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	_, err = repository.ReadAll(t.Context())
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "decode RAG embedding")
+	entries, err := repository.ReadAll(t.Context())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Empty(t, entries[0].Vector)
 }
 
 func TestEmbeddingRepositoryMetadataCommitsWithStackSnapshot(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 const maxAssistantSuggestions = 4
 
 // GetAssistantSuggestions returns best-effort prompts for an empty assistant chat.
-func (h *handler) GetAssistantSuggestions(ctx context.Context) (*generated.AssistantSuggestionsResponse, error) {
+func (h *handler) GetAssistantSuggestions(ctx context.Context) (generated.GetAssistantSuggestionsRes, error) {
 	suggestions := make([]generated.AssistantSuggestion, 0, maxAssistantSuggestions)
 
 	serviceSuggestion, ok, err := h.latestServiceSuggestion(ctx)

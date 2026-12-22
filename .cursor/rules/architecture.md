@@ -338,6 +338,7 @@ Path: `internal/modules/assistant`.
 - `target_resolve` grounds fuzzy service/stack names deterministically across Services, GitOps runtime/configured stacks, and open Alerts before falling back to Assistant's semantic RAG index (`ragSemanticFinder` wired in `module.go`).
 - `incident_context_get` and `application/postmortem.Service` reuse `aggregation/application/incidentdossier.Builder` so incident investigations and 2-phase postmortems read the same authoritative dossier projection.
 - `ServiceCatalogUpdated` drives an external RAG subscriber using Resources and embeddings. Assistant repositories use the shared SQLite file by default and support an optional dedicated file; active requests, pending operations, per-conversation loaded extended tool cache, and the index also have process-local state.
+- A dedicated storage startup failure leaves Assistant unavailable for the process lifetime. The web entrypoint returns HTTP 503 for Assistant routes. The main Outbox acknowledges `assistant-rag-index` deliveries and the next healthy startup validates the cache against Resources. If stale, the next catalog event reconciles all stacks. Shared storage failures remain fatal.
 
 ### Architectural Invariants
 

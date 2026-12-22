@@ -12,7 +12,7 @@ import (
 // ListAssistantArtifacts returns one stable page from the durable artifact registry.
 func (h *handler) ListAssistantArtifacts(
 	ctx context.Context, params generated.ListAssistantArtifactsParams,
-) (*generated.AssistantArtifactsResponse, error) {
+) (generated.ListAssistantArtifactsRes, error) {
 	page, err := h.assistant.ListArtifacts(ctx, assistantdomain.ArtifactListFilter{
 		Limit: int(params.Limit.Or(0)), Cursor: params.Cursor.Or(""),
 	})
