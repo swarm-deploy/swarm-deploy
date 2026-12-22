@@ -41,6 +41,7 @@
   "greeting.hey": "Hey! How can I help with swarm-deploy?",
   "greeting.hi": "Hi! How can I help with swarm-deploy?",
   "greeting.thanks": "You're welcome.",
+  "http.storage_unavailable": "Assistant storage is unavailable. Restore database access and restart swarm-deploy.",
   "http.chat_list_failed": "Could not list assistant chats",
   "http.chat_id_required": "Assistant conversation ID is required.",
   "http.chat_mark_read_failed": "Could not mark the assistant chat as read",

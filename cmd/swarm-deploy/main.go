@@ -166,8 +166,12 @@ var modules = []module{
 				ctx, cfg, cnt, cnt.AssistantTexts, cnt.ServiceSelfHealChanger, cnt.ServiceImagePinner,
 				cnt.ReleaseManagement.Store, cnt.ResourceProfiles, cnt.Cron.Launcher,
 			)
+			if err != nil {
+				return err
+			}
 			cnt.Assistant = mod
-			return err
+			cnt.Metrics.Assistant.SetAvailable(mod.State == assistant.StateAvailable)
+			return nil
 		},
 	},
 }
@@ -261,13 +265,16 @@ func main() {
 
 	metricsGroup.BuildInfo.Set(Version, BuildDate)
 
-	db, err := storage.OpenSQLite(ctx, cfg.Spec.DataDir)
+	databases, err := storage.OpenSQLiteDatabases(
+		ctx, cfg.Spec.DataDir, cfg.Spec.Database.Default.DSN, cfg.Spec.Database.Assistant.DSN,
+		cfg.Spec.Assistant.Enabled,
+	)
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to open database", slog.Any("err", err))
+		slog.ErrorContext(ctx, "failed to open databases", slog.Any("err", err))
 		os.Exit(1)
 	}
 	cnt := &container{
-		Storage:        db,
+		Databases:      databases,
 		FileSystem:     fs.TraceOS(),
 		Metrics:        metricsGroup,
 		AssistantTexts: assistantTexts,
@@ -312,7 +319,7 @@ func main() {
 		cnt.Cron,
 		cnt.Recommendations.Store,
 		cnt.AlertManagement.Store,
-		cnt.Assistant.Service,
+		cnt.Assistant,
 		assistantTexts,
 		cnt.TaskLogs,
 		cnt.ResourceProfiles,
@@ -399,12 +406,13 @@ func main() {
 		slog.String("repo", repositoryLogValue(cfg.Spec.GitOps.Git.Repository)),
 		slog.String("log.level", cfg.Spec.System.Log.Level.String()),
 		slog.Bool("assistant.enabled", cfg.Spec.Assistant.Enabled),
+		slog.String("assistant.state", string(cnt.Assistant.State)),
 	)
 	err = runner.Run()
 	err = closeClusterModule(ctx, cnt.Cluster, err)
 	err = closeCronModule(ctx, cnt.Cron, err)
-	if closeErr := db.Close(); closeErr != nil {
-		slog.ErrorContext(ctx, "failed to close database", slog.Any("err", closeErr))
+	if closeErr := databases.Close(); closeErr != nil {
+		slog.ErrorContext(ctx, "failed to close databases", slog.Any("err", closeErr))
 		if err == nil {
 			err = closeErr
 		}
@@ -483,8 +491,8 @@ type module struct {
 }
 
 type container struct {
-	// Storage owns the shared database and transactor.
-	Storage storage.Database
+	// Databases owns the primary and optional dedicated Assistant connections.
+	Databases *storage.SQLiteDatabases
 	// DockerClient is the shared Docker API client.
 	DockerClient *client.Client
 
@@ -520,7 +528,15 @@ type container struct {
 }
 
 // GetStorage returns the shared application database.
-func (c *container) GetStorage() storage.Database { return c.Storage }
+func (c *container) GetStorage() storage.Database { return c.Databases.Default }
+
+// GetAssistantStorage returns the database for assistant-owned persistence.
+func (c *container) GetAssistantStorage() (db storage.Database, dedicated bool, err error) {
+	if c.Databases.AssistantError != nil {
+		return nil, true, c.Databases.AssistantError
+	}
+	return c.Databases.Assistant, c.Databases.Assistant != c.Databases.Default, nil
+}
 
 // GetDockerClient returns the shared Docker API client.
 func (c *container) GetDockerClient() *client.Client { return c.DockerClient }

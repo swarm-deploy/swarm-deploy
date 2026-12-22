@@ -42,9 +42,10 @@ func TestAssistantChatAcceptsRequestAtLimit(t *testing.T) {
 	})
 
 	require.NoError(t, err)
-	require.NotNil(t, response)
-	assert.Equal(t, generated.AssistantChatResponseStatusDisabled, response.Status)
-	assert.False(t, response.ReadOnly.IsSet())
+	chatResponse, ok := response.(*generated.AssistantChatResponse)
+	require.True(t, ok)
+	assert.Equal(t, generated.AssistantChatResponseStatusDisabled, chatResponse.Status)
+	assert.False(t, chatResponse.ReadOnly.IsSet())
 }
 
 func TestGeneratedAssistantChatResponseIncludesSelection(t *testing.T) {

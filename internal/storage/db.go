@@ -30,6 +30,7 @@ type Database interface {
 
 // SQLXDatabase owns separate reader and writer pools and one context-aware transaction manager.
 type SQLXDatabase struct {
+	path       string
 	reader     *sqlx.DB
 	writer     *sqlx.DB
 	get        txsqlx.DBGetter

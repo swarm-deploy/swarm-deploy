@@ -25,7 +25,7 @@ func (UnimplementedHandler) AddNodeLabel(ctx context.Context, req *NodeLabelCrea
 // AssistantChat implements assistantChat operation.
 //
 // POST /api/v1/assistant/chat
-func (UnimplementedHandler) AssistantChat(ctx context.Context, req *AssistantChatRequest) (r *AssistantChatResponse, _ error) {
+func (UnimplementedHandler) AssistantChat(ctx context.Context, req *AssistantChatRequest) (r AssistantChatRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -74,7 +74,7 @@ func (UnimplementedHandler) ExportAssistantChatMarkdown(ctx context.Context, par
 // GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
 //
 // POST /api/v1/assistant/chats/{conversationID}/postmortem
-func (UnimplementedHandler) GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (r *AssistantPostmortem, _ error) {
+func (UnimplementedHandler) GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (r GenerateAssistantPostmortemRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -88,21 +88,21 @@ func (UnimplementedHandler) GetAlert(ctx context.Context, params GetAlertParams)
 // GetAssistantChat implements getAssistantChat operation.
 //
 // GET /api/v1/assistant/chats/{conversationID}
-func (UnimplementedHandler) GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (r *AssistantChatHistory, _ error) {
+func (UnimplementedHandler) GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (r GetAssistantChatRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
 // GetAssistantPostmortem implements getAssistantPostmortem operation.
 //
 // GET /api/v1/assistant/postmortems/{postmortemID}
-func (UnimplementedHandler) GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (r *AssistantPostmortem, _ error) {
+func (UnimplementedHandler) GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (r GetAssistantPostmortemRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
 // GetAssistantSuggestions implements getAssistantSuggestions operation.
 //
 // GET /api/assistant/suggestions
-func (UnimplementedHandler) GetAssistantSuggestions(ctx context.Context) (r *AssistantSuggestionsResponse, _ error) {
+func (UnimplementedHandler) GetAssistantSuggestions(ctx context.Context) (r GetAssistantSuggestionsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -111,7 +111,7 @@ func (UnimplementedHandler) GetAssistantSuggestions(ctx context.Context) (r *Ass
 // Read assistant token totals grouped by chat creation date.
 //
 // GET /api/v1/assistant/usage
-func (UnimplementedHandler) GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (r *AssistantUsageResponse, _ error) {
+func (UnimplementedHandler) GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (r GetAssistantUsageRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -319,14 +319,14 @@ func (UnimplementedHandler) ListAlerts(ctx context.Context, params ListAlertsPar
 // ListAssistantArtifacts implements listAssistantArtifacts operation.
 //
 // GET /api/v1/assistant/artifacts
-func (UnimplementedHandler) ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (r *AssistantArtifactsResponse, _ error) {
+func (UnimplementedHandler) ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (r ListAssistantArtifactsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
 // ListAssistantChats implements listAssistantChats operation.
 //
 // GET /api/v1/assistant/chats
-func (UnimplementedHandler) ListAssistantChats(ctx context.Context) (r *AssistantChatsResponse, _ error) {
+func (UnimplementedHandler) ListAssistantChats(ctx context.Context) (r ListAssistantChatsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -449,8 +449,8 @@ func (UnimplementedHandler) ListSwarmServices(ctx context.Context, params ListSw
 // MarkAssistantChatRead implements markAssistantChatRead operation.
 //
 // PUT /api/v1/assistant/chats/{conversationID}/read
-func (UnimplementedHandler) MarkAssistantChatRead(ctx context.Context, req *AssistantChatReadRequest, params MarkAssistantChatReadParams) error {
-	return ht.ErrNotImplemented
+func (UnimplementedHandler) MarkAssistantChatRead(ctx context.Context, req *AssistantChatReadRequest, params MarkAssistantChatReadParams) (r MarkAssistantChatReadRes, _ error) {
+	return r, ht.ErrNotImplemented
 }
 
 // PutServiceSyncPause implements putServiceSyncPause operation.
@@ -510,7 +510,7 @@ func (UnimplementedHandler) Search(ctx context.Context, params SearchParams) (r 
 // SearchAssistantPostmortems implements searchAssistantPostmortems operation.
 //
 // GET /api/v1/assistant/postmortems
-func (UnimplementedHandler) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (r *AssistantPostmortemsResponse, _ error) {
+func (UnimplementedHandler) SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (r SearchAssistantPostmortemsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

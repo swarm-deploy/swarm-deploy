@@ -673,3 +673,42 @@ func TestSQLIncidentInvestigationMigrationDefaultsExistingChatsToFalse(t *testin
 	require.Len(t, summaries, 1)
 	assert.False(t, summaries[0].IncidentInvestigation)
 }
+
+func TestSplitAssistantDatabasePersistsChatAndArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	databases, err := storage.OpenSQLiteDatabases(t.Context(), dir, "", filepath.Join(dir, "assistant.sqlite"), true)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databases.Close()) })
+
+	history := NewConversationHistoryRepository(databases.Assistant)
+	_, err = history.SaveTurns(t.Context(), "split-chat", domain.SaveOptions{}, domain.TokenUsage{}, domain.Turn{Role: "user", Content: "Investigate"})
+	require.NoError(t, err)
+	require.NoError(t, history.MarkIncidentInvestigation(t.Context(), "split-chat"))
+	chat, found, err := history.ReadChat(t.Context(), "split-chat")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.True(t, chat.IncidentInvestigation)
+	require.Len(t, chat.Turns, 1)
+	require.False(t, chat.Turns[0].CreatedAt.IsZero())
+
+	repo := NewPostmortemRepository(databases.Assistant)
+	postmortem := domain.Postmortem{ID: "split-artifact", SourceChatID: "split-chat", Title: "Investigation", Resources: []domain.Resource{{Stack: "prod", Service: "api"}}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
+	upsertPostmortem(t, databases.Assistant, repo, postmortem)
+	loaded, found, err := repo.Get(t.Context(), "split-artifact")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, postmortem.Resources, loaded.Resources)
+	embeddings := NewEmbeddingRepository(databases.Assistant)
+	err = embeddings.Replace(t.Context(), []domain.Embedding{{
+		Stack: "prod", Service: "api", EmbeddingModel: "model", EndpointHash: "endpoint",
+		DocumentVersion: 1, DocumentHash: "hash", Dimensions: 2, Vector: []float64{1, 0}, UpdatedAt: time.Now().UTC(),
+	}})
+	require.NoError(t, err)
+	for _, table := range []string{"assistant_chats", "assistant_artifacts", "assistant_artifact_resources", "assistant_rag_embeddings"} {
+		var defaultCount, assistantCount int
+		require.NoError(t, databases.Default.Get(t.Context(), &defaultCount, "SELECT COUNT(*) FROM "+table))
+		require.NoError(t, databases.Assistant.Get(t.Context(), &assistantCount, "SELECT COUNT(*) FROM "+table))
+		assert.Zero(t, defaultCount, table)
+		assert.Equal(t, 1, assistantCount, table)
+	}
+}

@@ -41,6 +41,7 @@
   "greeting.hey": "Привет! Чем помочь со swarm-deploy?",
   "greeting.hi": "Привет! Чем помочь со swarm-deploy?",
   "greeting.thanks": "Пожалуйста.",
+  "http.storage_unavailable": "Хранилище ассистента недоступно. Восстановите доступ к базе данных и перезапустите swarm-deploy.",
   "http.chat_list_failed": "Не удалось загрузить список чатов ассистента",
   "http.chat_id_required": "Не указан идентификатор чата ассистента.",
   "http.chat_mark_read_failed": "Не удалось отметить чат ассистента как прочитанный",

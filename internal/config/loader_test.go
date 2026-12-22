@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,6 +28,7 @@ func TestLoadRejectsUnknownRuntimeFields(t *testing.T) {
 		{"unknown root", "unknown: true\n", "unknown"},
 		{"legacy git", "git: {}\n", "git"},
 		{"legacy swarm", "swarm: {}\n", "swarm"},
+		{"short database form", "database: {dsn: primary.sqlite}\n", "dsn"},
 		{"removed init jobs timeout", "initJobsTimeout: 10m\n", "initJobsTimeout"},
 		{"legacy nested timeout", "gitops: {git: {pullTimeout: 2m}}\n", "pullTimeout"},
 		{"legacy poll interval", "gitops: {sync: {pollInterval: 30s}}\n", "pollInterval"},
@@ -142,6 +144,72 @@ func TestLoadRuntimeModuleDefaults(t *testing.T) {
 	assert.Nil(t, cfg.Spec.System.Tracing)
 	assert.Equal(t, "UTC", cfg.Spec.System.Timezone.Name())
 	assert.False(t, cfg.Spec.ReleaseManagement.Enabled)
+}
+
+func TestLoadDatabasePaths(t *testing.T) {
+	absolutePath := filepath.Join(t.TempDir(), "primary.sqlite")
+	for _, testCase := range []struct {
+		name          string
+		assistant     bool
+		database      string
+		wantDefault   string
+		wantAssistant string
+		wantError     string
+	}{
+		{name: "omitted", assistant: true},
+		{
+			name: "default only", database: "database: {default: {dsn: data/primary.sqlite}}\n",
+			wantDefault: "data/primary.sqlite",
+		},
+		{
+			name: "assistant only", assistant: true, database: "database: {assistant: {dsn: data/assistant.sqlite}}\n",
+			wantAssistant: "data/assistant.sqlite",
+		},
+		{
+			name: "split", assistant: true,
+			database:    fmt.Sprintf("database: {default: {dsn: %q}, assistant: {dsn: data/assistant.sqlite}}\n", absolutePath),
+			wantDefault: absolutePath, wantAssistant: "data/assistant.sqlite",
+		},
+		{
+			name: "disabled ignores assistant path", database: "database: {assistant: {dsn: 'file:assistant.sqlite?mode=rwc'}}\n",
+		},
+		{
+			name: "SQLite URI", assistant: true, database: "database: {assistant: {dsn: 'file:assistant.sqlite?mode=rwc'}}\n",
+			wantError: "database.assistant.dsn: must be a SQLite file path",
+		},
+		{
+			name: "empty default DSN", database: "database: {default: {dsn: ''}}\n",
+			wantError: "database.default.dsn: must not be empty",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			token := filepath.Join(t.TempDir(), "token")
+			require.NoError(t, os.WriteFile(token, []byte("test-token"), 0o600))
+			runtime := writeRuntimeYAML(t, minimalRuntimeYAML+testCase.database+fmt.Sprintf(`assistant:
+  enabled: %t
+  model:
+    name: test-model
+    openai:
+      apiTokenPath: %q
+`, testCase.assistant, token))
+			cfg, err := Load(runtime)
+			if testCase.wantError != "" {
+				require.ErrorContains(t, err, testCase.wantError)
+				return
+			}
+			require.NoError(t, err)
+			configDir := filepath.Dir(runtime)
+			assert.Equal(t, configRelativePath(configDir, testCase.wantDefault), cfg.Spec.Database.Default.DSN)
+			assert.Equal(t, configRelativePath(configDir, testCase.wantAssistant), cfg.Spec.Database.Assistant.DSN)
+		})
+	}
+}
+
+func configRelativePath(configDir, path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(configDir, path)
 }
 
 func TestLoadRuntimeModuleOverrides(t *testing.T) {

@@ -59,7 +59,9 @@ func (r *EmbeddingRepository) ReadAll(ctx context.Context) ([]domain.Embedding, 
 	for _, row := range rows {
 		var vector []float64
 		if err = json.Unmarshal(row.Embedding, &vector); err != nil {
-			return nil, fmt.Errorf("decode RAG embedding: %w", err)
+			// Treat a malformed vector like an empty one. The validator rejects it
+			// and the next rebuild can replace just this document.
+			vector = nil
 		}
 		result = append(result, domain.Embedding{
 			Stack: row.Stack, Service: row.Service, EmbeddingModel: row.EmbeddingModel,

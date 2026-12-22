@@ -15,7 +15,7 @@ import (
 // GenerateAssistantPostmortem creates or regenerates a postmortem from an investigated chat.
 func (h *handler) GenerateAssistantPostmortem(
 	ctx context.Context, params generated.GenerateAssistantPostmortemParams,
-) (*generated.AssistantPostmortem, error) {
+) (generated.GenerateAssistantPostmortemRes, error) {
 	result, err := h.assistant.GeneratePostmortem(ctx, params.ConversationID)
 	switch {
 	case assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeChatNotFound):
@@ -47,7 +47,7 @@ func (h *handler) GenerateAssistantPostmortem(
 // GetAssistantPostmortem returns one full postmortem by ID.
 func (h *handler) GetAssistantPostmortem(
 	ctx context.Context, params generated.GetAssistantPostmortemParams,
-) (*generated.AssistantPostmortem, error) {
+) (generated.GetAssistantPostmortemRes, error) {
 	item, err := h.assistant.GetPostmortem(ctx, params.PostmortemID)
 	if assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodePostmortemNotFound) {
 		return nil, withStatusError(http.StatusNotFound, errors.New(h.assistantTexts.Format(
@@ -63,7 +63,7 @@ func (h *handler) GetAssistantPostmortem(
 // SearchAssistantPostmortems returns compact saved incident history.
 func (h *handler) SearchAssistantPostmortems(
 	ctx context.Context, params generated.SearchAssistantPostmortemsParams,
-) (*generated.AssistantPostmortemsResponse, error) {
+) (generated.SearchAssistantPostmortemsRes, error) {
 	from, to := optionalTimeParam(params.From), optionalTimeParam(params.To)
 	limit := 0
 	if params.Limit.Set {

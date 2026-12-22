@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "../../router/assistant";
 import { generateAssistantPostmortem, getAssistantSuggestions } from "../../api/assistant";
+import { ApiError } from "../../api/client";
 import { useShare } from "../../composables/useShare";
 import { locale, t } from "../../i18n";
 import type { AssistantChatSummary, AssistantSelectionOption, AssistantSuggestion } from "../../api/types";
@@ -33,6 +34,16 @@ const inputRef = ref<HTMLTextAreaElement | null>(null);
 const historyMessage = ref("");
 const historyMessageRef = ref<HTMLTextAreaElement | null>(null);
 const historyError = ref("");
+const storageUnavailable = ref(false);
+
+function handleStorageError(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 503 || error.code !== "assistant_storage_unavailable") {
+    return false;
+  }
+  storageUnavailable.value = true;
+  return true;
+}
+
 const historySending = ref(false);
 let historyRequest: { message: string; id: string } | undefined;
 const searchOpen = ref(false);
@@ -125,7 +136,7 @@ const existingChatLoading = computed(() => {
 const composerDisabled = computed(() => pending.value || existingChatLoading.value);
 
 const emptyChatVisible = computed(
-  () => isOpen.value && chatOpen.value && messages.value.length === 0 && !existingChatLoading.value,
+  () => isOpen.value && chatOpen.value && !storageUnavailable.value && messages.value.length === 0 && !existingChatLoading.value,
 );
 
 const currentChatTitle = computed(() => {
@@ -357,8 +368,9 @@ watch(
       if (generation === suggestionsGeneration && emptyChatVisible.value) {
         suggestions.value = response.suggestions || [];
       }
-    } catch {
-      // Suggested prompts are optional; the composer remains fully functional.
+    } catch (error) {
+      // Suggestions are optional. Only a storage outage disables the composer.
+      if (generation === suggestionsGeneration && emptyChatVisible.value) handleStorageError(error);
     }
   },
   { immediate: true },
@@ -598,6 +610,7 @@ watch(
   () => route.query.assistant,
   async (assistant, _, onCleanup) => {
     const value = typeof assistant === "string" ? assistant : "";
+    storageUnavailable.value = false;
 
     if (value !== "chats") {
       searchOpen.value = false;
@@ -614,10 +627,19 @@ watch(
     if (value === "usage" || value === "artifacts") return;
 
     if (value === "chats") {
-      if (!assistantStore.historyOpen) {
-        await assistantStore.toggleHistory();
-      } else {
-        await assistantStore.loadChats();
+      historyError.value = "";
+      let current = true;
+      onCleanup(() => { current = false; });
+      try {
+        if (!assistantStore.historyOpen) {
+          await assistantStore.toggleHistory();
+        } else {
+          await assistantStore.loadChats();
+        }
+      } catch (error) {
+        if (current && !handleStorageError(error)) {
+          historyError.value = error instanceof Error ? error.message : t("assistant.unexpectedError");
+        }
       }
       return;
     }
@@ -642,7 +664,7 @@ watch(
       try {
         await assistantStore.openChat(value, controller.signal);
       } catch (error) {
-        if (!controller.signal.aborted) throw error;
+        if (!controller.signal.aborted && !handleStorageError(error)) throw error;
       } finally {
         if (!controller.signal.aborted) loadingChatID.value = "";
       }
@@ -691,7 +713,9 @@ async function submitHistoryMessage() {
       await assistantStore.loadChats();
     }
   } catch (error) {
-    historyError.value = error instanceof Error ? error.message : t('assistant.startChatFailed');
+    if (!handleStorageError(error)) {
+      historyError.value = error instanceof Error ? error.message : t('assistant.startChatFailed');
+    }
   } finally {
     historySending.value = false;
   }
@@ -826,7 +850,7 @@ function renderMessageText(role: string, text: string): string {
 
         <div class="assistant-drawer-actions">
           <button
-            v-if="historyOpen"
+            v-if="historyOpen && !storageUnavailable"
             ref="searchButtonRef"
             type="button"
             class="assistant-icon-button assistant-search-button"
@@ -844,7 +868,7 @@ function renderMessageText(role: string, text: string): string {
             </svg>
           </button>
           <RouterLink
-            v-if="historyOpen"
+            v-if="historyOpen && !storageUnavailable"
             :to="artifactsRoute"
             class="assistant-icon-button"
             :aria-label="t('assistant.artifacts')"
@@ -856,7 +880,7 @@ function renderMessageText(role: string, text: string): string {
             </svg>
           </RouterLink>
           <RouterLink
-            v-if="historyOpen"
+            v-if="historyOpen && !storageUnavailable"
             :to="usageRoute"
             class="assistant-icon-button"
             :aria-label="t('assistant.assistantUsage')"
@@ -867,7 +891,7 @@ function renderMessageText(role: string, text: string): string {
             </svg>
           </RouterLink>
           <button
-            v-if="chatOpen"
+            v-if="chatOpen && !storageUnavailable"
             type="button"
             class="assistant-icon-button"
             :aria-label="t('assistant.newChat')"
@@ -942,6 +966,9 @@ function renderMessageText(role: string, text: string): string {
         </template>
       </AssistantPostmortemView>
       <AssistantUsage v-else-if="usageOpen" class="assistant-drawer-body" />
+      <div v-else-if="storageUnavailable" class="assistant-drawer-body" role="alert">
+        {{ t('assistant.storageUnavailable') }}
+      </div>
       <div v-else-if="historyOpen" class="assistant-history">
         <button
           type="button"
@@ -1124,7 +1151,7 @@ function renderMessageText(role: string, text: string): string {
       </div>
 
       <form
-        v-if="historyOpen && !searchOpen"
+        v-if="historyOpen && !searchOpen && !storageUnavailable"
         class="assistant-history-form"
         :aria-busy="historySending"
         @submit.prevent="submitHistoryMessage"
@@ -1155,7 +1182,7 @@ function renderMessageText(role: string, text: string): string {
         </div>
       </form>
 
-      <form v-if="chatOpen" class="assistant-chat-form" @submit.prevent="submitMessage">
+      <form v-if="chatOpen && !storageUnavailable" class="assistant-chat-form" @submit.prevent="submitMessage">
         <button
           v-if="newReplySequence !== undefined && showingConversationID"
           type="button"

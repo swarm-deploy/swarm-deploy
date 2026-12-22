@@ -16,7 +16,7 @@ type Handler interface {
 	// AssistantChat implements assistantChat operation.
 	//
 	// POST /api/v1/assistant/chat
-	AssistantChat(ctx context.Context, req *AssistantChatRequest) (*AssistantChatResponse, error)
+	AssistantChat(ctx context.Context, req *AssistantChatRequest) (AssistantChatRes, error)
 	// CreateExternalSecret implements createExternalSecret operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/secrets
@@ -40,7 +40,7 @@ type Handler interface {
 	// GenerateAssistantPostmortem implements generateAssistantPostmortem operation.
 	//
 	// POST /api/v1/assistant/chats/{conversationID}/postmortem
-	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (*AssistantPostmortem, error)
+	GenerateAssistantPostmortem(ctx context.Context, params GenerateAssistantPostmortemParams) (GenerateAssistantPostmortemRes, error)
 	// GetAlert implements getAlert operation.
 	//
 	// GET /api/v1/alerts/{id}
@@ -48,21 +48,21 @@ type Handler interface {
 	// GetAssistantChat implements getAssistantChat operation.
 	//
 	// GET /api/v1/assistant/chats/{conversationID}
-	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (*AssistantChatHistory, error)
+	GetAssistantChat(ctx context.Context, params GetAssistantChatParams) (GetAssistantChatRes, error)
 	// GetAssistantPostmortem implements getAssistantPostmortem operation.
 	//
 	// GET /api/v1/assistant/postmortems/{postmortemID}
-	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (*AssistantPostmortem, error)
+	GetAssistantPostmortem(ctx context.Context, params GetAssistantPostmortemParams) (GetAssistantPostmortemRes, error)
 	// GetAssistantSuggestions implements getAssistantSuggestions operation.
 	//
 	// GET /api/assistant/suggestions
-	GetAssistantSuggestions(ctx context.Context) (*AssistantSuggestionsResponse, error)
+	GetAssistantSuggestions(ctx context.Context) (GetAssistantSuggestionsRes, error)
 	// GetAssistantUsage implements getAssistantUsage operation.
 	//
 	// Read assistant token totals grouped by chat creation date.
 	//
 	// GET /api/v1/assistant/usage
-	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (*AssistantUsageResponse, error)
+	GetAssistantUsage(ctx context.Context, params GetAssistantUsageParams) (GetAssistantUsageRes, error)
 	// GetClusterInfo implements getClusterInfo operation.
 	//
 	// GET /api/v1/cluster
@@ -178,11 +178,11 @@ type Handler interface {
 	// ListAssistantArtifacts implements listAssistantArtifacts operation.
 	//
 	// GET /api/v1/assistant/artifacts
-	ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (*AssistantArtifactsResponse, error)
+	ListAssistantArtifacts(ctx context.Context, params ListAssistantArtifactsParams) (ListAssistantArtifactsRes, error)
 	// ListAssistantChats implements listAssistantChats operation.
 	//
 	// GET /api/v1/assistant/chats
-	ListAssistantChats(ctx context.Context) (*AssistantChatsResponse, error)
+	ListAssistantChats(ctx context.Context) (ListAssistantChatsRes, error)
 	// ListClusterJournalEvents implements listClusterJournalEvents operation.
 	//
 	// GET /api/v1/cluster/events
@@ -254,7 +254,7 @@ type Handler interface {
 	// MarkAssistantChatRead implements markAssistantChatRead operation.
 	//
 	// PUT /api/v1/assistant/chats/{conversationID}/read
-	MarkAssistantChatRead(ctx context.Context, req *AssistantChatReadRequest, params MarkAssistantChatReadParams) error
+	MarkAssistantChatRead(ctx context.Context, req *AssistantChatReadRequest, params MarkAssistantChatReadParams) (MarkAssistantChatReadRes, error)
 	// PutServiceSyncPause implements putServiceSyncPause operation.
 	//
 	// PUT /api/v1/stacks/{stack}/services/{service}/sync-pause
@@ -294,7 +294,7 @@ type Handler interface {
 	// SearchAssistantPostmortems implements searchAssistantPostmortems operation.
 	//
 	// GET /api/v1/assistant/postmortems
-	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (*AssistantPostmortemsResponse, error)
+	SearchAssistantPostmortems(ctx context.Context, params SearchAssistantPostmortemsParams) (SearchAssistantPostmortemsRes, error)
 	// StartCronRun implements startCronRun operation.
 	//
 	// POST /api/v1/swarm/services/{serviceID}/cron/runs

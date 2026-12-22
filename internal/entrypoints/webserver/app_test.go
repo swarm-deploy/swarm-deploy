@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
@@ -39,6 +40,13 @@ import (
 
 func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.Language) *Application {
 	t.Helper()
+	return newTestApplicationWithAssistant(t, webConfig, language, assistant.StateDisabled)
+}
+
+func newTestApplicationWithAssistant(
+	t *testing.T, webConfig config.WebSpec, language config.Language, state assistant.State,
+) *Application {
+	t.Helper()
 	ctrl := gomock.NewController(t)
 	gitRepository := gitx.NewMockRepository(ctrl)
 	db := testutil.OpenSQLite(t)
@@ -47,6 +55,10 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 
 	localizer, err := texts.New(string(language))
 	require.NoError(t, err)
+	mod := &assistant.Module{State: state}
+	if state == assistant.StateDisabled {
+		mod.Service = assistant.NewDisabledAssistant(localizer)
+	}
 	app, err := NewApplication(
 		webConfig,
 		language,
@@ -60,7 +72,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		&cron.Module{},
 		nil,
 		nil,
-		nil,
+		mod,
 		localizer,
 		logparser.NewService(serviceManager),
 		nil,
@@ -464,4 +476,56 @@ func resolvePWAURL(t *testing.T, base *url.URL, ref string) *url.URL {
 	resolved, err := base.Parse(ref)
 	require.NoError(t, err)
 	return resolved
+}
+
+func TestUnavailableAssistantRoutes(t *testing.T) {
+	app := newTestApplicationWithAssistant(t, config.WebSpec{Address: ":0", BasePath: "/swarm"},
+		config.LanguageEnglish, assistant.StateUnavailable)
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/assistant/suggestions"},
+		{http.MethodPost, "/api/v1/assistant/chat"},
+		{http.MethodGet, "/api/v1/assistant/chats"},
+		{http.MethodGet, "/api/v1/assistant/chats/id"},
+		{http.MethodGet, "/api/v1/assistant/chats/id%2Fescaped"},
+		{http.MethodGet, "/api/v1/assistant/chats/id/export.md"},
+		{http.MethodPut, "/api/v1/assistant/chats/id/title"},
+		{http.MethodPut, "/api/v1/assistant/chats/id/read"},
+		{http.MethodPost, "/api/v1/assistant/chats/id/postmortem"},
+		{http.MethodGet, "/api/v1/assistant/artifacts"},
+		{http.MethodGet, "/api/v1/assistant/postmortems"},
+		{http.MethodGet, "/api/v1/assistant/postmortems/id"},
+		{http.MethodGet, "/api/v1/assistant/usage"},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			app.server.Handler.ServeHTTP(rec, httptest.NewRequest(tc.method, "/swarm"+tc.path, nil))
+			require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+			assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+			assert.JSONEq(t, `{"error_code":"assistant_storage_unavailable",
+				"error_message":"Assistant storage is unavailable. Restore database access and restart swarm-deploy."}`, rec.Body.String())
+		})
+	}
+	rec := httptest.NewRecorder()
+	app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/swarm/api/v1/config", nil))
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestDisabledAssistantIsNotAnOutage(t *testing.T) {
+	app := newTestApplication(t, config.WebSpec{Address: ":0", BasePath: "/"}, config.LanguageEnglish)
+	rec := httptest.NewRecorder()
+	app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assistant/chats", nil))
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestUnavailableAssistantRequiresAuthentication(t *testing.T) {
+	web := config.WebSpec{Address: ":0", BasePath: "/"}
+	web.Security.Authentication.AuthProxy.LoginHeader = "X-Remote-User"
+	app := newTestApplicationWithAssistant(t, web, config.LanguageEnglish, assistant.StateUnavailable)
+	rec := httptest.NewRecorder()
+	app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assistant/chats", nil))
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "assistant_storage_unavailable")
 }

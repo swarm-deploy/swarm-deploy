@@ -1,0 +1,19 @@
+components:
+  responses:
+    ServiceUnavailable:
+      description: The requested service is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error_code, error_message]
+      properties:
+        error_code:
+          type: string
+          description: Stable machine-readable error code.
+        error_message:
+          type: string
+          description: Human-readable error message.

@@ -142,6 +142,8 @@ paths:
     $ref: './resource-profiles.yaml#/paths/~1api~1v1~1nodes~1{nodeId}~1top-consumers'
 components:
   schemas:
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
     ResourceUsage:
       $ref: './resource-profiles.yaml#/components/schemas/ResourceUsage'
     LeakingContainer:
