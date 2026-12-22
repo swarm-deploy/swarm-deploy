@@ -1314,7 +1314,7 @@
     "memoryLeak": "Memory Leak",
     "replicaSkew": "Replica Skew",
     "analyze": "Analyze with assistant",
-    "analyzePrompt": "Analyze CPU and memory resource usage for Swarm service {service} over {window}. Check limits, reservations, throttling, OOM, memory leaks, replica skew and placement headroom; recommend settings only when supported by evidence.",
+    "analyzePrompt": "Analyze this Swarm service’s CPU and memory usage over {window}. Check limits, reservations, throttling, OOM, memory leaks, replica skew and placement headroom. Recommend settings only when supported by evidence.",
     "unavailable": "Resource observations are unavailable.",
     "noData": "No observations in this window."
   },

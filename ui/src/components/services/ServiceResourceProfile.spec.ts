@@ -27,11 +27,17 @@ const data: ResourceProfile = {
 
 const spec = { requested_cpu_nano: 250_000_000, limit_cpu_nano: 1_000_000_000, requested_ram_bytes: 128 * 1024 * 1024, limit_ram_bytes: 512 * 1024 * 1024 };
 
-async function render(withSpec = true) {
+async function render(withSpec = true, stack = "prod", service = "api") {
   const pinia = createPinia();
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: { template: "<div />" } }] });
-  await router.push("/");
-  const wrapper = mount(ServiceResourceProfile, { props: { service: "prod_api", spec: withSpec ? spec : undefined }, global: { plugins: [pinia, router] } });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/services/:stack/:service", name: "service-details", component: { template: "<div />" } }],
+  });
+  await router.push({ name: "service-details", params: { stack, service } });
+  const wrapper = mount(ServiceResourceProfile, {
+    props: { service: `${stack}_${service}`, spec: withSpec ? spec : undefined },
+    global: { plugins: [pinia, router] },
+  });
   await flushPromises();
   return { wrapper, router, assistant: useAssistantStore(pinia) };
 }
@@ -101,13 +107,23 @@ describe("ServiceResourceProfile", () => {
     empty.wrapper.unmount();
   });
 
-  it("prefills a new assistant chat only when enabled", async () => {
-    const { wrapper, router, assistant } = await render();
+  it.each([
+    ["en", "7d", "over 7d"],
+    ["ru", "1h", "за 1h"],
+  ] as const)("prefills an editable resource analysis with a separate service reference in %s", async (locale, period, phrase) => {
+    i18n.global.locale.value = locale;
+    vi.mocked(fetchServiceResourceProfile).mockResolvedValue({ ...data, service_name: "prod_eu_web_api" });
+    const { wrapper, router, assistant } = await render(true, "prod_eu", "web_api");
+    await selectWindow(wrapper, period);
+    const send = vi.spyOn(assistant, "sendMessage");
     await wrapper.get(".resource-analyze").trigger("click");
     await flushPromises();
+    expect(send).not.toHaveBeenCalled();
     expect(router.currentRoute.value.query.assistant).toBe("new");
-    expect(assistant.prefilledPrompt).toContain("prod_api over 24h");
-    expect(assistant.prefilledPrompt).toContain("placement headroom");
+    expect(assistant.prefilledPrompt?.text).toContain(phrase);
+    expect(assistant.prefilledPrompt?.text).toContain("placement headroom");
+    expect(assistant.prefilledPrompt?.text).not.toMatch(/prod_eu|web_api/);
+    expect(assistant.prefilledPrompt?.context).toEqual([{ type: "service", params: { stack: "prod_eu", service: "web_api" } }]);
     expect(assistant.chatMode).toBe("prepared");
     assistant.enabled = false;
     await flushPromises();

@@ -47,7 +47,7 @@ export interface AssistantMessage {
 
 interface AssistantState {
   enabled: boolean;
-  prefilledPrompt: string;
+  prefilledPrompt: { text: string; context: AssistantMessageContext[] } | null;
   chatMode: AssistantChatMode;
   pending: boolean;
   conversationID: string;
@@ -69,7 +69,7 @@ interface AssistantState {
 export const useAssistantStore = defineStore("assistant", {
   state: (): AssistantState => ({
     enabled: true,
-    prefilledPrompt: "",
+    prefilledPrompt: null,
     chatMode: "empty",
     pending: false,
     conversationID: "",
@@ -156,6 +156,7 @@ export const useAssistantStore = defineStore("assistant", {
     newChat() {
       this.beginChatGeneration();
       this.chatMode = "empty";
+      this.prefilledPrompt = null;
       this.pending = false;
       this.chatHistoryStale = false;
       this.conversationID = "";
@@ -344,6 +345,8 @@ export const useAssistantStore = defineStore("assistant", {
       const generation = this.beginChatGeneration();
       const context = copyContext(references);
       const optimisticIndex = this.messages.length;
+      const draft = this.prefilledPrompt;
+      this.prefilledPrompt = null;
       this.pushMessage("user", message, { context });
       this.activity = [];
       this.pending = true;
@@ -371,6 +374,7 @@ export const useAssistantStore = defineStore("assistant", {
           // A failed poll or history refresh must not undo an accepted question.
           if (!response && !this.activeRequestID && error instanceof ApiError && error.status === 400) {
             this.messages.splice(optimisticIndex, 1);
+            this.prefilledPrompt = draft;
             this.pushMessage("system", error.message);
             return "invalid_request";
           }

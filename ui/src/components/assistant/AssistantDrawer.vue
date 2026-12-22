@@ -32,7 +32,9 @@ const router = useRouter();
 const { visible: pageContext, dismiss: dismissContext } = useAssistantContext();
 const { isSupported: shareSupported, share } = useShare();
 
-const messageInput = ref("");
+const manualDraft = ref({ text: "" });
+const preparedDraft = computed(() => route.query.assistant === "new" ? assistantStore.prefilledPrompt : null);
+const draft = computed(() => preparedDraft.value ?? manualDraft.value);
 const inputRef = ref<HTMLTextAreaElement | null>(null);
 const historyMessage = ref("");
 const historyMessageRef = ref<HTMLTextAreaElement | null>(null);
@@ -107,10 +109,15 @@ const chatOpen = computed(
 const visibleContext = computed(() => {
   // The history composer always starts a separate chat.
   if (historyOpen.value) return pageContext.value;
-  if (route.query.assistant !== "new" || assistantStore.chatMode !== "empty") return [];
+  if (route.query.assistant !== "new") return [];
+  if (assistantStore.chatMode === "prepared") return preparedDraft.value?.context ?? [];
   // A rejected first question leaves a validation notice alongside the editable draft.
   return messages.value.some((message) => message.role === "user") ? [] : pageContext.value;
 });
+function removeDraftContext(index: number) {
+  if (preparedDraft.value) preparedDraft.value.context.splice(index, 1);
+  else dismissContext();
+}
 const historyLoading = computed(() => assistantStore.historyLoading);
 const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
 const artifactsRoute = computed(() => ({ query: assistantQuery(route.query, "artifacts"), hash: route.hash }));
@@ -684,10 +691,9 @@ watch(
 );
 
 // Contextual actions may prefill a new chat without sending a request.
-watch(() => assistantStore.prefilledPrompt, (prompt) => {
+watch(preparedDraft, (prompt) => {
   if (!prompt) return;
-  messageInput.value = prompt;
-  assistantStore.prefilledPrompt = "";
+  manualDraft.value.text = "";
   void nextTick(() => inputRef.value?.focus());
 }, { immediate: true });
 
@@ -745,16 +751,16 @@ watch(
 );
 
 async function submitMessage() {
-  const draft = messageInput.value;
-  const text = draft.trim();
+  const original = draft.value.text;
+  const text = original.trim();
   if (!text || composerDisabled.value) {
     return;
   }
 
   const references = visibleContext.value;
-  messageInput.value = "";
+  manualDraft.value.text = "";
   const result = await assistantStore.sendMessage(text, references);
-  if (result === "invalid_request" && !messageInput.value) messageInput.value = draft;
+  if (result === "invalid_request" && !draft.value.text) manualDraft.value.text = original;
   await nextTick();
   focusComposer();
 }
@@ -1227,19 +1233,19 @@ function renderMessageText(role: string, text: string): string {
         <div class="assistant-composer">
           <textarea
             ref="inputRef"
-            :value="messageInput"
-            @input="messageInput = ($event.target as HTMLTextAreaElement).value"
+            :value="draft.text"
+            @input="draft.text = ($event.target as HTMLTextAreaElement).value"
             rows="1"
             :placeholder="t('assistant.placeholder')"
             :aria-label="t('assistant.ask')"
             :disabled="composerDisabled"
           />
           <div v-if="visibleContext.length" class="assistant-composer-context">
-            <AssistantContextChip v-for="reference in visibleContext" :key="assistantContextKey(reference)"
-              :reference="reference" removable @remove="dismissContext" />
+            <AssistantContextChip v-for="(reference, index) in visibleContext" :key="assistantContextKey(reference)"
+              :reference="reference" removable @remove="removeDraftContext(index)" />
           </div>
           <button
-            v-if="messageInput.trim()"
+            v-if="draft.text.trim()"
             id="assistant-chat-send"
             class="assistant-send-button"
             type="submit"

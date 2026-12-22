@@ -2208,20 +2208,20 @@ describe("Assistant message attachments", () => {
     return { wrapper, router };
   }
 
-  it("keeps a prepared draft free of page context until a fresh chat is opened", async () => {
+  it("keeps the original service attached to a prepared draft across navigation and editing", async () => {
     const { wrapper, router } = await mountAttachedDrawer();
     const chip = ".assistant-chat-form .assistant-context-chip";
     expect(wrapper.get(chip).text()).toBe("prod / api");
     await openNewAssistantChat(router, "prepared");
     const assistant = useAssistantStore();
     expect(assistant.chatMode).toBe("prepared");
-    assistant.prefilledPrompt = "Check usage";
+    assistant.prefilledPrompt = { text: "Check usage", context: [serviceA] };
     await flushPromises();
     const input = wrapper.get<HTMLTextAreaElement>(".assistant-chat-form textarea");
     expect(input.element.value).toBe("Check usage");
-    expect(wrapper.find(chip).exists()).toBe(false);
+    expect(wrapper.get(chip).text()).toBe("prod / api");
     await router.push(`${pageB}?assistant=new`);
-    expect(wrapper.find(chip).exists()).toBe(false);
+    expect(wrapper.get(chip).text()).toBe("prod / api");
     const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
       status: "completed", conversation_id: "chat-1", request_id: "request", answer: "Test reply",
     });
@@ -2229,12 +2229,51 @@ describe("Assistant message attachments", () => {
     await wrapper.get(".assistant-chat-form").trigger("submit");
     await flushPromises();
     expect(send.mock.calls[0][0].message).toBe("Check memory usage");
-    expect(send.mock.calls[0][0]).not.toHaveProperty("context");
+    expect(send.mock.calls[0][0].context).toEqual([serviceA]);
+    expect(wrapper.get(".assistant-chat-message-user .assistant-context-chip").text()).toBe("prod / api");
+    expect(input.element.value).toBe("");
     expect(wrapper.find(chip).exists()).toBe(false);
     await wrapper.get('button[aria-label="New chat"]').trigger("click");
     await flushPromises();
     expect(assistant.chatMode).toBe("empty");
     expect(wrapper.get(chip).text()).toBe("prod / worker");
+    wrapper.unmount();
+  });
+
+  it("drops the prepared text and service when starting a blank chat before sending", async () => {
+    const { wrapper, router } = await mountAttachedDrawer();
+    await openNewAssistantChat(router, "prepared");
+    useAssistantStore().prefilledPrompt = { text: "Check usage", context: [serviceA] };
+    await router.push(`${pageB}?assistant=new`);
+    await wrapper.get('button[aria-label="New chat"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get<HTMLTextAreaElement>(".assistant-chat-form textarea").element.value).toBe("");
+    expect(wrapper.get(".assistant-chat-form .assistant-context-chip").text()).toBe("prod / worker");
+    wrapper.unmount();
+  });
+
+  it("restores a rejected prepared draft and lets the user remove its service without attaching the page", async () => {
+    const { wrapper, router } = await mountAttachedDrawer();
+    await openNewAssistantChat(router, "prepared");
+    useAssistantStore().prefilledPrompt = { text: "Check usage", context: [serviceA] };
+    const send = vi.spyOn(assistantApi, "sendAssistantChat")
+      .mockRejectedValueOnce(new ApiError("Invalid service", 400, { error_code: "invalid_context" }))
+      .mockResolvedValueOnce({ status: "completed", conversation_id: "chat-1", request_id: "request", answer: "OK" });
+    await flushPromises();
+    const form = wrapper.get(".assistant-chat-form");
+    const input = form.get("textarea");
+    await input.setValue("Check CPU over 7d");
+    await form.trigger("submit");
+    await flushPromises();
+    expect(input.element.value).toBe("Check CPU over 7d");
+    expect(form.get(".assistant-context-chip").text()).toBe("prod / api");
+    await form.get(".assistant-context-remove").trigger("click");
+    await router.push(`${pageB}?assistant=new`);
+    expect(form.find(".assistant-context-chip").exists()).toBe(false);
+    await form.trigger("submit");
+    await flushPromises();
+    expect(send.mock.calls[1][0].message).toBe("Check CPU over 7d");
+    expect(send.mock.calls[1][0]).not.toHaveProperty("context");
     wrapper.unmount();
   });
 
