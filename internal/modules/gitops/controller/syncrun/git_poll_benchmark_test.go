@@ -81,9 +81,9 @@ func TestGitPollRuntimeSQL(t *testing.T) {
 			fixture := newGitPollFixture(t, 10, scenario, 1, &counter)
 			startedAt := time.Now()
 			fixture.runner.Poll(t.Context())
-			require.Positive(t, counter.selects)
-			require.Positive(t, counter.upserts)
 			t.Logf("gitops_runtime per poll: SELECT=%d UPSERT=%d", counter.selects, counter.upserts)
+			require.Equal(t, 1, counter.selects, "SELECT count for gitops_runtime")
+			require.Equal(t, 1, counter.upserts, "UPSERT count for gitops_runtime")
 			fixture.verifyAndClear(t, startedAt)
 		})
 	}
