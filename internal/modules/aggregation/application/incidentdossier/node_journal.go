@@ -15,6 +15,7 @@ const (
 	maxNodeJournalEvents    = 16
 	nodeObjectTypeNode      = "node"
 	nodeObjectTypeContainer = "container"
+	nodeObjectTypeDaemon    = "daemon"
 )
 
 func (b *Builder) buildNodeJournal(
@@ -66,7 +67,7 @@ func (b *Builder) sampleNodeAlert(
 		From:        sample.From,
 		To:          &sample.To,
 		NodeIDs:     []string{sample.NodeID},
-		ObjectTypes: []string{nodeObjectTypeNode, nodeObjectTypeContainer},
+		ObjectTypes: []string{nodeObjectTypeNode, nodeObjectTypeContainer, nodeObjectTypeDaemon},
 		Ascending:   true,
 		Limit:       nodeJournalScanLimit,
 	})
@@ -77,7 +78,7 @@ func (b *Builder) sampleNodeAlert(
 	sample.Status = SourceStatusOK
 	sample.Truncated = page.NextCursor != ""
 	for _, event := range page.Events {
-		if !isNodeLifecycleEvent(event) {
+		if event.NodeID != sample.NodeID || !isNodeLifecycleEvent(event) {
 			continue
 		}
 		if len(sample.Events) == maxNodeJournalEvents {
@@ -100,8 +101,14 @@ func (b *Builder) sampleNodeAlert(
 }
 
 func isNodeLifecycleEvent(event clusterdomain.JournalEvent) bool {
-	if event.ObjectType == nodeObjectTypeNode {
+	switch event.ObjectType {
+	case nodeObjectTypeNode:
 		return true
+	case nodeObjectTypeDaemon:
+		return event.Action == "restarted"
+	case nodeObjectTypeContainer:
+	default:
+		return false
 	}
 	switch event.Action {
 	case "die", "oom", "kill", "start", "restart", "stop":

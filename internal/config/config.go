@@ -1001,6 +1001,11 @@ func (c *Config) validateGitAuth() []error {
 }
 
 func (c *Config) validateSecurity() []error {
+	proxy := c.Spec.Web.Security.Authentication.AuthProxy
+	if len(proxy.TrustedProxies) > 0 && strings.TrimSpace(proxy.LoginHeader) == "" {
+		return []error{errors.New("web.security.authentication.authProxy.trustedProxies requires loginHeader")}
+	}
+
 	if c.Spec.Web.Security.Authentication.Basic.HTPasswdFile.Path == "" {
 		return nil
 	}

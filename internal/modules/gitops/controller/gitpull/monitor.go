@@ -4,6 +4,7 @@ package gitpull
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
@@ -15,6 +16,10 @@ import (
 
 // Observation is the outcome of one Git pull attempt.
 type Observation struct {
+	// CompletedAt is when the Git pull returned.
+	CompletedAt time.Time
+	// Result is the pull outcome recorded in runtime status and metrics.
+	Result string
 	// Availability is a confirmed remote observation; nil leaves remote access unknown or unchanged.
 	Availability *bool
 	// Repository is the credential-free repository identifier.
@@ -35,8 +40,8 @@ type Failure struct {
 	Description string
 }
 
-// Monitor persists confirmed remote access and the latest Git pull failure, and publishes failure, recovery
-// and repository change events. The persisted failure lets recovery be detected after restart.
+// Monitor persists Git poll status and publishes failure, recovery and repository change events.
+// The persisted failure lets recovery be detected after restart.
 type Monitor struct {
 	db    storage.Database
 	store modelstore.Store
@@ -52,27 +57,21 @@ func NewMonitor(db storage.Database, store modelstore.Store, event dispatcher.Di
 // so a failed event publication rolls the state back and the transition is retried on the next pull.
 func (m *Monitor) Observe(ctx context.Context, observation Observation) error {
 	return m.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		state, err := m.store.Read(ctx)
-		if err != nil {
-			return fmt.Errorf("read Git pull state: %w", err)
-		}
-
-		previous := state.GitPullFailure
-		next, pending := transition(previous, observation)
-		access := observedAccess(state.GitAccess, observation)
-		if previous == nil && next == nil && access == state.GitAccess {
-			return nil
-		}
-
-		if err = m.store.Update(ctx, func(runtime *model.Runtime) {
-			runtime.GitPullFailure = next
-			runtime.GitAccess = access
+		var pending []events.Event
+		if err := m.store.Update(ctx, func(state *model.Runtime) {
+			state.GitPullFailure, pending = transition(state.GitPullFailure, observation)
+			state.GitAccess = observedAccess(state.GitAccess, observation)
+			state.LastPollAt, state.LastPollResult = observation.CompletedAt, observation.Result
+			state.LastPollError = ""
+			if observation.Failure != nil {
+				state.LastPollError = observation.Failure.Description
+			}
 		}); err != nil {
 			return fmt.Errorf("persist Git pull state: %w", err)
 		}
 
 		for _, event := range pending {
-			if err = m.event.Publish(ctx, event); err != nil {
+			if err := m.event.Publish(ctx, event); err != nil {
 				return err
 			}
 		}

@@ -27,7 +27,7 @@ func Create(cfg config.AuthenticationSpec) (Authenticator, error) {
 		}
 		return authenticator, nil
 	case config.AuthenticationStrategyAuthProxy:
-		authenticator, err := newAuthProxyAuthenticator(cfg.AuthProxy.LoginHeader)
+		authenticator, err := newAuthProxyAuthenticator(cfg.AuthProxy)
 		if err != nil {
 			return nil, fmt.Errorf("create auth proxy authenticator: %w", err)
 		}

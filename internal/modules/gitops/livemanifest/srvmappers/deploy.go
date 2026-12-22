@@ -7,6 +7,7 @@ import (
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
 )
 
 type DeployMapper struct{}
@@ -52,13 +53,13 @@ func (m *DeployMapper) resolveDeployMode(mode dockerswarm.ServiceMode) (string, 
 		if mode.Replicated.Replicas != nil {
 			replicas = *mode.Replicated.Replicas
 		}
-		return "replicated", &replicas
+		return consts.ServiceModeReplicated, &replicas
 	case mode.Global != nil:
-		return "global", nil
+		return consts.ServiceModeGlobal, nil
 	case mode.ReplicatedJob != nil:
-		return "replicated-job", nil
+		return consts.ServiceModeReplicatedJob, nil
 	case mode.GlobalJob != nil:
-		return "global-job", nil
+		return consts.ServiceModeGlobalJob, nil
 	default:
 		return "", nil
 	}

@@ -3,12 +3,14 @@ package graph
 import (
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/knownapp"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
@@ -42,6 +44,14 @@ func (b *Builder) Build(services []servicedomain.Info) Graph {
 		}
 		webRoutesByIndex[idx] = svc.WebRoutes
 	}
+	for _, job := range services {
+		if len(job.ExportedRoutes) == 0 {
+			continue
+		}
+		if idx, ok := nginxForExport(job.Spec.NamedVolumes, services); ok {
+			webRoutesByIndex[idx] = slices.Concat(webRoutesByIndex[idx], job.ExportedRoutes)
+		}
+	}
 
 	nodes := make([]Node, 0, len(services))
 	for idx, svc := range services {
@@ -69,6 +79,27 @@ func (b *Builder) Build(services []servicedomain.Info) Graph {
 	return Graph{Nodes: nodes}
 }
 
+// Only infer a proxy when the export job shares named volumes with one nginx service.
+func nginxForExport(volumes []string, services []servicedomain.Info) (int, bool) {
+	match := -1
+	for idx, svc := range services {
+		if len(svc.Spec.NamedVolumes) == 0 || utils.ImageName(svc.Image) != "nginx" {
+			continue
+		}
+		for _, volume := range volumes {
+			if !slices.Contains(svc.Spec.NamedVolumes, volume) {
+				continue
+			}
+			if match >= 0 {
+				return 0, false
+			}
+			match = idx
+			break
+		}
+	}
+	return match, match >= 0
+}
+
 func (b *Builder) resolveDependencies(
 	source servicedomain.Info,
 	serviceByName map[string][]servicedomain.Info,
@@ -88,7 +119,7 @@ func (b *Builder) resolveDependencies(
 			continue
 		}
 
-		dependency, ok := b.resolveDependency(source, host, serviceByName)
+		dependency, ok := b.resolveDependency(source, b.dependencyHostAliases(host), serviceByName)
 		if !ok {
 			continue
 		}
@@ -127,7 +158,15 @@ func (b *Builder) resolveWebRouteDependencies(
 			continue
 		}
 
-		dependency, ok := b.resolveDependency(source, host, serviceByName)
+		// An external nginx upstream such as api.example.org must not
+		// become a dependency on a service named api.
+		var aliases []string
+		if route.Provider == webroute.ProviderNameNginx {
+			aliases = []string{host, strings.TrimPrefix(host, "tasks.")}
+		} else {
+			aliases = b.dependencyHostAliases(host)
+		}
+		dependency, ok := b.resolveDependency(source, aliases, serviceByName)
 		if !ok {
 			continue
 		}
@@ -219,8 +258,8 @@ func (b *Builder) resolveEndpoints(webRoutes []webroute.WebRoute) []string {
 	}
 
 	endpoints := make([]string, 0, len(webRoutes))
-	for _, route := range webRoutes {
-		endpoint := formatWebRouteEndpoint(route.From)
+	for _, address := range servicedomain.PublicRouteAddresses(webRoutes) {
+		endpoint := formatWebRouteEndpoint(address)
 		if endpoint == "" {
 			continue
 		}
@@ -315,16 +354,16 @@ func (b *Builder) trimAddressDecorators(value string) string {
 
 func (b *Builder) resolveDependency(
 	source servicedomain.Info,
-	host string,
+	aliases []string,
 	serviceByName map[string][]servicedomain.Info,
 ) (servicedomain.Info, bool) {
-	for _, candidate := range b.dependencyHostAliases(host) {
+	for _, candidate := range aliases {
 		if dependency, ok := b.findServiceInStack(serviceByName[candidate], source.Stack); ok {
 			return dependency, true
 		}
 	}
 
-	for _, candidate := range b.dependencyHostAliases(host) {
+	for _, candidate := range aliases {
 		dependencies := serviceByName[candidate]
 		if len(dependencies) == 1 {
 			return dependencies[0], true

@@ -1,12 +1,14 @@
 package graph
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/knownapp"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
@@ -306,4 +308,63 @@ func graphDependenciesByNodeName(graph Graph) map[string]graphNodeSnapshot {
 	}
 
 	return nodes
+}
+
+func TestExportedRoutesAreIsolatedByNamedVolume(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		secondVolume  string
+		first, second []string
+	}{
+		{"independent proxies", "b", []string{"web_api"}, []string{"web_admin"}},
+		{"ambiguous and missing volume", "a", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proxy := func(name, volume string) servicedomain.Info {
+				return servicedomain.Info{Name: name, Image: "docker.io/library/nginx:alpine", Spec: swarm.ServiceSpec{NamedVolumes: []string{volume}}}
+			}
+			job := func(name, volume, host string) servicedomain.Info {
+				return servicedomain.Info{Name: name, Spec: swarm.ServiceSpec{NamedVolumes: []string{volume}},
+					ExportedRoutes: []webroute.WebRoute{{Provider: webroute.ProviderNameNginx, To: &webroute.Address{Domain: host}}}}
+			}
+			services := []servicedomain.Info{
+				proxy("first", "a"), proxy("second", tc.secondVolume),
+				job("export-a", "a", "web_api"), job("export-b", "b", "web_admin"),
+				{Stack: "web", Name: "api"}, {Stack: "web", Name: "admin"},
+			}
+			nodes := graphDependenciesByNodeName(NewBuilder().Build(services))
+			assert.Equal(t, tc.first, nodes["first"].Depends)
+			assert.Equal(t, tc.second, nodes["second"].Depends)
+			assert.Empty(t, nodes["export-a"].Depends)
+			assert.Empty(t, nodes["export-b"].Depends)
+			assert.Empty(t, services[0].WebRoutes)
+			slices.Reverse(services)
+			assert.Equal(t, nodes, graphDependenciesByNodeName(NewBuilder().Build(services)))
+		})
+	}
+}
+
+func TestNginxUsesExactServiceHosts(t *testing.T) {
+	for _, tc := range []struct {
+		host string
+		want []string
+	}{
+		{"api.example.org", nil},
+		{"api.example", nil},
+		{"tasks.api.external.test", nil},
+		{"app_api", []string{"app_api"}},
+		{"tasks.app_api", []string{"app_api"}},
+		{"api", []string{"app_api"}},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			services := []servicedomain.Info{
+				{Stack: "app", Name: "api"},
+				{Stack: "app", Name: "proxy", WebRoutes: []webroute.WebRoute{
+					{Provider: webroute.ProviderNameNginx, To: &webroute.Address{Domain: tc.host}},
+				}},
+			}
+			nodes := graphDependenciesByNodeName(NewBuilder().Build(services))
+			assert.Equal(t, tc.want, nodes["app_proxy"].Depends)
+		})
+	}
 }

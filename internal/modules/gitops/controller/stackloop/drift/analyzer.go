@@ -43,6 +43,11 @@ func (a *Analyzer) Analyze(req AnalyzeRequest) (AnalyzeResponse, error) {
 			continue
 		}
 
+		// Native jobs have no persistent replica count to compare with Compose.
+		if desiredService.Deploy.IsJob() {
+			continue
+		}
+
 		if (ownershipSpecified && !managed) || (specified && !replicasEnabled) || desiredService.Deploy.Replicas == nil {
 			continue
 		}

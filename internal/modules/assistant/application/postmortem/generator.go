@@ -69,6 +69,10 @@ const generatorSystemPromptBase = "Create a factual incident postmortem from the
 	"and subsequent starts, not a confirmed restart unless Docker reports a `restart` action — do not call " +
 	"them restarts in `title`, `summary`, or `timeline`. Timing alone cannot establish causation. " +
 	"State which requested symptoms remain unverified.\n" +
+	"- Order events by occurred_at. For `node_rebooted` and `daemon_restarted` this estimates OS boot " +
+	"and dockerd process start in UTC respectively, with detection time as a fallback. " +
+	"Neither establishes outage onset. `daemon_reloaded` is a configuration reload. " +
+	"Leave the cause of a node disconnection open when local evidence is absent.\n" +
 	"- When diagnostics, alert findings, or logs explicitly establish the failure cause (for example an " +
 	"init-job error, missing image, or Git access failure), state it concisely in `root_cause` rather than " +
 	"leaving `root_cause` empty.\n" +

@@ -50,10 +50,8 @@ const (
 )
 
 const (
-	syncRunResultError    = "error"
-	syncRunResultNoChange = "no_change"
-	syncRunResultUpdated  = "updated"
-	syncRunResultSuccess  = "success"
+	syncRunResultError   = "error"
+	syncRunResultSuccess = "success"
 )
 
 // errQueueStopped reports a run whose stacks were not queued because the controller is shutting down.
@@ -121,7 +119,7 @@ func (r *Runner) Poll(ctx context.Context) {
 	))
 	defer span.End()
 
-	gitResult, err := r.pullGit(ctx, TriggerPoll)
+	gitResult, err := r.puller.Pull(ctx, string(TriggerPoll))
 	if err != nil {
 		tracing.FailSpan(span, err)
 		return
@@ -326,22 +324,7 @@ func (r *Runner) resolveGitState(
 		}
 		return gitx.PullResult{OldRevision: revision, NewRevision: revision}, nil
 	}
-	return r.pullGit(ctx, reason)
-}
-
-func (r *Runner) pullGit(ctx context.Context, reason TriggerReason) (gitx.PullResult, error) {
-	gitResult, err := r.puller.Pull(ctx, string(reason))
-	result, diagnostic := syncRunResultNoChange, ""
-	switch {
-	case err != nil:
-		result, diagnostic = syncRunResultError, err.Error()
-	case gitResult.Updated:
-		result = syncRunResultUpdated
-	}
-	_ = r.updateState(ctx, func(state *model.Runtime) {
-		state.LastPollAt, state.LastPollResult, state.LastPollError = time.Now(), result, diagnostic
-	})
-	return gitResult, err
+	return r.puller.Pull(ctx, string(reason))
 }
 
 func (r *Runner) updateState(ctx context.Context, fn func(*model.Runtime)) error {

@@ -73,6 +73,28 @@ type FilterService struct {
 	ServiceName string `db:"service_name"`
 }
 
+// LatestSuccessfulService finds a service from the most recently started successful attempt of a successful deployment.
+func (s *Store) LatestSuccessfulService(ctx context.Context) (FilterService, error) {
+	query, args, err := s.db.Dialect().From(goqu.T("deployment_attempts").As("a")).Prepared(true).
+		Join(goqu.T("deployments").As("d"), goqu.On(goqu.I("d.id").Eq(goqu.I("a.deployment_id")))).
+		Join(goqu.T("deployment_services").As("ds"), goqu.On(
+			goqu.I("ds.attempt_id").Eq(goqu.I("a.id")),
+			goqu.I("ds.deployment_id").Eq(goqu.I("d.id")),
+		)).
+		Select(goqu.I("d.stack").As("stack_name"), goqu.I("ds.service_name")).
+		Where(goqu.Ex{"a.status": deploymentmodel.Succeeded, "d.status": deploymentmodel.Succeeded}).
+		Order(goqu.I("a.started_at").Desc(), goqu.I("ds.service_name").Asc(), goqu.I("a.id").Asc()).
+		Limit(1).ToSQL()
+	if err != nil {
+		return FilterService{}, err
+	}
+	var service FilterService
+	if err = s.db.Get(ctx, &service, query, args...); err != nil {
+		return FilterService{}, notFound(err)
+	}
+	return service, nil
+}
+
 // ActivityInterval identifies the UTC bucket size used for deployment activity.
 type ActivityInterval string
 

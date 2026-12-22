@@ -83,3 +83,20 @@ Priority (top to bottom):
 2. Container label `org.swarm-deploy.service.type`
 3. Built-in image dictionary by normalized image name (for example `postgres -> database`, `traefik -> reverseProxy`)
 4. Fallback to `application`
+
+## nginx dependency graph
+
+The graph follows static HTTP `proxy_pass` destinations in Docker Configs.
+It reads `nginx.conf` and its includes, or standalone `nginx.generated.conf`
+and `/etc/nginx/conf.d/*.conf` fragments. Includes resolve only to Docker Config
+targets on the same service. Files in images, bind mounts and volumes are never read.
+
+When an `ingress-gen` replicated or global job carries the generated config,
+the graph assigns its nginx routes to the one nginx service sharing a named
+volume with the job. The volume name comes from the service spec. If no nginx
+matches or several match, the graph omits those routes. A job that exports
+configuration does not serve the endpoints.
+
+The graph reflects declared routes at the last catalog update. It cannot confirm
+that nginx reloaded them. Existing GitOps services pick up this metadata after
+their stack's next successful deployment.

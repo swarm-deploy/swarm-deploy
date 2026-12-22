@@ -8,9 +8,9 @@ const knownReasons = new Set([
   "service_created", "service_removed", "service_updated", "service_update_started",
   "service_update_completed", "service_update_paused", "service_rollback_started",
   "service_rollback_completed", "service_rollback_paused",
-  "node_disconnected", "node_connected", "node_removed",
+  "node_disconnected", "node_connected", "node_removed", "node_rebooted",
   "image_pulled", "image_deleted", "image_untagged", "image_tagged", "image_pruned",
-  "daemon_reloaded", "event_history_gap", "event_spool_overflow", "unclassified_event",
+  "daemon_reloaded", "daemon_restarted", "event_history_gap", "event_spool_overflow", "unclassified_event",
 ]);
 
 const knownAttributeLabels = new Set([
@@ -22,8 +22,11 @@ export function journalEventName(event: ClusterJournalEvent): string {
   return [event.object_type, event.action].filter(Boolean).join(" ") || event.action;
 }
 
-export function journalEventObject(event: ClusterJournalEvent): string {
-  return event.actor_name || event.task_name || event.service_name || event.actor_id || t("cluster.nodeEvents.unknownObject");
+export function journalEventObject(event: ClusterJournalEvent, nodeNames?: ReadonlyMap<string, string>): string {
+  const fallbackName = event.object_type === "node"
+    ? nodeNames?.get(event.actor_id)
+    : event.task_name || event.service_name;
+  return event.actor_name || fallbackName || event.actor_id || t("cluster.nodeEvents.unknownObject");
 }
 
 export function journalEventResource(event: ClusterJournalEvent): string {

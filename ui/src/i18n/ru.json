@@ -384,7 +384,9 @@
         "image_untagged": "Тег образа удалён",
         "image_tagged": "Образу присвоен тег",
         "image_pruned": "Выполнена очистка образов",
-        "daemon_reloaded": "Docker daemon перезагружен",
+        "node_rebooted": "Перезагрузка ноды",
+        "daemon_reloaded": "Конфигурация Docker перечитана",
+        "daemon_restarted": "Перезапуск процесса Docker",
         "event_history_gap": "Обнаружен пропуск в истории событий",
         "event_spool_overflow": "Локальная очередь событий переполнена",
         "unclassified_event": "Событие не классифицировано"
@@ -1037,6 +1039,7 @@
     "loadingTaskDetails": "Загрузка сведений о задаче…",
     "loadingTaskEvents": "Загрузка событий задачи…",
     "loadingTasks": "Загрузка задач…",
+    "logs": "Логи",
     "noEnvironment": "Переменных окружения нет.",
     "noExpiration": "Бессрочно",
     "noFilterMatches": "Нет сервисов, соответствующих фильтрам.",
@@ -1045,8 +1048,6 @@
     "noTasks": "У этого сервиса нет задач.",
     "noTaskEvents": "Для этой задачи события не записаны.",
     "nodeId": "ID узла",
-    "openTaskDetails": "Открыть сведения о задаче {task}",
-    "openTaskLogs": "Открыть логи задачи {task}",
     "pauseDuration": "Длительность паузы",
     "paused": "На паузе",
     "pausedByScope": "Область паузы: {scope}",
@@ -1108,7 +1109,6 @@
       "signal": "Сигнал"
     },
     "taskId": "ID задачи",
-    "taskLogs": "Логи задачи",
     "taskSections": "Разделы сведений о задаче",
     "valueCopiedFor": "Значение {name} скопировано",
     "variableCount": "{count} переменная | {count} переменные | {count} переменных"

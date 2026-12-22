@@ -27,5 +27,12 @@ cluster:
 cron:
   endpoint: ""
 
+# The test environment runs without an authentication proxy.
+web:
+  security:
+    authentication:
+      authProxy:
+        trustedProxies: []
+
 healthServer:
   address: ":8082"

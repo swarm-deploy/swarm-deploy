@@ -2,11 +2,10 @@
 import { enumLabel, formatNumber, locale, plural, t } from "../../i18n";
 import json from "@speed-highlight/core/languages/json.js";
 import { tokenizeWith } from "@speed-highlight/core/tokenize";
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onBeforeUnmount, ref } from "vue";
 
 import AppButton from "../common/AppButton.vue";
 import AppCopyButton from "../common/AppCopyButton.vue";
-import AppModal from "../common/AppModal.vue";
 import AppSelect from "../common/AppSelect.vue";
 import AppTabs from "../common/AppTabs.vue";
 import SeverityIcon from "../common/SeverityIcon.vue";
@@ -16,12 +15,7 @@ import { useConfigStore } from "../../stores/config";
 import { copyText } from "../../utils/clipboard";
 
 const props = defineProps<{
-  open: boolean;
   taskId: string;
-}>();
-
-const emit = defineEmits<{
-  close: [];
 }>();
 
 type LogEntry = TaskLogEvent & { id: number };
@@ -154,12 +148,6 @@ function closeStream(): void {
   stream = null;
 }
 
-function close(): void {
-  closeStream();
-  loading.value = false;
-  emit("close");
-}
-
 function isViewerAtBottom(): boolean {
   if (!viewer.value) return true;
   return viewer.value.scrollHeight - viewer.value.scrollTop - viewer.value.clientHeight <= 8;
@@ -189,8 +177,6 @@ function appendLog(entry: TaskLogEvent): void {
 }
 
 function startStream(): void {
-  if (!props.open || !props.taskId) return;
-
   closeStream();
   logs.value = [];
   firstVisibleLog.value = 0;
@@ -257,16 +243,6 @@ function startStream(): void {
     if (!ended.value) error.value = t("logs.streamInterrupted");
     closeStream();
   };
-}
-
-function resetAndStart(): void {
-  parseLogs.value = true;
-  searchQuery.value = "";
-  wrapLines.value = false;
-  range.value = 0;
-  since.value = "";
-  selectedLogFilters.value = [];
-  startStream();
 }
 
 function toggleLogView(): void {
@@ -371,50 +347,14 @@ async function copyLogValue(value: string, key: string): Promise<void> {
   copiedLogKey.value = key;
 }
 
-watch(
-  () => [props.open, props.taskId] as const,
-  ([open], previous) => {
-    if (!open) {
-      closeStream();
-      return;
-    }
-    if (!previous || !previous[0] || previous[1] !== props.taskId) resetAndStart();
-  },
-  { immediate: true },
-);
+onMounted(startStream);
+onBeforeUnmount(closeStream);
 
-onUnmounted(() => {
-  closeStream();
-});
+defineExpose({ focusSearch, dismissLogSelect });
 </script>
 
 <template>
-  <AppModal
-    :open="open"
-    labelledby="task-logs-title"
-    keep-mounted
-    card-class="task-logs-modal-card"
-    header-class="task-logs-modal-header"
-    @close="close"
-    @keydown="focusSearch"
-    @escape="dismissLogSelect"
-  >
-    <template #title>
-      <div class="task-logs-title">
-        <h2 id="task-logs-title">{{ taskId || t('common.notApplicable') }}</h2>
-        <button
-          type="button"
-          class="live-indicator task-logs-live"
-          :class="{ 'live-indicator--paused': !isLive }"
-          :aria-pressed="isLive"
-          :disabled="ended || !!error"
-          @click="toggleLive"
-        >
-          <span aria-hidden="true" />{{ t('logs.live') }}
-        </button>
-      </div>
-    </template>
-
+  <section id="task-logs-panel" class="task-logs-panel" role="tabpanel" aria-labelledby="task-logs-tab">
     <div class="task-logs-toolbar">
       <div class="task-logs-controls">
         <label class="task-logs-search">
@@ -428,7 +368,7 @@ onUnmounted(() => {
           />
         </label>
         <AppSelect
-          v-if="open && parseLogs"
+          v-if="parseLogs"
           ref="levelSelect"
           multiple
           class="task-logs-select task-logs-level-select"
@@ -466,6 +406,16 @@ onUnmounted(() => {
             <path :d="parseLogs ? 'M9 3v18M3 9h18' : 'm4 17 6-6-6-6M12 19h8'" />
           </svg>
         </AppButton>
+        <button
+          type="button"
+          class="live-indicator task-logs-live"
+          :class="{ 'live-indicator--paused': !isLive }"
+          :aria-pressed="isLive"
+          :disabled="ended || !!error"
+          @click="toggleLive"
+        >
+          <span aria-hidden="true" />{{ t('logs.live') }}
+        </button>
       </div>
     </div>
 
@@ -581,5 +531,5 @@ onUnmounted(() => {
         </ol>
       </div>
     </div>
-  </AppModal>
+  </section>
 </template>
