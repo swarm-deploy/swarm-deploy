@@ -305,6 +305,9 @@ components:
           type: string
         prompt:
           type: string
+        context:
+          $ref: '#/components/schemas/AssistantMessageContexts'
+          description: References for this suggestion alone. Omit for questions without a target.
     AssistantSuggestionsResponse:
       type: object
       required: [suggestions]
@@ -324,6 +327,7 @@ components:
         - $ref: '#/components/schemas/AssistantContextStack'
         - $ref: '#/components/schemas/AssistantContextService'
         - $ref: '#/components/schemas/AssistantContextDeployment'
+        - $ref: '#/components/schemas/AssistantContextCommit'
         - $ref: '#/components/schemas/AssistantContextAlert'
         - $ref: '#/components/schemas/AssistantContextNode'
         - $ref: '#/components/schemas/AssistantContextTask'
@@ -336,6 +340,7 @@ components:
           stack: '#/components/schemas/AssistantContextStack'
           service: '#/components/schemas/AssistantContextService'
           deployment: '#/components/schemas/AssistantContextDeployment'
+          commit: '#/components/schemas/AssistantContextCommit'
           alert: '#/components/schemas/AssistantContextAlert'
           node: '#/components/schemas/AssistantContextNode'
           task: '#/components/schemas/AssistantContextTask'
@@ -406,6 +411,25 @@ components:
               minLength: 36
               maxLength: 36
               pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+    AssistantContextCommit:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [commit]
+        params:
+          type: object
+          additionalProperties: false
+          required: [commit]
+          properties:
+            commit:
+              type: string
+              description: Full Git commit hash.
+              minLength: 40
+              maxLength: 40
+              pattern: '^[a-f0-9]{40}$'
     AssistantContextAlert:
       type: object
       additionalProperties: false

@@ -61,6 +61,7 @@ export function assistantContextKey(ref: AssistantMessageContext): string {
     case "stack": return JSON.stringify([ref.type, ref.params.stack]);
     case "service": return JSON.stringify([ref.type, ref.params.stack, ref.params.service]);
     case "deployment": return JSON.stringify([ref.type, ref.params.deployment_id, ref.params.attempt_id ?? ""]);
+    case "commit": return JSON.stringify([ref.type, ref.params.commit]);
     case "alert": return JSON.stringify([ref.type, ref.params.alert_id]);
     case "node": return JSON.stringify([ref.type, ref.params.node_id]);
     case "task": return JSON.stringify([ref.type, ref.params.task_id]);

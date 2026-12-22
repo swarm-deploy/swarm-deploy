@@ -138,6 +138,7 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 		`{"type":"secret","params":{"secret_name":"db.password"}}`,
 		`{"type":"network","params":{"network_name":"core_net"}}`,
 		`{"type":"page","params":{"page":"events"}}`,
+		`{"type":"commit","params":{"commit":"0123456789abcdef0123456789abcdef01234567"}}`,
 	}
 	contextField := func(refs ...string) string { return `,"context":[` + strings.Join(refs, ",") + `]` }
 	record := func(method, path, body string) *httptest.ResponseRecorder {
@@ -155,7 +156,7 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 		{name: "legacy"},
 		{name: "empty", field: contextField()},
 		{name: "eight reference types", field: contextField(valid[:8]...), want: valid[:8]},
-		{name: "page", field: contextField(valid[8]), want: valid[8:]},
+		{name: "page and commit", field: contextField(valid[8:]...), want: valid[8:]},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := record(http.MethodPost, path, `{"message":"hi"`+tc.field+`}`)
@@ -193,6 +194,8 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 		{"foreign fields", contextField(`{"type":"node","params":{"task_id":"` + node + `"}}`), "invalid_context", "context"},
 		{"wrong value type", contextField(`{"type":"stack","params":{"stack":99}}`), "invalid_context", "context"},
 		{"null", `,"context":null`, "invalid_context", "context"},
+		{"short commit", contextField(`{"type":"commit","params":{"commit":"abcdef"}}`), "invalid_context", "context[0].params.commit"},
+		{"invalid commit", contextField(`{"type":"commit","params":{"commit":"0123456789abcdef0123456789abcdef0123456g"}}`), "invalid_context", "context[0].params.commit"},
 		{"invalid page", contextField(`{"type":"page","params":{"page":"overview"}}`), "invalid_context", "context[0].params.page"},
 		{"duplicate", contextField(serviceRef, serviceRef), "duplicate_context", "context[1]"},
 		{"too many", contextField(valid...), "invalid_context", "context"},

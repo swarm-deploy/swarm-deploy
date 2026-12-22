@@ -9,7 +9,7 @@ const props = defineProps<{ reference: AssistantMessageContext; removable?: bool
 const emit = defineEmits<{ remove: [] }>();
 
 const icons = {
-  stack: "stack", service: "service", deployment: "running", alert: "warning", node: "node",
+  stack: "stack", service: "service", deployment: "running", commit: "commit", alert: "warning", node: "node",
   task: "service", secret: "secret", network: "network", page: "config",
 } as const;
 
@@ -21,6 +21,7 @@ const label = computed(() => {
     case "deployment": return t("assistant.context.deployment", {
       id: ref.params.attempt_id ? `${ref.params.deployment_id} / ${ref.params.attempt_id}` : ref.params.deployment_id,
     });
+    case "commit": return t("assistant.context.commit", { id: ref.params.commit });
     case "alert": return t("assistant.context.alert", { id: ref.params.alert_id });
     case "node": return t("assistant.context.node", { id: ref.params.node_id });
     case "task": return t("assistant.context.task", { id: ref.params.task_id });

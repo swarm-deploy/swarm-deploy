@@ -131,9 +131,10 @@
     "emptyAnswer": "Ассистент вернул пустой ответ.",
     "emptyHint": "Спросите о сервисах, деплоях, событиях или кластере Swarm.",
     "explainCommit": "Объяснить коммит",
-    "explainCommitPrompt": "Объясни изменения в коммите Git: {commit}",
+    "explainCommitPrompt": "Объясни изменения в этом коммите Git.",
     "explainDeploymentError": "Объяснить",
     "context": {
+      "commit": "Коммит {id}",
       "remove": "Удалить ссылку «{label}»",
       "deployment": "Деплой {id}",
       "alert": "Алерт {id}",

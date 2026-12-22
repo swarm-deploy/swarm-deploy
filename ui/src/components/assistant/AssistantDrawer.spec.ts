@@ -8,7 +8,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { ApiError } from "../../api/client";
 import * as cronApi from "../../api/cron";
 import * as assistantApi from "../../api/assistant";
-import type { AssistantChatHistory, AssistantChatResponse, AssistantPostmortem } from "../../api/types";
+import type { AssistantChatHistory, AssistantChatResponse, AssistantPostmortem, AssistantSuggestion } from "../../api/types";
 import { i18n } from "../../i18n";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
@@ -466,7 +466,8 @@ describe("Assistant Drawer", () => {
     }, { attachTo: document.body, global: { plugins: [pinia, router] } });
     await flushPromises();
     if (path.includes("assistant")) useUIStore().toggleAssistantPinned();
-    overview.commitDetailsData = { full_hash: "abc123", author: "Developer", date: "2026-11-21T00:00:00Z", message: "Update", changed_files: [] };
+    const commit = "abc1234567890123456789012345678901234567";
+    overview.commitDetailsData = { full_hash: commit, author: "Developer", date: "2026-11-21T00:00:00Z", message: "Update", changed_files: [] };
     overview.commitDetailsModalOpen = true;
     await flushPromises();
     await wrapper.get('[aria-label="Explain commit"]').trigger("click");
@@ -474,10 +475,11 @@ describe("Assistant Drawer", () => {
 
     expect(router.currentRoute.value.query.assistant).toBe("explanation");
     expect(send.mock.calls[0][0].conversation_id).toBeUndefined();
-    expect(send.mock.calls[0][0]).not.toHaveProperty("context");
+    expect(send.mock.calls[0][0].context).toEqual([{ type: "commit", params: { commit } }]);
+    expect(send.mock.calls[0][0].message).not.toContain(commit);
     const chip = ".assistant-chat-form .assistant-context-chip";
     expect(wrapper.find(chip).exists()).toBe(false);
-    expect(wrapper.get(".assistant-chat-message-user").text()).toContain("abc123");
+    expect(wrapper.get(".assistant-chat-message-user .assistant-context-chip").text()).toBe("Commit " + commit);
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     finish({
       status: "completed", conversation_id: "explanation", request_id: "request", read_only: false, answer: "Explanation",
@@ -2193,10 +2195,10 @@ describe("Assistant message attachments", () => {
   const pageB = "/services/prod/worker";
   const serviceA = { type: "service", params: { stack: "prod", service: "api" } } as const;
 
-  async function mountAttachedDrawer(assistant = "new") {
+  async function mountAttachedDrawer(assistant = "new", suggestions: AssistantSuggestion[] = []) {
     const router = createRouter({ history: createMemoryHistory(), routes });
     const pinia = createPinia();
-    vi.spyOn(assistantApi, "getAssistantSuggestions").mockResolvedValue({ suggestions: [] });
+    vi.spyOn(assistantApi, "getAssistantSuggestions").mockResolvedValue({ suggestions });
     vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [] });
     vi.spyOn(assistantApi, "getAssistantChat").mockImplementation(async (id) => ({
       id, title: "Test chat", created_at: "", updated_at: "", read_only: false, unread: false,
@@ -2409,21 +2411,59 @@ describe("Assistant message attachments", () => {
     wrapper.unmount();
   });
 
-  it("sends a suggestion using the visible attachments and removes a rejected optimistic question", async () => {
-    const { wrapper } = await mountAttachedDrawer();
-    vi.mocked(assistantApi.getAssistantSuggestions).mockResolvedValue({
-      suggestions: [{ id: "suggestion", title: "Investigate", prompt: "Check restarts" }],
+  it.each([
+    { id: "latest-service-logs", context: [{ type: "service", params: { stack: "jobs", service: "worker" } }] },
+    { id: "latest-alert", context: [{ type: "alert", params: { alert_id: "550e8400-e29b-41d4-a716-446655440000" } }] },
+    { id: "cluster-state" },
+    { id: "today-deployments" },
+  ] satisfies Partial<AssistantSuggestion>[])("sends only the target of $id from a different service page", async (item) => {
+    const suggestion: AssistantSuggestion = { ...item, title: "Test suggestion", prompt: "Check it" };
+    const { wrapper } = await mountAttachedDrawer("new", [suggestion]);
+    const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
+      status: "completed", conversation_id: "chat-1", request_id: "request", answer: "Test reply",
     });
+    expect(wrapper.get(".assistant-chat-form .assistant-context-chip").text()).toBe("prod / api");
+    await wrapper.get(".assistant-suggestion").trigger("click");
+    await flushPromises();
+    const request = send.mock.calls[0][0];
+    expect(request.message).toBe(suggestion.prompt);
+    if (suggestion.context) {
+      expect(request.context).toEqual(suggestion.context);
+      expect(request.title).toBe(suggestion.title);
+    } else {
+      expect(request).not.toHaveProperty("context");
+    }
+    wrapper.unmount();
+  });
+
+  it("hides loaded suggestions while editing a prepared draft and restores them in a blank chat", async () => {
+    const { wrapper, router } = await mountAttachedDrawer("new", [
+      { id: "cluster-state", title: "Inspect cluster", prompt: "Check nodes" },
+    ]);
+    expect(wrapper.get(".assistant-suggestion").text()).toBe("Inspect cluster");
+    await openNewAssistantChat(router, "prepared");
+    useAssistantStore().prefilledPrompt = { text: "Check usage", context: [serviceA] };
+    await flushPromises();
+    expect(wrapper.find(".assistant-suggestion").exists()).toBe(false);
+    const input = wrapper.get<HTMLTextAreaElement>(".assistant-chat-form textarea");
+    await input.setValue("Check CPU over 7d");
+    await wrapper.get(".assistant-context-remove").trigger("click");
+    expect(wrapper.find(".assistant-suggestion").exists()).toBe(false);
+    expect(input.element.value).toBe("Check CPU over 7d");
+    await wrapper.get('button[aria-label="New chat"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".assistant-suggestion").text()).toBe("Inspect cluster");
+    wrapper.unmount();
+  });
+
+  it("removes a rejected optimistic question with the suggestion's own attachment", async () => {
+    const { wrapper } = await mountAttachedDrawer("new", [
+      { id: "suggestion", title: "Investigate", prompt: "Check restarts", context: [serviceA] },
+    ]);
     const send = vi.spyOn(assistantApi, "sendAssistantChat").mockRejectedValue(new ApiError(
       "Invalid attachment at context[0]", 400, { error_code: "invalid_context" },
     ));
-    const store = useAssistantStore();
-    // Refresh suggestions by reopening the empty chat.
-    store.setEnabled(false);
-    await flushPromises();
-    store.setEnabled(true);
-    useUIStore().openAssistantDrawer();
-    await flushPromises();
+    await wrapper.get(".assistant-context-remove").trigger("click");
     await wrapper.get(".assistant-suggestion").trigger("click");
     await flushPromises();
     expect(send.mock.lastCall?.[0]).toMatchObject({ message: "Check restarts", context: [serviceA] });

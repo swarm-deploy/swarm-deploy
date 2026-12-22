@@ -49,7 +49,7 @@ const explainDisabled = computed(() => {
     !assistantStore.enabled ||
     assistantStore.pending ||
     !commitDetails.value ||
-    !currentCommitHash.value.trim() ||
+    !/^[a-f0-9]{40}$/i.test(currentCommitHash.value.trim()) ||
     overviewStore.commitDetailsLoading ||
     overviewStore.commitDetailsError.length > 0
   );
@@ -60,7 +60,7 @@ function closeCommitDetailsModal() {
 }
 
 async function explainWithAI() {
-  const commitHash = currentCommitHash.value.trim();
+  const commitHash = currentCommitHash.value.trim().toLowerCase();
   if (!commitHash || explainDisabled.value) {
     return;
   }
@@ -68,7 +68,11 @@ async function explainWithAI() {
   modal.value?.forgetReturnFocus();
   if (!await openNewAssistantChat(router, "prepared")) return;
   closeCommitDetailsModal();
-  await assistantStore.sendMessage(t("assistant.explainCommitPrompt", { commit: commitHash }));
+  await assistantStore.sendMessage(
+    t("assistant.explainCommitPrompt"),
+    [{ type: "commit", params: { commit: commitHash } }],
+    t("assistant.context.commit", { id: commitHash }),
+  );
 }
 </script>
 

@@ -123,3 +123,27 @@ func TestDuplicatesRuleComparesTypedParameters(t *testing.T) {
 		assert.Equal(t, "context[5]", rejected.Message)
 	}
 }
+
+func TestCommitReference(t *testing.T) {
+	for _, tc := range []struct {
+		hash  string
+		valid bool
+	}{
+		{"0123456789abcdef0123456789abcdef01234567", true},
+		{"0123456789abcdef0123456789abcdef0123456g", false},
+		{"HEAD", false}, {"", false},
+	} {
+		t.Run(tc.hash, func(t *testing.T) {
+			ref := domain.NewMessageContext(domain.CommitContextParams{Commit: tc.hash})
+			err := (ReferencesRule{}).Validate(t.Context(), []domain.MessageContext{ref})
+			if tc.valid {
+				require.NoError(t, err)
+				return
+			}
+			var rejected *ValidationError
+			require.ErrorAs(t, err, &rejected)
+			assert.Equal(t, "invalid_commit", rejected.Code)
+			assert.Equal(t, "context[0].params.commit", rejected.Message)
+		})
+	}
+}

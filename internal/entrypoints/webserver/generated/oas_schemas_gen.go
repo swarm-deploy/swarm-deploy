@@ -1641,6 +1641,81 @@ func (s *AssistantContextAlertType) UnmarshalText(data []byte) error {
 	}
 }
 
+// Ref: #/components/schemas/AssistantContextCommit
+type AssistantContextCommit struct {
+	Type   AssistantContextCommitType   `json:"type"`
+	Params AssistantContextCommitParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextCommit) GetType() AssistantContextCommitType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextCommit) GetParams() AssistantContextCommitParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextCommit) SetType(val AssistantContextCommitType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextCommit) SetParams(val AssistantContextCommitParams) {
+	s.Params = val
+}
+
+type AssistantContextCommitParams struct {
+	// Full Git commit hash.
+	Commit string `json:"commit"`
+}
+
+// GetCommit returns the value of Commit.
+func (s *AssistantContextCommitParams) GetCommit() string {
+	return s.Commit
+}
+
+// SetCommit sets the value of Commit.
+func (s *AssistantContextCommitParams) SetCommit(val string) {
+	s.Commit = val
+}
+
+type AssistantContextCommitType string
+
+const (
+	AssistantContextCommitTypeCommit AssistantContextCommitType = "commit"
+)
+
+// AllValues returns all AssistantContextCommitType values.
+func (AssistantContextCommitType) AllValues() []AssistantContextCommitType {
+	return []AssistantContextCommitType{
+		AssistantContextCommitTypeCommit,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextCommitType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextCommitTypeCommit:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextCommitType) UnmarshalText(data []byte) error {
+	switch AssistantContextCommitType(data) {
+	case AssistantContextCommitTypeCommit:
+		*s = AssistantContextCommitTypeCommit
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Ref: #/components/schemas/AssistantContextDeployment
 type AssistantContextDeployment struct {
 	Type   AssistantContextDeploymentType   `json:"type"`
@@ -2324,6 +2399,7 @@ type AssistantMessageContext struct {
 	AssistantContextStack      AssistantContextStack
 	AssistantContextService    AssistantContextService
 	AssistantContextDeployment AssistantContextDeployment
+	AssistantContextCommit     AssistantContextCommit
 	AssistantContextAlert      AssistantContextAlert
 	AssistantContextNode       AssistantContextNode
 	AssistantContextTask       AssistantContextTask
@@ -2340,6 +2416,7 @@ const (
 	AssistantContextStackAssistantMessageContext      AssistantMessageContextType = "stack"
 	AssistantContextServiceAssistantMessageContext    AssistantMessageContextType = "service"
 	AssistantContextDeploymentAssistantMessageContext AssistantMessageContextType = "deployment"
+	AssistantContextCommitAssistantMessageContext     AssistantMessageContextType = "commit"
 	AssistantContextAlertAssistantMessageContext      AssistantMessageContextType = "alert"
 	AssistantContextNodeAssistantMessageContext       AssistantMessageContextType = "node"
 	AssistantContextTaskAssistantMessageContext       AssistantMessageContextType = "task"
@@ -2361,6 +2438,11 @@ func (s AssistantMessageContext) IsAssistantContextService() bool {
 // IsAssistantContextDeployment reports whether AssistantMessageContext is AssistantContextDeployment.
 func (s AssistantMessageContext) IsAssistantContextDeployment() bool {
 	return s.Type == AssistantContextDeploymentAssistantMessageContext
+}
+
+// IsAssistantContextCommit reports whether AssistantMessageContext is AssistantContextCommit.
+func (s AssistantMessageContext) IsAssistantContextCommit() bool {
+	return s.Type == AssistantContextCommitAssistantMessageContext
 }
 
 // IsAssistantContextAlert reports whether AssistantMessageContext is AssistantContextAlert.
@@ -2453,6 +2535,27 @@ func (s AssistantMessageContext) GetAssistantContextDeployment() (v AssistantCon
 func NewAssistantContextDeploymentAssistantMessageContext(v AssistantContextDeployment) AssistantMessageContext {
 	var s AssistantMessageContext
 	s.SetAssistantContextDeployment(v)
+	return s
+}
+
+// SetAssistantContextCommit sets AssistantMessageContext to AssistantContextCommit.
+func (s *AssistantMessageContext) SetAssistantContextCommit(v AssistantContextCommit) {
+	s.Type = AssistantContextCommitAssistantMessageContext
+	s.AssistantContextCommit = v
+}
+
+// GetAssistantContextCommit returns AssistantContextCommit and true boolean if AssistantMessageContext is AssistantContextCommit.
+func (s AssistantMessageContext) GetAssistantContextCommit() (v AssistantContextCommit, ok bool) {
+	if !s.IsAssistantContextCommit() {
+		return v, false
+	}
+	return s.AssistantContextCommit, true
+}
+
+// NewAssistantContextCommitAssistantMessageContext returns new AssistantMessageContext from AssistantContextCommit.
+func NewAssistantContextCommitAssistantMessageContext(v AssistantContextCommit) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextCommit(v)
 	return s
 }
 
@@ -3235,6 +3338,8 @@ type AssistantSuggestion struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Prompt string `json:"prompt"`
+	// References for this suggestion alone. Omit for questions without a target.
+	Context AssistantMessageContexts `json:"context"`
 }
 
 // GetID returns the value of ID.
@@ -3252,6 +3357,11 @@ func (s *AssistantSuggestion) GetPrompt() string {
 	return s.Prompt
 }
 
+// GetContext returns the value of Context.
+func (s *AssistantSuggestion) GetContext() AssistantMessageContexts {
+	return s.Context
+}
+
 // SetID sets the value of ID.
 func (s *AssistantSuggestion) SetID(val string) {
 	s.ID = val
@@ -3265,6 +3375,11 @@ func (s *AssistantSuggestion) SetTitle(val string) {
 // SetPrompt sets the value of Prompt.
 func (s *AssistantSuggestion) SetPrompt(val string) {
 	s.Prompt = val
+}
+
+// SetContext sets the value of Context.
+func (s *AssistantSuggestion) SetContext(val AssistantMessageContexts) {
+	s.Context = val
 }
 
 // Ref: #/components/schemas/AssistantSuggestionsResponse

@@ -29,6 +29,8 @@ func fromGeneratedAssistantContexts(refs generated.AssistantMessageContexts) []d
 				DeploymentID: params.DeploymentID,
 				AttemptID:    params.AttemptID.Value,
 			})
+		case generated.AssistantContextCommitAssistantMessageContext:
+			contexts[i] = domain.NewMessageContext(domain.CommitContextParams{Commit: ref.AssistantContextCommit.Params.Commit})
 		case generated.AssistantContextAlertAssistantMessageContext:
 			params := ref.AssistantContextAlert.Params
 			contexts[i] = domain.NewMessageContext(domain.AlertContextParams{
@@ -91,6 +93,11 @@ func toGeneratedAssistantContexts(contexts []domain.MessageContext) generated.As
 					DeploymentID: params.DeploymentID,
 					AttemptID:    toOptString(params.AttemptID),
 				},
+			})
+		case domain.CommitContextParams:
+			generatedRef.SetAssistantContextCommit(generated.AssistantContextCommit{
+				Type:   generated.AssistantContextCommitTypeCommit,
+				Params: generated.AssistantContextCommitParams{Commit: params.Commit},
 			})
 		case domain.AlertContextParams:
 			generatedRef.SetAssistantContextAlert(generated.AssistantContextAlert{

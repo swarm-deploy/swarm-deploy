@@ -604,6 +604,7 @@ export type AssistantMessageContext =
   | { type: "stack"; params: { stack: string } }
   | { type: "service"; params: { stack: string; service: string } }
   | { type: "deployment"; params: { deployment_id: string; attempt_id?: string } }
+  | { type: "commit"; params: { commit: string } }
   | { type: "alert"; params: { alert_id: string } }
   | { type: "node"; params: { node_id: string } }
   | { type: "task"; params: { task_id: string } }
@@ -722,6 +723,7 @@ export interface AssistantSuggestion {
   id: string;
   title: string;
   prompt: string;
+  context?: AssistantMessageContext[];
 }
 
 export interface AssistantSuggestionsResponse {

@@ -131,9 +131,10 @@
     "emptyAnswer": "Assistant returned empty answer.",
     "emptyHint": "Ask about services, deployments, events, or the Swarm cluster.",
     "explainCommit": "Explain commit",
-    "explainCommitPrompt": "Explain changes in git commit: {commit}",
+    "explainCommitPrompt": "Explain the changes in this Git commit.",
     "explainDeploymentError": "Explain",
     "context": {
+      "commit": "Commit {id}",
       "remove": "Remove {label}",
       "deployment": "Deployment {id}",
       "alert": "Alert {id}",

@@ -47,6 +47,7 @@ func (ReferencesRule) Validate(_ context.Context, contexts []domain.MessageConte
 
 var (
 	dockerName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+	commitHash = regexp.MustCompile(`^[a-f0-9]{40}$`)
 	swarmID    = regexp.MustCompile(`^[a-z0-9]{25}$`)
 	// The alert lifecycle and deployment controller issue canonical UUID strings.
 	storedID = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
@@ -73,6 +74,8 @@ func invalidField(ref domain.MessageContext) string {
 			return "deployment_id"
 		}
 		return invalidUnless(params.AttemptID == "" || storedID.MatchString(params.AttemptID), "attempt_id")
+	case domain.CommitContextParams:
+		return invalidUnless(commitHash.MatchString(params.Commit), "commit")
 	case domain.AlertContextParams:
 		return invalidUnless(storedID.MatchString(params.AlertID), "alert_id")
 	case domain.NodeContextParams:

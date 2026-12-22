@@ -114,7 +114,7 @@ func contextValidationPath(err error) string {
 		return field.Name + contextValidationPath(field.Error)
 	}
 	switch field.Name {
-	case "params", "type", "stack", "service", "deployment_id", "attempt_id",
+	case "params", "type", "stack", "service", "deployment_id", "attempt_id", "commit",
 		"alert_id", "node_id", "task_id", "secret_name", "network_name", "page":
 		return "." + field.Name + contextValidationPath(field.Error)
 	default:

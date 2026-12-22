@@ -3767,6 +3767,249 @@ func (s *AssistantContextAlertType) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *AssistantContextCommit) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AssistantContextCommit) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("type")
+		s.Type.Encode(e)
+	}
+	{
+		e.FieldStart("params")
+		s.Params.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfAssistantContextCommit = [2]string{
+	0: "type",
+	1: "params",
+}
+
+// Decode decodes AssistantContextCommit from json.
+func (s *AssistantContextCommit) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AssistantContextCommit to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "type":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.Type.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "params":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.Params.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"params\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AssistantContextCommit")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAssistantContextCommit) {
+					name = jsonFieldsNameOfAssistantContextCommit[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AssistantContextCommit) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AssistantContextCommit) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AssistantContextCommitParams) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AssistantContextCommitParams) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("commit")
+		e.Str(s.Commit)
+	}
+}
+
+var jsonFieldsNameOfAssistantContextCommitParams = [1]string{
+	0: "commit",
+}
+
+// Decode decodes AssistantContextCommitParams from json.
+func (s *AssistantContextCommitParams) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AssistantContextCommitParams to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "commit":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Commit = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"commit\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AssistantContextCommitParams")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAssistantContextCommitParams) {
+					name = jsonFieldsNameOfAssistantContextCommitParams[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AssistantContextCommitParams) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AssistantContextCommitParams) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AssistantContextCommitType as json.
+func (s AssistantContextCommitType) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes AssistantContextCommitType from json.
+func (s *AssistantContextCommitType) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AssistantContextCommitType to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch AssistantContextCommitType(v) {
+	case AssistantContextCommitTypeCommit:
+		*s = AssistantContextCommitTypeCommit
+	default:
+		*s = AssistantContextCommitType(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s AssistantContextCommitType) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AssistantContextCommitType) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *AssistantContextDeployment) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -5827,6 +6070,16 @@ func (s AssistantMessageContext) encodeFields(e *jx.Encoder) {
 				s.Params.Encode(e)
 			}
 		}
+	case AssistantContextCommitAssistantMessageContext:
+		e.FieldStart("type")
+		e.Str("commit")
+		{
+			s := s.AssistantContextCommit
+			{
+				e.FieldStart("params")
+				s.Params.Encode(e)
+			}
+		}
 	case AssistantContextAlertAssistantMessageContext:
 		e.FieldStart("type")
 		e.Str("alert")
@@ -5922,6 +6175,9 @@ func (s *AssistantMessageContext) Decode(d *jx.Decoder) error {
 				case "deployment":
 					s.Type = AssistantContextDeploymentAssistantMessageContext
 					found = true
+				case "commit":
+					s.Type = AssistantContextCommitAssistantMessageContext
+					found = true
 				case "alert":
 					s.Type = AssistantContextAlertAssistantMessageContext
 					found = true
@@ -5964,6 +6220,10 @@ func (s *AssistantMessageContext) Decode(d *jx.Decoder) error {
 		}
 	case AssistantContextDeploymentAssistantMessageContext:
 		if err := s.AssistantContextDeployment.Decode(d); err != nil {
+			return err
+		}
+	case AssistantContextCommitAssistantMessageContext:
+		if err := s.AssistantContextCommit.Decode(d); err != nil {
 			return err
 		}
 	case AssistantContextAlertAssistantMessageContext:
@@ -7818,12 +8078,19 @@ func (s *AssistantSuggestion) encodeFields(e *jx.Encoder) {
 		e.FieldStart("prompt")
 		e.Str(s.Prompt)
 	}
+	{
+		if s.Context != nil {
+			e.FieldStart("context")
+			s.Context.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfAssistantSuggestion = [3]string{
+var jsonFieldsNameOfAssistantSuggestion = [4]string{
 	0: "id",
 	1: "title",
 	2: "prompt",
+	3: "context",
 }
 
 // Decode decodes AssistantSuggestion from json.
@@ -7870,6 +8137,15 @@ func (s *AssistantSuggestion) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"prompt\"")
+			}
+		case "context":
+			if err := func() error {
+				if err := s.Context.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"context\"")
 			}
 		default:
 			return d.Skip()

@@ -19,7 +19,7 @@ type ContextParams interface {
 
 type contextValue interface {
 	ContextParams
-	StackContextParams | ServiceContextParams | DeploymentContextParams | AlertContextParams |
+	StackContextParams | ServiceContextParams | DeploymentContextParams | CommitContextParams | AlertContextParams |
 		NodeContextParams | TaskContextParams | SecretContextParams | NetworkContextParams | PageContextParams
 }
 
@@ -61,7 +61,15 @@ type DeploymentContextParams struct {
 
 func (DeploymentContextParams) contextType() string { return "deployment" }
 
-// AlertContextParams contains the parameters of a alert reference.
+// CommitContextParams identifies a Git commit.
+type CommitContextParams struct {
+	// Commit is the full Git object ID.
+	Commit string `json:"commit"`
+}
+
+func (CommitContextParams) contextType() string { return "commit" }
+
+// AlertContextParams contains the parameters of an alert reference.
 type AlertContextParams struct {
 	// AlertID identifies the alert.
 	AlertID string `json:"alert_id"`
@@ -160,6 +168,8 @@ func (m *MessageContext) UnmarshalJSON(data []byte) error {
 		restored, err = decodeContextParams[ServiceContextParams](wire.Params)
 	case "deployment":
 		restored, err = decodeContextParams[DeploymentContextParams](wire.Params)
+	case "commit":
+		restored, err = decodeContextParams[CommitContextParams](wire.Params)
 	case "alert":
 		restored, err = decodeContextParams[AlertContextParams](wire.Params)
 	case "node":

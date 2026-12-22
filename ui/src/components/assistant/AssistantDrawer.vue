@@ -153,7 +153,8 @@ const existingChatLoading = computed(() => {
 const composerDisabled = computed(() => pending.value || existingChatLoading.value);
 
 const emptyChatVisible = computed(
-  () => isOpen.value && chatOpen.value && !storageUnavailable.value && messages.value.length === 0 && !existingChatLoading.value,
+  () => isOpen.value && chatOpen.value && !storageUnavailable.value && !preparedDraft.value &&
+    messages.value.length === 0 && !existingChatLoading.value,
 );
 
 const currentChatTitle = computed(() => {
@@ -766,11 +767,11 @@ async function submitMessage() {
 }
 
 async function submitSuggestion(suggestion: AssistantSuggestion) {
-  if (composerDisabled.value) {
-    return;
-  }
+  if (composerDisabled.value || preparedDraft.value) return;
 
-  await assistantStore.sendMessage(suggestion.prompt, visibleContext.value);
+  // A suggestion owns its target even when the composer shows a different page.
+  const title = suggestion.context?.length ? Array.from(suggestion.title).slice(0, 60).join("") : undefined;
+  await assistantStore.sendMessage(suggestion.prompt, suggestion.context ?? [], title);
   await nextTick();
   focusComposer();
 }
