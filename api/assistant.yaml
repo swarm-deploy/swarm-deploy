@@ -4,7 +4,7 @@ paths:
       operationId: getAssistantSuggestions
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Best-effort assistant suggestions for an empty chat.
           content:
@@ -22,7 +22,7 @@ paths:
               $ref: '#/components/schemas/AssistantChatRequest'
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Assistant long-poll response
           content:
@@ -34,7 +34,7 @@ paths:
       operationId: listAssistantChats
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Persisted assistant chat summaries ordered by latest activity.
           content:
@@ -53,7 +53,7 @@ paths:
             minLength: 1
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Persisted assistant chat history including messages.
           content:
@@ -72,7 +72,7 @@ paths:
             minLength: 1
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Markdown snapshot of the saved conversation.
           headers:
@@ -106,7 +106,7 @@ paths:
               $ref: '#/components/schemas/AssistantChatTitleRequest'
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Assistant chat title updated without changing chat activity metadata.
           content:
@@ -137,7 +137,7 @@ paths:
               $ref: '#/components/schemas/AssistantChatReadRequest'
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '204':
           description: Read state updated if the viewed reply is still the latest.
   /api/v1/assistant/chats/{conversationID}/postmortem:
@@ -152,7 +152,7 @@ paths:
             minLength: 1
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: The current postmortem generated from the investigated chat.
           content:
@@ -178,7 +178,7 @@ paths:
             default: 20
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Durable assistant artifacts ordered newest first, with undated artifacts last.
           content:
@@ -222,7 +222,7 @@ paths:
             default: 20
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Compact matching postmortems ordered newest first.
           content:
@@ -241,7 +241,7 @@ paths:
             minLength: 1
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Full structured postmortem and Markdown document.
           content:
@@ -275,7 +275,7 @@ paths:
             $ref: '#/components/schemas/AssistantUsageInterval'
       responses:
         '503':
-          $ref: '#/components/responses/AssistantStorageUnavailable'
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Accumulated token totals grouped by the UTC creation dates of chats.
           content:
@@ -283,13 +283,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantUsageResponse'
 components:
-  responses:
-    AssistantStorageUnavailable:
-      description: The dedicated Assistant database was unavailable at startup (error code `assistant_storage_unavailable`).
-      content:
-        application/json:
-          schema:
-            $ref: './common.yaml#/components/schemas/ErrorResponse'
   schemas:
     AssistantSuggestion:
       type: object
