@@ -301,7 +301,9 @@ components:
           description: Full Git revision most recently dispatched to the stack queue.
     LastPollStatus:
       type: object
-      description: Latest Git polling attempt. Empty when polling is active but no attempt is recorded.
+      description: >-
+        Last recorded Git pull attempt. If a Git event cannot be saved to the outbox,
+        this status stays unchanged. Empty when polling is active but no attempt has been recorded.
       properties:
         at:
           type: string

@@ -3,6 +3,7 @@ package gitpull
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,7 +33,7 @@ func TestTransition(t *testing.T) {
 		wantEvents  []events.Event
 	}{
 		{
-			name:        "success without previous failure is a no-op",
+			name:        "success without previous failure emits no event",
 			observation: Observation{Repository: repositoryB, TriggerReason: "poll"},
 		},
 		{
@@ -160,7 +161,9 @@ func TestMonitorObserve(t *testing.T) {
 			db, store := newSQLState(t)
 			require.NoError(t, store.Update(t.Context(), func(state *model.Runtime) {
 				state.GitPullFailure = tc.previous
+				state.LastPollAt, state.LastPollResult, state.LastPollError = time.Unix(1, 0), "error", "offline"
 			}), "seed previous failure")
+			before := readState(t, store)
 
 			publisher := dispatcher.NewMockDispatcher(ctrl)
 			calls := make([]any, 0, len(tc.publishErrs))
@@ -169,40 +172,71 @@ func TestMonitorObserve(t *testing.T) {
 			}
 			gomock.InOrder(calls...)
 
-			err := NewMonitor(db, store, publisher).Observe(t.Context(), tc.observation)
+			observation := tc.observation
+			observation.CompletedAt = time.Unix(2, 0).UTC()
+			observation.Result = "no_change"
+			diagnostic := ""
+			if observation.Failure != nil {
+				observation.Result, diagnostic = "error", observation.Failure.Description
+			}
+			err := NewMonitor(db, store, publisher).Observe(t.Context(), observation)
 
+			want := before
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr, "observe error")
 			} else {
 				require.NoError(t, err, "observe")
+				want.LastPollAt, want.LastPollResult, want.LastPollError = observation.CompletedAt, observation.Result, diagnostic
 			}
-			assert.Equal(t, tc.wantState, readState(t, store).GitPullFailure, "persisted failure")
+			want.GitPullFailure = tc.wantState
+			assert.Equal(t, want, readState(t, store))
 		})
 	}
 }
 
 func TestMonitorRecoveryStateSurvivesRestart(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	db, store := newSQLState(t)
-	publisher := dispatcher.NewMockDispatcher(ctrl)
-	gomock.InOrder(
-		publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.GitPullFailed{})).Return(nil),
-		publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.GitPullSucceeded{})).Return(nil),
-	)
+	dir := t.TempDir()
+	t.Run("before restart", func(t *testing.T) {
+		db, err := storage.OpenSQLite(t.Context(), dir)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, db.Close()) })
+		store := modelstore.NewSQLStore(db)
+		publisher := dispatcher.NewMockDispatcher(gomock.NewController(t))
+		failure := &Failure{Category: gitx.FailureAuthentication, Description: "Git repository authentication failed"}
+		publisher.EXPECT().Publish(gomock.Any(), &events.GitPullFailed{
+			Repository: repositoryA, TriggerReason: "poll",
+			Category: events.GitFailureCategory(failure.Category), Description: failure.Description,
+		}).Return(nil).Times(2)
+		monitor := NewMonitor(db, store, publisher)
+		for i := range 2 {
+			require.NoError(t, monitor.Observe(t.Context(), Observation{
+				Repository: repositoryA, TriggerReason: "poll", Failure: failure,
+				CompletedAt: time.Unix(int64(i)+1, 0).UTC(), Result: "error",
+			}))
+		}
+		assert.Equal(t, &model.GitPullFailure{Repository: repositoryA}, readState(t, store).GitPullFailure)
+	})
 
-	require.NoError(t, NewMonitor(db, store, publisher).Observe(t.Context(), Observation{
-		Repository:    repositoryA,
-		TriggerReason: "poll",
-		Failure:       &Failure{Category: gitx.FailureAuthentication, Description: "Git repository authentication failed"},
-	}), "observe failure")
-	require.NotNil(t, readState(t, store).GitPullFailure, "failure must be persisted")
-
-	restarted := NewMonitor(db, modelstore.NewSQLStore(db), publisher)
-	require.NoError(t, restarted.Observe(t.Context(), Observation{
-		Repository:    repositoryA,
-		TriggerReason: "startup",
-	}), "observe recovery after restart")
-	assert.Nil(t, readState(t, store).GitPullFailure, "recovery must clear persisted failure")
+	t.Run("after restart", func(t *testing.T) {
+		db, err := storage.OpenSQLite(t.Context(), dir)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, db.Close()) })
+		store := modelstore.NewSQLStore(db)
+		publisher := dispatcher.NewMockDispatcher(gomock.NewController(t))
+		publisher.EXPECT().Publish(gomock.Any(), &events.GitPullSucceeded{Repository: repositoryA, TriggerReason: "startup"}).
+			Return(nil)
+		monitor := NewMonitor(db, store, publisher)
+		require.NoError(t, monitor.Observe(t.Context(), Observation{
+			Repository: repositoryA, TriggerReason: "startup", CompletedAt: time.Unix(3, 0).UTC(), Result: "no_change",
+		}))
+		require.NoError(t, monitor.Observe(t.Context(), Observation{
+			Repository: repositoryA, TriggerReason: "poll", CompletedAt: time.Unix(4, 0).UTC(), Result: "no_change",
+		}))
+		state := readState(t, store)
+		assert.Nil(t, state.GitPullFailure)
+		assert.Empty(t, state.LastPollError)
+		assert.Equal(t, time.Unix(4, 0).UTC(), state.LastPollAt)
+	})
 }
 
 func newSQLState(t *testing.T) (storage.Database, *modelstore.SQLStore) {

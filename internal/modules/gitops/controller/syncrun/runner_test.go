@@ -17,6 +17,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/configstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/gitpull"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/networkloop"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop"
@@ -293,53 +294,109 @@ func TestPollWithoutChangesDoesNotRunSynchronization(t *testing.T) {
 	repository := gitx.NewMockRepository(ctrl)
 	repository.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{
 		OldRevision: "same", NewRevision: "same",
-	}, nil)
+	}, nil).Times(2)
 	runner, store, _ := newTestRunner(t, repository, stackloop.NewMockStackReconciler(ctrl), 1)
 	runner.Poll(t.Context())
-	state := readSQLState(t, store)
-	assert.Equal(t, syncRunResultNoChange, state.LastPollResult)
-	assert.Empty(t, state.LastSyncResult)
+	first := readSQLState(t, store)
+	require.False(t, first.LastPollAt.IsZero())
+	assert.Equal(t, "no_change", first.LastPollResult)
+	assert.Empty(t, first.LastSyncResult)
+
+	runner.Poll(t.Context())
+	second := readSQLState(t, store)
+	assert.True(t, second.LastPollAt.After(first.LastPollAt))
+	first.LastPollAt = second.LastPollAt
+	assert.Equal(t, first, second)
 }
 
-func TestManualSyncRecordsSuccessfulGitPoll(t *testing.T) {
-	tests := []struct {
+func TestPollRecoveryPublicationFailurePreservesRuntime(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	db, store := newSQLState(t)
+	const remote = "https://git.example.com/team/app.git"
+	identifier := gitx.RepositoryIdentifier(remote)
+	require.NoError(t, store.Update(t.Context(), func(state *model.Runtime) {
+		state.GitAccess = &model.GitAccess{Repository: identifier, Available: false}
+		state.GitPullFailure = &model.GitPullFailure{Repository: identifier}
+		state.LastPollAt, state.LastPollResult, state.LastPollError = time.Unix(1, 0), "error", "offline"
+	}))
+	before := readSQLState(t, store)
+
+	repository := gitx.NewMockRepository(ctrl)
+	repository.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{OldRevision: "same", NewRevision: "same"}, nil)
+	publisher := dispatcher.NewMockDispatcher(ctrl)
+	publisher.EXPECT().Publish(gomock.Any(), &events.GitPullSucceeded{Repository: identifier, TriggerReason: "poll"}).
+		Return(errors.New("outbox unavailable"))
+	metricGroup := metrics.NewGroup(metrics.CreateGroupParams{Namespace: "test_poll_recovery_rollback"})
+	puller := gitpull.NewPuller(repository, gitpull.NewMonitor(db, store, publisher), metricGroup.Git,
+		config.GitSpec{Repository: remote})
+	runner := New(nil, repository, metricGroup, publisher, store, nil, puller, nil)
+
+	runner.Poll(t.Context())
+
+	assert.Equal(t, before, readSQLState(t, store))
+}
+
+func TestSyncTriggerRecordsGitPollWhenPulling(t *testing.T) {
+	unchanged := gitx.PullResult{OldRevision: "old", NewRevision: "old"}
+	updated := gitx.PullResult{OldRevision: "old", NewRevision: "new", Updated: true}
+	for _, tc := range []struct {
+		name   string
+		reason TriggerReason
 		result string
 		pull   gitx.PullResult
 	}{
-		{result: syncRunResultNoChange, pull: gitx.PullResult{OldRevision: "old", NewRevision: "old"}},
-		{result: syncRunResultUpdated, pull: gitx.PullResult{OldRevision: "old", NewRevision: "new", Updated: true}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.result, func(t *testing.T) {
+		{name: "startup", reason: TriggerStartup, result: "updated", pull: updated},
+		{name: "manual without changes", reason: TriggerManual, result: "no_change", pull: unchanged},
+		{name: "manual with changes", reason: TriggerManual, result: "updated", pull: updated},
+		{name: "webhook", reason: TriggerWebhook, result: "updated", pull: updated},
+		{name: "poll", reason: TriggerPoll, result: "updated", pull: updated},
+		{name: "interval", reason: TriggerInterval, pull: unchanged},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			repoDir := t.TempDir()
 			require.NoError(t, writeStacksFile(filepath.Join(repoDir, "stacks.yaml"), "app"))
 			repository := gitx.NewMockRepository(ctrl)
-			repository.EXPECT().Pull(gomock.Any()).Return(tt.pull, nil)
+			if tc.reason == TriggerInterval {
+				repository.EXPECT().Head(gomock.Any()).Return(tc.pull.NewRevision, nil)
+			} else {
+				repository.EXPECT().Pull(gomock.Any()).Return(tc.pull, nil)
+			}
 			repository.EXPECT().WorkingDir().Return(repoDir)
-			if tt.pull.Updated {
-				repository.EXPECT().Diff(gomock.Any(), tt.pull.OldRevision, tt.pull.NewRevision).Return(nil, nil)
+			if tc.pull.Updated {
+				repository.EXPECT().Diff(gomock.Any(), tc.pull.OldRevision, tc.pull.NewRevision).Return(nil, nil)
 			}
 			reconciler := stackloop.NewMockStackReconciler(ctrl)
 			reconciler.EXPECT().Reconcile(gomock.Any(), stackloop.ReconciliationRequest{
-				Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: tt.pull.NewRevision, IsManual: true,
+				Stack:  config.StackSpec{Name: "app", ComposeFile: "app.yaml"},
+				Commit: tc.pull.NewRevision, IsManual: tc.reason == TriggerManual,
 			}).Return(nil)
 			runner, store, queue := newTestRunner(t, repository, reconciler, 1)
-			previousPollAt := time.Unix(1, 0)
 			require.NoError(t, store.Update(t.Context(), func(state *model.Runtime) {
-				state.LastPollAt = previousPollAt
-				state.LastPollResult = syncRunResultError
-				state.LastPollError = "Git pull failed"
+				state.LastPollAt, state.LastPollResult, state.LastPollError = time.Unix(1, 0), "error", "Git pull failed"
 			}))
+			before := readSQLState(t, store)
 
-			runner.Run(t.Context(), Task{Reason: TriggerManual})
+			if tc.reason == TriggerPoll {
+				runner.Poll(t.Context())
+			} else {
+				runner.Run(t.Context(), Task{Reason: tc.reason})
+			}
 
 			waitIdle(t, queue)
 			state := readSQLState(t, store)
-			assert.True(t, state.LastPollAt.After(previousPollAt))
-			assert.Equal(t, tt.result, state.LastPollResult)
-			assert.Empty(t, state.LastPollError)
+			if tc.reason == TriggerInterval {
+				assert.Equal(t, before.LastPollAt, state.LastPollAt)
+				assert.Equal(t, before.LastPollResult, state.LastPollResult)
+				assert.Equal(t, before.LastPollError, state.LastPollError)
+			} else {
+				assert.True(t, state.LastPollAt.After(before.LastPollAt))
+				assert.Equal(t, tc.result, state.LastPollResult)
+				assert.Empty(t, state.LastPollError)
+			}
 			assert.Equal(t, syncRunResultSuccess, state.LastSyncResult)
+			assert.Equal(t, string(tc.reason), state.LastSyncReason)
+			assert.Equal(t, tc.pull.NewRevision, state.GitRevision)
 		})
 	}
 }

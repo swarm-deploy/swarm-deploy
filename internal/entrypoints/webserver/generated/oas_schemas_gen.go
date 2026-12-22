@@ -6562,7 +6562,8 @@ func (s *GraphResponse) SetNodes(val []GraphNode) {
 	s.Nodes = val
 }
 
-// Latest Git polling attempt. Empty when polling is active but no attempt is recorded.
+// Last recorded Git pull attempt. If a Git event cannot be saved to the outbox, this status stays
+// unchanged. Empty when polling is active but no attempt has been recorded.
 // Ref: #/components/schemas/LastPollStatus
 type LastPollStatus struct {
 	At     OptDateTime             `json:"at"`

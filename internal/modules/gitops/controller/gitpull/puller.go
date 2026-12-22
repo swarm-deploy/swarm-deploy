@@ -3,6 +3,7 @@ package gitpull
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
@@ -41,7 +42,14 @@ func NewPuller(git gitx.Repository, monitor *Monitor, gitMetrics metrics.Git, sp
 // Failures to record the outcome are logged and never fail the pull.
 func (p *Puller) Pull(ctx context.Context, reason string) (gitx.PullResult, error) {
 	result, err := p.git.Pull(ctx)
-	if err != nil {
+	observation := Observation{
+		CompletedAt:   time.Now(),
+		Result:        updateResultNoChange,
+		Repository:    p.repository,
+		TriggerReason: reason,
+	}
+	switch {
+	case err != nil:
 		err = gitx.ClassifyPullError(err, p.remote, p.authType)
 		category, diagnostic := gitx.PullFailure(err)
 		code := gitx.PullFailureCode(err)
@@ -56,39 +64,21 @@ func (p *Puller) Pull(ctx context.Context, reason string) (gitx.PullResult, erro
 			attributes = append(attributes, slog.Any("error_types", gitx.PullFailureTypes(err)))
 		}
 		slog.ErrorContext(ctx, "git pull failed", attributes...)
-		p.metrics.RecordGitUpdate(p.repository, updateResultError)
-		p.observe(ctx, "persist Git pull failure observation", Observation{
-			Availability:  gitx.RemoteAvailability(err),
-			Repository:    p.repository,
-			TriggerReason: reason,
-			Failure:       &Failure{Category: category, Code: code, Description: diagnostic},
-		})
-
-		return gitx.PullResult{}, err
+		observation.Result = updateResultError
+		observation.Failure = &Failure{Category: category, Code: code, Description: diagnostic}
+		result = gitx.PullResult{}
+	case result.Updated:
+		observation.Result = updateResultUpdated
 	}
 
-	p.observe(ctx, "persist Git pull recovery", Observation{
-		Availability:  gitx.RemoteAvailability(nil),
-		Repository:    p.repository,
-		TriggerReason: reason,
-	})
-
-	slog.InfoContext(ctx, "[controller] git synced", slog.Any("result", result))
-
-	updateResult := updateResultNoChange
-	if result.Updated {
-		updateResult = updateResultUpdated
+	observation.Availability = gitx.RemoteAvailability(err)
+	if persistErr := p.monitor.Observe(ctx, observation); persistErr != nil {
+		slog.ErrorContext(ctx, "persist Git pull observation failed",
+			slog.String("repository", p.repository), slog.Any("err", persistErr))
 	}
-	p.metrics.RecordGitUpdate(p.repository, updateResult)
-
-	return result, nil
-}
-
-func (p *Puller) observe(ctx context.Context, failureMessage string, observation Observation) {
-	if err := p.monitor.Observe(ctx, observation); err != nil {
-		slog.ErrorContext(ctx, failureMessage,
-			slog.String("repository", p.repository),
-			slog.Any("err", err),
-		)
+	if err == nil {
+		slog.InfoContext(ctx, "[controller] git synced", slog.Any("result", result))
 	}
+	p.metrics.RecordGitUpdate(p.repository, observation.Result)
+	return result, err
 }
