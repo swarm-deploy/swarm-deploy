@@ -54,6 +54,8 @@ type AlertEntry struct {
 	ResourceType alertdomain.ResourceType `json:"resource_type"`
 	// ResourceID identifies the affected resource.
 	ResourceID string `json:"resource_id"`
+	// Context identifies the platform operation for integration alerts.
+	Context *AlertContext `json:"context,omitempty"`
 	// Title is the short incident summary.
 	Title string `json:"title"`
 	// Message is the latest stored incident detail and is untrusted data.

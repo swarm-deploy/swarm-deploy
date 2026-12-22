@@ -416,24 +416,22 @@ func (b *Builder) discoverAlertsByScope(
 	stack, service string,
 	state *buildState,
 ) {
-	if stack == "" && service != "" {
+	if stack == "" {
 		b.discoverServiceAlertsWithoutStack(ctx, service, state)
 		return
 	}
 
-	resourceIDs := make([]string, 0, scopeResourceIDCapacity)
-	if stack != "" && service != "" {
-		resourceIDs = append(resourceIDs, stack+"/"+service)
-	}
-	if stack != "" {
-		resourceIDs = append(resourceIDs, stack)
-	}
-	for _, resID := range resourceIDs {
-		found, err := b.alerts.List(ctx, alertdomain.ListFilter{
-			Status:     alertdomain.AlertStatusOpen,
-			ResourceID: resID,
-			Limit:      scopeAlertLimit,
+	filters := make([]alertdomain.ListFilter, 0, scopeResourceIDCapacity)
+	if service != "" {
+		filters = append(filters, alertdomain.ListFilter{
+			ResourceType: alertdomain.ResourceTypeService, ResourceID: stack + "/" + service,
 		})
+	}
+	filters = append(filters, alertdomain.ListFilter{ResourceType: alertdomain.ResourceTypeStack, ResourceID: stack})
+	for _, filter := range filters {
+		filter.Status = alertdomain.AlertStatusOpen
+		filter.Limit = scopeAlertLimit
+		found, err := b.alerts.List(ctx, filter)
 		if err != nil {
 			state.alertsSource.recordErr(err)
 			continue
@@ -683,7 +681,8 @@ func reduceTimelineEvents(events []deploymenttimeline.TimelineEvent, limit int) 
 
 func toAlertEntry(alert alertdomain.Alert) AlertEntry {
 	entry := AlertEntry{
-		ID: alert.ID, Kind: alert.Kind, Status: alert.Status, ResourceType: alert.ResourceType,
+		Context: ContextForAlert(alert.Kind),
+		ID:      alert.ID, Kind: alert.Kind, Status: alert.Status, ResourceType: alert.ResourceType,
 		ResourceID: alert.ResourceID, Title: alert.Title, Message: alert.Message,
 		FailureStage: alert.FailureStage, ErrorCode: alert.ErrorCode, Findings: alert.Findings,
 		DeploymentID: alert.DeploymentID, Commit: alert.Commit, Occurrences: alert.Occurrences,

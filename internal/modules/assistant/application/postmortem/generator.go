@@ -59,6 +59,8 @@ const generatorSystemPromptBase = "Create a factual incident postmortem from the
 	"Return exactly one JSON object with these fields:\n" + generatorOutputShape + "\n" +
 	"The object above shows field types only. Fill it strictly from the supplied evidence.\n" +
 	"- Prefer facts from `dossier` (authoritative alerts, deployments, diagnostics, timelines) when present.\n" +
+	"- Interpret each alert using its resource_type and context. Messenger and repository IDs identify " +
+	"external targets. Similar names and overlapping events cannot establish a causal link to a Swarm service.\n" +
 	"- Scope the postmortem strictly to the incident(s) actually investigated in `dossier` and detailed " +
 	"diagnostic calls; ignore unrelated alerts or deployments that only appeared in broad discovery lists " +
 	"(`alert_list`, `deployment_list`, `target_resolve`).\n" +
