@@ -54,7 +54,10 @@ func TestAssistantRunTracingSurvivesPolling(t *testing.T) {
 	service := newConfigurationChatService(t, server.URL, configurationChatSpec(), nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	response := service.Chat(ctx, domain.ChatRequest{Message: "Check active alerts", WaitTimeoutMS: 1})
+	response := service.Chat(ctx, domain.ChatRequest{
+		Message: "Check active alerts", WaitTimeoutMS: 1,
+		Context: []domain.MessageContext{domain.NewMessageContext(domain.PageContextParams{Page: domain.ContextPageEvents})},
+	})
 	require.Equal(t, domain.StatusInProgress, response.Status)
 	cancel()
 	select {
@@ -90,6 +93,16 @@ func TestAssistantRunTracingSurvivesPolling(t *testing.T) {
 		}
 		return false
 	}, time.Second, 10*time.Millisecond)
+
+	var validationSpans []sdktrace.ReadOnlySpan
+	for _, span := range recorder.Ended() {
+		if span.Name() == "assistant.MessageContextValidator.Validate" {
+			validationSpans = append(validationSpans, span)
+		}
+	}
+	require.Len(t, validationSpans, 1, "polling has no validation span")
+	assert.Equal(t, chatSpan.SpanContext(), validationSpans[0].Parent())
+	assert.Contains(t, validationSpans[0].Attributes(), tracing.AssistantValidationResult.String("accepted"))
 
 	var endedChat, endedRun, toolSpan sdktrace.ReadOnlySpan
 	for _, span := range recorder.Ended() {

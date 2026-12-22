@@ -68,7 +68,7 @@ func TestLogResultsReachModelInFullOnlyOnce(t *testing.T) {
 		})
 
 	history := newSQLHistory(t)
-	service := NewService(Config{
+	service := newTestChatService(Config{
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens: 64, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,

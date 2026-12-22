@@ -192,15 +192,16 @@ describe("Alert details modal", () => {
   });
 
   it.each([
-    ["en", "open", "Investigate with assistant", "Investigate alert ID alert-42."],
-    ["en", "resolved", "Create postmortem", "Investigate alert ID alert-42 and create a postmortem."],
-    ["ru", "open", "Расследовать с ассистентом", "Расследуй алерт с ID alert-42."],
-    ["ru", "resolved", "Создать postmortem", "Расследуй алерт с ID alert-42 и создай postmortem."],
-  ] as const)("opens a new chat with only the alert ID (%s, %s)", async (locale, status, label, prompt) => {
+    ["en", "open", "Investigate with assistant", "Investigate this alert."],
+    ["en", "resolved", "Create postmortem", "Investigate this alert and create a postmortem."],
+    ["ru", "open", "Расследовать с ассистентом", "Расследуй этот алерт."],
+    ["ru", "resolved", "Создать postmortem", "Расследуй этот алерт и создай postmortem."],
+  ] as const)("opens a new chat with an attached alert (%s, %s)", async (locale, status, label, prompt) => {
     i18n.global.locale.value = locale;
-    const { router, store, wrapper } = mountAlert({ id: "alert-42", status });
+    const id = "550e8400-e29b-41d4-a716-446655440000";
+    const { router, store, wrapper } = mountAlert({ id, status });
     const send = vi.spyOn(useAssistantStore(), "sendMessage").mockResolvedValue();
-    await router.push({ query: { alert_id: "alert-42", assistant: "previous" } });
+    await router.push({ query: { alert_id: id, assistant: "previous" } });
 
     const action = wrapper.get(".alert-details-actions button");
     expect(action.text()).toBe(label);
@@ -208,7 +209,7 @@ describe("Alert details modal", () => {
     await flushPromises();
 
     expect(router.currentRoute.value.query).toEqual({ assistant: "new" });
-    expect(send.mock.calls).toEqual([[prompt]]);
+    expect(send.mock.calls).toEqual([[prompt, [{ type: "alert", params: { alert_id: id } }]]]);
     expect(store.alertDetailsModalOpen).toBe(false);
     wrapper.unmount();
   });

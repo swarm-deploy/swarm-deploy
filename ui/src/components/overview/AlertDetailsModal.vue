@@ -87,11 +87,12 @@ async function handleAssistantAction() {
   const promptKey = currentAlert.status === "resolved"
     ? "assistant.createAlertPostmortemPrompt"
     : "assistant.investigateAlertPrompt";
-  const prompt = t(promptKey, { id: currentAlert.id });
+  const prompt = t(promptKey);
+  const reference = { type: "alert", params: { alert_id: currentAlert.id } } as const;
   modal.value?.forgetReturnFocus();
   if (!await openNewAssistantChat(router, assistantDestinationQuery())) return;
   closeAlertDetailsModal();
-  await assistantStore.sendMessage(prompt);
+  await assistantStore.sendMessage(prompt, [reference]);
 }
 </script>
 

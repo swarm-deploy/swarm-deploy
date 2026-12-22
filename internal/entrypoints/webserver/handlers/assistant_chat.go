@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
 )
@@ -18,6 +19,13 @@ func (h *handler) AssistantChat(
 	req *generated.AssistantChatRequest,
 ) (generated.AssistantChatRes, error) {
 	requestSize := len(req.ConversationID.Value) + len(req.RequestID.Value) + len(req.Message.Value) + len(req.Title.Value)
+	if len(req.Context) > 0 {
+		encoded, err := req.Context.MarshalJSON()
+		if err != nil {
+			return nil, errors.New(h.assistantTexts.Text("http.context_validation_failed"))
+		}
+		requestSize += len(encoded)
+	}
 	if requestSize > assistantChatRequestMaxBytes {
 		return nil, withStatusError(
 			http.StatusRequestEntityTooLarge,
@@ -29,6 +37,7 @@ func (h *handler) AssistantChat(
 		ConversationID: req.ConversationID.Value,
 		RequestID:      req.RequestID.Value,
 		Message:        req.Message.Value,
+		Context:        fromGeneratedAssistantContexts(req.Context),
 		Title:          req.Title.Value,
 		ReadOnly:       req.ReadOnly.Value,
 		WaitTimeoutMS:  int(req.WaitTimeoutMs.Value),
@@ -37,7 +46,18 @@ func (h *handler) AssistantChat(
 		request.CreatedBy = user.Name
 	}
 
-	return h.toGeneratedAssistantChatResponse(h.assistant.Chat(ctx, request)), nil
+	response := h.assistant.Chat(ctx, request)
+	var rejection *messagecontext.ValidationError
+	if errors.As(response.RequestError, &rejection) {
+		return &generated.AssistantChatBadRequest{
+			ErrorCode:    rejection.Code,
+			ErrorMessage: h.assistantTexts.Format("http.invalid_context", map[string]any{"Path": rejection.Message}),
+		}, nil
+	}
+	if response.RequestError != nil {
+		return nil, errors.New(h.assistantTexts.Text("http.context_validation_failed"))
+	}
+	return h.toGeneratedAssistantChatResponse(response), nil
 }
 
 func (h *handler) toGeneratedAssistantChatResponse(resp assistantdomain.ChatResponse) *generated.AssistantChatResponse {

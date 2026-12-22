@@ -795,6 +795,10 @@ func (s *AssistantArtifactsResponse) SetNextCursor(val OptString) {
 
 func (*AssistantArtifactsResponse) listAssistantArtifactsRes() {}
 
+type AssistantChatBadRequest ErrorResponse
+
+func (*AssistantChatBadRequest) assistantChatRes() {}
+
 // Ref: #/components/schemas/AssistantChatHistory
 type AssistantChatHistory struct {
 	ID                    string                        `json:"id"`
@@ -916,9 +920,11 @@ type AssistantChatMessage struct {
 	Sequence int `json:"sequence"`
 	// Message creation timestamp. Omitted for messages persisted before timestamp tracking was
 	// introduced.
-	CreatedAt  OptDateTime              `json:"created_at"`
-	Role       AssistantChatMessageRole `json:"role"`
-	Content    string                   `json:"content"`
+	CreatedAt OptDateTime              `json:"created_at"`
+	Role      AssistantChatMessageRole `json:"role"`
+	Content   string                   `json:"content"`
+	// References saved with this user message.
+	Context    AssistantMessageContexts `json:"context"`
 	Activity   []string                 `json:"activity"`
 	Navigation []AssistantNavigation    `json:"navigation"`
 	Selection  OptAssistantSelection    `json:"selection"`
@@ -943,6 +949,11 @@ func (s *AssistantChatMessage) GetRole() AssistantChatMessageRole {
 // GetContent returns the value of Content.
 func (s *AssistantChatMessage) GetContent() string {
 	return s.Content
+}
+
+// GetContext returns the value of Context.
+func (s *AssistantChatMessage) GetContext() AssistantMessageContexts {
+	return s.Context
 }
 
 // GetActivity returns the value of Activity.
@@ -983,6 +994,11 @@ func (s *AssistantChatMessage) SetRole(val AssistantChatMessageRole) {
 // SetContent sets the value of Content.
 func (s *AssistantChatMessage) SetContent(val string) {
 	s.Content = val
+}
+
+// SetContext sets the value of Context.
+func (s *AssistantChatMessage) SetContext(val AssistantMessageContexts) {
+	s.Context = val
 }
 
 // SetActivity sets the value of Activity.
@@ -1074,6 +1090,8 @@ type AssistantChatRequest struct {
 	ConversationID OptString `json:"conversation_id"`
 	RequestID      OptString `json:"request_id"`
 	Message        OptString `json:"message"`
+	// Ordered references attached to a new user message. Omit for polling.
+	Context AssistantMessageContexts `json:"context"`
 	// Optional initial chat title. Surrounding whitespace is trimmed. If empty, the title is derived
 	// from the first user message. Existing chats and polling requests are unchanged.
 	Title OptString `json:"title"`
@@ -1095,6 +1113,11 @@ func (s *AssistantChatRequest) GetRequestID() OptString {
 // GetMessage returns the value of Message.
 func (s *AssistantChatRequest) GetMessage() OptString {
 	return s.Message
+}
+
+// GetContext returns the value of Context.
+func (s *AssistantChatRequest) GetContext() AssistantMessageContexts {
+	return s.Context
 }
 
 // GetTitle returns the value of Title.
@@ -1125,6 +1148,11 @@ func (s *AssistantChatRequest) SetRequestID(val OptString) {
 // SetMessage sets the value of Message.
 func (s *AssistantChatRequest) SetMessage(val OptString) {
 	s.Message = val
+}
+
+// SetContext sets the value of Context.
+func (s *AssistantChatRequest) SetContext(val AssistantMessageContexts) {
+	s.Context = val
 }
 
 // SetTitle sets the value of Title.
@@ -1381,6 +1409,10 @@ func (s *AssistantChatResponseStatus) UnmarshalText(data []byte) error {
 	}
 }
 
+type AssistantChatServiceUnavailable ErrorResponse
+
+func (*AssistantChatServiceUnavailable) assistantChatRes() {}
+
 // Ref: #/components/schemas/AssistantChatSummary
 type AssistantChatSummary struct {
 	ID                    string                 `json:"id"`
@@ -1534,6 +1566,1023 @@ func (s *AssistantChatsResponse) SetChats(val []AssistantChatSummary) {
 }
 
 func (*AssistantChatsResponse) listAssistantChatsRes() {}
+
+// Ref: #/components/schemas/AssistantContextAlert
+type AssistantContextAlert struct {
+	Type   AssistantContextAlertType   `json:"type"`
+	Params AssistantContextAlertParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextAlert) GetType() AssistantContextAlertType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextAlert) GetParams() AssistantContextAlertParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextAlert) SetType(val AssistantContextAlertType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextAlert) SetParams(val AssistantContextAlertParams) {
+	s.Params = val
+}
+
+type AssistantContextAlertParams struct {
+	AlertID string `json:"alert_id"`
+}
+
+// GetAlertID returns the value of AlertID.
+func (s *AssistantContextAlertParams) GetAlertID() string {
+	return s.AlertID
+}
+
+// SetAlertID sets the value of AlertID.
+func (s *AssistantContextAlertParams) SetAlertID(val string) {
+	s.AlertID = val
+}
+
+type AssistantContextAlertType string
+
+const (
+	AssistantContextAlertTypeAlert AssistantContextAlertType = "alert"
+)
+
+// AllValues returns all AssistantContextAlertType values.
+func (AssistantContextAlertType) AllValues() []AssistantContextAlertType {
+	return []AssistantContextAlertType{
+		AssistantContextAlertTypeAlert,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextAlertType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextAlertTypeAlert:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextAlertType) UnmarshalText(data []byte) error {
+	switch AssistantContextAlertType(data) {
+	case AssistantContextAlertTypeAlert:
+		*s = AssistantContextAlertTypeAlert
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantContextDeployment
+type AssistantContextDeployment struct {
+	Type   AssistantContextDeploymentType   `json:"type"`
+	Params AssistantContextDeploymentParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextDeployment) GetType() AssistantContextDeploymentType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextDeployment) GetParams() AssistantContextDeploymentParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextDeployment) SetType(val AssistantContextDeploymentType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextDeployment) SetParams(val AssistantContextDeploymentParams) {
+	s.Params = val
+}
+
+type AssistantContextDeploymentParams struct {
+	DeploymentID string    `json:"deployment_id"`
+	AttemptID    OptString `json:"attempt_id"`
+}
+
+// GetDeploymentID returns the value of DeploymentID.
+func (s *AssistantContextDeploymentParams) GetDeploymentID() string {
+	return s.DeploymentID
+}
+
+// GetAttemptID returns the value of AttemptID.
+func (s *AssistantContextDeploymentParams) GetAttemptID() OptString {
+	return s.AttemptID
+}
+
+// SetDeploymentID sets the value of DeploymentID.
+func (s *AssistantContextDeploymentParams) SetDeploymentID(val string) {
+	s.DeploymentID = val
+}
+
+// SetAttemptID sets the value of AttemptID.
+func (s *AssistantContextDeploymentParams) SetAttemptID(val OptString) {
+	s.AttemptID = val
+}
+
+type AssistantContextDeploymentType string
+
+const (
+	AssistantContextDeploymentTypeDeployment AssistantContextDeploymentType = "deployment"
+)
+
+// AllValues returns all AssistantContextDeploymentType values.
+func (AssistantContextDeploymentType) AllValues() []AssistantContextDeploymentType {
+	return []AssistantContextDeploymentType{
+		AssistantContextDeploymentTypeDeployment,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextDeploymentType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextDeploymentTypeDeployment:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextDeploymentType) UnmarshalText(data []byte) error {
+	switch AssistantContextDeploymentType(data) {
+	case AssistantContextDeploymentTypeDeployment:
+		*s = AssistantContextDeploymentTypeDeployment
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantContextNetwork
+type AssistantContextNetwork struct {
+	Type   AssistantContextNetworkType   `json:"type"`
+	Params AssistantContextNetworkParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextNetwork) GetType() AssistantContextNetworkType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextNetwork) GetParams() AssistantContextNetworkParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextNetwork) SetType(val AssistantContextNetworkType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextNetwork) SetParams(val AssistantContextNetworkParams) {
+	s.Params = val
+}
+
+type AssistantContextNetworkParams struct {
+	NetworkName string `json:"network_name"`
+}
+
+// GetNetworkName returns the value of NetworkName.
+func (s *AssistantContextNetworkParams) GetNetworkName() string {
+	return s.NetworkName
+}
+
+// SetNetworkName sets the value of NetworkName.
+func (s *AssistantContextNetworkParams) SetNetworkName(val string) {
+	s.NetworkName = val
+}
+
+type AssistantContextNetworkType string
+
+const (
+	AssistantContextNetworkTypeNetwork AssistantContextNetworkType = "network"
+)
+
+// AllValues returns all AssistantContextNetworkType values.
+func (AssistantContextNetworkType) AllValues() []AssistantContextNetworkType {
+	return []AssistantContextNetworkType{
+		AssistantContextNetworkTypeNetwork,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextNetworkType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextNetworkTypeNetwork:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextNetworkType) UnmarshalText(data []byte) error {
+	switch AssistantContextNetworkType(data) {
+	case AssistantContextNetworkTypeNetwork:
+		*s = AssistantContextNetworkTypeNetwork
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantContextNode
+type AssistantContextNode struct {
+	Type   AssistantContextNodeType   `json:"type"`
+	Params AssistantContextNodeParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextNode) GetType() AssistantContextNodeType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextNode) GetParams() AssistantContextNodeParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextNode) SetType(val AssistantContextNodeType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextNode) SetParams(val AssistantContextNodeParams) {
+	s.Params = val
+}
+
+type AssistantContextNodeParams struct {
+	NodeID string `json:"node_id"`
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *AssistantContextNodeParams) GetNodeID() string {
+	return s.NodeID
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *AssistantContextNodeParams) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+type AssistantContextNodeType string
+
+const (
+	AssistantContextNodeTypeNode AssistantContextNodeType = "node"
+)
+
+// AllValues returns all AssistantContextNodeType values.
+func (AssistantContextNodeType) AllValues() []AssistantContextNodeType {
+	return []AssistantContextNodeType{
+		AssistantContextNodeTypeNode,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextNodeType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextNodeTypeNode:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextNodeType) UnmarshalText(data []byte) error {
+	switch AssistantContextNodeType(data) {
+	case AssistantContextNodeTypeNode:
+		*s = AssistantContextNodeTypeNode
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantContextPage
+type AssistantContextPage struct {
+	Type   AssistantContextPageType   `json:"type"`
+	Params AssistantContextPageParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextPage) GetType() AssistantContextPageType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextPage) GetParams() AssistantContextPageParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextPage) SetType(val AssistantContextPageType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextPage) SetParams(val AssistantContextPageParams) {
+	s.Params = val
+}
+
+type AssistantContextPageParams struct {
+	Page AssistantContextPageParamsPage `json:"page"`
+}
+
+// GetPage returns the value of Page.
+func (s *AssistantContextPageParams) GetPage() AssistantContextPageParamsPage {
+	return s.Page
+}
+
+// SetPage sets the value of Page.
+func (s *AssistantContextPageParams) SetPage(val AssistantContextPageParamsPage) {
+	s.Page = val
+}
+
+type AssistantContextPageParamsPage string
+
+const (
+	AssistantContextPageParamsPageSecrets     AssistantContextPageParamsPage = "secrets"
+	AssistantContextPageParamsPageDeployments AssistantContextPageParamsPage = "deployments"
+	AssistantContextPageParamsPageCluster     AssistantContextPageParamsPage = "cluster"
+	AssistantContextPageParamsPageRealtime    AssistantContextPageParamsPage = "realtime"
+	AssistantContextPageParamsPageEvents      AssistantContextPageParamsPage = "events"
+)
+
+// AllValues returns all AssistantContextPageParamsPage values.
+func (AssistantContextPageParamsPage) AllValues() []AssistantContextPageParamsPage {
+	return []AssistantContextPageParamsPage{
+		AssistantContextPageParamsPageSecrets,
+		AssistantContextPageParamsPageDeployments,
+		AssistantContextPageParamsPageCluster,
+		AssistantContextPageParamsPageRealtime,
+		AssistantContextPageParamsPageEvents,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextPageParamsPage) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextPageParamsPageSecrets:
+		return []byte(s), nil
+	case AssistantContextPageParamsPageDeployments:
+		return []byte(s), nil
+	case AssistantContextPageParamsPageCluster:
+		return []byte(s), nil
+	case AssistantContextPageParamsPageRealtime:
+		return []byte(s), nil
+	case AssistantContextPageParamsPageEvents:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextPageParamsPage) UnmarshalText(data []byte) error {
+	switch AssistantContextPageParamsPage(data) {
+	case AssistantContextPageParamsPageSecrets:
+		*s = AssistantContextPageParamsPageSecrets
+		return nil
+	case AssistantContextPageParamsPageDeployments:
+		*s = AssistantContextPageParamsPageDeployments
+		return nil
+	case AssistantContextPageParamsPageCluster:
+		*s = AssistantContextPageParamsPageCluster
+		return nil
+	case AssistantContextPageParamsPageRealtime:
+		*s = AssistantContextPageParamsPageRealtime
+		return nil
+	case AssistantContextPageParamsPageEvents:
+		*s = AssistantContextPageParamsPageEvents
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type AssistantContextPageType string
+
+const (
+	AssistantContextPageTypePage AssistantContextPageType = "page"
+)
+
+// AllValues returns all AssistantContextPageType values.
+func (AssistantContextPageType) AllValues() []AssistantContextPageType {
+	return []AssistantContextPageType{
+		AssistantContextPageTypePage,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextPageType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextPageTypePage:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextPageType) UnmarshalText(data []byte) error {
+	switch AssistantContextPageType(data) {
+	case AssistantContextPageTypePage:
+		*s = AssistantContextPageTypePage
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantContextSecret
+type AssistantContextSecret struct {
+	Type   AssistantContextSecretType   `json:"type"`
+	Params AssistantContextSecretParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextSecret) GetType() AssistantContextSecretType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextSecret) GetParams() AssistantContextSecretParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextSecret) SetType(val AssistantContextSecretType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextSecret) SetParams(val AssistantContextSecretParams) {
+	s.Params = val
+}
+
+type AssistantContextSecretParams struct {
+	SecretName string `json:"secret_name"`
+}
+
+// GetSecretName returns the value of SecretName.
+func (s *AssistantContextSecretParams) GetSecretName() string {
+	return s.SecretName
+}
+
+// SetSecretName sets the value of SecretName.
+func (s *AssistantContextSecretParams) SetSecretName(val string) {
+	s.SecretName = val
+}
+
+type AssistantContextSecretType string
+
+const (
+	AssistantContextSecretTypeSecret AssistantContextSecretType = "secret"
+)
+
+// AllValues returns all AssistantContextSecretType values.
+func (AssistantContextSecretType) AllValues() []AssistantContextSecretType {
+	return []AssistantContextSecretType{
+		AssistantContextSecretTypeSecret,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextSecretType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextSecretTypeSecret:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextSecretType) UnmarshalText(data []byte) error {
+	switch AssistantContextSecretType(data) {
+	case AssistantContextSecretTypeSecret:
+		*s = AssistantContextSecretTypeSecret
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantContextService
+type AssistantContextService struct {
+	Type   AssistantContextServiceType   `json:"type"`
+	Params AssistantContextServiceParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextService) GetType() AssistantContextServiceType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextService) GetParams() AssistantContextServiceParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextService) SetType(val AssistantContextServiceType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextService) SetParams(val AssistantContextServiceParams) {
+	s.Params = val
+}
+
+type AssistantContextServiceParams struct {
+	Stack   string `json:"stack"`
+	Service string `json:"service"`
+}
+
+// GetStack returns the value of Stack.
+func (s *AssistantContextServiceParams) GetStack() string {
+	return s.Stack
+}
+
+// GetService returns the value of Service.
+func (s *AssistantContextServiceParams) GetService() string {
+	return s.Service
+}
+
+// SetStack sets the value of Stack.
+func (s *AssistantContextServiceParams) SetStack(val string) {
+	s.Stack = val
+}
+
+// SetService sets the value of Service.
+func (s *AssistantContextServiceParams) SetService(val string) {
+	s.Service = val
+}
+
+type AssistantContextServiceType string
+
+const (
+	AssistantContextServiceTypeService AssistantContextServiceType = "service"
+)
+
+// AllValues returns all AssistantContextServiceType values.
+func (AssistantContextServiceType) AllValues() []AssistantContextServiceType {
+	return []AssistantContextServiceType{
+		AssistantContextServiceTypeService,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextServiceType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextServiceTypeService:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextServiceType) UnmarshalText(data []byte) error {
+	switch AssistantContextServiceType(data) {
+	case AssistantContextServiceTypeService:
+		*s = AssistantContextServiceTypeService
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantContextStack
+type AssistantContextStack struct {
+	Type   AssistantContextStackType   `json:"type"`
+	Params AssistantContextStackParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextStack) GetType() AssistantContextStackType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextStack) GetParams() AssistantContextStackParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextStack) SetType(val AssistantContextStackType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextStack) SetParams(val AssistantContextStackParams) {
+	s.Params = val
+}
+
+type AssistantContextStackParams struct {
+	Stack string `json:"stack"`
+}
+
+// GetStack returns the value of Stack.
+func (s *AssistantContextStackParams) GetStack() string {
+	return s.Stack
+}
+
+// SetStack sets the value of Stack.
+func (s *AssistantContextStackParams) SetStack(val string) {
+	s.Stack = val
+}
+
+type AssistantContextStackType string
+
+const (
+	AssistantContextStackTypeStack AssistantContextStackType = "stack"
+)
+
+// AllValues returns all AssistantContextStackType values.
+func (AssistantContextStackType) AllValues() []AssistantContextStackType {
+	return []AssistantContextStackType{
+		AssistantContextStackTypeStack,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextStackType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextStackTypeStack:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextStackType) UnmarshalText(data []byte) error {
+	switch AssistantContextStackType(data) {
+	case AssistantContextStackTypeStack:
+		*s = AssistantContextStackTypeStack
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantContextTask
+type AssistantContextTask struct {
+	Type   AssistantContextTaskType   `json:"type"`
+	Params AssistantContextTaskParams `json:"params"`
+}
+
+// GetType returns the value of Type.
+func (s *AssistantContextTask) GetType() AssistantContextTaskType {
+	return s.Type
+}
+
+// GetParams returns the value of Params.
+func (s *AssistantContextTask) GetParams() AssistantContextTaskParams {
+	return s.Params
+}
+
+// SetType sets the value of Type.
+func (s *AssistantContextTask) SetType(val AssistantContextTaskType) {
+	s.Type = val
+}
+
+// SetParams sets the value of Params.
+func (s *AssistantContextTask) SetParams(val AssistantContextTaskParams) {
+	s.Params = val
+}
+
+type AssistantContextTaskParams struct {
+	TaskID string `json:"task_id"`
+}
+
+// GetTaskID returns the value of TaskID.
+func (s *AssistantContextTaskParams) GetTaskID() string {
+	return s.TaskID
+}
+
+// SetTaskID sets the value of TaskID.
+func (s *AssistantContextTaskParams) SetTaskID(val string) {
+	s.TaskID = val
+}
+
+type AssistantContextTaskType string
+
+const (
+	AssistantContextTaskTypeTask AssistantContextTaskType = "task"
+)
+
+// AllValues returns all AssistantContextTaskType values.
+func (AssistantContextTaskType) AllValues() []AssistantContextTaskType {
+	return []AssistantContextTaskType{
+		AssistantContextTaskTypeTask,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantContextTaskType) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantContextTaskTypeTask:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantContextTaskType) UnmarshalText(data []byte) error {
+	switch AssistantContextTaskType(data) {
+	case AssistantContextTaskTypeTask:
+		*s = AssistantContextTaskTypeTask
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AssistantMessageContext
+// AssistantMessageContext represents sum type.
+type AssistantMessageContext struct {
+	Type                       AssistantMessageContextType // switch on this field
+	AssistantContextStack      AssistantContextStack
+	AssistantContextService    AssistantContextService
+	AssistantContextDeployment AssistantContextDeployment
+	AssistantContextAlert      AssistantContextAlert
+	AssistantContextNode       AssistantContextNode
+	AssistantContextTask       AssistantContextTask
+	AssistantContextSecret     AssistantContextSecret
+	AssistantContextNetwork    AssistantContextNetwork
+	AssistantContextPage       AssistantContextPage
+}
+
+// AssistantMessageContextType is oneOf type of AssistantMessageContext.
+type AssistantMessageContextType string
+
+// Possible values for AssistantMessageContextType.
+const (
+	AssistantContextStackAssistantMessageContext      AssistantMessageContextType = "stack"
+	AssistantContextServiceAssistantMessageContext    AssistantMessageContextType = "service"
+	AssistantContextDeploymentAssistantMessageContext AssistantMessageContextType = "deployment"
+	AssistantContextAlertAssistantMessageContext      AssistantMessageContextType = "alert"
+	AssistantContextNodeAssistantMessageContext       AssistantMessageContextType = "node"
+	AssistantContextTaskAssistantMessageContext       AssistantMessageContextType = "task"
+	AssistantContextSecretAssistantMessageContext     AssistantMessageContextType = "secret"
+	AssistantContextNetworkAssistantMessageContext    AssistantMessageContextType = "network"
+	AssistantContextPageAssistantMessageContext       AssistantMessageContextType = "page"
+)
+
+// IsAssistantContextStack reports whether AssistantMessageContext is AssistantContextStack.
+func (s AssistantMessageContext) IsAssistantContextStack() bool {
+	return s.Type == AssistantContextStackAssistantMessageContext
+}
+
+// IsAssistantContextService reports whether AssistantMessageContext is AssistantContextService.
+func (s AssistantMessageContext) IsAssistantContextService() bool {
+	return s.Type == AssistantContextServiceAssistantMessageContext
+}
+
+// IsAssistantContextDeployment reports whether AssistantMessageContext is AssistantContextDeployment.
+func (s AssistantMessageContext) IsAssistantContextDeployment() bool {
+	return s.Type == AssistantContextDeploymentAssistantMessageContext
+}
+
+// IsAssistantContextAlert reports whether AssistantMessageContext is AssistantContextAlert.
+func (s AssistantMessageContext) IsAssistantContextAlert() bool {
+	return s.Type == AssistantContextAlertAssistantMessageContext
+}
+
+// IsAssistantContextNode reports whether AssistantMessageContext is AssistantContextNode.
+func (s AssistantMessageContext) IsAssistantContextNode() bool {
+	return s.Type == AssistantContextNodeAssistantMessageContext
+}
+
+// IsAssistantContextTask reports whether AssistantMessageContext is AssistantContextTask.
+func (s AssistantMessageContext) IsAssistantContextTask() bool {
+	return s.Type == AssistantContextTaskAssistantMessageContext
+}
+
+// IsAssistantContextSecret reports whether AssistantMessageContext is AssistantContextSecret.
+func (s AssistantMessageContext) IsAssistantContextSecret() bool {
+	return s.Type == AssistantContextSecretAssistantMessageContext
+}
+
+// IsAssistantContextNetwork reports whether AssistantMessageContext is AssistantContextNetwork.
+func (s AssistantMessageContext) IsAssistantContextNetwork() bool {
+	return s.Type == AssistantContextNetworkAssistantMessageContext
+}
+
+// IsAssistantContextPage reports whether AssistantMessageContext is AssistantContextPage.
+func (s AssistantMessageContext) IsAssistantContextPage() bool {
+	return s.Type == AssistantContextPageAssistantMessageContext
+}
+
+// SetAssistantContextStack sets AssistantMessageContext to AssistantContextStack.
+func (s *AssistantMessageContext) SetAssistantContextStack(v AssistantContextStack) {
+	s.Type = AssistantContextStackAssistantMessageContext
+	s.AssistantContextStack = v
+}
+
+// GetAssistantContextStack returns AssistantContextStack and true boolean if AssistantMessageContext is AssistantContextStack.
+func (s AssistantMessageContext) GetAssistantContextStack() (v AssistantContextStack, ok bool) {
+	if !s.IsAssistantContextStack() {
+		return v, false
+	}
+	return s.AssistantContextStack, true
+}
+
+// NewAssistantContextStackAssistantMessageContext returns new AssistantMessageContext from AssistantContextStack.
+func NewAssistantContextStackAssistantMessageContext(v AssistantContextStack) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextStack(v)
+	return s
+}
+
+// SetAssistantContextService sets AssistantMessageContext to AssistantContextService.
+func (s *AssistantMessageContext) SetAssistantContextService(v AssistantContextService) {
+	s.Type = AssistantContextServiceAssistantMessageContext
+	s.AssistantContextService = v
+}
+
+// GetAssistantContextService returns AssistantContextService and true boolean if AssistantMessageContext is AssistantContextService.
+func (s AssistantMessageContext) GetAssistantContextService() (v AssistantContextService, ok bool) {
+	if !s.IsAssistantContextService() {
+		return v, false
+	}
+	return s.AssistantContextService, true
+}
+
+// NewAssistantContextServiceAssistantMessageContext returns new AssistantMessageContext from AssistantContextService.
+func NewAssistantContextServiceAssistantMessageContext(v AssistantContextService) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextService(v)
+	return s
+}
+
+// SetAssistantContextDeployment sets AssistantMessageContext to AssistantContextDeployment.
+func (s *AssistantMessageContext) SetAssistantContextDeployment(v AssistantContextDeployment) {
+	s.Type = AssistantContextDeploymentAssistantMessageContext
+	s.AssistantContextDeployment = v
+}
+
+// GetAssistantContextDeployment returns AssistantContextDeployment and true boolean if AssistantMessageContext is AssistantContextDeployment.
+func (s AssistantMessageContext) GetAssistantContextDeployment() (v AssistantContextDeployment, ok bool) {
+	if !s.IsAssistantContextDeployment() {
+		return v, false
+	}
+	return s.AssistantContextDeployment, true
+}
+
+// NewAssistantContextDeploymentAssistantMessageContext returns new AssistantMessageContext from AssistantContextDeployment.
+func NewAssistantContextDeploymentAssistantMessageContext(v AssistantContextDeployment) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextDeployment(v)
+	return s
+}
+
+// SetAssistantContextAlert sets AssistantMessageContext to AssistantContextAlert.
+func (s *AssistantMessageContext) SetAssistantContextAlert(v AssistantContextAlert) {
+	s.Type = AssistantContextAlertAssistantMessageContext
+	s.AssistantContextAlert = v
+}
+
+// GetAssistantContextAlert returns AssistantContextAlert and true boolean if AssistantMessageContext is AssistantContextAlert.
+func (s AssistantMessageContext) GetAssistantContextAlert() (v AssistantContextAlert, ok bool) {
+	if !s.IsAssistantContextAlert() {
+		return v, false
+	}
+	return s.AssistantContextAlert, true
+}
+
+// NewAssistantContextAlertAssistantMessageContext returns new AssistantMessageContext from AssistantContextAlert.
+func NewAssistantContextAlertAssistantMessageContext(v AssistantContextAlert) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextAlert(v)
+	return s
+}
+
+// SetAssistantContextNode sets AssistantMessageContext to AssistantContextNode.
+func (s *AssistantMessageContext) SetAssistantContextNode(v AssistantContextNode) {
+	s.Type = AssistantContextNodeAssistantMessageContext
+	s.AssistantContextNode = v
+}
+
+// GetAssistantContextNode returns AssistantContextNode and true boolean if AssistantMessageContext is AssistantContextNode.
+func (s AssistantMessageContext) GetAssistantContextNode() (v AssistantContextNode, ok bool) {
+	if !s.IsAssistantContextNode() {
+		return v, false
+	}
+	return s.AssistantContextNode, true
+}
+
+// NewAssistantContextNodeAssistantMessageContext returns new AssistantMessageContext from AssistantContextNode.
+func NewAssistantContextNodeAssistantMessageContext(v AssistantContextNode) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextNode(v)
+	return s
+}
+
+// SetAssistantContextTask sets AssistantMessageContext to AssistantContextTask.
+func (s *AssistantMessageContext) SetAssistantContextTask(v AssistantContextTask) {
+	s.Type = AssistantContextTaskAssistantMessageContext
+	s.AssistantContextTask = v
+}
+
+// GetAssistantContextTask returns AssistantContextTask and true boolean if AssistantMessageContext is AssistantContextTask.
+func (s AssistantMessageContext) GetAssistantContextTask() (v AssistantContextTask, ok bool) {
+	if !s.IsAssistantContextTask() {
+		return v, false
+	}
+	return s.AssistantContextTask, true
+}
+
+// NewAssistantContextTaskAssistantMessageContext returns new AssistantMessageContext from AssistantContextTask.
+func NewAssistantContextTaskAssistantMessageContext(v AssistantContextTask) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextTask(v)
+	return s
+}
+
+// SetAssistantContextSecret sets AssistantMessageContext to AssistantContextSecret.
+func (s *AssistantMessageContext) SetAssistantContextSecret(v AssistantContextSecret) {
+	s.Type = AssistantContextSecretAssistantMessageContext
+	s.AssistantContextSecret = v
+}
+
+// GetAssistantContextSecret returns AssistantContextSecret and true boolean if AssistantMessageContext is AssistantContextSecret.
+func (s AssistantMessageContext) GetAssistantContextSecret() (v AssistantContextSecret, ok bool) {
+	if !s.IsAssistantContextSecret() {
+		return v, false
+	}
+	return s.AssistantContextSecret, true
+}
+
+// NewAssistantContextSecretAssistantMessageContext returns new AssistantMessageContext from AssistantContextSecret.
+func NewAssistantContextSecretAssistantMessageContext(v AssistantContextSecret) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextSecret(v)
+	return s
+}
+
+// SetAssistantContextNetwork sets AssistantMessageContext to AssistantContextNetwork.
+func (s *AssistantMessageContext) SetAssistantContextNetwork(v AssistantContextNetwork) {
+	s.Type = AssistantContextNetworkAssistantMessageContext
+	s.AssistantContextNetwork = v
+}
+
+// GetAssistantContextNetwork returns AssistantContextNetwork and true boolean if AssistantMessageContext is AssistantContextNetwork.
+func (s AssistantMessageContext) GetAssistantContextNetwork() (v AssistantContextNetwork, ok bool) {
+	if !s.IsAssistantContextNetwork() {
+		return v, false
+	}
+	return s.AssistantContextNetwork, true
+}
+
+// NewAssistantContextNetworkAssistantMessageContext returns new AssistantMessageContext from AssistantContextNetwork.
+func NewAssistantContextNetworkAssistantMessageContext(v AssistantContextNetwork) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextNetwork(v)
+	return s
+}
+
+// SetAssistantContextPage sets AssistantMessageContext to AssistantContextPage.
+func (s *AssistantMessageContext) SetAssistantContextPage(v AssistantContextPage) {
+	s.Type = AssistantContextPageAssistantMessageContext
+	s.AssistantContextPage = v
+}
+
+// GetAssistantContextPage returns AssistantContextPage and true boolean if AssistantMessageContext is AssistantContextPage.
+func (s AssistantMessageContext) GetAssistantContextPage() (v AssistantContextPage, ok bool) {
+	if !s.IsAssistantContextPage() {
+		return v, false
+	}
+	return s.AssistantContextPage, true
+}
+
+// NewAssistantContextPageAssistantMessageContext returns new AssistantMessageContext from AssistantContextPage.
+func NewAssistantContextPageAssistantMessageContext(v AssistantContextPage) AssistantMessageContext {
+	var s AssistantMessageContext
+	s.SetAssistantContextPage(v)
+	return s
+}
+
+type AssistantMessageContexts []AssistantMessageContext
 
 // Server-selected destination attached to a reply.
 // Ref: #/components/schemas/AssistantNavigation
@@ -5617,7 +6666,6 @@ func (s *ErrorResponse) SetErrorMessage(val string) {
 	s.ErrorMessage = val
 }
 
-func (*ErrorResponse) assistantChatRes()               {}
 func (*ErrorResponse) exportAssistantChatMarkdownRes() {}
 func (*ErrorResponse) generateAssistantPostmortemRes() {}
 func (*ErrorResponse) getAssistantChatRes()            {}

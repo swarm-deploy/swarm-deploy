@@ -50,6 +50,7 @@ func (h *handler) GetAssistantChat(
 			CreatedAt:  toOptDateTime(message.CreatedAt),
 			Role:       toGeneratedAssistantChatMessageRole(message.Role),
 			Content:    message.Content,
+			Context:    toGeneratedAssistantContexts(message.Context),
 			Activity:   append([]string(nil), message.Activity...),
 			Selection:  toGeneratedAssistantSelection(message.Selection),
 			Navigation: h.toGeneratedAssistantNavigation(message.Navigation),

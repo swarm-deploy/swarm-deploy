@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "../../router/assistant";
 import { generateAssistantPostmortem, getAssistantSuggestions } from "../../api/assistant";
 import { ApiError } from "../../api/client";
+import { assistantContextKey, useAssistantContext } from "../../composables/useAssistantContext";
 import { useShare } from "../../composables/useShare";
 import { locale, t } from "../../i18n";
 import type { AssistantChatSummary, AssistantSelectionOption, AssistantSuggestion } from "../../api/types";
@@ -13,6 +14,7 @@ import { useUIStore } from "../../stores/ui";
 import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { escapeHtml } from "../../utils/escape";
 import AppCopyButton from "../common/AppCopyButton.vue";
+import AssistantContextChip from "./AssistantContextChip.vue";
 import AssistantNavigation from "./AssistantNavigation.vue";
 import AssistantArtifacts from "./AssistantArtifacts.vue";
 import AssistantArtifactList from "./AssistantArtifactList.vue";
@@ -27,6 +29,7 @@ const uiStore = useUIStore();
 const assistantStore = useAssistantStore();
 const route = useRoute();
 const router = useRouter();
+const { visible: visibleContext, dismiss: dismissContext } = useAssistantContext();
 const { isSupported: shareSupported, share } = useShare();
 
 const messageInput = ref("");
@@ -45,7 +48,7 @@ function handleStorageError(error: unknown): boolean {
 }
 
 const historySending = ref(false);
-let historyRequest: { message: string; id: string } | undefined;
+let historyRequest: { message: string; contextKey: string; id: string } | undefined;
 const searchOpen = ref(false);
 const searchQuery = ref("");
 const searchRef = ref<HTMLInputElement | null>(null);
@@ -687,11 +690,14 @@ async function submitHistoryMessage() {
     return;
   }
 
+  const references = visibleContext.value;
+  const contextKey = JSON.stringify(references.map(assistantContextKey));
   historyError.value = "";
   // Reuse the request ID when a transport error leaves the outcome unknown.
-  if (historyRequest?.message !== message) {
+  if (historyRequest?.message !== message || historyRequest.contextKey !== contextKey) {
     historyRequest = {
       message,
+      contextKey,
       id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
     };
   }
@@ -699,7 +705,7 @@ async function submitHistoryMessage() {
   try {
     historySending.value = true;
     const origin = router.currentRoute.value;
-    const response = await assistantStore.createChat(message, historyRequest.id);
+    const response = await assistantStore.createChat(message, historyRequest.id, references);
     historyRequest = undefined;
     if (!response.conversation_id || response.status === "disabled") {
       historyError.value = response.error_message || t('assistant.startChatFailed');
@@ -707,12 +713,13 @@ async function submitHistoryMessage() {
     }
     historyMessage.value = "";
     if (router.currentRoute.value === origin) {
-      assistantStore.openCreatedChat(message, response);
+      assistantStore.openCreatedChat(message, response, references);
       await router.push({ query: assistantQuery(route.query, response.conversation_id), hash: route.hash });
     } else if (historyOpen.value) {
       await assistantStore.loadChats();
     }
   } catch (error) {
+    if (error instanceof ApiError && error.status === 400) historyRequest = undefined;
     if (!handleStorageError(error)) {
       historyError.value = error instanceof Error ? error.message : t('assistant.startChatFailed');
     }
@@ -736,8 +743,9 @@ async function submitMessage() {
     return;
   }
 
+  const references = visibleContext.value;
   messageInput.value = "";
-  await assistantStore.sendMessage(text);
+  await assistantStore.sendMessage(text, references);
   await nextTick();
   focusComposer();
 }
@@ -747,7 +755,7 @@ async function submitSuggestion(suggestion: AssistantSuggestion) {
     return;
   }
 
-  await assistantStore.sendMessage(suggestion.prompt);
+  await assistantStore.sendMessage(suggestion.prompt, visibleContext.value);
   await nextTick();
   focusComposer();
 }
@@ -757,7 +765,8 @@ async function submitSelection(index: number, option: AssistantSelectionOption) 
     return;
   }
 
-  await assistantStore.sendMessage(option.value);
+  const question = messages.value.slice(0, index).reverse().find((message) => message.role === "user");
+  await assistantStore.sendMessage(option.value, question?.context ?? []);
   await nextTick();
   focusComposer();
 }
@@ -1073,6 +1082,10 @@ function renderMessageText(role: string, text: string): string {
                 :data-reply-sequence="message.role === 'assistant' ? message.sequence : undefined"
                 v-html="renderMessageText(message.role, message.text)"
               />
+              <div v-if="message.role === 'user' && message.context?.length" class="assistant-message-context">
+                <AssistantContextChip v-for="reference in message.context" :key="assistantContextKey(reference)"
+                  :reference="reference" />
+              </div>
               <AssistantNavigation
                 v-if="isOpen && message.role === 'assistant' && message.navigation?.length"
                 :key="assistantStore.conversationID"
@@ -1167,6 +1180,10 @@ function renderMessageText(role: string, text: string): string {
             :readonly="composerDisabled || historySending"
             @input="historyMessage = ($event.target as HTMLTextAreaElement).value; historyError = ''"
           />
+          <div v-if="visibleContext.length" class="assistant-composer-context">
+            <AssistantContextChip v-for="reference in visibleContext" :key="assistantContextKey(reference)"
+              :reference="reference" removable @remove="dismissContext" />
+          </div>
           <button
             v-if="historyMessage.trim()"
             class="assistant-send-button"
@@ -1208,6 +1225,10 @@ function renderMessageText(role: string, text: string): string {
             :aria-label="t('assistant.ask')"
             :disabled="composerDisabled"
           />
+          <div v-if="visibleContext.length" class="assistant-composer-context">
+            <AssistantContextChip v-for="reference in visibleContext" :key="assistantContextKey(reference)"
+              :reference="reference" removable @remove="dismissContext" />
+          </div>
           <button
             v-if="messageInput.trim()"
             id="assistant-chat-send"

@@ -260,7 +260,7 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec,
 		Spec:    spec,
 		Journal: journal,
 	})
-	return NewService(Config{
+	return newTestChatService(Config{
 		Localizer:      testAssistantTexts(t, "en"),
 		SystemTimezone: time.UTC,
 		Enabled:        true, ModelName: "test-model",

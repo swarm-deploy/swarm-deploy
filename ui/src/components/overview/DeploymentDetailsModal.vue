@@ -364,23 +364,16 @@ async function copyAttemptDiagnostic(attempt: DeploymentAttempt) {
 async function explainAttempt(attempt: DeploymentAttempt) {
   if (!detail.value || !assistantStore.enabled || assistantStore.pending) return;
 
-  const changedServiceNames = detail.value.changes
-    .filter((change) => change.resourceType.replace(/s$/, "") === "service")
-    .map((change) => change.resourceName)
-    .filter(Boolean);
-  const snapshotServiceNames = (detail.value.services ?? []).map((service) => service.name).filter(Boolean);
-  const serviceNames = [...new Set(changedServiceNames.length > 0 ? changedServiceNames : snapshotServiceNames)];
-  const message = t("assistant.explainDeploymentPrompt", {
-    deployment: detail.value.id,
-    stack: detail.value.stack,
-    services: serviceNames.join(", ") || t("assistant.unknownService"),
-    diagnostic: attemptDiagnostic(attempt),
-  });
+  const reference = {
+    type: "deployment",
+    params: { deployment_id: detail.value.id, attempt_id: attempt.id },
+  } as const;
+  const message = t("assistant.explainDeploymentPrompt");
 
   modal.value?.forgetReturnFocus();
   if (!await openNewAssistantChat(router, { ...router.currentRoute.value.query, deployment_id: undefined })) return;
   close();
-  await assistantStore.sendMessage(message);
+  await assistantStore.sendMessage(message, [reference]);
 }
 function onEscape(event: KeyboardEvent) {
   if (infoOpen.value) {

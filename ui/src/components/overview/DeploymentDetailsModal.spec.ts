@@ -267,36 +267,38 @@ describe("Deployment Details modal", () => {
   });
 
   it.each([
-    {
-      locale: "en", label: "Explain",
-      context: ["Explain this deployment error.", "", "deployment_id: one", "stack_name: app", "service_name: api", "error:"],
-    },
-    {
-      locale: "ru", label: "Объяснить",
-      context: ["Объясни ошибку деплоя.", "", "ID деплоя: one", "Стек: app", "Сервис: api", "Ошибка:"],
-    },
-  ] as const)("starts a chat with deployment and diagnostic context in $locale", async ({ locale, label, context }) => {
+    { locale: "en", label: "Explain", prompt: "Explain the error in this deployment attempt." },
+    { locale: "ru", label: "Объяснить", prompt: "Объясни ошибку этой попытки деплоя." },
+  ] as const)("attaches the selected earlier failed attempt in $locale", async ({ locale, label, prompt }) => {
     i18n.global.locale.value = locale;
-    await router.push("/deployments?deployment_id=one&tab=recent#details");
+    const deploymentID = "550e8400-e29b-41d4-a716-446655440000";
+    const olderAttemptID = "550e8400-e29b-41d4-a716-446655440001";
+    const latestAttemptID = "550e8400-e29b-41d4-a716-446655440002";
+    await router.push(`/deployments?deployment_id=${deploymentID}&tab=recent#details`);
     const store = useOverviewStore();
     const details = deployment("failed");
-    details.services = [
-      { name: "api", image: "api:2", replicas: "3" },
-      { name: "worker", image: "worker:2", replicas: "2" },
-    ];
+    const earlier = { ...details.attempts[0]!, id: olderAttemptID };
+    details.id = deploymentID;
+    details.latest_attempt_id = latestAttemptID;
+    details.attempt_count = 2;
+    details.attempts = [{ ...earlier, id: latestAttemptID, number: 2, diagnostic: "newer failure" }, earlier];
     store.deploymentDetailsModalOpen = true;
     store.deploymentDetailsData = details;
     const wrapper = mount(DeploymentDetailsModal);
 
-    await wrapper.get(".deployment-attempt-row summary").trigger("click");
-    const button = wrapper.findAll(".deployment-attempt-details button")[0];
+    const row = wrapper.findAll(".deployment-attempt-row")[1]!;
+    await row.get("summary").trigger("click");
+    const button = row.findAll(".deployment-attempt-details button")[0]!;
     expect(button.text()).toBe(label);
     await button.trigger("click");
     await flushPromises();
 
     expect(store.deploymentDetailsModalOpen).toBe(false);
     expect(router.currentRoute.value.fullPath).toBe("/deployments?tab=recent&assistant=new#details");
-    expect(assistantStore.sendMessage).toHaveBeenCalledWith([...context, "update service api: image not found"].join("\n"));
+    expect(assistantStore.sendMessage).toHaveBeenCalledWith(prompt, [{
+      type: "deployment",
+      params: { deployment_id: deploymentID, attempt_id: olderAttemptID },
+    }]);
     wrapper.unmount();
   });
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/guard"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -39,6 +41,8 @@ const (
 
 // Config contains runtime assistant settings and optional workflow collaborators.
 type Config struct {
+	// MessageContexts validates the attached references before a new run is created.
+	MessageContexts *messagecontext.MessageContextValidator
 	// Localizer renders new assistant responses in the installation language.
 	Localizer *texts.Localizer
 	// MarkdownRenderer renders saved chat snapshots.
@@ -227,7 +231,7 @@ func (s *Service) Chat(ctx context.Context, request domain.ChatRequest) domain.C
 
 	waitTimeout := sanitizeWaitTimeout(request.WaitTimeoutMS)
 
-	if requestID != "" && message == "" {
+	if requestID != "" && message == "" && len(request.Context) == 0 {
 		run := s.runs.get(requestID)
 		if run == nil {
 			return domain.ChatResponse{
@@ -249,6 +253,16 @@ func (s *Service) Chat(ctx context.Context, request domain.ChatRequest) domain.C
 		return awaitRun(ctx, run, waitTimeout)
 	}
 
+	question := domain.Turn{Role: "user", Content: message, Context: slices.Clone(request.Context)}
+	if err := s.config.MessageContexts.Validate(ctx, question.Context); err != nil {
+		return domain.ChatResponse{RequestError: err}
+	}
+
+	if len(question.Context) > 0 && message == "" {
+		return domain.ChatResponse{RequestError: &messagecontext.ValidationError{
+			Code: "context_requires_message", Message: "context",
+		}}
+	}
 	if message == "" {
 		return domain.ChatResponse{
 			Status:         domain.StatusFailed,
@@ -279,7 +293,7 @@ func (s *Service) Chat(ctx context.Context, request domain.ChatRequest) domain.C
 	}
 
 	run, created, readErr := s.runs.getOrCreate(
-		ctx, requestID, conversationID, message, request.ReadOnly, s.readStoredConversationMode,
+		ctx, requestID, conversationID, question, request.ReadOnly, s.readStoredConversationMode,
 	)
 	if readErr != nil {
 		return s.runCreationErrorResponse(conversationID, requestID, readErr)
@@ -345,8 +359,8 @@ func (s *Service) startRun(ctx context.Context, run *chatRun, options domain.Sav
 func (s *Service) prepareRun(
 	ctx context.Context, run *chatRun, options domain.SaveOptions,
 ) ([]domain.Turn, bool) {
-	if s.guard.Check(run.message) {
-		s.publishPromptRejection(ctx, run.message)
+	if s.guard.Check(run.question.Content) {
+		s.publishPromptRejection(ctx, run.question.Content)
 		run.finish(domain.StatusRejected, s.config.Localizer.Text("chat.rejected"))
 		return nil, false
 	}
@@ -364,9 +378,8 @@ func (s *Service) prepareRun(
 		return nil, false
 	}
 
-	question := domain.Turn{Role: "user", Content: run.message}
 	_, err = s.persistConversation(
-		ctx, run.conversationID, options, domain.TokenUsage{}, question,
+		ctx, run.conversationID, options, domain.TokenUsage{}, run.question,
 	)
 	if err != nil {
 		run.finish(domain.StatusFailed, s.config.Localizer.Text("chat.save_message_failed"))
@@ -389,14 +402,13 @@ func (s *Service) runAssistant(
 	defer cancel()
 
 	conversationID := run.conversationID
-	question := domain.Turn{Role: "user", Content: run.message}
 
 	run.addActivity(s.config.Localizer.Text("progress.analyze"))
 	turn := s.operations.BeginTurn(conversationID)
-	result, err := s.engine.Run(runCtx, turn, history, run.message, run.readOnly, run.addActivity)
+	result, err := s.engine.Run(runCtx, turn, history, run.question, run.readOnly, run.addActivity)
 
 	// The cache can expire during generation. Rebuild from the snapshot read before saving the question.
-	history = append(history, question)
+	history = append(history, run.question)
 	if result.IncidentInvestigation {
 		if markErr := s.markIncidentInvestigation(ctx, conversationID); markErr != nil {
 			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
@@ -410,7 +422,7 @@ func (s *Service) runAssistant(
 		// The saved question stays in history, so the model sees what the user sees.
 		s.conversationStorage.Replace(conversationID, run.readOnly, history)
 		if errors.Is(err, guard.ErrPromptInjection) {
-			rejectedPrompt := run.message
+			rejectedPrompt := run.question.Content
 			var promptErr *guard.PromptInjectionError
 			if errors.As(err, &promptErr) && strings.TrimSpace(promptErr.Prompt) != "" {
 				rejectedPrompt = promptErr.Prompt
@@ -632,9 +644,13 @@ func (s *Service) GetChat(ctx context.Context, id string) (domain.ChatHistory, b
 
 	messages := make([]domain.ChatMessage, 0, len(stored.Turns))
 	for _, turn := range stored.Turns {
+		var references []domain.MessageContext
+		if turn.Role == "user" {
+			references = slices.Clone(turn.Context)
+		}
 		messages = append(messages, domain.ChatMessage{
 			Sequence: turn.Sequence, CreatedAt: turn.CreatedAt, Role: turn.Role, Content: turn.Content,
-			Activity: append([]string(nil), turn.Activity...), Selection: turn.Selection,
+			Context: references, Activity: append([]string(nil), turn.Activity...), Selection: turn.Selection,
 			Navigation: turn.Navigation,
 			Artifacts:  append([]domain.Artifact(nil), turn.Artifacts...),
 		})

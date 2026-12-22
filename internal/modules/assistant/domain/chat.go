@@ -45,6 +45,8 @@ type ChatRequest struct {
 	RequestID string
 	// Message is a user message for a new run.
 	Message string
+	// Context is the ordered snapshot of attached references.
+	Context []MessageContext `json:"context,omitempty"`
 	// Title is the optional initial title used only when the chat is first persisted.
 	Title string
 	// CreatedBy is the authenticated username to use if the chat is first persisted by this run.
@@ -57,6 +59,8 @@ type ChatRequest struct {
 
 // ChatResponse is a chat API response payload.
 type ChatResponse struct {
+	// RequestError reports an attachment error separately from run status.
+	RequestError error `json:"-"`
 	// Status is a run state.
 	Status Status
 	// ConversationID identifies a conversation.
@@ -99,6 +103,8 @@ type ChatMessage struct {
 	Role string `json:"role"`
 	// Content is the message text.
 	Content string `json:"content"`
+	// Context contains the references attached to this user message.
+	Context []MessageContext `json:"context,omitempty"`
 	// Activity contains persisted execution trace metadata for assistant messages.
 	Activity []string `json:"activity,omitempty"`
 	// Selection contains structured reply options for assistant messages.

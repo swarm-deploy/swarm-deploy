@@ -7,6 +7,7 @@ import {
   renameAssistantChat,
   sendAssistantChat,
 } from "../api/assistant";
+import { ApiError } from "../api/client";
 import type {
   AssistantChatRequest,
   AssistantChatResponse,
@@ -14,6 +15,7 @@ import type {
   AssistantArtifact,
   AssistantNavigation,
   AssistantSelection,
+  AssistantMessageContext,
 } from "../api/types";
 import { t } from "../i18n";
 import { useUIStore } from "./ui";
@@ -24,11 +26,17 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+function copyContext(context: readonly AssistantMessageContext[]): AssistantMessageContext[] | undefined {
+  if (!context.length) return undefined;
+  return context.map((item) => Object.assign({}, item, { params: { ...item.params } }));
+}
+
 export type AssistantMessageRole = "user" | "assistant" | "system";
 
 export interface AssistantMessage {
   role: AssistantMessageRole;
   text: string;
+  context?: AssistantMessageContext[];
   activity?: string[];
   selection?: AssistantSelection;
   sequence?: number;
@@ -185,6 +193,7 @@ export const useAssistantStore = defineStore("assistant", {
       this.messages = chat.messages.map((message) => ({
         role: message.role,
         text: message.content,
+        context: message.context,
         activity: message.activity,
         selection: message.selection,
         sequence: message.sequence,
@@ -293,17 +302,18 @@ export const useAssistantStore = defineStore("assistant", {
       this.pushMessage("system", t("assistant.requestFailed", { message }));
     },
     // Return as soon as the server has accepted the first question and assigned a chat ID.
-    async createChat(message: string, requestID: string) {
+    async createChat(message: string, requestID: string, references: readonly AssistantMessageContext[] = []) {
+      const context = copyContext(references);
       const response = await this.pollAssistantMessage(
-        { message, request_id: requestID },
+        { message, request_id: requestID, ...(context && { context }) },
         (progress) => !progress.conversation_id,
       );
       if (!response) throw new Error(t("assistant.timeout"));
       return response;
     },
-    openCreatedChat(message: string, response: AssistantChatResponse) {
+    openCreatedChat(message: string, response: AssistantChatResponse, references: readonly AssistantMessageContext[] = []) {
       this.newChat();
-      this.pushMessage("user", message);
+      this.pushMessage("user", message, { context: copyContext(references) });
       this.updateAssistantProgress(response);
       const generation = this.chatGeneration;
       if (response.status === "in_progress") {
@@ -314,7 +324,7 @@ export const useAssistantStore = defineStore("assistant", {
         });
       }
     },
-    async sendMessage(message: string) {
+    async sendMessage(message: string, references: readonly AssistantMessageContext[] = []) {
       if (this.pending) {
         return;
       }
@@ -326,7 +336,9 @@ export const useAssistantStore = defineStore("assistant", {
       const conversationID = this.conversationID;
       // Sending keeps the shown chat and drops any chat that is still loading.
       const generation = this.beginChatGeneration();
-      this.pushMessage("user", message);
+      const context = copyContext(references);
+      const optimisticIndex = this.messages.length;
+      this.pushMessage("user", message, { context });
       this.activity = [];
       this.pending = true;
 
@@ -334,6 +346,7 @@ export const useAssistantStore = defineStore("assistant", {
         const response = await this.pollSelectedChat({
           conversation_id: conversationID || undefined,
           message,
+          ...(context && { context }),
         }, generation);
         if (!this.isCurrentChat(generation)) return;
         if (conversationID && (response?.status === "failed" || response?.status === "rejected")) {
@@ -347,7 +360,14 @@ export const useAssistantStore = defineStore("assistant", {
         }
       } catch (error) {
         if (this.isCurrentChat(generation)) {
-          this.showRequestError(error);
+          if (error instanceof ApiError && error.status === 400) {
+            this.messages.splice(optimisticIndex, 1);
+            this.activeRequestID = "";
+            this.activity = [];
+            this.pushMessage("system", error.message);
+          } else {
+            this.showRequestError(error);
+          }
         }
       } finally {
         if (this.isCurrentChat(generation)) {

@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -87,7 +88,7 @@ func (m *runManager) getOrCreate(
 	ctx context.Context,
 	requestID string,
 	conversationID string,
-	message string,
+	question domain.Turn,
 	readOnly bool,
 	readMode conversationModeReader,
 ) (*chatRun, bool, error) {
@@ -98,12 +99,13 @@ func (m *runManager) getOrCreate(
 
 	if existing := m.runs[requestID]; existing != nil {
 		if (conversationID != "" && existing.conversationID != conversationID) ||
-			existing.message != message || existing.requestedReadOnly != readOnly {
+			existing.question.Content != question.Content || existing.requestedReadOnly != readOnly ||
+			!slices.Equal(existing.question.Context, question.Context) {
 			return nil, false, errRequestIDConflict
 		}
 		return existing, false, nil
 	}
-	run, err := m.newRunLocked(ctx, requestID, conversationID, message, readOnly, readMode)
+	run, err := m.newRunLocked(ctx, requestID, conversationID, question, readOnly, readMode)
 	if err != nil {
 		return nil, false, err
 	}
@@ -114,12 +116,13 @@ func (m *runManager) getOrCreate(
 
 func (m *runManager) newRunLocked(
 	ctx context.Context,
-	requestID, conversationID, message string,
+	requestID, conversationID string,
+	question domain.Turn,
 	readOnly bool,
 	readMode conversationModeReader,
 ) (*chatRun, error) {
 	if conversationID == "" {
-		return newChatRun(requestID, uuid.NewString(), message, true, readOnly), nil
+		return newChatRun(requestID, uuid.NewString(), question, true, readOnly), nil
 	}
 	if m.activeLocked(conversationID) != nil {
 		return nil, errConversationBusy
@@ -131,7 +134,7 @@ func (m *runManager) newRunLocked(
 	if found && readOnly && !storedMode {
 		return nil, errReadOnlyCreation
 	}
-	run := newChatRun(requestID, conversationID, message, !found, readOnly)
+	run := newChatRun(requestID, conversationID, question, !found, readOnly)
 	if found {
 		run.readOnly = storedMode
 	}
@@ -235,7 +238,7 @@ func sanitizeWaitTimeout(timeoutMS int) time.Duration {
 type chatRun struct {
 	requestID         string
 	conversationID    string
-	message           string
+	question          domain.Turn
 	newConversation   bool
 	readOnly          bool
 	requestedReadOnly bool
@@ -256,11 +259,11 @@ type chatRun struct {
 	blocked    *operations.BlockedOperation
 }
 
-func newChatRun(requestID, conversationID, message string, newConversation, readOnly bool) *chatRun {
+func newChatRun(requestID, conversationID string, question domain.Turn, newConversation, readOnly bool) *chatRun {
 	return &chatRun{
 		requestID:         requestID,
 		conversationID:    conversationID,
-		message:           message,
+		question:          question,
 		newConversation:   newConversation,
 		readOnly:          readOnly,
 		requestedReadOnly: readOnly,

@@ -56,6 +56,8 @@
   "http.postmortem_not_found": "Postmortem \"{{.ID}}\" не найден.",
   "http.postmortem_read_failed": "Не удалось загрузить postmortem",
   "http.postmortem_search_failed": "Не удалось выполнить поиск postmortems",
+  "http.invalid_context": "Некорректная ссылка в поле {{.Path}}.",
+  "http.context_validation_failed": "Не удалось проверить ссылки сообщения.",
   "http.request_too_large": "Запрос к ассистенту слишком большой.",
   "http.usage_failed": "Не удалось загрузить данные о расходе токенов ассистента",
   "http.usage_invalid_range": "Начало периода (from) должно предшествовать концу (to).",

@@ -88,7 +88,7 @@ type Engine struct {
 type executionState struct {
 	operationTurn           *operations.Turn
 	history                 []assistantdomain.Turn
-	userMessage             string
+	question                assistantdomain.Turn
 	readOnly                bool
 	toolCatalog             string
 	loadableToolSet         map[string]struct{}
@@ -146,10 +146,11 @@ func (e *Engine) Run(
 	ctx context.Context,
 	turn *operations.Turn,
 	history []assistantdomain.Turn,
-	userMessage string,
+	question assistantdomain.Turn,
 	readOnly bool,
 	reportActivity func(string),
 ) (Result, error) {
+	userMessage := question.Content
 	if e.guard.Check(userMessage) {
 		return Result{}, &guard.PromptInjectionError{Prompt: strings.TrimSpace(userMessage)}
 	}
@@ -163,7 +164,7 @@ func (e *Engine) Run(
 	state := &executionState{
 		operationTurn:  turn,
 		history:        history,
-		userMessage:    userMessage,
+		question:       question,
 		readOnly:       readOnly,
 		reportActivity: reportActivity,
 	}
@@ -265,17 +266,14 @@ func (e *Engine) prepareMessages(state *executionState) {
 	historyMessages, historyChars := e.prepareHistoryMessages(recentHistory)
 	messages = append(messages, historyMessages...)
 
-	userMessage := state.userMessage
-	messages = append(messages, assistantdomain.ModelMessage{
-		Role:    "user",
-		Content: userMessage,
-	})
+	userMessage := assistantdomain.MessageForModel(state.question)
+	messages = append(messages, userMessage)
 
 	state.modelMessages = messages
 	state.preparedSizes = preparedRequestSizes{
 		systemPromptChars: textChars(systemPrompt),
 		historyChars:      historyChars,
-		userMessageChars:  textChars(userMessage),
+		userMessageChars:  textChars(userMessage.Content),
 		messageCount:      len(messages),
 	}
 }

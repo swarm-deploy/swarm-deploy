@@ -7,6 +7,17 @@ and prepare changes. Enable it with `assistant.enabled: true` and configure an
 Try asking **“Why did the last deployment of prod/api fail?”** The assistant can link the alert
 to a deployment attempt, inspect init job diagnostics and compare the rollout with current service health.
 
+## Attach a resource to a message
+
+On a service page, the message field shows a chip such as **wheremy-beer / web-gateway**.
+You can ask **“Why is it restarting?”** and the assistant can use that exact service.
+Other supported pages and open alert or deployment details can also supply a reference.
+
+Select the chip’s **×** to leave that reference out of new messages. It stays removed while
+you are on the same object, even if you switch chats or close and reopen the assistant.
+Opening another object and then returning makes the original chip available again. Each
+sent message keeps its own references, which remain visible when you reopen the chat.
+
 ## Guides
 
 - [Configuration](assistant/configuration.md) — model settings, service search, tool access and language.

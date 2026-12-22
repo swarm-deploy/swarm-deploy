@@ -179,7 +179,7 @@ func TestGeneratePostmortemUpdatesWarmConversationCache(t *testing.T) {
 
 func TestGeneratePostmortemRejectsActiveChatRun(t *testing.T) {
 	runs := newRunManager()
-	runs.runs["request"] = newChatRun("request", "incident-chat", "continue", false, false)
+	runs.runs["request"] = newChatRun("request", "incident-chat", domain.Turn{Role: "user", Content: "continue"}, false, false)
 	service := &Service{
 		conversationStorage: assistantrepository.NewInMemoryConversationStorage(time.Hour, MaxConversationTurns),
 		runs:                runs,
