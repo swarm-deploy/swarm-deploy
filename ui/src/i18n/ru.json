@@ -1328,6 +1328,7 @@
     "copyLabel": "Скопировать метку {name}",
     "cpu": "Запрос / лимит CPU",
     "custom": "Пользовательский",
+    "applicationRevision": "Коммит приложения",
     "deploymentHistory": "История развёртываний",
     "deployments": "Развёртывания",
     "global": "глобальный",

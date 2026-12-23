@@ -37,6 +37,7 @@ type releaseListItem struct {
 	Service       string   `json:"service"`
 	Source        string   `json:"source"`
 	ExternalID    string   `json:"external_id"`
+	Revision      string   `json:"revision,omitempty"`
 	Author        string   `json:"author"`
 	BodyPreview   string   `json:"body_preview"`
 	DeploymentIDs []string `json:"deployment_ids"`
@@ -48,6 +49,7 @@ type releaseDetail struct {
 	Service       string    `json:"service"`
 	Source        string    `json:"source"`
 	ExternalID    string    `json:"external_id"`
+	Revision      string    `json:"revision,omitempty"`
 	Author        string    `json:"author"`
 	Body          string    `json:"body"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -112,7 +114,8 @@ func (l *ReleaseList) Execute(ctx context.Context, request routing.Request) (rou
 		}
 		items = append(items, releaseListItem{
 			ID: release.ID, Stack: release.StackName, Service: release.ServiceName, Source: release.Source,
-			ExternalID: release.ExternalID, Author: release.Author, BodyPreview: releaseBodyPreview(release.Body),
+			ExternalID: release.ExternalID, Revision: release.Revision,
+			Author: release.Author, BodyPreview: releaseBodyPreview(release.Body),
 			DeploymentIDs: deploymentIDs,
 		})
 	}
@@ -165,7 +168,8 @@ func (g *ReleaseGet) Execute(ctx context.Context, request routing.Request) (rout
 		Release releaseDetail `json:"release"`
 	}{Release: releaseDetail{
 		ID: release.ID, Stack: release.StackName, Service: release.ServiceName, Source: release.Source,
-		ExternalID: release.ExternalID, Author: release.Author, Body: release.Body,
+		ExternalID: release.ExternalID, Revision: release.Revision,
+		Author: release.Author, Body: release.Body,
 		CreatedAt: release.CreatedAt, UpdatedAt: release.UpdatedAt, DeploymentIDs: deploymentIDs,
 	}}}, nil
 }

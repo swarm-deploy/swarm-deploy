@@ -57,6 +57,7 @@ func TestListServiceDeploymentsReadsDeploymentStore(t *testing.T) {
 	assert.Equal(t, generated.ServiceDeploymentStatusRunning, response.Deployments[0].Status)
 	assert.Equal(t, unchanged.StartedAt, response.Deployments[0].CreatedAt)
 	assert.Equal(t, "sha-3", response.Deployments[0].Commit.Value)
+	assert.False(t, response.Deployments[0].ApplicationRevision.Set)
 	assert.Equal(t, "registry.example.com/api:v2", response.Deployments[0].Image)
 	assert.Equal(t, "v2", response.Deployments[0].ImageVersion)
 	assert.Equal(t, changed.DeploymentID, response.Deployments[1].ID)
@@ -81,7 +82,10 @@ func TestListServiceDeploymentsFollowsAttemptTargets(t *testing.T) {
 	svc := deploymentcontroller.NewService(db, eventbus.NewOutboxDispatcher(outbox.New(db)))
 	h := &handler{deployments: deploymentstore.NewStore(db)}
 	file := func(worker string) compose.File {
-		return compose.File{Compose: compose.Compose{Services: compose.Services{
+		revision := map[string]string{"worker:v1": "abc1234", "worker:v2": "def5678"}[worker]
+		return compose.File{Releases: map[string]compose.ReleaseDescriptor{
+			"worker": {Source: "github", ExternalID: "org/worker@latest", Revision: revision, Author: "ci", Body: "changes"},
+		}, Compose: compose.Compose{Services: compose.Services{
 			{Name: "api", Image: "api:v1"}, {Name: "worker", Image: worker},
 		}}}
 	}
@@ -113,6 +117,9 @@ func TestListServiceDeploymentsFollowsAttemptTargets(t *testing.T) {
 	assert.Equal(t, failed.DeploymentID, worker[0].ID)
 	assert.Equal(t, generated.ServiceDeploymentStatusFailed, worker[0].Status)
 	assert.Equal(t, "worker-commit", worker[0].Commit.Value)
+	assert.False(t, api[0].ApplicationRevision.Set)
+	assert.Equal(t, "def5678", worker[0].ApplicationRevision.Value)
+	assert.Equal(t, "abc1234", worker[1].ApplicationRevision.Value)
 
 	// A later Attempt of the same desired state for api keeps the earlier failed worker Attempt.
 	retry, err := svc.StartIfChanged(ctx, "app", "sha-2", file("worker:v2"), false,

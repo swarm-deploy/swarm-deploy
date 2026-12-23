@@ -1,5 +1,11 @@
 services:
   whoami:
     image: traefik/whoami:v1.11.0
+    x-swarm-deploy-release:
+      source: testenv
+      external_id: whoami@revision-2
+      revision: abc1234
+      author: testenv
+      body: Update the whoami test fixture.
     environment:
       EXPERIMENT_REV: revision-2

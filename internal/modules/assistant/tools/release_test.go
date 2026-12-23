@@ -41,6 +41,7 @@ func TestReleaseListFiltersPaginatesAndBoundsPreview(t *testing.T) {
 	require.NoError(t, json.Unmarshal(encoded, &payload))
 	require.Len(t, payload.Releases, 1)
 	assert.Equal(t, first.ID, payload.Releases[0].ID)
+	assert.Equal(t, "abc1234", payload.Releases[0].Revision)
 	assert.Equal(t, maxReleaseBodyPreviewRune, len([]rune(payload.Releases[0].BodyPreview)))
 	assert.True(t, strings.HasSuffix(payload.Releases[0].BodyPreview, "…"))
 	assert.Equal(t, []string{"deploy-5", "deploy-4", "deploy-3"}, payload.Releases[0].DeploymentIDs)
@@ -137,6 +138,7 @@ func TestReleaseGetReturnsFullUntrustedBodyAndLinks(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(encoded, &payload))
 	assert.Equal(t, body, payload.Release.Body)
+	assert.Equal(t, "abc1234", payload.Release.Revision)
 	assert.Equal(t, []string{"deploy-1", "deploy-2", "deploy-3", "deploy-4", "deploy-5"}, payload.Release.DeploymentIDs)
 	assert.NotContains(t, string(encoded), "security_notice")
 
@@ -161,7 +163,7 @@ func insertToolRelease(
 	release, err := store.Project(t.Context(), releasemodel.Projection{
 		Release: releasemodel.Release{
 			StackName: stack, ServiceName: service, Source: "github", ExternalID: "org/" + service + "@1",
-			Author: "alice", Body: body,
+			Author: "alice", Body: body, Revision: "abc1234",
 		},
 		DeploymentID: deploymentID, ObservedAt: at,
 	})

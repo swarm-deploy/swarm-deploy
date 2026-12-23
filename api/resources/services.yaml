@@ -661,6 +661,10 @@ components:
           type: string
         commit:
           type: string
+          description: GitOps commit for this service.
+        application_revision:
+          type: string
+          description: Application source revision from this deployment's release metadata, when provided.
     ServiceDeploymentsResponse:
       type: object
       required: [deployments]
