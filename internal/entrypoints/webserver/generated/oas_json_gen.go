@@ -987,6 +987,10 @@ func (s *AssistantActiveChatRequest) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *AssistantActiveChatRequest) encodeFields(e *jx.Encoder) {
 	{
+		e.FieldStart("cancellable")
+		e.Bool(s.Cancellable)
+	}
+	{
 		e.FieldStart("request_id")
 		e.Str(s.RequestID)
 	}
@@ -1002,9 +1006,10 @@ func (s *AssistantActiveChatRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantActiveChatRequest = [2]string{
-	0: "request_id",
-	1: "activity",
+var jsonFieldsNameOfAssistantActiveChatRequest = [3]string{
+	0: "cancellable",
+	1: "request_id",
+	2: "activity",
 }
 
 // Decode decodes AssistantActiveChatRequest from json.
@@ -1016,8 +1021,20 @@ func (s *AssistantActiveChatRequest) Decode(d *jx.Decoder) error {
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
-		case "request_id":
+		case "cancellable":
 			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Bool()
+				s.Cancellable = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancellable\"")
+			}
+		case "request_id":
+			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.RequestID = string(v)
@@ -1057,7 +1074,7 @@ func (s *AssistantActiveChatRequest) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000001,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -2550,6 +2567,10 @@ func (s *AssistantChatResponse) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *AssistantChatResponse) encodeFields(e *jx.Encoder) {
 	{
+		e.FieldStart("cancellable")
+		e.Bool(s.Cancellable)
+	}
+	{
 		e.FieldStart("status")
 		s.Status.Encode(e)
 	}
@@ -2647,22 +2668,23 @@ func (s *AssistantChatResponse) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAssistantChatResponse = [15]string{
-	0:  "status",
-	1:  "request_id",
-	2:  "conversation_id",
-	3:  "read_only",
-	4:  "outcome",
-	5:  "restriction",
-	6:  "operation",
-	7:  "answer",
-	8:  "answer_sequence",
-	9:  "error_message",
-	10: "poll_after_ms",
-	11: "activity",
-	12: "navigation",
-	13: "selection",
-	14: "artifacts",
+var jsonFieldsNameOfAssistantChatResponse = [16]string{
+	0:  "cancellable",
+	1:  "status",
+	2:  "request_id",
+	3:  "conversation_id",
+	4:  "read_only",
+	5:  "outcome",
+	6:  "restriction",
+	7:  "operation",
+	8:  "answer",
+	9:  "answer_sequence",
+	10: "error_message",
+	11: "poll_after_ms",
+	12: "activity",
+	13: "navigation",
+	14: "selection",
+	15: "artifacts",
 }
 
 // Decode decodes AssistantChatResponse from json.
@@ -2674,8 +2696,20 @@ func (s *AssistantChatResponse) Decode(d *jx.Decoder) error {
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
-		case "status":
+		case "cancellable":
 			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Bool()
+				s.Cancellable = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancellable\"")
+			}
+		case "status":
+			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
 				if err := s.Status.Decode(d); err != nil {
 					return err
@@ -2685,7 +2719,7 @@ func (s *AssistantChatResponse) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "request_id":
-			requiredBitSet[0] |= 1 << 1
+			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.RequestID = string(v)
@@ -2697,7 +2731,7 @@ func (s *AssistantChatResponse) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"request_id\"")
 			}
 		case "conversation_id":
-			requiredBitSet[0] |= 1 << 2
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.ConversationID = string(v)
@@ -2861,7 +2895,7 @@ func (s *AssistantChatResponse) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b00000111,
+		0b00001111,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -2934,6 +2968,8 @@ func (s *AssistantChatResponseStatus) Decode(d *jx.Decoder) error {
 		*s = AssistantChatResponseStatusRejected
 	case AssistantChatResponseStatusDisabled:
 		*s = AssistantChatResponseStatusDisabled
+	case AssistantChatResponseStatusCancelled:
+		*s = AssistantChatResponseStatusCancelled
 	default:
 		*s = AssistantChatResponseStatus(v)
 	}
@@ -8688,6 +8724,102 @@ func (s *AssistantUsageResponse) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AssistantUsageResponse) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *CancelAssistantChatReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *CancelAssistantChatReq) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("request_id")
+		e.Str(s.RequestID)
+	}
+}
+
+var jsonFieldsNameOfCancelAssistantChatReq = [1]string{
+	0: "request_id",
+}
+
+// Decode decodes CancelAssistantChatReq from json.
+func (s *CancelAssistantChatReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CancelAssistantChatReq to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "request_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.RequestID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"request_id\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode CancelAssistantChatReq")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfCancelAssistantChatReq) {
+					name = jsonFieldsNameOfCancelAssistantChatReq[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CancelAssistantChatReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CancelAssistantChatReq) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

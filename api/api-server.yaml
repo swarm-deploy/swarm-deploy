@@ -56,6 +56,8 @@ paths:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1export.md'
   /api/v1/assistant/chats/{conversationID}/title:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1title'
+  /api/v1/assistant/chats/{conversationID}/cancel:
+    $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1cancel'
   /api/v1/assistant/chats/{conversationID}/read:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1read'
   /api/v1/assistant/chats/{conversationID}/postmortem:

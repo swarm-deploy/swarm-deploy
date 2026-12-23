@@ -248,6 +248,8 @@ type chatRun struct {
 	mu         sync.RWMutex
 	status     domain.Status
 	started    bool
+	cancel     context.CancelFunc
+	cancelled  bool
 	answer     string
 	sequence   *int
 	error      string
@@ -273,11 +275,39 @@ func newChatRun(requestID, conversationID string, question domain.Turn, newConve
 }
 
 // markStarted records that the question was accepted and saved, so a new conversation ID can be exposed.
-func (r *chatRun) markStarted() {
+func (r *chatRun) markStarted(cancel context.CancelFunc) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	r.started = true
+	r.cancel = cancel
+}
+
+func (r *chatRun) requestCancel() error {
+	r.mu.Lock()
+	if r.cancelled {
+		r.mu.Unlock()
+		return nil
+	}
+	cancel := r.cancel
+	if cancel == nil {
+		r.mu.Unlock()
+		return domain.ErrNotCancellable
+	}
+	r.cancelled = true
+	r.cancel = nil
+	r.mu.Unlock()
+	cancel()
+	return nil
+}
+
+// beginCommit and requestCancel compete under the same lock. Only the worker
+// finishes the run, after all work and accounting have stopped.
+func (r *chatRun) beginCommit() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cancel = nil
+	return !r.cancelled
 }
 
 func (r *chatRun) isStarted() bool {
@@ -342,6 +372,7 @@ func (r *chatRun) finishResult(
 		return
 	}
 
+	r.cancel = nil
 	r.status = status
 	r.answer = strings.TrimSpace(reply.Content)
 	r.sequence = sequence
@@ -372,6 +403,7 @@ func (r *chatRun) snapshot() domain.ChatResponse {
 	}
 	response := domain.ChatResponse{
 		Status:         r.status,
+		Cancellable:    r.cancel != nil,
 		ConversationID: conversationID,
 		RequestID:      r.requestID,
 		ReadOnly:       readOnly,

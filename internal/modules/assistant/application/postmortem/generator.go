@@ -213,6 +213,9 @@ func (g *ProviderGenerator) Generate(
 	var lastErr error
 
 	for attempt := range postmortemMaxAttempts {
+		if err = ctx.Err(); err != nil {
+			return Generated{}, totalUsage, err
+		}
 		outcome := g.runGenerationAttempt(ctx, messages, maxTokens, evidence, verified)
 		totalUsage.Add(outcome.usage)
 		if outcome.fatalErr != nil {

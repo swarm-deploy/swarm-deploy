@@ -1239,14 +1239,28 @@ function renderMessageText(role: string, text: string): string {
             rows="1"
             :placeholder="t('assistant.placeholder')"
             :aria-label="t('assistant.ask')"
-            :disabled="composerDisabled"
+            :disabled="existingChatLoading"
           />
           <div v-if="visibleContext.length" class="assistant-composer-context">
             <AssistantContextChip v-for="(reference, index) in visibleContext" :key="assistantContextKey(reference)"
               :reference="reference" removable @remove="removeDraftContext(index)" />
           </div>
           <button
-            v-if="draft.text.trim()"
+            v-if="pending && assistantStore.cancellable"
+            id="assistant-chat-stop"
+            class="assistant-send-button"
+            type="button"
+            :aria-label="t('assistant.stop')"
+            :title="t('assistant.stop')"
+            :disabled="assistantStore.stopping"
+            @click="assistantStore.stopGeneration()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" />
+            </svg>
+          </button>
+          <button
+            v-else-if="!pending && draft.text.trim()"
             id="assistant-chat-send"
             class="assistant-send-button"
             type="submit"

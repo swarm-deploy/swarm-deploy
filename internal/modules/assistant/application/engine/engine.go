@@ -150,6 +150,9 @@ func (e *Engine) Run(
 	readOnly bool,
 	reportActivity func(string),
 ) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	userMessage := question.Content
 	if e.guard.Check(userMessage) {
 		return Result{}, &guard.PromptInjectionError{Prompt: strings.TrimSpace(userMessage)}
@@ -217,6 +220,9 @@ func (e *Engine) executeLoop(ctx context.Context, state *executionState) error {
 	e.prepareMessages(state)
 
 	for range maxLoopIterations {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := e.generateAnswer(ctx, state); err != nil {
 			return err
 		}
@@ -224,6 +230,9 @@ func (e *Engine) executeLoop(ctx context.Context, state *executionState) error {
 			return nil
 		}
 		e.executeMCP(ctx, state)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := e.guardMCPResults(state); err != nil {
 			return err
 		}
@@ -384,6 +393,9 @@ func (e *Engine) runSelectedToolBatch(
 ) {
 	reportTool := string(config.AssistantToolNameAssistantPromptInjectionReport)
 	for _, call := range calls {
+		if ctx.Err() != nil {
+			return
+		}
 		if call.Name == reportTool && !security {
 			continue
 		}
@@ -503,6 +515,9 @@ func (e *Engine) runToolCall(
 	state.recordIncidentInvestigation(incidentInvestigation)
 	if incidentInvestigation && err == nil {
 		state.successfulInvestigation = true
+	}
+	if ctx.Err() != nil {
+		return
 	}
 	success := err == nil
 	e.reportToolActivity(state, toolCall.Name, time.Since(startedAt), err)

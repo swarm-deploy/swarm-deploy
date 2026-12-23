@@ -97,8 +97,11 @@ func (s *Service) Generate(
 	}
 	evidence := boundFinalEvidence(s.enrichEvidenceWithDossier(ctx, evidenceFromChat(chat)))
 	generated, usage, err := s.generator.Generate(ctx, evidence)
+	if err == nil {
+		err = domain.BeginCommit(ctx)
+	}
 	if err != nil {
-		return domain.PostmortemGenerationResult{}, err
+		return domain.PostmortemGenerationResult{UnpersistedUsage: usage}, err
 	}
 	return s.persistGenerated(ctx, sourceChatID, current, generated, usage)
 }

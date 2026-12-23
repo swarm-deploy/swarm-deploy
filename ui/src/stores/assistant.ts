@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 
 import {
+  cancelAssistantChat,
   getAssistantChat,
   listAssistantChats,
   markAssistantChatRead,
@@ -50,6 +51,8 @@ interface AssistantState {
   prefilledPrompt: { text: string; context: AssistantMessageContext[] } | null;
   chatMode: AssistantChatMode;
   pending: boolean;
+  cancellable: boolean;
+  stopping: boolean;
   conversationID: string;
   readOnly: boolean;
   conversationTitle: string;
@@ -72,6 +75,8 @@ export const useAssistantStore = defineStore("assistant", {
     prefilledPrompt: null,
     chatMode: "empty",
     pending: false,
+    cancellable: false,
+    stopping: false,
     conversationID: "",
     readOnly: false,
     conversationTitle: "",
@@ -147,6 +152,8 @@ export const useAssistantStore = defineStore("assistant", {
     },
     // Starts a new chat selection. Results of older loads and polls are ignored, so they never reach another chat.
     beginChatGeneration(): number {
+      this.cancellable = false;
+      this.stopping = false;
       this.chatGeneration += 1;
       return this.chatGeneration;
     },
@@ -194,6 +201,7 @@ export const useAssistantStore = defineStore("assistant", {
       this.readOnly = chat.read_only;
       this.conversationTitle = chat.title;
       this.activeRequestID = active?.request_id || "";
+      this.cancellable = Boolean(active?.cancellable);
       this.activity = active?.activity || [];
       this.messages = chat.messages.map((message) => ({
         role: message.role,
@@ -273,9 +281,34 @@ export const useAssistantStore = defineStore("assistant", {
       this.readOnly = response.read_only ?? this.readOnly;
       this.activeRequestID = response.request_id || this.activeRequestID;
       this.activity = response.activity || this.activity;
+      this.cancellable = Boolean(response.cancellable);
+    },
+    async stopGeneration() {
+      const { chatGeneration, conversationID, activeRequestID } = this;
+      if (!this.pending || !this.cancellable || this.stopping || !conversationID || !activeRequestID) return;
+      this.stopping = true;
+      try {
+        // Keep polling. Only the worker can confirm that the chat is free again.
+        await cancelAssistantChat(conversationID, activeRequestID);
+      } catch (error) {
+        if (!this.isCurrentChat(chatGeneration) || this.activeRequestID !== activeRequestID) return;
+        if (error instanceof ApiError && error.status === 409) {
+          this.cancellable = false;
+        } else {
+          this.pushMessage("system", t("assistant.stopFailed"));
+        }
+        this.stopping = false;
+      }
     },
     async finishAssistantMessage(response?: AssistantChatResponse) {
       this.activeRequestID = "";
+      this.stopping = false;
+      this.cancellable = false;
+      if (response?.status === "cancelled") {
+        this.activity = [];
+        this.pushMessage("system", t("assistant.cancelled"));
+        return;
+      }
       if (response?.status === "completed") {
         this.pushMessage("assistant", response.answer || t("assistant.emptyAnswer"), {
           activity: this.activity.length > 0 ? [...this.activity] : undefined,
