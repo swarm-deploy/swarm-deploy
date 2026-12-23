@@ -4,8 +4,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
 	crondomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
@@ -22,15 +20,13 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secretservice"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/logparser"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
 type handler struct {
-	deployments *deploymentstore.Store
-	generated.UnimplementedHandler
-	webLinks         weblinks.Router
+	generated.AssistantHandler
+	deployments      *deploymentstore.Store
 	uiConfig         config.WebUISpec
 	cron             crondomain.Client
 	cronEnabled      bool
@@ -56,8 +52,6 @@ type handler struct {
 	profiles         *usecase.ResourceProfiles
 	recommendations  recommendationstore.Store
 	alerts           alertdomain.Store
-	assistant        assistant.Assistant
-	assistantTexts   *texts.Localizer
 	git              gitx.Repository
 }
 
@@ -83,16 +77,16 @@ func New(
 	secretManagers *secretmanager.Domain,
 	recommendations recommendationstore.Store,
 	alerts alertdomain.Store,
-	assistantService assistant.Assistant,
-	assistantTexts *texts.Localizer,
+	assistantHandler generated.AssistantHandler,
 	deployments *deploymentstore.Store,
 	taskLogs *logparser.Service,
 	eventDispatcher dispatcher.Dispatcher,
 	profiles *usecase.ResourceProfiles,
 ) *handler {
-	return &handler{deployments: deployments,
+	return &handler{
+		AssistantHandler: assistantHandler,
+		deployments:      deployments,
 		uiConfig:         webConfig.UI,
-		webLinks:         weblinks.NewRouter(webConfig.Origin, webConfig.BasePath),
 		cron:             cron,
 		cronEnabled:      cronEnabled,
 		stackProvider:    stackProvider,
@@ -117,8 +111,6 @@ func New(
 		profiles:         profiles,
 		recommendations:  recommendations,
 		alerts:           alerts,
-		assistant:        assistantService,
-		assistantTexts:   assistantTexts,
 		git:              gitRepository,
 	}
 }

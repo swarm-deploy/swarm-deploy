@@ -1,7 +1,8 @@
-package handlers
+package assistant
 
 import (
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
@@ -91,7 +92,7 @@ func toGeneratedAssistantContexts(contexts []domain.MessageContext) generated.As
 				Type: generated.AssistantContextDeploymentTypeDeployment,
 				Params: generated.AssistantContextDeploymentParams{
 					DeploymentID: params.DeploymentID,
-					AttemptID:    toOptString(params.AttemptID),
+					AttemptID:    httpresponse.OptString(params.AttemptID),
 				},
 			})
 		case domain.CommitContextParams:

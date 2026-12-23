@@ -47,9 +47,7 @@ func TestAssistantChatReadHTTP(t *testing.T) {
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
+	server := newTestAssistantServer(t, service, newTestAssistantTexts(t, "en"))
 
 	const chatsPath = "/api/v1/assistant/chats"
 	request := func(method, path, body string, status int) []byte {
@@ -124,9 +122,7 @@ func TestExportAssistantChatMarkdownHTTP(t *testing.T) {
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		servicestore.NewSQLStore(db), newTestModelCompleter(t), nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	h := &handler{assistant: service, assistantTexts: localizer}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
+	server := newTestAssistantServer(t, service, localizer)
 
 	download := func(chatID string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/assistant/chats/"+chatID+"/export.md", nil)
@@ -137,6 +133,7 @@ func TestExportAssistantChatMarkdownHTTP(t *testing.T) {
 	res := download(id)
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 	assert.Equal(t, "text/markdown; charset=utf-8", res.Header().Get("Content-Type"))
+	assert.Equal(t, "private, no-store", res.Header().Get("Cache-Control"))
 	assert.Regexp(t, `^attachment; filename="chat-\d{4}-\d{2}-\d{2}-abcdef12\.md"$`, res.Header().Get("Content-Disposition"))
 	body := res.Body.String()
 	assert.Contains(t, body, "[Open chat in Swarm Deploy](https://example.com/app/overview?assistant="+id+")")
@@ -151,7 +148,10 @@ func TestExportAssistantChatMarkdownHTTP(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.True(t, saved.Unread)
-	assert.Equal(t, http.StatusNotFound, download("absent").Code)
+	missing := download("absent")
+	assert.Equal(t, http.StatusNotFound, missing.Code)
+	assert.Equal(t, "application/json", missing.Header().Get("Content-Type"))
+	assert.JSONEq(t, `{"error_message":"Assistant chat \"absent\" not found."}`, missing.Body.String())
 }
 
 func TestAssistantChatReadOmitsLegacyMessageCreatedAt(t *testing.T) {
@@ -172,9 +172,7 @@ func TestAssistantChatReadOmitsLegacyMessageCreatedAt(t *testing.T) {
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
+	server := newTestAssistantServer(t, service, newTestAssistantTexts(t, "en"))
 
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/assistant/chats/legacy", nil)
 	res := httptest.NewRecorder()
@@ -213,9 +211,7 @@ func TestAssistantChatRenameHTTP(t *testing.T) {
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
+	server := newTestAssistantServer(t, service, newTestAssistantTexts(t, "en"))
 
 	request := func(path, body string, status int) []byte {
 		t.Helper()

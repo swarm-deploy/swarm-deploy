@@ -140,7 +140,7 @@ func TestHandlerGetSecretByName_NotFound(t *testing.T) {
 
 	var sErr *statusError
 	require.True(t, errors.As(err, &sErr))
-	assert.Equal(t, 404, sErr.code)
+	assert.Equal(t, 404, sErr.StatusCode())
 }
 
 func TestHandlerSearch_PriorityAndDedupe(t *testing.T) {

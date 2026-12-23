@@ -17,6 +17,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/authenticator"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers"
+	assistanthttp "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/middlewares"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
@@ -138,8 +139,7 @@ func withUnavailableAssistant(next *generated.Server, localizer *texts.Localizer
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route, ok := next.FindPath(r.Method, r.URL)
-		pattern := route.PathPattern()
-		if !ok || (!strings.HasPrefix(pattern, "/api/v1/assistant/") && pattern != "/api/assistant/suggestions") {
+		if !ok || route.OperationGroup() != "Assistant" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -233,6 +233,13 @@ func NewApplication(
 	taskLogs *logparser.Service,
 	profiles *usecase.ResourceProfiles,
 ) (*Application, error) {
+	assistantHandler := assistanthttp.New(
+		assistantModule.Service,
+		assistantTexts,
+		weblinks.NewRouter(webConfig.Origin, webConfig.BasePath),
+		deploymentsModule.Store,
+		alerts,
+	)
 	h := handlers.New(
 		webConfig,
 		cronModule.Client, cronModule.Enabled,
@@ -251,8 +258,7 @@ func NewApplication(
 		resourcesModule.SecretManagers,
 		recommendations,
 		alerts,
-		assistantModule.Service,
-		assistantTexts,
+		assistantHandler,
 		deploymentsModule.Store,
 		taskLogs,
 		eventModule.Dispatcher,
@@ -260,7 +266,7 @@ func NewApplication(
 	)
 
 	apiHandler, err := generated.NewServer(h, h,
-		generated.WithErrorHandler(handlers.LocalizedHTTPErrorHandler(assistantTexts)))
+		generated.WithErrorHandler(assistanthttp.LocalizedHTTPErrorHandler(assistantTexts, handlers.HandleHTTPError)))
 	if err != nil {
 		return nil, fmt.Errorf("build ogen api server: %w", err)
 	}

@@ -108,7 +108,7 @@ func TestGetStackResourcesErrors(t *testing.T) {
 			if stage == "unknown stack" {
 				var status *statusError
 				require.ErrorAs(t, err, &status)
-				assert.Equal(t, http.StatusNotFound, status.code)
+				assert.Equal(t, http.StatusNotFound, status.StatusCode())
 			} else {
 				assert.ErrorIs(t, err, unavailable)
 			}

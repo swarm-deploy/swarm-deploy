@@ -1,4 +1,4 @@
-package handlers
+package assistant
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 const maxAssistantSuggestions = 4
 
 // GetAssistantSuggestions returns best-effort prompts for an empty assistant chat.
-func (h *handler) GetAssistantSuggestions(ctx context.Context) (generated.GetAssistantSuggestionsRes, error) {
+func (h *Handler) GetAssistantSuggestions(ctx context.Context) (generated.GetAssistantSuggestionsRes, error) {
 	suggestions := make([]generated.AssistantSuggestion, 0, maxAssistantSuggestions)
 
 	serviceSuggestion, ok, err := h.latestServiceSuggestion(ctx)
@@ -37,22 +37,22 @@ func (h *handler) GetAssistantSuggestions(ctx context.Context) (generated.GetAss
 	suggestions = append(suggestions,
 		generated.AssistantSuggestion{
 			ID:     "cluster-state",
-			Title:  h.assistantTexts.Text("suggestions.cluster_state.title"),
-			Prompt: h.assistantTexts.Text("suggestions.cluster_state.prompt"),
+			Title:  h.localizer.Text("suggestions.cluster_state.title"),
+			Prompt: h.localizer.Text("suggestions.cluster_state.prompt"),
 		},
 		generated.AssistantSuggestion{
 			ID:     "today-deployments",
-			Title:  h.assistantTexts.Text("suggestions.today_deployments.title"),
-			Prompt: h.assistantTexts.Text("suggestions.today_deployments.prompt"),
+			Title:  h.localizer.Text("suggestions.today_deployments.title"),
+			Prompt: h.localizer.Text("suggestions.today_deployments.prompt"),
 		},
 	)
 	return &generated.AssistantSuggestionsResponse{Suggestions: suggestions}, nil
 }
 
-func (h *handler) latestServiceSuggestion(
+func (h *Handler) latestServiceSuggestion(
 	ctx context.Context,
 ) (generated.AssistantSuggestion, bool, error) {
-	service, err := h.deployments.LatestSuccessfulService(ctx)
+	service, err := h.successfulServices.LatestSuccessfulService(ctx)
 	if errors.Is(err, deploymentstore.ErrNotFound) {
 		return generated.AssistantSuggestion{}, false, nil
 	}
@@ -63,14 +63,14 @@ func (h *handler) latestServiceSuggestion(
 	ref := domain.NewMessageContext(domain.ServiceContextParams{Stack: service.StackName, Service: service.ServiceName})
 	suggestion := generated.AssistantSuggestion{
 		ID:      "latest-service-logs",
-		Title:   h.assistantTexts.Format("suggestions.service_logs.title", map[string]any{"Service": service.ServiceName}),
-		Prompt:  h.assistantTexts.Text("suggestions.service_logs.prompt"),
+		Title:   h.localizer.Format("suggestions.service_logs.title", map[string]any{"Service": service.ServiceName}),
+		Prompt:  h.localizer.Text("suggestions.service_logs.prompt"),
 		Context: toGeneratedAssistantContexts([]domain.MessageContext{ref}),
 	}
 	return suggestion, suggestion.Validate() == nil, nil
 }
 
-func (h *handler) latestAlertSuggestion(
+func (h *Handler) latestAlertSuggestion(
 	ctx context.Context,
 ) (generated.AssistantSuggestion, bool, error) {
 	latest, err := h.alerts.FindLatestByOpenedAt(ctx)
@@ -80,7 +80,7 @@ func (h *handler) latestAlertSuggestion(
 	if err != nil {
 		return generated.AssistantSuggestion{}, false, err
 	}
-	suggestion, ok := assistantAlertSuggestion(h.assistantTexts, latest)
+	suggestion, ok := assistantAlertSuggestion(h.localizer, latest)
 	return suggestion, ok, nil
 }
 
