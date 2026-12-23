@@ -79,7 +79,7 @@ func (l *ReleaseList) Definition() routing.ToolDefinition {
 			"properties": map[string]any{
 				"stack":         map[string]any{"type": "string", "description": "Optional exact stack name."},
 				"service":       map[string]any{"type": "string", "description": "Optional exact Compose service name."},
-				"deployment_id": map[string]any{"type": "string", "description": "Filter current releases by linked Deployment ID."},
+				"deployment_id": map[string]any{"type": "string", "description": "Filter by link to this deployment."},
 				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": maxReleaseLimit,
 					"description": "Maximum releases to return. Defaults to 20."},
 				"cursor": map[string]any{"type": "string", "description": "Cursor returned by the previous page."},
