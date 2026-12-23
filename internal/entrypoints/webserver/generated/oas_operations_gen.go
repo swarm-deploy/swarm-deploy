@@ -8,6 +8,7 @@ type OperationName = string
 const (
 	AddNodeLabelOperation                OperationName = "AddNodeLabel"
 	AssistantChatOperation               OperationName = "AssistantChat"
+	CancelAssistantChatOperation         OperationName = "CancelAssistantChat"
 	CreateExternalSecretOperation        OperationName = "CreateExternalSecret"
 	CreateSecretOperation                OperationName = "CreateSecret"
 	DeleteNodeLabelOperation             OperationName = "DeleteNodeLabel"

@@ -314,6 +314,9 @@ func (t *Turn) handlePendingConfirmation(
 ) (bool, string, domain.TokenUsage, error) {
 	switch parseConfirmation(message) {
 	case confirmationAffirmative:
+		if err := domain.BeginCommit(ctx); err != nil {
+			return true, "", domain.TokenUsage{}, err
+		}
 		answer, err := t.executePendingOperation(ctx, op)
 		return true, answer, domain.TokenUsage{}, err
 	case confirmationNegative:

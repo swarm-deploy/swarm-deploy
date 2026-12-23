@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
@@ -14,11 +15,14 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.opentelemetry.io/otel"
+	"go.uber.org/mock/gomock"
 )
 
 func TestAssistantMessageContextHTTP(t *testing.T) {
@@ -134,4 +138,54 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 	rec := record(http.MethodPost, path, `{"message":"`+strings.Repeat("x", 64*1024)+`"`+
 		contextField(serviceRef)+`}`)
 	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
+}
+
+func TestCancelAssistantChatHTTPStopsToolBatch(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	model := domain.NewMockCompleter(ctrl)
+	executor := routing.NewMockExecutor(ctrl)
+	executor.EXPECT().Definitions().Return([]routing.ToolDefinition{{Name: "date", Tier: routing.ToolTierCore}}).AnyTimes()
+	model.EXPECT().Complete(gomock.Any(), gomock.Any()).Return(domain.CompletionResponse{ToolCalls: []domain.ModelToolCall{
+		{ID: "first", Name: "date", Arguments: "{}"}, {ID: "second", Name: "date", Arguments: "{}"},
+	}}, nil)
+	started := make(chan struct{})
+	executor.EXPECT().Execute(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, req routing.Request) (string, error) {
+			assert.Equal(t, "first", req.ToolCallID)
+			close(started)
+			<-ctx.Done()
+			return "", ctx.Err()
+		})
+	loc := newTestAssistantTexts(t, "en")
+	service := assistantchat.NewService(assistantchat.Config{Localizer: loc, Enabled: true,
+		MessageContexts: messagecontext.NewMessageContextValidator(otel.Tracer("cancel-test"))},
+		assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
+		nil, model, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	server := newTestAssistantServer(t, service, loc)
+	post := func(path, body string, want int) string {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/assistant/"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		require.Equal(t, want, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	first := post("chat", `{"conversation_id":"c","request_id":"r","message":"Check date","wait_timeout_ms":1}`, http.StatusOK)
+	assert.Contains(t, first, `"cancellable":true`)
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("tool did not start")
+	}
+	const stop = "chats/c/cancel"
+	const request = `{"request_id":"r"}`
+	post(stop, "{}", http.StatusBadRequest)
+	post("chats/other/cancel", request, http.StatusNotFound)
+	post(stop, request, http.StatusNoContent)
+	post(stop, request, http.StatusNoContent)
+	result := post("chat", request, http.StatusOK)
+	assert.Contains(t, result, `"status":"cancelled"`)
+	assert.Contains(t, result, `"cancellable":false`)
+	post("chat", `{"conversation_id":"c","request_id":"next","message":"hi"}`, http.StatusOK)
+	post(stop, `{"request_id":"next"}`, http.StatusConflict)
 }

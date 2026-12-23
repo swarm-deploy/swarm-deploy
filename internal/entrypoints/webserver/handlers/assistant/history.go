@@ -161,8 +161,9 @@ func toGeneratedAssistantActiveChatRequest(
 	}
 
 	return generated.NewOptAssistantActiveChatRequest(generated.AssistantActiveChatRequest{
-		RequestID: request.RequestID,
-		Activity:  append([]string(nil), request.Activity...),
+		RequestID:   request.RequestID,
+		Cancellable: request.Cancellable,
+		Activity:    append([]string(nil), request.Activity...),
 	})
 }
 

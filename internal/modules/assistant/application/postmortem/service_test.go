@@ -359,3 +359,17 @@ func assertPostmortemAndTurnCounts(t *testing.T, db interface {
 	assert.Equal(t, postmortems, postmortemCount)
 	assert.Equal(t, turns, turnCount)
 }
+
+func TestCancelledRunCannotCommitPostmortem(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	history := assistantrepository.NewConversationHistoryRepository(db)
+	saveInvestigatedChat(t, history, "chat", true)
+	generator := postmortem.NewMockGenerator(gomock.NewController(t))
+	generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return(generatedFixture("Cancelled"), domain.TokenUsage{TotalTokens: 42}, nil)
+	service := postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history, generator, db, "Postmortem created.")
+	ctx := domain.WithCommitGuard(t.Context(), func() bool { return false })
+	result, err := service.Generate(ctx, "chat", domain.CurrentInvestigation{})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.EqualValues(t, 42, result.UnpersistedUsage.TotalTokens)
+	assertPostmortemAndTurnCounts(t, db, 0, 2)
+}

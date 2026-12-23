@@ -216,6 +216,15 @@ func (s *Service) SearchPostmortems(
 	return s.postmortems.Search(ctx, filter)
 }
 
+// CancelChat is idempotent while the cancelled run is retained for polling.
+func (s *Service) CancelChat(conversationID, requestID string) error {
+	run := s.runs.get(strings.TrimSpace(requestID))
+	if run == nil || run.conversationID != strings.TrimSpace(conversationID) {
+		return domain.ErrChatNotFound
+	}
+	return run.requestCancel()
+}
+
 // Chat handles new assistant requests and polling requests.
 func (s *Service) Chat(ctx context.Context, request domain.ChatRequest) domain.ChatResponse {
 	ctx, span := s.tracer.Start(ctx, "assistant.Chat")
@@ -340,8 +349,10 @@ func (s *Service) startRun(ctx context.Context, run *chatRun, options domain.Sav
 		return
 	}
 
-	history, ok := s.prepareRun(ctx, run, options)
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	history, ok := s.prepareRun(ctx, run, options, cancel)
 	if !ok {
+		cancel()
 		s.runs.releaseSlot()
 		return
 	}
@@ -351,13 +362,14 @@ func (s *Service) startRun(ctx context.Context, run *chatRun, options domain.Sav
 
 	go func() {
 		defer s.runs.releaseSlot()
-		s.runAssistant(context.WithoutCancel(ctx), options, history, run)
+		defer cancel()
+		s.runAssistant(runCtx, options, history, run)
 	}()
 }
 
 // prepareRun rejects prompt injection, then reads model history and saves the question under one chat lock.
 func (s *Service) prepareRun(
-	ctx context.Context, run *chatRun, options domain.SaveOptions,
+	ctx context.Context, run *chatRun, options domain.SaveOptions, cancel context.CancelFunc,
 ) ([]domain.Turn, bool) {
 	if s.guard.Check(run.question.Content) {
 		s.publishPromptRejection(ctx, run.question.Content)
@@ -386,7 +398,7 @@ func (s *Service) prepareRun(
 		return nil, false
 	}
 
-	run.markStarted()
+	run.markStarted(cancel)
 	return history, true
 }
 
@@ -404,12 +416,14 @@ func (s *Service) runAssistant(
 	conversationID := run.conversationID
 
 	run.addActivity(s.config.Localizer.Text("progress.analyze"))
+	runCtx = domain.WithCommitGuard(runCtx, run.beginCommit)
 	turn := s.operations.BeginTurn(conversationID)
 	result, err := s.engine.Run(runCtx, turn, history, run.question, run.readOnly, run.addActivity)
 
 	// The cache can expire during generation. Rebuild from the snapshot read before saving the question.
 	history = append(history, run.question)
-	if result.IncidentInvestigation {
+	cancelled := !run.beginCommit()
+	if !cancelled && result.IncidentInvestigation {
 		if markErr := s.markIncidentInvestigation(ctx, conversationID); markErr != nil {
 			// Keep the model context equal to the saved history: the question stays, the lost reply does not.
 			s.conversationStorage.Replace(conversationID, run.readOnly, history)
@@ -418,31 +432,9 @@ func (s *Service) runAssistant(
 			return
 		}
 	}
-	if err != nil {
-		// The saved question stays in history, so the model sees what the user sees.
+	if cancelled || err != nil {
 		s.conversationStorage.Replace(conversationID, run.readOnly, history)
-		if errors.Is(err, guard.ErrPromptInjection) {
-			rejectedPrompt := run.question.Content
-			var promptErr *guard.PromptInjectionError
-			if errors.As(err, &promptErr) && strings.TrimSpace(promptErr.Prompt) != "" {
-				rejectedPrompt = promptErr.Prompt
-			}
-
-			s.publishPromptRejection(runCtx, rejectedPrompt)
-			_, _ = s.persistConversation(ctx, conversationID, options, result.Usage)
-			run.finish(domain.StatusRejected, s.config.Localizer.Text("chat.rejected"))
-			return
-		}
-
-		_, _ = s.persistConversation(ctx, conversationID, options, result.Usage)
-		slog.ErrorContext(
-			runCtx,
-			"[assistant] failed to generate response",
-			slog.String("conversation_id", conversationID),
-			slog.String("request_id", run.requestID),
-			slog.Any("err", err),
-		)
-		run.finish(domain.StatusFailed, s.config.Localizer.Text("chat.generation_failed"))
+		s.finishUnanswered(runCtx, run, options, result.Usage, cancelled, err)
 		return
 	}
 
@@ -662,8 +654,9 @@ func (s *Service) GetChat(ctx context.Context, id string) (domain.ChatHistory, b
 		Usage: stored.Usage, Messages: messages,
 	}
 	if active != nil {
+		progress := active.snapshot()
 		history.ActiveRequest = &domain.ActiveChatRequest{
-			RequestID: active.requestID, Activity: active.activitySnapshot(),
+			RequestID: active.requestID, Activity: progress.Activity, Cancellable: progress.Cancellable,
 		}
 	}
 	return history, true, nil
@@ -686,4 +679,30 @@ func postmortemReplyToolCalls(calls []domain.ToolCall) []domain.ToolCall {
 		}
 	}
 	return nil
+}
+
+// finishUnanswered records reported usage without creating an unread assistant reply.
+func (s *Service) finishUnanswered(
+	ctx context.Context, run *chatRun, options domain.SaveOptions, usage domain.TokenUsage, cancelled bool, err error,
+) {
+	rejected := errors.Is(err, guard.ErrPromptInjection)
+	if rejected {
+		rejectedPrompt := run.question.Content
+		var promptErr *guard.PromptInjectionError
+		if errors.As(err, &promptErr) && strings.TrimSpace(promptErr.Prompt) != "" {
+			rejectedPrompt = promptErr.Prompt
+		}
+		s.publishPromptRejection(context.WithoutCancel(ctx), rejectedPrompt)
+	}
+	_, _ = s.persistConversation(ctx, run.conversationID, options, usage)
+	switch {
+	case cancelled:
+		run.finish(domain.StatusCancelled, "")
+	case rejected:
+		run.finish(domain.StatusRejected, s.config.Localizer.Text("chat.rejected"))
+	default:
+		slog.ErrorContext(ctx, "[assistant] failed to generate response",
+			slog.String("conversation_id", run.conversationID), slog.String("request_id", run.requestID), slog.Any("err", err))
+		run.finish(domain.StatusFailed, s.config.Localizer.Text("chat.generation_failed"))
+	}
 }

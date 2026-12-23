@@ -288,6 +288,12 @@ type AssistantHandler interface {
 	//
 	// POST /api/v1/assistant/chat
 	AssistantChat(ctx context.Context, req *AssistantChatRequest) (AssistantChatRes, error)
+	// CancelAssistantChat implements cancelAssistantChat operation.
+	//
+	// Stop generating a specific reply.
+	//
+	// POST /api/v1/assistant/chats/{conversationID}/cancel
+	CancelAssistantChat(ctx context.Context, req *CancelAssistantChatReq, params CancelAssistantChatParams) (CancelAssistantChatRes, error)
 	// ExportAssistantChatMarkdown implements exportAssistantChatMarkdown operation.
 	//
 	// GET /api/v1/assistant/chats/{conversationID}/export.md

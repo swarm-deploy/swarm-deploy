@@ -136,6 +136,38 @@ paths:
           description: The assistant chat does not exist.
         '500':
           description: The assistant chat title could not be updated.
+  /api/v1/assistant/chats/{conversationID}/cancel:
+    x-ogen-operation-group: Assistant
+    post:
+      operationId: cancelAssistantChat
+      summary: Stop generating a specific reply
+      parameters:
+        - in: path
+          name: conversationID
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id]
+              properties:
+                request_id:
+                  type: string
+                  minLength: 1
+      responses:
+        '204':
+          description: Cancellation requested or already accepted. Continue polling until the request finishes.
+        '404':
+          description: No matching request in this chat.
+        '409':
+          description: The request has finished or can no longer be cancelled.
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
   /api/v1/assistant/chats/{conversationID}/read:
     x-ogen-operation-group: Assistant
     put:
@@ -575,11 +607,14 @@ components:
           maximum: 30000
     AssistantChatResponse:
       type: object
-      required: [status, request_id, conversation_id]
+      required: [status, request_id, conversation_id, cancellable]
       properties:
+        cancellable:
+          type: boolean
+          description: Whether the user can still stop generation of this reply.
         status:
           type: string
-          enum: [in_progress, completed, failed, rejected, disabled]
+          enum: [in_progress, completed, failed, rejected, disabled, cancelled]
         request_id:
           type: string
         conversation_id:
@@ -868,8 +903,11 @@ components:
     AssistantActiveChatRequest:
       type: object
       description: Reply that is still being generated. Poll it with request_id to continue the chat after a page reload.
-      required: [request_id]
+      required: [request_id, cancellable]
       properties:
+        cancellable:
+          type: boolean
+          description: Whether the user can still stop generation of this reply.
         request_id:
           type: string
         activity:

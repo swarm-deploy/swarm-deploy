@@ -596,7 +596,7 @@ export interface SearchResponse {
   results: SearchResult[];
 }
 
-export type AssistantStatus = "in_progress" | "completed" | "failed" | "rejected" | "disabled";
+export type AssistantStatus = "cancelled" | "in_progress" | "completed" | "failed" | "rejected" | "disabled";
 
 export type AssistantContextPage = "secrets" | "deployments" | "cluster" | "realtime" | "events";
 
@@ -623,6 +623,7 @@ export interface AssistantChatRequest {
 }
 
 export interface AssistantChatResponse {
+  cancellable?: boolean;
   status: AssistantStatus;
   request_id: string;
   conversation_id: string;
@@ -753,6 +754,7 @@ export interface AssistantSelectionOption {
 }
 
 export interface AssistantActiveChatRequest {
+  cancellable?: boolean;
   request_id: string;
   activity?: string[];
 }

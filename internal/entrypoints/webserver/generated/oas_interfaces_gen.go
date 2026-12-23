@@ -5,6 +5,10 @@ type AssistantChatRes interface {
 	assistantChatRes()
 }
 
+type CancelAssistantChatRes interface {
+	cancelAssistantChatRes()
+}
+
 type ExportAssistantChatMarkdownRes interface {
 	exportAssistantChatMarkdownRes()
 }

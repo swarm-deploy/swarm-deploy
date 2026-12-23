@@ -302,6 +302,12 @@ type AssistantInvoker interface {
 	//
 	// POST /api/v1/assistant/chat
 	AssistantChat(ctx context.Context, request *AssistantChatRequest) (AssistantChatRes, error)
+	// CancelAssistantChat invokes cancelAssistantChat operation.
+	//
+	// Stop generating a specific reply.
+	//
+	// POST /api/v1/assistant/chats/{conversationID}/cancel
+	CancelAssistantChat(ctx context.Context, request *CancelAssistantChatReq, params CancelAssistantChatParams) (CancelAssistantChatRes, error)
 	// ExportAssistantChatMarkdown invokes exportAssistantChatMarkdown operation.
 	//
 	// GET /api/v1/assistant/chats/{conversationID}/export.md
@@ -551,6 +557,102 @@ func (c *Client) sendAssistantChat(ctx context.Context, request *AssistantChatRe
 
 	stage = "DecodeResponse"
 	result, err := decodeAssistantChatResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CancelAssistantChat invokes cancelAssistantChat operation.
+//
+// Stop generating a specific reply.
+//
+// POST /api/v1/assistant/chats/{conversationID}/cancel
+func (c *Client) CancelAssistantChat(ctx context.Context, request *CancelAssistantChatReq, params CancelAssistantChatParams) (CancelAssistantChatRes, error) {
+	res, err := c.sendCancelAssistantChat(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCancelAssistantChat(ctx context.Context, request *CancelAssistantChatReq, params CancelAssistantChatParams) (res CancelAssistantChatRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelAssistantChat"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/v1/assistant/chats/{conversationID}/cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelAssistantChatOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/assistant/chats/"
+	{
+		// Encode "conversationID" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "conversationID",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.ConversationID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCancelAssistantChatRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelAssistantChatResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

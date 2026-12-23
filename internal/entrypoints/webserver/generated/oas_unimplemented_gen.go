@@ -29,6 +29,15 @@ func (UnimplementedHandler) AssistantChat(ctx context.Context, req *AssistantCha
 	return r, ht.ErrNotImplemented
 }
 
+// CancelAssistantChat implements cancelAssistantChat operation.
+//
+// Stop generating a specific reply.
+//
+// POST /api/v1/assistant/chats/{conversationID}/cancel
+func (UnimplementedHandler) CancelAssistantChat(ctx context.Context, req *CancelAssistantChatReq, params CancelAssistantChatParams) (r CancelAssistantChatRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CreateExternalSecret implements createExternalSecret operation.
 //
 // POST /api/v1/secret-managers/{stack}/{service}/secrets

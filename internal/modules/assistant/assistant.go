@@ -12,6 +12,8 @@ import (
 type Assistant interface {
 	// Chat starts or polls an assistant request.
 	Chat(ctx context.Context, request domain.ChatRequest) domain.ChatResponse
+	// CancelChat stops the specified request without affecting later replies.
+	CancelChat(conversationID, requestID string) error
 	// ListChats returns persisted chats ordered by latest activity.
 	ListChats(ctx context.Context) ([]domain.ChatSummary, error)
 	// GetChat returns one persisted chat with messages.
@@ -53,6 +55,9 @@ func (a *DisabledAssistant) Chat(_ context.Context, req domain.ChatRequest) doma
 		ErrorMessage:   a.texts.Text("chat.disabled"),
 	}
 }
+
+// CancelChat reports that a disabled assistant has no running requests.
+func (*DisabledAssistant) CancelChat(_, _ string) error { return domain.ErrChatNotFound }
 
 // ListChats returns no chats for a disabled assistant.
 func (*DisabledAssistant) ListChats(_ context.Context) ([]domain.ChatSummary, error) {

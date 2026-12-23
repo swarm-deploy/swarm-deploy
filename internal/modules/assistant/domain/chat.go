@@ -13,6 +13,8 @@ const (
 	StatusInProgress Status = "in_progress"
 	// StatusCompleted means response generation has completed successfully.
 	StatusCompleted Status = "completed"
+	// StatusCancelled means the user stopped generation before the reply was committed.
+	StatusCancelled Status = "cancelled"
 	// StatusFailed means response generation has failed with an error.
 	StatusFailed Status = "failed"
 	// StatusRejected means request was rejected by safety guard.
@@ -29,6 +31,9 @@ const (
 )
 
 var (
+	// ErrNotCancellable means execution has already committed to an operation or reply.
+	ErrNotCancellable = errors.New("assistant request can no longer be cancelled")
+
 	// ErrConversationIDRequired indicates that a chat operation has no conversation ID.
 	ErrConversationIDRequired = errors.New("assistant conversation id is required")
 	// ErrChatTitleRequired indicates that a chat title is empty after trimming surrounding whitespace.
@@ -59,6 +64,8 @@ type ChatRequest struct {
 
 // ChatResponse is a chat API response payload.
 type ChatResponse struct {
+	// Cancellable reports whether the user can still stop generation.
+	Cancellable bool `json:"cancellable"`
 	// RequestError reports an attachment error separately from run status.
 	RequestError error `json:"-"`
 	// Status is a run state.
@@ -141,6 +148,8 @@ type ChatHistory struct {
 
 // ActiveChatRequest describes an unfinished assistant request of a chat.
 type ActiveChatRequest struct {
+	// Cancellable reports whether the user can still stop generation.
+	Cancellable bool `json:"cancellable"`
 	// RequestID identifies the run to poll.
 	RequestID string `json:"request_id"`
 	// Activity contains safe user-visible execution progress of the run.

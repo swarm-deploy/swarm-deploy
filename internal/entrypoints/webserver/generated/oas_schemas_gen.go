@@ -545,8 +545,15 @@ func (s *AlertsResponse) SetAlerts(val []Alert) {
 // reload.
 // Ref: #/components/schemas/AssistantActiveChatRequest
 type AssistantActiveChatRequest struct {
-	RequestID string   `json:"request_id"`
-	Activity  []string `json:"activity"`
+	// Whether the user can still stop generation of this reply.
+	Cancellable bool     `json:"cancellable"`
+	RequestID   string   `json:"request_id"`
+	Activity    []string `json:"activity"`
+}
+
+// GetCancellable returns the value of Cancellable.
+func (s *AssistantActiveChatRequest) GetCancellable() bool {
+	return s.Cancellable
 }
 
 // GetRequestID returns the value of RequestID.
@@ -557,6 +564,11 @@ func (s *AssistantActiveChatRequest) GetRequestID() string {
 // GetActivity returns the value of Activity.
 func (s *AssistantActiveChatRequest) GetActivity() []string {
 	return s.Activity
+}
+
+// SetCancellable sets the value of Cancellable.
+func (s *AssistantActiveChatRequest) SetCancellable(val bool) {
+	s.Cancellable = val
 }
 
 // SetRequestID sets the value of RequestID.
@@ -1172,6 +1184,8 @@ func (s *AssistantChatRequest) SetWaitTimeoutMs(val OptInt32) {
 
 // Ref: #/components/schemas/AssistantChatResponse
 type AssistantChatResponse struct {
+	// Whether the user can still stop generation of this reply.
+	Cancellable    bool                        `json:"cancellable"`
 	Status         AssistantChatResponseStatus `json:"status"`
 	RequestID      string                      `json:"request_id"`
 	ConversationID string                      `json:"conversation_id"`
@@ -1193,6 +1207,11 @@ type AssistantChatResponse struct {
 	Navigation     []AssistantNavigation `json:"navigation"`
 	Selection      OptAssistantSelection `json:"selection"`
 	Artifacts      []AssistantArtifact   `json:"artifacts"`
+}
+
+// GetCancellable returns the value of Cancellable.
+func (s *AssistantChatResponse) GetCancellable() bool {
+	return s.Cancellable
 }
 
 // GetStatus returns the value of Status.
@@ -1268,6 +1287,11 @@ func (s *AssistantChatResponse) GetSelection() OptAssistantSelection {
 // GetArtifacts returns the value of Artifacts.
 func (s *AssistantChatResponse) GetArtifacts() []AssistantArtifact {
 	return s.Artifacts
+}
+
+// SetCancellable sets the value of Cancellable.
+func (s *AssistantChatResponse) SetCancellable(val bool) {
+	s.Cancellable = val
 }
 
 // SetStatus sets the value of Status.
@@ -1355,6 +1379,7 @@ const (
 	AssistantChatResponseStatusFailed     AssistantChatResponseStatus = "failed"
 	AssistantChatResponseStatusRejected   AssistantChatResponseStatus = "rejected"
 	AssistantChatResponseStatusDisabled   AssistantChatResponseStatus = "disabled"
+	AssistantChatResponseStatusCancelled  AssistantChatResponseStatus = "cancelled"
 )
 
 // AllValues returns all AssistantChatResponseStatus values.
@@ -1365,6 +1390,7 @@ func (AssistantChatResponseStatus) AllValues() []AssistantChatResponseStatus {
 		AssistantChatResponseStatusFailed,
 		AssistantChatResponseStatusRejected,
 		AssistantChatResponseStatusDisabled,
+		AssistantChatResponseStatusCancelled,
 	}
 }
 
@@ -1380,6 +1406,8 @@ func (s AssistantChatResponseStatus) MarshalText() ([]byte, error) {
 	case AssistantChatResponseStatusRejected:
 		return []byte(s), nil
 	case AssistantChatResponseStatusDisabled:
+		return []byte(s), nil
+	case AssistantChatResponseStatusCancelled:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -1403,6 +1431,9 @@ func (s *AssistantChatResponseStatus) UnmarshalText(data []byte) error {
 		return nil
 	case AssistantChatResponseStatusDisabled:
 		*s = AssistantChatResponseStatusDisabled
+		return nil
+	case AssistantChatResponseStatusCancelled:
+		*s = AssistantChatResponseStatusCancelled
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -3553,6 +3584,35 @@ func (s *AssistantUsageResponse) SetBuckets(val []AssistantUsageBucket) {
 }
 
 func (*AssistantUsageResponse) getAssistantUsageRes() {}
+
+// CancelAssistantChatConflict is response for CancelAssistantChat operation.
+type CancelAssistantChatConflict struct{}
+
+func (*CancelAssistantChatConflict) cancelAssistantChatRes() {}
+
+// CancelAssistantChatNoContent is response for CancelAssistantChat operation.
+type CancelAssistantChatNoContent struct{}
+
+func (*CancelAssistantChatNoContent) cancelAssistantChatRes() {}
+
+// CancelAssistantChatNotFound is response for CancelAssistantChat operation.
+type CancelAssistantChatNotFound struct{}
+
+func (*CancelAssistantChatNotFound) cancelAssistantChatRes() {}
+
+type CancelAssistantChatReq struct {
+	RequestID string `json:"request_id"`
+}
+
+// GetRequestID returns the value of RequestID.
+func (s *CancelAssistantChatReq) GetRequestID() string {
+	return s.RequestID
+}
+
+// SetRequestID sets the value of RequestID.
+func (s *CancelAssistantChatReq) SetRequestID(val string) {
+	s.RequestID = val
+}
 
 // Ref: #/components/schemas/ClusterInfo
 type ClusterInfo struct {
@@ -6781,6 +6841,7 @@ func (s *ErrorResponse) SetErrorMessage(val string) {
 	s.ErrorMessage = val
 }
 
+func (*ErrorResponse) cancelAssistantChatRes()         {}
 func (*ErrorResponse) exportAssistantChatMarkdownRes() {}
 func (*ErrorResponse) generateAssistantPostmortemRes() {}
 func (*ErrorResponse) getAssistantChatRes()            {}

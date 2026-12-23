@@ -943,6 +943,48 @@ describe("Assistant Drawer", () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ["en", "Stop generating", "Generation stopped."],
+    ["ru", "Остановить генерацию", "Генерация остановлена."],
+  ] as const)("stops a resumed reply and keeps the draft (%s)", async (locale, label, notice) => {
+    i18n.global.locale.value = locale;
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const store = useAssistantStore();
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    const chat = savedChat({ request_id: "running", cancellable: true });
+    vi.spyOn(assistantApi, "getAssistantChat").mockResolvedValue(chat);
+    const stop = vi.spyOn(assistantApi, "cancelAssistantChat").mockResolvedValue();
+    store.loadChats = vi.fn(async () => undefined);
+    let finish!: (response: AssistantChatResponse) => void;
+    const request = vi.spyOn(store, "requestAssistant").mockImplementationOnce(
+      () => new Promise((resolve) => { finish = resolve; }),
+    );
+    await router.push({ query: { assistant: chat.id } });
+    const wrapper = mount(AssistantDrawer, { global: { plugins: [pinia, router] } });
+    await flushPromises();
+    const form = wrapper.get(".assistant-chat-form");
+    const input = form.get("textarea");
+    expect(input.element.disabled).toBe(false);
+    await input.setValue("Follow up");
+    await form.trigger("submit");
+    expect(request).toHaveBeenCalledTimes(1);
+    const button = form.get("#assistant-chat-stop");
+    expect(button.attributes("aria-label")).toBe(label);
+    await button.trigger("click");
+    await button.trigger("click");
+    expect(stop).toHaveBeenCalledExactlyOnceWith(chat.id, "running");
+    expect(store.pending).toBe(true);
+    finish({ status: "cancelled", request_id: "running", conversation_id: chat.id });
+    await flushPromises();
+    expect(wrapper.text()).toContain(notice);
+    expect(input.element.value).toBe("Follow up");
+    expect(form.find("#assistant-chat-stop").exists()).toBe(false);
+    expect(form.find("#assistant-chat-send").exists()).toBe(true);
+    expect(store.pending).toBe(false);
+    wrapper.unmount();
+  });
+
   it("enables the composer for a direct link only after that chat loads", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

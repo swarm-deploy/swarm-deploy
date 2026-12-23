@@ -15,6 +15,23 @@ import (
 
 const assistantChatRequestMaxBytes = 64 * 1024
 
+// CancelAssistantChat requests cancellation. Polling still owns the final result.
+func (h *Handler) CancelAssistantChat(
+	_ context.Context, req *generated.CancelAssistantChatReq, params generated.CancelAssistantChatParams,
+) (generated.CancelAssistantChatRes, error) {
+	err := h.service.CancelChat(params.ConversationID, req.RequestID)
+	switch {
+	case errors.Is(err, assistantdomain.ErrChatNotFound):
+		return &generated.CancelAssistantChatNotFound{}, nil
+	case errors.Is(err, assistantdomain.ErrNotCancellable):
+		return &generated.CancelAssistantChatConflict{}, nil
+	case err != nil:
+		return nil, err
+	default:
+		return &generated.CancelAssistantChatNoContent{}, nil
+	}
+}
+
 func (h *Handler) AssistantChat(
 	ctx context.Context,
 	req *generated.AssistantChatRequest,
@@ -63,6 +80,7 @@ func (h *Handler) AssistantChat(
 
 func (h *Handler) toGeneratedAssistantChatResponse(resp assistantdomain.ChatResponse) *generated.AssistantChatResponse {
 	generatedResp := &generated.AssistantChatResponse{
+		Cancellable:    resp.Cancellable,
 		Status:         toGeneratedAssistantStatus(resp.Status),
 		RequestID:      resp.RequestID,
 		ConversationID: resp.ConversationID,
@@ -155,6 +173,8 @@ func toGeneratedAssistantStatus(status assistantdomain.Status) generated.Assista
 	switch status {
 	case assistantdomain.StatusInProgress:
 		return generated.AssistantChatResponseStatusInProgress
+	case assistantdomain.StatusCancelled:
+		return generated.AssistantChatResponseStatusCancelled
 	case assistantdomain.StatusCompleted:
 		return generated.AssistantChatResponseStatusCompleted
 	case assistantdomain.StatusRejected:
