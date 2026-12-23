@@ -539,7 +539,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 20, appliedVersions)
+	assert.Equal(t, 21, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
@@ -619,7 +619,7 @@ func TestReleaseManagementMigrationUpgradesPopulatedDatabase(t *testing.T) {
 		VALUES (?,?,?,?,?,?,?,NULL,'{}','{}','[]')`,
 		"existing-deployment", "prod", "commit", "running", "", "apply", now)
 	require.NoError(t, err)
-	_, err = provider.Up(t.Context())
+	_, err = provider.UpTo(t.Context(), 20)
 	require.NoError(t, err)
 
 	var existing int
@@ -647,6 +647,12 @@ func TestReleaseManagementMigrationUpgradesPopulatedDatabase(t *testing.T) {
 		(id,stack_name,service_name,source,external_id,author,body,created_at,updated_at)
 		VALUES (?,?,?,?,?,?,?,?,?)`, "release-2", "prod", "api", "github", "org/api@1", "alice", "body", now, now)
 	require.Error(t, err, "release identity is unique within one stack service")
+
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+	var revision string
+	require.NoError(t, db.Get(t.Context(), &revision, "SELECT revision FROM releases WHERE id = 'release-1'"))
+	assert.Empty(t, revision)
 
 	var foreignTables []string
 	require.NoError(t, db.Select(t.Context(), &foreignTables,

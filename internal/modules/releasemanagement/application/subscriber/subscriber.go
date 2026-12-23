@@ -60,7 +60,8 @@ func (s *Subscriber) Handle(ctx context.Context, envelope events.Envelope) error
 		_, err = s.releases.Project(ctx, releasemodel.Projection{
 			Release: releasemodel.Release{
 				StackName: stackName, ServiceName: service.Name, Source: descriptor.Source,
-				ExternalID: descriptor.ExternalID, Author: descriptor.Author, Body: descriptor.Body,
+				ExternalID: descriptor.ExternalID, Revision: descriptor.Revision,
+				Author: descriptor.Author, Body: descriptor.Body,
 			},
 			DeploymentID: deploymentID,
 			ObservedAt:   envelope.OccurredAt,

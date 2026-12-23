@@ -419,6 +419,7 @@ export interface ServiceDeploymentResponse {
   image_version: string;
   message?: string;
   commit?: string;
+  application_revision?: string;
 }
 
 export interface ServiceDeploymentsResponse {

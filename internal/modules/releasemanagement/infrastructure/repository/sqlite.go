@@ -22,7 +22,7 @@ const (
 )
 
 var releaseColumns = []any{
-	"id", "stack_name", "service_name", "source", "external_id", "author", "body", "created_at", "updated_at",
+	"id", "stack_name", "service_name", "source", "external_id", "revision", "author", "body", "created_at", "updated_at",
 }
 
 // ErrNotFound means the requested release does not exist.
@@ -48,7 +48,8 @@ func (s *SQLStore) Project(ctx context.Context, projection releasemodel.Projecti
 		query, args, err := s.db.Dialect().Insert("releases").Prepared(true).Rows(goqu.Record{
 			"id": candidate.ID, "stack_name": candidate.StackName, "service_name": candidate.ServiceName,
 			"source": candidate.Source, "external_id": candidate.ExternalID, "author": candidate.Author,
-			"body": candidate.Body, "created_at": candidate.CreatedAt, "updated_at": candidate.UpdatedAt,
+			"revision": candidate.Revision,
+			"body":     candidate.Body, "created_at": candidate.CreatedAt, "updated_at": candidate.UpdatedAt,
 		}).OnConflict(goqu.DoNothing()).ToSQL()
 		if err != nil {
 			return err
@@ -62,7 +63,8 @@ func (s *SQLStore) Project(ctx context.Context, projection releasemodel.Projecti
 			"source": candidate.Source, "external_id": candidate.ExternalID,
 		}
 		query, args, err = s.db.Dialect().Update("releases").Prepared(true).Set(goqu.Record{
-			"author": candidate.Author, "body": candidate.Body, "updated_at": candidate.UpdatedAt,
+			"revision": candidate.Revision,
+			"author":   candidate.Author, "body": candidate.Body, "updated_at": candidate.UpdatedAt,
 		}).Where(identity, goqu.C("updated_at").Lte(candidate.UpdatedAt)).ToSQL()
 		if err != nil {
 			return err
@@ -164,6 +166,7 @@ func (s *SQLStore) ByDeployment(ctx context.Context, deploymentID string) ([]rel
 		Select(
 			goqu.I("release.id").As("id"), goqu.I("release.stack_name").As("stack_name"),
 			goqu.I("release.service_name").As("service_name"), goqu.I("release.source").As("source"),
+			goqu.I("release.revision").As("revision"),
 			goqu.I("release.external_id").As("external_id"), goqu.I("release.author").As("author"),
 			goqu.I("release.body").As("body"), goqu.I("release.created_at").As("created_at"),
 			goqu.I("release.updated_at").As("updated_at"),

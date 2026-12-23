@@ -80,6 +80,7 @@ function recentServiceDeployments(stack, service) {
       image: `${image}:2.14.3`,
       image_version: "2.14.3",
       commit: "c8a421d947ef",
+      application_revision: "8fa3b29c14b70f3cb50efdc5719ec12ce8c0952f",
     },
     {
       id: `${idPrefix}-203`,

@@ -23,12 +23,13 @@ func (h *handler) ListServiceDeployments(
 	items := make([]generated.ServiceDeploymentResponse, 0, len(records))
 	for _, record := range records {
 		item := generated.ServiceDeploymentResponse{
-			ID:           record.ID,
-			CreatedAt:    record.StartedAt,
-			Status:       generated.ServiceDeploymentStatus(record.Status),
-			Image:        record.Image,
-			ImageVersion: utils.ImageVersion(record.Image),
-			Commit:       httpresponse.OptString(record.Commit),
+			ID:                  record.ID,
+			CreatedAt:           record.StartedAt,
+			Status:              generated.ServiceDeploymentStatus(record.Status),
+			Image:               record.Image,
+			ImageVersion:        utils.ImageVersion(record.Image),
+			Commit:              httpresponse.OptString(record.Commit),
+			ApplicationRevision: httpresponse.OptString(record.ApplicationRevision),
 		}
 		items = append(items, item)
 	}

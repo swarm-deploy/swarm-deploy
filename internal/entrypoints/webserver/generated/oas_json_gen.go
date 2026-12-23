@@ -24921,9 +24921,15 @@ func (s *ServiceDeploymentResponse) encodeFields(e *jx.Encoder) {
 			s.Commit.Encode(e)
 		}
 	}
+	{
+		if s.ApplicationRevision.Set {
+			e.FieldStart("application_revision")
+			s.ApplicationRevision.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfServiceDeploymentResponse = [7]string{
+var jsonFieldsNameOfServiceDeploymentResponse = [8]string{
 	0: "id",
 	1: "created_at",
 	2: "status",
@@ -24931,6 +24937,7 @@ var jsonFieldsNameOfServiceDeploymentResponse = [7]string{
 	4: "image_version",
 	5: "message",
 	6: "commit",
+	7: "application_revision",
 }
 
 // Decode decodes ServiceDeploymentResponse from json.
@@ -25019,6 +25026,16 @@ func (s *ServiceDeploymentResponse) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"commit\"")
+			}
+		case "application_revision":
+			if err := func() error {
+				s.ApplicationRevision.Reset()
+				if err := s.ApplicationRevision.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"application_revision\"")
 			}
 		default:
 			return d.Skip()

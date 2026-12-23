@@ -11866,7 +11866,10 @@ type ServiceDeploymentResponse struct {
 	Image        string                  `json:"image"`
 	ImageVersion string                  `json:"image_version"`
 	Message      OptString               `json:"message"`
-	Commit       OptString               `json:"commit"`
+	// GitOps commit for this service.
+	Commit OptString `json:"commit"`
+	// Application source revision from this deployment's release metadata, when provided.
+	ApplicationRevision OptString `json:"application_revision"`
 }
 
 // GetID returns the value of ID.
@@ -11904,6 +11907,11 @@ func (s *ServiceDeploymentResponse) GetCommit() OptString {
 	return s.Commit
 }
 
+// GetApplicationRevision returns the value of ApplicationRevision.
+func (s *ServiceDeploymentResponse) GetApplicationRevision() OptString {
+	return s.ApplicationRevision
+}
+
 // SetID sets the value of ID.
 func (s *ServiceDeploymentResponse) SetID(val string) {
 	s.ID = val
@@ -11937,6 +11945,11 @@ func (s *ServiceDeploymentResponse) SetMessage(val OptString) {
 // SetCommit sets the value of Commit.
 func (s *ServiceDeploymentResponse) SetCommit(val OptString) {
 	s.Commit = val
+}
+
+// SetApplicationRevision sets the value of ApplicationRevision.
+func (s *ServiceDeploymentResponse) SetApplicationRevision(val OptString) {
+	s.ApplicationRevision = val
 }
 
 // Ref: #/components/schemas/ServiceDeploymentStatus

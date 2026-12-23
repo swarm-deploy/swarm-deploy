@@ -1331,6 +1331,7 @@
     "copyLabel": "Copy {name} label",
     "cpu": "Requested / limited CPU",
     "custom": "Custom",
+    "applicationRevision": "Application commit",
     "deploymentHistory": "Deployment history",
     "deployments": "Deployments",
     "global": "global",

@@ -16,6 +16,7 @@ const releaseCompose = `services:
     x-swarm-deploy-release:
       source: github
       external_id: org/api@1
+      revision: abc1234
       author: alice
       body: |-
         ## API
@@ -34,6 +35,8 @@ func TestFileLoaderExtractsServiceScopedReleasesAndRoundTrips(t *testing.T) {
 	file := loadReleaseCompose(t, releaseCompose)
 	require.Len(t, file.Releases, 2)
 	assert.Equal(t, "org/api@1", file.Releases["api"].ExternalID)
+	assert.Equal(t, "abc1234", file.Releases["api"].Revision)
+	assert.Empty(t, file.Releases["worker"].Revision)
 	assert.Equal(t, "org/worker@2", file.Releases["worker"].ExternalID)
 	assert.Contains(t, file.Releases["api"].Body, "{{ .NotATemplate }}")
 
@@ -155,6 +158,7 @@ func TestFileLoaderValidatesReleaseExtension(t *testing.T) {
 		{name: "mapping", extension: "x-swarm-deploy-release: invalid", diagnostic: "must be a mapping"},
 		{name: "required", extension: "x-swarm-deploy-release: {source: github}", diagnostic: "external_id"},
 		{name: "type", extension: "x-swarm-deploy-release: {source: github, external_id: 42, author: a, body: b}", diagnostic: "must be a string"},
+		{name: "numeric revision", extension: "x-swarm-deploy-release: {source: github, external_id: id, author: a, body: b, revision: 42}", diagnostic: "must be a string"},
 		{name: "unknown", extension: "x-swarm-deploy-release: {source: github, external_id: id, author: a, body: b, extra: x}", diagnostic: "unsupported release field"},
 	}
 	for _, test := range tests {
@@ -221,6 +225,14 @@ func TestReleaseMetadataDoesNotChangeEffectiveDigests(t *testing.T) {
 	secondServices, err := compose.ServiceDigests(second)
 	require.NoError(t, err)
 	assert.Equal(t, firstServices, secondServices)
+
+	revised := loadReleaseCompose(t, strings.Replace(releaseCompose, "abc1234", "def5678", 1))
+	revisedCanonical, err := compose.Canonicalize(revised.Compose)
+	require.NoError(t, err)
+	assert.Equal(t, firstCanonical, revisedCanonical)
+	revisedServices, err := compose.ServiceDigests(revised)
+	require.NoError(t, err)
+	assert.Equal(t, firstServices, revisedServices)
 
 	imageChanged := loadReleaseCompose(t, strings.Replace(releaseCompose, "example/api:1", "example/api:2", 1))
 	imageDigests, err := compose.ServiceDigests(imageChanged)

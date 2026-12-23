@@ -17,6 +17,8 @@ const (
 	MaxReleaseSourceRunes = 64
 	// MaxReleaseExternalIDRunes bounds an external release identity.
 	MaxReleaseExternalIDRunes = 512
+	// MaxReleaseRevisionRunes accommodates Git SHA-1 and SHA-256 object IDs.
+	MaxReleaseRevisionRunes = 64
 	// MaxReleaseAuthorRunes bounds a release author identity.
 	MaxReleaseAuthorRunes = 256
 )
@@ -28,6 +30,8 @@ type ReleaseDescriptor struct {
 	Source string `yaml:"source" json:"source"`
 	// ExternalID identifies the release within Source.
 	ExternalID string `yaml:"external_id" json:"external_id"`
+	// Revision identifies the application source used for this release, if known.
+	Revision string `yaml:"revision,omitempty" json:"revision,omitempty"`
 	// Author identifies the release author supplied by the external system.
 	Author string `yaml:"author" json:"author"`
 	// Body is the full untrusted external Markdown description.
@@ -35,9 +39,10 @@ type ReleaseDescriptor struct {
 }
 
 type releaseField struct {
-	name  string
-	limit int
-	set   func(*ReleaseDescriptor, string)
+	optional bool
+	name     string
+	limit    int
+	set      func(*ReleaseDescriptor, string)
 }
 
 var releaseFields = []releaseField{
@@ -46,6 +51,9 @@ var releaseFields = []releaseField{
 	}},
 	{name: "external_id", limit: MaxReleaseExternalIDRunes, set: func(value *ReleaseDescriptor, raw string) {
 		value.ExternalID = strings.TrimSpace(raw)
+	}},
+	{name: "revision", optional: true, limit: MaxReleaseRevisionRunes, set: func(value *ReleaseDescriptor, raw string) {
+		value.Revision = strings.TrimSpace(raw)
 	}},
 	{name: "author", limit: MaxReleaseAuthorRunes, set: func(value *ReleaseDescriptor, raw string) {
 		value.Author = strings.TrimSpace(raw)
@@ -113,6 +121,9 @@ func decodeReleaseDescriptor(serviceName string, rawRelease any) (ReleaseDescrip
 	for _, field := range releaseFields {
 		known[field.name] = struct{}{}
 		raw, exists := values[field.name]
+		if !exists && field.optional {
+			continue
+		}
 		if !exists {
 			issues = append(issues, releaseValidationIssue(serviceName, field.name, IssueCodeRequired, "required"))
 			continue
