@@ -627,11 +627,13 @@ func (s *Service) GetChat(ctx context.Context, id string) (domain.ChatHistory, b
 	}
 	defer unlock()
 
+	// The postmortem tool commits its reply outside historyLocks. Capture the
+	// poll target first so a read just before that commit can still resume it.
+	active := s.activeChatRequest(id)
 	stored, ok, err := s.conversationHistory.ReadChat(ctx, id)
 	if err != nil || !ok {
 		return domain.ChatHistory{}, ok, err
 	}
-	active := s.runs.getStarted(id)
 
 	messages := make([]domain.ChatMessage, 0, len(stored.Turns))
 	for _, turn := range stored.Turns {
@@ -661,16 +663,26 @@ func (s *Service) GetChat(ctx context.Context, id string) (domain.ChatHistory, b
 		Unread: stored.Unread, ReadOnly: stored.ReadOnly, IncidentInvestigation: stored.IncidentInvestigation,
 		Usage: stored.Usage, Messages: messages,
 	}
-	if active != nil {
-		progress := active.snapshot(s.config.Localizer)
-		if progress.Status == domain.StatusInProgress {
-			history.ActiveRequest = &domain.ActiveChatRequest{
-				RequestID: active.requestID, Activity: progress.Activity, Progress: progress.Progress,
-				Cancellable: progress.Cancellable,
-			}
-		}
+	// A saved answer already includes the artifact, even if the worker is still finishing.
+	if len(messages) > 0 && messages[len(messages)-1].Role == "user" {
+		history.ActiveRequest = active
 	}
 	return history, true, nil
+}
+
+func (s *Service) activeChatRequest(id string) *domain.ActiveChatRequest {
+	run := s.runs.getStarted(id)
+	if run == nil {
+		return nil
+	}
+	progress := run.snapshot(s.config.Localizer)
+	if progress.Status != domain.StatusInProgress {
+		return nil
+	}
+	return &domain.ActiveChatRequest{
+		RequestID: run.requestID, Activity: progress.Activity, Progress: progress.Progress,
+		Cancellable: progress.Cancellable,
+	}
 }
 
 func (s *Service) publishPromptRejection(ctx context.Context, prompt string) {

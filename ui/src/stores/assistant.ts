@@ -189,7 +189,7 @@ export const useAssistantStore = defineStore("assistant", {
       }
       if (await this.refreshChat(conversationID, signal)) this.historyOpen = false;
     },
-    async refreshChat(conversationID: string, signal?: AbortSignal, notice?: string) {
+    async refreshChat(conversationID: string, signal?: AbortSignal, failure?: AssistantChatResponse) {
       const previousGeneration = this.chatGeneration;
       const chat = await getAssistantChat(conversationID, signal);
       if (signal?.aborted || !this.isCurrentChat(previousGeneration)) {
@@ -220,7 +220,7 @@ export const useAssistantStore = defineStore("assistant", {
       this.unreadReplySequence = chat.unread
         ? chat.messages.filter((message) => message.role === "assistant").at(-1)?.sequence
         : undefined;
-      if (notice) this.pushMessage("system", notice);
+      if (failure) this.pushRequestFailure(failure);
       if (active) {
         void this.resumeAssistantMessage(chat.id, active.request_id, generation);
       }
@@ -337,9 +337,13 @@ export const useAssistantStore = defineStore("assistant", {
       }
 
       this.clearActivity();
-      this.pushMessage("system", response
+      this.pushRequestFailure(response);
+    },
+    pushRequestFailure(response?: AssistantChatResponse) {
+      const message = response
         ? response.error_message || t("assistant.status", { status: response.status })
-        : t("assistant.timeout"));
+        : t("assistant.timeout");
+      this.pushMessage("system", message, { activity: response?.activity });
     },
     showRequestError(error: unknown) {
       this.chatHistoryStale = true;
@@ -405,9 +409,9 @@ export const useAssistantStore = defineStore("assistant", {
         if (conversationID && (response?.status === "failed" || response?.status === "rejected")) {
           // Another client may own the running request, or the server may have rejected our optimistic turn.
           this.chatHistoryStale = true;
-          const notice = response.error_message || t("assistant.status", { status: response.status });
-          this.pushMessage("system", notice);
-          await this.refreshChat(conversationID, undefined, notice);
+          this.clearActivity();
+          this.pushRequestFailure(response);
+          await this.refreshChat(conversationID, undefined, response);
         } else {
           await this.finishAssistantMessage(response);
         }

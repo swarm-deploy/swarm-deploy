@@ -799,6 +799,36 @@ describe("Assistant Drawer", () => {
     wrapper.unmount();
   });
 
+  it.each(["new", "existing", "resumed"])("keeps tool activity on generation failure (%s chat)", async (mode) => {
+    const chat = savedChat(mode === "resumed" ? { request_id: "request" } : undefined);
+    const get = vi.spyOn(assistantApi, "getAssistantChat").mockResolvedValue(chat);
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [chat] });
+    vi.spyOn(assistantApi, "getAssistantSuggestions").mockResolvedValue({ suggestions: [] });
+    vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({
+      status: "failed", request_id: "request", conversation_id: chat.id, error_message: "Generation failed",
+      activity: [activityItem(), activityItem({ id: "2", title: "Getting logs", status: "failed" })],
+    });
+
+    const { wrapper, store } = await mountDrawer(`/?assistant=${mode === "new" ? "new" : chat.id}`);
+    if (mode !== "resumed") {
+      await store.sendMessage("Check the cluster");
+      await flushPromises();
+    }
+
+    if (mode === "existing") expect(get).toHaveBeenCalledTimes(2);
+    expect(store.pending).toBe(false);
+    expect(store.activity).toEqual([]);
+    expect(wrapper.findAll(".assistant-activity-live")).toHaveLength(0);
+    const notice = wrapper.get(".assistant-chat-message-system");
+    expect(notice.text()).toContain("Generation failed");
+    const rows = notice.findAll(".assistant-activity-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].text()).toContain("Searching alerts");
+    expect(rows[1].text()).toContain("Getting logs");
+    expect(rows[1].get(".sr-only").text()).toBe("Failed");
+    wrapper.unmount();
+  });
+
   it("keeps live argument disclosure across polls and uses the final snapshot in history", async () => {
     vi.useFakeTimers();
     const pinia = createPinia();

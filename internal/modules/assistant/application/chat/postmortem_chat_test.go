@@ -120,6 +120,59 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 	assert.Equal(t, response.Artifacts[0], chat.Turns[3].Artifacts[0])
 }
 
+func TestGetChatDuringPostmortemCommit(t *testing.T) {
+	question := domain.Turn{Role: "user", Content: "Create a postmortem"}
+	reply := domain.Turn{
+		Sequence: 1, Role: "assistant", Content: "Postmortem created.",
+		Artifacts: []domain.Artifact{{Type: domain.ArtifactTypePostmortem, ID: "report"}},
+	}
+	for _, tc := range []struct {
+		name         string
+		replyVisible bool
+	}{
+		{name: "run finishes after the database snapshot"},
+		{name: "reply commits before the run finishes", replyVisible: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			history := domain.NewMockConversationHistoryRepository(gomock.NewController(t))
+			service := &Service{
+				config:              Config{Localizer: testAssistantTexts(t, "en")},
+				conversationHistory: history, runs: newRunManager(), historyLocks: newHistoryLocker(),
+			}
+			run := newChatRun("request", "chat", question, false, false)
+			run.markStarted(nil)
+			service.runs.runs[run.requestID] = run
+			history.EXPECT().ReadChat(gomock.Any(), "chat").DoAndReturn(func(context.Context, string) (domain.Chat, bool, error) {
+				stored := domain.Chat{ID: "chat", Turns: []domain.Turn{question}}
+				if tc.replyVisible {
+					stored.Turns = append(stored.Turns, reply)
+				} else {
+					// The tool can commit independently of the chat history lock.
+					run.complete(reply, &reply.Sequence, nil)
+				}
+				return stored, true, nil
+			})
+
+			chat, found, err := service.GetChat(t.Context(), "chat")
+			require.NoError(t, err)
+			require.True(t, found)
+			if tc.replyVisible {
+				require.Len(t, chat.Messages, 2)
+				assert.Equal(t, reply.Artifacts, chat.Messages[1].Artifacts)
+				assert.Nil(t, chat.ActiveRequest, "polling would append the same reply twice")
+				return
+			}
+			require.Len(t, chat.Messages, 1)
+			require.NotNil(t, chat.ActiveRequest)
+			pending := service.runs.get(chat.ActiveRequest.RequestID)
+			require.NotNil(t, pending)
+			final := awaitRun(t.Context(), pending, time.Second, service.config.Localizer)
+			assert.Equal(t, domain.StatusCompleted, final.Status)
+			assert.Equal(t, reply.Artifacts, final.Artifacts)
+		})
+	}
+}
+
 func TestPostmortemToolFailureDoesNotFallBackToModelGeneration(t *testing.T) {
 	var chatCalls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
