@@ -1,0 +1,98 @@
+name: Assistant E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Single scenario ID from testenv/experiment/scenarios-short.json
+        required: true
+        default: S09-postmortem
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    if: github.ref_type == 'branch'
+    outputs:
+      assistant: ${{ steps.diff.outputs.assistant }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check assistant changes
+        id: diff
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF_NAME" == "$DEFAULT_BRANCH" ]]; then
+            base=$(git rev-parse HEAD^1)
+          else
+            base=$(git merge-base "refs/remotes/origin/$DEFAULT_BRANCH" HEAD)
+          fi
+          files=$(git diff --name-only --no-renames "$base" HEAD -- internal/modules/assistant/)
+          if [[ -n "$files" ]]; then
+            echo "assistant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipped E2E. No assistant changes between $base and $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.assistant == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency: assistant-e2e
+    env:
+      SCENARIO: ${{ inputs.scenario }}
+      EXPERIMENT_MODEL_CONFIG: ${{ github.workspace }}/testenv/experiment/openrouter-free.json
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check scenario and free model availability
+        env:
+          HAS_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }}
+        run: |
+          if [[ "$HAS_KEY" != true ]]; then
+            echo "::error::Set the OPENROUTER_API_KEY Actions secret"
+            exit 1
+          fi
+          python3 testenv/experiment/ci.py check
+
+      - uses: actions/setup-go@7b8cf10d4e4a01d4992d18a89f4d7dc5a3e6d6f4 # v4
+        with:
+          go-version-file: go.mod
+
+      - name: Build and prepare isolated Swarm
+        run: |
+          gateway=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+          echo "GATEWAY=$gateway" >> "$GITHUB_ENV"
+          sed -i -e "s/172\.17\.0\.1:18090/$gateway:18090/" \
+            -e 's/reasoningEffort: ""/reasoningEffort: low/' \
+            -e 's/maxTokens: 1600/maxTokens: 4096/' testenv/experiment/swarm-deploy.yaml
+          python3 testenv/experiment/lab.py build C
+          python3 testenv/experiment/lab.py up
+          python3 testenv/experiment/prepare.py
+
+      - name: Run and verify the live dialog
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          key=$(mktemp)
+          trap 'rm -f "$key"; if [[ -n "${pid:-}" ]]; then kill "$pid" || true; fi' EXIT
+          printf '%s' "$OPENROUTER_API_KEY" > "$key"
+          unset OPENROUTER_API_KEY
+          python3 testenv/experiment/budget.py serve --bind "$GATEWAY" --key-path "$key" &
+          pid=$!
+          curl --noproxy '*' --retry 5 --retry-connrefused --silent --show-error -o /dev/null "http://$GATEWAY:18090/"
+          python3 testenv/experiment/ci.py run
+
+      - name: Remove isolated Swarm
+        if: always()
+        run: docker rm -f tool-load-20261209-dind || true

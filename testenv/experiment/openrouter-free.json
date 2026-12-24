@@ -1,0 +1,10 @@
+{
+  "base_url": "https://openrouter.ai/api/v1",
+  "model": "z-ai/glm-5.3:free",
+  "price_verified_at": "2026-12-24",
+  "input_usd_per_million": 0,
+  "output_usd_per_million": 0,
+  "attempt_reserve_usd": 0,
+  "max_billable_input_tokens": 1048576,
+  "max_billable_output_tokens": 4096
+}

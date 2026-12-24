@@ -2,6 +2,23 @@
 
 The current build uses the tool-native Core + Extended `tool_load` architecture by default. This lab provides reusable assistant regression scenarios with a bounded model budget.
 
+## Manual live E2E
+
+Add an OpenRouter key as the GitHub Actions secret `OPENROUTER_API_KEY`.
+In **Actions → Assistant E2E → Run workflow**, select a trusted branch containing
+the workflow and enter one ID from [scenarios-short.json](scenarios-short.json).
+The default `S09-postmortem` checks the saved report and its references.
+
+The job compares the branch with its merge base with the default branch. On the
+default branch it checks the last commit against its first parent. Without a
+change under `internal/modules/assistant/`, the live job is skipped.
+
+The gateway sends synthetic testenv data to `z-ai/glm-5.3:free` on OpenRouter.
+The job checks pricing and tool support before building, allows up to 24 calls
+in five minutes, and has no paid fallback. Free capacity and rate limits apply.
+Review the dialog in the job summary for diagnostic accuracy. Automated checks
+cover upstream responses, dialog completion and recorded runtime facts.
+
 ## Isolated test environment
 
 Requirements: Linux Docker with privileged DinD and Compose v2, Git, Python 3.12+,

@@ -62,8 +62,11 @@ def validate_settings():
         raise ValueError("upstream must be an HTTPS URL without embedded credentials")
     if not SETTINGS.get("model") or not SETTINGS.get("price_verified_at"):
         raise ValueError("model and verified regional pricing date are required")
-    if any(not isinstance(n, (int, float)) or not math.isfinite(n) or n <= 0
-           for n in (INPUT_PRICE, OUTPUT_PRICE, RESERVE)):
+    if INPUT_PRICE == OUTPUT_PRICE == RESERVE == 0:
+        if SETTINGS["base_url"] != "https://openrouter.ai/api/v1" or not SETTINGS["model"].endswith(":free"):
+            raise ValueError("zero rates require a free OpenRouter model")
+    elif any(not isinstance(n, (int, float)) or not math.isfinite(n) or n <= 0
+             for n in (INPUT_PRICE, OUTPUT_PRICE, RESERVE)):
         raise ValueError("positive finite rates and reservation required")
     for key in ("max_billable_input_tokens", "max_billable_output_tokens"):
         if type(SETTINGS.get(key)) is not int or SETTINGS[key] < 2048:
@@ -164,6 +167,10 @@ def invoke(payload, key_path, traceparent=""):
         raise ValueError("only standard tier allowed")
     recorded_payload = dict(payload)
     payload = dict(payload, model=model, **SETTINGS.get("request_options", {}))
+    if RESERVE == 0:
+        if "models" in payload or "plugins" in payload:
+            raise ValueError("no fallback models or plugins in free runs")
+        payload["provider"] = {"max_price": {"prompt": 0, "completion": 0, "request": 0}}
     raw = json.dumps(payload, ensure_ascii=False).encode()
     if len(raw) > 160_000:
         raise ValueError("request body exceeds experiment bound")
