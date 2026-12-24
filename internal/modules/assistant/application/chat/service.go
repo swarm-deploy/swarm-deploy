@@ -259,7 +259,7 @@ func (s *Service) Chat(ctx context.Context, request domain.ChatRequest) domain.C
 			}
 		}
 
-		return awaitRun(ctx, run, waitTimeout)
+		return awaitRun(ctx, run, waitTimeout, s.config.Localizer)
 	}
 
 	question := domain.Turn{Role: "user", Content: message, Context: slices.Clone(request.Context)}
@@ -312,7 +312,7 @@ func (s *Service) Chat(ctx context.Context, request domain.ChatRequest) domain.C
 		s.startRun(ctx, run, domain.SaveOptions{CreatedBy: request.CreatedBy, ReadOnly: run.readOnly, Title: title})
 	}
 
-	return awaitRun(ctx, run, waitTimeout)
+	return awaitRun(ctx, run, waitTimeout, s.config.Localizer)
 }
 
 func (s *Service) runCreationErrorResponse(conversationID, requestID string, readErr error) domain.ChatResponse {
@@ -415,10 +415,10 @@ func (s *Service) runAssistant(
 
 	conversationID := run.conversationID
 
-	run.addActivity(s.config.Localizer.Text("progress.analyze"))
+	run.setProgress(s.config.Localizer.Text("progress.analyze"))
 	runCtx = domain.WithCommitGuard(runCtx, run.beginCommit)
 	turn := s.operations.BeginTurn(conversationID)
-	result, err := s.engine.Run(runCtx, turn, history, run.question, run.readOnly, run.addActivity)
+	result, err := s.engine.Run(runCtx, turn, history, run.question, run.readOnly, run.setProgress, run.recordToolCall)
 
 	// The cache can expire during generation. Rebuild from the snapshot read before saving the question.
 	history = append(history, run.question)
@@ -444,7 +444,7 @@ func (s *Service) runAssistant(
 	}
 
 	reply := domain.Turn{
-		Role: "assistant", Content: answer, Activity: run.activitySnapshot(), Selection: turn.Selection(),
+		Role: "assistant", Content: answer, Selection: turn.Selection(),
 		Navigation: turn.Navigation(),
 		Artifacts:  append([]domain.Artifact(nil), turn.Artifacts()...),
 		ToolCalls:  append([]domain.ToolCall(nil), result.ToolCalls...),
@@ -454,7 +454,6 @@ func (s *Service) runAssistant(
 	if result.PersistedReplySequence != nil {
 		sequence = *result.PersistedReplySequence
 		// The postmortem application service already saved this exact reply and artifact atomically.
-		reply.Activity = nil
 		reply.ToolCalls = postmortemReplyToolCalls(result.ToolCalls)
 		_, _ = s.persistConversation(ctx, conversationID, options, result.Usage)
 	} else {
@@ -640,11 +639,20 @@ func (s *Service) GetChat(ctx context.Context, id string) (domain.ChatHistory, b
 		if turn.Role == "user" {
 			references = slices.Clone(turn.Context)
 		}
+		var activity []domain.Activity
+		var legacyActivity []string
+		if len(turn.ToolCalls) > 0 {
+			activity = projectActivity(s.config.Localizer, activityCalls(turn.ToolCalls))
+		} else {
+			legacyActivity = slices.Clone(turn.Activity)
+		}
 		messages = append(messages, domain.ChatMessage{
 			Sequence: turn.Sequence, CreatedAt: turn.CreatedAt, Role: turn.Role, Content: turn.Content,
-			Context: references, Activity: append([]string(nil), turn.Activity...), Selection: turn.Selection,
-			Navigation: turn.Navigation,
-			Artifacts:  append([]domain.Artifact(nil), turn.Artifacts...),
+			Context: references, Selection: turn.Selection,
+			Activity:       activity,
+			LegacyActivity: legacyActivity,
+			Navigation:     turn.Navigation,
+			Artifacts:      append([]domain.Artifact(nil), turn.Artifacts...),
 		})
 	}
 
@@ -654,9 +662,12 @@ func (s *Service) GetChat(ctx context.Context, id string) (domain.ChatHistory, b
 		Usage: stored.Usage, Messages: messages,
 	}
 	if active != nil {
-		progress := active.snapshot()
-		history.ActiveRequest = &domain.ActiveChatRequest{
-			RequestID: active.requestID, Activity: progress.Activity, Cancellable: progress.Cancellable,
+		progress := active.snapshot(s.config.Localizer)
+		if progress.Status == domain.StatusInProgress {
+			history.ActiveRequest = &domain.ActiveChatRequest{
+				RequestID: active.requestID, Activity: progress.Activity, Progress: progress.Progress,
+				Cancellable: progress.Cancellable,
+			}
 		}
 	}
 	return history, true, nil

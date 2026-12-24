@@ -8,7 +8,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { ApiError } from "../../api/client";
 import * as cronApi from "../../api/cron";
 import * as assistantApi from "../../api/assistant";
-import type { AssistantChatHistory, AssistantChatResponse, AssistantPostmortem, AssistantSuggestion } from "../../api/types";
+import type { AssistantActivity, AssistantChatHistory, AssistantChatResponse, AssistantPostmortem, AssistantSuggestion } from "../../api/types";
 import { i18n } from "../../i18n";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
@@ -349,7 +349,7 @@ describe("Assistant Drawer", () => {
         conversation_id: "created",
         request_id: "request-id",
         read_only: false,
-        activity: ["Routing request"],
+        progress: "Routing request",
         poll_after_ms: 1,
       })
       .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
@@ -799,6 +799,67 @@ describe("Assistant Drawer", () => {
     wrapper.unmount();
   });
 
+  it("keeps live argument disclosure across polls and uses the final snapshot in history", async () => {
+    vi.useFakeTimers();
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    const store = useAssistantStore();
+    const live = activityItem({ status: "in_progress", duration_ms: undefined });
+    const completed = activityItem({ duration_ms: 0 });
+    const restored = savedChat({ request_id: "request-id", activity: [live] });
+    const get = vi.spyOn(assistantApi, "getAssistantChat").mockResolvedValueOnce(restored);
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [] });
+    const polls: Array<(response: AssistantChatResponse) => void> = [];
+    vi.spyOn(store, "requestAssistant").mockImplementation(() =>
+      new Promise((resolve) => { polls.push(resolve); }),
+    );
+    await router.push("/?assistant=chat-1");
+    const wrapper = mount(AssistantDrawer, { global: { plugins: [pinia, router] } });
+    await flushPromises();
+
+    const inProgress = { status: "in_progress", conversation_id: "chat-1", request_id: "request-id", poll_after_ms: 100 } as const;
+    const details = wrapper.get<HTMLDetailsElement>(".assistant-activity-details");
+    details.element.open = true;
+    const row = () => wrapper.get(".assistant-activity-row");
+    await row().trigger("click");
+    expect(row().attributes("aria-expanded")).toBe("true");
+    expect(wrapper.get(".assistant-activity-arguments").text()).toBe('alert_list(status="open", limit=10)');
+    expect(row().text()).toContain("In progress");
+
+    polls[0]({ ...inProgress, activity: [completed], progress: "Generating response" });
+    await flushPromises();
+    expect(wrapper.findAll(".assistant-activity-row")).toHaveLength(1);
+    expect(details.element.open).toBe(true);
+    expect(row().attributes("aria-expanded")).toBe("true");
+    expect(row().text()).toContain("Completed");
+    expect(row().text()).toContain("0 ms");
+    await row().trigger("click");
+    expect(row().attributes("aria-expanded")).toBe("false");
+
+    await vi.advanceTimersByTimeAsync(100);
+    polls[1]({ ...inProgress, activity: [] });
+    await flushPromises();
+    expect(wrapper.find(".assistant-activity-details").exists()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(100);
+    polls[2]({ ...inProgress, status: "completed", answer: "Healthy", answer_sequence: 1, activity: [completed] });
+    await flushPromises();
+    expect(wrapper.get<HTMLDetailsElement>(".assistant-activity-details").element.open).toBe(false);
+    expect(wrapper.get(".assistant-chat-message-assistant").text()).toContain("Healthy");
+
+    get.mockResolvedValue({
+      ...restored, active_request: undefined,
+      messages: [...restored.messages, { role: "assistant", content: "Healthy", sequence: 1, activity: [completed] }],
+    });
+    await router.push("/");
+    await router.push("/?assistant=chat-1");
+    await flushPromises();
+    expect(wrapper.get<HTMLDetailsElement>(".assistant-activity-details").element.open).toBe(false);
+    expect(wrapper.findAll(".assistant-activity-row")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it("resumes a running reply when the chat is reopened", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
@@ -807,7 +868,7 @@ describe("Assistant Drawer", () => {
     store.loadChats = vi.fn(async () => undefined);
     vi.spyOn(assistantApi, "getAssistantChat").mockResolvedValue(savedChat({
       request_id: "request-id",
-      activity: ["Routing request"],
+      progress: "Routing request",
     }));
     let finish!: (response: AssistantChatResponse) => void;
     const request = vi.spyOn(store, "requestAssistant")
@@ -892,7 +953,7 @@ describe("Assistant Drawer", () => {
     await router.push("/?assistant=chat-b");
     await flushPromises();
     loadFirst({
-      ...savedChat({ request_id: "request-a", activity: ["Routing request"] }),
+      ...savedChat({ request_id: "request-a", progress: "Routing request" }),
       id: "chat-a",
       messages: [{ role: "user", content: "Question A", sequence: 0 }],
     });
@@ -975,9 +1036,15 @@ describe("Assistant Drawer", () => {
     await button.trigger("click");
     expect(stop).toHaveBeenCalledExactlyOnceWith(chat.id, "running");
     expect(store.pending).toBe(true);
-    finish({ status: "cancelled", request_id: "running", conversation_id: chat.id });
+    finish({
+      status: "cancelled", request_id: "running", conversation_id: chat.id,
+      activity: [activityItem({ status: "cancelled" })],
+    });
     await flushPromises();
     expect(wrapper.text()).toContain(notice);
+    const activity = wrapper.get(".assistant-chat-message-system .assistant-activity-details");
+    expect(activity.attributes()).not.toHaveProperty("open");
+    expect(activity.get(".assistant-activity-row .sr-only").text()).toBe(locale === "en" ? "Cancelled" : "Отменено");
     expect(input.element.value).toBe("Follow up");
     expect(form.find("#assistant-chat-stop").exists()).toBe(false);
     expect(form.find("#assistant-chat-send").exists()).toBe(true);
@@ -1032,6 +1099,7 @@ describe("Assistant Drawer", () => {
       .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
       .mockResolvedValueOnce({
         status: "completed", conversation_id: "separate", request_id: "second", read_only: false, answer: "New answer",
+        activity: [activityItem({ title: "New activity" })],
       });
     await router.push("/?assistant=new");
     const wrapper = mount(AssistantDrawer, { global: { plugins: [pinia, router] } });
@@ -1050,11 +1118,16 @@ describe("Assistant Drawer", () => {
     await form.trigger("submit");
     await flushPromises();
     expect(request.mock.calls[1][0].conversation_id).toBeUndefined();
-    finish({ status: "completed", conversation_id: chat.id, request_id: "running", read_only: false, answer: "Old answer" });
+    finish({
+      status: "completed", conversation_id: chat.id, request_id: "running", read_only: false, answer: "Old answer",
+      activity: [activityItem({ title: "Old activity" })],
+    });
     await flushPromises();
     expect(router.currentRoute.value.query.assistant).toBe("separate");
     expect(wrapper.get(".assistant-chat-message-assistant").text()).toContain("New answer");
     expect(wrapper.text()).not.toContain("Old answer");
+    expect(wrapper.get(".assistant-activity-row").text()).toContain("New activity");
+    expect(wrapper.text()).not.toContain("Old activity");
     wrapper.unmount();
   });
 
@@ -1093,6 +1166,18 @@ describe("Assistant Drawer", () => {
     wrapper.unmount();
   });
 });
+
+function activityItem(overrides: Partial<AssistantActivity> = {}): AssistantActivity {
+  return {
+    id: "1",
+    tool: "alert_list",
+    title: "Searching alerts",
+    arguments: { status: "open", limit: 10 },
+    status: "completed",
+    duration_ms: 2,
+    ...overrides,
+  };
+}
 
 function savedChat(activeRequest?: AssistantChatHistory["active_request"]): AssistantChatHistory {
   return {
@@ -1194,7 +1279,7 @@ describe("Assistant artifacts", () => {
           role: "assistant",
           content: "Published the proposal.",
           sequence: 1,
-          activity: ["Published Git branch"],
+          activity: [activityItem({ title: "Published Git branch" })],
           artifacts: [
             { type: "pull_request", label: "PR #42", url: "https://example.com/pull/42" },
             { type: "git_branch", label: branch },
@@ -1530,7 +1615,7 @@ describe("Assistant reply sharing", () => {
   function chatWithReplies() {
     const chat = savedChat();
     chat.messages.push(
-      { role: "assistant", content: markdown, sequence: 1, activity: ["Tool output"],
+      { role: "assistant", content: markdown, sequence: 1, activity: [activityItem({ title: "Tool output" })],
         artifacts: [{ type: "git_branch", label: "branch-name" }] },
       { role: "user", content: "Next question", sequence: 2 },
       { role: "assistant", content: "Another answer", sequence: 3 },

@@ -184,6 +184,8 @@ components:
       $ref: './assistant.yaml#/components/schemas/AssistantChatRequest'
     AssistantChatResponse:
       $ref: './assistant.yaml#/components/schemas/AssistantChatResponse'
+    AssistantActivity:
+      $ref: './assistant.yaml#/components/schemas/AssistantActivity'
     AssistantTokenUsage:
       $ref: './assistant.yaml#/components/schemas/AssistantTokenUsage'
     AssistantChatSummary:

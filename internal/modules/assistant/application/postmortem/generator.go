@@ -659,10 +659,15 @@ func isFocusedInvestigationTool(name string) bool {
 func prioritizeEvidenceToolCalls(calls []domain.ToolCall) []domain.ToolCall {
 	filtered := make([]domain.ToolCall, 0, len(calls))
 	for _, call := range calls {
+		if call.ConfirmedOperation {
+			continue
+		}
 		switch call.Name {
 		case "tool_load", "operation_prepare", "operation_blocked", "postmortem_generate":
 			continue
 		}
+		call.StartedAt = time.Time{}
+		call.FinishedAt = time.Time{}
 		filtered = append(filtered, call)
 	}
 	slices.SortStableFunc(filtered, func(a, b domain.ToolCall) int {

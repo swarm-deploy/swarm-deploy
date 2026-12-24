@@ -52,7 +52,7 @@ func (h *Handler) GetAssistantChat(
 			Role:       toGeneratedAssistantChatMessageRole(message.Role),
 			Content:    message.Content,
 			Context:    toGeneratedAssistantContexts(message.Context),
-			Activity:   append([]string(nil), message.Activity...),
+			Activity:   toGeneratedAssistantActivity(message.Activity),
 			Selection:  toGeneratedAssistantSelection(message.Selection),
 			Navigation: h.toGeneratedAssistantNavigation(message.Navigation),
 			Artifacts:  toGeneratedAssistantArtifacts(message.Artifacts),
@@ -163,7 +163,8 @@ func toGeneratedAssistantActiveChatRequest(
 	return generated.NewOptAssistantActiveChatRequest(generated.AssistantActiveChatRequest{
 		RequestID:   request.RequestID,
 		Cancellable: request.Cancellable,
-		Activity:    append([]string(nil), request.Activity...),
+		Activity:    toGeneratedAssistantActivity(request.Activity),
+		Progress:    httpresponse.OptString(request.Progress),
 	})
 }
 

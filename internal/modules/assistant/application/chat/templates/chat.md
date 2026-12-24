@@ -34,6 +34,12 @@
 
 **{{ t "export.activity" }}**
 {{ range . }}
+- {{ .Title }} · {{ t (printf "activity.status.%s" .Status) }}{{ if .DurationMS }} · {{ .DurationMS }} {{ t "activity.ms" }}{{ end }}
+{{- end }}
+{{- else with .LegacyActivity }}
+
+**{{ t "export.activity" }}**
+{{ range . }}
 - {{ . }}
 {{- end }}
 {{- end }}
@@ -48,7 +54,10 @@
 {{- with .ActiveRequest }}
 
 _{{ t "export.pending" }}_
-{{- range .Activity }}
+{{- with .Progress }}
 - {{ . }}
+{{- end }}
+{{- range .Activity }}
+- {{ .Title }} · {{ t (printf "activity.status.%s" .Status) }}{{ if .DurationMS }} · {{ .DurationMS }} {{ t "activity.ms" }}{{ end }}
 {{- end }}
 {{- end }}

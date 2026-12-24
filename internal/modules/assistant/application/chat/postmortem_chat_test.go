@@ -27,6 +27,8 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch chatCalls.Add(1) {
 		case 1:
+			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("alert-call", "alert_get")})
+		case 2:
 			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
 		default:
 			t.Fatal("postmortem terminal tool must not require another model completion")
@@ -63,13 +65,21 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 		ParametersJSONSchema: map[string]any{"type": "object"}, Request: struct{}{},
 		Terminal: true, TerminalOnError: true,
 	}
-	toolExecutor.EXPECT().Definitions().Return([]routing.ToolDefinition{definition}).AnyTimes()
+	toolExecutor.EXPECT().Definitions().Return([]routing.ToolDefinition{
+		definition,
+		{Name: config.AssistantToolNameAlertGet, Tier: routing.ToolTierCore, Description: "Get alert"},
+	}).AnyTimes()
+	toolExecutor.EXPECT().Execute(gomock.Any(), routing.Request{ToolName: "alert_get", ToolCallID: "alert-call", Payload: "{}"}).
+		Return(`{"alert":{"id":"alert-2"}}`, nil)
 	toolExecutor.EXPECT().Execute(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, request routing.Request) (string, error) {
 			assert.Equal(t, "postmortem_generate", request.ToolName)
 			execution, ok := routing.ExecutionContextFrom(ctx)
 			require.True(t, ok)
 			assert.Equal(t, "incident-chat", execution.ConversationID)
+			require.Len(t, execution.ToolCalls, 1)
+			assert.Equal(t, "alert_get", execution.ToolCalls[0].Name)
+			assert.Equal(t, `{"alert":{"id":"alert-2"}}`, execution.ToolCalls[0].Result)
 			result, generateErr := postmortemService.Generate(ctx, execution.ConversationID, domain.CurrentInvestigation{ToolCalls: execution.ToolCalls, Investigated: execution.Investigated})
 			if generateErr != nil {
 				return "", generateErr
@@ -81,7 +91,7 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 
 	assistantService := newRoutingTestServiceWithHistory(
 		t, server.URL, serviceStore(t, nil), toolExecutor,
-		[]string{"postmortem_generate"}, history,
+		[]string{"alert_get", "postmortem_generate"}, history,
 	)
 	response := assistantService.Chat(t.Context(), domain.ChatRequest{
 		ConversationID: "incident-chat", Message: "Составь postmortem",
@@ -90,7 +100,15 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 	assert.Equal(t, "Postmortem created.", response.Answer)
 	require.Len(t, response.Artifacts, 1)
 	assert.Equal(t, domain.ArtifactTypePostmortem, response.Artifacts[0].Type)
-	assert.Equal(t, int64(1), chatCalls.Load())
+	assert.Equal(t, int64(2), chatCalls.Load())
+	require.Len(t, response.Activity, 1)
+	assert.Equal(t, "alert_get", response.Activity[0].Tool)
+	assert.Equal(t, "1", response.Activity[0].ID)
+	require.NotNil(t, response.Activity[0].DurationMS)
+	reopened, _, err := assistantService.GetChat(t.Context(), "incident-chat")
+	require.NoError(t, err)
+	require.Len(t, reopened.Messages, 4)
+	assert.Equal(t, response.Activity, reopened.Messages[3].Activity)
 
 	chat, found, err := history.ReadChat(t.Context(), "incident-chat")
 	require.NoError(t, err)

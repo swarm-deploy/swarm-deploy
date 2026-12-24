@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-faster/errors"
+	"github.com/go-faster/jx"
 )
 
 // AddNodeLabelNoContent is response for AddNodeLabel operation.
@@ -546,9 +547,11 @@ func (s *AlertsResponse) SetAlerts(val []Alert) {
 // Ref: #/components/schemas/AssistantActiveChatRequest
 type AssistantActiveChatRequest struct {
 	// Whether the user can still stop generation of this reply.
-	Cancellable bool     `json:"cancellable"`
-	RequestID   string   `json:"request_id"`
-	Activity    []string `json:"activity"`
+	Cancellable bool   `json:"cancellable"`
+	RequestID   string `json:"request_id"`
+	// Localized generation stage while the request is in progress.
+	Progress OptString           `json:"progress"`
+	Activity []AssistantActivity `json:"activity"`
 }
 
 // GetCancellable returns the value of Cancellable.
@@ -561,8 +564,13 @@ func (s *AssistantActiveChatRequest) GetRequestID() string {
 	return s.RequestID
 }
 
+// GetProgress returns the value of Progress.
+func (s *AssistantActiveChatRequest) GetProgress() OptString {
+	return s.Progress
+}
+
 // GetActivity returns the value of Activity.
-func (s *AssistantActiveChatRequest) GetActivity() []string {
+func (s *AssistantActiveChatRequest) GetActivity() []AssistantActivity {
 	return s.Activity
 }
 
@@ -576,9 +584,157 @@ func (s *AssistantActiveChatRequest) SetRequestID(val string) {
 	s.RequestID = val
 }
 
+// SetProgress sets the value of Progress.
+func (s *AssistantActiveChatRequest) SetProgress(val OptString) {
+	s.Progress = val
+}
+
 // SetActivity sets the value of Activity.
-func (s *AssistantActiveChatRequest) SetActivity(val []string) {
+func (s *AssistantActiveChatRequest) SetActivity(val []AssistantActivity) {
 	s.Activity = val
+}
+
+// One visible tool invocation. Lists are snapshots in start order.
+// Ref: #/components/schemas/AssistantActivity
+type AssistantActivity struct {
+	// Stable invocation ID within the reply.
+	ID string `json:"id"`
+	// Technical tool name.
+	Tool string `json:"tool"`
+	// Tool title in the installation language.
+	Title string `json:"title"`
+	// JSON arguments passed to the tool. Empty object when no arguments are available.
+	Arguments AssistantActivityArguments `json:"arguments"`
+	Status    AssistantActivityStatus    `json:"status"`
+	// Elapsed milliseconds rounded to the nearest millisecond. Omitted while running or when unknown.
+	DurationMs OptInt64 `json:"duration_ms"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantActivity) GetID() string {
+	return s.ID
+}
+
+// GetTool returns the value of Tool.
+func (s *AssistantActivity) GetTool() string {
+	return s.Tool
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantActivity) GetTitle() string {
+	return s.Title
+}
+
+// GetArguments returns the value of Arguments.
+func (s *AssistantActivity) GetArguments() AssistantActivityArguments {
+	return s.Arguments
+}
+
+// GetStatus returns the value of Status.
+func (s *AssistantActivity) GetStatus() AssistantActivityStatus {
+	return s.Status
+}
+
+// GetDurationMs returns the value of DurationMs.
+func (s *AssistantActivity) GetDurationMs() OptInt64 {
+	return s.DurationMs
+}
+
+// SetID sets the value of ID.
+func (s *AssistantActivity) SetID(val string) {
+	s.ID = val
+}
+
+// SetTool sets the value of Tool.
+func (s *AssistantActivity) SetTool(val string) {
+	s.Tool = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantActivity) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetArguments sets the value of Arguments.
+func (s *AssistantActivity) SetArguments(val AssistantActivityArguments) {
+	s.Arguments = val
+}
+
+// SetStatus sets the value of Status.
+func (s *AssistantActivity) SetStatus(val AssistantActivityStatus) {
+	s.Status = val
+}
+
+// SetDurationMs sets the value of DurationMs.
+func (s *AssistantActivity) SetDurationMs(val OptInt64) {
+	s.DurationMs = val
+}
+
+// JSON arguments passed to the tool. Empty object when no arguments are available.
+type AssistantActivityArguments map[string]jx.Raw
+
+func (s *AssistantActivityArguments) init() AssistantActivityArguments {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type AssistantActivityStatus string
+
+const (
+	AssistantActivityStatusInProgress AssistantActivityStatus = "in_progress"
+	AssistantActivityStatusCompleted  AssistantActivityStatus = "completed"
+	AssistantActivityStatusFailed     AssistantActivityStatus = "failed"
+	AssistantActivityStatusCancelled  AssistantActivityStatus = "cancelled"
+)
+
+// AllValues returns all AssistantActivityStatus values.
+func (AssistantActivityStatus) AllValues() []AssistantActivityStatus {
+	return []AssistantActivityStatus{
+		AssistantActivityStatusInProgress,
+		AssistantActivityStatusCompleted,
+		AssistantActivityStatusFailed,
+		AssistantActivityStatusCancelled,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantActivityStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantActivityStatusInProgress:
+		return []byte(s), nil
+	case AssistantActivityStatusCompleted:
+		return []byte(s), nil
+	case AssistantActivityStatusFailed:
+		return []byte(s), nil
+	case AssistantActivityStatusCancelled:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantActivityStatus) UnmarshalText(data []byte) error {
+	switch AssistantActivityStatus(data) {
+	case AssistantActivityStatusInProgress:
+		*s = AssistantActivityStatusInProgress
+		return nil
+	case AssistantActivityStatusCompleted:
+		*s = AssistantActivityStatusCompleted
+		return nil
+	case AssistantActivityStatusFailed:
+		*s = AssistantActivityStatusFailed
+		return nil
+	case AssistantActivityStatusCancelled:
+		*s = AssistantActivityStatusCancelled
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Ref: #/components/schemas/AssistantArtifact
@@ -937,7 +1093,7 @@ type AssistantChatMessage struct {
 	Content   string                   `json:"content"`
 	// References saved with this user message.
 	Context    AssistantMessageContexts `json:"context"`
-	Activity   []string                 `json:"activity"`
+	Activity   []AssistantActivity      `json:"activity"`
 	Navigation []AssistantNavigation    `json:"navigation"`
 	Selection  OptAssistantSelection    `json:"selection"`
 	Artifacts  []AssistantArtifact      `json:"artifacts"`
@@ -969,7 +1125,7 @@ func (s *AssistantChatMessage) GetContext() AssistantMessageContexts {
 }
 
 // GetActivity returns the value of Activity.
-func (s *AssistantChatMessage) GetActivity() []string {
+func (s *AssistantChatMessage) GetActivity() []AssistantActivity {
 	return s.Activity
 }
 
@@ -1014,7 +1170,7 @@ func (s *AssistantChatMessage) SetContext(val AssistantMessageContexts) {
 }
 
 // SetActivity sets the value of Activity.
-func (s *AssistantChatMessage) SetActivity(val []string) {
+func (s *AssistantChatMessage) SetActivity(val []AssistantActivity) {
 	s.Activity = val
 }
 
@@ -1200,13 +1356,15 @@ type AssistantChatResponse struct {
 	Operation OptString `json:"operation"`
 	Answer    OptString `json:"answer"`
 	// Persisted sequence of the completed answer, when available.
-	AnswerSequence OptInt                `json:"answer_sequence"`
-	ErrorMessage   OptString             `json:"error_message"`
-	PollAfterMs    OptInt32              `json:"poll_after_ms"`
-	Activity       []string              `json:"activity"`
-	Navigation     []AssistantNavigation `json:"navigation"`
-	Selection      OptAssistantSelection `json:"selection"`
-	Artifacts      []AssistantArtifact   `json:"artifacts"`
+	AnswerSequence OptInt    `json:"answer_sequence"`
+	ErrorMessage   OptString `json:"error_message"`
+	PollAfterMs    OptInt32  `json:"poll_after_ms"`
+	// Localized generation stage while the request is in progress.
+	Progress   OptString             `json:"progress"`
+	Activity   []AssistantActivity   `json:"activity"`
+	Navigation []AssistantNavigation `json:"navigation"`
+	Selection  OptAssistantSelection `json:"selection"`
+	Artifacts  []AssistantArtifact   `json:"artifacts"`
 }
 
 // GetCancellable returns the value of Cancellable.
@@ -1269,8 +1427,13 @@ func (s *AssistantChatResponse) GetPollAfterMs() OptInt32 {
 	return s.PollAfterMs
 }
 
+// GetProgress returns the value of Progress.
+func (s *AssistantChatResponse) GetProgress() OptString {
+	return s.Progress
+}
+
 // GetActivity returns the value of Activity.
-func (s *AssistantChatResponse) GetActivity() []string {
+func (s *AssistantChatResponse) GetActivity() []AssistantActivity {
 	return s.Activity
 }
 
@@ -1349,8 +1512,13 @@ func (s *AssistantChatResponse) SetPollAfterMs(val OptInt32) {
 	s.PollAfterMs = val
 }
 
+// SetProgress sets the value of Progress.
+func (s *AssistantChatResponse) SetProgress(val OptString) {
+	s.Progress = val
+}
+
 // SetActivity sets the value of Activity.
-func (s *AssistantChatResponse) SetActivity(val []string) {
+func (s *AssistantChatResponse) SetActivity(val []AssistantActivity) {
 	s.Activity = val
 }
 

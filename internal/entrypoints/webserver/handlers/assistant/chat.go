@@ -6,6 +6,8 @@ import (
 	"math"
 	"net/http"
 
+	"github.com/go-faster/jx"
+
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
@@ -89,7 +91,8 @@ func (h *Handler) toGeneratedAssistantChatResponse(resp assistantdomain.ChatResp
 		Operation:      httpresponse.OptString(resp.Operation),
 		Answer:         httpresponse.OptString(resp.Answer),
 		ErrorMessage:   httpresponse.OptString(resp.ErrorMessage),
-		Activity:       append([]string(nil), resp.Activity...),
+		Activity:       toGeneratedAssistantActivity(resp.Activity),
+		Progress:       httpresponse.OptString(resp.Progress),
 		Selection:      toGeneratedAssistantSelection(resp.Selection),
 		Navigation:     h.toGeneratedAssistantNavigation(resp.Navigation),
 		Artifacts:      toGeneratedAssistantArtifacts(resp.Artifacts),
@@ -110,6 +113,28 @@ func (h *Handler) toGeneratedAssistantChatResponse(resp assistantdomain.ChatResp
 	}
 
 	return generatedResp
+}
+
+func toGeneratedAssistantActivity(items []assistantdomain.Activity) []generated.AssistantActivity {
+	if items == nil {
+		return nil
+	}
+	result := make([]generated.AssistantActivity, 0, len(items))
+	for _, item := range items {
+		arguments := make(generated.AssistantActivityArguments, len(item.Arguments))
+		for key, value := range item.Arguments {
+			arguments[key] = jx.Raw(value)
+		}
+		activity := generated.AssistantActivity{
+			ID: item.ID, Tool: item.Tool, Title: item.Title, Arguments: arguments,
+			Status: generated.AssistantActivityStatus(item.Status),
+		}
+		if item.DurationMS != nil {
+			activity.DurationMs.SetTo(*item.DurationMS)
+		}
+		result = append(result, activity)
+	}
+	return result
 }
 
 func (h *Handler) toGeneratedAssistantNavigation(items []assistantdomain.Navigation) []generated.AssistantNavigation {

@@ -96,6 +96,12 @@
   "assistant": {
     "storageUnavailable": "Хранилище ассистента недоступно. Восстановите доступ к базе данных и перезапустите swarm-deploy.",
     "activity": "Ход работы",
+    "activityStatus": {
+      "in_progress": "Выполняется",
+      "completed": "Выполнено",
+      "failed": "Ошибка",
+      "cancelled": "Отменено"
+    },
     "analyzing": "Анализ запроса",
     "apply": "Применить",
     "artifact": "Артефакт",

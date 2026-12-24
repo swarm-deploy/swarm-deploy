@@ -168,7 +168,8 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	assert.Equal(t, "Service looks healthy.", response.Answer, "unexpected answer")
 	assert.NotEmpty(t, response.RequestID, "expected request id")
 	assert.NotEmpty(t, response.ConversationID, "expected conversation id")
-	assert.Contains(t, response.Activity, "Generating response")
+	assert.Empty(t, response.Activity)
+	assert.Empty(t, response.Progress)
 
 	chats, err := serviceInstance.ListChats(t.Context())
 	require.NoError(t, err)
@@ -1450,9 +1451,17 @@ func TestCancelChatCannotInterruptConfirmedOperation(t *testing.T) {
 		t.Fatal("operation did not start")
 	}
 	assert.ErrorIs(t, s.CancelChat("chat", r.RequestID), domain.ErrNotCancellable)
-	assert.False(t, s.Chat(t.Context(), domain.ChatRequest{RequestID: r.RequestID, WaitTimeoutMS: 1}).Cancellable)
+	active := s.Chat(t.Context(), domain.ChatRequest{RequestID: r.RequestID, WaitTimeoutMS: 1})
+	assert.False(t, active.Cancellable)
+	require.Len(t, active.Activity, 1)
+	assert.Equal(t, domain.ActivityInProgress, active.Activity[0].Status)
 	close(release)
-	assert.Equal(t, domain.StatusCompleted, s.Chat(t.Context(), domain.ChatRequest{RequestID: r.RequestID}).Status)
+	final := s.Chat(t.Context(), domain.ChatRequest{RequestID: r.RequestID})
+	assert.Equal(t, domain.StatusCompleted, final.Status)
+	require.Len(t, final.Activity, 1)
+	assert.Equal(t, active.Activity[0].ID, final.Activity[0].ID)
+	assert.Equal(t, domain.ActivityCompleted, final.Activity[0].Status)
+	require.NotNil(t, final.Activity[0].DurationMS)
 }
 
 func TestCancelAndCommitAreMutuallyExclusive(t *testing.T) {

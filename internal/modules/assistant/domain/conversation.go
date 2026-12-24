@@ -29,7 +29,7 @@ type Turn struct {
 	Content string `json:"content"`
 	// Context contains the references attached to this user message.
 	Context []MessageContext `json:"context,omitempty"`
-	// Activity contains safe execution trace metadata for assistant turns.
+	// Activity contains legacy execution text for Markdown export.
 	Activity []string `json:"activity,omitempty"`
 	// Selection contains structured reply options rendered by clients.
 	Selection *Selection `json:"selection,omitempty"`
@@ -38,7 +38,7 @@ type Turn struct {
 	// Artifacts contains structured outputs produced by an assistant operation.
 	Artifacts []Artifact `json:"artifacts,omitempty"`
 	// ToolCalls contains safe tool evidence retained for postmortem generation.
-	// It is persisted with the turn but is not exposed by the chat HTTP API.
+	// It is persisted with the turn. Chat clients receive only projected activity metadata.
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
 }
 
@@ -52,6 +52,12 @@ type ToolCall struct {
 	Result string `json:"result,omitempty"`
 	// Error contains the safe error result returned to the model.
 	Error string `json:"error,omitempty"`
+	// StartedAt records when the invocation started.
+	StartedAt time.Time `json:"started_at,omitzero"`
+	// FinishedAt records when the invocation finished.
+	FinishedAt time.Time `json:"finished_at,omitzero"`
+	// ConfirmedOperation marks an invocation recorded by the confirmation flow for the activity display.
+	ConfirmedOperation bool `json:"confirmed_operation,omitzero"`
 }
 
 // NavigationCronHistory opens a service's Cron run history.

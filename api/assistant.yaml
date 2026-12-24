@@ -643,10 +643,13 @@ components:
           type: integer
           format: int32
           minimum: 1
+        progress:
+          type: string
+          description: Localized generation stage while the request is in progress.
         activity:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AssistantActivity'
         navigation:
           type: array
           items:
@@ -657,6 +660,32 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AssistantArtifact'
+    AssistantActivity:
+      type: object
+      description: One visible tool invocation. Lists are snapshots in start order.
+      required: [id, tool, title, arguments, status]
+      properties:
+        id:
+          type: string
+          description: Stable invocation ID within the reply.
+        tool:
+          type: string
+          description: Technical tool name.
+        title:
+          type: string
+          description: Tool title in the installation language.
+        arguments:
+          type: object
+          description: JSON arguments passed to the tool. Empty object when no arguments are available.
+          additionalProperties: true
+        status:
+          type: string
+          enum: [in_progress, completed, failed, cancelled]
+        duration_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Elapsed milliseconds rounded to the nearest millisecond. Omitted while running or when unknown.
     AssistantNavigation:
       type: object
       description: Server-selected destination attached to a reply.
@@ -840,7 +869,7 @@ components:
         activity:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AssistantActivity'
         navigation:
           type: array
           items:
@@ -910,10 +939,13 @@ components:
           description: Whether the user can still stop generation of this reply.
         request_id:
           type: string
+        progress:
+          type: string
+          description: Localized generation stage while the request is in progress.
         activity:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AssistantActivity'
 
     AssistantPostmortemResource:
       type: object
