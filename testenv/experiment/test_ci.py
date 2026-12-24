@@ -1,10 +1,11 @@
 """Offline checks for the manual assistant workflow."""
+import contextlib
 import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import budget
 import ci
@@ -12,58 +13,63 @@ import ci
 
 class LiveWorkflowTests(unittest.TestCase):
     def setUp(self):
-        self.settings = json.loads((budget.ROOT / "openrouter-free.json").read_text())
-        config = patch.multiple(budget, SETTINGS=self.settings, RESERVE=0, INPUT_PRICE=0, OUTPUT_PRICE=0)
-        config.start()
-        self.addCleanup(config.stop)
+        self.scenarios = json.loads((budget.ROOT / "scenarios-short.json").read_text())
+        self.summary = io.StringIO()
+        self.enterContext(contextlib.redirect_stdout(None))
+        self.enterContext(patch.object(ci.lab, "wait_http_ready"))
+        self.fixture = self.enterContext(patch.object(ci.lab, "fixture"))
+        self.run = self.enterContext(patch.object(ci.run, "run"))
 
-    def test_selects_exactly_one_scenario(self):
-        self.assertEqual(ci.scenario_by_id("S09-postmortem")["id"], "S09-postmortem")
-        for value in ("all", "S01-concept,S09-postmortem", "missing"):
-            with self.assertRaises(ValueError):
-                ci.scenario_by_id(value)
+    def test_runs_manifest_in_order_and_reports_dialogs(self):
+        def respond(scenario, variant, stage):
+            return dict(scenario=scenario, calls=[dict(status=200)],
+                        turns=[dict(input=msg, response=dict(status="completed", answer="</pre>"))
+                               for msg in scenario["messages"]])
 
-    def test_zero_budget_rejects_paid_model_or_another_host(self):
-        for override in (dict(model="z-ai/glm-5.3"), dict(base_url="https://example.com/api/v1")):
-            with patch.dict(self.settings, override), self.assertRaises(ValueError):
-                budget.validate_settings()
+        self.run.side_effect = respond
+        ci.run_suite(self.scenarios[:2], self.summary)
+        self.assertEqual(self.run.call_args_list, [call(s, "C", "final") for s in self.scenarios[:2]])
+        self.assertEqual(self.fixture.call_args_list, [call("reset-replicas")] * 2)
+        self.assertIn("&lt;/pre&gt;", self.summary.getvalue())
 
-    def test_catalog_requires_free_pricing_and_capabilities(self):
-        entry = dict(id=self.settings["model"], pricing=dict(prompt="0", completion="0"),
-                     supported_parameters=["tools", "structured_outputs"])
-        for override in (dict(id="other:free"), dict(pricing=dict(prompt="0", completion="1")),
-                         dict(pricing=dict(prompt="0", completion="0", request="1")),
-                         dict(supported_parameters=["tools"])):
-            response = io.BytesIO(json.dumps(dict(data=[entry | override])).encode())
-            with patch("urllib.request.urlopen", return_value=response), self.assertRaises(ValueError):
-                ci.check_model()
+    def test_stops_on_first_failed_check_or_upstream_error(self):
+        good = dict(turns=[dict(input="hello", response=dict(status="completed"))], calls=[dict(status=200)])
+        for failure in (dict(good, turns=[]), dict(good, cleanup_errors=dict(fixture_restore="TimeoutError")),
+                        dict(good, calls=[]), dict(good, calls=[dict(status=200), dict(status=429)])):
+            with self.subTest(failure=failure):
+                self.run.reset_mock()
+                self.run.side_effect = [good, failure, good]
+                with self.assertRaisesRegex(SystemExit, "S02-find failed"):
+                    ci.run_suite(self.scenarios[:3], self.summary)
+                self.assertEqual(self.run.call_count, 2)
+        self.assertIn("200, 429", self.summary.getvalue())
 
-    def test_free_gate_enforces_price_and_call_limit(self):
+    def test_runtime_checks_still_require_postmortem(self):
+        scenario = next(s for s in self.scenarios if s["id"] == "S09-postmortem")
+        result = dict(scenario=scenario, turns=[dict(response=dict(status="completed"))], calls=[dict(status=200)])
+        self.assertTrue(any("postmortem" in issue for issue in ci.failures(result)))
+
+    def test_custom_endpoint_model_and_no_retry(self):
         with tempfile.TemporaryDirectory() as temp, patch.multiple(
-                budget, RESULTS=Path(temp), DB=Path(temp) / "ledger.sqlite"):
+                budget, RESULTS=Path(temp), DB=Path(temp) / "ledger.sqlite",
+                CI_MODEL="custom", SETTINGS=dict(base_url="https://example.invalid/v1/", model="custom",
+                                                max_billable_output_tokens=4096),
+                RESERVE=0, INPUT_PRICE=0, OUTPUT_PRICE=0):
             secret = Path(temp) / "key"
             secret.write_text("test-key")
-            budget.start("scenario", "final", "C", max_calls=1)
+            budget.start("scenario", "final", "C")
             payload = dict(model=budget.MODEL_ALIAS, max_tokens=256)
-            with self.assertRaises(ValueError):
-                budget.invoke(dict(payload, models=["paid"]), secret)
             with patch("urllib.request.build_opener") as opener:
                 response = opener.return_value.open.return_value.__enter__.return_value
-                response.status, response.read.return_value = 200, b"{}"
-                budget.invoke(payload, secret)
-                sent = json.loads(opener.return_value.open.call_args.args[0].data)
-                self.assertEqual(sent["model"], self.settings["model"])
-                self.assertEqual(sent["provider"]["max_price"], dict(prompt=0, completion=0, request=0))
-                with self.assertRaisesRegex(ValueError, "call limit"):
+                response.status, response.read.return_value = 429, b'{"error":"test-key https://example.invalid/v1/"}'
+                status, body, _ = budget.invoke(payload, secret)
+                self.assertEqual(status, 429)
+                self.assertNotIn(b"test-key", body)
+                self.assertNotIn(b"example.invalid", body)
+                request = opener.return_value.open.call_args.args[0]
+                self.assertEqual(request.full_url, "https://example.invalid/v1/chat/completions")
+                self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
+                self.assertEqual(json.loads(request.data), dict(payload, model="custom"))
+                with self.assertRaisesRegex(ValueError, "no active scenario lease"):
                     budget.invoke(payload, secret)
                 opener.return_value.open.assert_called_once()
-
-    def test_requires_real_response_and_runtime_facts(self):
-        result = dict(scenario=ci.scenario_by_id("S01-concept"),
-                      turns=[dict(response=dict(status="completed"))])
-        for calls in ([], [dict(status=429)], [dict(status=None)]):
-            self.assertIn("no successful upstream model call", ci.failures(dict(result, calls=calls)))
-        result["calls"] = [dict(status=200)]
-        self.assertEqual(ci.failures(result), [])
-        result["scenario"] = ci.scenario_by_id("S09-postmortem")
-        self.assertTrue(any("postmortem" in issue for issue in ci.failures(result)))

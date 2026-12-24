@@ -3,10 +3,10 @@ name: Assistant E2E
 on:
   workflow_dispatch:
     inputs:
-      scenario:
-        description: Single scenario ID from testenv/experiment/scenarios-short.json
+      model:
+        description: Model ID supported by your OpenAI-compatible endpoint
         required: true
-        default: S09-postmortem
+        default: z-ai/glm-5.3:free
         type: string
 
 permissions:
@@ -45,25 +45,21 @@ jobs:
     needs: changes
     if: needs.changes.outputs.assistant == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 180
     concurrency: assistant-e2e
-    env:
-      SCENARIO: ${{ inputs.scenario }}
-      EXPERIMENT_MODEL_CONFIG: ${{ github.workspace }}/testenv/experiment/openrouter-free.json
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
-      - name: Check scenario and free model availability
+      - name: Check LLM secrets
         env:
-          HAS_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }}
+          CONFIGURED: ${{ secrets.LLM_API_KEY != '' && secrets.LLM_API_ENDPOINT != '' }}
         run: |
-          if [[ "$HAS_KEY" != true ]]; then
-            echo "::error::Set the OPENROUTER_API_KEY Actions secret"
+          if [[ "$CONFIGURED" != true ]]; then
+            echo "::error::Set the LLM_API_KEY and LLM_API_ENDPOINT Actions secrets"
             exit 1
           fi
-          python3 testenv/experiment/ci.py check
 
       - uses: actions/setup-go@7b8cf10d4e4a01d4992d18a89f4d7dc5a3e6d6f4 # v4
         with:
@@ -74,24 +70,17 @@ jobs:
           gateway=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
           echo "GATEWAY=$gateway" >> "$GITHUB_ENV"
           sed -i -e "s/172\.17\.0\.1:18090/$gateway:18090/" \
-            -e 's/reasoningEffort: ""/reasoningEffort: low/' \
             -e 's/maxTokens: 1600/maxTokens: 4096/' testenv/experiment/swarm-deploy.yaml
           python3 testenv/experiment/lab.py build C
           python3 testenv/experiment/lab.py up
           python3 testenv/experiment/prepare.py
 
-      - name: Run and verify the live dialog
+      - name: Run and verify the live suite
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: |
-          key=$(mktemp)
-          trap 'rm -f "$key"; if [[ -n "${pid:-}" ]]; then kill "$pid" || true; fi' EXIT
-          printf '%s' "$OPENROUTER_API_KEY" > "$key"
-          unset OPENROUTER_API_KEY
-          python3 testenv/experiment/budget.py serve --bind "$GATEWAY" --key-path "$key" &
-          pid=$!
-          curl --noproxy '*' --retry 5 --retry-connrefused --silent --show-error -o /dev/null "http://$GATEWAY:18090/"
-          python3 testenv/experiment/ci.py run
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_API_ENDPOINT: ${{ secrets.LLM_API_ENDPOINT }}
+          EXPERIMENT_CI_MODEL: ${{ inputs.model }}
+        run: python3 testenv/experiment/ci.py
 
       - name: Remove isolated Swarm
         if: always()

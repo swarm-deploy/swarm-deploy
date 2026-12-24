@@ -4,20 +4,24 @@ The current build uses the tool-native Core + Extended `tool_load` architecture 
 
 ## Manual live E2E
 
-Add an OpenRouter key as the GitHub Actions secret `OPENROUTER_API_KEY`.
-In **Actions → Assistant E2E → Run workflow**, select a trusted branch containing
-the workflow and enter one ID from [scenarios-short.json](scenarios-short.json).
-The default `S09-postmortem` checks the saved report and its references.
+Set two GitHub Actions secrets in the repository.
+
+- `LLM_API_KEY` is the provider's API key.
+- `LLM_API_ENDPOINT` is its OpenAI-compatible HTTPS base URL, such as
+  `https://openrouter.ai/api/v1`. The gateway appends `/chat/completions`.
+
+In **Actions → Assistant E2E → Run workflow**, select a trusted branch and
+enter the provider's model ID. The default is `z-ai/glm-5.3:free` for OpenRouter.
+Choose a model supporting tools and structured outputs. Provider charges may
+apply. CI limits each scenario to 24 calls in five minutes and does not check prices.
 
 The job compares the branch with its merge base with the default branch. On the
 default branch it checks the last commit against its first parent. Without a
 change under `internal/modules/assistant/`, the live job is skipped.
 
-The gateway sends synthetic testenv data to `z-ai/glm-5.3:free` on OpenRouter.
-The job checks pricing and tool support before building, allows up to 24 calls
-in five minutes, and has no paid fallback. Free capacity and rate limits apply.
-Review the dialog in the job summary for diagnostic accuracy. Automated checks
-cover upstream responses, dialog completion and recorded runtime facts.
+The [full suite](scenarios-short.json) runs in order on one isolated Swarm.
+Each scenario starts a new chat. The first failure stops the job. See the job
+summary for dialog excerpts, upstream HTTP statuses and runtime checks.
 
 ## Isolated test environment
 
