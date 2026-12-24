@@ -90,8 +90,10 @@ type ChatResponse struct {
 	ErrorMessage string
 	// PollAfterMS is a suggested delay before next poll request.
 	PollAfterMS int
-	// Activity contains safe user-visible execution progress for the current run.
-	Activity []string
+	// Activity is the ordered snapshot of visible tool calls.
+	Activity []Activity
+	// Progress is a localized generation stage for an active request.
+	Progress string
 	// Selection contains structured reply options for completed runs.
 	Selection *Selection
 	// Navigation contains destinations for the completed run.
@@ -112,8 +114,10 @@ type ChatMessage struct {
 	Content string `json:"content"`
 	// Context contains the references attached to this user message.
 	Context []MessageContext `json:"context,omitempty"`
-	// Activity contains persisted execution trace metadata for assistant messages.
-	Activity []string `json:"activity,omitempty"`
+	// Activity is the ordered list of visible tool calls.
+	Activity []Activity `json:"activity,omitempty"`
+	// LegacyActivity is original export text for turns saved before structured activity.
+	LegacyActivity []string `json:"-"`
 	// Selection contains structured reply options for assistant messages.
 	Selection *Selection `json:"selection,omitempty"`
 	// Navigation contains destinations selected by the operation.
@@ -152,6 +156,8 @@ type ActiveChatRequest struct {
 	Cancellable bool `json:"cancellable"`
 	// RequestID identifies the run to poll.
 	RequestID string `json:"request_id"`
-	// Activity contains safe user-visible execution progress of the run.
-	Activity []string `json:"activity,omitempty"`
+	// Activity is the ordered snapshot of visible tool calls.
+	Activity []Activity `json:"activity,omitempty"`
+	// Progress is a localized generation stage for this request.
+	Progress string `json:"progress,omitempty"`
 }

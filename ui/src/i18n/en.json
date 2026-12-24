@@ -96,6 +96,12 @@
   "assistant": {
     "storageUnavailable": "Assistant storage is unavailable. Restore database access and restart swarm-deploy.",
     "activity": "Activity",
+    "activityStatus": {
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
     "analyzing": "Analyzing request",
     "apply": "Apply",
     "artifact": "Artifact",

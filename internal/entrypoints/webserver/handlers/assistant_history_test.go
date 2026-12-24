@@ -112,7 +112,12 @@ func TestExportAssistantChatMarkdownHTTP(t *testing.T) {
 	const id = "abcdef12-3456"
 	_, err = history.SaveTurns(ctx, id, assistantdomain.SaveOptions{ReadOnly: true}, assistantdomain.TokenUsage{},
 		assistantdomain.Turn{Role: "user", Content: "Question"},
-		assistantdomain.Turn{Role: "assistant", Content: "**Ответ**", ToolCalls: []assistantdomain.ToolCall{{Name: "internal-only", Result: "not exported"}}})
+		assistantdomain.Turn{
+			Role: "assistant", Content: "**Ответ**", Activity: []string{"superseded trace"},
+			ToolCalls: []assistantdomain.ToolCall{{
+				Name: "alert_list", Arguments: `{"scope":"argument marker"}`, Result: "result marker",
+			}},
+		})
 	require.NoError(t, err)
 	localizer := newTestAssistantTexts(t, "en")
 	renderer, err := assistantchat.NewMarkdownRenderer(localizer.Text, time.UTC, weblinks.NewRouter("https://example.com", "/app"))
@@ -138,9 +143,11 @@ func TestExportAssistantChatMarkdownHTTP(t *testing.T) {
 	body := res.Body.String()
 	assert.Contains(t, body, "[Open chat in Swarm Deploy](https://example.com/app/overview?assistant="+id+")")
 	assert.Contains(t, body, "**Ответ**")
-	assert.NotContains(t, body, "not exported")
-	assert.NotContains(t, body, "internal-only")
-	assert.NotContains(t, body, "**Activity**")
+	assert.Contains(t, body, "**Activity**")
+	assert.Contains(t, body, "Searching alerts · Completed")
+	assert.NotContains(t, body, "argument marker")
+	assert.NotContains(t, body, "result marker")
+	assert.NotContains(t, body, "superseded trace")
 	assert.NotContains(t, body, "Total tokens")
 	assert.NotContains(t, body, "**Artifacts**")
 	assert.NotContains(t, body, "still responding")

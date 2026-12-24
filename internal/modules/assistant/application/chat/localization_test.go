@@ -19,10 +19,10 @@ import (
 
 func TestAssistantSendsInstallationLanguageToProviderForExistingChat(t *testing.T) {
 	for _, tc := range []struct {
-		locale, question, oldAnswer, instruction, answer, activity string
+		locale, question, oldAnswer, instruction, answer string
 	}{
-		{"en", "Как установить Prometheus?", "Старый ответ", "Reply in English.", "Add Prometheus to Compose.", "Generating response"},
-		{"ru", "How do I install Prometheus?", "Previous answer", "Reply in Russian.", "Добавьте Prometheus в Compose.", "Формирование ответа"},
+		{"en", "Как установить Prometheus?", "Старый ответ", "Reply in English.", "Add Prometheus to Compose."},
+		{"ru", "How do I install Prometheus?", "Previous answer", "Reply in Russian.", "Добавьте Prometheus в Compose."},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			history := newSQLHistory(t)
@@ -45,7 +45,8 @@ func TestAssistantSendsInstallationLanguageToProviderForExistingChat(t *testing.
 			response := service.Chat(t.Context(), domain.ChatRequest{ConversationID: "existing", Message: tc.question})
 			require.Equal(t, domain.StatusCompleted, response.Status, response.ErrorMessage)
 			assert.Equal(t, tc.answer, response.Answer)
-			assert.Contains(t, response.Activity, tc.activity)
+			assert.Empty(t, response.Activity)
+			assert.Empty(t, response.Progress)
 
 			require.Len(t, requests, 1)
 			assert.Equal(t, tc.question, requests[0].Messages[len(requests[0].Messages)-1].Content)
@@ -58,7 +59,8 @@ func TestAssistantSendsInstallationLanguageToProviderForExistingChat(t *testing.
 			require.True(t, exists)
 			require.Len(t, chat.Messages, 4)
 			assert.Equal(t, oldReply.Content, chat.Messages[1].Content)
-			assert.Equal(t, oldReply.Activity, chat.Messages[1].Activity)
+			assert.Empty(t, chat.Messages[1].Activity)
+			assert.Equal(t, oldReply.Activity, chat.Messages[1].LegacyActivity)
 			assert.Equal(t, tc.question, chat.Messages[2].Content)
 		})
 	}

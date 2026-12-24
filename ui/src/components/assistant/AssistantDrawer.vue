@@ -14,6 +14,7 @@ import { useUIStore } from "../../stores/ui";
 import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { escapeHtml } from "../../utils/escape";
 import AppCopyButton from "../common/AppCopyButton.vue";
+import AssistantActivityList from "./AssistantActivityList.vue";
 import AssistantContextChip from "./AssistantContextChip.vue";
 import AssistantNavigation from "./AssistantNavigation.vue";
 import AssistantArtifacts from "./AssistantArtifacts.vue";
@@ -72,7 +73,8 @@ let suggestionsGeneration = 0;
 const isOpen = computed(() => uiStore.assistantDrawerOpen && assistantStore.enabled);
 const messages = computed(() => assistantStore.messages);
 const pending = computed(() => assistantStore.pending);
-const activity = computed(() => assistantStore.activity);
+const activeTool = computed(() => assistantStore.activity.find((item) => item.status === "in_progress"));
+const currentProgress = computed(() => activeTool.value?.title || assistantStore.progress || t("assistant.analyzing"));
 // A question followed by another question has no reply; the last question has none unless a reply is running.
 // Client errors are shown as system messages, so they are not marked again.
 function replyMissing(index: number): boolean {
@@ -1084,7 +1086,7 @@ function renderMessageText(role: string, text: string): string {
 
         <div v-else class="assistant-chat-list">
           <div v-if="currentChatDateLabel" class="assistant-chat-date">{{ currentChatDateLabel }}</div>
-          <template v-for="(message, index) in messages" :key="`${message.role}-${index}`">
+          <template v-for="(message, index) in messages" :key="`${assistantStore.conversationID}-${message.role}-${message.sequence ?? index}`">
             <article
               class="assistant-chat-message"
               :class="[
@@ -1156,26 +1158,18 @@ function renderMessageText(role: string, text: string): string {
               >
                 {{ t('assistant.shareFailed') }}
               </p>
-              <details v-if="message.activity?.length" class="assistant-activity-details">
-                <summary>{{ t('assistant.activity') }}</summary>
-                <ol>
-                  <li v-for="(item, activityIndex) in message.activity" :key="activityIndex + '-' + item">
-                    {{ item }}
-                  </li>
-                </ol>
-              </details>
+              <AssistantActivityList v-if="message.activity?.length" :items="message.activity" />
             </article>
             <article v-if="replyMissing(index)" class="assistant-chat-message assistant-chat-message-system">
               <p class="assistant-chat-text">{{ t('assistant.noReply') }}</p>
             </article>
           </template>
-          <div v-if="pending" class="assistant-activity-live" role="status" aria-live="polite">
-            <span class="assistant-activity-spinner" aria-hidden="true" />
-            <div>
-              <strong>{{ t('assistant.working') }}</strong>
-              <span>{{ activity[activity.length - 1] || t('assistant.analyzing') }}</span>
-            </div>
-          </div>
+          <AssistantActivityList
+            v-if="pending"
+            :key="assistantStore.activeRequestID"
+            :items="assistantStore.activity"
+            :progress="currentProgress"
+          />
         </div>
       </div>
 
