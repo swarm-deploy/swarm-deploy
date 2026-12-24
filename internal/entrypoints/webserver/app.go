@@ -275,6 +275,7 @@ func NewApplication(
 	if assistantModule.State == assistant.StateUnavailable {
 		api = withUnavailableAssistant(apiHandler, assistantTexts)
 	}
+	api = withAssistantRequestBodyLimit(api, apiHandler)
 	handler := buildRouter(uiRuntimeConfig{
 		BasePath: webConfig.BasePath, Locale: string(language),
 		CanExplainDeployment: assistantModule.CanExplainDeployment,

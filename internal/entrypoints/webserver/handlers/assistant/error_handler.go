@@ -14,10 +14,20 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 )
 
-// LocalizedHTTPErrorHandler localizes attachment-specific decoding failures.
+// LocalizedHTTPErrorHandler localizes assistant request decoding failures.
 func LocalizedHTTPErrorHandler(localizer *texts.Localizer, fallback generated.ErrorHandler) generated.ErrorHandler {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
 		var decode *ogenerrors.DecodeRequestError
+		var bodyLimit *http.MaxBytesError
+		if errors.As(err, &bodyLimit) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			_ = json.MarshalWrite(w, generated.ErrorResponse{
+				ErrorCode:    "request_too_large",
+				ErrorMessage: localizer.Text("http.request_too_large"),
+			})
+			return
+		}
 		if errors.As(err, &decode) && decode.OperationID() == "assistantChat" {
 			if path := assistantContextDecodePath(decode.Err); path != "" {
 				// Ogen records this error after the handler returns.

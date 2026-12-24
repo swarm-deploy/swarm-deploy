@@ -4,6 +4,9 @@
 
 ## From message to reply
 
+Chat and stop requests accept HTTP bodies up to 1 MiB, including JSON escaping and
+whitespace. Larger bodies return `413 Request Entity Too Large` before JSON decoding.
+
 The assistant saves the question before calling the model. If the write fails, generation
 never starts. Before starting the main model loop, the assistant checks two cases in order.
 
