@@ -4,8 +4,10 @@
 
 ## From message to reply
 
-Chat and stop requests accept HTTP bodies up to 1 MiB, including JSON escaping and
-whitespace. Larger bodies return `413 Request Entity Too Large` before JSON decoding.
+The REST API accepts request bodies up to 1 MiB, including JSON escaping and
+whitespace. Chat requests also have a 64 KiB limit on the combined decoded
+message, title, conversation and request IDs, and serialized context.
+Exceeding either limit returns HTTP 413 with `error_code: request_too_large`.
 
 The assistant saves the question before calling the model. If the write fails, generation
 never starts. Before starting the main model loop, the assistant checks two cases in order.

@@ -16,6 +16,7 @@ paths:
     x-ogen-operation-group: Assistant
     post:
       operationId: assistantChat
+      description: The combined decoded chat fields and serialized context are limited to 64 KiB.
       requestBody:
         required: true
         content:
@@ -28,6 +29,8 @@ paths:
                 - type: service
                   params: {stack: wheremy-beer, service: web-gateway}
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
         '400':
           description: An attached reference is invalid.
           content:
@@ -122,6 +125,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AssistantChatTitleRequest'
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -160,6 +165,8 @@ paths:
                   type: string
                   minLength: 1
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
         '204':
           description: Cancellation requested or already accepted. Continue polling until the request finishes.
         '404':
@@ -186,6 +193,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AssistantChatReadRequest'
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '204':

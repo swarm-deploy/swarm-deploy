@@ -13,15 +13,15 @@ type Handler interface {
 	// AddNodeLabel implements addNodeLabel operation.
 	//
 	// POST /api/v1/nodes/{id}/labels
-	AddNodeLabel(ctx context.Context, req *NodeLabelCreateRequest, params AddNodeLabelParams) error
+	AddNodeLabel(ctx context.Context, req *NodeLabelCreateRequest, params AddNodeLabelParams) (AddNodeLabelRes, error)
 	// CreateExternalSecret implements createExternalSecret operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/secrets
-	CreateExternalSecret(ctx context.Context, req *CreateExternalSecretRequest, params CreateExternalSecretParams) (*CreateExternalSecretResponse, error)
+	CreateExternalSecret(ctx context.Context, req *CreateExternalSecretRequest, params CreateExternalSecretParams) (CreateExternalSecretRes, error)
 	// CreateSecret implements createSecret operation.
 	//
 	// POST /api/v1/secrets
-	CreateSecret(ctx context.Context, req *CreateSecretRequest) (*CreateSecretResponse, error)
+	CreateSecret(ctx context.Context, req *CreateSecretRequest) (CreateSecretRes, error)
 	// DeleteNodeLabel implements deleteNodeLabel operation.
 	//
 	// DELETE /api/v1/nodes/{id}/labels/{key}
@@ -221,11 +221,11 @@ type Handler interface {
 	// PutServiceSyncPause implements putServiceSyncPause operation.
 	//
 	// PUT /api/v1/stacks/{stack}/services/{service}/sync-pause
-	PutServiceSyncPause(ctx context.Context, req *SyncPauseRequest, params PutServiceSyncPauseParams) (*ServiceSyncPauseResponse, error)
+	PutServiceSyncPause(ctx context.Context, req *SyncPauseRequest, params PutServiceSyncPauseParams) (PutServiceSyncPauseRes, error)
 	// PutStackSyncPause implements putStackSyncPause operation.
 	//
 	// PUT /api/v1/stacks/{stack}/sync-pause
-	PutStackSyncPause(ctx context.Context, req *SyncPauseRequest, params PutStackSyncPauseParams) (*StackSyncPausesResponse, error)
+	PutStackSyncPause(ctx context.Context, req *SyncPauseRequest, params PutStackSyncPauseParams) (PutStackSyncPauseRes, error)
 	// RestartSwarmService implements restartSwarmService operation.
 	//
 	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -245,7 +245,7 @@ type Handler interface {
 	// concurrent updates return 409, and Docker errors return 500.
 	//
 	// PUT /api/v1/swarm/services/{serviceID}/replicas
-	ScaleSwarmService(ctx context.Context, req *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) error
+	ScaleSwarmService(ctx context.Context, req *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) (ScaleSwarmServiceRes, error)
 	// Search implements search operation.
 	//
 	// GET /api/v1/search
@@ -265,7 +265,7 @@ type Handler interface {
 	// UpdateNodeLabel implements updateNodeLabel operation.
 	//
 	// PUT /api/v1/nodes/{id}/labels/{key}
-	UpdateNodeLabel(ctx context.Context, req *NodeLabelUpdateRequest, params UpdateNodeLabelParams) error
+	UpdateNodeLabel(ctx context.Context, req *NodeLabelUpdateRequest, params UpdateNodeLabelParams) (UpdateNodeLabelRes, error)
 }
 
 // RawHandler handles raw response operations described by OpenAPI v3 specification.
@@ -285,6 +285,8 @@ type RawHandler interface {
 // x-ogen-operation-group: Assistant
 type AssistantHandler interface {
 	// AssistantChat implements assistantChat operation.
+	//
+	// The combined decoded chat fields and serialized context are limited to 64 KiB.
 	//
 	// POST /api/v1/assistant/chat
 	AssistantChat(ctx context.Context, req *AssistantChatRequest) (AssistantChatRes, error)

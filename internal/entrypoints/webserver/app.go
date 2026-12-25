@@ -38,7 +38,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/ui"
 )
 
-const readHeaderTimeout = 10 * time.Second
+const (
+	readHeaderTimeout      = 10 * time.Second
+	apiRequestBodyMaxBytes = 1 << 20 // 1 MiB
+)
 
 type Application struct {
 	server *http.Server
@@ -275,7 +278,7 @@ func NewApplication(
 	if assistantModule.State == assistant.StateUnavailable {
 		api = withUnavailableAssistant(apiHandler, assistantTexts)
 	}
-	api = withAssistantRequestBodyLimit(api, apiHandler)
+	api = http.MaxBytesHandler(api, apiRequestBodyMaxBytes)
 	handler := buildRouter(uiRuntimeConfig{
 		BasePath: webConfig.BasePath, Locale: string(language),
 		CanExplainDeployment: assistantModule.CanExplainDeployment,

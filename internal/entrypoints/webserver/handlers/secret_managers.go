@@ -61,7 +61,7 @@ func (h *handler) CreateExternalSecret(
 	ctx context.Context,
 	req *generated.CreateExternalSecretRequest,
 	params generated.CreateExternalSecretParams,
-) (*generated.CreateExternalSecretResponse, error) {
+) (generated.CreateExternalSecretRes, error) {
 	key, _ := req.Key.Get()
 	description, _ := req.Description.Get()
 	result, err := h.secretManagers.Create(ctx, params.Stack, params.Service, secretmanager.CreateRequest{

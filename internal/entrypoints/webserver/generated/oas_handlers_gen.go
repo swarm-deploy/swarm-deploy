@@ -135,7 +135,7 @@ func (s *Server) handleAddNodeLabelRequest(args [1]string, argsEscaped bool, w h
 		}
 	}()
 
-	var response *AddNodeLabelNoContent
+	var response AddNodeLabelRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -156,7 +156,7 @@ func (s *Server) handleAddNodeLabelRequest(args [1]string, argsEscaped bool, w h
 		type (
 			Request  = *NodeLabelCreateRequest
 			Params   = AddNodeLabelParams
-			Response = *AddNodeLabelNoContent
+			Response = AddNodeLabelRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -167,12 +167,12 @@ func (s *Server) handleAddNodeLabelRequest(args [1]string, argsEscaped bool, w h
 			mreq,
 			unpackAddNodeLabelParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.h.AddNodeLabel(ctx, request, params)
+				response, err = s.h.AddNodeLabel(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		err = s.h.AddNodeLabel(ctx, request, params)
+		response, err = s.h.AddNodeLabel(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -190,6 +190,8 @@ func (s *Server) handleAddNodeLabelRequest(args [1]string, argsEscaped bool, w h
 }
 
 // handleAssistantChatRequest handles assistantChat operation.
+//
+// The combined decoded chat fields and serialized context are limited to 64 KiB.
 //
 // POST /api/v1/assistant/chat
 func (s *Server) handleAssistantChatRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -590,7 +592,7 @@ func (s *Server) handleCreateExternalSecretRequest(args [2]string, argsEscaped b
 		}
 	}()
 
-	var response *CreateExternalSecretResponse
+	var response CreateExternalSecretRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -615,7 +617,7 @@ func (s *Server) handleCreateExternalSecretRequest(args [2]string, argsEscaped b
 		type (
 			Request  = *CreateExternalSecretRequest
 			Params   = CreateExternalSecretParams
-			Response = *CreateExternalSecretResponse
+			Response = CreateExternalSecretRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -740,7 +742,7 @@ func (s *Server) handleCreateSecretRequest(args [0]string, argsEscaped bool, w h
 		}
 	}()
 
-	var response *CreateSecretResponse
+	var response CreateSecretRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -756,7 +758,7 @@ func (s *Server) handleCreateSecretRequest(args [0]string, argsEscaped bool, w h
 		type (
 			Request  = *CreateSecretRequest
 			Params   = struct{}
-			Response = *CreateSecretResponse
+			Response = CreateSecretRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -8739,7 +8741,7 @@ func (s *Server) handlePutServiceSyncPauseRequest(args [2]string, argsEscaped bo
 		}
 	}()
 
-	var response *ServiceSyncPauseResponse
+	var response PutServiceSyncPauseRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -8764,7 +8766,7 @@ func (s *Server) handlePutServiceSyncPauseRequest(args [2]string, argsEscaped bo
 		type (
 			Request  = *SyncPauseRequest
 			Params   = PutServiceSyncPauseParams
-			Response = *ServiceSyncPauseResponse
+			Response = PutServiceSyncPauseRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -8899,7 +8901,7 @@ func (s *Server) handlePutStackSyncPauseRequest(args [1]string, argsEscaped bool
 		}
 	}()
 
-	var response *StackSyncPausesResponse
+	var response PutStackSyncPauseRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -8920,7 +8922,7 @@ func (s *Server) handlePutStackSyncPauseRequest(args [1]string, argsEscaped bool
 		type (
 			Request  = *SyncPauseRequest
 			Params   = PutStackSyncPauseParams
-			Response = *StackSyncPausesResponse
+			Response = PutStackSyncPauseRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -9364,7 +9366,7 @@ func (s *Server) handleScaleSwarmServiceRequest(args [1]string, argsEscaped bool
 		}
 	}()
 
-	var response *ScaleSwarmServiceNoContent
+	var response ScaleSwarmServiceRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -9385,7 +9387,7 @@ func (s *Server) handleScaleSwarmServiceRequest(args [1]string, argsEscaped bool
 		type (
 			Request  = *ScaleSwarmServiceRequest
 			Params   = ScaleSwarmServiceParams
-			Response = *ScaleSwarmServiceNoContent
+			Response = ScaleSwarmServiceRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -9396,12 +9398,12 @@ func (s *Server) handleScaleSwarmServiceRequest(args [1]string, argsEscaped bool
 			mreq,
 			unpackScaleSwarmServiceParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.h.ScaleSwarmService(ctx, request, params)
+				response, err = s.h.ScaleSwarmService(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		err = s.h.ScaleSwarmService(ctx, request, params)
+		response, err = s.h.ScaleSwarmService(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -10242,7 +10244,7 @@ func (s *Server) handleUpdateNodeLabelRequest(args [2]string, argsEscaped bool, 
 		}
 	}()
 
-	var response *UpdateNodeLabelNoContent
+	var response UpdateNodeLabelRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -10267,7 +10269,7 @@ func (s *Server) handleUpdateNodeLabelRequest(args [2]string, argsEscaped bool, 
 		type (
 			Request  = *NodeLabelUpdateRequest
 			Params   = UpdateNodeLabelParams
-			Response = *UpdateNodeLabelNoContent
+			Response = UpdateNodeLabelRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -10278,12 +10280,12 @@ func (s *Server) handleUpdateNodeLabelRequest(args [2]string, argsEscaped bool, 
 			mreq,
 			unpackUpdateNodeLabelParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.h.UpdateNodeLabel(ctx, request, params)
+				response, err = s.h.UpdateNodeLabel(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		err = s.h.UpdateNodeLabel(ctx, request, params)
+		response, err = s.h.UpdateNodeLabel(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
