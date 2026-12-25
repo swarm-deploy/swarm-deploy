@@ -2,7 +2,11 @@
 
 swarm-deploy can trigger reconciliation from incoming webhooks when `gitops.sync.mode` is `webhook` or `hybrid`.
 
-The webhook endpoint is configured under `gitops.sync.webhook`:
+Merge this fragment into your existing `gitops.sync` settings. Keep only the
+authentication methods you use and mount their secret files. Send a `POST` to
+the webhook listener on its own port. The default `:8082` must be free.
+If your health server already uses it, choose a different webhook port and
+update the published port and sender URL accordingly.
 
 ```yaml
 gitops:
@@ -10,7 +14,7 @@ gitops:
     mode: hybrid
     webhook:
       enabled: true
-      address: :8082
+      address: ":8082"
       path: /api/v1/webhooks/git
       maxBodyBytes: 1048576
       rateLimit:
@@ -58,11 +62,22 @@ The default is 1 MiB.
 
 For GitHub authentication, the body is read only to validate the HMAC signature. swarm-deploy does not parse GitHub event payloads or use `X-GitHub-Event` to decide whether to trigger reconciliation.
 
-After successful authentication, the existing webhook flow schedules a normal webhook reconciliation, including pulling the configured Git repository.
+## Delivery result
+
+Check both the HTTP status and the JSON field `queued`.
+
+| Response | Meaning |
+| --- | --- |
+| `202`, `queued: true` | The controller queued a sync that includes a Git pull. Check the stack status for the outcome. |
+| `202`, `queued: false` | The controller did not queue a sync, for example because the queue was full or the controller was stopping. |
+| `503` | The controller could not persist the receipt. Check `queued` before retrying because the sync may already be queued. |
 
 ## Event history
 
-Each authenticated webhook publishes a `WebhookReceived` event in category `sync` with severity `info`. Its `queued` detail indicates whether reconciliation was scheduled. A webhook may be received but not queued when the reconciliation queue is full or the controller is stopping. Events are not deduplicated, so every authenticated request is recorded. Rejected unauthenticated, rate-limited, invalid-method, and oversized requests do not generate this event. The event does not imply that reconciliation started or deployment succeeded.
+Each persisted receipt produces a `WebhookReceived` event (category `sync`,
+severity `info`) with the scheduling result in `queued`. Receipts are not
+deduplicated. Requests rejected for method, rate, size or authentication
+produce no receipt.
 
 When webhooks are enabled, `GET /api/v1/stacks` includes the latest retained receipt under
 `sync.last_webhook`. Overview links its timestamp to `GET /api/v1/events/{id}`. If retention has removed the
