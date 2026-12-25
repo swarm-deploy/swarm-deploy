@@ -15,6 +15,7 @@ import {
 import type { ServiceRealtimeTask, ServiceSyncPauseResponse, SwarmService, SwarmTaskDetails } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppDrawer from "../components/common/AppDrawer.vue";
+import AppNotice from "../components/common/AppNotice.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
@@ -850,18 +851,19 @@ onUnmounted(() => {
       />
     </AppDrawer>
 
-    <div v-if="cronNotice" class="realtime-cron-notice">
-      <div v-if="'runID' in cronNotice" class="cron-notice" role="status">
+    <AppNotice
+      v-if="cronNotice" floating dismissible :role="'runID' in cronNotice ? 'status' : undefined"
+      @close="cronNotice = undefined"
+    >
+      <template v-if="'runID' in cronNotice">
         <strong>{{ t('cron.launchAccepted', { service: cronNotice.service.name }) }}</strong>
-        <button type="button" class="cron-link" @click="openHistoryFromNotice(cronNotice.runID)">{{ t('cron.historyLink') }}</button>
-        <button type="button" class="cron-link" @click="cronNotice = undefined">{{ t('common.close') }}</button>
-      </div>
-      <div v-else class="cron-notice">
+        <button type="button" class="app-notice-link" @click="openHistoryFromNotice(cronNotice.runID)">{{ t('cron.historyLink') }}</button>
+      </template>
+      <template v-else>
         <strong>{{ cronNotice.service.name }}</strong>
         <CronErrorNotice :error="cronNotice.error" :open-history="openHistoryFromNotice" />
-        <button type="button" class="cron-link" @click="cronNotice = undefined">{{ t('common.close') }}</button>
-      </div>
-    </div>
+      </template>
+    </AppNotice>
 
     <Teleport to="body">
       <CronRunsDrawer
@@ -993,15 +995,6 @@ onUnmounted(() => {
 .realtime-actions-menu { position: fixed; z-index: 50; display: grid; min-width: 170px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-elevated); }
 .realtime-actions-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 6px 8px; border: 0; background: transparent; color: var(--text); font-size: .8rem; text-align: left; border-radius: 4px; }
 .realtime-actions-menu button:disabled { opacity: .65; cursor: not-allowed; }
-.realtime-cron-notice {
-  position: fixed;
-  inset-inline-end: 16px;
-  inset-block-end: calc(var(--mobile-navigation-height) + 16px);
-  z-index: 36;
-  max-width: min(460px, calc(100vw - 32px));
-  border-radius: 8px;
-  box-shadow: var(--shadow-popover);
-}
 .realtime-actions-menu button:hover { background: var(--surface-hover); }
 .realtime-actions-menu button:focus-visible, .realtime-actions-button:focus-visible { outline: 2px solid var(--accent-focus); }
 .realtime-actions-menu svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

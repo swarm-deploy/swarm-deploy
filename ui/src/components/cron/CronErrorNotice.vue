@@ -4,6 +4,7 @@ import { ApiError } from "../../api/client";
 import { enumLabel, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
+import AppNotice from "../common/AppNotice.vue";
 
 const props = defineProps<{
   error: unknown;
@@ -26,7 +27,7 @@ const message = computed(() => {
 </script>
 
 <template>
-  <div class="cron-notice" role="alert">
+  <AppNotice role="alert">
     <strong>{{ message }}</strong>
     <span v-if="apiError?.code === 'cron_unavailable' && lastReconcile">
       {{ t('cron.lastReconcile', { time: formatDate(lastReconcile) }) }}
@@ -37,10 +38,10 @@ const message = computed(() => {
     </span>
     <template v-if="apiError?.blockingRunID">
       <span>{{ t('cron.blockingRun', { runId: apiError.blockingRunID }) }}</span>
-      <button v-if="openHistory" type="button" class="cron-link" @click="openHistory()">{{ t('cron.historyLink') }}</button>
+      <button v-if="openHistory" type="button" class="app-notice-link" @click="openHistory()">{{ t('cron.historyLink') }}</button>
     </template>
     <AppButton v-if="retry && apiError?.code !== 'cron_disabled' && apiError?.code !== 'not_found'" compact variant="secondary" @click="retry">
       {{ t('common.retry') }}
     </AppButton>
-  </div>
+  </AppNotice>
 </template>

@@ -3,6 +3,7 @@ import { computed, onMounted, ref, shallowRef } from "vue";
 import { fetchGraph } from "../api/graph";
 import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
+import AppNotice from "../components/common/AppNotice.vue";
 import AppPanel from "../components/common/AppPanel.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppTabs from "../components/common/AppTabs.vue";
@@ -20,6 +21,7 @@ const graph = shallowRef(buildGraph([]));
 const selectedName = ref("");
 const mode = ref(window.innerWidth <= 760 ? "focus" : "map");
 const canvas = ref<InstanceType<typeof GraphCanvas>>();
+const exportMenu = ref<InstanceType<typeof AppActionMenu>>();
 const moved = ref(new Map<string, Point>());
 const narrow = ref(false);
 const exporting = ref(false);
@@ -89,6 +91,11 @@ function resetLayout() {
   canvas.value?.reset();
 }
 
+function dismissCopyNotice() {
+  copied.value = false;
+  exportMenu.value?.close(true);
+}
+
 async function exportGraph(action: typeof exportActions[number]["action"]) {
   if (exportDisabled.value || !canvas.value) return;
   const snapshot = canvas.value.getExportScene();
@@ -131,7 +138,7 @@ onMounted(loadGraph);
       <h2>{{ t('graph.title') }}</h2>
       <div class="graph-actions">
         <AppButton compact variant="secondary" :disabled="!selected" @click="resetLayout">{{ t('graph.resetLayout') }}</AppButton>
-        <AppActionMenu :label="t('graph.export')" :trigger-text="t('graph.export')" :disabled="exportDisabled">
+        <AppActionMenu ref="exportMenu" :label="t('graph.export')" :trigger-text="t('graph.export')" :disabled="exportDisabled">
           <template #default="{ close }">
             <button
               v-for="{ action, label } in exportActions" :key="action" type="button" :disabled="exportDisabled"
@@ -145,7 +152,9 @@ onMounted(loadGraph);
       </div>
     </header>
     <p v-if="exportError" role="alert" class="meta">{{ exportError }}</p>
-    <div role="status" :class="copied ? 'meta' : 'sr-only'">{{ copied ? t('graph.mermaidCopied') : '' }}</div>
+    <AppNotice v-if="copied" floating dismissible role="status" @close="dismissCopyNotice">
+      <strong>{{ t('graph.mermaidCopied') }}</strong>
+    </AppNotice>
     <p v-if="loadingError" role="alert" class="meta">{{ t('graph.loadError', { error: loadingError }) }}</p>
     <p v-if="!selected && !loadingError" class="services-empty">
       {{ loading ? t('graph.loadingGraph') : t('graph.noServices') }}

@@ -241,7 +241,13 @@ describe("GraphView", () => {
     await (await openExport(view))[3].trigger("click");
     await flushPromises();
     expect(copyText).toHaveBeenCalledWith(source);
-    expect(view.get('[role="status"]').text()).toBe(copied);
+    const notice = document.body.querySelector('.app-notice--floating[role="status"]')!;
+    expect(notice.parentElement).toBe(document.body);
+    expect(notice.querySelector("strong")?.textContent).toBe(copied);
+    notice.querySelector("button")!.click();
+    await nextTick();
+    expect(document.body.contains(notice)).toBe(false);
+    expect(document.activeElement).toBe(trigger.element);
     expect(fetchGraph).toHaveBeenCalledOnce();
   });
 
