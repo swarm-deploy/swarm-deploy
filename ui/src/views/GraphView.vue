@@ -14,8 +14,6 @@ const loadingError = ref("");
 const graph = shallowRef(buildGraph([]));
 const selectedName = ref("");
 const mode = ref(window.innerWidth <= 760 ? "focus" : "map");
-const history = ref<string[]>([]);
-const index = ref(-1);
 const canvas = ref<InstanceType<typeof GraphCanvas>>();
 const moved = ref(new Map<string, Point>());
 const narrow = ref(false);
@@ -47,8 +45,6 @@ async function loadGraph() {
     graph.value = next;
     moved.value.clear();
     if (!next.services.has(selectedName.value)) selectedName.value = next.initial?.name ?? "";
-    history.value = selectedName.value ? [selectedName.value] : [];
-    index.value = history.value.length - 1;
   } catch (error) {
     loadingError.value = error instanceof Error ? error.message : t("graph.loadFailed");
   } finally {
@@ -62,9 +58,6 @@ function select(name: string) {
     return;
   }
   selectedName.value = name;
-  history.value.splice(index.value + 1);
-  history.value.push(name);
-  index.value = history.value.length - 1;
 }
 
 function selectNode(name: string) {
@@ -73,11 +66,6 @@ function selectNode(name: string) {
     return;
   }
   select(name);
-}
-
-function navigate(delta: number) {
-  index.value += delta;
-  selectedName.value = history.value[index.value];
 }
 
 function resetLayout() {
@@ -110,10 +98,6 @@ onMounted(loadGraph);
     <template v-if="selected">
       <div class="graph-tools">
         <AppTabs v-model="mode" :tabs="tabs" :label="t('graph.mode')" density="compact" />
-        <div class="graph-actions">
-          <AppButton compact variant="secondary" :disabled="index <= 0" :aria-label="t('graph.back')" @click="navigate(-1)">‹</AppButton>
-          <AppButton compact variant="secondary" :disabled="index >= history.length - 1" :aria-label="t('graph.forward')" @click="navigate(1)">›</AppButton>
-        </div>
         <AppSelect
           class="graph-search"
           :model-value="selectedName"
@@ -171,14 +155,13 @@ onMounted(loadGraph);
   min-width: 0;
   container-type: inline-size;
 }
-.services-header, .graph-actions, .graph-tools, .graph-summary {
+.graph-actions, .graph-tools, .graph-summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 .graph-actions :deep(button) { font-size: .85rem; }
-.graph-tools .graph-actions :deep(button) { font-size: 1.25rem; line-height: 1; }
 .graph-search { margin-left: auto; width: min(320px, 100%); }
 .graph-summary { justify-content: space-between; }
 .graph-workspace {
@@ -218,7 +201,6 @@ onMounted(loadGraph);
 }
 @container (max-width: 580px) {
   .graph-search { width: 100%; }
-  .graph-tools { justify-content: space-between; }
-  .services-header .graph-actions :deep(button) { padding: 8px; }
+  .graph-actions :deep(button) { padding: 8px; }
 }
 </style>

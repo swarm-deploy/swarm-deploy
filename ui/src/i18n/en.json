@@ -836,7 +836,6 @@
   "graph": {
     "actualSize": "Actual size",
     "addresses": "Endpoints",
-    "back": "Previous service",
     "canvasUnavailable": "Canvas context is unavailable",
     "description": "Arrows point to dependencies. Focus shows direct connections only.",
     "downloadPng": "Download PNG",
@@ -846,7 +845,6 @@
     "exportFailed": "Failed to export dependency graph",
     "fit": "Fit to view",
     "focus": "Focus",
-    "forward": "Next service",
     "incoming": "Dependents",
     "inferenceHint": "Dependencies are inferred from service environment variables and web routes.",
     "loadError": "Failed to load graph: {error}",

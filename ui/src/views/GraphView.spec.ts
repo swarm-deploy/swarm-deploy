@@ -59,9 +59,9 @@ describe("service graph layout", () => {
 
 describe("GraphView", () => {
   it.each([
-    ["en", "Map", "Focus", "Find service or endpoint", "Previous service", "Fit to view"],
-    ["ru", "Карта", "Фокус", "Найти сервис или адрес", "Предыдущий сервис", "Вписать"],
-  ] as const)("navigates direct dependencies, searches all services and keeps selection in %s", async (locale, map, focus, search, back, fit) => {
+    ["en", "Map", "Focus", "Find service or endpoint", "Fit to view"],
+    ["ru", "Карта", "Фокус", "Найти сервис или адрес", "Вписать"],
+  ] as const)("navigates direct dependencies, searches all services and keeps selection in %s", async (locale, map, focus, search, fit) => {
     i18n.global.locale.value = locale;
     vi.mocked(fetchGraph).mockResolvedValue({ nodes: sample });
     const view = mount(GraphView);
@@ -80,7 +80,8 @@ describe("GraphView", () => {
     await view.get('[data-name="web"]').trigger("click");
     expect(view.findAll(".graph-node")).toHaveLength(2);
     expect(view.get(".graph-inspector h3").text()).toBe("web");
-    await view.get(`[aria-label="${back}"]`).trigger("click");
+    expect(view.find(".graph-tools .app-button").exists()).toBe(false);
+    await view.get(".graph-inspector .peer").trigger("click");
     expect(view.get(".graph-inspector h3").text()).toBe("api");
     await view.get('.graph-search input[type="search"]').setValue("batch");
     await view.get(".app-select-option").trigger("click");
