@@ -659,6 +659,9 @@ components:
           type: string
         image_version:
           type: string
+        image_digest:
+          type: string
+          description: SHA-256 digest confirmed by the running tasks of this deployment attempt, when available.
         message:
           type: string
         commit:

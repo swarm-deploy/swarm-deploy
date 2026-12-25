@@ -79,6 +79,7 @@ function recentServiceDeployments(stack, service) {
       status: "succeeded",
       image: `${image}:2.14.3`,
       image_version: "2.14.3",
+      image_digest: "sha256:4d5b55d59ea5452dc56d18819d4b87fb63239185112e983af094d8699362ef91",
       commit: "c8a421d947ef",
       application_revision: "8fa3b29c14b70f3cb50efdc5719ec12ce8c0952f",
     },

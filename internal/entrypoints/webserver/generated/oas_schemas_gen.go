@@ -12073,7 +12073,9 @@ type ServiceDeploymentResponse struct {
 	Status       ServiceDeploymentStatus `json:"status"`
 	Image        string                  `json:"image"`
 	ImageVersion string                  `json:"image_version"`
-	Message      OptString               `json:"message"`
+	// SHA-256 digest confirmed by the running tasks of this deployment attempt, when available.
+	ImageDigest OptString `json:"image_digest"`
+	Message     OptString `json:"message"`
 	// GitOps commit for this service.
 	Commit OptString `json:"commit"`
 	// Application source revision from this deployment's release metadata, when provided.
@@ -12103,6 +12105,11 @@ func (s *ServiceDeploymentResponse) GetImage() string {
 // GetImageVersion returns the value of ImageVersion.
 func (s *ServiceDeploymentResponse) GetImageVersion() string {
 	return s.ImageVersion
+}
+
+// GetImageDigest returns the value of ImageDigest.
+func (s *ServiceDeploymentResponse) GetImageDigest() OptString {
+	return s.ImageDigest
 }
 
 // GetMessage returns the value of Message.
@@ -12143,6 +12150,11 @@ func (s *ServiceDeploymentResponse) SetImage(val string) {
 // SetImageVersion sets the value of ImageVersion.
 func (s *ServiceDeploymentResponse) SetImageVersion(val string) {
 	s.ImageVersion = val
+}
+
+// SetImageDigest sets the value of ImageDigest.
+func (s *ServiceDeploymentResponse) SetImageDigest(val OptString) {
+	s.ImageDigest = val
 }
 
 // SetMessage sets the value of Message.

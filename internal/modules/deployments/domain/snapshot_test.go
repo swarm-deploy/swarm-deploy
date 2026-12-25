@@ -35,6 +35,24 @@ func TestPreparePersistsReleasesOutsideDigestAndComparisonFields(t *testing.T) {
 	assert.Equal(t, "updated body", second.Definition.Releases["api"].Body)
 }
 
+func TestPrepareKeepsComposeSourceOutsideStateIdentity(t *testing.T) {
+	file := compose.File{
+		Path: "/checkout/applications/web.yaml", SourcePath: "applications/web.yaml",
+		Compose: compose.Compose{Services: compose.Services{{Name: "api", Image: "example/api:1"}}},
+	}
+	before, err := Prepare(file)
+	require.NoError(t, err)
+	file.Path, file.SourcePath = "/checkout/stacks/web/compose.yaml", "stacks/web/compose.yaml"
+	after, err := Prepare(file)
+	require.NoError(t, err)
+	assert.Equal(t, "applications/web.yaml", before.SourceComposePath)
+	assert.Equal(t, "stacks/web/compose.yaml", after.SourceComposePath)
+	assert.Equal(t, file.Path, after.Definition.Path)
+	assert.Equal(t, before.Digest, after.Digest)
+	assert.Equal(t, before.ServiceDigests, after.ServiceDigests)
+	assert.Empty(t, Compare(before, after))
+}
+
 func TestPublicChangeFieldsHideGoModelRepresentation(t *testing.T) {
 	tests := []struct {
 		name     string

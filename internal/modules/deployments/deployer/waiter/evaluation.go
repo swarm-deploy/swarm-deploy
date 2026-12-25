@@ -6,9 +6,11 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/distribution/reference"
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	swarmkitapi "github.com/moby/swarmkit/v2/api"
 	"github.com/moby/swarmkit/v2/manager/constraint"
+	"github.com/opencontainers/go-digest"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/services"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
@@ -88,9 +90,8 @@ func runningServiceProgress(
 	progress ServiceProgress, service swarm.StackService, tasks []swarm.ServiceTask,
 	mode services.VerificationMode, cutoff time.Time, placementNodes map[string]*swarmkitapi.Node,
 ) ServiceProgress {
-	progress.Running = countVerifiedRunningTasks(
-		tasks, service.ServiceSpec.TaskTemplate, mode, cutoff, placementNodes,
-	)
+	images := verifiedRunningTaskImages(tasks, service.ServiceSpec.TaskTemplate, mode, cutoff, placementNodes)
+	progress.Running = uint64(len(images))
 	if failed, terminal := services.TerminalServiceTaskFailure(service.ServiceSpec, tasks, cutoff); terminal {
 		progress.failTask(failed, "task failed with no restarts remaining")
 		return progress
@@ -99,6 +100,7 @@ func runningServiceProgress(
 	if !updating && progress.Running == progress.Desired && countDesiredTasks(tasks) == progress.Desired {
 		progress.State = ServiceReady
 		progress.Message = "service converged"
+		progress.imageDigest = commonImageDigest(images)
 		return progress
 	}
 
@@ -378,53 +380,53 @@ func verificationTaskCutoff(
 	return service.UpdateStatus.StartedAt, false
 }
 
-func countVerifiedRunningTasks(
+func verifiedRunningTaskImages(
 	tasks []swarm.ServiceTask, template dockerswarm.TaskSpec, mode services.VerificationMode,
 	cutoff time.Time, nodes map[string]*swarmkitapi.Node,
-) uint64 {
+) []string {
 	switch mode {
 	case services.VerifyExistingTasks, services.VerifyPlacementCompatibleTasks:
-		return countPlacementCompatibleRunningTasks(tasks, template, nodes, mode == services.VerifyPlacementCompatibleTasks)
+		return placementCompatibleRunningTaskImages(tasks, template, nodes, mode == services.VerifyPlacementCompatibleTasks)
 	case services.VerifyNewGeneration:
-		return countMatchingCurrentRunningTasks(tasks, template, cutoff)
+		return matchingCurrentRunningTaskImages(tasks, template, cutoff)
 	case services.VerifyUnspecified:
-		return 0
+		return nil
 	default:
-		return 0
+		return nil
 	}
 }
 
-func countMatchingCurrentRunningTasks(
+func matchingCurrentRunningTaskImages(
 	tasks []swarm.ServiceTask,
 	template dockerswarm.TaskSpec,
 	cutoff time.Time,
-) uint64 {
-	var count uint64
+) []string {
+	var images []string
 	for _, task := range tasks {
 		if task.DesiredState == swarm.TaskStateRunning && task.CurrentState == swarm.TaskStateRunning &&
 			!task.CreatedAt.Before(cutoff) && task.Spec.CompareServiceTemplate(template).Equal() {
-			count++
+			images = append(images, task.Spec.Image())
 		}
 	}
-	return count
+	return images
 }
 
-func countPlacementCompatibleRunningTasks(
+func placementCompatibleRunningTaskImages(
 	tasks []swarm.ServiceTask,
 	template dockerswarm.TaskSpec,
 	nodes map[string]*swarmkitapi.Node,
 	requireNodeMatch bool,
-) uint64 {
+) []string {
 	var constraints []constraint.Constraint
 	if template.Placement != nil {
 		parsed, err := constraint.Parse(template.Placement.Constraints)
 		if err != nil {
-			return 0
+			return nil
 		}
 		constraints = parsed
 	}
 
-	var count uint64
+	var images []string
 	for _, task := range tasks {
 		if task.DesiredState != swarm.TaskStateRunning || task.CurrentState != swarm.TaskStateRunning {
 			continue
@@ -432,15 +434,33 @@ func countPlacementCompatibleRunningTasks(
 		comparison := task.Spec.CompareServiceTemplate(template)
 		// Metadata-only writes can verify exact matches without a node lookup.
 		if comparison.Equal() && !requireNodeMatch {
-			count++
+			images = append(images, task.Spec.Image())
 			continue
 		}
 		if (comparison.Equal() || comparison.PlacementOnly()) &&
 			nodeMatchesConstraints(constraints, nodes[task.Node]) {
-			count++
+			images = append(images, task.Spec.Image())
 		}
 	}
-	return count
+	return images
+}
+
+// commonImageDigest accepts only a valid SHA-256 digest shared by every verified task.
+func commonImageDigest(images []string) string {
+	var shared digest.Digest
+	for _, image := range images {
+		named, err := reference.ParseNormalizedNamed(image)
+		canonical, ok := named.(reference.Canonical)
+		if err != nil || !ok {
+			return ""
+		}
+		current := canonical.Digest()
+		if current.Algorithm() != digest.SHA256 || (shared != "" && current != shared) {
+			return ""
+		}
+		shared = current
+	}
+	return shared.String()
 }
 
 func nodeMatchesConstraints(constraints []constraint.Constraint, node *swarmkitapi.Node) bool {

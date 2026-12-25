@@ -28,6 +28,7 @@ func (h *handler) ListServiceDeployments(
 			Status:              generated.ServiceDeploymentStatus(record.Status),
 			Image:               record.Image,
 			ImageVersion:        utils.ImageVersion(record.Image),
+			ImageDigest:         httpresponse.OptString(record.ImageDigest),
 			Commit:              httpresponse.OptString(record.Commit),
 			ApplicationRevision: httpresponse.OptString(record.ApplicationRevision),
 		}

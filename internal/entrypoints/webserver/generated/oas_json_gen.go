@@ -25484,6 +25484,12 @@ func (s *ServiceDeploymentResponse) encodeFields(e *jx.Encoder) {
 		e.Str(s.ImageVersion)
 	}
 	{
+		if s.ImageDigest.Set {
+			e.FieldStart("image_digest")
+			s.ImageDigest.Encode(e)
+		}
+	}
+	{
 		if s.Message.Set {
 			e.FieldStart("message")
 			s.Message.Encode(e)
@@ -25503,15 +25509,16 @@ func (s *ServiceDeploymentResponse) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfServiceDeploymentResponse = [8]string{
+var jsonFieldsNameOfServiceDeploymentResponse = [9]string{
 	0: "id",
 	1: "created_at",
 	2: "status",
 	3: "image",
 	4: "image_version",
-	5: "message",
-	6: "commit",
-	7: "application_revision",
+	5: "image_digest",
+	6: "message",
+	7: "commit",
+	8: "application_revision",
 }
 
 // Decode decodes ServiceDeploymentResponse from json.
@@ -25519,7 +25526,7 @@ func (s *ServiceDeploymentResponse) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ServiceDeploymentResponse to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -25581,6 +25588,16 @@ func (s *ServiceDeploymentResponse) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"image_version\"")
 			}
+		case "image_digest":
+			if err := func() error {
+				s.ImageDigest.Reset()
+				if err := s.ImageDigest.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"image_digest\"")
+			}
 		case "message":
 			if err := func() error {
 				s.Message.Reset()
@@ -25620,8 +25637,9 @@ func (s *ServiceDeploymentResponse) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b00011111,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

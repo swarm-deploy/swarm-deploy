@@ -417,6 +417,7 @@ export interface ServiceDeploymentResponse {
   status: ServiceDeploymentStatus;
   image: string;
   image_version: string;
+  image_digest?: string;
   message?: string;
   commit?: string;
   application_revision?: string;

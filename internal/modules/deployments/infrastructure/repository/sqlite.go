@@ -300,7 +300,7 @@ func filterDeploymentIdentities(
 	return dataset
 }
 
-// ListServiceDeployments returns only recent attempts and display fields for one service.
+// ListServiceDeployments returns recent deployment history and execution metadata for one service.
 func (s *Store) ListServiceDeployments(
 	ctx context.Context,
 	stack string,
@@ -325,6 +325,7 @@ func (s *Store) ListServiceDeployments(
 			COALESCE((SELECT json_extract(rel.value, '$.revision')
 				FROM json_each(d.desired_payload, '$.definition.releases') AS rel
 				WHERE rel.key = ?), '') AS application_revision,
+			COALESCE(json_extract(d.desired_payload, '$.source_compose_path'), '') AS source_compose_path,
 			attempt.id AS attempt_id, attempt.status AS attempt_status,
 			attempt.details_payload AS attempt_details,
 			(SELECT latest.id FROM deployment_attempts AS latest
@@ -350,6 +351,7 @@ func (s *Store) ListServiceDeployments(
 		StartedAt           time.Time              `db:"started_at"`
 		Image               string                 `db:"image"`
 		ApplicationRevision string                 `db:"application_revision"`
+		SourceComposePath   string                 `db:"source_compose_path"`
 		AttemptID           sql.NullString         `db:"attempt_id"`
 		AttemptStatus       sql.NullString         `db:"attempt_status"`
 		AttemptDetails      []byte                 `db:"attempt_details"`
@@ -366,19 +368,21 @@ func (s *Store) ListServiceDeployments(
 		if row.AttemptID.Valid && row.AttemptID.String != row.LatestAttemptID.String {
 			status = deploymentmodel.Status(row.AttemptStatus.String)
 		}
+		var details deploymentDetails
 		if len(row.AttemptDetails) > 0 {
-			var details deploymentDetails
 			if err := json.Unmarshal(row.AttemptDetails, &details); err != nil {
 				return nil, err
 			}
-			if revision := details.ServiceRevisions[service]; revision.Commit != "" {
-				commit = revision.Commit
-			}
+		}
+		if revision := details.ServiceRevisions[service]; revision.Commit != "" {
+			commit = revision.Commit
 		}
 		superseded := row.HasNewer && (status == deploymentmodel.Failed || status == deploymentmodel.Interrupted)
 		items = append(items, deploymentmodel.ServiceDeployment{
 			ID: row.ID, Commit: commit, Status: projectedStatus(status, superseded),
-			StartedAt: row.StartedAt.UTC(), Image: row.Image, ApplicationRevision: row.ApplicationRevision,
+			AttemptID: row.AttemptID.String, ComposeSource: details.composeSource(row.Commit, row.SourceComposePath),
+			ImageDigest: details.ImageDigests[service],
+			StartedAt:   row.StartedAt.UTC(), Image: row.Image, ApplicationRevision: row.ApplicationRevision,
 		})
 	}
 	return items, nil
@@ -404,6 +408,10 @@ type deploymentDetails struct {
 	TargetServices []string `json:"target_services"`
 	// ServiceRevisions is immutable source metadata captured before execution.
 	ServiceRevisions map[string]deploymentmodel.ServiceRevision `json:"service_revisions,omitempty"`
+	// ImageDigests records image evidence from the successful attempt.
+	ImageDigests map[string]string `json:"image_digests,omitempty"`
+	// ComposeSource overrides the deployment snapshot's source pair for this attempt.
+	ComposeSource *deploymentmodel.ComposeSource `json:"compose_source,omitempty"`
 	// SkippedServices records neutral caller-preserved services for an Attempt.
 	SkippedServices []string `json:"skipped_services,omitempty"`
 	// UpdateGenerations retains only non-secret pre-update boundaries.
@@ -423,6 +431,18 @@ type deploymentDetails struct {
 	Summary            deploymentmodel.ChangeSummary     `json:"summary"`
 	Resources          deploymentmodel.ResourceSummary   `json:"resources"`
 	DiffAvailable      bool                              `json:"diff_available"`
+}
+
+// composeSource resolves the Attempt override against the immutable deployment snapshot.
+func (details deploymentDetails) composeSource(commit, path string) *deploymentmodel.ComposeSource {
+	source := deploymentmodel.ComposeSource{Commit: commit, Path: path}
+	if details.ComposeSource != nil {
+		source = *details.ComposeSource
+	}
+	if source.Commit == "" || source.Path == "" {
+		return nil
+	}
+	return &source
 }
 
 type deploymentRow struct {
@@ -486,6 +506,7 @@ func marshalDeploymentPayloads(d deploymentmodel.Deployment) (string, string, er
 func marshalAttemptDetails(attempt deploymentmodel.Attempt) ([]byte, error) {
 	return json.Marshal(deploymentDetails{
 		TargetServices: attempt.TargetServices, ServiceRevisions: attempt.ServiceRevisions,
+		ImageDigests: attempt.ImageDigests, ComposeSource: attempt.ComposeSource,
 		SkippedServices: attempt.SkippedServices,
 		ErrorDiagnostic: attempt.ErrorDiagnostic, Retryable: attempt.Retryable, ApplyStatus: attempt.ApplyStatus,
 		VerificationStatus: attempt.VerificationStatus, CleanupStatus: attempt.CleanupStatus,
@@ -578,7 +599,7 @@ func (row attemptRow) attempt() (deploymentmodel.Attempt, error) {
 		ApplyStatus: details.ApplyStatus, VerificationStatus: details.VerificationStatus,
 		CleanupStatus: details.CleanupStatus, ActualStateStatus: details.ActualStateStatus,
 		ObservedAt: details.ObservedAt, TargetServices: details.TargetServices, ServiceRevisions: details.ServiceRevisions,
-		SkippedServices: details.SkippedServices,
+		SkippedServices: details.SkippedServices, ImageDigests: details.ImageDigests, ComposeSource: details.ComposeSource,
 	}
 	if row.FinishedAt.Valid {
 		finished := row.FinishedAt.Time.UTC()

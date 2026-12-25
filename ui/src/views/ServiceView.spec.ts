@@ -45,6 +45,7 @@ vi.mock("../api/syncPauses", async (importOriginal) => ({
 
 const date = "2026-10-04T18:00:00Z";
 const image = "registry.example.test/infra/api:v2.3.1";
+const imageDigest = "sha256:" + "1234567890abcdef".repeat(4);
 const liveAPI = {
   id: "service-id", name: "api", full_name: "infra_api", stack: "infra", mode: "replicated",
   replicas: { running: 2, desired: 2 },
@@ -120,7 +121,7 @@ beforeEach(() => {
   });
   api.fetchServiceDeployments.mockResolvedValue({
     deployments: [
-      { id: "latest", image, image_version: "v2.3.1", application_revision: "abc123456789", status: "succeeded", created_at: date },
+      { id: "latest", image, image_version: "v2.3.1", image_digest: imageDigest, application_revision: "abc123456789", status: "succeeded", created_at: date },
       { id: "older", image_version: "v2.3.0", status: "superseded", created_at: date },
     ],
   });
@@ -304,6 +305,27 @@ describe("ServiceView", () => {
     await flushPromises();
     expect(wrapper.get('table[aria-label="Config details"]').text()).toContain("/etc/api.yaml");
     expect(wrapper.findAll('.modal[aria-hidden="false"] [role="dialog"]').some((dialog) => dialog.isVisible())).toBe(false);
+  });
+
+  it("opens and copies the full verified image digest from its history row", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const wrapper = await mountPage();
+    const history = wrapper.get('table[aria-label="Deployment history"]');
+    const [current, older] = history.findAll("tbody tr");
+    const digest = current!.get<HTMLButtonElement>(".service-image-digest");
+    expect(digest.text()).toBe("sha256:12345678…");
+    expect(digest.attributes("title")).toBe(imageDigest);
+    expect(older!.find(".service-image-digest").exists()).toBe(false);
+
+    await digest.trigger("click");
+    expect(api.fetchDeployment).not.toHaveBeenCalled();
+    const dialog = document.querySelector('[role="dialog"][aria-labelledby="service-image-digest-title"]');
+    expect(dialog?.querySelector("code")?.textContent).toBe(imageDigest);
+    dialog?.querySelector<HTMLButtonElement>('button[aria-label="Copy image digest"]')?.click();
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(imageDigest);
   });
 
   it("opens real Deployment details and shows the original status vocabulary", async () => {

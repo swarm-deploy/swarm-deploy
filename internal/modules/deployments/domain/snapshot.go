@@ -76,7 +76,8 @@ func Prepare(file compose.File) (Prepared, error) {
 		return Prepared{}, err
 	}
 	result := Prepared{
-		ServiceDigests: maps.Clone(serviceDigests), Digest: fingerprint(identityPayload), Fields: map[string]string{},
+		SourceComposePath: file.SourcePath,
+		ServiceDigests:    maps.Clone(serviceDigests), Digest: fingerprint(identityPayload), Fields: map[string]string{},
 		Fingerprints: map[string]string{}, Redacted: map[string]bool{},
 	}
 	for _, service := range file.Compose.Services {

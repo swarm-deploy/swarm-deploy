@@ -22,6 +22,8 @@ import (
 type File struct {
 	// Path is the source compose file path.
 	Path string `json:"path"`
+	// SourcePath is the repository-relative path used for a revision-pinned Git read.
+	SourcePath string `json:"-"`
 	// Compose is the parsed compose specification.
 	Compose Compose `json:"compose"`
 	// Releases contains service-scoped external release metadata outside effective Compose identity.

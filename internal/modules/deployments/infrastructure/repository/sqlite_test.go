@@ -61,6 +61,12 @@ func TestDeploymentPersistenceAndSuccessfulBaseline(t *testing.T) {
 	baseline, err := store.Baseline(ctx, "app")
 	require.NoError(t, err)
 	assert.Equal(t, desired.Digest, baseline.Digest)
+	history, err := store.ListServiceDeployments(ctx, "app", "api", 1)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, attempt.ID, history[0].AttemptID)
+	assert.Nil(t, history[0].ComposeSource, "legacy snapshots have no recorded Compose source")
+	assert.Empty(t, history[0].ImageDigest, "legacy attempt JSON has no verified digest")
 
 	retry := attempt
 	retry.ID, retry.Number, retry.Status = "attempt-2", 2, deploymentmodel.Running
