@@ -91,7 +91,13 @@ func evaluateServiceTasks(
 
 	progress = runningServiceProgress(progress, service, tasks, mode, cutoff, placementNodes)
 	if progress.Desired == 0 && progress.State != ServiceFailed && !updating {
-		return zeroDesiredServiceProgress(baseline, service, progress, tasks)
+		progress = zeroDesiredServiceProgress(baseline, service, progress, tasks)
+	}
+	if service.Mode == consts.ServiceModeGlobal && progress.State != ServiceFailed {
+		// A zero-desired service can still be waiting for the global scheduler.
+		progress.needsGlobalNodes = globalTasksNeedNodes(
+			service.ServiceSpec.TaskTemplate, tasks, cutoff, progress.State == ServicePending,
+		)
 	}
 	return progress
 }
@@ -129,7 +135,6 @@ func runningServiceProgress(
 		waiting, additional := globalRestartingTasks(tasks, observations)
 		restarting = waiting
 		progress.Desired = max(progress.Desired, desired+additional)
-		progress.needsGlobalNodes = globalTasksNeedNodes(service.ServiceSpec.TaskTemplate, tasks, cutoff, false)
 	}
 	if !updating && !restarting &&
 		progress.Running == progress.Desired && desired == progress.Desired {
@@ -139,9 +144,6 @@ func runningServiceProgress(
 	}
 
 	progress.pendingSchedulingFault(tasks, service.ServiceSpec.TaskTemplate, cutoff)
-	if service.Mode == consts.ServiceModeGlobal && !progress.needsGlobalNodes {
-		progress.needsGlobalNodes = globalTasksNeedNodes(service.ServiceSpec.TaskTemplate, tasks, cutoff, true)
-	}
 	failed := progress.pendingFailureFaults(observations)
 	if updating {
 		progress.Message = updateProgressMessage(service.UpdateStatus)

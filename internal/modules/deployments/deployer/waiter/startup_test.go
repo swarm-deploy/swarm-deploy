@@ -397,18 +397,26 @@ func TestStartupBudgetDoesNotCountOutOfOrderFailure(t *testing.T) {
 func TestStartupBudgetGlobalServiceNodes(t *testing.T) {
 	const diagnostic = "No such image: agent:1"
 	for _, tc := range []struct {
-		name      string
-		node      swarm.Node
-		nodeErr   bool
-		wantFail  bool
-		wantWait  time.Duration
-		wantError error
+		name        string
+		node        swarm.Node
+		zeroDesired bool
+		nodeErr     bool
+		wantFail    bool
+		wantWait    time.Duration
+		wantError   error
 	}{
 		{
 			name:     "eligible node matching placement constraint",
 			node:     swarm.Node{ID: "node-1", Availability: "active", Status: "ready", Labels: map[string]string{"zone": "east"}},
 			wantFail: true,
 			wantWait: 30 * time.Second,
+		},
+		{
+			name:        "new global service with only shutdown rejections and zero desired tasks",
+			node:        swarm.Node{ID: "node-1", Availability: "active", Status: "ready", Labels: map[string]string{"zone": "east"}},
+			zeroDesired: true,
+			wantFail:    true,
+			wantWait:    30 * time.Second,
 		},
 		{
 			name:     "ineligible node label mismatch",
@@ -439,6 +447,9 @@ func TestStartupBudgetGlobalServiceNodes(t *testing.T) {
 				manager := swarm.NewMockServiceManager(ctrl)
 				nodes := swarm.NewMockNodeManager(ctrl)
 				api := testGlobalService("api", "api-id", 1, start)
+				if tc.zeroDesired {
+					api.DesiredTasks, api.RunningTasks = 0, 0
+				}
 				api.ServiceSpec.TaskTemplate.Placement = &dockerswarm.Placement{
 					Constraints: []string{"node.labels.zone == east"},
 				}
