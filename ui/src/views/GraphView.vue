@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { fetchGraph } from "../api/graph";
+import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppPanel from "../components/common/AppPanel.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppTabs from "../components/common/AppTabs.vue";
 import { enumLabel, plural, t } from "../i18n";
+import { copyText } from "../utils/clipboard";
+import { triggerBlobDownload } from "../utils/download";
+import { graphExportFileName, serializeDrawio, serializeMermaid } from "./graphExport";
+import { downloadGraph } from "./graphImage";
 import { buildGraph, focusLayout, mapLayout, type Point } from "./serviceGraph";
 import GraphCanvas from "./GraphCanvas.vue";
 
@@ -17,12 +22,23 @@ const mode = ref(window.innerWidth <= 760 ? "focus" : "map");
 const canvas = ref<InstanceType<typeof GraphCanvas>>();
 const moved = ref(new Map<string, Point>());
 const narrow = ref(false);
+const exporting = ref(false);
+const exportError = ref("");
+const copied = ref(false);
+
+const exportActions = [
+  { action: "png", label: "graph.downloadPng" },
+  { action: "drawio", label: "graph.downloadDrawio" },
+  { action: "mmd", label: "graph.downloadMermaid" },
+  { action: "copy", label: "graph.copyMermaid" },
+] as const;
 
 const selected = computed(() => graph.value.services.get(selectedName.value));
 const overview = computed(() => mapLayout(graph.value));
 const scene = computed(() => mode.value === "focus" && selected.value
   ? focusLayout(graph.value, selected.value, narrow.value)
   : overview.value);
+const exportDisabled = computed(() => exporting.value || !canvas.value || !scene.value.nodes.length);
 const tabs = computed(() => [
   { value: "map", label: t("graph.map") },
   { value: "focus", label: t("graph.focus") },
@@ -73,6 +89,39 @@ function resetLayout() {
   canvas.value?.reset();
 }
 
+async function exportGraph(action: typeof exportActions[number]["action"]) {
+  if (exportDisabled.value || !canvas.value) return;
+  const snapshot = canvas.value.getExportScene();
+  exporting.value = true;
+  exportError.value = "";
+  copied.value = false;
+  try {
+    switch (action) {
+      case "png":
+        await downloadGraph(snapshot.nodes, snapshot.edges, snapshot.width, snapshot.height);
+        break;
+      case "drawio":
+        triggerBlobDownload(new Blob([serializeDrawio(snapshot)], { type: "application/xml;charset=utf-8" }),
+          graphExportFileName(action));
+        break;
+      case "mmd":
+        triggerBlobDownload(new Blob([serializeMermaid(snapshot)], { type: "text/plain;charset=utf-8" }),
+          graphExportFileName(action));
+        break;
+      case "copy":
+        copied.value = await copyText(serializeMermaid(snapshot));
+        if (!copied.value) exportError.value = t("graph.copyFailed");
+        break;
+    }
+  } catch (error) {
+    exportError.value = action === "copy"
+      ? t("graph.copyFailed")
+      : t("graph.exportError", { error: error instanceof Error ? error.message : t("graph.exportFailed") });
+  } finally {
+    exporting.value = false;
+  }
+}
+
 onMounted(loadGraph);
 </script>
 
@@ -82,14 +131,21 @@ onMounted(loadGraph);
       <h2>{{ t('graph.title') }}</h2>
       <div class="graph-actions">
         <AppButton compact variant="secondary" :disabled="!selected" @click="resetLayout">{{ t('graph.resetLayout') }}</AppButton>
-        <AppButton compact variant="secondary" :disabled="!selected || canvas?.exporting" @click="canvas?.download()">
-          {{ canvas?.exporting ? t('graph.downloading') : t('graph.downloadPng') }}
-        </AppButton>
+        <AppActionMenu :label="t('graph.export')" :trigger-text="t('graph.export')" :disabled="exportDisabled">
+          <template #default="{ close }">
+            <button
+              v-for="{ action, label } in exportActions" :key="action" type="button" :disabled="exportDisabled"
+              @click="close(true); exportGraph(action)"
+            >{{ t(label) }}</button>
+          </template>
+        </AppActionMenu>
         <AppButton compact :disabled="loading" @click="loadGraph">
           {{ loading ? t('common.loading') : t('graph.reload') }}
         </AppButton>
       </div>
     </header>
+    <p v-if="exportError" role="alert" class="meta">{{ exportError }}</p>
+    <div role="status" :class="copied ? 'meta' : 'sr-only'">{{ copied ? t('graph.mermaidCopied') : '' }}</div>
     <p v-if="loadingError" role="alert" class="meta">{{ t('graph.loadError', { error: loadingError }) }}</p>
     <p v-if="!selected && !loadingError" class="services-empty">
       {{ loading ? t('graph.loadingGraph') : t('graph.noServices') }}
@@ -200,5 +256,7 @@ onMounted(loadGraph);
 @container (max-width: 580px) {
   .graph-search { width: 100%; }
   .graph-actions :deep(button) { padding: 8px; }
+  .graph-actions { position: relative; }
+  .graph-actions :deep(.app-action-menu) { position: static; }
 }
 </style>

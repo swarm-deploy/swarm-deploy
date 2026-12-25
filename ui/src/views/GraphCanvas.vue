@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { enumLabel, t } from "../i18n";
 import AppButton from "../components/common/AppButton.vue";
 import { edgePath, type Box, type Scene, type Point, type Service } from "./serviceGraph";
-import { downloadGraph } from "./graphImage";
 
 const props = defineProps<{
   scene: Scene;
@@ -24,8 +23,9 @@ const byName = computed(() => new Map(nodes.value.map(node => [node.name, node])
 const edges = computed(() => props.scene.edges.map(edge => {
   const { from, to } = edge;
   const manual = !props.focus && (props.moved.has(from) || props.moved.has(to));
-  const path = edgePath(byName.value.get(from)!, byName.value.get(to)!, manual ? undefined : props.scene.routes.get(edge));
-  return { ...edge, path };
+  const points = manual ? undefined : props.scene.routes.get(edge);
+  const path = edgePath(byName.value.get(from)!, byName.value.get(to)!, points);
+  return { ...edge, points, path };
 }));
 
 const hovered = ref("");
@@ -108,10 +108,7 @@ onMounted(() => {
   }
 });
 onBeforeUnmount(() => observer?.disconnect());
-watch(() => props.scene, () => {
-  exportError.value = "";
-  reset();
-});
+watch(() => props.scene, () => reset());
 watch(() => props.selected.name, () => {
   hovered.value = "";
   inspected.value = undefined;
@@ -182,20 +179,10 @@ function jump(event: MouseEvent) {
     height.value / 2 - (event.clientY - rect.top) / rect.height * props.scene.height * zoom.value);
 }
 
-const exporting = ref(false);
-const exportError = ref("");
-async function download() {
-  exporting.value = true;
-  exportError.value = "";
-  try {
-    await downloadGraph(nodes.value, edges.value, props.scene.width, props.scene.height);
-  } catch (error) {
-    exportError.value = error instanceof Error ? error.message : t("graph.exportFailed");
-  } finally {
-    exporting.value = false;
-  }
+function getExportScene() {
+  return { nodes: nodes.value, edges: edges.value, width: props.scene.width, height: props.scene.height };
 }
-defineExpose({ center, reset, exporting, download });
+defineExpose({ center, reset, getExportScene });
 </script>
 
 <template>
@@ -286,7 +273,6 @@ defineExpose({ center, reset, exporting, download });
         />
       </svg>
     </button>
-    <p v-if="exportError" role="alert" class="meta">{{ t('graph.exportError', { error: exportError }) }}</p>
   </div>
 </template>
 
@@ -352,5 +338,4 @@ path.other { color: var(--muted); opacity: .45; }
 .zoom :deep(button) { font-size: .83rem; padding: 8px 11px; }
 .minimap { position: absolute; right: 10px; bottom: 9px; padding: 5px; background: var(--card); border: 1px solid var(--line); }
 .minimap svg { width: 96px; height: 110px; display: block; }
-[role="alert"] { position: absolute; top: 0; padding: 8px; background: var(--card); }
 </style>

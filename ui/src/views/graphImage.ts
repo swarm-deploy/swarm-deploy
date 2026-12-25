@@ -1,5 +1,6 @@
 import { enumLabel, t } from "../i18n";
 import { triggerBlobDownload } from "../utils/download";
+import { graphExportFileName } from "./graphExport";
 import type { Box } from "./serviceGraph";
 
 // Export the entire scene at its layout coordinates, independent of the viewport.
@@ -56,7 +57,7 @@ export async function downloadGraph(nodes: Box[], edges: { path: string }[], wid
     ctx.font = "13px monospace";
     lines.forEach((line, i) => ctx.fillText(line, 24, height + 42 + i * 20, width - 48));
   }
-  triggerBlobDownload(await canvasToBlob(canvas), buildDownloadFileName());
+  triggerBlobDownload(await canvasToBlob(canvas), graphExportFileName("png"));
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -70,15 +71,4 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
       resolve(blob);
     }, "image/png");
   });
-}
-
-function buildDownloadFileName(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  const hours = String(now.getHours()).padStart(2, "0");
-  const minutes = String(now.getMinutes()).padStart(2, "0");
-
-  return `dependency-graph-${year}-${month}-${day}-${hours}${minutes}.png`;
 }

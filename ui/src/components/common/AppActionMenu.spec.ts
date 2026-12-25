@@ -31,6 +31,8 @@ describe("AppActionMenu", () => {
     const trigger = wrapper.get("summary");
 
     expect(trigger.attributes("aria-label")).toBe("Resource actions");
+    expect(trigger.attributes("aria-haspopup")).toBe("menu");
+    expect(trigger.text()).toBe("⋯");
     expect(wrapper.get(".app-action-menu-items").text()).toBe("Pause sync");
     await trigger.trigger("click");
     await wrapper.get("details").trigger("toggle");
@@ -45,12 +47,33 @@ describe("AppActionMenu", () => {
     menu.element.open = true;
     await menu.trigger("toggle");
 
-    await menu.trigger("keydown", { key: "Escape" });
+    const action = wrapper.get<HTMLButtonElement>(".app-action-menu-items button");
+    action.element.focus();
+    await action.trigger("keydown", { key: "Escape" });
     expect(menu.element.open).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get("summary").element);
 
     menu.element.open = true;
     await menu.trigger("toggle");
     document.body.click();
+    expect(menu.element.open).toBe(false);
+  });
+
+  it("supports a labeled disclosure and closes it when disabled", async () => {
+    const wrapper = mount(AppActionMenu, {
+      props: { label: "Export", triggerText: "Export", disabled: true },
+    });
+    wrappers.push(wrapper);
+    const trigger = wrapper.get("summary");
+    const menu = wrapper.get<HTMLDetailsElement>("details");
+    expect(trigger.text()).toBe("Export ▾");
+    expect(trigger.attributes("aria-haspopup")).toBeUndefined();
+    await trigger.trigger("click");
+    expect(menu.element.open).toBe(false);
+    await wrapper.setProps({ disabled: false });
+    await trigger.trigger("click");
+    expect(menu.element.open).toBe(true);
+    await wrapper.setProps({ disabled: true });
     expect(menu.element.open).toBe(false);
   });
 
