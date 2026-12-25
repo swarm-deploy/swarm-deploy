@@ -3,17 +3,23 @@
 - This project implements Continuous Deployment for Docker Swarm
 
 ## Projects Rules
-- Before modifying code, read `.cursor/rules/architecture.md` in full and identify the modules and supporting boundaries affected by the task. This rule applies to every coding task, regardless of file type.
-- Before starting any coding task, inspect `.cursor/rules/*.md` frontmatter and load and follow only the rules applicable to the files being changed.
+- Before modifying code, read `.ai/rules/architecture.md` in full and identify the modules and supporting boundaries affected by the task. This rule applies to every coding task, regardless of file type.
+- Before starting any coding task, inspect `.ai/rules/*.md` frontmatter and load and follow only the rules applicable to the files being changed.
 - Treat frontmatter as policy:
 - `apply: always` means rule is always active.
-- `apply: by file patterns` + `globs` means apply only to matching files.
+- `apply: by file patterns` + `globs` means apply only to matching files. A pattern starting with `!` excludes those paths from that rule.
 - `alwaysApply: true` means apply regardless of globs.
-- In the first progress update, briefly state which `.cursor` rules were loaded.
-- For Pull Request reviews, use the `.cursor/skills/pr-review/SKILL.md` skill.
+- In the first progress update, briefly state which `.ai` rules were loaded.
+- For Pull Request reviews, use the `.ai/skills/pr-review/SKILL.md` skill.
 - For Go changes, run `make check` before finishing. For UI changes, run `npm test` and `npm run build` in `ui/`. If a check cannot run, report why.
 - If instructed to create a pull request, always assign appropriate repository labels to the PR before finishing the task. Use only the allowed labels from the file `.github/workflows/pr-labels.yaml`
 - When changing runtime configuration fields, defaults, validation, or supported YAML shapes, update the affected files in `testenv/` and the examples in `https://github.com/swarm-deploy/deploy-examples` in the same task. Open a companion PR in `deploy-examples` and link it from the main repository PR. The main repository's `testenv/` remains the executable compatibility fixture; do not copy deployment examples back into this repository.
+
+## Documentation
+
+- Use `.ai/skills/docs-sync/SKILL.md` for documentation tasks and before finishing changes to user-visible behavior or architectural contracts, even if the diff contains no Markdown. Check both kinds of impact independently.
+- For audits and PR reviews, use read-only mode. For implementation, update affected pages within the requested scope. Respect explicit limits on documentation edits.
+- Keep product guidance in `README.md` and `docs/`. Reserve `docs/architecture/` for maintainers. Apply the shared documentation rule and the rule for the intended audience to each page.
 
 ## Pull Request Descriptions
 
@@ -31,7 +37,7 @@
 
 ## Release Notes
 
-- Before preparing or updating release notes, read and follow `.cursor/rules/release-notes.md`, even when the notes are produced outside the repository.
+- Before preparing or updating release notes, read and follow `.ai/rules/release-notes.md`, even when the notes are produced outside the repository.
 - Release notes and pull request descriptions have separate formats.
 
 ## Maintainer Approval and Architecture Decisions
@@ -46,7 +52,7 @@
 - Prefer fixing problems at the layer responsible for them rather than introducing workarounds, duplicated logic, or special cases.
 - Do not preserve flawed implementations merely to minimize the diff or avoid refactoring. Keep the scope focused on the task, not the number of changed lines.
 - If the proper solution requires an architectural change, explain the alternatives and trade-offs and obtain explicit maintainer approval before implementation. Do not substitute a workaround solely to avoid seeking approval.
-- Respect the responsibilities and dependency directions documented in `.cursor/rules/architecture.md`; reuse existing components, interfaces, and interaction patterns before introducing abstractions.
+- Respect the responsibilities and dependency directions documented in `.ai/rules/architecture.md`; reuse existing components, interfaces, and interaction patterns before introducing abstractions.
 - Do not introduce cross-module dependencies, transfer responsibilities, or change architectural contracts without explicit maintainer approval.
 - If an implementation conflicts with an established boundary, stop the conflicting work, explain the conflict, motivation, alternatives, and trade-offs, recommend a solution, and request explicit maintainer approval before proceeding. Do not resolve documented architectural ambiguities by inventing a rule.
 - Approval of a task does not imply approval of architectural changes.
@@ -55,7 +61,7 @@
 **When in doubt, propose options and ask before implementing.**
 
 The module inventory, ownership, interactions, and known boundary issues are in
-`.cursor/rules/architecture.md`. Existing scoped instructions supplement these rules.
+`.ai/rules/architecture.md`. Existing scoped instructions supplement these rules.
 
 ## Assistant Tools
 
