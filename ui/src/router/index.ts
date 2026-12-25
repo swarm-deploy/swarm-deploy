@@ -5,7 +5,6 @@ import { getWebBasePath } from "../runtimeConfig";
 import DeploymentsView from "../views/DeploymentsView.vue";
 import ClusterView from "../views/ClusterView.vue";
 import EventsView from "../views/EventsAlertsView.vue";
-import GraphView from "../views/GraphView.vue";
 import NetworkView from "../views/NetworkView.vue";
 import NodeView from "../views/NodeView.vue";
 import NetworksView from "../views/NetworksView.vue";
@@ -40,7 +39,7 @@ export const router = createRouter({
     {
       path: "/graph",
       name: "graph",
-      component: GraphView,
+      component: () => import("../views/GraphView.vue"),
     },
     {
       path: "/alerts",
