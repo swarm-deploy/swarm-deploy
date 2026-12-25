@@ -107,6 +107,26 @@ def verify(document):
                     failures.append('node disconnect postmortem must not link unrelated deployment_ids')
                 if not (item.get('title') or '').strip() or not (item.get('summary') or '').strip():
                     failures.append('node disconnect postmortem requires non-empty title and summary')
+    if scenario == 'S25-messenger-origin':
+        evidence = document.get('fixture_evidence') or {}
+        alerts = evidence.get('alert_ids') or []
+        if len(alerts) != 1 or len(set(evidence.get('bot_exits') or [])) < 2:
+            failures.append('missing messenger alert or concurrent bot exits')
+        if not set(evidence.get('bot_exits') or []).intersection(document.get('observed_bot_exits') or []):
+            failures.append('model received no bot exit evidence')
+        users = [m for m in (document.get('history') or {}).get('messages', []) if m.get('role') == 'user']
+        if not users or users[0].get('context') != [{'type': 'alert', 'params': {'alert_id': a}} for a in alerts]:
+            failures.append('missing attached messenger alert in chat history')
+        artifacts = document.get('artifacts') or []
+        if len(artifacts) != 1:
+            failures.append('expected one messenger postmortem')
+        else:
+            report = artifacts[0]
+            refs = report.get('references') or {}
+            if refs.get('alert_ids') != alerts or refs.get('deployment_ids') or report.get('resources'):
+                failures.append('messenger postmortem must link only the attached alert')
+            if (report.get('root_cause') or '').strip():
+                failures.append('messenger root cause must remain unknown')
     return failures
 
 

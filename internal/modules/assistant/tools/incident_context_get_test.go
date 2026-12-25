@@ -20,6 +20,7 @@ import (
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
@@ -193,4 +194,33 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMessengerAlertDoesNotBelongToSameNamedStack(t *testing.T) {
+	db := testutil.OpenSQLite(t)
+	alerts := alertrepository.NewSQLStore(db)
+	now := time.Now().UTC()
+	for _, alert := range []alertdomain.Alert{
+		{ID: "external", Kind: alertdomain.AlertKindMessengerUnavailable, ResourceType: alertdomain.ResourceTypeMessenger},
+		{ID: "stack", Kind: alertdomain.AlertKindSyncFailed, ResourceType: alertdomain.ResourceTypeStack},
+	} {
+		alert.ResourceID, alert.Fingerprint = "telegram", alert.ID
+		alert.Status, alert.OpenedAt, alert.UpdatedAt = alertdomain.AlertStatusOpen, now, now
+		require.NoError(t, alerts.Create(t.Context(), alert))
+	}
+	services := NewMockServicesReader(gomock.NewController(t))
+	services.EXPECT().ReadAll(gomock.Any()).Return([]servicedomain.Info{{Stack: "telegram", Name: "bot"}}, nil)
+	resolver := NewTargetResolve(services, nil, nil, alerts, nil)
+	response, err := resolver.Execute(t.Context(), routing.Request{Payload: targetResolveRequest{Query: "telegram"}})
+	require.NoError(t, err)
+	target := response.Payload.(targetResolveResponse)
+	require.Len(t, target.Candidates, 1)
+	assert.Equal(t, []string{"stack"}, target.Candidates[0].OpenAlertIDs)
+	require.Len(t, target.RelatedAlerts, 1)
+	assert.Equal(t, "stack", target.RelatedAlerts[0].ID)
+
+	builder := incidentdossier.NewBuilder(alerts, deploymentstore.NewStore(db), nil, nil)
+	dossier, err := builder.Build(t.Context(), incidentdossier.Request{Stack: "telegram", Service: "bot"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"stack"}, dossier.AlertIDs)
 }

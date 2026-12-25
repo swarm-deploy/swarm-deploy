@@ -149,3 +149,32 @@ func TestSeedJournalAppendsAndVerifiesThreeNodes(t *testing.T) {
 	require.NoError(t, seedJournal(t.Context(), writer, reader, opened, recovered))
 	require.Len(t, mem.events, 12)
 }
+
+func TestMessengerFixtureUsesObservedExitTimeAndCleansUpOnlyItsAlert(t *testing.T) {
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	opened := time.Date(2026, 12, 15, 18, 9, 6, 123456789, time.UTC)
+	require.NoError(t, seedAlerts(t.Context(), db, opened, opened.Add(recoveryDelay)))
+	store := alertrepository.NewSQLStore(db)
+	for _, at := range []time.Time{opened, opened.Add(time.Minute)} {
+		evidence, seedErr := seedMessenger(t.Context(), db, at.Format(time.RFC3339Nano))
+		require.NoError(t, seedErr)
+		require.Equal(t, []string{messengerAlertID}, evidence.AlertIDs)
+		item, getErr := store.Get(t.Context(), messengerAlertID)
+		require.NoError(t, getErr)
+		assert.Equal(t, alertdomain.AlertKindMessengerUnavailable, item.Kind)
+		assert.Equal(t, alertdomain.ResourceTypeMessenger, item.ResourceType)
+		assert.Equal(t, "telegram", item.ResourceID)
+		assert.Equal(t, "connection_failed", item.ErrorCode)
+		assert.Empty(t, item.DeploymentID)
+		assert.True(t, at.Equal(item.OpenedAt))
+		require.NotNil(t, item.ResolvedAt)
+		assert.Equal(t, time.Second, item.ResolvedAt.Sub(item.OpenedAt))
+	}
+	require.NoError(t, deleteAlerts(t.Context(), db, messengerAlertID))
+	_, err = store.Get(t.Context(), messengerAlertID)
+	require.ErrorIs(t, err, alertdomain.ErrAlertNotFound)
+	_, err = store.Get(t.Context(), fixtureNodes[0].alertID)
+	require.NoError(t, err)
+}

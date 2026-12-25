@@ -142,12 +142,10 @@ func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (r
 	t.matchGitOpsRuntimeTargets(ctx, query, candidatesByKey)
 	t.matchConfiguredStackTargets(query, candidatesByKey)
 
-	var relatedAlerts []alertSummaryResponse
-	if t.alerts != nil {
-		relatedAlerts = t.correlateOpenAlerts(ctx, query, candidatesByKey)
-	}
-
+	alerts := t.openAlerts(ctx)
+	addAlertServiceCandidates(alerts, query, candidatesByKey)
 	usage := t.matchSemanticTargets(ctx, query, candidatesByKey)
+	relatedAlerts := attachMatchingAlerts(alerts, query, candidatesByKey)
 
 	candidates := sortedCandidates(candidatesByKey, targetResolveMaxCandidates)
 	status, guidance := classifyTargetResolution(candidates, relatedAlerts)
@@ -279,11 +277,10 @@ func (t *TargetResolve) matchSemanticTargets(
 	return usage
 }
 
-func (t *TargetResolve) correlateOpenAlerts(
-	ctx context.Context,
-	query string,
-	candidates map[string]*targetCandidate,
-) []alertSummaryResponse {
+func (t *TargetResolve) openAlerts(ctx context.Context) []alertdomain.Alert {
+	if t.alerts == nil {
+		return nil
+	}
 	alerts, err := t.alerts.List(ctx, alertdomain.ListFilter{
 		Status: alertdomain.AlertStatusOpen,
 		Limit:  targetResolveAlertLimit,
@@ -291,8 +288,7 @@ func (t *TargetResolve) correlateOpenAlerts(
 	if err != nil {
 		return nil
 	}
-	addAlertServiceCandidates(alerts, query, candidates)
-	return attachMatchingAlerts(alerts, query, candidates)
+	return alerts
 }
 
 func addAlertServiceCandidates(
@@ -326,6 +322,11 @@ func attachMatchingAlerts(
 	qLower := strings.ToLower(query)
 	var related []alertSummaryResponse
 	for _, alert := range alerts {
+		// A text match on an external target does not relate it to a workload.
+		if len(candidates) > 0 && (alert.ResourceType == alertdomain.ResourceTypeMessenger ||
+			alert.ResourceType == alertdomain.ResourceTypeRepository) {
+			continue
+		}
 		matched := false
 		for _, cand := range candidates {
 			if alertMatchesCandidate(alert, cand) {
@@ -347,14 +348,14 @@ func attachMatchingAlerts(
 }
 
 func alertMatchesCandidate(alert alertdomain.Alert, cand *targetCandidate) bool {
-	if cand.Stack != "" && strings.EqualFold(alert.ResourceID, cand.Stack) {
-		return true
+	if cand.Stack == "" {
+		return false
 	}
-	if cand.Stack != "" && cand.Service != "" &&
-		strings.EqualFold(alert.ResourceID, cand.Stack+"/"+cand.Service) {
-		return true
+	if alert.ResourceType == alertdomain.ResourceTypeStack {
+		return strings.EqualFold(alert.ResourceID, cand.Stack)
 	}
-	return false
+	return alert.ResourceType == alertdomain.ResourceTypeService && cand.Service != "" &&
+		strings.EqualFold(alert.ResourceID, cand.Stack+"/"+cand.Service)
 }
 
 func matchesTargetQuery(stack, service, query string) bool {

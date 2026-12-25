@@ -146,3 +146,49 @@ func TestAlertToolsValidateLimitsAndNotFound(t *testing.T) {
 	_, err := NewAlertGet(store).Execute(t.Context(), routing.Request{Payload: alertGetRequest{ID: "missing"}})
 	require.ErrorIs(t, err, alertdomain.ErrAlertNotFound)
 }
+
+func TestIntegrationAlertContext(t *testing.T) {
+	store := alertrepository.NewSQLStore(testutil.OpenSQLite(t))
+	list := NewAlertList(store)
+	kinds := list.Definition().ParametersJSONSchema["properties"].(map[string]any)["kind"].(map[string]any)["enum"]
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		kind         alertdomain.AlertKind
+		resourceType alertdomain.ResourceType
+		resourceID   string
+		module       string
+		description  string
+	}{
+		{alertdomain.AlertKindMessengerUnavailable, alertdomain.ResourceTypeMessenger, "telegram", "notifications", "below 500"},
+		{alertdomain.AlertKindMessengerMisconfigured, alertdomain.ResourceTypeMessenger, "telegram:ops", "notifications", "same channel"},
+		{alertdomain.AlertKindGitRepositoryUnavailable, alertdomain.ResourceTypeRepository, "infra", "gitops", "pull"},
+	} {
+		t.Run(string(tc.kind), func(t *testing.T) {
+			id := string(tc.kind)
+			assert.Contains(t, kinds, id)
+			require.NoError(t, store.Create(t.Context(), alertdomain.Alert{
+				ID: id, Fingerprint: id, Kind: tc.kind, ResourceType: tc.resourceType, ResourceID: tc.resourceID,
+				Status: alertdomain.AlertStatusOpen, Occurrences: 1, OpenedAt: now, UpdatedAt: now,
+			}))
+			summary, err := list.Execute(t.Context(), routing.Request{Payload: alertListRequest{Kind: id}})
+			require.NoError(t, err)
+			items := summary.Payload.(alertListResponse).Alerts
+			require.Len(t, items, 1)
+			origin := items[0].Context
+			require.NotNil(t, origin)
+			assert.Equal(t, "swarm-deploy", origin.Component)
+			assert.Equal(t, tc.module, origin.Module)
+			assert.Contains(t, origin.Description, tc.description)
+
+			detail, err := NewAlertGet(store).Execute(t.Context(), routing.Request{Payload: alertGetRequest{ID: id}})
+			require.NoError(t, err)
+			raw, err := json.Marshal(detail.Payload)
+			require.NoError(t, err)
+			var result struct {
+				Alert alertResponse `json:"alert"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &result))
+			assert.Equal(t, origin, result.Alert.Context)
+		})
+	}
+}

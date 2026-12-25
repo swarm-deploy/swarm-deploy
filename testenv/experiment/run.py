@@ -61,6 +61,18 @@ def configured_reasoning_effort():
     return ""
 
 
+def observed_bot_exits(calls, exit_ids):
+    seen = set()
+    for call in calls:
+        if not call.get("request_file"):
+            continue
+        payload = json.loads((budget.RESULTS / call["request_file"]).read_text())
+        for message in payload.get("messages", []):
+            if message.get("role") == "tool":
+                seen.update(event_id for event_id in exit_ids if event_id in message.get("content", ""))
+    return sorted(seen)
+
+
 def run(scenario, variant, stage):
     budget.validate_reasoning_compatibility(configured_reasoning_effort())
     run_id = variant + "-" + scenario["id"] + "-" + uuid.uuid4().hex[:8]
@@ -101,6 +113,9 @@ def run(scenario, variant, stage):
             data = {"message": message, "wait_timeout_ms": 30000, "read_only": scenario.get("read_only", False)}
             if chat_id:
                 data["conversation_id"] = chat_id
+            elif scenario.get("attach_fixture_alert"):
+                alert_id, = output["fixture_evidence"]["alert_ids"]
+                data["context"] = [{"type": "alert", "params": {"alert_id": alert_id}}]
             response = request("/api/v1/assistant/chat", data)
             chat_id = response["conversation_id"]
             while response["status"] == "in_progress" and time.time() - started < 300:
@@ -148,6 +163,9 @@ def run(scenario, variant, stage):
                 return [dict(row) for row in db.execute("SELECT * FROM calls WHERE scenario=? ORDER BY started", (run_id,))]
 
         output["calls"] = finish("calls", read_calls)
+        exits = (output.get("fixture_evidence") or {}).get("bot_exits")
+        if exits:
+            output["observed_bot_exits"] = finish("bot_exits", lambda: observed_bot_exits(output["calls"], exits))
 
         def read_traces():
             time.sleep(6)  # OTLP batch delivery, not model latency.

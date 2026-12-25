@@ -22,6 +22,6 @@ for index, scenario in enumerate(scenarios):
         result = run.run(scenario, variant, 'final')
         manifest.append(dict(group='short_comparison', run_id=result['run_id'], variant=variant,
                              scenario=scenario['id']))
-        destination = lab.LAB / 'results' / ('short-comparison-' + args.candidate + '.json')
+        destination = lab.RESULTS / ('short-comparison-' + args.candidate + '.json')
         destination.write_text(json.dumps(manifest, indent=2)+'\n')
 lab.switch(args.candidate)

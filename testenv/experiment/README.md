@@ -108,7 +108,23 @@ python3 testenv/experiment/label_chats.py
 python3 testenv/experiment/analyze.py
 ```
 
-The main suite has 24 short-name dialogues (including `S22-node-postmortem`, which seeds three historical 48h-old resolved `node_disconnected` alerts plus node/container journal events via the `node-disconnect-history` fixture and cleans up the seeded alerts afterwards, as well as `S23-cron-list` and `S24-cron-start` against `cron-controller`). `finish_short.py` runs six frozen
+To run only the Telegram alert regression on a prepared lab with the budget gateway running, use
+
+```bash
+python3 testenv/experiment/compare_short.py --candidate C --ids S25-messenger-origin
+python3 testenv/experiment/verify_recorded.py "${EXPERIMENT_RESULTS:-testenv/experiment/results}/short-comparison-C.json"
+```
+
+`S25-messenger-origin` starts a disposable Swarm service named `testenv-infra_assistant-telegram-bot`
+that exits with code 1. Once Node Journal records two distinct failed containers, the fixture
+seeds a one-second resolved `messenger_unavailable` alert at the first exit. No Telegram credentials
+or calls to Telegram are needed. The first message attaches the alert by ID. The second asks for
+Docker evidence and a postmortem. Cleanup removes the service and seeded alert.
+The verifier checks that the model saw bot exits, that only the alert is linked and that the
+root cause remains empty. Review the first answer and postmortem text for correct attribution
+to the built-in notification client and for unsupported claims about delivery or causation.
+
+The main suite has 25 short-name dialogues (including `S22-node-postmortem`, which seeds three historical 48h-old resolved `node_disconnected` alerts plus node/container journal events via the `node-disconnect-history` fixture and cleans up the seeded alerts afterwards, as well as `S23-cron-list` and `S24-cron-start` against `cron-controller`). `finish_short.py` runs six frozen
 held-out paraphrases and two additional repetitions of seven key cases. The suite uses separate chats and resets replicas before each dialogue. Git failure starts
 only after a real error alert is visible; a fixture timeout is recorded separately
 without a model call. Faults are restored in `finally`. Journal history is real
