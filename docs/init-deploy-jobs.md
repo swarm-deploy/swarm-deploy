@@ -4,6 +4,11 @@ Init jobs run before application services are applied through the Docker API:
 - in service networks,
 - with an attempt to attach service and job secrets/configs.
 
+Each job uses `deployments.initJobs.maxDuration` (default `10m`) unless its
+`timeout` is set to a positive duration. That value replaces the default for
+that job. All jobs share the deployment's 15-minute deadline with preparation,
+rollout, verification and pruning. A longer job timeout cannot extend this deadline.
+
 Every Init Job execution that reaches the Docker service stage is recorded under
 its Deployment Attempt. Deployment Details shows the jobs in execution order and
 loads their Docker output only when **View Logs** is selected. The stored output is
@@ -27,6 +32,8 @@ captures the service baseline, applies application services through the Docker A
 and waits for convergence. No Docker CLI binary is required.
 
 `entrypoint` overrides the image entrypoint. When `entrypoint` is set, `command` is passed as arguments to it. Without `entrypoint`, `command` keeps the existing init-job behavior for backward compatibility.
+
+This Compose fragment assumes the stack defines the `backend` network and `db_password` secret.
 
 ```yaml
 services:

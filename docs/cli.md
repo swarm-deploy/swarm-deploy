@@ -2,39 +2,40 @@
 
 `sd` is a lightweight command-line tool for validating `swarm-deploy` config files before deployment.
 
-Install:
-```
-go install github.com/swarm-deploy/swarm-deploy/cmd/sd
+From the swarm-deploy repository root, install the CLI with the Go version specified in [go.mod](../go.mod).
+
+```bash
+go install ./cmd/sd
 ```
 
 ## Run
 
-From the repository root:
+With the Go binary directory on your `PATH`, try the bundled test configuration.
+Copy it alongside the stack and Compose files in a temporary directory so the CLI can find them.
 
 ```bash
-sd --help
+dir=$(mktemp -d)
+cp testenv/swarm-deploy.yaml testenv/gitops/*.yaml "$dir/"
+sd lint "$dir/swarm-deploy.yaml"
 ```
 
-Validate config file:
-
-```bash
-sd lint
-sd lint ./testenv/swarm-deploy.assistant.yaml
-```
-
-If `configPath` is omitted, `lint` uses `./swarm-deploy.yaml`.
+Expect `Found 7 stacks, 0 networks, 7 services`. The example includes a deliberately
+missing image. Linting does not pull images or deploy services.
 
 ## Command reference
 
 ### `lint [configPath]`
 
-Validates:
+Run `sd lint` to check `./swarm-deploy.yaml`, or pass a path to another runtime configuration.
+The CLI checks local files without fetching Git. For relative stack and network paths,
+it looks in `.swarm-deploy/repo/` under the configuration directory first, then in
+the configuration directory itself. It resolves relative Compose paths from the
+configuration directory.
 
-- `swarm-deploy` YAML structure and fields.
-- Stack and network config.
-- Referenced compose files (paths are resolved relative to the config file directory).
-
-On success, prints a short summary with detected stacks, networks, and services.
+**Check the reported counts.** Missing stack or network definition files can yield
+a successful result with zero entries. Only stacks that were loaded have their
+referenced Compose files checked. A successful lint does not verify that
+`assistant.model.openai.apiTokenPath` points to a readable token file.
 
 Typical error messages:
 
@@ -43,5 +44,5 @@ Typical error messages:
 
 ## Exit status
 
-- `0` - validation passed.
+- `0` - validation passed for the files loaded.
 - Non-zero - validation failed or command usage error.

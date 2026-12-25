@@ -219,11 +219,10 @@ Confirmed unresolved drift opens one `ServiceDrift` alert (`service_drift`) for 
 type `service` and resource ID `<stack>/<service>`. Repeated detections update the active
 alert. `ServiceDriftFixed` resolves it. A drift repaired and verified in the same
 reconciliation emits the detection and fixed history transitions but does not open a
-transient alert. Removing a stack resolves all of its service-drift alerts with
-`resource_removed`.
+transient alert. When swarm-deploy accepts a new desired state that removes one service,
+it resolves that service's drift alert with `resource_removed`. Other services in
+the stack keep their own alerts. Removing the stack resolves all its drift alerts.
 
-Alert Management derives service drift only from events processed after this feature is
-enabled; it does not backfill alerts from persisted GitOps synchronization status. The
-current event contract also cannot safely identify an individual service removed from a
-retained stack, so such alerts are not resolved automatically. Both cases require a future
-event-contract discussion rather than cross-module state reads.
+An alert closed with `resource_removed` does not confirm that Docker deleted the
+service. [Pruning](prune.md) can be disabled or paused. Existing GitOps sync
+statuses alone do not create historical drift alerts.

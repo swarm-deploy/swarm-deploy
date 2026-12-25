@@ -1,6 +1,6 @@
 # Unified Event Bus and SQLite Outbox: contracts and schema
 
-The SQL below is the Outbox subset of `migrations/sqlite/0001_initial.sql`.
+The initial Outbox schema is in [the SQLite baseline](../../migrations/sqlite/0001_initial.sql).
 
 ## Decision: publication and processing are separate transactions
 
@@ -16,7 +16,7 @@ The SQL below is the Outbox subset of `migrations/sqlite/0001_initial.sql`.
 
 ### Consequence: eventual consistency across modules
 
-A successful deployment's `deployments` row and its `DeploymentSucceeded` outbox event are atomic **in T1**. The public `DeploySuccess` history row and alert resolution are **eventually** materialized by separate consumers after T1 commits. A subscriber failure cannot roll back an already committed successful deployment. Reconciliation and `Latest deployments` use the first-class Deployment repository, **not** an immediately available Event History record. UI and API should tolerate projection lag.
+The successful deployment status and the `DeploySuccess` publication commit together in **T1**. The public `DeploySuccess` history row and alert resolution are **eventually** materialized by separate consumers after T1 commits. A subscriber failure cannot roll back an already committed successful deployment. Reconciliation and `Latest deployments` use the first-class Deployment repository, **not** an immediately available Event History record. UI and API should tolerate projection lag.
 
 Event History uses a stable subscription and idempotent projection. Failed deliveries remain stored until explicitly replayed or discarded.
 
@@ -95,6 +95,9 @@ CREATE INDEX idx_outbox_delivery_due
     ON outbox_deliveries(status, available_at);
 CREATE INDEX idx_outbox_delivery_expired_lease
     ON outbox_deliveries(status, lease_until);
+CREATE INDEX idx_outbox_active_subscription
+    ON outbox_deliveries(subscription_id, event_id)
+    WHERE status IN ('pending', 'processing');
 ```
 
 **Why two tables?** One envelope can fan out to several subscribers with different progress. A successfully handled Event History delivery must not be retried solely because a Telegram destination is temporarily unavailable.
@@ -119,28 +122,14 @@ CREATE INDEX idx_outbox_delivery_expired_lease
 6. Recover expired leases on restart. A stale worker must not be allowed to acknowledge a lease held by a newer worker.
 7. Terminal failures remain until operator replay/discard. Once **all** deliveries are successful, clean the event immediately with no retention period.
 
-Example T2 claim SQL:
+**Ordering in T2.** For a given subscription, a pending or processing delivery
+blocks delivery of later events, even while the first delivery waits for a retry.
+Otherwise a delayed projection could overwrite newer state. A terminal
+`failed` delivery does not block the subscription. Other subscriptions can
+advance independently.
 
-```sql
-WITH due AS (
-    SELECT event_id, subscription_id
-    FROM outbox_deliveries
-    WHERE
-        (status = 'pending' AND available_at <= ?)
-        OR (status = 'processing' AND lease_until <= ?)
-    ORDER BY available_at, event_id, subscription_id
-    LIMIT 1
-)
-UPDATE outbox_deliveries
-SET status = 'processing',
-    attempts = attempts + 1,
-    lease_token = ?,
-    lease_until = ?,
-    updated_at = ?
-WHERE (event_id, subscription_id) IN
-      (SELECT event_id, subscription_id FROM due)
-RETURNING event_id, subscription_id, attempts, lease_token;
-```
+See [`dueDeliveries` and `claimStatement`](../../internal/modules/event/outbox/worker.go)
+and [`TestWorkerPoolPreservesSubscriptionOrder`](../../internal/modules/event/dispatcher/outbox_dispatcher_test.go).
 
 Acknowledge in T3 using `UPDATE ... WHERE status='processing' AND lease_token=?` and check exactly one affected row. Then immediately:
 

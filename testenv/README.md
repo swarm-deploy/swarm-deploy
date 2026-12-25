@@ -61,7 +61,7 @@ polls every five seconds. Running `up` also seeds the repository.
 ## Stop
 
 Run `make -C testenv down` to stop the Compose services. Then run
-`docker --host unix:///var/run/docker.sock stack rm testenv-whoami testenv-valkey testenv-other testenv-broken testenv-init testenv-injection`
+`docker --host unix:///var/run/docker.sock stack rm testenv-whoami testenv-valkey testenv-other testenv-broken testenv-init testenv-injection testenv-cron`
 to remove the test stacks. The Compose volume keeps swarm-deploy's SQLite state
 and Git checkout across restarts.
 
