@@ -139,9 +139,8 @@ onMounted(loadGraph);
           <section class="meta">{{ t('graph.inferenceHint') }}</section>
         </AppPanel>
       </div>
-      <div class="meta graph-summary">
+      <div class="meta">
         {{ plural('graph.nodeCount', scene.nodes.length) }} · {{ plural('graph.edgeCount', scene.edges.length) }}
-        <span>{{ t('graph.description') }}</span>
       </div>
     </template>
   </section>
@@ -155,7 +154,7 @@ onMounted(loadGraph);
   min-width: 0;
   container-type: inline-size;
 }
-.graph-actions, .graph-tools, .graph-summary {
+.graph-actions, .graph-tools {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -163,7 +162,6 @@ onMounted(loadGraph);
 }
 .graph-actions :deep(button) { font-size: .85rem; }
 .graph-search { margin-left: auto; width: min(320px, 100%); }
-.graph-summary { justify-content: space-between; }
 .graph-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(248px, 24%, 330px);

@@ -837,7 +837,6 @@
     "actualSize": "Масштаб 100%",
     "addresses": "Адреса",
     "canvasUnavailable": "Контекст Canvas недоступен",
-    "description": "Стрелка ведёт к зависимости. В фокусе видны только прямые связи.",
     "downloadPng": "Скачать PNG",
     "downloading": "Скачивание…",
     "edgeCount": "{count} связь | {count} связи | {count} связей",

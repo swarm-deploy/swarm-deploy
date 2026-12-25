@@ -837,7 +837,6 @@
     "actualSize": "Actual size",
     "addresses": "Endpoints",
     "canvasUnavailable": "Canvas context is unavailable",
-    "description": "Arrows point to dependencies. Focus shows direct connections only.",
     "downloadPng": "Download PNG",
     "downloading": "Downloading...",
     "edgeCount": "{count} edge | {count} edges",
