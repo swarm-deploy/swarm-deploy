@@ -28,12 +28,15 @@ body {
   background-color: var(--scrollbar-thumb-hover);
 }
 
+:root {
+  --mobile-navigation-height: 0px;
+}
+
 .app-root {
   position: relative;
   min-height: 100vh;
   --assistant-pinned-width: min(560px, 42vw);
   --shell-header-height: 73px;
-  --mobile-navigation-height: 0px;
 }
 
 .layout-shell {
@@ -686,9 +689,12 @@ body {
 }
 
 @media (max-width: 900px) {
+  :root {
+    --mobile-navigation-height: calc(68px + env(safe-area-inset-bottom));
+  }
+
   .app-root {
     --shell-header-height: 48px;
-    --mobile-navigation-height: calc(68px + env(safe-area-inset-bottom));
   }
 
   .assistant-pin-button {

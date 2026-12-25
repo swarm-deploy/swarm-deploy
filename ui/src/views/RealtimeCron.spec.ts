@@ -281,7 +281,8 @@ describe("Manual Cron launches", () => {
     expect(requestURLs("/preview")).toHaveLength(0);
     expect(requestURLs("/api/v1/cron/runs")).toHaveLength(0);
     expect(router.currentRoute.value.fullPath).toBe("/realtime");
-    expect(wrapper.get(".realtime-cron-notice").text()).toContain(t("cron.launchAccepted", { service: "backup" }));
+    expect(wrapper.get('.app-notice--floating[role="status"]').text())
+      .toContain(t("cron.launchAccepted", { service: "backup" }));
     await button(wrapper, t("cron.historyLink")).trigger("click");
     await flushPromises();
     expect(wrapper.get("#cron-history-title").text()).toBe("backup");

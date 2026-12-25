@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-defineProps<{ label: string }>();
+const props = defineProps<{ label: string; triggerText?: string; disabled?: boolean }>();
 
 const menu = ref<HTMLDetailsElement | null>(null);
 const trigger = ref<HTMLElement | null>(null);
@@ -22,9 +22,12 @@ function handleToggle(event: Event): void {
 }
 
 function handleEscape(): void {
-  close(true);
+  if (menu.value?.open) close(true);
 }
 
+watch(() => props.disabled, disabled => {
+  if (disabled) close();
+});
 onMounted(() => document.addEventListener("click", handleDocumentClick, true));
 onBeforeUnmount(() => document.removeEventListener("click", handleDocumentClick, true));
 
@@ -36,11 +39,14 @@ defineExpose({ close });
     <summary
       ref="trigger"
       class="app-action-menu-trigger"
+      :class="{ 'app-action-menu-trigger--text': triggerText }"
       :aria-label="label"
       :title="label"
-      aria-haspopup="menu"
+      :aria-haspopup="triggerText ? undefined : 'menu'"
+      :aria-disabled="disabled || undefined"
       :aria-expanded="open"
-    >⋯</summary>
+      @click="disabled && $event.preventDefault()"
+    ><template v-if="triggerText">{{ triggerText }} <span aria-hidden="true">▾</span></template><template v-else>⋯</template></summary>
     <div class="app-action-menu-items">
       <slot :close="close" />
     </div>
@@ -62,6 +68,16 @@ defineExpose({ close });
   list-style: none;
 }
 .app-action-menu-trigger::-webkit-details-marker { display: none; }
+.app-action-menu-trigger--text {
+  display: inline-flex;
+  justify-content: center;
+  gap: 7px;
+  width: auto;
+  padding: 0 11px;
+  font-size: .85rem;
+  font-weight: 700;
+}
+.app-action-menu-trigger[aria-disabled="true"] { opacity: .65; cursor: not-allowed; }
 .app-action-menu-trigger:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
 .app-action-menu-items {
   position: absolute;
