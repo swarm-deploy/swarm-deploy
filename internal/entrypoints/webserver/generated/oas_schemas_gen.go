@@ -14,6 +14,8 @@ import (
 // AddNodeLabelNoContent is response for AddNodeLabel operation.
 type AddNodeLabelNoContent struct{}
 
+func (*AddNodeLabelNoContent) addNodeLabelRes() {}
+
 // Ref: #/components/schemas/Alert
 type Alert struct {
 	ID           string            `json:"id"`
@@ -1337,6 +1339,10 @@ func (s *AssistantChatRequest) SetReadOnly(val OptBool) {
 func (s *AssistantChatRequest) SetWaitTimeoutMs(val OptInt32) {
 	s.WaitTimeoutMs = val
 }
+
+type AssistantChatRequestEntityTooLarge ErrorResponse
+
+func (*AssistantChatRequestEntityTooLarge) assistantChatRes() {}
 
 // Ref: #/components/schemas/AssistantChatResponse
 type AssistantChatResponse struct {
@@ -3782,6 +3788,14 @@ func (s *CancelAssistantChatReq) SetRequestID(val string) {
 	s.RequestID = val
 }
 
+type CancelAssistantChatRequestEntityTooLarge ErrorResponse
+
+func (*CancelAssistantChatRequestEntityTooLarge) cancelAssistantChatRes() {}
+
+type CancelAssistantChatServiceUnavailable ErrorResponse
+
+func (*CancelAssistantChatServiceUnavailable) cancelAssistantChatRes() {}
+
 // Ref: #/components/schemas/ClusterInfo
 type ClusterInfo struct {
 	JournalEnabled bool `json:"journal_enabled"`
@@ -4408,6 +4422,8 @@ func (s *CreateExternalSecretResponse) SetManagerURL(val OptString) {
 	s.ManagerURL = val
 }
 
+func (*CreateExternalSecretResponse) createExternalSecretRes() {}
+
 // Ref: #/components/schemas/CreateSecretRequest
 type CreateSecretRequest struct {
 	Name        string    `json:"name"`
@@ -4470,6 +4486,8 @@ func (s *CreateSecretResponse) SetID(val string) {
 func (s *CreateSecretResponse) SetName(val string) {
 	s.Name = val
 }
+
+func (*CreateSecretResponse) createSecretRes() {}
 
 // Ref: #/components/schemas/CronArtifact
 type CronArtifact struct {
@@ -7009,7 +7027,9 @@ func (s *ErrorResponse) SetErrorMessage(val string) {
 	s.ErrorMessage = val
 }
 
-func (*ErrorResponse) cancelAssistantChatRes()         {}
+func (*ErrorResponse) addNodeLabelRes()                {}
+func (*ErrorResponse) createExternalSecretRes()        {}
+func (*ErrorResponse) createSecretRes()                {}
 func (*ErrorResponse) exportAssistantChatMarkdownRes() {}
 func (*ErrorResponse) generateAssistantPostmortemRes() {}
 func (*ErrorResponse) getAssistantChatRes()            {}
@@ -7018,9 +7038,11 @@ func (*ErrorResponse) getAssistantSuggestionsRes()     {}
 func (*ErrorResponse) getAssistantUsageRes()           {}
 func (*ErrorResponse) listAssistantArtifactsRes()      {}
 func (*ErrorResponse) listAssistantChatsRes()          {}
-func (*ErrorResponse) markAssistantChatReadRes()       {}
-func (*ErrorResponse) renameAssistantChatRes()         {}
+func (*ErrorResponse) putServiceSyncPauseRes()         {}
+func (*ErrorResponse) putStackSyncPauseRes()           {}
+func (*ErrorResponse) scaleSwarmServiceRes()           {}
 func (*ErrorResponse) searchAssistantPostmortemsRes()  {}
+func (*ErrorResponse) updateNodeLabelRes()             {}
 
 // Ref: #/components/schemas/EventCategory
 type EventCategory string
@@ -8308,6 +8330,14 @@ func (s *LiveNodeHeadroom) SetHeadroom(val NodeHeadroom) {
 type MarkAssistantChatReadNoContent struct{}
 
 func (*MarkAssistantChatReadNoContent) markAssistantChatReadRes() {}
+
+type MarkAssistantChatReadRequestEntityTooLarge ErrorResponse
+
+func (*MarkAssistantChatReadRequestEntityTooLarge) markAssistantChatReadRes() {}
+
+type MarkAssistantChatReadServiceUnavailable ErrorResponse
+
+func (*MarkAssistantChatReadServiceUnavailable) markAssistantChatReadRes() {}
 
 // Ref: #/components/schemas/NetworkInfo
 type NetworkInfo struct {
@@ -11151,6 +11181,14 @@ type RenameAssistantChatNotFound struct{}
 
 func (*RenameAssistantChatNotFound) renameAssistantChatRes() {}
 
+type RenameAssistantChatRequestEntityTooLarge ErrorResponse
+
+func (*RenameAssistantChatRequestEntityTooLarge) renameAssistantChatRes() {}
+
+type RenameAssistantChatServiceUnavailable ErrorResponse
+
+func (*RenameAssistantChatServiceUnavailable) renameAssistantChatRes() {}
+
 // Ref: #/components/schemas/ResourceSignals
 type ResourceSignals struct {
 	// Total observed OOM kills.
@@ -11308,6 +11346,8 @@ type RestartSwarmServiceNoContent struct{}
 
 // ScaleSwarmServiceNoContent is response for ScaleSwarmService operation.
 type ScaleSwarmServiceNoContent struct{}
+
+func (*ScaleSwarmServiceNoContent) scaleSwarmServiceRes() {}
 
 // Ref: #/components/schemas/ScaleSwarmServiceRequest
 type ScaleSwarmServiceRequest struct {
@@ -12997,6 +13037,8 @@ func (s *ServiceSyncPauseResponse) SetEffectiveSource(val OptEffectiveSyncPauseS
 	s.EffectiveSource = val
 }
 
+func (*ServiceSyncPauseResponse) putServiceSyncPauseRes() {}
+
 // Ref: #/components/schemas/ServiceSyncStatus
 type ServiceSyncStatus string
 
@@ -13257,6 +13299,7 @@ func (s *StackSyncPausesResponse) SetEffectivelyPausedServices(val int) {
 }
 
 func (*StackSyncPausesResponse) getStackSyncPausesRes() {}
+func (*StackSyncPausesResponse) putStackSyncPauseRes()  {}
 
 // Ref: #/components/schemas/StackView
 type StackView struct {
@@ -14279,6 +14322,8 @@ func (s *UIConfigResponseWebUILogViewerLinkFields) init() UIConfigResponseWebUIL
 
 // UpdateNodeLabelNoContent is response for UpdateNodeLabel operation.
 type UpdateNodeLabelNoContent struct{}
+
+func (*UpdateNodeLabelNoContent) updateNodeLabelRes() {}
 
 // Ref: #/components/schemas/WebRoute
 type WebRoute struct {

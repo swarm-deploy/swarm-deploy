@@ -5,6 +5,8 @@ info:
   description: |
     MVP API for Swarm Deploy.
     Includes stack status and manual sync endpoint.
+    Request bodies are limited to 1 MiB (1,048,576 bytes), including JSON escaping and whitespace.
+    Operations may enforce smaller limits on decoded fields.
 servers:
   - url: http://localhost:8080
 paths:

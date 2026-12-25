@@ -31,15 +31,15 @@ type Invoker interface {
 	// AddNodeLabel invokes addNodeLabel operation.
 	//
 	// POST /api/v1/nodes/{id}/labels
-	AddNodeLabel(ctx context.Context, request *NodeLabelCreateRequest, params AddNodeLabelParams) error
+	AddNodeLabel(ctx context.Context, request *NodeLabelCreateRequest, params AddNodeLabelParams) (AddNodeLabelRes, error)
 	// CreateExternalSecret invokes createExternalSecret operation.
 	//
 	// POST /api/v1/secret-managers/{stack}/{service}/secrets
-	CreateExternalSecret(ctx context.Context, request *CreateExternalSecretRequest, params CreateExternalSecretParams) (*CreateExternalSecretResponse, error)
+	CreateExternalSecret(ctx context.Context, request *CreateExternalSecretRequest, params CreateExternalSecretParams) (CreateExternalSecretRes, error)
 	// CreateSecret invokes createSecret operation.
 	//
 	// POST /api/v1/secrets
-	CreateSecret(ctx context.Context, request *CreateSecretRequest) (*CreateSecretResponse, error)
+	CreateSecret(ctx context.Context, request *CreateSecretRequest) (CreateSecretRes, error)
 	// DeleteNodeLabel invokes deleteNodeLabel operation.
 	//
 	// DELETE /api/v1/nodes/{id}/labels/{key}
@@ -247,11 +247,11 @@ type Invoker interface {
 	// PutServiceSyncPause invokes putServiceSyncPause operation.
 	//
 	// PUT /api/v1/stacks/{stack}/services/{service}/sync-pause
-	PutServiceSyncPause(ctx context.Context, request *SyncPauseRequest, params PutServiceSyncPauseParams) (*ServiceSyncPauseResponse, error)
+	PutServiceSyncPause(ctx context.Context, request *SyncPauseRequest, params PutServiceSyncPauseParams) (PutServiceSyncPauseRes, error)
 	// PutStackSyncPause invokes putStackSyncPause operation.
 	//
 	// PUT /api/v1/stacks/{stack}/sync-pause
-	PutStackSyncPause(ctx context.Context, request *SyncPauseRequest, params PutStackSyncPauseParams) (*StackSyncPausesResponse, error)
+	PutStackSyncPause(ctx context.Context, request *SyncPauseRequest, params PutStackSyncPauseParams) (PutStackSyncPauseRes, error)
 	// RestartSwarmService invokes restartSwarmService operation.
 	//
 	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
@@ -271,7 +271,7 @@ type Invoker interface {
 	// concurrent updates return 409, and Docker errors return 500.
 	//
 	// PUT /api/v1/swarm/services/{serviceID}/replicas
-	ScaleSwarmService(ctx context.Context, request *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) error
+	ScaleSwarmService(ctx context.Context, request *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) (ScaleSwarmServiceRes, error)
 	// Search invokes search operation.
 	//
 	// GET /api/v1/search
@@ -291,7 +291,7 @@ type Invoker interface {
 	// UpdateNodeLabel invokes updateNodeLabel operation.
 	//
 	// PUT /api/v1/nodes/{id}/labels/{key}
-	UpdateNodeLabel(ctx context.Context, request *NodeLabelUpdateRequest, params UpdateNodeLabelParams) error
+	UpdateNodeLabel(ctx context.Context, request *NodeLabelUpdateRequest, params UpdateNodeLabelParams) (UpdateNodeLabelRes, error)
 }
 
 // AssistantInvoker invokes operations described by OpenAPI v3 specification.
@@ -299,6 +299,8 @@ type Invoker interface {
 // x-gen-operation-group: Assistant
 type AssistantInvoker interface {
 	// AssistantChat invokes assistantChat operation.
+	//
+	// The combined decoded chat fields and serialized context are limited to 64 KiB.
 	//
 	// POST /api/v1/assistant/chat
 	AssistantChat(ctx context.Context, request *AssistantChatRequest) (AssistantChatRes, error)
@@ -398,12 +400,12 @@ func (c *Client) requestURL(ctx context.Context) *url.URL {
 // AddNodeLabel invokes addNodeLabel operation.
 //
 // POST /api/v1/nodes/{id}/labels
-func (c *Client) AddNodeLabel(ctx context.Context, request *NodeLabelCreateRequest, params AddNodeLabelParams) error {
-	_, err := c.sendAddNodeLabel(ctx, request, params)
-	return err
+func (c *Client) AddNodeLabel(ctx context.Context, request *NodeLabelCreateRequest, params AddNodeLabelParams) (AddNodeLabelRes, error) {
+	res, err := c.sendAddNodeLabel(ctx, request, params)
+	return res, err
 }
 
-func (c *Client) sendAddNodeLabel(ctx context.Context, request *NodeLabelCreateRequest, params AddNodeLabelParams) (res *AddNodeLabelNoContent, err error) {
+func (c *Client) sendAddNodeLabel(ctx context.Context, request *NodeLabelCreateRequest, params AddNodeLabelParams) (res AddNodeLabelRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("addNodeLabel"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -490,6 +492,8 @@ func (c *Client) sendAddNodeLabel(ctx context.Context, request *NodeLabelCreateR
 }
 
 // AssistantChat invokes assistantChat operation.
+//
+// The combined decoded chat fields and serialized context are limited to 64 KiB.
 //
 // POST /api/v1/assistant/chat
 func (c *Client) AssistantChat(ctx context.Context, request *AssistantChatRequest) (AssistantChatRes, error) {
@@ -663,12 +667,12 @@ func (c *Client) sendCancelAssistantChat(ctx context.Context, request *CancelAss
 // CreateExternalSecret invokes createExternalSecret operation.
 //
 // POST /api/v1/secret-managers/{stack}/{service}/secrets
-func (c *Client) CreateExternalSecret(ctx context.Context, request *CreateExternalSecretRequest, params CreateExternalSecretParams) (*CreateExternalSecretResponse, error) {
+func (c *Client) CreateExternalSecret(ctx context.Context, request *CreateExternalSecretRequest, params CreateExternalSecretParams) (CreateExternalSecretRes, error) {
 	res, err := c.sendCreateExternalSecret(ctx, request, params)
 	return res, err
 }
 
-func (c *Client) sendCreateExternalSecret(ctx context.Context, request *CreateExternalSecretRequest, params CreateExternalSecretParams) (res *CreateExternalSecretResponse, err error) {
+func (c *Client) sendCreateExternalSecret(ctx context.Context, request *CreateExternalSecretRequest, params CreateExternalSecretParams) (res CreateExternalSecretRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("createExternalSecret"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -776,12 +780,12 @@ func (c *Client) sendCreateExternalSecret(ctx context.Context, request *CreateEx
 // CreateSecret invokes createSecret operation.
 //
 // POST /api/v1/secrets
-func (c *Client) CreateSecret(ctx context.Context, request *CreateSecretRequest) (*CreateSecretResponse, error) {
+func (c *Client) CreateSecret(ctx context.Context, request *CreateSecretRequest) (CreateSecretRes, error) {
 	res, err := c.sendCreateSecret(ctx, request)
 	return res, err
 }
 
-func (c *Client) sendCreateSecret(ctx context.Context, request *CreateSecretRequest) (res *CreateSecretResponse, err error) {
+func (c *Client) sendCreateSecret(ctx context.Context, request *CreateSecretRequest) (res CreateSecretRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("createSecret"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -6718,12 +6722,12 @@ func (c *Client) sendMarkAssistantChatRead(ctx context.Context, request *Assista
 // PutServiceSyncPause invokes putServiceSyncPause operation.
 //
 // PUT /api/v1/stacks/{stack}/services/{service}/sync-pause
-func (c *Client) PutServiceSyncPause(ctx context.Context, request *SyncPauseRequest, params PutServiceSyncPauseParams) (*ServiceSyncPauseResponse, error) {
+func (c *Client) PutServiceSyncPause(ctx context.Context, request *SyncPauseRequest, params PutServiceSyncPauseParams) (PutServiceSyncPauseRes, error) {
 	res, err := c.sendPutServiceSyncPause(ctx, request, params)
 	return res, err
 }
 
-func (c *Client) sendPutServiceSyncPause(ctx context.Context, request *SyncPauseRequest, params PutServiceSyncPauseParams) (res *ServiceSyncPauseResponse, err error) {
+func (c *Client) sendPutServiceSyncPause(ctx context.Context, request *SyncPauseRequest, params PutServiceSyncPauseParams) (res PutServiceSyncPauseRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("putServiceSyncPause"),
 		semconv.HTTPRequestMethodKey.String("PUT"),
@@ -6831,12 +6835,12 @@ func (c *Client) sendPutServiceSyncPause(ctx context.Context, request *SyncPause
 // PutStackSyncPause invokes putStackSyncPause operation.
 //
 // PUT /api/v1/stacks/{stack}/sync-pause
-func (c *Client) PutStackSyncPause(ctx context.Context, request *SyncPauseRequest, params PutStackSyncPauseParams) (*StackSyncPausesResponse, error) {
+func (c *Client) PutStackSyncPause(ctx context.Context, request *SyncPauseRequest, params PutStackSyncPauseParams) (PutStackSyncPauseRes, error) {
 	res, err := c.sendPutStackSyncPause(ctx, request, params)
 	return res, err
 }
 
-func (c *Client) sendPutStackSyncPause(ctx context.Context, request *SyncPauseRequest, params PutStackSyncPauseParams) (res *StackSyncPausesResponse, err error) {
+func (c *Client) sendPutStackSyncPause(ctx context.Context, request *SyncPauseRequest, params PutStackSyncPauseParams) (res PutStackSyncPauseRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("putStackSyncPause"),
 		semconv.HTTPRequestMethodKey.String("PUT"),
@@ -7122,12 +7126,12 @@ func (c *Client) sendRestartSwarmService(ctx context.Context, params RestartSwar
 // concurrent updates return 409, and Docker errors return 500.
 //
 // PUT /api/v1/swarm/services/{serviceID}/replicas
-func (c *Client) ScaleSwarmService(ctx context.Context, request *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) error {
-	_, err := c.sendScaleSwarmService(ctx, request, params)
-	return err
+func (c *Client) ScaleSwarmService(ctx context.Context, request *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) (ScaleSwarmServiceRes, error) {
+	res, err := c.sendScaleSwarmService(ctx, request, params)
+	return res, err
 }
 
-func (c *Client) sendScaleSwarmService(ctx context.Context, request *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) (res *ScaleSwarmServiceNoContent, err error) {
+func (c *Client) sendScaleSwarmService(ctx context.Context, request *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) (res ScaleSwarmServiceRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("scaleSwarmService"),
 		semconv.HTTPRequestMethodKey.String("PUT"),
@@ -7809,12 +7813,12 @@ func (c *Client) sendTriggerSync(ctx context.Context) (res *QueueResponse, err e
 // UpdateNodeLabel invokes updateNodeLabel operation.
 //
 // PUT /api/v1/nodes/{id}/labels/{key}
-func (c *Client) UpdateNodeLabel(ctx context.Context, request *NodeLabelUpdateRequest, params UpdateNodeLabelParams) error {
-	_, err := c.sendUpdateNodeLabel(ctx, request, params)
-	return err
+func (c *Client) UpdateNodeLabel(ctx context.Context, request *NodeLabelUpdateRequest, params UpdateNodeLabelParams) (UpdateNodeLabelRes, error) {
+	res, err := c.sendUpdateNodeLabel(ctx, request, params)
+	return res, err
 }
 
-func (c *Client) sendUpdateNodeLabel(ctx context.Context, request *NodeLabelUpdateRequest, params UpdateNodeLabelParams) (res *UpdateNodeLabelNoContent, err error) {
+func (c *Client) sendUpdateNodeLabel(ctx context.Context, request *NodeLabelUpdateRequest, params UpdateNodeLabelParams) (res UpdateNodeLabelRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("updateNodeLabel"),
 		semconv.HTTPRequestMethodKey.String("PUT"),

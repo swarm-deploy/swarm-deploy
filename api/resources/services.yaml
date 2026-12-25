@@ -108,6 +108,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ScaleSwarmServiceRequest'
       responses:
+        '413':
+          $ref: '../common.yaml#/components/responses/RequestTooLarge'
         '204':
           description: Docker accepted the configured replica count.
   /api/v1/swarm/services/{serviceIDOrName}/tasks:

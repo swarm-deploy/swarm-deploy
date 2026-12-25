@@ -44,6 +44,8 @@ paths:
             schema:
               $ref: '#/components/schemas/NodeLabelCreateRequest'
       responses:
+        '413':
+          $ref: '../common.yaml#/components/responses/RequestTooLarge'
         '204':
           description: Node label added.
   /api/v1/nodes/{id}/labels/{key}:
@@ -67,6 +69,8 @@ paths:
             schema:
               $ref: '#/components/schemas/NodeLabelUpdateRequest'
       responses:
+        '413':
+          $ref: '../common.yaml#/components/responses/RequestTooLarge'
         '204':
           description: Node label updated.
     delete:

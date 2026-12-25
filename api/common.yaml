@@ -1,5 +1,14 @@
 components:
   responses:
+    RequestTooLarge:
+      description: The request exceeds the 1 MiB HTTP body limit or a smaller operation-specific limit.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error_code: request_too_large
+            error_message: Request body exceeds 1 MiB.
     ServiceUnavailable:
       description: The requested service is unavailable.
       content:

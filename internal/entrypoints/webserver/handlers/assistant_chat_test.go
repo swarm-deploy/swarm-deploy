@@ -138,6 +138,10 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 	rec := record(http.MethodPost, path, `{"message":"`+strings.Repeat("x", 64*1024)+`"`+
 		contextField(serviceRef)+`}`)
 	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
+    var failure generated.ErrorResponse
+    require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
+    assert.Equal(t, "request_too_large", failure.ErrorCode)
+    assert.Equal(t, localizer.Text("http.request_too_large"), failure.ErrorMessage)
 }
 
 func TestCancelAssistantChatHTTPStopsToolBatch(t *testing.T) {
