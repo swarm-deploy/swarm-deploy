@@ -23,11 +23,12 @@ import (
 
 func TestAutomaticRetryReportsTerminalSwarmFailure(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		rollback bool
+		name  string
+		state dockerswarm.UpdateState
 	}{
 		{name: "previously healthy service stops during backoff"},
-		{name: "Swarm rolls back accepted update during backoff", rollback: true},
+		{name: "Swarm rolls back accepted update during backoff", state: dockerswarm.UpdateStateRollbackCompleted},
+		{name: "private image update paused during backoff", state: dockerswarm.UpdateStatePaused},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("DOCKER_AUTH_CONFIG", `{"auths":{}}`)
@@ -46,16 +47,21 @@ func TestAutomaticRetryReportsTerminalSwarmFailure(t *testing.T) {
 			secrets.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 
 			desired := desiredServices("api", "worker")
-			if tc.rollback {
+			switch tc.state {
+			case dockerswarm.UpdateStatePaused:
+				t.Setenv("DOCKER_AUTH_CONFIG", `{"auths":{"registry.example":{"username":"robot","password":"synthetic-token"}}}`)
+				desired.Compose.Services[1].Image = "registry.example/worker:1"
+				desired.Compose.Services[1].Deploy.UpdateConfig = &compose.ServiceDeployUpdateConfig{FailureAction: "pause"}
+			case dockerswarm.UpdateStateRollbackCompleted:
 				desired.Compose.Services[1].Deploy.UpdateConfig = &compose.ServiceDeployUpdateConfig{FailureAction: "rollback"}
-			} else {
+			default:
 				desired.Compose.Services[1].Deploy.RestartPolicy = &compose.ServiceDeployRestartPolicy{Condition: "none"}
 			}
 			names := desired.Compose.Services.Names()
 			first, err := lifecycle.StartIfChanged(t.Context(), "app", "one", desired, true, StartOptions{TargetServices: names})
 			require.NoError(t, err)
 			unresolved := []string{"api"}
-			if tc.rollback {
+			if tc.state != "" {
 				generation := deploymentmodel.UpdateGeneration{
 					ServiceID: "worker-id", After: now.Add(-time.Hour), Mode: deploymentmodel.VerifyNewGeneration,
 				}
@@ -90,17 +96,11 @@ func TestAutomaticRetryReportsTerminalSwarmFailure(t *testing.T) {
 					Spec: swarm.NewTaskSpec(spec.TaskTemplate), CreatedAt: created, UpdatedAt: created,
 				}
 				if name == "worker" {
-					if tc.rollback {
+					if tc.state == dockerswarm.UpdateStateRollbackCompleted {
 						restored := *spec.TaskTemplate.ContainerSpec
 						restored.Image = "example/worker:0"
 						svc.ServiceSpec.TaskTemplate.ContainerSpec = &restored
 						svc.ServiceSpec.Labels = map[string]string{labelsdict.StackNamespace: "app", "com.docker.stack.image": restored.Image}
-						svc.CreatedAt = created.Add(-time.Hour * 2)
-						svc.UpdatedAt = now.Add(-time.Second)
-						svc.UpdateStatus = &swarm.ServiceUpdateStatus{State: swarm.ServiceUpdateStateRollbackCompleted, StartedAt: created}
-						inspect.Spec = svc.ServiceSpec
-						inspect.Meta = dockerswarm.Meta{CreatedAt: svc.CreatedAt, UpdatedAt: svc.UpdatedAt}
-						inspect.UpdateStatus = &dockerswarm.UpdateStatus{State: dockerswarm.UpdateStateRollbackCompleted, StartedAt: &created}
 						task.Spec = swarm.NewTaskSpec(svc.ServiceSpec.TaskTemplate)
 					} else {
 						exit := 1
@@ -109,6 +109,14 @@ func TestAutomaticRetryReportsTerminalSwarmFailure(t *testing.T) {
 						task.ExitCode = &exit
 						task.UpdatedAt = now.Add(-time.Second)
 						svc.RunningTasks = 0
+					}
+					if tc.state != "" {
+						svc.CreatedAt = created.Add(-time.Hour * 2)
+						svc.UpdatedAt = now.Add(-time.Second)
+						svc.UpdateStatus = &swarm.ServiceUpdateStatus{State: tc.state, StartedAt: created}
+						inspect.Spec = svc.ServiceSpec
+						inspect.Meta = dockerswarm.Meta{CreatedAt: svc.CreatedAt, UpdatedAt: svc.UpdatedAt}
+						inspect.UpdateStatus = &dockerswarm.UpdateStatus{State: tc.state, StartedAt: &created}
 					}
 				}
 				manager.EXPECT().Inspect(gomock.Any(), spec.Name).Return(inspect, nil).AnyTimes()
@@ -120,7 +128,7 @@ func TestAutomaticRetryReportsTerminalSwarmFailure(t *testing.T) {
 					calls.AnyTimes()
 				}
 			}
-			// Any Update call fails this test. Both retries must inspect the accepted generation.
+			// Any Update call fails this test. Automatic retries must inspect the accepted generation.
 			manager.EXPECT().TaskLogs(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil, fmt.Errorf("no logs")).AnyTimes()
 			manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return(live, nil).AnyTimes()
 			result, err := c.Execute(t.Context(), ExecuteRequest{Stack: config.StackSpec{Name: "app"}, Commit: "one", Desired: desired, TargetServices: names})

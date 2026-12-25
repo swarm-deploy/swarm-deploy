@@ -179,10 +179,6 @@ func (a *Applier) apply(
 		return displayName, created, err
 	}
 	options.RetryFailedUpdates = options.RetryFailedUpdates && managed
-	required, err := a.updateRequired(ctx, stackName, displayName, desired, current, options.RetryFailedUpdates)
-	if err != nil || !required {
-		return displayName, false, err
-	}
 	changed, err := a.update(ctx, stackName, displayName, desired, current, options, generations)
 	return displayName, changed, err
 }
@@ -198,7 +194,8 @@ func (a *Applier) updateRequired(
 	if err != nil || retry {
 		return retry, err
 	}
-	if !authOnlyUpdateSafe(current.Spec) {
+	// Even a credential-only ServiceUpdate clears the status the waiter needs.
+	if failedUpdate(current) || !authOnlyUpdateSafe(current.Spec) {
 		return false, nil
 	}
 	auth, err := a.resolveAuth(desired)
@@ -245,10 +242,26 @@ func (a *Applier) update(
 	current dockerswarm.Service,
 	options ApplyOptions, generations map[string]UpdateGeneration,
 ) (bool, error) {
-	for attempt := 0; attempt < serviceUpdateAttempts; attempt++ {
+	var after time.Time
+	for attempt := 0; ; attempt++ {
 		if options.AutomaticRetry && rolledBackGeneration(current, generations[displayName]) {
 			return false, nil // Let the waiter report the terminal status of the accepted update.
 		}
+		// Recheck the same write policy after every conflict, including the last one.
+		required, err := a.updateRequired(ctx, stackName, displayName, desired, current, options.RetryFailedUpdates)
+		if err != nil {
+			return false, err
+		}
+		if !required {
+			if attempt == 0 || (options.AutomaticRetry && failedUpdate(current)) {
+				return false, nil
+			}
+			return recordConcurrentUpdate(ctx, displayName, current, after, options, generations)
+		}
+		if attempt == serviceUpdateAttempts {
+			break
+		}
+		after = current.UpdatedAt
 		refreshed, done, err := a.updateAttempt(
 			ctx, stackName, displayName, desired, current, options, generations,
 		)
@@ -276,10 +289,7 @@ func (a *Applier) updateAttempt(
 ) (dockerswarm.Service, bool, error) {
 	applied, reused, err := a.prepareUpdate(ctx, displayName, desired, current, options.RetryFailedUpdates)
 	if errors.Is(err, errSafetyInspectionChanged) {
-		return a.refreshConcurrentUpdate(
-			ctx, stackName, displayName, desired, current.UpdatedAt, options, generations,
-			"external execution inspection",
-		)
+		return a.refreshConcurrentUpdate(ctx, stackName, displayName, desired.Name, "external execution inspection")
 	}
 	if err != nil {
 		return current, false, err
@@ -317,58 +327,38 @@ func (a *Applier) updateAttempt(
 	if !errors.Is(err, swarm.ErrServiceConflict) {
 		return current, false, fmt.Errorf("update service %s: %w", displayName, err)
 	}
-	return a.refreshConcurrentUpdate(
-		ctx, stackName, displayName, desired, current.UpdatedAt, options, generations, "version conflict",
-	)
+	return a.refreshConcurrentUpdate(ctx, stackName, displayName, desired.Name, "version conflict")
 }
 
 func (a *Applier) refreshConcurrentUpdate(
-	ctx context.Context,
-	stackName string,
-	displayName string,
-	desired dockerswarm.ServiceSpec,
-	after time.Time,
-	options ApplyOptions,
-	generations map[string]UpdateGeneration,
-	reason string,
+	ctx context.Context, stackName, displayName, desiredName, reason string,
 ) (dockerswarm.Service, bool, error) {
-	current, err := a.manager.Inspect(ctx, desired.Name)
+	current, err := a.manager.Inspect(ctx, desiredName)
 	if err != nil {
 		return current, false, fmt.Errorf("reinspect service %s after %s: %w", displayName, reason, err)
 	}
-	if err = validateOwnership(stackName, desired.Name, current); err != nil {
-		return current, false, err
+	return current, false, validateOwnership(stackName, desiredName, current)
+}
+
+func recordConcurrentUpdate(
+	ctx context.Context, displayName string, current dockerswarm.Service, after time.Time,
+	options ApplyOptions, generations map[string]UpdateGeneration,
+) (bool, error) {
+	// A concurrent writer already accepted the expected managed fields.
+	// Recover the accepted transition rather than classifying the matching spec as a no-op.
+	before := current
+	before.UpdatedAt = after
+	if current.PreviousSpec != nil {
+		before.Spec = *current.PreviousSpec
 	}
-	retry, err := a.retryRequired(ctx, current, options.RetryFailedUpdates)
-	if err != nil {
-		return current, false, err
-	}
-	authPending := false
-	if authOnlyUpdateSafe(current.Spec) {
-		auth, authErr := a.resolveAuth(desired)
-		if authErr != nil {
-			return current, false, fmt.Errorf("service %s registry authentication: %w", displayName, authErr)
+	generation := updateGeneration(current.Spec, before, generations[displayName])
+	if options.BeforeUpdate != nil {
+		if _, err := options.BeforeUpdate(ctx, displayName, generation); err != nil {
+			return false, err
 		}
-		authPending = a.authRefreshRequired(stackName, current.ID, auth)
 	}
-	if SpecsEqual(current.Spec, desired) && !retry && !authPending {
-		// A concurrent writer already accepted the expected managed fields.
-		// Recover the accepted transition rather than classifying the matching spec as a no-op.
-		before := current
-		before.UpdatedAt = after
-		if current.PreviousSpec != nil {
-			before.Spec = *current.PreviousSpec
-		}
-		generation := updateGeneration(current.Spec, before, generations[displayName])
-		if options.BeforeUpdate != nil {
-			if _, err = options.BeforeUpdate(ctx, displayName, generation); err != nil {
-				return current, false, err
-			}
-		}
-		generations[displayName] = generation
-		return current, true, nil
-	}
-	return current, false, nil
+	generations[displayName] = generation
+	return true, nil
 }
 
 func (a *Applier) prepareUpdate(
