@@ -19,10 +19,17 @@ ROOT = Path(__file__).parent
 RESULTS = Path(os.environ.get("EXPERIMENT_RESULTS", ROOT / "results"))
 DB = RESULTS / "budget.sqlite"
 CONFIG_PATH = Path(os.environ.get("EXPERIMENT_MODEL_CONFIG", ROOT / ".model.local.json"))
-SETTINGS = json.loads(CONFIG_PATH.read_text()) if CONFIG_PATH.exists() else {}
-INPUT_PRICE = SETTINGS.get("input_usd_per_million", 0.15) / 1_000_000
-OUTPUT_PRICE = SETTINGS.get("output_usd_per_million", 0.60) / 1_000_000
-RESERVE = SETTINGS.get("attempt_reserve_usd", 0.05)
+CI_MODEL = os.environ.get("EXPERIMENT_CI_MODEL")
+if CI_MODEL is not None:
+    # CI limits attempts and tokens only. Pricing is provider-specific.
+    SETTINGS = dict(base_url=os.environ.pop("LLM_API_ENDPOINT", "").strip(), model=CI_MODEL.strip(),
+                    max_billable_output_tokens=4096)
+    INPUT_PRICE = OUTPUT_PRICE = RESERVE = 0
+else:
+    SETTINGS = json.loads(CONFIG_PATH.read_text()) if CONFIG_PATH.exists() else {}
+    INPUT_PRICE = SETTINGS.get("input_usd_per_million", 0.15) / 1_000_000
+    OUTPUT_PRICE = SETTINGS.get("output_usd_per_million", 0.60) / 1_000_000
+    RESERVE = SETTINGS.get("attempt_reserve_usd", 0.05)
 STAGES = {"smoke": 1, "A": 3, "iterate": 8, "final": 6, "reserve": 2}
 MODEL_ALIAS = "experiment-model"
 DEFAULT_MAX_OUTPUT_TOKENS = 4096
@@ -60,6 +67,10 @@ def validate_settings():
     base = urlparse(SETTINGS["base_url"])
     if base.scheme != "https" or not base.hostname or base.username or base.password or base.query or base.fragment:
         raise ValueError("upstream must be an HTTPS URL without embedded credentials")
+    if CI_MODEL is not None:
+        if not SETTINGS["model"]:
+            raise ValueError("model ID is required")
+        return SETTINGS["base_url"].rstrip("/"), SETTINGS["model"]
     if not SETTINGS.get("model") or not SETTINGS.get("price_verified_at"):
         raise ValueError("model and verified regional pricing date are required")
     if any(not isinstance(n, (int, float)) or not math.isfinite(n) or n <= 0
@@ -190,7 +201,9 @@ def invoke(payload, key_path, traceparent=""):
         status, body = error.code, error.read(2_000_000)
     except Exception:
         pass  # Never persist transport exceptions which may contain credentials.
-    safe = body.decode(errors="replace").replace(key, "[REDACTED]").replace(model, MODEL_ALIAS)
+    safe = body.decode(errors="replace").replace(key, "[REDACTED]").replace(base, "[REDACTED]")
+    if CI_MODEL is None:
+        safe = safe.replace(model, MODEL_ALIAS)
     response_path.write_text(safe)
     usage, charged = None, None
     try:
@@ -204,7 +217,7 @@ def invoke(payload, key_path, traceparent=""):
     with connect() as db:
         db.execute("UPDATE calls SET ended=?,charged=?,status=?,usage=?,request_file=?,response_file=? WHERE id=?",
                    (time.time(), charged, status, json.dumps(usage), request_path.name, response_path.name, call_id))
-        if charged is not None and charged > RESERVE:
+        if (CI_MODEL is not None and status != 200) or (charged is not None and charged > RESERVE):
             db.execute("DELETE FROM lease")
     return status, safe.encode(), call_id
 
