@@ -237,7 +237,7 @@ describe("GraphView", () => {
     const source = await blob.text();
     expect(source).toMatch(/^flowchart LR\n/);
     expect(source.match(/\["/g)).toHaveLength(5);
-    expect(source.match(/-->/g)).toHaveLength(4);
+    expect(source.split("\n").filter(line => line.includes(" --> "))).toHaveLength(4);
     await (await openExport(view))[3].trigger("click");
     await flushPromises();
     expect(copyText).toHaveBeenCalledWith(source);
