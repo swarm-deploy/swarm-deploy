@@ -168,7 +168,8 @@ func TestServiceChatReturnsCompletedResponse(t *testing.T) {
 	assert.Equal(t, "Service looks healthy.", response.Answer, "unexpected answer")
 	assert.NotEmpty(t, response.RequestID, "expected request id")
 	assert.NotEmpty(t, response.ConversationID, "expected conversation id")
-	assert.Contains(t, response.Activity, "Generating response")
+	assert.Empty(t, response.Activity)
+	assert.Empty(t, response.Progress)
 
 	chats, err := serviceInstance.ListChats(t.Context())
 	require.NoError(t, err)
@@ -1356,4 +1357,127 @@ func TestInvalidMessageContextDoesNotCreateRunOrChat(t *testing.T) {
 	chats, err := service.ListChats(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, chats)
+}
+
+func TestCancelChatStopsModelAndRetainsOnlyQuestion(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	model := domain.NewMockCompleter(ctrl)
+	tools := routing.NewMockExecutor(ctrl)
+	tools.EXPECT().Definitions().AnyTimes()
+	started := make(chan struct{})
+	stopped := make(chan struct{})
+	release := make(chan struct{})
+	model.EXPECT().Complete(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, _ domain.CompletionRequest) (domain.CompletionResponse, error) {
+			close(started)
+			<-ctx.Done()
+			close(stopped)
+			<-release
+			// Providers can still return a late success and usage after cancellation.
+			return domain.CompletionResponse{Content: "late reply", Usage: domain.TokenUsage{InputTokens: 7, TotalTokens: 7}}, nil
+		})
+	service := newTestChatService(Config{Localizer: testAssistantTexts(t, "en"), Enabled: true, ConversationHistory: newSQLHistory(t)},
+		newTestConversationStorage(), serviceStore(t, nil), model, tools, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	ctx := t.Context()
+	first := service.Chat(ctx, domain.ChatRequest{Message: "Check the logs", WaitTimeoutMS: 1})
+	require.Equal(t, domain.StatusInProgress, first.Status)
+	require.True(t, first.Cancellable)
+	id := first.ConversationID
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("model did not start")
+	}
+	active, found, err := service.GetChat(ctx, id)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.NotNil(t, active.ActiveRequest)
+	assert.True(t, active.ActiveRequest.Cancellable)
+	require.ErrorIs(t, service.CancelChat("different", first.RequestID), domain.ErrChatNotFound)
+	require.ErrorIs(t, service.CancelChat(id, "unknown"), domain.ErrChatNotFound)
+	require.NoError(t, service.CancelChat(id, first.RequestID))
+	require.NoError(t, service.CancelChat(id, first.RequestID))
+	select {
+	case <-stopped:
+	case <-time.After(3 * time.Second):
+		t.Fatal("model context not cancelled")
+	}
+	poll := domain.ChatRequest{RequestID: first.RequestID, ConversationID: id, WaitTimeoutMS: 1}
+	stopping := service.Chat(ctx, poll)
+	assert.Equal(t, domain.StatusInProgress, stopping.Status)
+	assert.False(t, stopping.Cancellable)
+	assert.Equal(t, domain.StatusFailed, service.Chat(ctx, domain.ChatRequest{ConversationID: id, Message: "hi"}).Status)
+	close(release)
+	poll.WaitTimeoutMS = 3000
+	done := service.Chat(ctx, poll)
+	require.Equal(t, domain.StatusCancelled, done.Status)
+	assert.Empty(t, done.Answer)
+	assert.Empty(t, done.ErrorMessage)
+	require.Eventually(t, func() bool { return len(service.runs.slots) == 0 }, time.Second, time.Millisecond)
+	chat, _, err := service.GetChat(ctx, id)
+	require.NoError(t, err)
+	require.Len(t, chat.Messages, 1)
+	assert.Equal(t, "Check the logs", chat.Messages[0].Content)
+	require.NotNil(t, chat.Usage)
+	assert.EqualValues(t, 7, chat.Usage.TotalTokens)
+	assert.False(t, chat.Unread)
+	assert.Nil(t, chat.ActiveRequest)
+	next := service.Chat(ctx, domain.ChatRequest{ConversationID: id, Message: "hi"})
+	assert.Equal(t, domain.StatusCompleted, next.Status)
+	require.NoError(t, service.CancelChat(id, first.RequestID))
+	require.ErrorIs(t, service.CancelChat(id, next.RequestID), domain.ErrNotCancellable)
+}
+
+func TestCancelChatCannotInterruptConfirmedOperation(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	executor := routing.NewMockExecutor(ctrl)
+	executor.EXPECT().Definitions().AnyTimes()
+	entered, release := make(chan struct{}), make(chan struct{})
+	executor.EXPECT().Execute(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, req routing.Request) (string, error) {
+			assert.Equal(t, string(operations.OperationDeploySync), req.ToolName)
+			close(entered)
+			<-release
+			assert.NoError(t, ctx.Err())
+			return `{"queued":true}`, nil
+		})
+	s := newTestChatService(Config{Localizer: testAssistantTexts(t, "en"), Enabled: true},
+		newTestConversationStorage(), serviceStore(t, nil), domain.NewMockCompleter(ctrl), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	s.operations.SetPending("chat", operations.PendingOperation{Type: operations.OperationDeploySync, Stage: operations.PendingOperationConfirmation})
+	r := s.Chat(t.Context(), domain.ChatRequest{ConversationID: "chat", Message: "yes", WaitTimeoutMS: 1})
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("operation did not start")
+	}
+	assert.ErrorIs(t, s.CancelChat("chat", r.RequestID), domain.ErrNotCancellable)
+	active := s.Chat(t.Context(), domain.ChatRequest{RequestID: r.RequestID, WaitTimeoutMS: 1})
+	assert.False(t, active.Cancellable)
+	require.Len(t, active.Activity, 1)
+	assert.Equal(t, domain.ActivityInProgress, active.Activity[0].Status)
+	close(release)
+	final := s.Chat(t.Context(), domain.ChatRequest{RequestID: r.RequestID})
+	assert.Equal(t, domain.StatusCompleted, final.Status)
+	require.Len(t, final.Activity, 1)
+	assert.Equal(t, active.Activity[0].ID, final.Activity[0].ID)
+	assert.Equal(t, domain.ActivityCompleted, final.Activity[0].Status)
+	require.NotNil(t, final.Activity[0].DurationMS)
+}
+
+func TestCancelAndCommitAreMutuallyExclusive(t *testing.T) {
+	for range 100 {
+		r := newChatRun("id", "chat", domain.Turn{}, false, false)
+		ctx, cancel := context.WithCancel(t.Context())
+		r.markStarted(cancel)
+		result := make(chan error, 1)
+		go func() { result <- r.requestCancel() }()
+		if r.beginCommit() {
+			require.ErrorIs(t, <-result, domain.ErrNotCancellable)
+			require.NoError(t, ctx.Err())
+		} else {
+			require.NoError(t, <-result)
+			require.ErrorIs(t, ctx.Err(), context.Canceled)
+		}
+		cancel()
+	}
 }

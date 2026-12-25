@@ -1,4 +1,4 @@
-package handlers
+package assistant
 
 import (
 	"context"
@@ -11,13 +11,14 @@ import (
 	"time"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
-func (h *handler) ListAssistantChats(ctx context.Context) (generated.ListAssistantChatsRes, error) {
-	chats, err := h.assistant.ListChats(ctx)
+func (h *Handler) ListAssistantChats(ctx context.Context) (generated.ListAssistantChatsRes, error) {
+	chats, err := h.service.ListChats(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_list_failed"), err)
+		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.chat_list_failed"), err)
 	}
 
 	items := make([]generated.AssistantChatSummary, 0, len(chats))
@@ -28,18 +29,18 @@ func (h *handler) ListAssistantChats(ctx context.Context) (generated.ListAssista
 	return &generated.AssistantChatsResponse{Chats: items}, nil
 }
 
-func (h *handler) GetAssistantChat(
+func (h *Handler) GetAssistantChat(
 	ctx context.Context,
 	params generated.GetAssistantChatParams,
 ) (generated.GetAssistantChatRes, error) {
-	chat, ok, err := h.assistant.GetChat(ctx, params.ConversationID)
+	chat, ok, err := h.service.GetChat(ctx, params.ConversationID)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_read_failed"), err)
+		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.chat_read_failed"), err)
 	}
 	if !ok {
-		return nil, withStatusError(
+		return nil, httpresponse.WithStatus(
 			http.StatusNotFound,
-			errors.New(h.assistantTexts.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID})),
+			errors.New(h.localizer.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID})),
 		)
 	}
 
@@ -47,11 +48,11 @@ func (h *handler) GetAssistantChat(
 	for _, message := range chat.Messages {
 		messages = append(messages, generated.AssistantChatMessage{
 			Sequence:   message.Sequence,
-			CreatedAt:  toOptDateTime(message.CreatedAt),
+			CreatedAt:  httpresponse.OptDateTime(message.CreatedAt),
 			Role:       toGeneratedAssistantChatMessageRole(message.Role),
 			Content:    message.Content,
 			Context:    toGeneratedAssistantContexts(message.Context),
-			Activity:   append([]string(nil), message.Activity...),
+			Activity:   toGeneratedAssistantActivity(message.Activity),
 			Selection:  toGeneratedAssistantSelection(message.Selection),
 			Navigation: h.toGeneratedAssistantNavigation(message.Navigation),
 			Artifacts:  toGeneratedAssistantArtifacts(message.Artifacts),
@@ -74,17 +75,17 @@ func (h *handler) GetAssistantChat(
 
 var unsafeFilenameChars = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
 
-func (h *handler) ExportAssistantChatMarkdown(
+func (h *Handler) ExportAssistantChatMarkdown(
 	ctx context.Context, params generated.ExportAssistantChatMarkdownParams, w http.ResponseWriter,
 ) error {
 	id := params.ConversationID
-	document, err := h.assistant.ExportChatMarkdown(ctx, id)
+	document, err := h.service.ExportChatMarkdown(ctx, id)
 	if errors.Is(err, assistantdomain.ErrChatNotFound) {
-		message := h.assistantTexts.Format("http.chat_not_found", map[string]any{"ID": id})
-		return withStatusError(http.StatusNotFound, errors.New(message))
+		message := h.localizer.Format("http.chat_not_found", map[string]any{"ID": id})
+		return httpresponse.WithStatus(http.StatusNotFound, errors.New(message))
 	}
 	if err != nil {
-		return fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_read_failed"), err)
+		return fmt.Errorf("%s: %w", h.localizer.Text("http.chat_read_failed"), err)
 	}
 	const shortIDLength = 8
 	shortID := unsafeFilenameChars.ReplaceAllString(id[:min(len(id), shortIDLength)], "_")
@@ -98,38 +99,38 @@ func (h *handler) ExportAssistantChatMarkdown(
 	return nil
 }
 
-func (h *handler) MarkAssistantChatRead(
+func (h *Handler) MarkAssistantChatRead(
 	ctx context.Context,
 	request *generated.AssistantChatReadRequest,
 	params generated.MarkAssistantChatReadParams,
 ) (generated.MarkAssistantChatReadRes, error) {
-	if err := h.assistant.MarkChatRead(ctx, params.ConversationID, request.Sequence); err != nil {
-		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.chat_mark_read_failed"), err)
+	if err := h.service.MarkChatRead(ctx, params.ConversationID, request.Sequence); err != nil {
+		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.chat_mark_read_failed"), err)
 	}
 	return &generated.MarkAssistantChatReadNoContent{}, nil
 }
 
-func (h *handler) RenameAssistantChat(
+func (h *Handler) RenameAssistantChat(
 	ctx context.Context,
 	request *generated.AssistantChatTitleRequest,
 	params generated.RenameAssistantChatParams,
 ) (generated.RenameAssistantChatRes, error) {
-	title, found, err := h.assistant.RenameChat(ctx, params.ConversationID, request.Title)
+	title, found, err := h.service.RenameChat(ctx, params.ConversationID, request.Title)
 	switch {
 	case errors.Is(err, assistantdomain.ErrConversationIDRequired):
-		return nil, withStatusError(
+		return nil, httpresponse.WithStatus(
 			http.StatusBadRequest,
-			errors.New(h.assistantTexts.Text("http.chat_id_required")),
+			errors.New(h.localizer.Text("http.chat_id_required")),
 		)
 	case errors.Is(err, assistantdomain.ErrChatTitleRequired):
-		return nil, withStatusError(
+		return nil, httpresponse.WithStatus(
 			http.StatusBadRequest,
-			errors.New(h.assistantTexts.Text("http.chat_title_required")),
+			errors.New(h.localizer.Text("http.chat_title_required")),
 		)
 	case errors.Is(err, assistantdomain.ErrChatTitleTooLong):
-		return nil, withStatusError(
+		return nil, httpresponse.WithStatus(
 			http.StatusBadRequest,
-			errors.New(h.assistantTexts.Text("http.chat_title_too_long")),
+			errors.New(h.localizer.Text("http.chat_title_too_long")),
 		)
 	case err != nil:
 		slog.ErrorContext(
@@ -138,14 +139,14 @@ func (h *handler) RenameAssistantChat(
 			slog.String("conversation_id", params.ConversationID),
 			slog.Any("err", err),
 		)
-		return nil, withStatusError(
+		return nil, httpresponse.WithStatus(
 			http.StatusInternalServerError,
-			errors.New(h.assistantTexts.Text("http.chat_rename_failed")),
+			errors.New(h.localizer.Text("http.chat_rename_failed")),
 		)
 	case !found:
-		return nil, withStatusError(
+		return nil, httpresponse.WithStatus(
 			http.StatusNotFound,
-			errors.New(h.assistantTexts.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID})),
+			errors.New(h.localizer.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID})),
 		)
 	default:
 		return &generated.AssistantChatTitleResponse{Title: title}, nil
@@ -160,23 +161,25 @@ func toGeneratedAssistantActiveChatRequest(
 	}
 
 	return generated.NewOptAssistantActiveChatRequest(generated.AssistantActiveChatRequest{
-		RequestID: request.RequestID,
-		Activity:  append([]string(nil), request.Activity...),
+		RequestID:   request.RequestID,
+		Cancellable: request.Cancellable,
+		Activity:    toGeneratedAssistantActivity(request.Activity),
+		Progress:    httpresponse.OptString(request.Progress),
 	})
 }
 
 // GetAssistantUsage returns recorded token usage across chats.
-func (h *handler) GetAssistantUsage(
+func (h *Handler) GetAssistantUsage(
 	ctx context.Context,
 	params generated.GetAssistantUsageParams,
 ) (generated.GetAssistantUsageRes, error) {
 	if !params.From.Before(params.To) {
-		return nil, withStatusError(http.StatusBadRequest, errors.New(h.assistantTexts.Text("http.usage_invalid_range")))
+		return nil, httpresponse.WithStatus(http.StatusBadRequest, errors.New(h.localizer.Text("http.usage_invalid_range")))
 	}
 
-	buckets, err := h.assistant.GetUsage(ctx, params.From, params.To, assistantdomain.UsageInterval(params.Interval))
+	buckets, err := h.service.GetUsage(ctx, params.From, params.To, assistantdomain.UsageInterval(params.Interval))
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.assistantTexts.Text("http.usage_failed"), err)
+		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.usage_failed"), err)
 	}
 
 	items := make([]generated.AssistantUsageBucket, 0, len(buckets))

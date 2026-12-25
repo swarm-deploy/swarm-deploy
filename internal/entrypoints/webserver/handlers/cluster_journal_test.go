@@ -76,11 +76,11 @@ func TestClusterJournalErrorsHaveStableHTTPStatus(t *testing.T) {
 	_, err := (&handler{journal: reader}).GetClusterJournalEvent(t.Context(), generated.GetClusterJournalEventParams{ID: id})
 	var statusErr *statusError
 	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, http.StatusNotFound, statusErr.code)
+	assert.Equal(t, http.StatusNotFound, statusErr.StatusCode())
 
 	_, err = (&handler{}).ListClusterJournalEvents(context.Background(), generated.ListClusterJournalEventsParams{})
 	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, http.StatusNotFound, statusErr.code)
+	assert.Equal(t, http.StatusNotFound, statusErr.StatusCode())
 	assert.ErrorIs(t, clusterJournalHTTPError(domain.ErrJournalQueryInvalid), domain.ErrJournalQueryInvalid)
 	unexpected := errors.New("unexpected")
 	assert.ErrorIs(t, clusterJournalHTTPError(unexpected), unexpected)

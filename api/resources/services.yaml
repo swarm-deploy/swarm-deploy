@@ -108,6 +108,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ScaleSwarmServiceRequest'
       responses:
+        '413':
+          $ref: '../common.yaml#/components/responses/RequestTooLarge'
         '204':
           description: Docker accepted the configured replica count.
   /api/v1/swarm/services/{serviceIDOrName}/tasks:
@@ -661,6 +663,10 @@ components:
           type: string
         commit:
           type: string
+          description: GitOps commit for this service.
+        application_revision:
+          type: string
+          description: Application source revision from this deployment's release metadata, when provided.
     ServiceDeploymentsResponse:
       type: object
       required: [deployments]

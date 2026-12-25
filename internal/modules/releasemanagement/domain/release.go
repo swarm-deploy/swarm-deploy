@@ -15,13 +15,15 @@ type Release struct {
 	Source string `db:"source" json:"source"`
 	// ExternalID identifies the release within Source.
 	ExternalID string `db:"external_id" json:"external_id"`
+	// Revision identifies the application source for this release, if supplied.
+	Revision string `db:"revision" json:"revision,omitempty"`
 	// Author identifies the release author supplied by the external system.
 	Author string `db:"author" json:"author"`
 	// Body is full untrusted external Markdown.
 	Body string `db:"body" json:"body"`
 	// CreatedAt is when swarm-deploy first observed this release identity.
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
-	// UpdatedAt is the newest deployment event that refreshed author or body.
+	// UpdatedAt is the newest deployment event that refreshed release metadata.
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 }
 

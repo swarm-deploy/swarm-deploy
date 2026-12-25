@@ -18,15 +18,16 @@ func TestChatMarkdown(t *testing.T) {
 		Messages: []domain.ChatMessage{
 			{Role: "user", Content: "Запусти бэкап [пример](/example)"},
 			{Role: "assistant", CreatedAt: at, Content: "**prod**\n\n```go\n{{ .Title }}\n[code](/example)\n```\n[history](/realtime?cronHistory=1&stack=prod)",
-				Selection: &domain.Selection{Options: []domain.SelectionOption{{Label: "Да", Description: "prod", Value: "confirm"}}},
-				Activity:  []string{"tool_load", "cron_job_start"},
+				Selection:      &domain.Selection{Options: []domain.SelectionOption{{Label: "Да", Description: "prod", Value: "confirm"}}},
+				Activity:       []domain.Activity{{Title: "Tool title", Status: domain.ActivityCompleted, DurationMS: new(int64(0))}},
+				LegacyActivity: []string{"duplicate trace"},
 				Artifacts: []domain.Artifact{
 					{Type: domain.ArtifactTypePostmortem, ID: "incident", Label: "Outage"},
 					{Type: domain.ArtifactTypePullRequest, URL: "https://github.com/test/repo/pull/42", Label: "PR"},
 				}},
-			{Role: "system", Content: "Status"},
+			{Role: "system", Content: "Status", LegacyActivity: []string{"Original trace"}},
 		},
-		ActiveRequest: &domain.ActiveChatRequest{Activity: []string{"Analyzing"}},
+		ActiveRequest: &domain.ActiveChatRequest{Progress: "Analyzing"},
 	}
 	for _, tc := range []struct {
 		locale string
@@ -34,11 +35,11 @@ func TestChatMarkdown(t *testing.T) {
 	}{
 		{"ru", []string{
 			"## Пользователь\n", "## Ассистент · 15.12.2026 00:30:00 UTC+03:00", "## Система",
-			"Всего токенов: 15", "**Варианты ответа**", "**Действия**", "ещё готовил ответ",
+			"Всего токенов: 15", "**Варианты ответа**", "**Действия**", "ещё готовил ответ", "Tool title · Выполнено · 0 мс",
 		}},
 		{"en", []string{
 			"## User\n", "## Assistant · 15.12.2026 00:30:00 UTC+03:00", "## System",
-			"Total tokens: 15", "**Reply options**", "**Activity**", "still responding",
+			"Total tokens: 15", "**Reply options**", "**Activity**", "still responding", "Tool title · Completed · 0 ms",
 		}},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
@@ -55,7 +56,8 @@ func TestChatMarkdown(t *testing.T) {
 			assert.Contains(t, got, "**prod**\n\n```go\n{{ .Title }}\n[code](/example)\n```")
 			assert.Contains(t, got, "[history](https://swarm.example/swarm/realtime?cronHistory=1&stack=prod)")
 			assert.Contains(t, got, "- Да — prod")
-			assert.Contains(t, got, "- tool_load\n- cron_job_start")
+			assert.Contains(t, got, "- Original trace")
+			assert.NotContains(t, got, "duplicate trace")
 			assert.Contains(t, got, "[Outage](https://swarm.example/swarm/overview?artifact=incident&assistant=chat-42) (`incident`)")
 			assert.Contains(t, got, "[PR](https://github.com/test/repo/pull/42)")
 			assert.Contains(t, got, "- Analyzing")

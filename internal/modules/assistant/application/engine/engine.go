@@ -109,7 +109,8 @@ type executionState struct {
 	successfulInvestigation bool
 	toolCalls               []assistantdomain.ToolCall
 	persistedReplySequence  *int
-	reportActivity          func(string)
+	reportProgress          func(string)
+	reportToolCall          ToolCallReporter
 	seenToolBatches         map[string]struct{}
 }
 
@@ -140,6 +141,9 @@ func New(
 	}
 }
 
+// ToolCallReporter receives start and finish updates indexed by invocation order.
+type ToolCallReporter func(index int, call assistantdomain.ToolCall, cancelled bool)
+
 // Run executes one assistant turn, handling safety checks, active pending operations,
 // fast small-talk replies, and the tool-calling loop.
 func (e *Engine) Run(
@@ -148,15 +152,20 @@ func (e *Engine) Run(
 	history []assistantdomain.Turn,
 	question assistantdomain.Turn,
 	readOnly bool,
-	reportActivity func(string),
+	reportProgress func(string),
+	reportToolCall ToolCallReporter,
 ) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	userMessage := question.Content
 	if e.guard.Check(userMessage) {
 		return Result{}, &guard.PromptInjectionError{Prompt: strings.TrimSpace(userMessage)}
 	}
+	turn.ObserveToolCalls(reportToolCall)
 	handled, pendingAnswer, pendingUsage, err := turn.HandlePending(ctx, userMessage)
 	if handled || err != nil {
-		return Result{Answer: pendingAnswer, Usage: pendingUsage}, err
+		return Result{Answer: pendingAnswer, Usage: pendingUsage, ToolCalls: turn.ToolCalls()}, err
 	}
 	if id, ok := fastConversationMessageIDs[strings.ToLower(strings.TrimSpace(userMessage))]; ok {
 		return Result{Answer: e.config.Localizer.Text(id)}, nil
@@ -166,7 +175,8 @@ func (e *Engine) Run(
 		history:        history,
 		question:       question,
 		readOnly:       readOnly,
-		reportActivity: reportActivity,
+		reportProgress: reportProgress,
+		reportToolCall: reportToolCall,
 	}
 
 	e.initializeToolLoading(state)
@@ -191,16 +201,6 @@ func (s *executionState) result() Result {
 	}
 }
 
-func (s *executionState) recordToolCall(call assistantdomain.ModelToolCall, result string, runErr error) {
-	record := assistantdomain.ToolCall{Name: call.Name, Arguments: call.Arguments}
-	if runErr != nil {
-		record.Error = result
-	} else {
-		record.Result = result
-	}
-	s.toolCalls = append(s.toolCalls, record)
-}
-
 func (s *executionState) recordIncidentInvestigation(executed bool) {
 	if executed {
 		s.incidentInvestigation = true
@@ -208,8 +208,8 @@ func (s *executionState) recordIncidentInvestigation(executed bool) {
 }
 
 func (s *executionState) report(message string) {
-	if s.reportActivity != nil {
-		s.reportActivity(message)
+	if s.reportProgress != nil {
+		s.reportProgress(message)
 	}
 }
 
@@ -217,6 +217,9 @@ func (e *Engine) executeLoop(ctx context.Context, state *executionState) error {
 	e.prepareMessages(state)
 
 	for range maxLoopIterations {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := e.generateAnswer(ctx, state); err != nil {
 			return err
 		}
@@ -224,6 +227,9 @@ func (e *Engine) executeLoop(ctx context.Context, state *executionState) error {
 			return nil
 		}
 		e.executeMCP(ctx, state)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := e.guardMCPResults(state); err != nil {
 			return err
 		}
@@ -384,24 +390,15 @@ func (e *Engine) runSelectedToolBatch(
 ) {
 	reportTool := string(config.AssistantToolNameAssistantPromptInjectionReport)
 	for _, call := range calls {
+		if ctx.Err() != nil {
+			return
+		}
 		if call.Name == reportTool && !security {
 			continue
 		}
 		slog.InfoContext(ctx, "[engine] running mcp tool", slog.String("tool.name", call.Name))
 		e.runToolCall(ctx, state, call, len(calls))
 	}
-}
-
-func (e *Engine) reportToolActivity(
-	state *executionState, toolName string, duration time.Duration, err error,
-) {
-	data := map[string]any{"Tool": toolName, "Duration": duration.Round(time.Millisecond)}
-	if err != nil {
-		state.report(e.config.Localizer.Format("progress.tool_failed", data))
-		return
-	}
-
-	state.report(e.config.Localizer.Format("progress.tool_completed", data))
 }
 
 func (e *Engine) finalizeTerminalResult(ctx context.Context, state *executionState) error {
@@ -493,8 +490,11 @@ func (e *Engine) answerRequest(state *executionState) (assistantdomain.Completio
 func (e *Engine) runToolCall(
 	ctx context.Context, state *executionState, toolCall assistantdomain.ModelToolCall, batchSize int,
 ) {
-	state.report(e.config.Localizer.Format("progress.run_tool", map[string]any{"Tool": toolCall.Name}))
-	startedAt := time.Now()
+	record := assistantdomain.ToolCall{Name: toolCall.Name, Arguments: toolCall.Arguments, StartedAt: time.Now().Round(0)}
+	index := len(state.toolCalls)
+	if state.reportToolCall != nil {
+		state.reportToolCall(index, record, false)
+	}
 
 	toolResultMessage, toolUsage, incidentInvestigation, err := e.executeEngineToolCall(
 		ctx, state, toolCall, batchSize,
@@ -504,12 +504,24 @@ func (e *Engine) runToolCall(
 	if incidentInvestigation && err == nil {
 		state.successfulInvestigation = true
 	}
+	record.FinishedAt = time.Now().Round(0)
+	if ctx.Err() != nil {
+		if state.reportToolCall != nil {
+			state.reportToolCall(index, record, true)
+		}
+		return
+	}
 	success := err == nil
-	e.reportToolActivity(state, toolCall.Name, time.Since(startedAt), err)
 	if err != nil {
 		toolResultMessage = toolCallFailure(ctx, toolCall.Name, err)
+		record.Error = toolResultMessage
+	} else {
+		record.Result = toolResultMessage
 	}
-	state.recordToolCall(toolCall, toolResultMessage, err)
+	state.toolCalls = append(state.toolCalls, record)
+	if state.reportToolCall != nil {
+		state.reportToolCall(index, record, false)
+	}
 
 	if strings.TrimSpace(toolResultMessage) == "" {
 		toolResultMessage = "MCP tool returned empty content."

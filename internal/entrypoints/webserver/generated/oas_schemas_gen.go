@@ -8,10 +8,13 @@ import (
 	"time"
 
 	"github.com/go-faster/errors"
+	"github.com/go-faster/jx"
 )
 
 // AddNodeLabelNoContent is response for AddNodeLabel operation.
 type AddNodeLabelNoContent struct{}
+
+func (*AddNodeLabelNoContent) addNodeLabelRes() {}
 
 // Ref: #/components/schemas/Alert
 type Alert struct {
@@ -545,8 +548,17 @@ func (s *AlertsResponse) SetAlerts(val []Alert) {
 // reload.
 // Ref: #/components/schemas/AssistantActiveChatRequest
 type AssistantActiveChatRequest struct {
-	RequestID string   `json:"request_id"`
-	Activity  []string `json:"activity"`
+	// Whether the user can still stop generation of this reply.
+	Cancellable bool   `json:"cancellable"`
+	RequestID   string `json:"request_id"`
+	// Localized generation stage while the request is in progress.
+	Progress OptString           `json:"progress"`
+	Activity []AssistantActivity `json:"activity"`
+}
+
+// GetCancellable returns the value of Cancellable.
+func (s *AssistantActiveChatRequest) GetCancellable() bool {
+	return s.Cancellable
 }
 
 // GetRequestID returns the value of RequestID.
@@ -554,9 +566,19 @@ func (s *AssistantActiveChatRequest) GetRequestID() string {
 	return s.RequestID
 }
 
+// GetProgress returns the value of Progress.
+func (s *AssistantActiveChatRequest) GetProgress() OptString {
+	return s.Progress
+}
+
 // GetActivity returns the value of Activity.
-func (s *AssistantActiveChatRequest) GetActivity() []string {
+func (s *AssistantActiveChatRequest) GetActivity() []AssistantActivity {
 	return s.Activity
+}
+
+// SetCancellable sets the value of Cancellable.
+func (s *AssistantActiveChatRequest) SetCancellable(val bool) {
+	s.Cancellable = val
 }
 
 // SetRequestID sets the value of RequestID.
@@ -564,9 +586,157 @@ func (s *AssistantActiveChatRequest) SetRequestID(val string) {
 	s.RequestID = val
 }
 
+// SetProgress sets the value of Progress.
+func (s *AssistantActiveChatRequest) SetProgress(val OptString) {
+	s.Progress = val
+}
+
 // SetActivity sets the value of Activity.
-func (s *AssistantActiveChatRequest) SetActivity(val []string) {
+func (s *AssistantActiveChatRequest) SetActivity(val []AssistantActivity) {
 	s.Activity = val
+}
+
+// One visible tool invocation. Lists are snapshots in start order.
+// Ref: #/components/schemas/AssistantActivity
+type AssistantActivity struct {
+	// Stable invocation ID within the reply.
+	ID string `json:"id"`
+	// Technical tool name.
+	Tool string `json:"tool"`
+	// Tool title in the installation language.
+	Title string `json:"title"`
+	// JSON arguments passed to the tool. Empty object when no arguments are available.
+	Arguments AssistantActivityArguments `json:"arguments"`
+	Status    AssistantActivityStatus    `json:"status"`
+	// Elapsed milliseconds rounded to the nearest millisecond. Omitted while running or when unknown.
+	DurationMs OptInt64 `json:"duration_ms"`
+}
+
+// GetID returns the value of ID.
+func (s *AssistantActivity) GetID() string {
+	return s.ID
+}
+
+// GetTool returns the value of Tool.
+func (s *AssistantActivity) GetTool() string {
+	return s.Tool
+}
+
+// GetTitle returns the value of Title.
+func (s *AssistantActivity) GetTitle() string {
+	return s.Title
+}
+
+// GetArguments returns the value of Arguments.
+func (s *AssistantActivity) GetArguments() AssistantActivityArguments {
+	return s.Arguments
+}
+
+// GetStatus returns the value of Status.
+func (s *AssistantActivity) GetStatus() AssistantActivityStatus {
+	return s.Status
+}
+
+// GetDurationMs returns the value of DurationMs.
+func (s *AssistantActivity) GetDurationMs() OptInt64 {
+	return s.DurationMs
+}
+
+// SetID sets the value of ID.
+func (s *AssistantActivity) SetID(val string) {
+	s.ID = val
+}
+
+// SetTool sets the value of Tool.
+func (s *AssistantActivity) SetTool(val string) {
+	s.Tool = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AssistantActivity) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetArguments sets the value of Arguments.
+func (s *AssistantActivity) SetArguments(val AssistantActivityArguments) {
+	s.Arguments = val
+}
+
+// SetStatus sets the value of Status.
+func (s *AssistantActivity) SetStatus(val AssistantActivityStatus) {
+	s.Status = val
+}
+
+// SetDurationMs sets the value of DurationMs.
+func (s *AssistantActivity) SetDurationMs(val OptInt64) {
+	s.DurationMs = val
+}
+
+// JSON arguments passed to the tool. Empty object when no arguments are available.
+type AssistantActivityArguments map[string]jx.Raw
+
+func (s *AssistantActivityArguments) init() AssistantActivityArguments {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type AssistantActivityStatus string
+
+const (
+	AssistantActivityStatusInProgress AssistantActivityStatus = "in_progress"
+	AssistantActivityStatusCompleted  AssistantActivityStatus = "completed"
+	AssistantActivityStatusFailed     AssistantActivityStatus = "failed"
+	AssistantActivityStatusCancelled  AssistantActivityStatus = "cancelled"
+)
+
+// AllValues returns all AssistantActivityStatus values.
+func (AssistantActivityStatus) AllValues() []AssistantActivityStatus {
+	return []AssistantActivityStatus{
+		AssistantActivityStatusInProgress,
+		AssistantActivityStatusCompleted,
+		AssistantActivityStatusFailed,
+		AssistantActivityStatusCancelled,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AssistantActivityStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case AssistantActivityStatusInProgress:
+		return []byte(s), nil
+	case AssistantActivityStatusCompleted:
+		return []byte(s), nil
+	case AssistantActivityStatusFailed:
+		return []byte(s), nil
+	case AssistantActivityStatusCancelled:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AssistantActivityStatus) UnmarshalText(data []byte) error {
+	switch AssistantActivityStatus(data) {
+	case AssistantActivityStatusInProgress:
+		*s = AssistantActivityStatusInProgress
+		return nil
+	case AssistantActivityStatusCompleted:
+		*s = AssistantActivityStatusCompleted
+		return nil
+	case AssistantActivityStatusFailed:
+		*s = AssistantActivityStatusFailed
+		return nil
+	case AssistantActivityStatusCancelled:
+		*s = AssistantActivityStatusCancelled
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Ref: #/components/schemas/AssistantArtifact
@@ -925,7 +1095,7 @@ type AssistantChatMessage struct {
 	Content   string                   `json:"content"`
 	// References saved with this user message.
 	Context    AssistantMessageContexts `json:"context"`
-	Activity   []string                 `json:"activity"`
+	Activity   []AssistantActivity      `json:"activity"`
 	Navigation []AssistantNavigation    `json:"navigation"`
 	Selection  OptAssistantSelection    `json:"selection"`
 	Artifacts  []AssistantArtifact      `json:"artifacts"`
@@ -957,7 +1127,7 @@ func (s *AssistantChatMessage) GetContext() AssistantMessageContexts {
 }
 
 // GetActivity returns the value of Activity.
-func (s *AssistantChatMessage) GetActivity() []string {
+func (s *AssistantChatMessage) GetActivity() []AssistantActivity {
 	return s.Activity
 }
 
@@ -1002,7 +1172,7 @@ func (s *AssistantChatMessage) SetContext(val AssistantMessageContexts) {
 }
 
 // SetActivity sets the value of Activity.
-func (s *AssistantChatMessage) SetActivity(val []string) {
+func (s *AssistantChatMessage) SetActivity(val []AssistantActivity) {
 	s.Activity = val
 }
 
@@ -1170,8 +1340,14 @@ func (s *AssistantChatRequest) SetWaitTimeoutMs(val OptInt32) {
 	s.WaitTimeoutMs = val
 }
 
+type AssistantChatRequestEntityTooLarge ErrorResponse
+
+func (*AssistantChatRequestEntityTooLarge) assistantChatRes() {}
+
 // Ref: #/components/schemas/AssistantChatResponse
 type AssistantChatResponse struct {
+	// Whether the user can still stop generation of this reply.
+	Cancellable    bool                        `json:"cancellable"`
 	Status         AssistantChatResponseStatus `json:"status"`
 	RequestID      string                      `json:"request_id"`
 	ConversationID string                      `json:"conversation_id"`
@@ -1186,13 +1362,20 @@ type AssistantChatResponse struct {
 	Operation OptString `json:"operation"`
 	Answer    OptString `json:"answer"`
 	// Persisted sequence of the completed answer, when available.
-	AnswerSequence OptInt                `json:"answer_sequence"`
-	ErrorMessage   OptString             `json:"error_message"`
-	PollAfterMs    OptInt32              `json:"poll_after_ms"`
-	Activity       []string              `json:"activity"`
-	Navigation     []AssistantNavigation `json:"navigation"`
-	Selection      OptAssistantSelection `json:"selection"`
-	Artifacts      []AssistantArtifact   `json:"artifacts"`
+	AnswerSequence OptInt    `json:"answer_sequence"`
+	ErrorMessage   OptString `json:"error_message"`
+	PollAfterMs    OptInt32  `json:"poll_after_ms"`
+	// Localized generation stage while the request is in progress.
+	Progress   OptString             `json:"progress"`
+	Activity   []AssistantActivity   `json:"activity"`
+	Navigation []AssistantNavigation `json:"navigation"`
+	Selection  OptAssistantSelection `json:"selection"`
+	Artifacts  []AssistantArtifact   `json:"artifacts"`
+}
+
+// GetCancellable returns the value of Cancellable.
+func (s *AssistantChatResponse) GetCancellable() bool {
+	return s.Cancellable
 }
 
 // GetStatus returns the value of Status.
@@ -1250,8 +1433,13 @@ func (s *AssistantChatResponse) GetPollAfterMs() OptInt32 {
 	return s.PollAfterMs
 }
 
+// GetProgress returns the value of Progress.
+func (s *AssistantChatResponse) GetProgress() OptString {
+	return s.Progress
+}
+
 // GetActivity returns the value of Activity.
-func (s *AssistantChatResponse) GetActivity() []string {
+func (s *AssistantChatResponse) GetActivity() []AssistantActivity {
 	return s.Activity
 }
 
@@ -1268,6 +1456,11 @@ func (s *AssistantChatResponse) GetSelection() OptAssistantSelection {
 // GetArtifacts returns the value of Artifacts.
 func (s *AssistantChatResponse) GetArtifacts() []AssistantArtifact {
 	return s.Artifacts
+}
+
+// SetCancellable sets the value of Cancellable.
+func (s *AssistantChatResponse) SetCancellable(val bool) {
+	s.Cancellable = val
 }
 
 // SetStatus sets the value of Status.
@@ -1325,8 +1518,13 @@ func (s *AssistantChatResponse) SetPollAfterMs(val OptInt32) {
 	s.PollAfterMs = val
 }
 
+// SetProgress sets the value of Progress.
+func (s *AssistantChatResponse) SetProgress(val OptString) {
+	s.Progress = val
+}
+
 // SetActivity sets the value of Activity.
-func (s *AssistantChatResponse) SetActivity(val []string) {
+func (s *AssistantChatResponse) SetActivity(val []AssistantActivity) {
 	s.Activity = val
 }
 
@@ -1355,6 +1553,7 @@ const (
 	AssistantChatResponseStatusFailed     AssistantChatResponseStatus = "failed"
 	AssistantChatResponseStatusRejected   AssistantChatResponseStatus = "rejected"
 	AssistantChatResponseStatusDisabled   AssistantChatResponseStatus = "disabled"
+	AssistantChatResponseStatusCancelled  AssistantChatResponseStatus = "cancelled"
 )
 
 // AllValues returns all AssistantChatResponseStatus values.
@@ -1365,6 +1564,7 @@ func (AssistantChatResponseStatus) AllValues() []AssistantChatResponseStatus {
 		AssistantChatResponseStatusFailed,
 		AssistantChatResponseStatusRejected,
 		AssistantChatResponseStatusDisabled,
+		AssistantChatResponseStatusCancelled,
 	}
 }
 
@@ -1380,6 +1580,8 @@ func (s AssistantChatResponseStatus) MarshalText() ([]byte, error) {
 	case AssistantChatResponseStatusRejected:
 		return []byte(s), nil
 	case AssistantChatResponseStatusDisabled:
+		return []byte(s), nil
+	case AssistantChatResponseStatusCancelled:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -1403,6 +1605,9 @@ func (s *AssistantChatResponseStatus) UnmarshalText(data []byte) error {
 		return nil
 	case AssistantChatResponseStatusDisabled:
 		*s = AssistantChatResponseStatusDisabled
+		return nil
+	case AssistantChatResponseStatusCancelled:
+		*s = AssistantChatResponseStatusCancelled
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -3554,6 +3759,43 @@ func (s *AssistantUsageResponse) SetBuckets(val []AssistantUsageBucket) {
 
 func (*AssistantUsageResponse) getAssistantUsageRes() {}
 
+// CancelAssistantChatConflict is response for CancelAssistantChat operation.
+type CancelAssistantChatConflict struct{}
+
+func (*CancelAssistantChatConflict) cancelAssistantChatRes() {}
+
+// CancelAssistantChatNoContent is response for CancelAssistantChat operation.
+type CancelAssistantChatNoContent struct{}
+
+func (*CancelAssistantChatNoContent) cancelAssistantChatRes() {}
+
+// CancelAssistantChatNotFound is response for CancelAssistantChat operation.
+type CancelAssistantChatNotFound struct{}
+
+func (*CancelAssistantChatNotFound) cancelAssistantChatRes() {}
+
+type CancelAssistantChatReq struct {
+	RequestID string `json:"request_id"`
+}
+
+// GetRequestID returns the value of RequestID.
+func (s *CancelAssistantChatReq) GetRequestID() string {
+	return s.RequestID
+}
+
+// SetRequestID sets the value of RequestID.
+func (s *CancelAssistantChatReq) SetRequestID(val string) {
+	s.RequestID = val
+}
+
+type CancelAssistantChatRequestEntityTooLarge ErrorResponse
+
+func (*CancelAssistantChatRequestEntityTooLarge) cancelAssistantChatRes() {}
+
+type CancelAssistantChatServiceUnavailable ErrorResponse
+
+func (*CancelAssistantChatServiceUnavailable) cancelAssistantChatRes() {}
+
 // Ref: #/components/schemas/ClusterInfo
 type ClusterInfo struct {
 	JournalEnabled bool `json:"journal_enabled"`
@@ -4180,6 +4422,8 @@ func (s *CreateExternalSecretResponse) SetManagerURL(val OptString) {
 	s.ManagerURL = val
 }
 
+func (*CreateExternalSecretResponse) createExternalSecretRes() {}
+
 // Ref: #/components/schemas/CreateSecretRequest
 type CreateSecretRequest struct {
 	Name        string    `json:"name"`
@@ -4242,6 +4486,8 @@ func (s *CreateSecretResponse) SetID(val string) {
 func (s *CreateSecretResponse) SetName(val string) {
 	s.Name = val
 }
+
+func (*CreateSecretResponse) createSecretRes() {}
 
 // Ref: #/components/schemas/CronArtifact
 type CronArtifact struct {
@@ -6781,6 +7027,9 @@ func (s *ErrorResponse) SetErrorMessage(val string) {
 	s.ErrorMessage = val
 }
 
+func (*ErrorResponse) addNodeLabelRes()                {}
+func (*ErrorResponse) createExternalSecretRes()        {}
+func (*ErrorResponse) createSecretRes()                {}
 func (*ErrorResponse) exportAssistantChatMarkdownRes() {}
 func (*ErrorResponse) generateAssistantPostmortemRes() {}
 func (*ErrorResponse) getAssistantChatRes()            {}
@@ -6789,9 +7038,11 @@ func (*ErrorResponse) getAssistantSuggestionsRes()     {}
 func (*ErrorResponse) getAssistantUsageRes()           {}
 func (*ErrorResponse) listAssistantArtifactsRes()      {}
 func (*ErrorResponse) listAssistantChatsRes()          {}
-func (*ErrorResponse) markAssistantChatReadRes()       {}
-func (*ErrorResponse) renameAssistantChatRes()         {}
+func (*ErrorResponse) putServiceSyncPauseRes()         {}
+func (*ErrorResponse) putStackSyncPauseRes()           {}
+func (*ErrorResponse) scaleSwarmServiceRes()           {}
 func (*ErrorResponse) searchAssistantPostmortemsRes()  {}
+func (*ErrorResponse) updateNodeLabelRes()             {}
 
 // Ref: #/components/schemas/EventCategory
 type EventCategory string
@@ -8079,6 +8330,14 @@ func (s *LiveNodeHeadroom) SetHeadroom(val NodeHeadroom) {
 type MarkAssistantChatReadNoContent struct{}
 
 func (*MarkAssistantChatReadNoContent) markAssistantChatReadRes() {}
+
+type MarkAssistantChatReadRequestEntityTooLarge ErrorResponse
+
+func (*MarkAssistantChatReadRequestEntityTooLarge) markAssistantChatReadRes() {}
+
+type MarkAssistantChatReadServiceUnavailable ErrorResponse
+
+func (*MarkAssistantChatReadServiceUnavailable) markAssistantChatReadRes() {}
 
 // Ref: #/components/schemas/NetworkInfo
 type NetworkInfo struct {
@@ -10922,6 +11181,14 @@ type RenameAssistantChatNotFound struct{}
 
 func (*RenameAssistantChatNotFound) renameAssistantChatRes() {}
 
+type RenameAssistantChatRequestEntityTooLarge ErrorResponse
+
+func (*RenameAssistantChatRequestEntityTooLarge) renameAssistantChatRes() {}
+
+type RenameAssistantChatServiceUnavailable ErrorResponse
+
+func (*RenameAssistantChatServiceUnavailable) renameAssistantChatRes() {}
+
 // Ref: #/components/schemas/ResourceSignals
 type ResourceSignals struct {
 	// Total observed OOM kills.
@@ -11079,6 +11346,8 @@ type RestartSwarmServiceNoContent struct{}
 
 // ScaleSwarmServiceNoContent is response for ScaleSwarmService operation.
 type ScaleSwarmServiceNoContent struct{}
+
+func (*ScaleSwarmServiceNoContent) scaleSwarmServiceRes() {}
 
 // Ref: #/components/schemas/ScaleSwarmServiceRequest
 type ScaleSwarmServiceRequest struct {
@@ -11805,7 +12074,10 @@ type ServiceDeploymentResponse struct {
 	Image        string                  `json:"image"`
 	ImageVersion string                  `json:"image_version"`
 	Message      OptString               `json:"message"`
-	Commit       OptString               `json:"commit"`
+	// GitOps commit for this service.
+	Commit OptString `json:"commit"`
+	// Application source revision from this deployment's release metadata, when provided.
+	ApplicationRevision OptString `json:"application_revision"`
 }
 
 // GetID returns the value of ID.
@@ -11843,6 +12115,11 @@ func (s *ServiceDeploymentResponse) GetCommit() OptString {
 	return s.Commit
 }
 
+// GetApplicationRevision returns the value of ApplicationRevision.
+func (s *ServiceDeploymentResponse) GetApplicationRevision() OptString {
+	return s.ApplicationRevision
+}
+
 // SetID sets the value of ID.
 func (s *ServiceDeploymentResponse) SetID(val string) {
 	s.ID = val
@@ -11876,6 +12153,11 @@ func (s *ServiceDeploymentResponse) SetMessage(val OptString) {
 // SetCommit sets the value of Commit.
 func (s *ServiceDeploymentResponse) SetCommit(val OptString) {
 	s.Commit = val
+}
+
+// SetApplicationRevision sets the value of ApplicationRevision.
+func (s *ServiceDeploymentResponse) SetApplicationRevision(val OptString) {
+	s.ApplicationRevision = val
 }
 
 // Ref: #/components/schemas/ServiceDeploymentStatus
@@ -12755,6 +13037,8 @@ func (s *ServiceSyncPauseResponse) SetEffectiveSource(val OptEffectiveSyncPauseS
 	s.EffectiveSource = val
 }
 
+func (*ServiceSyncPauseResponse) putServiceSyncPauseRes() {}
+
 // Ref: #/components/schemas/ServiceSyncStatus
 type ServiceSyncStatus string
 
@@ -13015,6 +13299,7 @@ func (s *StackSyncPausesResponse) SetEffectivelyPausedServices(val int) {
 }
 
 func (*StackSyncPausesResponse) getStackSyncPausesRes() {}
+func (*StackSyncPausesResponse) putStackSyncPauseRes()  {}
 
 // Ref: #/components/schemas/StackView
 type StackView struct {
@@ -14037,6 +14322,8 @@ func (s *UIConfigResponseWebUILogViewerLinkFields) init() UIConfigResponseWebUIL
 
 // UpdateNodeLabelNoContent is response for UpdateNodeLabel operation.
 type UpdateNodeLabelNoContent struct{}
+
+func (*UpdateNodeLabelNoContent) updateNodeLabelRes() {}
 
 // Ref: #/components/schemas/WebRoute
 type WebRoute struct {

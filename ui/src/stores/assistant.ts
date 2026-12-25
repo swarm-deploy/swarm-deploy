@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 
 import {
+  cancelAssistantChat,
   getAssistantChat,
   listAssistantChats,
   markAssistantChatRead,
@@ -9,6 +10,7 @@ import {
 } from "../api/assistant";
 import { ApiError } from "../api/client";
 import type {
+  AssistantActivity,
   AssistantChatRequest,
   AssistantChatResponse,
   AssistantChatSummary,
@@ -38,7 +40,7 @@ export interface AssistantMessage {
   role: AssistantMessageRole;
   text: string;
   context?: AssistantMessageContext[];
-  activity?: string[];
+  activity?: AssistantActivity[];
   selection?: AssistantSelection;
   sequence?: number;
   artifacts?: AssistantArtifact[];
@@ -50,11 +52,14 @@ interface AssistantState {
   prefilledPrompt: { text: string; context: AssistantMessageContext[] } | null;
   chatMode: AssistantChatMode;
   pending: boolean;
+  cancellable: boolean;
+  stopping: boolean;
   conversationID: string;
   readOnly: boolean;
   conversationTitle: string;
   activeRequestID: string;
-  activity: string[];
+  activity: AssistantActivity[];
+  progress: string;
   messages: AssistantMessage[];
   chats: AssistantChatSummary[];
   historyOpen: boolean;
@@ -72,11 +77,14 @@ export const useAssistantStore = defineStore("assistant", {
     prefilledPrompt: null,
     chatMode: "empty",
     pending: false,
+    cancellable: false,
+    stopping: false,
     conversationID: "",
     readOnly: false,
     conversationTitle: "",
     activeRequestID: "",
     activity: [],
+    progress: "",
     messages: [],
     chats: [],
     historyOpen: false,
@@ -147,6 +155,8 @@ export const useAssistantStore = defineStore("assistant", {
     },
     // Starts a new chat selection. Results of older loads and polls are ignored, so they never reach another chat.
     beginChatGeneration(): number {
+      this.cancellable = false;
+      this.stopping = false;
       this.chatGeneration += 1;
       return this.chatGeneration;
     },
@@ -163,7 +173,7 @@ export const useAssistantStore = defineStore("assistant", {
       this.readOnly = false;
       this.conversationTitle = "";
       this.activeRequestID = "";
-      this.activity = [];
+      this.clearActivity();
       this.messages = [];
       this.unreadReplySequence = undefined;
       this.historyOpen = false;
@@ -175,11 +185,11 @@ export const useAssistantStore = defineStore("assistant", {
         this.chatHistoryStale = true;
         this.pending = false;
         this.activeRequestID = "";
-        this.activity = [];
+        this.clearActivity();
       }
       if (await this.refreshChat(conversationID, signal)) this.historyOpen = false;
     },
-    async refreshChat(conversationID: string, signal?: AbortSignal, notice?: string) {
+    async refreshChat(conversationID: string, signal?: AbortSignal, failure?: AssistantChatResponse) {
       const previousGeneration = this.chatGeneration;
       const chat = await getAssistantChat(conversationID, signal);
       if (signal?.aborted || !this.isCurrentChat(previousGeneration)) {
@@ -194,7 +204,9 @@ export const useAssistantStore = defineStore("assistant", {
       this.readOnly = chat.read_only;
       this.conversationTitle = chat.title;
       this.activeRequestID = active?.request_id || "";
-      this.activity = active?.activity || [];
+      this.cancellable = Boolean(active?.cancellable);
+      this.activity = active?.activity ?? [];
+      this.progress = active?.progress ?? "";
       this.messages = chat.messages.map((message) => ({
         role: message.role,
         text: message.content,
@@ -208,7 +220,7 @@ export const useAssistantStore = defineStore("assistant", {
       this.unreadReplySequence = chat.unread
         ? chat.messages.filter((message) => message.role === "assistant").at(-1)?.sequence
         : undefined;
-      if (notice) this.pushMessage("system", notice);
+      if (failure) this.pushRequestFailure(failure);
       if (active) {
         void this.resumeAssistantMessage(chat.id, active.request_id, generation);
       }
@@ -272,20 +284,50 @@ export const useAssistantStore = defineStore("assistant", {
       this.conversationID = response.conversation_id || this.conversationID;
       this.readOnly = response.read_only ?? this.readOnly;
       this.activeRequestID = response.request_id || this.activeRequestID;
-      this.activity = response.activity || this.activity;
+      this.activity = response.activity ?? [];
+      this.progress = response.progress ?? "";
+      this.cancellable = Boolean(response.cancellable);
+    },
+    clearActivity() {
+      this.activity = [];
+      this.progress = "";
+    },
+    async stopGeneration() {
+      const { chatGeneration, conversationID, activeRequestID } = this;
+      if (!this.pending || !this.cancellable || this.stopping || !conversationID || !activeRequestID) return;
+      this.stopping = true;
+      try {
+        // Keep polling. Only the worker can confirm that the chat is free again.
+        await cancelAssistantChat(conversationID, activeRequestID);
+      } catch (error) {
+        if (!this.isCurrentChat(chatGeneration) || this.activeRequestID !== activeRequestID) return;
+        if (error instanceof ApiError && error.status === 409) {
+          this.cancellable = false;
+        } else {
+          this.pushMessage("system", t("assistant.stopFailed"));
+        }
+        this.stopping = false;
+      }
     },
     async finishAssistantMessage(response?: AssistantChatResponse) {
       this.activeRequestID = "";
+      this.stopping = false;
+      this.cancellable = false;
+      if (response?.status === "cancelled") {
+        this.clearActivity();
+        this.pushMessage("system", t("assistant.cancelled"), { activity: response.activity });
+        return;
+      }
       if (response?.status === "completed") {
         this.pushMessage("assistant", response.answer || t("assistant.emptyAnswer"), {
-          activity: this.activity.length > 0 ? [...this.activity] : undefined,
+          activity: response.activity,
           sequence: response.answer_sequence,
           selection: response.selection,
           artifacts: response.artifacts,
           navigation: response.navigation,
         });
         this.unreadReplySequence = response.answer_sequence;
-        this.activity = [];
+        this.clearActivity();
         await this.loadChats(false);
         return;
       }
@@ -294,15 +336,19 @@ export const useAssistantStore = defineStore("assistant", {
         this.setEnabled(false);
       }
 
-      this.activity = [];
-      this.pushMessage("system", response
+      this.clearActivity();
+      this.pushRequestFailure(response);
+    },
+    pushRequestFailure(response?: AssistantChatResponse) {
+      const message = response
         ? response.error_message || t("assistant.status", { status: response.status })
-        : t("assistant.timeout"));
+        : t("assistant.timeout");
+      this.pushMessage("system", message, { activity: response?.activity });
     },
     showRequestError(error: unknown) {
       this.chatHistoryStale = true;
       this.activeRequestID = "";
-      this.activity = [];
+      this.clearActivity();
       const message = error instanceof Error ? error.message : t("assistant.unexpectedError");
       this.pushMessage("system", t("assistant.requestFailed", { message }));
     },
@@ -348,7 +394,7 @@ export const useAssistantStore = defineStore("assistant", {
       const draft = this.prefilledPrompt;
       this.prefilledPrompt = null;
       this.pushMessage("user", message, { context });
-      this.activity = [];
+      this.clearActivity();
       this.pending = true;
 
       let response: AssistantChatResponse | undefined;
@@ -363,9 +409,9 @@ export const useAssistantStore = defineStore("assistant", {
         if (conversationID && (response?.status === "failed" || response?.status === "rejected")) {
           // Another client may own the running request, or the server may have rejected our optimistic turn.
           this.chatHistoryStale = true;
-          const notice = response.error_message || t("assistant.status", { status: response.status });
-          this.pushMessage("system", notice);
-          await this.refreshChat(conversationID, undefined, notice);
+          this.clearActivity();
+          this.pushRequestFailure(response);
+          await this.refreshChat(conversationID, undefined, response);
         } else {
           await this.finishAssistantMessage(response);
         }

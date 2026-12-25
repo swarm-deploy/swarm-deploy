@@ -88,5 +88,5 @@ func TestHandlerGetNetworkReturnsConflictForAmbiguousName(t *testing.T) {
 	require.ErrorIs(t, err, resourcenetwork.ErrAmbiguous)
 	var statusErr *statusError
 	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, http.StatusConflict, statusErr.code)
+	assert.Equal(t, http.StatusConflict, statusErr.StatusCode())
 }

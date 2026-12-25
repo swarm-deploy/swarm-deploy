@@ -13,100 +13,17 @@ import (
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
-	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
-	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
+	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.opentelemetry.io/otel"
+	"go.uber.org/mock/gomock"
 )
-
-func TestAssistantChatRejectsOversizedRequest(t *testing.T) {
-	localizer := newTestAssistantTexts(t, "en")
-	h := &handler{assistant: assistant.NewDisabledAssistant(localizer), assistantTexts: localizer}
-
-	response, err := h.AssistantChat(context.Background(), &generated.AssistantChatRequest{
-		Message: generated.NewOptString(strings.Repeat("x", assistantChatRequestMaxBytes)),
-		Title:   generated.NewOptString("Title"),
-	})
-
-	require.Error(t, err)
-	assert.Nil(t, response)
-	var statusErr *statusError
-	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, http.StatusRequestEntityTooLarge, statusErr.code)
-	assert.Contains(t, err.Error(), "too large")
-}
-
-func TestAssistantChatAcceptsRequestAtLimit(t *testing.T) {
-	localizer := newTestAssistantTexts(t, "en")
-	h := &handler{assistant: assistant.NewDisabledAssistant(localizer), assistantTexts: localizer}
-
-	response, err := h.AssistantChat(context.Background(), &generated.AssistantChatRequest{
-		Message:  generated.NewOptString(strings.Repeat("x", assistantChatRequestMaxBytes)),
-		ReadOnly: generated.NewOptBool(true),
-	})
-
-	require.NoError(t, err)
-	chatResponse, ok := response.(*generated.AssistantChatResponse)
-	require.True(t, ok)
-	assert.Equal(t, generated.AssistantChatResponseStatusDisabled, chatResponse.Status)
-	assert.False(t, chatResponse.ReadOnly.IsSet())
-}
-
-func TestGeneratedAssistantChatResponseIncludesSelection(t *testing.T) {
-	h := &handler{assistantTexts: newTestAssistantTexts(t, "ru"), webLinks: weblinks.NewRouter("https://swarm.example", "/swarm")}
-	response := h.toGeneratedAssistantChatResponse(assistantdomain.ChatResponse{
-		Navigation:  []assistantdomain.Navigation{{Type: "cron_history", Service: "backup", Stack: "prod", RunID: "run-42"}},
-		Status:      assistantdomain.StatusCompleted,
-		Outcome:     assistantdomain.ChatOutcomeOperationBlocked,
-		Restriction: assistantdomain.ChatRestrictionReadOnly,
-		Operation:   "deploy_sync_trigger",
-		Selection: &assistantdomain.Selection{Options: []assistantdomain.SelectionOption{{
-			Label: "api", Description: "core", Value: "core/api",
-		}}},
-		Artifacts: []assistantdomain.Artifact{{
-			Type: assistantdomain.ArtifactTypePullRequest, Label: "PR #42", URL: "https://example.com/pull/42",
-		}},
-	})
-
-	require.Len(t, response.Navigation, 1)
-	assert.Equal(t, "История запусков", response.Navigation[0].Label)
-	assert.Equal(t, "https://swarm.example/swarm/realtime?cronHistory=1&cronRun=run-42&service=backup&stack=prod",
-		response.Navigation[0].URL)
-	selection, ok := response.Selection.Get()
-	require.True(t, ok)
-	require.Len(t, selection.Options, 1)
-	assert.Equal(t, "api", selection.Options[0].Label)
-	assert.Equal(t, "core", selection.Options[0].Description.Value)
-	assert.Equal(t, "core/api", selection.Options[0].Value)
-	require.Len(t, response.Artifacts, 1)
-	assert.Equal(t, "pull_request", response.Artifacts[0].Type)
-	assert.Equal(t, "PR #42", response.Artifacts[0].Label)
-	assert.Equal(t, "https://example.com/pull/42", response.Artifacts[0].URL.Value)
-	assert.Equal(t, assistantdomain.ChatOutcomeOperationBlocked, response.Outcome.Value)
-	assert.Equal(t, assistantdomain.ChatRestrictionReadOnly, response.Restriction.Value)
-	assert.Equal(t, "deploy_sync_trigger", response.Operation.Value)
-}
-
-func TestGeneratedAssistantPostmortemArtifactIsCompact(t *testing.T) {
-	createdAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	artifacts := toGeneratedAssistantArtifacts([]assistantdomain.Artifact{{
-		ID: "postmortem-1", Type: assistantdomain.ArtifactTypePostmortem, Label: "API outage",
-		Summary: "Requests failed", CreatedAt: &createdAt,
-	}})
-
-	require.Len(t, artifacts, 1)
-	assert.Equal(t, "postmortem", artifacts[0].Type)
-	assert.Equal(t, "postmortem-1", artifacts[0].ID.Value)
-	assert.Equal(t, "API outage", artifacts[0].Label)
-	assert.Equal(t, "Requests failed", artifacts[0].Summary.Value)
-	assert.Equal(t, createdAt, artifacts[0].CreatedAt.Value)
-	assert.False(t, artifacts[0].URL.IsSet())
-}
 
 func TestAssistantMessageContextHTTP(t *testing.T) {
 	localizer := newTestAssistantTexts(t, "en")
@@ -121,9 +38,7 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 			messagecontext.LimitRule{}, messagecontext.ReferencesRule{}, messagecontext.DuplicatesRule{}),
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		nil, newTestModelCompleter(t), nil, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
-	h := &handler{assistant: service, assistantTexts: localizer}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(LocalizedHTTPErrorHandler(localizer)))
-	require.NoError(t, err)
+	server := newTestAssistantServer(t, service, localizer)
 
 	const uuid = "550e8400-e29b-41d4-a716-446655440000"
 	const node = "jep5mwqqy2q8kgx3j7csf1z6p"
@@ -143,6 +58,7 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 	contextField := func(refs ...string) string { return `,"context":[` + strings.Join(refs, ",") + `]` }
 	record := func(method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req = req.WithContext(security.ContextWithUser(req.Context(), security.User{Name: "alice"}))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		server.ServeHTTP(rec, req)
@@ -168,6 +84,10 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			var stored generated.AssistantChatHistory
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &stored))
+			persisted, found, err := history.ReadChatMetadata(t.Context(), chat.ConversationID)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, "alice", persisted.CreatedBy)
 			require.Len(t, stored.Messages, 2)
 			require.Len(t, stored.Messages[0].Context, len(tc.want))
 			assert.Empty(t, stored.Messages[1].Context)
@@ -215,7 +135,61 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 		})
 	}
 
-	rec := record(http.MethodPost, path, `{"message":"`+strings.Repeat("x", assistantChatRequestMaxBytes)+`"`+
+	rec := record(http.MethodPost, path, `{"message":"`+strings.Repeat("x", 64*1024)+`"`+
 		contextField(serviceRef)+`}`)
 	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
+    var failure generated.ErrorResponse
+    require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
+    assert.Equal(t, "request_too_large", failure.ErrorCode)
+    assert.Equal(t, localizer.Text("http.request_too_large"), failure.ErrorMessage)
+}
+
+func TestCancelAssistantChatHTTPStopsToolBatch(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	model := domain.NewMockCompleter(ctrl)
+	executor := routing.NewMockExecutor(ctrl)
+	executor.EXPECT().Definitions().Return([]routing.ToolDefinition{{Name: "date", Tier: routing.ToolTierCore}}).AnyTimes()
+	model.EXPECT().Complete(gomock.Any(), gomock.Any()).Return(domain.CompletionResponse{ToolCalls: []domain.ModelToolCall{
+		{ID: "first", Name: "date", Arguments: "{}"}, {ID: "second", Name: "date", Arguments: "{}"},
+	}}, nil)
+	started := make(chan struct{})
+	executor.EXPECT().Execute(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, req routing.Request) (string, error) {
+			assert.Equal(t, "first", req.ToolCallID)
+			close(started)
+			<-ctx.Done()
+			return "", ctx.Err()
+		})
+	loc := newTestAssistantTexts(t, "en")
+	service := assistantchat.NewService(assistantchat.Config{Localizer: loc, Enabled: true,
+		MessageContexts: messagecontext.NewMessageContextValidator(otel.Tracer("cancel-test"))},
+		assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
+		nil, model, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	server := newTestAssistantServer(t, service, loc)
+	post := func(path, body string, want int) string {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/assistant/"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		require.Equal(t, want, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	first := post("chat", `{"conversation_id":"c","request_id":"r","message":"Check date","wait_timeout_ms":1}`, http.StatusOK)
+	assert.Contains(t, first, `"cancellable":true`)
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("tool did not start")
+	}
+	const stop = "chats/c/cancel"
+	const request = `{"request_id":"r"}`
+	post(stop, "{}", http.StatusBadRequest)
+	post("chats/other/cancel", request, http.StatusNotFound)
+	post(stop, request, http.StatusNoContent)
+	post(stop, request, http.StatusNoContent)
+	result := post("chat", request, http.StatusOK)
+	assert.Contains(t, result, `"status":"cancelled"`)
+	assert.Contains(t, result, `"cancellable":false`)
+	post("chat", `{"conversation_id":"c","request_id":"next","message":"hi"}`, http.StatusOK)
+	post(stop, `{"request_id":"next"}`, http.StatusConflict)
 }

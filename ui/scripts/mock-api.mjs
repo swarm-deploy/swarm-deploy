@@ -80,6 +80,7 @@ function recentServiceDeployments(stack, service) {
       image: `${image}:2.14.3`,
       image_version: "2.14.3",
       commit: "c8a421d947ef",
+      application_revision: "8fa3b29c14b70f3cb50efdc5719ec12ce8c0952f",
     },
     {
       id: `${idPrefix}-203`,
@@ -801,6 +802,63 @@ const mockPostmortems = [
     markdown: "# Недоступность payment-api\n\nПосле развёртывания сервис перестал обрабатывать запросы из-за ошибки подключения к БД.\n\n## Влияние\n\nОшибки HTTP 502 при проведении платежей.\n\n## Корневая причина\n\nНекорректное значение `DATABASE_URL` после обновления конфигурации.\n\n## Устранение\n\nВыполнен откат к предыдущей версии.\n\n## Хронология\n\n- 14:32 Начало развёртывания\n- 14:34 Обнаружена недоступность сервиса (предположение)\n- 14:41 Запущен откат\n- 14:47 Работа восстановлена\n\n## Корректирующие действия\n\n- Запланировано: проверка конфигурации перед деплоем, ответственный Алексей, срок 09.12.2026\n- Выполнено: обновление документации\n\n## Связанные объекты\n\n- Алерт a1-23\n- Развёртывания e1-23, e1-24\n",
   },
 ];
+
+const assistantActivity = [
+  { id: "1", tool: "incident_context_get", title: "Получение контекста инцидента", arguments: {}, status: "completed", duration_ms: 2 },
+  { id: "2", tool: "git_repository_diagnostics", title: "Диагностика Git-репозитория", arguments: {}, status: "completed", duration_ms: 431 },
+  { id: "4", tool: "alert_list", title: "Поиск алертов", arguments: { status: "open", limit: 10 }, status: "completed", duration_ms: 2 },
+  { id: "5", tool: "deployment_list", title: "Получение списка деплоев", arguments: {}, status: "completed", duration_ms: 4 },
+  { id: "6", tool: "alert_list", title: "Поиск алертов", arguments: { status: "resolved", limit: 10 }, status: "completed", duration_ms: 1 },
+];
+const activeAssistantChatID = "mock-assistant-activity-active";
+const savedAssistantChatID = "mock-assistant-activity-completed";
+const assistantRequestID = "mock-assistant-activity-request";
+const assistantQuestion = { role: "user", sequence: 0, content: "Проверь инцидент и последние деплои." };
+let assistantActivityCancelled = false;
+
+function assistantActivitySnapshot(status) {
+  const { duration_ms: _, ...last } = assistantActivity.at(-1);
+  return [...assistantActivity.slice(0, -1), { ...last, status }];
+}
+
+app.get("/api/v1/assistant/chats/:id", (context, next) => {
+  const id = context.req.param("id");
+  if (id !== activeAssistantChatID && id !== savedAssistantChatID) return next();
+  const active = id === activeAssistantChatID && !assistantActivityCancelled;
+  const messages = [assistantQuestion];
+  if (id === savedAssistantChatID) {
+    messages.push({
+      role: "assistant", sequence: 1,
+      content: "Проверил состояние репозитория, алерты и последние деплои.",
+      activity: assistantActivity,
+    });
+  }
+  return context.json({
+    id, title: "Проверка инцидента", unread: false, read_only: false, incident_investigation: true,
+    created_at: "2026-12-24T11:32:00Z", updated_at: "2026-12-24T11:32:02Z",
+    messages,
+    ...(active && { active_request: {
+      request_id: assistantRequestID, cancellable: true, activity: assistantActivitySnapshot("in_progress"),
+    } }),
+  });
+});
+
+app.post("/api/v1/assistant/chat", async (context, next) => {
+  const request = await context.req.json();
+  if (request.request_id !== assistantRequestID) return next();
+  return context.json({
+    conversation_id: activeAssistantChatID, request_id: assistantRequestID,
+    status: assistantActivityCancelled ? "cancelled" : "in_progress",
+    cancellable: !assistantActivityCancelled,
+    activity: assistantActivitySnapshot(assistantActivityCancelled ? "cancelled" : "in_progress"),
+  });
+});
+
+app.post("/api/v1/assistant/chats/:id/cancel", (context, next) => {
+  if (context.req.param("id") !== activeAssistantChatID) return next();
+  assistantActivityCancelled = true;
+  return context.body(null, 204);
+});
 
 app.get("/api/v1/assistant/artifacts", (context) => context.json({
   artifacts: mockPostmortems.map((item) => ({

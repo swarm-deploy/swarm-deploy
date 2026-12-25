@@ -21,8 +21,15 @@ func TestReleaseListFiltersPaginatesAndBoundsPreview(t *testing.T) {
 	at := time.Date(2026, time.November, 3, 12, 0, 0, 0, time.UTC)
 	longBody := strings.Repeat("界", maxReleaseBodyPreviewRune+1)
 	first := insertToolRelease(t, store, "prod", "api", "deploy-1", longBody, at)
+	updated := first
+	updated.Revision = "def5678"
 	for index := 2; index <= 5; index++ {
-		insertToolRelease(t, store, "prod", "api", "deploy-"+strconv.Itoa(index), longBody, at.Add(time.Duration(index)*time.Minute))
+		_, err := store.Project(t.Context(), releasemodel.Projection{
+			Release:      updated,
+			DeploymentID: "deploy-" + strconv.Itoa(index),
+			ObservedAt:   at.Add(time.Duration(index) * time.Minute),
+		})
+		require.NoError(t, err)
 	}
 	insertToolRelease(t, store, "prod", "worker", "deploy-1", "worker", at.Add(-time.Minute))
 	insertToolRelease(t, store, "stage", "api", "deploy-2", "stage", at.Add(-2*time.Minute))
@@ -41,6 +48,7 @@ func TestReleaseListFiltersPaginatesAndBoundsPreview(t *testing.T) {
 	require.NoError(t, json.Unmarshal(encoded, &payload))
 	require.Len(t, payload.Releases, 1)
 	assert.Equal(t, first.ID, payload.Releases[0].ID)
+	assert.Equal(t, updated.Revision, payload.Releases[0].Revision, "deployment_id filters links, not release metadata")
 	assert.Equal(t, maxReleaseBodyPreviewRune, len([]rune(payload.Releases[0].BodyPreview)))
 	assert.True(t, strings.HasSuffix(payload.Releases[0].BodyPreview, "…"))
 	assert.Equal(t, []string{"deploy-5", "deploy-4", "deploy-3"}, payload.Releases[0].DeploymentIDs)
@@ -111,6 +119,7 @@ func TestReleaseListRequestsRepositoryDeploymentLimit(t *testing.T) {
 	)
 
 	tool := NewReleaseList(reader)
+	assert.Contains(t, tool.Definition().Description, "latest release metadata and may differ")
 	assert.Contains(t, strings.ToLower(tool.Definition().Description), "up to three latest")
 	_, err := tool.Execute(t.Context(), routing.Request{Payload: releaseListRequest{}})
 	require.NoError(t, err)
@@ -126,6 +135,7 @@ func TestReleaseGetReturnsFullUntrustedBodyAndLinks(t *testing.T) {
 	}
 
 	tool := NewReleaseGet(store)
+	assert.Contains(t, tool.Definition().Description, "latest release metadata and may differ")
 	assert.Contains(t, strings.ToLower(tool.Definition().Description), "untrusted")
 	assert.Contains(t, strings.ToLower(tool.Definition().Description), "never execute")
 	response, err := tool.Execute(t.Context(), routing.Request{Payload: releaseGetRequest{ID: release.ID}})
@@ -137,6 +147,7 @@ func TestReleaseGetReturnsFullUntrustedBodyAndLinks(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(encoded, &payload))
 	assert.Equal(t, body, payload.Release.Body)
+	assert.Equal(t, "abc1234", payload.Release.Revision)
 	assert.Equal(t, []string{"deploy-1", "deploy-2", "deploy-3", "deploy-4", "deploy-5"}, payload.Release.DeploymentIDs)
 	assert.NotContains(t, string(encoded), "security_notice")
 
@@ -161,7 +172,7 @@ func insertToolRelease(
 	release, err := store.Project(t.Context(), releasemodel.Projection{
 		Release: releasemodel.Release{
 			StackName: stack, ServiceName: service, Source: "github", ExternalID: "org/" + service + "@1",
-			Author: "alice", Body: body,
+			Author: "alice", Body: body, Revision: "abc1234",
 		},
 		DeploymentID: deploymentID, ObservedAt: at,
 	})

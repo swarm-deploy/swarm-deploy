@@ -322,6 +322,9 @@ func (s *Store) ListServiceDeployments(
 			COALESCE((SELECT json_extract(svc.value, '$.image')
 				FROM json_each(d.desired_payload, '$.definition.compose.services') AS svc
 				WHERE json_extract(svc.value, '$.name') = ?), '') AS image,
+			COALESCE((SELECT json_extract(rel.value, '$.revision')
+				FROM json_each(d.desired_payload, '$.definition.releases') AS rel
+				WHERE rel.key = ?), '') AS application_revision,
 			attempt.id AS attempt_id, attempt.status AS attempt_status,
 			attempt.details_payload AS attempt_details,
 			(SELECT latest.id FROM deployment_attempts AS latest
@@ -340,18 +343,19 @@ func (s *Store) ListServiceDeployments(
 		ORDER BY d.started_at DESC, d.id ASC
 		LIMIT ?`
 	var rows []struct {
-		ID              string                 `db:"id"`
-		Commit          string                 `db:"commit"`
-		Status          deploymentmodel.Status `db:"status"`
-		HasNewer        bool                   `db:"has_newer"`
-		StartedAt       time.Time              `db:"started_at"`
-		Image           string                 `db:"image"`
-		AttemptID       sql.NullString         `db:"attempt_id"`
-		AttemptStatus   sql.NullString         `db:"attempt_status"`
-		AttemptDetails  []byte                 `db:"attempt_details"`
-		LatestAttemptID sql.NullString         `db:"latest_attempt_id"`
+		ID                  string                 `db:"id"`
+		Commit              string                 `db:"commit"`
+		Status              deploymentmodel.Status `db:"status"`
+		HasNewer            bool                   `db:"has_newer"`
+		StartedAt           time.Time              `db:"started_at"`
+		Image               string                 `db:"image"`
+		ApplicationRevision string                 `db:"application_revision"`
+		AttemptID           sql.NullString         `db:"attempt_id"`
+		AttemptStatus       sql.NullString         `db:"attempt_status"`
+		AttemptDetails      []byte                 `db:"attempt_details"`
+		LatestAttemptID     sql.NullString         `db:"latest_attempt_id"`
 	}
-	if err := s.db.Select(ctx, &rows, query, service, service, stack, service, limit); err != nil {
+	if err := s.db.Select(ctx, &rows, query, service, service, service, stack, service, limit); err != nil {
 		return nil, err
 	}
 	items := make([]deploymentmodel.ServiceDeployment, 0, len(rows))
@@ -374,7 +378,7 @@ func (s *Store) ListServiceDeployments(
 		superseded := row.HasNewer && (status == deploymentmodel.Failed || status == deploymentmodel.Interrupted)
 		items = append(items, deploymentmodel.ServiceDeployment{
 			ID: row.ID, Commit: commit, Status: projectedStatus(status, superseded),
-			StartedAt: row.StartedAt.UTC(), Image: row.Image,
+			StartedAt: row.StartedAt.UTC(), Image: row.Image, ApplicationRevision: row.ApplicationRevision,
 		})
 	}
 	return items, nil

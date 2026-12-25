@@ -135,7 +135,7 @@ func (s *Server) handleAddNodeLabelRequest(args [1]string, argsEscaped bool, w h
 		}
 	}()
 
-	var response *AddNodeLabelNoContent
+	var response AddNodeLabelRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -156,7 +156,7 @@ func (s *Server) handleAddNodeLabelRequest(args [1]string, argsEscaped bool, w h
 		type (
 			Request  = *NodeLabelCreateRequest
 			Params   = AddNodeLabelParams
-			Response = *AddNodeLabelNoContent
+			Response = AddNodeLabelRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -167,12 +167,12 @@ func (s *Server) handleAddNodeLabelRequest(args [1]string, argsEscaped bool, w h
 			mreq,
 			unpackAddNodeLabelParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.h.AddNodeLabel(ctx, request, params)
+				response, err = s.h.AddNodeLabel(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		err = s.h.AddNodeLabel(ctx, request, params)
+		response, err = s.h.AddNodeLabel(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -190,6 +190,8 @@ func (s *Server) handleAddNodeLabelRequest(args [1]string, argsEscaped bool, w h
 }
 
 // handleAssistantChatRequest handles assistantChat operation.
+//
+// The combined decoded chat fields and serialized context are limited to 64 KiB.
 //
 // POST /api/v1/assistant/chat
 func (s *Server) handleAssistantChatRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -330,6 +332,164 @@ func (s *Server) handleAssistantChatRequest(args [0]string, argsEscaped bool, w 
 	}
 }
 
+// handleCancelAssistantChatRequest handles cancelAssistantChat operation.
+//
+// Stop generating a specific reply.
+//
+// POST /api/v1/assistant/chats/{conversationID}/cancel
+func (s *Server) handleCancelAssistantChatRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelAssistantChat"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/api/v1/assistant/chats/{conversationID}/cancel"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CancelAssistantChatOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(codeAttr)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CancelAssistantChatOperation,
+			ID:   "cancelAssistantChat",
+		}
+	)
+	params, err := decodeCancelAssistantChatParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCancelAssistantChatRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CancelAssistantChatRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CancelAssistantChatOperation,
+			OperationSummary: "Stop generating a specific reply",
+			OperationID:      "cancelAssistantChat",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "conversationID",
+					In:   "path",
+				}: params.ConversationID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *CancelAssistantChatReq
+			Params   = CancelAssistantChatParams
+			Response = CancelAssistantChatRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCancelAssistantChatParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CancelAssistantChat(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CancelAssistantChat(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCancelAssistantChatResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleCreateExternalSecretRequest handles createExternalSecret operation.
 //
 // POST /api/v1/secret-managers/{stack}/{service}/secrets
@@ -432,7 +592,7 @@ func (s *Server) handleCreateExternalSecretRequest(args [2]string, argsEscaped b
 		}
 	}()
 
-	var response *CreateExternalSecretResponse
+	var response CreateExternalSecretRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -457,7 +617,7 @@ func (s *Server) handleCreateExternalSecretRequest(args [2]string, argsEscaped b
 		type (
 			Request  = *CreateExternalSecretRequest
 			Params   = CreateExternalSecretParams
-			Response = *CreateExternalSecretResponse
+			Response = CreateExternalSecretRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -582,7 +742,7 @@ func (s *Server) handleCreateSecretRequest(args [0]string, argsEscaped bool, w h
 		}
 	}()
 
-	var response *CreateSecretResponse
+	var response CreateSecretRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -598,7 +758,7 @@ func (s *Server) handleCreateSecretRequest(args [0]string, argsEscaped bool, w h
 		type (
 			Request  = *CreateSecretRequest
 			Params   = struct{}
-			Response = *CreateSecretResponse
+			Response = CreateSecretRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -1179,12 +1339,12 @@ func (s *Server) handleExportAssistantChatMarkdownRequest(args [1]string, argsEs
 			mreq,
 			unpackExportAssistantChatMarkdownParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.rh.ExportAssistantChatMarkdown(ctx, params, w)
+				err = s.h.ExportAssistantChatMarkdown(ctx, params, w)
 				return response, err
 			},
 		)
 	} else {
-		err = s.rh.ExportAssistantChatMarkdown(ctx, params, w)
+		err = s.h.ExportAssistantChatMarkdown(ctx, params, w)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -8581,7 +8741,7 @@ func (s *Server) handlePutServiceSyncPauseRequest(args [2]string, argsEscaped bo
 		}
 	}()
 
-	var response *ServiceSyncPauseResponse
+	var response PutServiceSyncPauseRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -8606,7 +8766,7 @@ func (s *Server) handlePutServiceSyncPauseRequest(args [2]string, argsEscaped bo
 		type (
 			Request  = *SyncPauseRequest
 			Params   = PutServiceSyncPauseParams
-			Response = *ServiceSyncPauseResponse
+			Response = PutServiceSyncPauseRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -8741,7 +8901,7 @@ func (s *Server) handlePutStackSyncPauseRequest(args [1]string, argsEscaped bool
 		}
 	}()
 
-	var response *StackSyncPausesResponse
+	var response PutStackSyncPauseRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -8762,7 +8922,7 @@ func (s *Server) handlePutStackSyncPauseRequest(args [1]string, argsEscaped bool
 		type (
 			Request  = *SyncPauseRequest
 			Params   = PutStackSyncPauseParams
-			Response = *StackSyncPausesResponse
+			Response = PutStackSyncPauseRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -9206,7 +9366,7 @@ func (s *Server) handleScaleSwarmServiceRequest(args [1]string, argsEscaped bool
 		}
 	}()
 
-	var response *ScaleSwarmServiceNoContent
+	var response ScaleSwarmServiceRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -9227,7 +9387,7 @@ func (s *Server) handleScaleSwarmServiceRequest(args [1]string, argsEscaped bool
 		type (
 			Request  = *ScaleSwarmServiceRequest
 			Params   = ScaleSwarmServiceParams
-			Response = *ScaleSwarmServiceNoContent
+			Response = ScaleSwarmServiceRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -9238,12 +9398,12 @@ func (s *Server) handleScaleSwarmServiceRequest(args [1]string, argsEscaped bool
 			mreq,
 			unpackScaleSwarmServiceParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.h.ScaleSwarmService(ctx, request, params)
+				response, err = s.h.ScaleSwarmService(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		err = s.h.ScaleSwarmService(ctx, request, params)
+		response, err = s.h.ScaleSwarmService(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -10084,7 +10244,7 @@ func (s *Server) handleUpdateNodeLabelRequest(args [2]string, argsEscaped bool, 
 		}
 	}()
 
-	var response *UpdateNodeLabelNoContent
+	var response UpdateNodeLabelRes
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
@@ -10109,7 +10269,7 @@ func (s *Server) handleUpdateNodeLabelRequest(args [2]string, argsEscaped bool, 
 		type (
 			Request  = *NodeLabelUpdateRequest
 			Params   = UpdateNodeLabelParams
-			Response = *UpdateNodeLabelNoContent
+			Response = UpdateNodeLabelRes
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -10120,12 +10280,12 @@ func (s *Server) handleUpdateNodeLabelRequest(args [2]string, argsEscaped bool, 
 			mreq,
 			unpackUpdateNodeLabelParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				err = s.h.UpdateNodeLabel(ctx, request, params)
+				response, err = s.h.UpdateNodeLabel(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		err = s.h.UpdateNodeLabel(ctx, request, params)
+		response, err = s.h.UpdateNodeLabel(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)

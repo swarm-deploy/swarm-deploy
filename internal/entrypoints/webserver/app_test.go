@@ -492,7 +492,7 @@ func resolvePWAURL(t *testing.T, base *url.URL, ref string) *url.URL {
 
 func TestUnavailableAssistantRoutes(t *testing.T) {
 	app := newTestApplicationWithAssistant(t, config.WebSpec{Address: ":0", BasePath: "/swarm"},
-		config.LanguageEnglish, assistant.StateUnavailable)
+		config.LanguageRussian, assistant.StateUnavailable)
 	for _, tc := range []struct {
 		method string
 		path   string
@@ -516,13 +516,27 @@ func TestUnavailableAssistantRoutes(t *testing.T) {
 			app.server.Handler.ServeHTTP(rec, httptest.NewRequest(tc.method, "/swarm"+tc.path, nil))
 			require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 			assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 			assert.JSONEq(t, `{"error_code":"assistant_storage_unavailable",
-				"error_message":"Assistant storage is unavailable. Restore database access and restart swarm-deploy."}`, rec.Body.String())
+				"error_message":"Хранилище ассистента недоступно. Восстановите доступ к базе данных и перезапустите swarm-deploy."}`, rec.Body.String())
 		})
 	}
-	rec := httptest.NewRecorder()
-	app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/swarm/api/v1/config", nil))
-	assert.Equal(t, http.StatusOK, rec.Code)
+	for _, tc := range []struct {
+		method string
+		path   string
+		status int
+	}{
+		{http.MethodGet, "/api/v1/config", http.StatusOK},
+		{http.MethodGet, "/api/v1/assistant/unknown", http.StatusNotFound},
+		{http.MethodDelete, "/api/v1/assistant/chats", http.StatusMethodNotAllowed},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			app.server.Handler.ServeHTTP(rec, httptest.NewRequest(tc.method, "/swarm"+tc.path, nil))
+			assert.Equal(t, tc.status, rec.Code)
+			assert.NotContains(t, rec.Body.String(), "assistant_storage_unavailable")
+		})
+	}
 }
 
 func TestDisabledAssistantIsNotAnOutage(t *testing.T) {

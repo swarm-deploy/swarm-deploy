@@ -419,6 +419,7 @@ export interface ServiceDeploymentResponse {
   image_version: string;
   message?: string;
   commit?: string;
+  application_revision?: string;
 }
 
 export interface ServiceDeploymentsResponse {
@@ -596,7 +597,20 @@ export interface SearchResponse {
   results: SearchResult[];
 }
 
-export type AssistantStatus = "in_progress" | "completed" | "failed" | "rejected" | "disabled";
+export type AssistantActivityStatus = "in_progress" | "completed" | "failed" | "cancelled";
+
+type JSONValue = string | number | boolean | null | JSONValue[] | { [key: string]: JSONValue };
+
+export interface AssistantActivity {
+  id: string;
+  tool: string;
+  title: string;
+  arguments: Record<string, JSONValue>;
+  status: AssistantActivityStatus;
+  duration_ms?: number;
+}
+
+export type AssistantStatus = "cancelled" | "in_progress" | "completed" | "failed" | "rejected" | "disabled";
 
 export type AssistantContextPage = "secrets" | "deployments" | "cluster" | "realtime" | "events";
 
@@ -623,6 +637,7 @@ export interface AssistantChatRequest {
 }
 
 export interface AssistantChatResponse {
+  cancellable?: boolean;
   status: AssistantStatus;
   request_id: string;
   conversation_id: string;
@@ -634,7 +649,8 @@ export interface AssistantChatResponse {
   answer_sequence?: number;
   error_message?: string;
   poll_after_ms?: number;
-  activity?: string[];
+  progress?: string;
+  activity?: AssistantActivity[];
   navigation?: AssistantNavigation[];
   selection?: AssistantSelection;
   artifacts?: AssistantArtifact[];
@@ -736,7 +752,7 @@ export interface AssistantChatMessage {
   created_at?: string;
   role: "user" | "assistant" | "system";
   content: string;
-  activity?: string[];
+  activity?: AssistantActivity[];
   navigation?: AssistantNavigation[];
   selection?: AssistantSelection;
   artifacts?: AssistantArtifact[];
@@ -753,8 +769,10 @@ export interface AssistantSelectionOption {
 }
 
 export interface AssistantActiveChatRequest {
+  cancellable?: boolean;
   request_id: string;
-  activity?: string[];
+  progress?: string;
+  activity?: AssistantActivity[];
 }
 
 export interface AssistantChatHistory extends AssistantChatSummary {

@@ -277,7 +277,7 @@ func TestHandlerGetEventNotFoundAndErrors(t *testing.T) {
 	})
 	var notFound *statusError
 	require.ErrorAs(t, err, &notFound)
-	assert.Equal(t, http.StatusNotFound, notFound.code)
+	assert.Equal(t, http.StatusNotFound, notFound.StatusCode())
 
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()

@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm/consts"
@@ -43,14 +44,14 @@ func (h *handler) ListSwarmServices(
 				Desired: toInt64FromUint64(service.DesiredTasks),
 			},
 			UpdatedAt:      service.UpdatedAt,
-			CreatedAt:      toOptDateTime(service.CreatedAt),
+			CreatedAt:      httpresponse.OptDateTime(service.CreatedAt),
 			NetworkTargets: make([]string, 0, len(networks)),
 		}
 		if service.Mode == consts.ServiceModeReplicated && service.Replicas != nil {
 			item.ConfiguredReplicas.SetTo(toInt64FromUint64(*service.Replicas))
 		}
 		if endpoint := service.ServiceSpec.EndpointSpec; endpoint != nil {
-			item.EndpointMode = toOptString(string(endpoint.Mode))
+			item.EndpointMode = httpresponse.OptString(string(endpoint.Mode))
 		}
 		for _, port := range service.PublishedPorts {
 			item.PublishedPorts = append(item.PublishedPorts, generated.SwarmServicePublishedPortsItem{

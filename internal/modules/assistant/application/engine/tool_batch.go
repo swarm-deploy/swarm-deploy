@@ -169,7 +169,7 @@ func collectTurnObservedEntities(
 	entities *observedEntities, calls []domain.ToolCall, checker *guard.InjectionChecker,
 ) {
 	for _, call := range calls {
-		if call.Error != "" || call.Name == ToolLoadToolName ||
+		if call.ConfirmedOperation || call.Error != "" || call.Name == ToolLoadToolName ||
 			call.Name == OperationBlockedToolName || call.Name == OperationPrepareToolName {
 			continue
 		}

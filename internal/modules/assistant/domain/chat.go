@@ -13,6 +13,8 @@ const (
 	StatusInProgress Status = "in_progress"
 	// StatusCompleted means response generation has completed successfully.
 	StatusCompleted Status = "completed"
+	// StatusCancelled means the user stopped generation before the reply was committed.
+	StatusCancelled Status = "cancelled"
 	// StatusFailed means response generation has failed with an error.
 	StatusFailed Status = "failed"
 	// StatusRejected means request was rejected by safety guard.
@@ -29,6 +31,9 @@ const (
 )
 
 var (
+	// ErrNotCancellable means execution has already committed to an operation or reply.
+	ErrNotCancellable = errors.New("assistant request can no longer be cancelled")
+
 	// ErrConversationIDRequired indicates that a chat operation has no conversation ID.
 	ErrConversationIDRequired = errors.New("assistant conversation id is required")
 	// ErrChatTitleRequired indicates that a chat title is empty after trimming surrounding whitespace.
@@ -59,6 +64,8 @@ type ChatRequest struct {
 
 // ChatResponse is a chat API response payload.
 type ChatResponse struct {
+	// Cancellable reports whether the user can still stop generation.
+	Cancellable bool `json:"cancellable"`
 	// RequestError reports an attachment error separately from run status.
 	RequestError error `json:"-"`
 	// Status is a run state.
@@ -83,8 +90,10 @@ type ChatResponse struct {
 	ErrorMessage string
 	// PollAfterMS is a suggested delay before next poll request.
 	PollAfterMS int
-	// Activity contains safe user-visible execution progress for the current run.
-	Activity []string
+	// Activity is the ordered snapshot of visible tool calls.
+	Activity []Activity
+	// Progress is a localized generation stage for an active request.
+	Progress string
 	// Selection contains structured reply options for completed runs.
 	Selection *Selection
 	// Navigation contains destinations for the completed run.
@@ -105,8 +114,10 @@ type ChatMessage struct {
 	Content string `json:"content"`
 	// Context contains the references attached to this user message.
 	Context []MessageContext `json:"context,omitempty"`
-	// Activity contains persisted execution trace metadata for assistant messages.
-	Activity []string `json:"activity,omitempty"`
+	// Activity is the ordered list of visible tool calls.
+	Activity []Activity `json:"activity,omitempty"`
+	// LegacyActivity is original export text for turns saved before structured activity.
+	LegacyActivity []string `json:"-"`
 	// Selection contains structured reply options for assistant messages.
 	Selection *Selection `json:"selection,omitempty"`
 	// Navigation contains destinations selected by the operation.
@@ -141,8 +152,12 @@ type ChatHistory struct {
 
 // ActiveChatRequest describes an unfinished assistant request of a chat.
 type ActiveChatRequest struct {
+	// Cancellable reports whether the user can still stop generation.
+	Cancellable bool `json:"cancellable"`
 	// RequestID identifies the run to poll.
 	RequestID string `json:"request_id"`
-	// Activity contains safe user-visible execution progress of the run.
-	Activity []string `json:"activity,omitempty"`
+	// Activity is the ordered snapshot of visible tool calls.
+	Activity []Activity `json:"activity,omitempty"`
+	// Progress is a localized generation stage for this request.
+	Progress string `json:"progress,omitempty"`
 }

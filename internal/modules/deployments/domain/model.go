@@ -343,6 +343,8 @@ type ServiceDeployment struct {
 	Status Status
 	// StartedAt is recorded before external apply.
 	StartedAt time.Time
+	// ApplicationRevision is the source revision recorded in this service's release snapshot.
+	ApplicationRevision string
 	// Image is the service image in the deployment's desired snapshot.
 	Image string
 }

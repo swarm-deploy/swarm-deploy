@@ -138,7 +138,7 @@ func TestHandlerGetService_NotFound(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, http.StatusNotFound, statusErr.code)
+	assert.Equal(t, http.StatusNotFound, statusErr.StatusCode())
 }
 
 func TestHandlerGetServiceReturnsRawSecretReferencesWhenResolutionFails(t *testing.T) {

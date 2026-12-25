@@ -5,34 +5,18 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
 
 	"github.com/ogen-go/ogen/ogenerrors"
-	"github.com/ogen-go/ogen/validate"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 )
 
-type statusError struct {
-	code int
-	err  error
-}
-
-func (e *statusError) Error() string {
-	return e.err.Error()
-}
-
-func (e *statusError) Unwrap() error {
-	return e.err
-}
+type statusError = httpresponse.StatusError
 
 func withStatusError(code int, err error) error {
-	return &statusError{
-		code: code,
-		err:  err,
-	}
+	return httpresponse.WithStatus(code, err)
 }
 
 func HandleHTTPError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
@@ -47,77 +31,27 @@ func HandleHTTPError(ctx context.Context, w http.ResponseWriter, r *http.Request
 	code := ogenerrors.ErrorCode(err)
 	var sErr *statusError
 	if errors.As(err, &sErr) {
-		code = sErr.code
+		code = sErr.StatusCode()
+	}
+
+	message := err.Error()
+	var bodyLimit *http.MaxBytesError
+	if errors.As(err, &bodyLimit) {
+		code = http.StatusRequestEntityTooLarge
+		message = fmt.Sprintf("Request body exceeds %d bytes.", bodyLimit.Limit)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
+	if code == http.StatusRequestEntityTooLarge {
+		_ = json.MarshalWrite(w, generated.ErrorResponse{
+			ErrorCode:    "request_too_large",
+			ErrorMessage: message,
+		})
+		return
+	}
 	_ = json.MarshalEncode(jsontext.NewEncoder(w, jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true),
 		jsontext.AllowInvalidUTF8(true)), map[string]string{
-		"error_message": err.Error(),
+		"error_message": message,
 	})
-}
-
-// LocalizedHTTPErrorHandler localizes attachment-specific decoding failures.
-func LocalizedHTTPErrorHandler(localizer *texts.Localizer) generated.ErrorHandler {
-	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
-		var decode *ogenerrors.DecodeRequestError
-		if errors.As(err, &decode) && decode.OperationID() == "assistantChat" {
-			if path := assistantContextDecodePath(decode.Err); path != "" {
-				// Ogen records this error after the handler returns.
-				decode.Err = errors.New("invalid assistant message context")
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusBadRequest)
-				_ = json.MarshalWrite(w, generated.ErrorResponse{
-					ErrorCode:    "invalid_context",
-					ErrorMessage: localizer.Format("http.invalid_context", map[string]any{"Path": path}),
-				})
-				return
-			}
-		}
-		HandleHTTPError(ctx, w, r, err)
-	}
-}
-
-var contextIndex = regexp.MustCompile(`^\[[0-9]+\]$`)
-
-func assistantContextDecodePath(err error) string {
-	// ogen wraps structural errors with the JSON field but omits array indices.
-	var body *ogenerrors.DecodeBodyError
-	if errors.As(err, &body) {
-		for cause := body.Err; cause != nil; cause = errors.Unwrap(cause) {
-			if strings.HasPrefix(cause.Error(), `decode field "context":`) {
-				return "context"
-			}
-		}
-		return ""
-	}
-	var fields *validate.Error
-	if !errors.As(err, &fields) {
-		return ""
-	}
-	for _, field := range fields.Fields {
-		if field.Name == "context" {
-			return "context" + contextValidationPath(field.Error)
-		}
-	}
-	return ""
-}
-
-func contextValidationPath(err error) string {
-	var fields *validate.Error
-	if !errors.As(err, &fields) || len(fields.Fields) == 0 {
-		return ""
-	}
-	field := fields.Fields[0]
-	if contextIndex.MatchString(field.Name) {
-		return field.Name + contextValidationPath(field.Error)
-	}
-	switch field.Name {
-	case "params", "type", "stack", "service", "deployment_id", "attempt_id", "commit",
-		"alert_id", "node_id", "task_id", "secret_name", "network_name", "page":
-		return "." + field.Name + contextValidationPath(field.Error)
-	default:
-		return ""
-	}
 }

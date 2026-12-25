@@ -73,5 +73,5 @@ func assertHTTPStatusError(t *testing.T, err error, expected int) {
 
 	statusErr, ok := err.(*statusError)
 	require.True(t, ok)
-	assert.Equal(t, expected, statusErr.code)
+	assert.Equal(t, expected, statusErr.StatusCode())
 }

@@ -96,6 +96,12 @@
   "assistant": {
     "storageUnavailable": "Assistant storage is unavailable. Restore database access and restart swarm-deploy.",
     "activity": "Activity",
+    "activityStatus": {
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
     "analyzing": "Analyzing request",
     "apply": "Apply",
     "artifact": "Artifact",
@@ -128,6 +134,9 @@
     "daily": "Daily",
     "drawer": "Assistant Drawer",
     "earlier": "Earlier",
+    "stop": "Stop generating",
+    "cancelled": "Generation stopped.",
+    "stopFailed": "Could not stop generation.",
     "emptyAnswer": "Assistant returned empty answer.",
     "emptyHint": "Ask about services, deployments, events, or the Swarm cluster.",
     "explainCommit": "Explain commit",
@@ -1328,6 +1337,7 @@
     "copyLabel": "Copy {name} label",
     "cpu": "Requested / limited CPU",
     "custom": "Custom",
+    "applicationRevision": "Application commit",
     "deploymentHistory": "Deployment history",
     "deployments": "Deployments",
     "global": "global",

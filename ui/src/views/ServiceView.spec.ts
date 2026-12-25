@@ -120,7 +120,7 @@ beforeEach(() => {
   });
   api.fetchServiceDeployments.mockResolvedValue({
     deployments: [
-      { id: "latest", image, image_version: "v2.3.1", status: "succeeded", created_at: date },
+      { id: "latest", image, image_version: "v2.3.1", application_revision: "abc123456789", status: "succeeded", created_at: date },
       { id: "older", image_version: "v2.3.0", status: "superseded", created_at: date },
     ],
   });
@@ -311,6 +311,10 @@ describe("ServiceView", () => {
     const history = wrapper.get('table[aria-label="Deployment history"]');
     expect(history.findAll("th").map((item) => item.text())).toEqual(["Version", "Status", "Date", "Details"]);
     expect(history.text()).toContain("Superseded");
+    const revision = history.get(".service-application-revision");
+    expect(revision.text()).toContain("abc12345");
+    expect(revision.attributes("title")).toBe("abc123456789");
+    expect(history.findAll(".service-application-revision")).toHaveLength(1);
     expect(wrapper.get(".service-deployments .app-panel-header").text()).toBe("Deployments");
     expect(wrapper.get(".service-deployments").text()).not.toMatch(/Current|Git sync healthy/);
     expect(history.find(".app-status-badge-dot").exists()).toBe(false);

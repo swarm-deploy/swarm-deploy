@@ -28,7 +28,7 @@ func (h *handler) GetStackSyncPauses(
 // PutStackSyncPause creates or changes the direct stack pause.
 func (h *handler) PutStackSyncPause(
 	ctx context.Context, request *generated.SyncPauseRequest, params generated.PutStackSyncPauseParams,
-) (*generated.StackSyncPausesResponse, error) {
+) (generated.PutStackSyncPauseRes, error) {
 	if _, err := h.syncPauses.SetStack(ctx, params.Stack, requestExpiration(request)); err != nil {
 		return nil, pauseHTTPError(err)
 	}
@@ -63,7 +63,7 @@ func (h *handler) GetServiceSyncPause(
 // PutServiceSyncPause creates or changes the direct service pause.
 func (h *handler) PutServiceSyncPause(
 	ctx context.Context, request *generated.SyncPauseRequest, params generated.PutServiceSyncPauseParams,
-) (*generated.ServiceSyncPauseResponse, error) {
+) (generated.PutServiceSyncPauseRes, error) {
 	if _, err := h.syncPauses.SetService(ctx, params.Stack, params.Service, requestExpiration(request)); err != nil {
 		return nil, pauseHTTPError(err)
 	}

@@ -18,7 +18,7 @@ var dockerSecretNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,6
 func (h *handler) CreateSecret(
 	ctx context.Context,
 	req *generated.CreateSecretRequest,
-) (*generated.CreateSecretResponse, error) {
+) (generated.CreateSecretRes, error) {
 	if !dockerSecretNamePattern.MatchString(req.Name) {
 		return nil, withStatusError(
 			http.StatusBadRequest,

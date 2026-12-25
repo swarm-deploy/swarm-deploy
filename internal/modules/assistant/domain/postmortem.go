@@ -174,6 +174,8 @@ type PostmortemSearchFilter struct {
 
 // PostmortemGenerationResult contains the saved postmortem and its atomically persisted message artifact.
 type PostmortemGenerationResult struct {
+	// UnpersistedUsage lets the chat account for provider work if generation stopped before saving.
+	UnpersistedUsage TokenUsage `json:"-"`
 	// Postmortem is the saved current record for the source chat.
 	Postmortem Postmortem `json:"-"`
 	// Artifact is the compact message artifact persisted with the result.

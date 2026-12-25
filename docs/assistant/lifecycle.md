@@ -4,6 +4,11 @@
 
 ## From message to reply
 
+The REST API accepts request bodies up to 1 MiB, including JSON escaping and
+whitespace. Chat requests also have a 64 KiB limit on the combined decoded
+message, title, conversation and request IDs, and serialized context.
+Exceeding either limit returns HTTP 413 with `error_code: request_too_large`.
+
 The assistant saves the question before calling the model. If the write fails, generation
 never starts. Before starting the main model loop, the assistant checks two cases in order.
 
@@ -49,6 +54,20 @@ The assistant can request fresh evidence when needed.
 
 A chat accepts one request at a time. The client uses long polling. If a poll times out,
 the request can still be running. Reopen the chat to resume polling after a disconnect.
+
+The chat API v1 returns structured `activity` in poll responses, active requests,
+and saved messages. Each snapshot is ordered by invocation start and replaces
+the preceding snapshot, including an empty list. Each item includes a stable
+reply-scoped ID, the technical tool name, a title in the installation language,
+the JSON argument object, and a status of `in_progress`, `completed`, `failed`,
+or `cancelled`. Finished invocations include rounded `duration_ms` when
+timestamps are available, including zero for calls under half a millisecond. Active requests
+can also report a localized generation stage in `progress`.
+
+This changes `activity` from an array of strings to an array of objects. Update
+running Telegram bot instances to a build containing
+[assistant-telegram-bot#22](https://github.com/swarm-deploy/assistant-telegram-bot/pull/22)
+or an equivalent decoder change before rolling out the backend.
 The assistant has a separate two-minute execution timeout.
 
 A completed reply can be a refusal, a clarification or a report of a failed action.

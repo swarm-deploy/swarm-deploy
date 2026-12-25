@@ -127,6 +127,8 @@ type Turn struct {
 	selection      *domain.Selection
 	navigation     []domain.Navigation
 	artifacts      []domain.Artifact
+	toolCalls      []domain.ToolCall
+	reportToolCall func(int, domain.ToolCall, bool)
 }
 
 // BeginTurn starts a conversation-scoped turn against the operation flow.
@@ -136,6 +138,38 @@ func (f *Flow) BeginTurn(conversationID string) *Turn {
 
 // ConversationID returns the conversation bound to this turn.
 func (t *Turn) ConversationID() string { return t.conversationID }
+
+// ObserveToolCalls sets the live invocation reporter for confirmed operations.
+func (t *Turn) ObserveToolCalls(report func(int, domain.ToolCall, bool)) {
+	t.reportToolCall = report
+}
+
+// ToolCalls returns the invocation metadata for confirmed operations in this turn.
+func (t *Turn) ToolCalls() []domain.ToolCall {
+	return t.toolCalls
+}
+
+func (t *Turn) executeTool(ctx context.Context, name, payload string) (string, error) {
+	index := len(t.toolCalls)
+	call := domain.ToolCall{
+		Name: name, Arguments: payload, StartedAt: t.now().Round(0), ConfirmedOperation: true,
+	}
+	if t.reportToolCall != nil {
+		t.reportToolCall(index, call, false)
+	}
+
+	result, err := t.tools.Execute(ctx, routing.Request{ToolName: name, Payload: payload})
+	call.FinishedAt = t.now().Round(0)
+	if err != nil {
+		call.Error = "confirmed operation failed"
+	}
+	// The operation result stays in the deterministic confirmation flow.
+	t.toolCalls = append(t.toolCalls, call)
+	if t.reportToolCall != nil {
+		t.reportToolCall(index, call, false)
+	}
+	return result, err
+}
 
 // Selection returns any structured selection staged for the reply.
 func (t *Turn) Selection() *domain.Selection { return t.selection }
@@ -314,6 +348,9 @@ func (t *Turn) handlePendingConfirmation(
 ) (bool, string, domain.TokenUsage, error) {
 	switch parseConfirmation(message) {
 	case confirmationAffirmative:
+		if err := domain.BeginCommit(ctx); err != nil {
+			return true, "", domain.TokenUsage{}, err
+		}
 		answer, err := t.executePendingOperation(ctx, op)
 		return true, answer, domain.TokenUsage{}, err
 	case confirmationNegative:
@@ -444,7 +481,7 @@ func (t *Turn) executePendingOperation(
 	if err != nil {
 		return "", fmt.Errorf("encode pending operation arguments: %w", err)
 	}
-	result, err := t.tools.Execute(ctx, routing.Request{ToolName: string(op.Type), Payload: string(payload)})
+	result, err := t.executeTool(ctx, string(op.Type), string(payload))
 	if op.Type == OperationServiceSelfHealDisable && errors.Is(err, selfheal.ErrPolicyChanged) {
 		return t.prepareSelfHealOperation(ctx, op, op.SelfHealPlan.Stack, op.SelfHealPlan.Service), nil
 	}
@@ -618,9 +655,7 @@ func (t *Turn) executeConfirmedPauseScale(
 		return "", err
 	}
 	replicasTool := string(config.AssistantToolNameServiceReplicasSet)
-	scaleResult, scaleErr := t.tools.Execute(ctx, routing.Request{
-		ToolName: replicasTool, Payload: string(scalePayload),
-	})
+	scaleResult, scaleErr := t.executeTool(ctx, replicasTool, string(scalePayload))
 	if scaleErr != nil {
 		t.stageConfirmation(retry)
 		return t.texts.Format("operation.scale_failed", map[string]any{

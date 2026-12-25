@@ -81,6 +81,8 @@ paths:
             schema:
               $ref: '#/components/schemas/SyncPauseRequest'
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
         '200':
           description: Current stack pause state.
           content:
@@ -119,6 +121,8 @@ paths:
             schema:
               $ref: '#/components/schemas/SyncPauseRequest'
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
         '200':
           description: Current direct and effective service pause state.
           content:
