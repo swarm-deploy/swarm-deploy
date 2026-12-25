@@ -3,7 +3,7 @@ name: pr-review
 description: >
   Review GitHub Pull Requests for correctness, regressions,
   architecture, solution systematicity, proportional complexity,
-  and test coverage. Use when asked to review or analyze a PR.
+  documentation, and test coverage. Use when asked to review or analyze a PR.
 ---
 
 # Pull Request Review
@@ -17,7 +17,7 @@ not to produce as many comments as possible.
 
 Before reviewing:
 
-1. Read `AGENTS.md` and applicable `.cursor/rules`.
+1. Read `AGENTS.md` and applicable `.ai/rules`.
 2. Read the PR description and understand its intended behavior.
 3. Inspect the complete diff against the target branch.
 4. Read surrounding code, callers, consumers, and related tests.
@@ -43,7 +43,7 @@ Review in the following order:
 - Dependencies introduced in the wrong layer.
 - Responsibilities assigned to inappropriate components.
 - Duplication of existing functionality.
-- Compliance with `.cursor/rules/architecture.md` and applicable scoped rules:
+- Compliance with `.ai/rules/architecture.md` and applicable scoped rules:
   module ownership, dependency direction, and established contracts/invariants.
 - Architectural decisions introduced without explicit maintainer approval.
 - Expansion of documented known issues into new code paths.
@@ -93,6 +93,15 @@ Do not demand broad refactoring when a local fix is sufficient.
 When reporting a workaround or overengineering, explain the root problem
 and suggest the smallest systematic alternative.
 Evaluate total system complexity, not merely changed lines.
+
+### Documentation
+
+Run `.ai/skills/docs-sync/SKILL.md` in read-only mode on the PR diff,
+including PRs with no Markdown changes. Check the actual behavior against
+the PR's `User-facing changes` and `Events` sections.
+Report concrete gaps introduced by this PR in Findings. For a missing
+explanation, link the changed code or test and name the page and section
+where the reader needs it. Keep unrelated documentation debt out of the review.
 
 ### Tests
 
@@ -169,7 +178,7 @@ Always include this section, even when no violations are found.
 - **Status:** `Compliant`, `Violations found`, or `Not fully verified`.
 - Name the relevant boundaries actually checked: module responsibilities,
   dependency direction, component ownership, and architectural contracts
-  or invariants from `.cursor/rules/architecture.md` and applicable rules.
+  or invariants from `.ai/rules/architecture.md` and applicable rules.
 - Check whether the PR introduces architectural decisions without the
   explicit maintainer approval required by `AGENTS.md`.
 - For violations, link both the changed code and the violated rule;
