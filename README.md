@@ -47,7 +47,6 @@ swarm-deploy is a Swarm-native GitOps controller inspired by Argo CD. It keeps s
 - **Init Deploy Jobs** for one-off tasks that must complete before an application rollout, such as database migrations, schema/bootstrap preparation, or other pre-deploy checks and setup steps. See [Init Deploy Jobs](./docs/init-deploy-jobs.md).
 - [**Downward environment injection**](./docs/downward.md) for Swarm metadata such as stack, service, task, slot, and node identity.
 - **Config and secret rotation** based on source content changes.
-- CLI configuration validation. See [CLI](./docs/cli.md).
 
 ### Observability & Audit
 
@@ -228,7 +227,6 @@ supported alternatives, and security considerations.
 - [Init Deploy Jobs](./docs/init-deploy-jobs.md)
 - [Secrets Rotation](./docs/secrets-rotation.md)
 - [AI Assistant](./docs/assistant.md)
-- [CLI](./docs/cli.md)
 
 ## Examples
 
