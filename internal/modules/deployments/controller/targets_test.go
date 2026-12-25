@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -67,6 +68,48 @@ func TestTargetedDeploymentsAccumulateSuccessForSameDesired(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, baseline.ServiceDigests, 2)
 	assert.Len(t, publications(t, db, events.TypeNameDeploySuccess), 2)
+}
+
+func TestInterruptRunningPreservesRetrySourceAndImageDigest(t *testing.T) {
+	ctx := t.Context()
+	db, service, bus := openService(t)
+	desired := desiredServices("api")
+	desired.SourcePath = "app.yaml"
+	options := StartOptions{TargetServices: []string{"api"}}
+	first, err := service.StartIfChanged(ctx, "app", "before-move", desired, true, options)
+	require.NoError(t, err)
+	require.NotNil(t, first)
+	require.NoError(t, service.Complete(ctx, first.ID, Completion{Outcome: CompletionApplyFailed}))
+
+	desired.SourcePath = "stacks/app.yaml"
+	options.ManualRetry = true
+	retry, err := service.StartIfChanged(ctx, "app", "after-move", desired, false, options)
+	require.NoError(t, err)
+	require.NotNil(t, retry)
+	require.Equal(t, first.DeploymentID, retry.DeploymentID)
+	digest := "sha256:" + strings.Repeat("a", 64)
+	require.NoError(t, service.Complete(ctx, retry.ID, Completion{
+		Outcome: CompletionSucceeded, ImageDigests: map[string]string{"api": digest},
+	}))
+
+	// Only the attempt status is stale. Its source and digest belong to the retry.
+	_, err = db.Exec(ctx, "UPDATE deployment_attempts SET status = 'running', finished_at = NULL WHERE id = ?", retry.ID)
+	require.NoError(t, err)
+	require.NoError(t, NewService(db, bus).InterruptRunning(ctx))
+
+	store := deploymentstore.NewStore(db)
+	recovered, err := store.GetAttempt(ctx, retry.ID)
+	require.NoError(t, err)
+	assert.Equal(t, deploymentmodel.Succeeded, recovered.Status)
+	source := &deploymentmodel.ComposeSource{Commit: "after-move", Path: desired.SourcePath}
+	assert.Equal(t, source, recovered.ComposeSource)
+	assert.Equal(t, digest, recovered.ImageDigests["api"])
+	history, err := store.ListServiceDeployments(ctx, "app", "api", 1)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, retry.ID, history[0].AttemptID)
+	assert.Equal(t, source, history[0].ComposeSource)
+	assert.Equal(t, digest, history[0].ImageDigest)
 }
 
 func TestTargetedCompletionKeepsUnselectedVerificationAndBaseline(t *testing.T) {

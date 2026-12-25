@@ -371,7 +371,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
                     :aria-label="t('service.showImageDigest', { digest: deployment.image_digest })"
                     :title="deployment.image_digest"
                     @click.stop="selectedImageDigest = deployment.image_digest"
-                  >{{ deployment.image_digest.slice(0, 15) }}…</button>
+                  >{{ deployment.image_digest.replace(/^sha256:/, '').slice(0, 8) }}…</button>
                 </td>
                 <td><AppStatusBadge :variant="deploymentBadge(deployment.status).variant" filled>{{ deploymentBadge(deployment.status).label }}</AppStatusBadge></td>
                 <td><time :datetime="deployment.created_at">{{ formatDate(deployment.created_at) }}</time></td>
@@ -724,7 +724,7 @@ button.service-entity {
 .service-image-digest {
   display: block;
   max-width: 100%;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   padding: 2px 0;
   border: 0;
   background: transparent;
@@ -732,8 +732,7 @@ button.service-entity {
   color: var(--interactive-primary);
   font-size: inherit;
   text-decoration: underline;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .service-image-digest:hover {

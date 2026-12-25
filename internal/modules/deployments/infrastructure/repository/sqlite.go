@@ -1196,7 +1196,9 @@ func (s *Store) SynchronizeRunningAttempt(
 			details_payload = json_set(
 				(SELECT details_payload FROM deployments WHERE id = deployment_attempts.deployment_id),
 				'$.target_services', json_extract(deployment_attempts.details_payload, '$.target_services'),
-				'$.service_revisions', json_extract(deployment_attempts.details_payload, '$.service_revisions'))
+				'$.service_revisions', json_extract(deployment_attempts.details_payload, '$.service_revisions'),
+				'$.compose_source', json_extract(deployment_attempts.details_payload, '$.compose_source'),
+				'$.image_digests', json_extract(deployment_attempts.details_payload, '$.image_digests'))
 		WHERE id = ? AND deployment_id = ? AND status = 'running'
 			AND EXISTS (
 				SELECT 1 FROM deployments

@@ -307,18 +307,23 @@ describe("ServiceView", () => {
     expect(wrapper.findAll('.modal[aria-hidden="false"] [role="dialog"]').some((dialog) => dialog.isVisible())).toBe(false);
   });
 
+  it("shows eight hash characters without the algorithm prefix in deployment history", async () => {
+    const wrapper = await mountPage();
+    const history = wrapper.get('table[aria-label="Deployment history"]');
+    const [current, older] = history.findAll("tbody tr");
+    const digest = current!.get<HTMLButtonElement>(".service-image-digest");
+    expect(digest.text()).toBe("12345678…");
+    expect(digest.attributes("title")).toBe(imageDigest);
+    expect(digest.attributes("aria-label")).toContain(imageDigest);
+    expect(older!.find(".service-image-digest").exists()).toBe(false);
+  });
+
   it("opens and copies the full verified image digest from its history row", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("isSecureContext", true);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const wrapper = await mountPage();
-    const history = wrapper.get('table[aria-label="Deployment history"]');
-    const [current, older] = history.findAll("tbody tr");
-    const digest = current!.get<HTMLButtonElement>(".service-image-digest");
-    expect(digest.text()).toBe("sha256:12345678…");
-    expect(digest.attributes("title")).toBe(imageDigest);
-    expect(older!.find(".service-image-digest").exists()).toBe(false);
-
+    const digest = wrapper.get(".service-image-digest");
     await digest.trigger("click");
     expect(api.fetchDeployment).not.toHaveBeenCalled();
     const dialog = document.querySelector('[role="dialog"][aria-labelledby="service-image-digest-title"]');
