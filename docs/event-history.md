@@ -14,14 +14,16 @@ following `snake_case` names:
 | `node_id`, `node_name` | Swarm node identifier and hostname |
 | `network_id`, `network_name` | Swarm network identifier and name |
 | `status` | Event-specific lifecycle status |
-| `error` | Bounded, secret-masked human-readable diagnostic |
-| `error_code` | Stable machine-readable failure category |
-| `stage` | Stage responsible for the failure |
 
 The obsolete `stack`, `service`, `triggered_by`, and `diagnostic` detail keys are
 not emitted. Event-specific attributes not listed above also use `snake_case`.
 Existing SQLite history rows are not migrated; the standardized keys apply to
 newly persisted events.
+
+The following table lists events recorded in Event History. You can also use
+their names in [`notifications.events`](notifications.md#template-api) except
+for `SyncPaused`, `SyncResumed` and `SyncPauseExpired`. For these three events,
+`scope` is `stack` or `service`. Only service pauses include `service_name`.
 
 | Type                               | Severity | Category   | Trigger                             | Details keys                                                 |
 |------------------------------------|----------|------------|-------------------------------------|--------------------------------------------------------------|
@@ -30,9 +32,11 @@ newly persisted events.
 | `NetworkCreated`                   | `info`   | `sync`     | Managed network was created          | `network_name`, `network_id`, `driver`                       |
 | `WebhookReceived`                  | `info`   | `sync`     | Authenticated webhook received and reconciliation scheduling attempted | `queued` (`true` or `false`)                     |
 | `SyncManualStarted`                | `info`   | `sync`     | Manual sync run started             | `username` (if present)                                      |
+| `SyncPaused`                       | `info`   | `sync`     | Pause created or expiration changed | `scope`, `stack_name`, `service_name` (if applicable), `expires_at` (if set) |
+| `SyncResumed`                      | `info`   | `sync`     | Direct pause removed manually | `scope`, `stack_name`, `service_name` (if applicable) |
+| `SyncPauseExpired`                 | `info`   | `sync`     | Expired pause removed during sync | `scope`, `stack_name`, `service_name` (if applicable), `expires_at` |
 | `NodeJoined`                       | `info`   | `swarm`    | New node joined the swarm           | `node_id`, `node_name` (if present), `role` (if present)      |
 | `NodeConnected`                    | `info`   | `swarm`    | Swarm node became ready             | `node_id`, `node_name` (if present), `status`                 |
-| `NodeDisconnected`                 | `alert`  | `swarm`    | Swarm node left ready state         | `node_id`, `node_name` (if present), `status`                 |
 | `ServiceMissed`                    | `alert`  | `sync`     | Desired service is absent in swarm state | `stack_name`, `service_name`, `commit`                  |
 | `ServiceDrifted`                   | `warn`   | `sync`     | Existing service differs from desired state | `stack_name`, `service_name`, `commit`, `reason`       |
 | `ServiceDriftFixed`                | `info`   | `sync`     | Live service state is confirmed converged | `stack_name`, `service_name`, `commit`                  |
@@ -40,51 +44,24 @@ newly persisted events.
 | `ServiceReplicasDecreased`         | `info`   | `sync`     | Service replicas count decreased    | `stack_name`, `service_name`, `previous_replicas`, `current_replicas`, `username` (if present) |
 | `ServiceRestarted`                 | `info`   | `sync`     | Service restarted                   | `stack_name`, `service_name`, `username` (if present)        |
 | `UserAuthenticated`                | `info`   | `security` | User passed web authentication      | `username`                                                   |
-| `AssistantPromptInjectionDetected` | `alert`  | `security` | Assistant prompt injection detected | `detector`, `prompt` (if present), `username` (if present)   |
+| `AssistantPromptInjectionDetected` | `warn`   | `security` | Assistant prompt injection detected | `detector`, `username` (if present) |
 
-Selected user-visible events are stored in
-`event_history` in `<dataDir>/swarm-deploy.sqlite`. Internal deployment failure facts and
-`NodeDisconnected` records remain alert inputs and are excluded from history. New event
-identifiers use PascalCase.
-The table above describes public event types, not a promise that every
-signal appears in user history. `DeployFailed`, preparation failures, and interrupted attempts are internal
-deployment lifecycle facts consumed by Deployment Model and Alert Management; they are
-not public event names and are not available under `notifications.events`.
-Known terminal service convergence failures publish internal `DeployFailed` with
-`error_code=convergence_failed` and `stage=verification`; observation failures and
-verification interruptions publish `DeployInterrupted` with `verification_unknown`.
-A reconciliation step can fail after a successful Attempt. GitOps publishes internal
-`DeployPreparationFailed` with the failed stage and safe diagnostic. Alert Management
-opens or updates `sync_failed`, while the Attempt keeps its successful outcome.
-Post-deployment error codes are fixed for drift analysis (`analyze_drift_failed`),
-self-heal (`self_heal_drift_failed`), and self-heal verification
-(`verify_self_heal_failed`). An unrecognized stage uses `reconcile_failed`.
-Deployment completion events describe the persisted Attempt. Their `Services` list
-contains only its execution targets; GitOps updates applied revisions only for those
-services. `DeploySuccess` means those targets completed successfully. Pruning still
-uses the full desired stack. No new event types are introduced for targeted execution.
-Retry-deferred scheduler cycles publish neither event and do not increase alert
-occurrences. These remain internal facts, excluded from Event History.
-Deployment failures, node disconnections, and unresolved service drift feed Alert Management.
-Success, reconnection, and confirmed drift recovery resolve the respective open incident. New SQLite history records use the safe event codec,
-which omits raw prompts, logs and error strings.
+Two additional event types support notifications but have no history entries.
+`NodeDisconnected` feeds the node alert. `ServiceCatalogUpdated` signals a
+catalog change. History omits the original prompt when recording an injection
+detection.
 
-`ConfigurationChanged` is an internal, payload-free signal emitted after an effective
-in-memory configuration change. Subscribers inspect the current configuration when they
-handle it; the signal is not a historical configuration snapshot and is excluded from history.
+`DeploySuccess` covers the services targeted by that attempt. A later step
+such as drift analysis or self-healing can still fail and open a `sync_failed`
+alert. Check [Alerts](notifications.md#alert-lifecycle) and the deployment's
+attempts for preparation failures, failed rollouts and interruptions. These
+failures cannot be configured under `notifications.events`. A deferred retry
+does not count as another failed attempt.
 
-Startup does not read, import, update or delete `event-history.json`. The file may
-remain as an operator-owned archive, but SQLite is the only active Event History store.
-The Outbox uses a bounded worker pool after publication commits and preserves ordering
-within each subscription. Failed projections retry independently. The internal `ServiceCatalogUpdated` event updates
-RAG after service metadata is committed and is excluded from user history. An empty stack
-means a full-catalog refresh after startup discovery, including external and standalone
-services and removal of stale embeddings. DeploySuccess still emits a stack-scoped refresh.
-Unchanged documents reuse cached embeddings. When
-`assistant.model.embeddingName` is empty, the Assistant acknowledges these events without
-embedding-provider requests or embedding-cache changes; lexical retrieval reads the catalog directly.
+If upgrading from file-based history, keep `event-history.json` as an archive.
+swarm-deploy uses SQLite and does not import or delete the old file.
 
-History can be viewed via API:
+## Query event history
 
 - `GET /api/v1/events` - returns latest stored events
   - optional query filters:
@@ -116,16 +93,14 @@ Runtime history size is bounded by `event.history.capacity`. New projections rem
 oldest entries by publication sequence. SQLite filters and cursor queries run directly
 against the projection; source event IDs prevent duplicate projection.
 
-Config example:
+Set the history capacity in the runtime configuration.
+
 ```yaml
 # Event history configuration.
 event:
   history:
     capacity: 500
 ```
-Event notifications use PascalCase event type identifiers. Synchronization failures are delivered
-through the `sync_failed` alert lifecycle instead of Event Notifications. Durable payloads intentionally
-omit raw Compose, environment, logs, arbitrary errors and assistant prompts.
-Messenger health events and the legacy internal `SendNotificationFailed` type are not
-subscribed by Event History. Messenger health is represented by the current alert state;
-delivery diagnostics remain in Outbox status and metrics.
+
+For Telegram failures, check [messenger health](notifications.md#messenger-health)
+and delivery diagnostics in Outbox status and metrics.

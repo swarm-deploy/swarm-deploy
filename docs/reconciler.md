@@ -314,4 +314,6 @@ Execution traces identify the original source Compose path.
 
 ## Configuration compatibility
 
-Deployments uses the Docker API. Set `deployments.pollInterval` for Init Job and service convergence polling (default `2s`) and `deployments.initJobs.maxDuration` for the Init Job execution limit (default `10m`). The runtime image includes CA certificates and timezone data.
+Set `deployments.pollInterval` for Init Job and service convergence polling (default `2s`).
+See [Init Deploy Jobs](init-deploy-jobs.md) for how `deployments.initJobs.maxDuration`
+and per-job timeouts interact with the deployment deadline. The runtime image includes CA certificates and timezone data.

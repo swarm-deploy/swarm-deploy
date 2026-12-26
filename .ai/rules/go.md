@@ -83,7 +83,7 @@ Prioritize SRP and cohesive responsibility boundaries; apply dependency inversio
 
 # Configuration
 - Runtime configuration is loaded from YAML; its types and validation live in `internal/config/` (see `Config.Spec` in `internal/config/config.go`).
-- When changing configuration, update the relevant documentation and examples under `example/`.
+- For runtime configuration changes, follow the documentation and example requirements in `AGENTS.md`.
 - Load supported sensitive configuration values from mounted files (for example, `specw.File` for the age identity file); never log secret values.
 
 # Events and Notifications
