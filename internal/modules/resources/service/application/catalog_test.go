@@ -270,3 +270,31 @@ func TestCatalogUnchangedLegacyPayloadDoesNotPublish(t *testing.T) {
 		})
 	}
 }
+
+func TestStackReleaseProjection(t *testing.T) {
+	for _, kind := range []events.Type{events.TypeStackDeleted, events.TypeStackOrphaned} {
+		t.Run(kind.String(), func(t *testing.T) {
+			ctx := t.Context()
+			db, err := storage.OpenSQLite(ctx, t.TempDir())
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, db.Close()) })
+			store := servicestore.NewSQLStore(db)
+			require.NoError(t, store.ReplaceStack(ctx, "app", []domain.Info{{Stack: "app", Name: "api"}}))
+			publisher := dispatcher.NewMockDispatcher(gomock.NewController(t))
+			publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{StackName: "app"}).Return(nil)
+			catalog := NewCatalog(store, deploymentstore.NewStore(db), db, publisher, nil, nil)
+			d := &events.StackDeletion{Kind: kind, RequestID: "request", StackName: "app"}
+			envelope := events.Envelope{ID: "release", OccurredAt: time.Now().UTC(), Event: d}
+			require.NoError(t, catalog.ReleaseStack(ctx, envelope, d))
+			require.NoError(t, catalog.ReleaseStack(ctx, envelope, d))
+			rows, err := store.ReadByStack(ctx, "app")
+			require.NoError(t, err)
+			if kind == events.TypeStackOrphaned {
+				require.Len(t, rows, 1)
+				require.False(t, rows[0].Managed)
+			} else {
+				require.Empty(t, rows)
+			}
+		})
+	}
+}

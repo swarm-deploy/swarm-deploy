@@ -422,6 +422,8 @@ func operationBlockedDefinition() routing.ToolDefinition {
 			"properties": map[string]any{"type": map[string]any{"type": "string", "enum": []string{
 				string(operations.OperationServiceRestart), string(operations.OperationServiceReplicasSet),
 				string(operations.OperationServiceSelfHealEnable), string(operations.OperationServiceSelfHealDisable),
+				string(operations.OperationStackPropose),
+				string(operations.OperationStackConfirm), string(operations.OperationStackOrphan),
 				string(operations.OperationServiceImagePin), string(operations.OperationDeploySync),
 				string(operations.OperationSyncPauseSet), string(operations.OperationSyncPauseResume),
 				string(operations.OperationCronJobStart),
@@ -445,6 +447,7 @@ func (e *Engine) reportBlockedOperation(
 	switch request.Type {
 	case operations.OperationServiceRestart, operations.OperationServiceReplicasSet,
 		operations.OperationServiceSelfHealEnable, operations.OperationServiceSelfHealDisable,
+		operations.OperationStackPropose, operations.OperationStackConfirm, operations.OperationStackOrphan,
 		operations.OperationServiceImagePin, operations.OperationDeploySync,
 		operations.OperationSyncPauseSet, operations.OperationSyncPauseResume,
 		operations.OperationCronJobStart:

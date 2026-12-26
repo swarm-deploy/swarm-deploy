@@ -283,3 +283,21 @@ func (s *SQLStore) executeChange(ctx context.Context, query interface{ ToSQL() (
 	count, err := result.RowsAffected()
 	return count > 0, err
 }
+
+func (s *SQLStore) ReleaseStack(ctx context.Context, stack string, orphan bool) (bool, error) {
+	where := goqu.Ex{"stack": stack, "managed_by": gitopsOwner}
+	q, args, err := s.db.Dialect().Delete("services").Prepared(true).Where(where).ToSQL()
+	if orphan {
+		q, args, err = s.db.Dialect().Update("services").Prepared(true).
+			Set(goqu.Record{"managed_by": nil}).Where(where).ToSQL()
+	}
+	if err != nil {
+		return false, err
+	}
+	result, err := s.db.Exec(ctx, q, args...)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
+}

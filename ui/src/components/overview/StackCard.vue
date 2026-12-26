@@ -21,7 +21,7 @@ const emit = defineEmits<{
 
 const status = computed(() => stackSyncStatus(props.stack.status));
 const statusKind = computed(() => status.value.kind);
-const statusLabel = computed(() => status.value.label);
+const statusLabel = computed(() => props.stack.deletion_status ? t("deletion." + props.stack.deletion_status) : status.value.label);
 const statusVariant = computed(() => ({
   synced: "success",
   "out-of-sync": "warning",
@@ -62,7 +62,7 @@ function formatLastDeploy(raw: string | undefined): string {
         <AppStatusBadge
           class="overview-stack-status-badge"
           :class="`overview-stack-status-badge--${statusKind}`"
-          :variant="statusVariant"
+          :variant="stack.deletion_status ? 'warning' : statusVariant"
           dot
         >
           {{ statusLabel }}

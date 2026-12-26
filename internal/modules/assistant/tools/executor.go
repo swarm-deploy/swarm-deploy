@@ -36,6 +36,8 @@ const selfMetricsNamePrefix = "swarm_deploy_"
 
 // Dependencies contains narrow collaborators used to assemble the assistant tool executor.
 type Dependencies struct {
+	// Deletions enables stack reviews and separately confirmed operations.
+	Deletions *usecase.StackDeletion
 	// Services reads the current service metadata catalog.
 	Services ServicesReader
 	// Networks reads the current Docker network catalog.
@@ -245,6 +247,16 @@ func appendOptionalTools(
 				publish:        deps.SelfHeal.Publish,
 			},
 		)
+	}
+	if deps.Deletions != nil {
+		for _, name := range []config.AssistantToolName{
+			config.AssistantToolNameStackPreview,
+			config.AssistantToolNameStackPropose,
+			config.AssistantToolNameStackConfirm,
+			config.AssistantToolNameStackOrphan,
+		} {
+			components = append(components, &stackDeletion{name: name, flow: deps.Deletions})
+		}
 	}
 	if deps.ImagePinner != nil {
 		components = append(components, &serviceImagePin{publish: deps.ImagePinner.Publish})

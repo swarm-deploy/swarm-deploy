@@ -40,6 +40,24 @@ func (h *handler) listStacks(ctx context.Context, snapshot model.Runtime) ([]gen
 		mapped = append(mapped, item)
 	}
 
+	if h.deletions != nil {
+		requests, err := h.deletions.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range requests {
+			if _, ok := snapshot.Stacks[r.Stack]; !ok {
+				continue
+			}
+			item, viewErr := h.stackView(ctx, config.StackSpec{Name: r.Stack}, snapshot)
+			if viewErr != nil {
+				return nil, viewErr
+			}
+			item.DeletionID = generated.NewOptString(r.ID)
+			item.DeletionStatus = generated.NewOptString(r.Status)
+			mapped = append(mapped, item)
+		}
+	}
 	return mapped, nil
 }
 

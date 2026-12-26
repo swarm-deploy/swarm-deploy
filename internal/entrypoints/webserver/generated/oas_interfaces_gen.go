@@ -21,6 +21,10 @@ type CreateSecretRes interface {
 	createSecretRes()
 }
 
+type DecideStackDeletionRes interface {
+	decideStackDeletionRes()
+}
+
 type ExportAssistantChatMarkdownRes interface {
 	exportAssistantChatMarkdownRes()
 }
@@ -73,6 +77,10 @@ type GetServiceResourceProfileRes interface {
 	getServiceResourceProfileRes()
 }
 
+type GetStackDeletionRes interface {
+	getStackDeletionRes()
+}
+
 type GetStackRes interface {
 	getStackRes()
 }
@@ -115,6 +123,14 @@ type ListCronRunsRes interface {
 
 type MarkAssistantChatReadRes interface {
 	markAssistantChatReadRes()
+}
+
+type PreviewStackDeletionRes interface {
+	previewStackDeletionRes()
+}
+
+type PublishStackDeletionRes interface {
+	publishStackDeletionRes()
 }
 
 type PutServiceSyncPauseRes interface {

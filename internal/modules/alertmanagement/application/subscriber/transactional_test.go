@@ -955,3 +955,28 @@ func TestTransactionalSubscriberRollsBackAllConfigurationActionsOnPublicationFai
 	require.NoError(t, db.Get(ctx, &streaks, "SELECT count(*) FROM alert_failure_streaks"))
 	assert.Zero(t, streaks)
 }
+
+func TestDeletionIncidentSurvivesMissingStackUntilCompletion(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	defer db.Close()
+	repo := repository.NewSQLStore(db)
+	sub := newTestTransactionalSubscriber(repo)
+	now := time.Now().UTC()
+	for i, typ := range []events.Type{events.TypeStackDeletionPending, events.TypeStackDeletionFailed, events.TypeStackDeleted} {
+		env := events.Envelope{ID: fmt.Sprint(i), OccurredAt: now.Add(time.Duration(i) * time.Minute), Event: &events.StackDeletion{Kind: typ, StackName: "gone", RequestID: "request"}}
+		require.NoError(t, sub.Handle(ctx, env))
+		if i == 1 {
+			require.NoError(t, sub.Handle(ctx, events.Envelope{ID: "reload", OccurredAt: env.OccurredAt.Add(time.Second), Event: &events.ConfigurationChanged{}}))
+		}
+		alerts, err := repo.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
+		require.NoError(t, err)
+		if i == 1 {
+			require.Len(t, alerts, 1)
+			assert.Equal(t, domain.AlertKindStackDeletionFailed, alerts[0].Kind)
+		} else {
+			assert.Empty(t, alerts)
+		}
+	}
+}

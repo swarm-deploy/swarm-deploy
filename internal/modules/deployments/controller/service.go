@@ -59,6 +59,8 @@ const retryBackoffMultiplier = 2
 
 // StartOptions controls an explicit retry of a persisted unsuccessful deployment.
 type StartOptions struct {
+	// StackID identifies the stack instance. Empty denotes the legacy instance.
+	StackID string
 	// ManualRetry bypasses failure classification and automatic retry backoff.
 	ManualRetry bool
 	// TargetServices lists services authorized for this attempt. Nil selects every desired
@@ -89,6 +91,7 @@ func (s *Service) StartIfChanged(
 	if len(options) > 0 {
 		option = options[0]
 	}
+	desired.StackID = option.StackID
 	option.TargetServices = normalizedServiceNames(option.TargetServices)
 	option.SkippedServices = normalizedServiceNames(option.SkippedServices)
 	for _, name := range option.TargetServices {
@@ -131,7 +134,7 @@ func (s *Service) canSkipStart(
 	if err != nil {
 		return false, err
 	}
-	if snapshot.Digest != desired.Digest || snapshot.ServiceDigests == nil ||
+	if snapshot.StackID != desired.StackID || snapshot.Digest != desired.Digest || snapshot.ServiceDigests == nil ||
 		!maps.Equal(snapshot.ServiceDigests, desired.ServiceDigests) {
 		return false, nil
 	}
@@ -156,6 +159,12 @@ func (s *Service) startPrepared(
 	if err != nil {
 		return nil, err
 	}
+	if latestDesired.StackID != desired.StackID {
+		if err = s.supersedePrevious(ctx, latest); err != nil {
+			return nil, err
+		}
+		return s.createDeployment(ctx, stack, commit, desired, options)
+	}
 	if latestDesired.Digest == desired.Digest && latestDesired.ServiceDigests == nil {
 		// Snapshots recorded before per-service digests describe the same effective
 		// state. Adopting the current digests keeps an upgrade from redeploying it.
@@ -172,6 +181,13 @@ func (s *Service) startPrepared(
 	if latestDesired.Digest == desired.Digest && maps.Equal(latestDesired.ServiceDigests, desired.ServiceDigests) {
 		return s.startExisting(ctx, latest, latestDesired, desired, commit, options)
 	}
+	return s.startReplacement(ctx, stack, commit, desired, options, latest, latestDesired)
+}
+
+func (s *Service) startReplacement(ctx context.Context, stack, commit string, desired deploymentmodel.Prepared,
+	options StartOptions, latest deploymentmodel.Deployment,
+	latestDesired deploymentmodel.Prepared) (*deploymentmodel.Attempt, error) {
+	var err error
 	removedServices := desiredServiceRemovals(latestDesired.Definition, desired.Definition)
 	if err = s.supersedePrevious(ctx, latest); err != nil {
 		return nil, err
@@ -365,7 +381,7 @@ func (s *Service) newDeployment(
 	desired deploymentmodel.Prepared,
 	options StartOptions,
 ) (deploymentmodel.Deployment, deploymentmodel.Attempt, error) {
-	basis, basisKind, basisID, err := s.comparisonBasis(ctx, stack)
+	basis, basisKind, basisID, err := s.comparisonBasis(ctx, stack, desired.StackID)
 	if err != nil {
 		return deploymentmodel.Deployment{}, deploymentmodel.Attempt{}, err
 	}
@@ -406,7 +422,7 @@ func newAttempt(deploymentID string, number int, now time.Time) deploymentmodel.
 
 func (s *Service) comparisonBasis(
 	ctx context.Context,
-	stack string,
+	stack, stackID string,
 ) (deploymentmodel.Prepared, deploymentmodel.ComparisonBasis, string, error) {
 	baseline, err := s.store.Baseline(ctx, stack)
 	if errors.Is(err, deploymentstore.ErrNotFound) {
@@ -414,6 +430,9 @@ func (s *Service) comparisonBasis(
 	}
 	if err != nil {
 		return deploymentmodel.Prepared{}, "", "", err
+	}
+	if baseline.StackID != stackID {
+		return deploymentmodel.Prepared{}, deploymentmodel.BasisNone, "", nil
 	}
 	id, err := s.store.BaselineDeploymentID(ctx, stack)
 	return baseline, deploymentmodel.BasisSuccessfulBaseline, id, err

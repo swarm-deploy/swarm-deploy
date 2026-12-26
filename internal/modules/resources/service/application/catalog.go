@@ -156,3 +156,22 @@ func (c *Catalog) applyDeployment(ctx context.Context, sourceID string,
 		return c.publisher.Publish(ctx, &events.ServiceCatalogUpdated{StackName: deployment.StackName})
 	})
 }
+
+// ReleaseStack ignores delayed events after another deployment took ownership.
+func (c *Catalog) ReleaseStack(ctx context.Context, envelope events.Envelope, d *events.StackDeletion) error {
+	return c.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		ok, err := storage.AdvanceProjection(ctx, c.db, "catalog-release", d.StackName, envelope.OccurredAt, envelope.ID)
+		if err != nil || !ok {
+			return err
+		}
+		_, err = c.deployments.BaselineDeploymentID(ctx, d.StackName)
+		if !errors.Is(err, deploymentstore.ErrNotFound) {
+			return err
+		}
+		changed, err := c.store.ReleaseStack(ctx, d.StackName, d.Kind == events.TypeStackOrphaned)
+		if err != nil || !changed {
+			return err
+		}
+		return c.publisher.Publish(ctx, &events.ServiceCatalogUpdated{StackName: d.StackName})
+	})
+}

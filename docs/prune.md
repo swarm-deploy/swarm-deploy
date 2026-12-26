@@ -1,5 +1,7 @@
 # Service pruning
 
+Removing a whole stack follows the [stack deletion procedure](reconciler.md#delete-a-stack).
+
 **Pruning deletes live services.** It is disabled globally by default.
 Before removing a service from Compose, check these settings in order.
 The first explicit value wins.

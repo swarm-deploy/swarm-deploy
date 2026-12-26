@@ -41,6 +41,8 @@ const (
 
 // Config contains runtime assistant settings and optional workflow collaborators.
 type Config struct {
+	// Deletions prepares an exact stack review.
+	Deletions *usecase.StackDeletion
 	// MessageContexts validates the attached references before a new run is created.
 	MessageContexts *messagecontext.MessageContextValidator
 	// Localizer renders new assistant responses in the installation language.
@@ -129,6 +131,7 @@ func NewService(
 			SyncPauses:      cfg.SyncPauses,
 			PrepareSelfHeal: cfg.PrepareSelfHeal,
 			PrepareImagePin: cfg.PrepareImagePin,
+			Deletions:       cfg.Deletions,
 			CronJobs:        cfg.CronJobs,
 		},
 		completer,

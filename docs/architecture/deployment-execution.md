@@ -28,6 +28,35 @@ repository files. Resolving a bare key or expanding a placeholder could
 expose a controller credential to a workload and make the same revision
 produce different results across controllers.
 
+## Correlate stack instances across deletion and recovery
+
+GitOps records a UUID on first admission to `gitops_runtime.Stacks` before
+preparation or dispatch. A present entry with an empty ID and old prepared
+payloads identify the same legacy instance. The accepted source marker on
+each entry fingerprints the repository identity, branch and stacks path.
+A successful reload establishes missing markers without inferring removals
+from stale runtime entries. Losing membership consumes that marker in the
+transaction that opens the request and publishes its Outbox event.
+
+Migration 0022 adds `gitops_stack_deletions` for open requests only. GitOps
+serializes source acceptance with individual removal steps. Confirmation
+checks the reviewed fingerprint against a fresh inventory and conditionally
+saves exact IDs and ownership evidence. The regular stack queue schedules
+confirmed requests alongside deployments, including on an empty dispatch.
+The first Docker call follows a durable start marker. On restart a fresh
+source check precedes resumption. Missing targets count as completed.
+Changed targets require review. Git and Docker calls run outside SQL
+transactions. Deletion creates no Deployment or Attempt.
+
+Closing a deletion or orphan request clears the active baseline, runtime
+entry and pauses. The owning subscribers project catalog and recommendation
+changes from terminal events. History survives. An interrupted removal
+invalidates the instance on restoration, while cancellation before execution
+preserves it. Deployments compares `Prepared.StackID` in `desired_payload`
+before digest, retry and applied revision reuse. Completion projections
+require an existing matching runtime instance. Instance identity stays out
+of Compose, release identity and revision digests.
+
 ## Separate target selection from stack membership
 
 GitOps prepares effective service definitions and selects pending services.

@@ -78,6 +78,11 @@ func (r Router) Alert(id string) string {
 	return r.link("/events", url.Values{"tab": {"alerts"}, "alert_id": {id}})
 }
 
+// StackDeletion opens a read-only review of the request on the stack page.
+func (r Router) StackDeletion(stack, id string) string {
+	return r.link("/stacks/"+stack, url.Values{"deletion": {id}})
+}
+
 // Deployment opens the deployment details on the deployments page.
 func (r Router) Deployment(id string) string {
 	return r.link("/deployments", url.Values{"deployment_id": {id}})

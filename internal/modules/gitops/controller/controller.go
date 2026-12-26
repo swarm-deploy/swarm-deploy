@@ -20,6 +20,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop/preparation"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackqueue"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/syncrun"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
@@ -62,6 +63,7 @@ func New(
 	stateStore modelstore.Store,
 	db storage.Database,
 	pauseService *syncpause.Service,
+	deletions *deletion.Service,
 ) *Controller {
 	rotator := stackloop.NewRotator()
 	preparer := preparation.New(cfg, git, rotator)
@@ -80,6 +82,8 @@ func New(
 		configStore, git, metricGroup, eventDispatcher, stateStore,
 		networkCoordinator, puller, stacks, pauseService,
 	)
+	deletions.BindQueue(stacks.Busy)
+	runner.Deletions = deletions
 	return &Controller{
 		deployments:  deploymentExecutor,
 		scheduler:    scheduler.New(cfg, runner),
@@ -175,4 +179,9 @@ func (c *Controller) releaseOwnership(ctx context.Context, handle *ownershipHand
 	if err := handle.release(); err != nil {
 		slog.ErrorContext(context.WithoutCancel(ctx), "release controller ownership", "err", err)
 	}
+}
+
+// ScheduleDeletion requests a fresh pull without enabling manual deployment retries.
+func (c *Controller) ScheduleDeletion(ctx context.Context) {
+	c.scheduler.Schedule(ctx, syncrun.Task{Reason: TriggerPoll})
 }

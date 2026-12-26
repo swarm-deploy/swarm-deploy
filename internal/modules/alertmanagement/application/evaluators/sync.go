@@ -61,6 +61,8 @@ func (e *SyncEvaluator) Evaluate(ctx context.Context, event events.Envelope) ([]
 		fingerprint := domain.SyncFailedFingerprint(source.StackName)
 		return []domain.AlertAction{
 			domain.NewResetFailureStreakAction(fingerprint),
+			domain.NewResolveAction(deletionFingerprint(source.StackName), event.ID,
+				domain.ResolutionReasonRecovered, "Stack restored and synchronized"),
 			domain.NewResolveAction(fingerprint, event.ID,
 				domain.ResolutionReasonRecovered, "Synchronization completed successfully"),
 		}, nil

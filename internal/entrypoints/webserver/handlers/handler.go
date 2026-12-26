@@ -25,6 +25,7 @@ import (
 )
 
 type handler struct {
+	deletions *usecase.StackDeletion
 	generated.AssistantHandler
 	deployments      *deploymentstore.Store
 	uiConfig         config.WebUISpec
@@ -82,8 +83,14 @@ func New(
 	taskLogs *logparser.Service,
 	eventDispatcher dispatcher.Dispatcher,
 	profiles *usecase.ResourceProfiles,
+	deletionFlow ...*usecase.StackDeletion,
 ) *handler {
+	var deletions *usecase.StackDeletion
+	if len(deletionFlow) > 0 {
+		deletions = deletionFlow[0]
+	}
 	return &handler{
+		deletions:        deletions,
 		AssistantHandler: assistantHandler,
 		deployments:      deployments,
 		uiConfig:         webConfig.UI,

@@ -71,6 +71,12 @@ func projectionEventTypes() []events.TypeName {
 	return []events.TypeName{
 		events.TypeNameServiceCatalogUpdated, events.TypeNameDeploySuccess,
 		events.TypeNameSyncManualStarted, events.TypeNameWebhookReceived, events.TypeNameNodeJoined,
+		events.TypeNameStackDeletionPending,
+		events.TypeNameStackDeletionConfirmed,
+		events.TypeNameStackDeletionCancelled,
+		events.TypeNameStackOrphaned,
+		events.TypeNameStackDeleted,
+		events.TypeNameStackDeletionFailed,
 		events.TypeNameSyncPaused, events.TypeNameSyncResumed, events.TypeNameSyncPauseExpired,
 		events.TypeNameNodeConnected, events.TypeNameNodeDisconnected, events.TypeNameServiceMissed,
 		events.TypeNameServiceDrifted, events.TypeNameServiceDriftFixed,

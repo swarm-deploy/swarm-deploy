@@ -104,7 +104,7 @@ func alertQuestion(localizer *texts.Localizer, alert alertdomain.Alert) string {
 	resourceID := singleLine(alert.ResourceID)
 	data := map[string]any{"ResourceID": resourceID}
 	switch alert.Kind {
-	case alertdomain.AlertKindSyncFailed:
+	case alertdomain.AlertKindStackDeletionFailed, alertdomain.AlertKindSyncFailed:
 		if resourceID != "" {
 			return localizer.Format("suggestions.alert.sync", data)
 		}

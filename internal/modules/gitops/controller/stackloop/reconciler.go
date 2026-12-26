@@ -9,6 +9,7 @@ import (
 	"time"
 
 	pipe "github.com/artarts36/gopipe"
+	"github.com/google/uuid"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
@@ -126,6 +127,9 @@ func (r *Reconciler) Reconcile(
 	ctx context.Context,
 	req ReconciliationRequest,
 ) error {
+	if req.DeletionID != "" {
+		return req.Deletions.Execute(ctx, req.Stack.Name, req.DeletionID)
+	}
 	desiredState, err := r.preparer.Load(ctx, req.Stack, req.Commit)
 	if err != nil {
 		persistErr := r.recordFailure(ctx, req.Stack.Name, req.Commit, nil, err)
@@ -138,6 +142,18 @@ func (r *Reconciler) Reconcile(
 		return readErr
 	}
 
+	if !hasPrev {
+		prev.ID = uuid.NewString()
+		if err = r.stateStore.Update(ctx, func(rt *model.Runtime) {
+			if existing, ok := rt.Stacks[req.Stack.Name]; ok {
+				prev = existing
+			} else {
+				rt.Stacks[req.Stack.Name] = prev
+			}
+		}); err != nil {
+			return err
+		}
+	}
 	prepared, err := r.preparer.Prepare(ctx, preparation.Request{
 		Stack: req.Stack, Desired: desiredState,
 	})
@@ -150,6 +166,7 @@ func (r *Reconciler) Reconcile(
 		return wrapReconcileError(stage, desiredState.Compose.Services, errors.Join(err, persistErr))
 	}
 	pl := &pipelinePayload{
+		StackID:          prev.ID,
 		Stack:            req.Stack,
 		Commit:           req.Commit,
 		IsNewDigest:      !hasPrev || prev.SourceDigest != desiredState.Digest,
@@ -344,7 +361,7 @@ func (r *Reconciler) processResult(
 		}
 	}
 
-	result := model.Stack{
+	result := model.Stack{ID: prevState.ID,
 		DriftedServices: driftedServices,
 		SourceDigest:    desired.Digest, LastCommit: req.Commit, Status: model.NewStackStatus(serviceStates),
 		LastDeployAt: prevState.LastDeployAt, StateUpdatedAt: now.UTC(), Services: serviceStates,
@@ -386,7 +403,10 @@ func (r *Reconciler) recordFailure(
 	safeCause := faults.SafeError(cause)
 	return r.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		if err := r.stateStore.Update(ctx, func(runtime *model.Runtime) {
-			state := runtime.Stacks[stackName]
+			state, exists := runtime.Stacks[stackName]
+			if !exists {
+				state.ID = uuid.NewString()
+			}
 			state.LastCommit, state.LastError = commit, events.DeployErrorCodePreparationFailed
 			state.StateUpdatedAt = time.Now().UTC()
 			if state.Services == nil {
@@ -453,6 +473,8 @@ func (r *Reconciler) recordPipelineFailure(
 	failed.Status = model.NewStackStatus(failed.Services)
 	persist := func(ctx context.Context) error {
 		return r.stateStore.Update(ctx, func(runtime *model.Runtime) {
+			// A newer sync may have consumed the admission marker while this Attempt ran.
+			failed.Accepted = runtime.Stacks[req.Stack.Name].Accepted
 			runtime.Stacks[req.Stack.Name] = failed
 		})
 	}
@@ -491,6 +513,7 @@ func (r *Reconciler) persistResult(
 ) error {
 	return r.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		if err := r.stateStore.Update(ctx, func(state *model.Runtime) {
+			result.Accepted = state.Stacks[req.Stack.Name].Accepted
 			state.Stacks[req.Stack.Name] = result
 		}); err != nil {
 			return err

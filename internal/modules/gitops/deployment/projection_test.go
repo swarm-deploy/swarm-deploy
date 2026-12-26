@@ -27,6 +27,7 @@ func TestProjectionSubscriberIsIdempotentAndRejectsStaleAttempts(t *testing.T) {
 	runtime := modelstore.NewSQLStore(db)
 	subscriber := NewProjectionSubscriber(db, store, runtime)
 
+	require.NoError(t, runtime.Update(t.Context(), func(rt *gitopsmodel.Runtime) { rt.Stacks["app"] = gitopsmodel.Stack{} }))
 	first, err := lifecycle.StartIfChanged(t.Context(), "app", "first", projectionDesired("api:1"), true, deploymentcontroller.StartOptions{TargetServices: projectionDesired("api:1").Compose.Services.Names()})
 	require.NoError(t, err)
 	require.NoError(t, lifecycle.Complete(t.Context(), first.ID, deploymentcontroller.Completion{
@@ -53,6 +54,11 @@ func TestProjectionSubscriberIsIdempotentAndRejectsStaleAttempts(t *testing.T) {
 	projected := state.Stacks["app"]
 	assert.Equal(t, "first", projected.LastCommit)
 	assert.Empty(t, projected.LastError)
+	require.NoError(t, runtime.Update(t.Context(), func(rt *gitopsmodel.Runtime) { delete(rt.Stacks, "app") }))
+	require.NoError(t, subscriber.Handle(t.Context(), success))
+	removed, err := runtime.Read(t.Context())
+	require.NoError(t, err)
+	assert.NotContains(t, removed.Stacks, "app")
 	assert.Equal(t, gitopsmodel.SyncStatus(gitopsmodel.SyncStatusSynced), projected.Services["api"].SyncStatus)
 	assert.Equal(t, deploymentmodel.Succeeded, mustDeployment(t, store, retry.DeploymentID).Status)
 }

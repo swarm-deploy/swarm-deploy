@@ -26,7 +26,7 @@ Notification routes do not accept a `buttons` field.
 
 ## Alert lifecycle
 
-Notification configuration uses the exact PascalCase alert names `SyncFailed`,
+Notification configuration uses the exact PascalCase alert names `SyncFailed`, `StackDeletionFailed`,
 `NodeDisconnected`, `GitRepositoryUnavailable`, `ServiceDrift`,
 `MessengerUnavailable`, and `MessengerMisconfigured`.
 Each named rule replaces `notifications.alerts.default` for that kind.
@@ -98,6 +98,7 @@ Each event exposes the fields listed in its row. `OccurredAt` is in UTC.
 | --- | --- |
 | `DeploySuccess` | `ID`, `DeploymentID`, `AttemptID`, `Type`, `Status`, `StackName`, `Services` (`Name`, `Image`), `Releases` (`ServiceName`, `Author`, `Body`), `Commit`, `OccurredAt` |
 | `NodeJoined`, `NodeConnected`, `NodeDisconnected` | `ID`, `Type`, `NodeID`, `NodeName`, `Role`, `Status`, `Message`, `OccurredAt` |
+| `StackDeletionPending`, `StackDeletionConfirmed`, `StackDeletionCancelled`, `StackOrphaned`, `StackDeleted`, `StackDeletionFailed` | `ID`, `Type`, `StackName`, `Username`, `RequestID`, `Revision`, `URL`, `Message`, `OccurredAt` |
 | `ServiceMissed`, `ServiceDrifted`, `ServiceDriftFixed`, `ServicePruned`, `ServiceReplicasIncreased`, `ServiceReplicasDecreased`, `ServiceRestarted` | `ID`, `Type`, `StackName`, `ServiceName`, `Commit`, `Reason`, `Username`, `PreviousReplicas`, `CurrentReplicas`, `Message`, `OccurredAt` |
 | `ServiceCatalogUpdated` (empty `StackName` means full catalog), `SyncManualStarted`, `WebhookReceived`, `NetworkCreated` | `ID`, `Type`, `StackName`, `Username`, `Queued`, `NetworkName`, `NetworkID`, `Driver`, `Message`, `OccurredAt` |
 | `UserAuthenticated` | `ID`, `Type`, `Username`, `Message`, `OccurredAt` |
@@ -139,6 +140,19 @@ preparation failures and interruptions. `notifications.events` rejects
 A later reconciliation step can still open an
 alert after a successful deployment. Inspect [the latest attempt](reconciler.md#diagnose-a-failed-sync)
 for the failed stage and diagnostic.
+
+### Stack deletion
+
+Each [stack deletion](reconciler.md#delete-a-stack) event is optional under
+`notifications.events`. Use a Telegram route with the standard message or a
+custom webhook template. When `web.origin` is set, the standard message for
+an active request includes a review link under `web.basePath`. Opening it
+only reads the plan. Closed requests have no action link.
+
+Waiting for approval creates no alert. An execution error opens a
+`StackDeletionFailed` alert even when the stack has left Git. An explicit
+Telegram event route for that failure suppresses the built-in Telegram
+alert fallback. Explicit alert routes still apply.
 
 ## Date formatting
 

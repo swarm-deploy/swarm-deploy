@@ -265,7 +265,7 @@ func NewApplication(
 		deploymentsModule.Store,
 		taskLogs,
 		eventModule.Dispatcher,
-		profiles,
+		profiles, usecase.NewStackDeletion(gitopsModule.Deletions, gitopsModule.Controller, resourcesModule.ServiceStore),
 	)
 
 	apiHandler, err := generated.NewServer(h, h,

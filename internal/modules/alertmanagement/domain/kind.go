@@ -6,6 +6,7 @@ type (
 )
 
 const (
+	AlertKindStackDeletionFailed      AlertKind = "stack_deletion_failed"
 	AlertKindSyncFailed               AlertKind = "sync_failed"
 	AlertKindNodeDisconnected         AlertKind = "node_disconnected"
 	AlertKindGitRepositoryUnavailable AlertKind = "git_repository_unavailable"

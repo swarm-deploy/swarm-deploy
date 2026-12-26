@@ -21,6 +21,8 @@ func NewOrderedSubscriber(db storage.Database, next dispatcher.Subscriber) dispa
 func (s *orderedSubscriber) Handle(ctx context.Context, event events.Envelope) error {
 	var stack string
 	switch e := event.Event.(type) {
+	case *events.StackDeletion:
+		stack = e.StackName
 	case *events.DeploySuccess:
 		stack = e.StackName
 	case *events.DeployFailed:

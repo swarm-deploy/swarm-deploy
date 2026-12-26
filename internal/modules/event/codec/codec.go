@@ -17,6 +17,15 @@ import (
 // Version identifies this durable payload schema.
 const Version = 1
 
+type stackDeletionPayload struct {
+	RequestID string `json:"request_id"`
+	Stack     string `json:"stack"`
+	Revision  string `json:"revision"`
+	Actor     string `json:"actor,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	URL       string `json:"url,omitempty"`
+}
+
 // Encode copies approved fields only. It never marshals Event, Details, errors,
 // logs, prompts, environment or Compose definitions.
 func Encode(event events.Event) ([]byte, error) {
@@ -33,6 +42,10 @@ func Encode(event events.Event) ([]byte, error) {
 		return payload, err
 	}
 	switch e := event.(type) {
+	case *events.StackDeletion:
+		return json.Marshal(stackDeletionPayload{
+			RequestID: e.RequestID, Stack: e.StackName, Revision: e.Revision, Actor: e.Actor, Reason: e.Reason, URL: e.URL,
+		})
 	case *events.ConfigurationChanged:
 		return encodeConfigurationChanged(e)
 	case *events.ServiceCatalogUpdated:
@@ -117,6 +130,17 @@ func Decode(typ events.TypeName, version int, payload []byte) (events.Event, err
 		return event, err
 	}
 	switch typ { //nolint:exhaustive // Failure events are decoded by decodeDeploymentFailure above.
+	case events.TypeNameStackDeletionPending,
+		events.TypeNameStackDeletionConfirmed,
+		events.TypeNameStackDeletionCancelled,
+		events.TypeNameStackOrphaned,
+		events.TypeNameStackDeleted,
+		events.TypeNameStackDeletionFailed:
+		return decodeAs(payload, func(p stackDeletionPayload) events.Event {
+			kind, _ := events.ParseType(string(typ))
+			return &events.StackDeletion{Kind: kind, RequestID: p.RequestID, StackName: p.Stack, Revision: p.Revision,
+				Actor: p.Actor, Reason: p.Reason, URL: p.URL}
+		})
 	case events.TypeNameSyncPaused, events.TypeNameSyncResumed, events.TypeNameSyncPauseExpired:
 		return decodeSyncPause(typ, payload)
 	case events.TypeNameConfigurationChanged:

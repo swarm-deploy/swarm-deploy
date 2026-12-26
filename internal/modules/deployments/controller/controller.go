@@ -52,6 +52,8 @@ type ServicePruner interface {
 
 // ExecuteRequest contains the effective desired state and execution inputs prepared by GitOps.
 type ExecuteRequest struct {
+	// StackID identifies the stack instance. Empty denotes the legacy instance.
+	StackID string
 	// TargetServices lists services to apply. Nil selects every desired service;
 	// an empty list selects none while still pruning against the full desired state.
 	TargetServices []string
@@ -152,7 +154,8 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 	}
 	attempt, err := c.lifecycle.StartIfChanged(
 		ctx, req.Stack.Name, req.Commit, req.Desired, req.SourceChanged, StartOptions{
-			ManualRetry: req.ManualRetry, TargetServices: req.TargetServices, ServiceCommits: req.ServiceCommits,
+			StackID: req.StackID, ManualRetry: req.ManualRetry,
+			TargetServices: req.TargetServices, ServiceCommits: req.ServiceCommits,
 			SkippedServices: req.PreservedServices,
 		},
 	)
@@ -283,6 +286,9 @@ func (c *Controller) unchangedResult(ctx context.Context, req ExecuteRequest) (E
 	latest, desired, err := c.lifecycle.store.Latest(ctx, req.Stack.Name)
 	if err != nil && !errors.Is(err, deploymentstore.ErrNotFound) {
 		return ExecuteResult{}, err
+	}
+	if desired.StackID != req.StackID {
+		return ExecuteResult{}, nil
 	}
 	result := ExecuteResult{Status: latest.Status, ErrorCode: latest.ErrorCode}
 	result.AppliedRevisions, err = c.lifecycle.appliedRevisions(ctx, latest, desired, nil)

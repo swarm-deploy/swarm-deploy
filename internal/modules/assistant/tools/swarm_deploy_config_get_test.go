@@ -233,7 +233,8 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 		  {"kind":"git_repository_unavailable","source":"builtInDefault","configuredRecipients":0},
 		  {"kind":"service_drift","source":"builtInDefault","configuredRecipients":0},
 		  {"kind":"messenger_unavailable","source":"builtInDefault","configuredRecipients":0},
-		  {"kind":"messenger_misconfigured","source":"builtInDefault","configuredRecipients":0}
+		  {"kind":"messenger_misconfigured","source":"builtInDefault","configuredRecipients":0},
+		  {"kind":"stack_deletion_failed","source":"builtInDefault","configuredRecipients":0}
 		]}`, `{"telegramConfigured":true,"telegramMaxAttemptsPerAction":7,"eventTypes":["DeploySuccess"],
 		"events":[{"type":"DeploySuccess","channels":["telegram","custom"]}],"alertRouting":[
 		  {"kind":"sync_failed","source":"kind","configuredRecipients":2,"resolvedActions":["edit"]},
@@ -241,7 +242,8 @@ func TestSwarmDeployConfigGet(t *testing.T) {
 		  {"kind":"git_repository_unavailable","source":"configuredDefault","configuredRecipients":1,"resolvedActions":["reply"]},
 		  {"kind":"service_drift","source":"configuredDefault","configuredRecipients":1,"resolvedActions":["reply"]},
 		  {"kind":"messenger_unavailable","source":"configuredDefault","configuredRecipients":0,"recipientPolicy":"disabledForMessengerUnavailable"},
-		  {"kind":"messenger_misconfigured","source":"configuredDefault","configuredRecipients":1,"recipientPolicy":"excludeFailingDestination","resolvedActions":["reply"]}
+		  {"kind":"messenger_misconfigured","source":"configuredDefault","configuredRecipients":1,"recipientPolicy":"excludeFailingDestination","resolvedActions":["reply"]},
+		  {"kind":"stack_deletion_failed","source":"configuredDefault","configuredRecipients":1,"resolvedActions":["reply"]}
 		]}`},
 	}
 

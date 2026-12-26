@@ -160,7 +160,8 @@ describe("Stack Details", () => {
     expect(wrapper.findAll(".stack-hero-actions > *")).toHaveLength(2);
     expect(wrapper.get(".stack-compare-button").attributes("aria-label")).toBe("Compare state");
     expect(wrapper.get(".app-action-menu-trigger").attributes("aria-label")).toBe("Stack actions");
-    expect(wrapper.get(".app-action-menu-items").text()).toBe(i18n.global.t("common.pauseSync"));
+    expect(wrapper.get(".app-action-menu-items").text()).toContain(i18n.global.t("common.pauseSync"));
+    expect(wrapper.get(".app-action-menu-items").text()).toContain(i18n.global.t("deletion.title"));
     expect(wrapper.find('[aria-label="Breadcrumb"]').exists()).toBe(false);
     expect(wrapper.get('[data-summary="health"] strong').text()).toBe("2 / 3");
     expect(wrapper.get('[data-summary="out-of-sync"] dd').text()).toBe("1");

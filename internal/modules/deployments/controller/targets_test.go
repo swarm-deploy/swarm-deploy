@@ -388,3 +388,36 @@ func TestSameSnapshotWithoutReceiptCreatesDeploymentAfterSuccess(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, first.ServiceRevisions["api"].Digest, baseline.ServiceDigests["api"])
 }
+
+func TestRestoredInstanceCannotInheritPausedServiceReceipt(t *testing.T) {
+	db, service, bus := openService(t)
+	ctx := t.Context()
+	desired := desiredServices("api", "worker")
+	old, err := service.StartIfChanged(ctx, "app", "original", desired, true)
+	require.NoError(t, err)
+	require.NoError(t, service.Complete(ctx, old.ID, Completion{Outcome: CompletionSucceeded}))
+	legacy, err := service.StartIfChanged(ctx, "app", "upgrade", desired, false)
+	require.NoError(t, err)
+	assert.Nil(t, legacy)
+	service = NewService(db, bus)
+	next, err := service.StartIfChanged(ctx, "app", "restore", desired, false, StartOptions{
+		StackID: "new", TargetServices: []string{"api"}, SkippedServices: []string{"worker"},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, next)
+	assert.NotEqual(t, old.DeploymentID, next.DeploymentID)
+	require.NoError(t, service.Complete(ctx, next.ID, Completion{Outcome: CompletionSucceeded}))
+	service = NewService(db, bus)
+	resumed, err := service.StartIfChanged(ctx, "app", "resume", desired, false, StartOptions{
+		StackID: "new", TargetServices: []string{"api", "worker"},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resumed)
+	assert.Equal(t, []string{"worker"}, resumed.TargetServices)
+	require.NoError(t, service.InterruptRunning(ctx))
+	retry, err := NewService(db, bus).StartIfChanged(ctx, "app", "retry", desired, false, StartOptions{StackID: "new", ManualRetry: true})
+	require.NoError(t, err)
+	require.NotNil(t, retry)
+	assert.Equal(t, resumed.DeploymentID, retry.DeploymentID)
+	assert.Equal(t, 2, retry.Number)
+}

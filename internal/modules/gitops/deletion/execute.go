@@ -1,0 +1,182 @@
+package deletion
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+)
+
+const dependencyWait = 15 * time.Second
+
+// Execute runs exclusively on the stack queue. Re-inventory between individual
+// calls so recovery can skip missing IDs without ever acting on replacements.
+func (s *Service) Execute(ctx context.Context, stack, id string) error {
+	var deadline time.Time
+	removed := make(map[string]bool)
+	for ctx.Err() == nil {
+		done, retry, err := s.step(ctx, stack, id, removed, !deadline.IsZero() && time.Now().After(deadline))
+		if err != nil || done {
+			return err
+		}
+		if !retry {
+			deadline = time.Time{}
+			continue
+		}
+		if deadline.IsZero() {
+			deadline = time.Now().Add(dependencyWait)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return ctx.Err()
+}
+
+func (s *Service) step(ctx context.Context, stack, id string,
+	removed map[string]bool, expired bool) (bool, bool, error) {
+	s.gate.RLock()
+	defer s.gate.RUnlock()
+	d, err := s.repo.get(ctx, id)
+	if errors.Is(err, ErrConflict) {
+		return true, false, nil
+	}
+	if err != nil {
+		return true, false, err
+	}
+	if d.Stack != stack || d.Status != confirmed || !s.ready {
+		return true, false, nil
+	}
+	if err = s.check(ctx, d); err != nil {
+		return true, false, err
+	}
+	a, err := d.approval()
+	if err != nil {
+		return true, false, err
+	}
+	p := summary(d)
+	// Keep approved identities visible if their ownership labels disappear.
+	p.watched = a.Targets
+	if err = s.inventory(ctx, &p, d.Instance); err != nil {
+		return true, false, s.fail(ctx, d, "inventory")
+	}
+	if slices.Contains(p.Blockers, "paused") {
+		return true, false, nil
+	}
+	next, valid := remaining(a.Targets, p.Resources)
+	if !valid || len(p.Blockers) > 0 {
+		return true, false, s.fail(ctx, d, "changed")
+	}
+	if next == nil {
+		return true, false, s.repo.db.WithinTransaction(
+			ctx,
+			func(ctx context.Context) error { return s.finish(ctx, d, events.TypeStackDeleted, d.Actor) },
+		)
+	}
+	return s.removeNext(ctx, d, a, next, removed, expired)
+}
+
+func (s *Service) removeNext(ctx context.Context, d row, a approval, next *Resource,
+	removed map[string]bool, expired bool) (bool, bool, error) {
+	var err error
+	// Do not issue a second successful remove while Swarm converges.
+	if removed[next.ID] {
+		if expired {
+			return true, false, s.fail(ctx, d, "docker")
+		}
+		return false, true, nil
+	}
+	if !a.Started {
+		a.Started = true
+		raw, encodeErr := json.Marshal(a)
+		if encodeErr != nil {
+			return true, false, encodeErr
+		}
+		started := d
+		started.Payload = string(raw)
+		if err = s.repo.change(ctx, d, &started); err != nil {
+			return true, false, err
+		}
+		d = started
+	}
+	if err = s.remove(ctx, *next); err != nil {
+		if errors.Is(err, swarm.ErrServiceNotFound) {
+			removed[next.ID] = true
+			return false, false, nil
+		}
+		if !expired && next.Kind != ServiceKind && next.Kind != jobKind {
+			return false, true, nil
+		}
+		return true, false, s.fail(ctx, d, "docker")
+	}
+	removed[next.ID] = true
+	return false, false, nil
+}
+
+func remaining(approved, live []Resource) (*Resource, bool) {
+	var next *Resource
+	for _, r := range live {
+		if !r.Remove {
+			if slices.ContainsFunc(approved, func(x Resource) bool {
+				return x.Remove && (x.ID == r.ID || (x.Kind == r.Kind && x.Name == r.Name))
+			}) {
+				return nil, false
+			}
+			continue
+		}
+		if !slices.Contains(approved, r) {
+			return nil, false
+		}
+		if next == nil || rank(r.Kind) < rank(next.Kind) {
+			next = &r
+		}
+	}
+	return next, true
+}
+
+func rank(kind string) int {
+	const networkLast = 2
+	switch kind {
+	case ServiceKind, jobKind:
+		return 0
+	case "network":
+		return networkLast
+	default:
+		return 1
+	}
+}
+
+func (s *Service) remove(ctx context.Context, r Resource) error {
+	switch r.Kind {
+	case ServiceKind, jobKind:
+		return s.swarm.Services.Remove(ctx, r.ID)
+	case "config":
+		return s.swarm.Configs.Remove(ctx, r.ID)
+	case "secret":
+		return s.swarm.Secrets.Remove(ctx, r.ID)
+	case "network":
+		return s.swarm.Networks.Remove(ctx, r.ID)
+	default:
+		return ErrConflict
+	}
+}
+
+func (s *Service) fail(ctx context.Context, d row, reason string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		failed := d
+		failed.Error, failed.Status = reason, "failed"
+		if err := s.repo.change(ctx, d, &failed); err != nil {
+			return err
+		}
+		return s.publish(ctx, failed, events.TypeStackDeletionFailed, reason)
+	})
+}

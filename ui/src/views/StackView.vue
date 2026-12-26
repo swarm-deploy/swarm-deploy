@@ -8,6 +8,7 @@ import { fetchAlerts, fetchDeployments, fetchStackResources, fetchStack } from "
 import { ApiError } from "../api/client";
 import { fetchServices } from "../api/services";
 import type { Alert, DeploymentSummary, NetworkInfo, ServiceInfo, StackResourceInfo, StackDetailsResponse } from "../api/types";
+import StackDeletionModal from "../components/stack/StackDeletionModal.vue";
 import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppPanel from "../components/common/AppPanel.vue";
@@ -36,6 +37,7 @@ const loading = ref(false);
 const error = ref("");
 const servicesError = ref("");
 const servicesLoading = ref(false);
+const deletionOpen = ref(false);
 const gitops = computed(() => stack.value?.gitops);
 const deploymentsError = ref("");
 const alertsError = ref("");
@@ -112,7 +114,10 @@ async function load() {
 async function loadIdentity(name: string, pageRequest: number): Promise<void> {
   try {
     const response = await fetchStack(name);
-    if (pageRequest === request) stack.value = response;
+    if (pageRequest === request) {
+      stack.value = response;
+      if (response.gitops?.deletion_id && route.query.deletion === response.gitops.deletion_id) deletionOpen.value = true;
+    }
   } catch (reason) {
     if (pageRequest !== request) return;
     if (!(reason instanceof ApiError && reason.status === 404)) error.value = errorMessage(reason);
@@ -147,7 +152,7 @@ async function pauseChanged(): Promise<void> {
   await load();
 }
 
-watch(stackName, () => { void load(); }, { immediate: true });
+watch(stackName, () => { deletionOpen.value = false; void load(); }, { immediate: true });
 onUnmounted(() => { request++; });
 </script>
 
@@ -158,7 +163,10 @@ onUnmounted(() => { request++; });
       <div class="stack-hero-copy">
         <div class="stack-hero-title">
           <h2>{{ stack?.name ?? stackName }}</h2>
-          <span v-if="gitops && !error" class="stack-state" :class="`stack-state--${syncStatus.kind}`">
+          <AppButton v-if="gitops?.deletion_status" compact variant="secondary" @click="deletionOpen = true">
+            {{ t("deletion." + gitops.deletion_status) }}
+          </AppButton>
+          <span v-else-if="gitops && !error" class="stack-state" :class="`stack-state--${syncStatus.kind}`">
             <span class="stack-state-dot" />{{ syncStatus.label }}
           </span>
         </div>
@@ -177,6 +185,7 @@ onUnmounted(() => { request++; });
       <div v-if="stack && gitops && !error" class="stack-hero-actions">
         <button
           type="button"
+          v-if="!gitops.deletion_id"
           class="stack-action-button stack-compare-button"
           :aria-label="t('stack.compareState')"
           :title="t('stack.compareState')"
@@ -193,11 +202,14 @@ onUnmounted(() => { request++; });
         <AppActionMenu :label="t('stack.actions')">
           <template #default="{ close }">
             <button type="button" @click="openPause(close)">{{ syncActionLabel }}</button>
+            <button type="button" @click="close(); deletionOpen = true">{{ t(gitops.deletion_id ? "deletion.review" : "deletion.title") }}</button>
           </template>
         </AppActionMenu>
       </div>
     </header>
 
+    <StackDeletionModal v-if="deletionOpen && gitops" :key="stackName + gitops.deletion_id"
+      :stack="stackName" :request-id="gitops.deletion_id" @close="deletionOpen = false" @changed="deletionOpen = false; load()" />
     <AppTableEmpty v-if="loading" role="status" :message="t('stack.loadingStack')" />
     <AppTableEmpty v-else-if="error" role="alert">
       {{ t('stack.loadError', { error }) }} <AppButton variant="secondary" compact @click="load">{{ t('common.retry') }}</AppButton>

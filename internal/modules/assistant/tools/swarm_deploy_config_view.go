@@ -323,7 +323,7 @@ func projectAlertRouting(spec config.NotificationSpec, telegramConfigured bool) 
 	kinds := [...]alertdomain.AlertKind{
 		alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected, alertdomain.AlertKindGitRepositoryUnavailable,
 		alertdomain.AlertKindServiceDrift, alertdomain.AlertKindMessengerUnavailable,
-		alertdomain.AlertKindMessengerMisconfigured,
+		alertdomain.AlertKindMessengerMisconfigured, alertdomain.AlertKindStackDeletionFailed,
 	}
 	routingSettings := make([]alertRouteSettings, 0, len(kinds))
 	for _, kind := range kinds {
@@ -337,7 +337,8 @@ func projectAlertRouting(spec config.NotificationSpec, telegramConfigured bool) 
 				settings.RecipientPolicy = "disabledForMessengerUnavailable"
 			case alertdomain.AlertKindMessengerMisconfigured:
 				settings.RecipientPolicy = "excludeFailingDestination"
-			case alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected,
+			case alertdomain.AlertKindStackDeletionFailed,
+				alertdomain.AlertKindSyncFailed, alertdomain.AlertKindNodeDisconnected,
 				alertdomain.AlertKindGitRepositoryUnavailable, alertdomain.AlertKindServiceDrift:
 			}
 		}

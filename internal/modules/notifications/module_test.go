@@ -91,3 +91,51 @@ func TestInitModuleIgnoresRetiredNotificationRoute(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, deliveries)
 }
+
+func TestDeletionWebhookIsOptIn(t *testing.T) {
+	ctx := t.Context()
+	received := make(chan eventnotify.ReconciliationPayload, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var message struct {
+			Payload eventnotify.ReconciliationPayload
+		}
+		if assert.NoError(t, json.UnmarshalRead(r.Body, &message)) {
+			received <- message.Payload
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	var endpoint specw.URL
+	require.NoError(t, endpoint.UnmarshalString(server.URL))
+	spec := config.NotificationSpec{Events: map[events.TypeName]config.NotificationEventRoutes{
+		events.TypeNameStackDeletionPending: {Custom: []config.CustomChannel{{
+			Name: "review", Method: http.MethodPost, URL: specw.Env[specw.URL]{Value: endpoint},
+		}}},
+	}}
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	repo := outbox.New(db)
+	bus := dispatcher.NewOutboxDispatcher(repo)
+	require.NoError(t, InitModule(ctx, spec, "", "/", config.LanguageEnglish, bus, repo, db))
+	require.NoError(t, bus.Publish(ctx, &events.StackDeletion{Kind: events.TypeStackDeleted, StackName: "app", RequestID: "old"}))
+	deliveries, err := repo.ListDeliveries(ctx, outbox.ListDeliveriesFilter{})
+	require.NoError(t, err)
+	require.Empty(t, deliveries)
+	const link = "https://example.org/admin/stacks/app?deletion=new"
+	require.NoError(t, bus.Publish(ctx, &events.StackDeletion{
+		Kind: events.TypeStackDeletionPending, StackName: "app", RequestID: "new", URL: link, Revision: "abc",
+	}))
+	handled, err := bus.ProcessNext(ctx)
+	require.NoError(t, err)
+	require.True(t, handled)
+	select {
+	case payload := <-received:
+		require.Equal(t, "new", payload.RequestID)
+		require.Equal(t, "abc", payload.Revision)
+		require.Equal(t, link, payload.URL)
+		require.Contains(t, payload.Message, link)
+	default:
+		t.Fatal("missing review notification")
+	}
+}

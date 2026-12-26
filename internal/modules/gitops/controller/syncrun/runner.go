@@ -23,6 +23,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackplan"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackqueue"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
@@ -72,6 +73,8 @@ type Task struct {
 
 // Runner executes Git polling, complete synchronization runs and scheduled cleanup.
 type Runner struct {
+	// Deletions coordinates removal during configuration acceptance.
+	Deletions         *deletion.Service
 	configStore       *configstore.ConfigStore
 	git               gitx.Repository
 	metrics           *metrics.Group
@@ -86,6 +89,8 @@ type Runner struct {
 
 	dispatchMu   sync.Mutex
 	lastDispatch *dispatch
+	// Only serialized poll and sync runs access this flag. Never trust a cached HEAD after a failed pull.
+	sourceVerified bool
 }
 
 // New creates a synchronization runner from the existing GitOps components.
@@ -120,6 +125,7 @@ func (r *Runner) Poll(ctx context.Context) {
 	defer span.End()
 
 	gitResult, err := r.puller.Pull(ctx, string(TriggerPoll))
+	r.sourceVerified = err == nil
 	if err != nil {
 		tracing.FailSpan(span, err)
 		return
@@ -177,6 +183,9 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 		return
 	}
 	defer r.stacks.Resume()
+	if r.Deletions != nil {
+		defer r.Deletions.BeginReload()()
+	}
 	if err = r.configStore.Reload(ctx, r.git.WorkingDir()); err != nil {
 		r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "configuration reload", err)
 		return
@@ -297,6 +306,17 @@ func (r *Runner) dispatchStacks(
 		})
 	}
 
+	if r.Deletions != nil {
+		work, err := r.Deletions.Accept(ctx, commit)
+		if err != nil {
+			r.stacks.Clear(plan.Changed)
+			return err
+		}
+		for _, d := range work {
+			requests = append(requests, stackloop.ReconciliationRequest{Stack: config.StackSpec{Name: d.Stack},
+				Commit: commit, DeletionID: d.ID, Deletions: r.Deletions})
+		}
+	}
 	dropped, accepted := r.stacks.Replace(ctx, requests, plan.Changed)
 	if !accepted {
 		return errQueueStopped
@@ -317,14 +337,16 @@ func (r *Runner) resolveGitState(
 	if gitResult != nil {
 		return *gitResult, nil
 	}
-	if reason == TriggerInterval {
+	if reason == TriggerInterval && (r.Deletions == nil || r.sourceVerified) {
 		revision, err := r.git.Head(ctx)
 		if err != nil {
 			return gitx.PullResult{}, err
 		}
 		return gitx.PullResult{OldRevision: revision, NewRevision: revision}, nil
 	}
-	return r.puller.Pull(ctx, string(reason))
+	result, err := r.puller.Pull(ctx, string(reason))
+	r.sourceVerified = err == nil
+	return result, err
 }
 
 func (r *Runner) updateState(ctx context.Context, fn func(*model.Runtime)) error {

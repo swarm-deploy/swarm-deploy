@@ -12,6 +12,9 @@ import (
 type OperationType string
 
 const (
+	OperationStackPropose           OperationType = OperationType(config.AssistantToolNameStackPropose)
+	OperationStackConfirm           OperationType = OperationType(config.AssistantToolNameStackConfirm)
+	OperationStackOrphan            OperationType = OperationType(config.AssistantToolNameStackOrphan)
 	OperationServiceRestart         OperationType = OperationType(config.AssistantToolNameServiceRestartTrigger)
 	OperationServiceReplicasSet     OperationType = OperationType(config.AssistantToolNameServiceReplicasSet)
 	OperationServiceSelfHealEnable  OperationType = OperationType(config.AssistantToolNameServiceSelfHealEnable)
@@ -70,6 +73,8 @@ func ValidateIntent(operation *OperationIntent) error {
 		return fmt.Errorf("invalid operation intent: %s", reason)
 	}
 	switch operation.Type {
+	case OperationStackPropose, OperationStackConfirm, OperationStackOrphan:
+		return operation.validateStackTarget()
 	case OperationServiceRestart, OperationServiceSelfHealEnable,
 		OperationServiceSelfHealDisable, OperationServiceImagePin, OperationCronJobStart:
 		if operation.Replicas != nil || operation.Scope != "" || operation.ExpiresAt != nil {
@@ -97,6 +102,13 @@ func ValidateIntent(operation *OperationIntent) error {
 		}
 	default:
 		return invalid("unsupported operation type")
+	}
+	return nil
+}
+
+func (o OperationIntent) validateStackTarget() error {
+	if o.Service != "" || o.Scope != "" || o.Replicas != nil || o.ExpiresAt != nil || o.Stack != "" && o.Target != "" {
+		return fmt.Errorf("invalid operation intent: expected a single stack")
 	}
 	return nil
 }

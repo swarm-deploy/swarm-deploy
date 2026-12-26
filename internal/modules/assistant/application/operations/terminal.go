@@ -11,6 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/imagepin"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
@@ -49,6 +50,20 @@ func FinalizeTerminalToolResult(localizer *texts.Localizer, toolName, result str
 		return finalizeServiceActionResult(localizer, toolName, result)
 	case string(config.AssistantToolNameServiceSelfHealEnable), string(config.AssistantToolNameServiceSelfHealDisable):
 		return finalizeSelfHeal(localizer, toolName, result)
+	case string(OperationStackConfirm), string(OperationStackOrphan), string(OperationStackPropose):
+		var resultPlan deletion.Plan
+		if err := json.Unmarshal([]byte(result), &resultPlan); err != nil {
+			return TerminalToolResult{}, err
+		}
+		reply := terminalText(localizer.Format("result.stack_"+resultPlan.Status, map[string]any{"Stack": resultPlan.Stack}))
+		if resultPlan.Branch != "" {
+			reply.Artifacts = gitPublicationArtifacts(resultPlan.Branch,
+				resultPlan.BranchURL, resultPlan.PullRequestURL, resultPlan.PullRequestNumber)
+			if resultPlan.LastError != "" {
+				reply.Text += " " + localizer.Text("result.stack_pr_failed")
+			}
+		}
+		return reply, nil
 	case string(config.AssistantToolNameServiceImagePin):
 		return finalizeImagePin(localizer, result)
 	case string(config.AssistantToolNameCronJobStart):

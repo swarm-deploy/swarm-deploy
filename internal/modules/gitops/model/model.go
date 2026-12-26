@@ -31,6 +31,10 @@ type Service struct {
 }
 
 type Stack struct {
+	// ID distinguishes successive instances of the same stack.
+	ID string `json:"id,omitempty"`
+	// Accepted records the source fingerprint that last admitted this instance.
+	Accepted string `json:"accepted,omitempty"`
 	// DriftedServices tracks verified drift episodes independently of deployment status.
 	DriftedServices map[string]bool `json:"drifted_services,omitempty"`
 	// SourceDigest is the digest of the source compose file used for deployment.

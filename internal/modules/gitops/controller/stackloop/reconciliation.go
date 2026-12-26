@@ -8,6 +8,7 @@ import (
 	deploymentcontroller "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/controller"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop/preparation"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
@@ -28,6 +29,10 @@ type StackReconciler interface {
 }
 
 type ReconciliationRequest struct {
+	// DeletionID selects a confirmed operation instead of deployment.
+	DeletionID string
+	// Deletions executes the approved request under queue serialization.
+	Deletions *deletion.Service
 	// Stack is the desired stack specification to reconcile.
 	Stack config.StackSpec
 	// Commit is the git revision whose stack definition is applied.

@@ -20,6 +20,17 @@ func (h *handler) resolveStackIdentity(ctx context.Context, name string) (config
 			return stack, nil
 		}
 	}
+	if h.deletions != nil {
+		requests, err := h.deletions.List(ctx)
+		if err != nil {
+			return config.StackSpec{}, err
+		}
+		for _, d := range requests {
+			if d.Stack == name {
+				return config.StackSpec{Name: name}, nil
+			}
+		}
+	}
 	exists, err := h.services.StackExists(ctx, name)
 	if err != nil {
 		return config.StackSpec{}, fmt.Errorf("check catalog stack: %w", err)
@@ -48,7 +59,20 @@ func (h *handler) GetStack(ctx context.Context, params generated.GetStackParams)
 	if err != nil {
 		return nil, err
 	}
+	if stackCfg.ComposeFile == "" && h.deletions != nil {
+		requests, listErr := h.deletions.List(ctx)
+		if listErr != nil {
+			return nil, listErr
+		}
+		for _, d := range requests {
+			if d.Stack == params.Stack {
+				item.DeletionID = generated.NewOptString(d.ID)
+				item.DeletionStatus = generated.NewOptString(d.Status)
+			}
+		}
+	}
 	result.Gitops = generated.NewNilGitOpsStackProjection(generated.GitOpsStackProjection{
+		DeletionID: item.DeletionID, DeletionStatus: item.DeletionStatus,
 		ComposeFile:               item.ComposeFile,
 		Status:                    item.Status,
 		LastError:                 item.LastError,

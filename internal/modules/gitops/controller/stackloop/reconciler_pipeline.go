@@ -27,6 +27,8 @@ const (
 )
 
 type pipelinePayload struct {
+	// StackID identifies the stack instance. Empty denotes the legacy instance.
+	StackID          string
 	TargetServices   []string
 	ServiceCommits   map[string]string
 	AppliedRevisions map[string]deploymentmodel.ServiceRevision
@@ -127,7 +129,7 @@ func postDeploymentFailureCode(step string) string {
 
 func (r *Reconciler) executeDeployment(ctx context.Context, payload *pipelinePayload) error {
 	result, err := r.executor.Execute(ctx, deploymentcontroller.ExecuteRequest{
-		TargetServices: payload.TargetServices, ServiceCommits: payload.ServiceCommits,
+		StackID: payload.StackID, TargetServices: payload.TargetServices, ServiceCommits: payload.ServiceCommits,
 		Stack: payload.Stack, Commit: payload.Commit, Desired: *payload.Desired,
 		SourceChanged: payload.IsNewDigest, ManualRetry: payload.IsManualSync,
 		PreservedServices: payload.PreservedServices,

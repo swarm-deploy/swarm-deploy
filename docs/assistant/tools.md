@@ -45,6 +45,12 @@ history and artifacts; manual job launches go through `cron_job_start` with conf
 Operators can also start a manual run from Realtime.
 Cron tool results are omitted from telemetry tool-result payloads.
 
+### Preview stack deletion
+
+Ask “What would be removed with monitoring?” to use the read-only
+`stack_deletion_preview` tool. It reports the proposed Git changes or the
+current request, live targets, protected resources and blockers.
+
 ## Reading logs
 
 `service_logs_get` and `service_task_logs_get` default to `mode="summary"`. Each call groups
@@ -81,6 +87,15 @@ and cannot be called directly by the model.
 | Cron jobs | `cron_job_start` |
 | GitOps synchronization | `deploy_sync_trigger`, `sync_pause_set`, `sync_pause_resume` |
 | Git proposals | `service_self_heal_enable`, `service_self_heal_disable`, `service_image_pin` |
+| Stack deletion | `stack_delete_propose`, `stack_delete_confirm`, `stack_orphan` |
+
+“Delete stack monitoring” prepares the Git change. Confirm the proposal,
+apply it to the tracked branch and wait for sync. Then ask “Confirm deletion
+of monitoring” or “Keep monitoring unmanaged”. Each write uses a separate
+`operation_prepare` confirmation for the named stack. The confirm operation
+also prepares a retry after failure. If the review expires or targets change,
+request a new plan. Enable only the operations needed in the allowlist.
+Read-only sessions can inspect the plan.
 
 ## Security and controls
 

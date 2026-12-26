@@ -16,6 +16,7 @@ type Subscriber struct {
 	mu            sync.Mutex
 	sync          evaluators.Evaluator
 	gitRepository evaluators.Evaluator
+	deletion      evaluators.Evaluator
 	node          evaluators.Evaluator
 	messenger     evaluators.Evaluator
 	serviceDrift  evaluators.Evaluator
@@ -28,6 +29,7 @@ func NewSubscriber(store domain.Store, lifecycle lifecycle.Lifecycle, stacks con
 	return &Subscriber{
 		sync:          evaluators.NewSyncEvaluator(store, stacks),
 		gitRepository: evaluators.NewGitRepositoryEvaluator(store),
+		deletion:      evaluators.NewDeletionEvaluator(store),
 		node:          evaluators.NewNodeEvaluator(store),
 		messenger:     evaluators.NewMessengerEvaluator(store),
 		serviceDrift:  evaluators.NewServiceDriftEvaluator(store),
@@ -66,6 +68,8 @@ func (s *Subscriber) evaluatorFor(event events.Event) evaluators.Evaluator {
 		return s.sync
 	case *events.GitPullFailed, *events.GitPullSucceeded:
 		return s.gitRepository
+	case *events.StackDeletion:
+		return s.deletion
 	case *events.NodeDisconnected, *events.NodeConnected:
 		return s.node
 	case *events.MessengerUnavailable, *events.MessengerAvailable,
