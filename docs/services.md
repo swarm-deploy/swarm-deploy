@@ -55,6 +55,27 @@ The supported types are `application`, `monitoring`, `delivery`, `reverseProxy`,
 and `mcp`. Without a recognized label, swarm-deploy uses the image name
 (for example, `postgres` maps to `database`) and defaults to `application`.
 
+## Find a service by its Traefik route
+
+Search for the domain or path from a Traefik HTTP router rule. For example,
+this fragment under `services.<name>` adds `app.example.com/api` to **Web Routes**
+on the service page after the next catalog update.
+
+```yaml
+deploy:
+  labels:
+    traefik.http.routers.app.rule: 'Host(`app.example.com`) && PathPrefix(`/api`)'
+    traefik.http.services.app.loadbalancer.server.port: "8080"
+```
+
+The catalog reads Swarm service labels. It lists literal `Host` values,
+including alternatives joined by `||`, with an optional `Path` or `PathPrefix`.
+The address omits the scheme and backend port. A prefix can match many URLs
+and may not serve a page itself.
+
+`traefik.enable=false` skips the service for Traefik discovery. A wildcard,
+regex, negation or unsupported condition skips only the affected router.
+
 ## Inspect live tasks
 
 1. Open **Realtime**, filter by service, stack or state and expand a service.

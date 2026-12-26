@@ -42,9 +42,17 @@ func TestCatalogCollectsDiscoveryAndDeploymentMetadata(t *testing.T) {
 				})
 			catalog := NewCatalog(store, deployments, transactionDB, bus,
 				&swarm.Swarm{Services: services, Images: images, Configs: configs}, enrichment.NewExtractor())
-			labels := map[string]string{labelsdict.ServiceDescription: "Gateway", labelsdict.ServiceManagedLabelKey: "true"}
+			labels := map[string]string{
+				labelsdict.ServiceDescription:                        "Gateway",
+				labelsdict.ServiceManagedLabelKey:                    "true",
+				"traefik.http.routers.app.rule":                      "Host(`app.example.com`) && PathPrefix(`/api`)",
+				"traefik.http.services.app.loadbalancer.server.port": "8080",
+			}
 			container := &dockerswarm.ContainerSpec{Image: "pomerium/pomerium:live", Env: []string{"PRIVATE=value"},
-				Labels: map[string]string{labelsdict.ServiceType: "reverseProxy"},
+				Labels: map[string]string{
+					labelsdict.ServiceType:              "reverseProxy",
+					"traefik.http.routers.ignored.rule": "Host(`container.example.com`)",
+				},
 				Configs: []*dockerswarm.ConfigReference{{ConfigID: "config-id",
 					File: &dockerswarm.ConfigReferenceFileTarget{Name: "/etc/pomerium/config.yaml"}}}}
 			spec := dockerswarm.ServiceSpec{Annotations: dockerswarm.Annotations{Name: "app_gateway", Labels: labels},
@@ -91,8 +99,17 @@ func TestCatalogCollectsDiscoveryAndDeploymentMetadata(t *testing.T) {
 			assert.Equal(t, "Gateway", info.Description)
 			assert.Equal(t, "https://github.com/acme/gateway", info.RepositoryURL)
 			assert.Equal(t, "value", info.Environment["PRIVATE"])
-			require.Len(t, info.WebRoutes, 1)
-			assert.Equal(t, "gateway.example.com", info.WebRoutes[0].From.Domain)
+			assert.ElementsMatch(t, []webroute.WebRoute{
+				{
+					Provider: webroute.ProviderNamePomerium,
+					From:     webroute.Address{Domain: "gateway.example.com", Address: "gateway.example.com"},
+					To:       &webroute.Address{Domain: "api", Address: "api:8080", Port: "8080"},
+				},
+				{
+					Provider: webroute.ProviderNameTraefik,
+					From:     webroute.Address{Domain: "app.example.com", Address: "app.example.com/api"},
+				},
+			}, info.WebRoutes)
 		})
 	}
 }
