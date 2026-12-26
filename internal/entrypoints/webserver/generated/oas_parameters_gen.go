@@ -5239,7 +5239,7 @@ func decodeListCronRunsParams(args [0]string, argsEscaped bool, r *http.Request)
 type ListDeploymentsParams struct {
 	// Exact stack names. Multiple values are combined with OR.
 	Stack []string `json:",omitempty"`
-	// Exact service names from the recorded desired configuration. Multiple values are combined with OR.
+	// Exact service names targeted by any attempt. Multiple values are combined with OR.
 	ServiceName []string `json:",omitempty"`
 	Limit       OptInt32 `json:",omitempty,omitzero"`
 	// Opaque cursor returned by the previous page.

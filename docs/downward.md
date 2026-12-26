@@ -30,7 +30,7 @@ The `{{...}}` values are Docker Swarm template expressions. Docker resolves them
 
 ## Existing environment variables
 
-swarm-deploy does not overwrite Downward variables declared by the service. If a service already defines any of the variables listed above, automatic Downward injection is skipped for that service.
+swarm-deploy keeps each variable you already set in `environment` or `env_file` and adds the missing ones. For example, setting `SWARM_STACK_NAME` yourself still lets Docker fill in `SWARM_TASK_ID` for each task.
 
 Applications can read these variables directly or use the [`swarm-deploy/downward`](https://github.com/swarm-deploy/downward) helpers.
 

@@ -1,7 +1,9 @@
-## Event history
+# Event history
 
-Event details are a public attribute contract. Shared attributes always use the
-following `snake_case` names:
+Open **Events & Alerts** and select **Events** to check deployments,
+manual actions and changes in the cluster. For failed deployments,
+start with [Alerts](notifications.md#alert-lifecycle).
+Use the following attribute names when [querying events](#query-event-history).
 
 | Attribute | Semantics |
 | --- | --- |
@@ -17,8 +19,7 @@ following `snake_case` names:
 
 The obsolete `stack`, `service`, `triggered_by`, and `diagnostic` detail keys are
 not emitted. Event-specific attributes not listed above also use `snake_case`.
-Existing SQLite history rows are not migrated; the standardized keys apply to
-newly persisted events.
+Events recorded before an upgrade can still contain the old keys.
 
 The following table lists events recorded in Event History. You can also use
 their names in [`notifications.events`](notifications.md#template-api) except
@@ -89,11 +90,9 @@ order. Overview reads `/api/v1/deployments` for recent deployments and uses the
 direct event endpoint to open the latest retained webhook receipt reported by
 `GET /api/v1/stacks`.
 
-Runtime history size is bounded by `event.history.capacity`. New projections remove
-oldest entries by publication sequence. SQLite filters and cursor queries run directly
-against the projection; source event IDs prevent duplicate projection.
-
-Set the history capacity in the runtime configuration.
+`event.history.capacity` limits the number of retained events. The default
+is 500. When capacity is reached, the oldest entries are removed first.
+This runtime configuration fragment shows the default.
 
 ```yaml
 # Event history configuration.
@@ -103,4 +102,4 @@ event:
 ```
 
 For Telegram failures, check [messenger health](notifications.md#messenger-health)
-and delivery diagnostics in Outbox status and metrics.
+and [delivery diagnostics](notifications.md#validation-and-runtime-errors).

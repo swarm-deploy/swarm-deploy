@@ -43,6 +43,20 @@ can use specification-only verification. Check live health separately.
 3. If the sample is truncated, follow up on the same nodes and time range. Compare exits
    with replacement starts. A nearby exit alone proves neither replacement nor causation.
 
+## Telegram notifications fail
+
+> Did Telegram recover, and did the failed notification reach its chat?
+
+A `messenger_unavailable` alert for `telegram` describes swarm-deploy's
+request to the Telegram API. Check the [messenger health alert](../notifications.md#messenger-health)
+and ask the assistant to check `outbox_status_get` for delivery failures.
+A response can resolve the alert even if Telegram rejected the message.
+For `messenger_misconfigured`, check the named chat and its routing settings.
+Verify receipt in the chat itself.
+
+If a service such as `assistant-telegram-bot` failed at the same time,
+check its tasks and logs separately before linking the incidents.
+
 ## Other checks
 
 | Question | What to verify |
@@ -50,7 +64,7 @@ can use specification-only verification. Check live health separately.
 | Can I lower the memory limit? | Check peaks, OOM kills, replica skew and placement headroom in Node Journal. Missing samples do not imply zero usage. |
 | Is the certificate valid? | TLS checks run from swarm-deploy. Check the hostname, trust chain and expiry separately from HTTP availability. |
 | Is the Git remote reachable? | Repository diagnostics use the local checkout and the last observed remote result. They do not initiate a fetch. |
-| Are notifications getting through? | Configuration shows the chosen route. Check the Outbox for retries or failures. One snapshot cannot establish a trend. |
+| Is the notification queue growing? | Compare [delivery metrics](../notifications.md#validation-and-runtime-errors) over time. One snapshot cannot establish a trend. |
 
 ## Save a postmortem
 
