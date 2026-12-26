@@ -6,7 +6,7 @@ import { useRoute } from "vue-router";
 import { fetchNetworks } from "../api/cluster";
 import { fetchServiceDeployments, fetchServiceStatus } from "../api/overview";
 import { fetchServices, fetchSwarmServices } from "../api/services";
-import type { NetworkInfo, ServiceDeploymentStatus, ServiceDeploymentResponse, ServiceInfo, ServiceStatusResponse, SwarmService } from "../api/types";
+import type { NetworkInfo, ServiceDeploymentStatus, ServiceDeploymentResponse, ServiceInfo, ServiceStatusResponse, SwarmService, WebRoute } from "../api/types";
 import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
@@ -81,6 +81,13 @@ const repository = computed(() => {
 });
 const links = computed(() => serviceStatus.value?.links ?? []);
 const webRoutes = computed(() => serviceInfo.value?.web_routes ?? []);
+
+function webRouteLabel({ domain, address, port }: WebRoute) {
+  if (!address) return domain;
+  if (!port && (address === domain || address.startsWith(`${domain}/`))) return address;
+  const endpoint = port ? `${address}:${port}` : address;
+  return domain ? `${domain} (${endpoint})` : endpoint;
+}
 
 const deploymentBadges = {
   succeeded: { label: t("common.succeeded"), variant: "success" },
@@ -301,7 +308,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
                 <td>
                   <ul class="service-web-routes">
                     <li v-for="item in webRoutes" :key="`${item.domain}-${item.address}-${item.port}`">
-                      {{ item.domain }} ({{ item.address }}:{{ item.port }})
+                      {{ webRouteLabel(item) }}
                     </li>
                   </ul>
                 </td>

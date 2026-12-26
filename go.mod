@@ -46,7 +46,7 @@ require (
 	github.com/swarm-deploy/downward-otel/go v0.1.0
 	github.com/swarm-deploy/downward/go v0.1.1
 	github.com/swarm-deploy/node-journal/pkg/grpc-api v0.2.2
-	github.com/swarm-deploy/webroute v0.4.0
+	github.com/swarm-deploy/webroute v0.5.0
 	github.com/tg123/go-htpasswd v1.2.4
 	github.com/uptrace/opentelemetry-go-extra/otelsql v0.4.0
 	github.com/uptrace/opentelemetry-go-extra/otelsqlx v0.4.0

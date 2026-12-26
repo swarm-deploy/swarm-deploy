@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"cmp"
 	"net"
 	"net/url"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	serviceType "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/knownapp"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
@@ -31,7 +33,7 @@ func NewBuilder() *Builder {
 }
 
 // Build constructs a graph with direct service dependencies resolved from
-// environment variables and web route upstreams.
+// environment variables, web route upstreams and reverse proxy routes.
 func (b *Builder) Build(services []servicedomain.Info) Graph {
 	serviceByName := make(map[string][]servicedomain.Info, len(services))
 	webRoutesByIndex := make(map[int][]webroute.WebRoute, len(services))
@@ -60,9 +62,7 @@ func (b *Builder) Build(services []servicedomain.Info) Graph {
 			b.resolveDependencies(svc, serviceByName),
 			b.resolveWebRouteDependencies(svc, webRoutes, serviceByName),
 		)
-		if b.isNginxProxy(svc) {
-			depends = b.mergeDependencies(depends, b.resolveNginxProxyDependencies(svc, services, webRoutesByIndex))
-		}
+		depends = b.mergeDependencies(depends, b.resolveProxyDependencies(svc, services))
 
 		nodes = append(nodes, Node{
 			Name:      b.serviceNodeName(svc),
@@ -182,17 +182,29 @@ func (b *Builder) resolveWebRouteDependencies(
 	return b.sortedDependencyNames(dependencyNames)
 }
 
-func (b *Builder) resolveNginxProxyDependencies(
-	source servicedomain.Info,
-	services []servicedomain.Info,
-	webRoutesByIndex map[int][]webroute.WebRoute,
-) []string {
+func (b *Builder) resolveProxyDependencies(source servicedomain.Info, services []servicedomain.Info) []string {
+	var provider webroute.ProviderName
+	switch {
+	case source.KnownApp == knownapp.NginxProxy:
+		provider = webroute.ProviderNameNginxProxy
+	case utils.ImageName(cmp.Or(source.Spec.Image, source.Image)) == "traefik":
+		provider = webroute.ProviderNameTraefik
+	default:
+		return nil
+	}
+
 	dependencyNames := make(map[string]struct{})
 	sourceName := b.serviceNodeName(source)
 
-	for idx, svc := range services {
+	for _, svc := range services {
+		if !b.hasWebRouteProvider(svc.WebRoutes, provider) {
+			continue
+		}
+		if provider == webroute.ProviderNameTraefik && !shareNetwork(source.Spec.Network, svc.Spec.Network) {
+			continue
+		}
 		dependencyName := b.serviceNodeName(svc)
-		if dependencyName == sourceName || !b.hasWebRouteProvider(webRoutesByIndex[idx], webroute.ProviderNameNginxProxy) {
+		if dependencyName == sourceName {
 			continue
 		}
 
@@ -212,8 +224,18 @@ func (b *Builder) hasWebRouteProvider(routes []webroute.WebRoute, provider webro
 	return false
 }
 
-func (b *Builder) isNginxProxy(svc servicedomain.Info) bool {
-	return svc.KnownApp == knownapp.NginxProxy
+func shareNetwork(left, right []swarm.ServiceNetwork) bool {
+	for _, a := range left {
+		if strings.TrimSpace(a.Target) == "" {
+			continue
+		}
+		for _, b := range right {
+			if a.Target == b.Target {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (b *Builder) mergeDependencies(left []string, right []string) []string {
