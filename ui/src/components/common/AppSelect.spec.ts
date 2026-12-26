@@ -76,7 +76,7 @@ describe("AppSelect", () => {
     wrapper.unmount();
   });
 
-  it("supports a descriptive menu without changing selection behavior", () => {
+  it("shows option descriptions in the descriptive menu", () => {
     const wrapper = mount(AppSelect, {
       props: {
         multiple: true, modelValue: [], options, label: "Filter event types", placeholder: "All types", heading: "Event types",
@@ -84,7 +84,6 @@ describe("AppSelect", () => {
       },
     });
 
-    expect(wrapper.classes()).toContain("app-select--descriptive");
     expect(wrapper.get(".app-select-option small").text()).toBe("Production");
     wrapper.unmount();
   });

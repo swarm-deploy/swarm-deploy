@@ -71,9 +71,9 @@ Prioritize SRP and cohesive responsibility boundaries; apply dependency inversio
 - Always log with Go context. Use `slog.InfoContext` instead of `slog.Info`
 
 # Go Testing
-- For asserts use library `github.com/stretchr/testify/assert`. Example: `assert.Equal(t, 123, 123, "they should be equal")`
-- For stoppable asserts use library `github.com/stretchr/testify/require`. Example: `require.Equal(t, 123, 123, "they should be equal")`
-- Use table-driven pattern
+- Follow [the shared testing rules](testing.md). Use table-driven tests for cases that share setup and assertions. Keep a single scenario direct.
+- Use `github.com/stretchr/testify/require` for preconditions and `github.com/stretchr/testify/assert` for independent checks. Prefer `ErrorIs` or `ErrorAs` for typed failures.
+- Use `testing/synctest` for timers, retries and deadlines when possible. Synchronize concurrent work explicitly.
 
 ## Mocking
 - Do not write handwritten fakes, stubs, or mocks when the task requires mocking dependencies.

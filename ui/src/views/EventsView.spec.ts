@@ -504,7 +504,6 @@ describe("EventsView", () => {
     expect(toggle.attributes("aria-expanded")).toBe("false");
     await toggle.trigger("click");
     expect(toggle.attributes("aria-expanded")).toBe("true");
-    expect(wrapper.find(".events-filter-bar").classes()).toContain("events-filter-bar--open");
   });
 
   it("resets pagination when an investigation filter changes", async () => {

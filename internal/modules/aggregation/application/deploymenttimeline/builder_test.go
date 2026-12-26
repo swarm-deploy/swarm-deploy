@@ -273,7 +273,9 @@ func TestJournalReadBudgetAndCursorAnomaly(t *testing.T) {
 		t.Run(fmt.Sprint(repeat), func(t *testing.T) {
 			builder, _, journal := setupBuilder(t, sampleDeployment())
 			calls := 0
-			journal.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ clusterdomain.JournalQuery) (clusterdomain.JournalEventPage, error) {
+			journal.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, query clusterdomain.JournalQuery) (clusterdomain.JournalEventPage, error) {
+				// docs/deployment-timeline.md bounds a build to 20 pages of 100 records.
+				require.Equal(t, 100, query.Limit)
 				calls++
 				cursor := fmt.Sprint(calls)
 				if repeat {
@@ -288,7 +290,7 @@ func TestJournalReadBudgetAndCursorAnomaly(t *testing.T) {
 			if repeat {
 				assert.Equal(t, 2, calls)
 			} else {
-				assert.Equal(t, maxJournalPages, calls)
+				assert.Equal(t, 20, calls)
 			}
 		})
 	}

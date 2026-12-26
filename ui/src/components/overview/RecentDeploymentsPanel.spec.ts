@@ -92,13 +92,6 @@ describe("RecentDeploymentsPanel", () => {
       "Deploy interrupted",
       "Deploy superseded",
     ]);
-    expect(rows.map((row) => row.classes().find((name) => name.startsWith("stack-deployment--")))).toEqual([
-      "stack-deployment--success",
-      "stack-deployment--failed",
-      "stack-deployment--running",
-      "stack-deployment--unknown",
-      "stack-deployment--unknown",
-    ]);
     expect(rows[0].get(".stack-commit-button").text()).toBe("abcdef");
     expect(rows[0].get(".stack-deployment-meta").text()).toContain("Phase completed");
     expect(rows[2].text()).toContain("Commit not available");

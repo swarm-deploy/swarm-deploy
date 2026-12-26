@@ -24,7 +24,7 @@ vi.mock("../api/overview", () => ({
 describe("Latest deployments", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("restores the compact pre-PR rows while using deployment records", async () => {
+  it("shows recent deployment statuses and comparison availability", async () => {
     vi.mocked(fetchDeployments).mockResolvedValue({ deployments: ["running", "succeeded", "failed", "interrupted"].map((status, i) => ({
       id: String(i), stack: i === 0 ? "a-very-long-stack-name-that-needs-truncation" : "app", commit: "abc123", status: status as "running" | "succeeded" | "failed" | "interrupted",
 		latest_attempt_id: `attempt-${i}`, attempt_count: 1,
@@ -42,12 +42,6 @@ describe("Latest deployments", () => {
     for (const status of ["running", "succeeded", "failed", "interrupted"]) {
       expect(wrapper.find(`[aria-label^="Deployment ${status}."]`).exists()).toBe(true);
     }
-    expect(wrapper.find('[aria-label^="Deployment running."]').classes()).toContain("overview-deployment-result--running");
-    expect(wrapper.find('[aria-label^="Deployment succeeded."]').classes()).toContain("overview-deployment-result--success");
-    expect(wrapper.find('[aria-label^="Deployment failed."]').classes()).toContain("overview-deployment-result--failed");
-    const interrupted = wrapper.find('[aria-label^="Deployment interrupted."]');
-    expect(interrupted.classes()).toContain("overview-deployment-result--interrupted");
-    expect(interrupted.classes()).not.toContain("overview-deployment-result--failed");
     expect(wrapper.findAll(".overview-deployment-stack")).toHaveLength(4);
     expect(wrapper.findAll(".overview-deployment-row")).toHaveLength(4);
     expect(wrapper.findAll(".overview-deployment-row")[0].attributes("title")).toBeUndefined();

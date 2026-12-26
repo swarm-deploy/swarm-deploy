@@ -18,12 +18,14 @@ function parameters(message: string): string[] {
 afterEach(() => { i18n.global.locale.value = "en"; });
 
 describe("translation catalogs", () => {
-  it("shares every key and named parameter between English and Russian", () => {
+  it("requires non-empty English and Russian messages with matching keys and parameters", () => {
     const english = flatten(en);
     const russian = flatten(ru);
     expect(Object.keys(russian).sort()).toEqual(Object.keys(english).sort());
 
     for (const [key, message] of Object.entries(english)) {
+      expect(message.trim(), `en.${key}`).not.toBe("");
+      expect(russian[key].trim(), `ru.${key}`).not.toBe("");
       const expected = parameters(message);
       for (const form of [...message.split("|"), ...russian[key].split("|")]) {
         expect(parameters(form), key).toEqual(expected);

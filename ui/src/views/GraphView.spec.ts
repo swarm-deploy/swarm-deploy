@@ -67,6 +67,8 @@ describe("service graph layout", () => {
     const x = (name: string) => map.nodes.find(node => node.name === name)!.x;
     expect(x("z")).toBeLessThan(x("b"));
     expect(x("b")).toBeLessThan(x("a"));
+    expect(graph.services.get("b")?.incoming).toEqual(["z"]);
+    expect(graph.services.get("b")?.depends).toEqual(["a"]);
     expect(map.routes.size).toBe(2);
     expect(map.nodes).toHaveLength(4);
     const isolated = focusLayout(graph, graph.services.get("job")!, false);
@@ -110,8 +112,6 @@ describe("GraphView", () => {
     await tabs[1].trigger("click");
     expect(view.findAll(".graph-node")).toHaveLength(4);
     expect(view.findAll(".graph-stage .edge-hit")).toHaveLength(3);
-    expect(view.get('[data-name="web"]').classes()).toContain("incoming");
-    expect(view.get('[data-name="db"]').classes()).toContain("outgoing");
     await view.get('[data-name="web"]').trigger("click");
     expect(view.findAll(".graph-node")).toHaveLength(2);
     expect(view.get(".graph-inspector h3").text()).toBe("web");

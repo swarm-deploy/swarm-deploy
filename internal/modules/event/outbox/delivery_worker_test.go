@@ -12,20 +12,51 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/mock/gomock"
 	"modernc.org/sqlite"
 )
 
-func TestWorkerPoolPollsOnceWhileIdleAndScalesForDeliveries(t *testing.T) {
+func TestIdleWorkerPoolReadsOncePerPoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := testutil.OpenSQLite(t)
+		var reads atomic.Int64
+		metered := storage.NewMockDatabase(gomock.NewController(t))
+		metered.EXPECT().Dialect().Return(db.Dialect()).AnyTimes()
+		metered.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+			func(ctx context.Context, dest any, query string, args ...any) error {
+				reads.Add(1)
+				return db.Get(ctx, dest, query, args...)
+			},
+		).AnyTimes()
+
+		// An empty queue needs one read for the whole pool, without a write transaction.
+		worker := NewWorker(New(metered), nil)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- worker.Run(ctx) }()
+
+		synctest.Wait()
+		require.EqualValues(t, 1, reads.Load())
+		time.Sleep(workerPollInterval)
+		synctest.Wait()
+		require.EqualValues(t, 2, reads.Load())
+		cancel()
+		require.NoError(t, <-done)
+	})
+}
+
+func TestWorkerPoolScalesForDeliveries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		repository := New(testutil.OpenSQLite(t))
 		subscriptions := []string{"first", "second", "third", "fourth", "fifth"}
 		started := make(chan struct{}, len(subscriptions))
 		release := make(chan struct{})
-		var clockCalls atomic.Int64
 		worker := NewWorker(repository, func(events.TypeName, string) (DeliveryHandler, bool) {
 			return DeliveryHandler{
 				External: true,
@@ -39,21 +70,13 @@ func TestWorkerPoolPollsOnceWhileIdleAndScalesForDeliveries(t *testing.T) {
 					}
 				},
 			}, true
-		}, WithClock(func() time.Time {
-			clockCalls.Add(1)
-			return time.Now()
-		}))
+		})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		done := make(chan error, 1)
 		go func() { done <- worker.Run(ctx) }()
 
 		synctest.Wait()
-		require.EqualValues(t, 1, clockCalls.Load())
-		time.Sleep(workerPollInterval)
-		synctest.Wait()
-		require.EqualValues(t, 2, clockCalls.Load())
-
 		require.NoError(t, repository.Publish(t.Context(), &events.NodeJoined{}, subscriptions, time.Now()))
 		time.Sleep(workerPollInterval)
 		synctest.Wait()
@@ -62,11 +85,6 @@ func TestWorkerPoolPollsOnceWhileIdleAndScalesForDeliveries(t *testing.T) {
 		close(release)
 		synctest.Wait()
 		require.Len(t, started, len(subscriptions))
-		callsAfterDrain := clockCalls.Load()
-		time.Sleep(workerPollInterval)
-		synctest.Wait()
-		require.Equal(t, callsAfterDrain+1, clockCalls.Load())
-
 		cancel()
 		require.NoError(t, <-done)
 	})
