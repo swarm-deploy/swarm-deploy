@@ -114,6 +114,17 @@ Export uses the whole current view, including services outside the visible
 area. A draw.io export preserves dragged positions. Choose **Reset layout**
 to restore automatic placement.
 
+## Traefik dependency graph
+
+**Graph** draws a dependency from a service running the `traefik` image
+to each service with a [Traefik route](#find-a-service-by-its-traefik-route)
+on a shared Docker network, even across stacks. The graph matches network
+IDs. Missing IDs and matching DNS aliases alone do not establish a connection.
+
+If two Traefik instances share a network with the same backend, the graph
+shows both possible connections. It does not check live router configuration.
+The endpoint stays on the backend even when no proxy can be identified.
+
 ## nginx dependency graph
 
 The graph follows static HTTP `proxy_pass` destinations in Docker Configs.
