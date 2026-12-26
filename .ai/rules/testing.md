@@ -15,7 +15,6 @@ apply: always
 ## Check the outcome
 
 - Assert observable results, persisted state, specific errors or external effects. Use independent expectations. Never compute the answer with the implementation under test or duplicate its algorithm.
-- Mock only necessary boundaries. A mock call matters when it represents a contract, such as preventing an unconfirmed write, a second Init Job or a Docker call in catalog mode.
 - Scripted LLM replies can exercise orchestration, context propagation and tool restrictions. Evaluate model judgment and tool choice with real models in `testenv/experiment`.
 - Avoid assertions on private state, source text, prompt wording, internal call order or library behavior. Enforce import boundaries with static analysis. Pin defaults, schemas and limits only where compatibility or an operational guarantee depends on them.
 - Keep unit tests deterministic. Control time and external dependencies. Reserve live services for explicit integration or end-to-end scenarios.
