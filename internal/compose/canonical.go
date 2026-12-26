@@ -27,6 +27,10 @@ func Canonicalize(desired Compose) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	for i := range normalized.Services {
+		service := &normalized.Services[i]
+		service.SecurityOpt = service.SecurityOpt.forDigest()
+	}
 	payload, err := json.Marshal(normalized, digestOptions())
 	if err != nil {
 		return nil, fmt.Errorf("encode effective Compose: %w", err)

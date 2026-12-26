@@ -131,6 +131,7 @@ func copyDesiredResourceFingerprint(target, source map[string]string, name strin
 
 func digestServiceIdentity(desired Compose, resourceDigests map[string]string) (string, error) {
 	service := &desired.Services[0]
+	service.SecurityOpt = service.SecurityOpt.forDigest()
 	service.Networks = digestNetworkAttachments(service.Networks)
 	service.InitJobs = slices.Clone(service.InitJobs)
 	for i := range service.InitJobs {

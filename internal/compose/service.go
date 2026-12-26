@@ -35,6 +35,8 @@ type Service struct {
 	StopGracePeriod string `yaml:"stop_grace_period,omitempty" json:"stop_grace_period,omitempty"`
 	// CapAdd lists Linux capabilities added to the service containers.
 	CapAdd Capabilities `yaml:"cap_add,omitempty" json:"cap_add,omitempty"`
+	// SecurityOpt configures security settings for this service only.
+	SecurityOpt *SecurityOptions `yaml:"security_opt,omitempty" json:"security_opt,omitempty"`
 	// CapDrop lists Linux capabilities removed from the service containers.
 	CapDrop Capabilities `yaml:"cap_drop,omitempty" json:"cap_drop,omitempty"`
 
@@ -239,6 +241,10 @@ func (s *Service) normalizeCommands() error {
 func normalizeServices(services []Service) {
 	for i := range services {
 		service := &services[i]
+		if opts := service.SecurityOpt; opts != nil && !opts.NoNewPrivileges && !opts.DisableAppArmor &&
+			opts.SeccompFile == "" && opts.SeccompDigest == "" {
+			service.SecurityOpt = nil
+		}
 		if service.Healthcheck != nil {
 			health := service.Healthcheck.Canonical()
 			service.Healthcheck = &health
