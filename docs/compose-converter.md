@@ -71,6 +71,7 @@ Other settings include `interval`, `timeout`, `retries`, `start_period` and
 | --- | --- |
 | Process | `user`, `working_dir`, `hostname`, `init`, `tty`, `stdin_open`, `stop_signal` and `stop_grace_period` |
 | Container | `read_only`, `sysctls`, `ulimits` (single value or soft/hard), `oom_score_adj` (−1000 to 1000), `cap_add` and `cap_drop` |
+| Security | `security_opt` for no-new-privileges, AppArmor and a seccomp profile |
 | Name resolution | `dns` and `dns_search` as a string or list, `extra_hosts` as a mapping or list |
 | Windows | `isolation` (`default`, `process` or `hyperv`) and `credential_spec` with exactly one of `config`, `file` or `registry` |
 | Logging | `logging.driver` and `logging.options`. Options require a driver. |
@@ -90,6 +91,34 @@ that must complete before rollout, use [Init Jobs](init-deploy-jobs.md).
 Unknown service options fail validation. Compose `version` and `x-*` metadata
 are accepted. swarm-deploy interprets its own extensions, including
 [`x-swarm-deploy-release`](release-management.md).
+
+### Service security options
+
+Omit `security_opt` to keep Docker defaults. On Linux, add only the settings
+you need. This partial example assumes a profile in the same repository.
+
+```yaml
+services:
+  worker:
+    image: alpine
+    security_opt:
+      - no-new-privileges
+      - seccomp=./profiles/worker.json
+```
+
+- `no-new-privileges` (or `no-new-privileges=true`) prevents processes from
+  gaining privileges when executing a program.
+- `seccomp=<path>` loads a JSON object with a nonempty `defaultAction` from
+  the Compose revision. Use a relative path under the Compose directory.
+  An unreadable or malformed file stops deployment. Docker validates the
+  syscall rules. Changing the profile alone updates services that use it.
+  The profile is visible in the Swarm service spec. Keep secrets out of it.
+- **`apparmor=unconfined` disables Docker's AppArmor profile for the service.**
+  This removes a layer of host protection. Named profiles are unsupported.
+
+Use each option once. The separator can be `=` or `:`. Unknown options and
+`seccomp=unconfined` fail validation. Upgrade the controller before adding
+these settings and verify the resulting task on the target Linux nodes.
 
 ## Modes and restarts
 

@@ -49,7 +49,32 @@ func containerOptions(target *dockerswarm.ContainerSpec, service compose.Service
 		}
 		target.Ulimits = append(target.Ulimits, &container.Ulimit{Name: name, Soft: limit.Soft, Hard: limit.Hard})
 	}
-	return credentialSpec(target, service.CredentialSpec, resolved)
+	if err := credentialSpec(target, service.CredentialSpec, resolved); err != nil {
+		return err
+	}
+	return securityOptions(target, service.SecurityOpt)
+}
+
+func securityOptions(target *dockerswarm.ContainerSpec, opts *compose.SecurityOptions) error {
+	if opts == nil {
+		return nil
+	}
+	if target.Privileges == nil {
+		target.Privileges = &dockerswarm.Privileges{}
+	}
+	target.Privileges.NoNewPrivileges = opts.NoNewPrivileges
+	if opts.DisableAppArmor {
+		target.Privileges.AppArmor = &dockerswarm.AppArmorOpts{Mode: dockerswarm.AppArmorModeDisabled}
+	}
+	if opts.SeccompFile != "" {
+		if len(opts.SeccompProfile) == 0 {
+			return fmt.Errorf("security_opt: seccomp profile not loaded")
+		}
+		target.Privileges.Seccomp = &dockerswarm.SeccompOpts{
+			Mode: dockerswarm.SeccompModeCustom, Profile: slices.Clone(opts.SeccompProfile),
+		}
+	}
+	return nil
 }
 
 func normalizeExtraHostIP(ip string) string {

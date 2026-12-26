@@ -1,6 +1,7 @@
 services:
   whoami:
     image: traefik/whoami:v1.11.0
+    security_opt: [no-new-privileges]
     x-swarm-deploy-release:
       source: testenv
       external_id: whoami@revision-2

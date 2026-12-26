@@ -35,6 +35,8 @@ type Service struct {
 	StopGracePeriod string `yaml:"stop_grace_period,omitempty" json:"stop_grace_period,omitempty"`
 	// CapAdd lists Linux capabilities added to the service containers.
 	CapAdd Capabilities `yaml:"cap_add,omitempty" json:"cap_add,omitempty"`
+	// SecurityOpt configures security settings for this service only.
+	SecurityOpt *SecurityOptions `yaml:"security_opt,omitempty" json:"security_opt,omitempty"`
 	// CapDrop lists Linux capabilities removed from the service containers.
 	CapDrop Capabilities `yaml:"cap_drop,omitempty" json:"cap_drop,omitempty"`
 

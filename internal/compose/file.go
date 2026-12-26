@@ -141,9 +141,8 @@ func (l *fileLoader) Load(ctx context.Context, path string) (*File, error) {
 		return nil, err
 	}
 
-	if err = l.loadEnvFiles(ctx, baseDir, schema.Services); err != nil {
-		err = interpolationSafeError(err, interpolated, "invalid or unreadable env_file")
-		return nil, fmt.Errorf("load env files: %w", err)
+	if err = l.loadServiceFiles(ctx, baseDir, schema.Services, interpolated); err != nil {
+		return nil, err
 	}
 
 	configFiles, err := loadObjectFiles(
@@ -220,6 +219,19 @@ func setConfigData(config *Config, content []byte) {
 func setSecretData(secret *Secret, content []byte) {
 	secret.Data = make([]byte, len(content))
 	copy(secret.Data, content)
+}
+
+func (l *fileLoader) loadServiceFiles(ctx context.Context, baseDir string, services Services, interpolated bool) error {
+	if err := l.loadSeccompProfiles(ctx, baseDir, services); err != nil {
+		return interpolationSafeError(err, interpolated, "invalid or unreadable seccomp profile")
+	}
+
+	if err := l.loadEnvFiles(ctx, baseDir, services); err != nil {
+		err = interpolationSafeError(err, interpolated, "invalid or unreadable env_file")
+		return fmt.Errorf("load env files: %w", err)
+	}
+
+	return nil
 }
 
 func (l *fileLoader) loadEnvFiles(ctx context.Context, baseDir string, services Services) error {
@@ -341,6 +353,11 @@ func computeDigest(
 	)
 
 	computeEnvFilesDigest(hasher, file.Compose.Services)
+	for _, service := range file.Compose.Services {
+		if opts := service.SecurityOpt; opts != nil && opts.SeccompDigest != "" {
+			fmt.Fprintf(hasher, "seccomp/%s/%s", service.Name, opts.SeccompDigest)
+		}
+	}
 
 	return hex.EncodeToString(hasher.Sum(nil))
 }
