@@ -59,6 +59,10 @@ attempts for preparation failures, failed rollouts and interruptions. These
 failures cannot be configured under `notifications.events`. A deferred retry
 does not count as another failed attempt.
 
+Repeated startup failures can trigger a `sync_failed` alert before the rollout
+timeout. See [Diagnose a failed sync](reconciler.md#diagnose-a-failed-sync)
+to check whether swarm-deploy will retry.
+
 If upgrading from file-based history, keep `event-history.json` as an archive.
 swarm-deploy uses SQLite and does not import or delete the old file.
 

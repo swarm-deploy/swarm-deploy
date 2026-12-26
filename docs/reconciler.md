@@ -105,11 +105,33 @@ no expiration. Send `DELETE` to remove that scope's pause.
 | --- | --- |
 | `init_failed` | Inspect the failed job before rerunning it. A nonzero exit code alone does not trigger an automatic retry. Earlier jobs may have completed. |
 | `apply_failed` | Check the named service, resource ownership and [external replica controller](drift.md#replica-ownership-during-deployments). Other services may already have changed. |
-| `convergence_failed` | Inspect the rollout and the failing task. Resolve the cause and retry manually or commit a fix. An unchanged terminal failure gets no automatic retry. |
+| `convergence_failed` | Inspect the rollout and the failing task. Check whether Swarm can still restart the task before retrying manually. |
 | `verification_unknown` or `process_interrupted` | Check live state. The controller could not confirm the outcome and can retry automatically. |
 | `prune_failed` | Check which orphaned services remain. A retry runs cleanup alone if it has no services to apply. |
 
+### Repeated startup failures
+
+A rollout can fail with `convergence_failed` before the usual 10-minute timeout.
+Within one attempt, swarm-deploy starts a 30-second timer when it first sees a
+failed, rejected or orphaned task for a replica slot or eligible global node.
+It needs distinct failed task IDs from the same rollout and slot or node.
+A new failure counts even if Swarm has already created a replacement. A global
+task waiting in `ready` during a restart delay still needs to start, even if
+Swarm reports zero desired tasks.
+
+A slow image pull, an old failure behind a preparing task or an incomplete check
+cannot trigger early failure on its own. A running or completed replacement
+resets the timer. Check the task diagnostics for the cause. The failed attempt
+leaves the last successful deployment unchanged and unverified services still
+need verification.
+
 ### Retry a deployment
+
+After repeated startup failures, automatic retries check the same tasks and
+their replacements without resetting Swarm's restart policy. If Swarm pauses
+the update or exhausts its restarts, automatic retries stop. Fix the cause
+and commit a change or use **Sync now** to start a new task generation for
+a failed service.
 
 Temporary failures and interruptions become eligible for retry after one
 minute. The delay doubles after each failed attempt up to one hour, survives

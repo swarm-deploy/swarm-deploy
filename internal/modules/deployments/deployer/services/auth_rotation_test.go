@@ -88,6 +88,38 @@ func TestAuthRefreshSurvivesConflictsFailuresAndProcessRestart(t *testing.T) {
 	}
 }
 
+func TestAutomaticRetryPreservesTerminalStatusAfterAuthConflict(t *testing.T) {
+	for _, tc := range []struct {
+		state     dockerswarm.UpdateState
+		conflicts int
+	}{
+		{dockerswarm.UpdateStatePaused, 1},
+		{swarm.ServiceUpdateStateFailed, serviceUpdateAttempts},
+	} {
+		t.Run(string(tc.state), func(t *testing.T) {
+			t.Setenv("DOCKER_AUTH_CONFIG", `{"auths":{"registry.example":{"username":"robot","password":"synthetic-token"}}}`)
+			manager := swarm.NewMockServiceManager(gomock.NewController(t))
+			desired := serviceSpec("api", "registry.example/api:1")
+			current := service("api-id", 1, desired)
+			for range tc.conflicts {
+				manager.EXPECT().Inspect(gomock.Any(), desired.Name).Return(current, nil)
+				manager.EXPECT().Update(gomock.Any(), current.ID, current.Version, desired, gomock.Any()).Return(swarm.ErrServiceConflict)
+				current.Version.Index++
+			}
+			current.UpdateStatus = &dockerswarm.UpdateStatus{State: tc.state}
+			manager.EXPECT().Inspect(gomock.Any(), desired.Name).Return(current, nil)
+			generations := map[string]UpdateGeneration{
+				"api": {ServiceID: current.ID, After: time.Now().Add(-time.Minute), Mode: VerifyNewGeneration},
+			}
+			result, err := New(manager, registry.NewAuthManager()).Apply(t.Context(), "demo",
+				[]dockerswarm.ServiceSpec{desired}, ApplyOptions{AutomaticRetry: true, UpdateGenerations: generations})
+			require.NoError(t, err)
+			assert.Empty(t, result.ChangedServices)
+			assert.Equal(t, generations, result.UpdateGenerations)
+		})
+	}
+}
+
 func TestUnchangedServiceAuthLookupFailureIsNotIgnored(t *testing.T) {
 	t.Setenv("DOCKER_AUTH_CONFIG", `{"auths":`)
 	manager := swarm.NewMockServiceManager(gomock.NewController(t))

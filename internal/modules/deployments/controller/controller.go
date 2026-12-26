@@ -31,7 +31,7 @@ const (
 // ErrRegistryAuthRefresh marks credential maintenance failure without a deployment Attempt.
 var ErrRegistryAuthRefresh = errors.New("registry authentication maintenance failed")
 
-// ErrConvergenceFailed identifies a confirmed terminal failure rather than an unknown execution outcome.
+// ErrConvergenceFailed identifies a confirmed convergence failure rather than an unknown execution outcome.
 var ErrConvergenceFailed = waiter.ErrConvergenceFailed
 
 // Executor is the synchronous public deployment execution boundary.
@@ -164,7 +164,7 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 		return c.unchangedResult(ctx, req)
 	}
 
-	options, err := c.stackOptions(ctx, *attempt)
+	options, err := c.stackOptions(ctx, *attempt, req.ManualRetry)
 	if err != nil {
 		completion := Completion{Outcome: CompletionApplyFailed, Diagnostic: err, Retryable: true}
 		result.Status, result.ErrorCode = deploymentmodel.Failed, completion.ErrorCode()
@@ -417,7 +417,10 @@ func (c *Controller) record(req ExecuteRequest, attempt deploymentmodel.Attempt,
 func classifyExecutionFailure(err error) Completion {
 	if deployer.ConvergenceFailed(err) {
 		if errors.Is(err, waiter.ErrConvergenceFailed) {
-			return Completion{Outcome: CompletionConvergenceFailed, Diagnostic: err}
+			return Completion{
+				Outcome: CompletionConvergenceFailed, Diagnostic: err,
+				Retryable: errors.Is(err, waiter.ErrRepeatedTaskFailures),
+			}
 		}
 		return Completion{Outcome: CompletionVerificationInterrupted, Diagnostic: err}
 	}
@@ -448,7 +451,7 @@ func withInitJobLogs(err error) (error, bool) {
 }
 
 func (c *Controller) stackOptions(
-	ctx context.Context, attempt deploymentmodel.Attempt,
+	ctx context.Context, attempt deploymentmodel.Attempt, manualRetry bool,
 ) (deployer.StackOptions, error) {
 	current, err := c.lifecycle.store.Get(ctx, attempt.DeploymentID)
 	if err != nil {
@@ -458,7 +461,10 @@ func (c *Controller) stackOptions(
 		return deployer.StackOptions{}, nil
 	}
 	return deployer.StackOptions{
-		RetryFailedUpdates: attempt.Number > 1,
+		// Automatic retries keep observing the accepted Swarm generation. Only an
+		// explicit retry may replace a generation whose restart policy is exhausted.
+		AutomaticRetry:     attempt.Number > 1 && !manualRetry,
+		RetryFailedUpdates: attempt.Number > 1 && manualRetry,
 		UnresolvedServices: slices.DeleteFunc(slices.Clone(current.Verification.UnresolvedServices), func(name string) bool {
 			return !attempt.Targets(name)
 		}),

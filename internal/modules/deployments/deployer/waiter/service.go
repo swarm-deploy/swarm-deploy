@@ -28,7 +28,7 @@ var serviceWaiterTracer = otel.Tracer(
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer/servicewaiter",
 )
 
-// ErrConvergenceFailed identifies an observed terminal Swarm failure, rather than an observation error.
+// ErrConvergenceFailed identifies a confirmed convergence failure, rather than an observation error.
 var ErrConvergenceFailed = errors.New("service convergence failed")
 
 // ServiceState describes the current convergence state of a service.
@@ -39,7 +39,7 @@ const (
 	ServicePending ServiceState = "pending"
 	// ServiceReady means that the requested verification succeeded; see SpecificationOnly.
 	ServiceReady ServiceState = "ready"
-	// ServiceFailed means that the service cannot converge without another update.
+	// ServiceFailed means that verification failed during this wait.
 	ServiceFailed ServiceState = "failed"
 )
 
@@ -57,17 +57,20 @@ type ServiceProgress struct {
 	Running uint64
 	// SpecificationOnly limits verification to spec acceptance, without checking task health.
 	SpecificationOnly bool
-	// FailedTaskID identifies the task responsible for a confirmed terminal failure.
+	// FailedTaskID identifies the task responsible for a confirmed convergence failure.
 	FailedTaskID string
 	// Message contains a bounded convergence diagnostic.
 	Message string
 
-	taskFault            faults.Coded
-	taskContext          string
-	pendingTaskFaults    []faults.Coded
-	placementConstraints []string
-	taskLookupFailed     bool
-	imageDigest          string
+	taskFault             faults.Coded
+	taskContext           string
+	pendingTaskFaults     []faults.Coded
+	placementConstraints  []string
+	taskLookupFailed      bool
+	needsGlobalNodes      bool
+	startup               *startupObservation
+	startupBudgetExceeded bool
+	imageDigest           string
 }
 
 func (p *ServiceProgress) failTask(task swarm.ServiceTask, message string) {
@@ -92,7 +95,7 @@ type ServiceWaitResult struct {
 	ImageDigests map[string]string
 	// SpecificationOnlyServices lists services verified for spec acceptance rather than task health.
 	SpecificationOnlyServices []string
-	// FailedTasks retains confirmed terminal task failures, ordered by service name.
+	// FailedTasks retains confirmed task failures, ordered by service name.
 	FailedTasks []ServiceProgress
 	// UnresolvedServices contains every target whose last observed state was not ready.
 	UnresolvedServices []string
@@ -207,7 +210,11 @@ func (w *ServiceWaiter) wait(
 			}
 			state.retryPending(span, request.Progress, targets, observeErr)
 		case settled:
-			return state.terminalError()
+			failure := state.terminalError()
+			if state.exhaustedStartupBudget() {
+				return w.withPendingTaskFaults(ctx, failure, state.last)
+			}
+			return failure
 		default:
 			state.lastObservationError = nil
 		}
@@ -275,6 +282,12 @@ func (w *ServiceWaiter) observeTargets(
 	state.observed = len(targets)
 	state.converged = 0
 	settled := true
+	type startupCandidate struct {
+		service  swarm.StackService
+		progress ServiceProgress
+		tasks    []swarm.ServiceTask
+	}
+	var candidates []startupCandidate
 	var observationErrs observationErrors
 	for _, name := range sortedTargetNames(targets) {
 		service := current[name]
@@ -295,7 +308,12 @@ func (w *ServiceWaiter) observeTargets(
 		}
 		progress, err := w.observeService(ctx, name, baseline[name], service,
 			slices.Contains(request.UnresolvedServices, name), request.ExpectedSpecs[name], request.UpdateGenerations[name])
-		state.observe(span, request.Progress, service, progress)
+		progress, candidate := state.observeStartupFailures(service, progress, time.Now())
+		if len(candidate) == 0 {
+			state.observe(span, request.Progress, service, progress)
+		} else {
+			candidates = append(candidates, startupCandidate{service: service, progress: progress, tasks: candidate})
+		}
 		if err != nil {
 			observationErrs = append(observationErrs, err)
 			continue
@@ -309,10 +327,20 @@ func (w *ServiceWaiter) observeTargets(
 			// Keep observing independent targets after a confirmed failure.
 		}
 	}
+	// Only a complete poll can turn a local budget into a failed Attempt.
+	// An unrelated observation error or cancellation keeps the candidate pending.
+	complete := len(observationErrs) == 0 && ctx.Err() == nil
+	for _, candidate := range candidates {
+		progress := candidate.progress
+		if complete {
+			progress.failStartupTasks(candidate.tasks)
+		}
+		state.observe(span, request.Progress, candidate.service, progress)
+	}
 	if len(observationErrs) != 0 {
 		return false, observationErrs
 	}
-	return settled, nil
+	return settled || (complete && len(candidates) != 0), nil
 }
 
 func serviceChanged(before, after swarm.StackService) bool {

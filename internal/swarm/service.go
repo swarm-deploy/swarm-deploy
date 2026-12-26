@@ -76,6 +76,9 @@ type ServiceTask struct {
 	Node string
 	// NodeInfo is the current node snapshot, populated for terminal global-service tasks.
 	NodeInfo *Node
+	// NodeInfoKnown reports that a complete node snapshot was consulted. When true,
+	// a nil NodeInfo means the task's node was absent from that snapshot.
+	NodeInfoKnown bool
 	// Slot is the task slot within a replicated service.
 	Slot int
 	// JobIteration identifies the job execution that created this task; nil for ordinary services.
