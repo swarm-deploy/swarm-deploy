@@ -73,6 +73,7 @@ func (p *Preparer) Load(ctx context.Context, stack config.StackSpec, revision st
 	if err != nil {
 		return nil, err
 	}
+	file.SourcePath = stack.ComposeFile
 	// Preserve the checkout location for resolving relative bind mounts.
 	file.Path = filepath.Join(p.git.WorkingDir(), stack.ComposeFile)
 	return file, nil

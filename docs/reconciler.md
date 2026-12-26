@@ -57,6 +57,13 @@ service's source commit. When a failed or interrupted Deployment recorded
 before Attempts were persisted is retried, its whole-stack outcome is stored
 as the first Attempt.
 
+In the service's **Deployments** section, click the shortened image digest
+to view and copy its full SHA-256 value.
+
+The digest appears only when a deployment succeeds and swarm-deploy confirms
+the same digest across all verified running replicas. Older deployments may
+have no recorded digest.
+
 Deployments persists the explicit target list and each target's digest and source
 commit on the Attempt before execution. An empty list selects no services. A nil list,
 including historical Attempts without this field, selects the whole stack. Success

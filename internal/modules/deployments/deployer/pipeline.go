@@ -207,6 +207,7 @@ func (d *Deployer) waitForStack(ctx context.Context, payload *deployStackPayload
 		ExpectedSpecs:      expected,
 		UnresolvedServices: payload.unresolvedServices,
 	})
+	payload.result.ImageDigests = verification.ImageDigests
 	payload.result.SpecificationOnlyServices = verification.SpecificationOnlyServices
 	payload.result.Verification = deploymentmodel.Verification{
 		Known: true, UnresolvedServices: verification.UnresolvedServices,
@@ -281,6 +282,7 @@ func (d *Deployer) waitForService(ctx context.Context, payload *deployServicePay
 		UpdateGenerations: payload.updateGenerations,
 		ExpectedSpecs:     expectedServiceSpecs(payload.stackName, payload.converted.Services),
 	})
+	payload.result.ImageDigests = verification.ImageDigests
 	payload.result.SpecificationOnlyServices = verification.SpecificationOnlyServices
 	payload.result.Verification = deploymentmodel.Verification{
 		Known: true, UnresolvedServices: verification.UnresolvedServices,

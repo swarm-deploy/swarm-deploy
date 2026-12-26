@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,6 +98,113 @@ func TestServiceWaiterNewReplicatedServiceConvergesAndReportsTransitions(t *test
 	assert.Equal(t, uint64(2), progress[0].Running)
 	assert.Equal(t, ServiceReady, progress[1].State)
 	assert.Equal(t, uint64(3), progress[1].Running)
+}
+
+func TestServiceWaiterReportsVerifiedImageDigest(t *testing.T) {
+	confirmed := "sha256:" + strings.Repeat("a", 64)
+	older := "sha256:" + strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name, image, want string
+		replicas          int
+	}{
+		{name: "matching replicas", image: "api:2@" + confirmed, replicas: 2, want: confirmed},
+		{name: "tag only", image: "api:2", replicas: 2},
+		{name: "malformed digest", image: "api:2@sha256:abc", replicas: 1},
+		{name: "scaled to zero", image: "api:2@" + confirmed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := swarm.NewMockServiceManager(gomock.NewController(t))
+			service := testReplicatedService("api", "api-id", uint64(tc.replicas), serviceWaitTestTime, tc.image)
+			tasks := testRunningTasks(tc.replicas, serviceWaitTestTime, service.ServiceSpec.TaskTemplate)
+			oldTask := testTask("old", 1, swarm.TaskStateShutdown, swarm.TaskStateShutdown, serviceWaitTestTime.Add(-time.Hour))
+			oldTask.Spec = swarm.NewTaskSpec(dockerswarm.TaskSpec{ContainerSpec: &dockerswarm.ContainerSpec{Image: "api:1@" + older}})
+			manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return([]swarm.StackService{service}, nil)
+			manager.EXPECT().ListTasks(gomock.Any(), service.ID).Return(append(tasks, oldTask), nil)
+
+			result, err := newTestServiceWaiter(manager).Wait(t.Context(), ServiceWaitRequest{StackName: "app", ServiceNames: []string{"api"}})
+			require.NoError(t, err)
+			assert.Empty(t, result.UnresolvedServices)
+			if tc.want == "" {
+				assert.Nil(t, result.ImageDigests)
+			} else {
+				assert.Equal(t, map[string]string{"api": tc.want}, result.ImageDigests)
+			}
+		})
+	}
+}
+
+func TestCommonImageDigestRequiresUnanimousSHA256(t *testing.T) {
+	a := "api:2@sha256:" + strings.Repeat("a", 64)
+	b := "api:2@sha256:" + strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name   string
+		images []string
+	}{
+		{name: "different digests", images: []string{a, b}},
+		{name: "missing digest", images: []string{a, "api:2"}},
+		{name: "non-SHA-256 digest", images: []string{"api:2@sha512:" + strings.Repeat("a", 128)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Empty(t, commonImageDigest(tc.images))
+		})
+	}
+}
+
+func TestServiceWaiterUsesOnlyFinalImageEvidence(t *testing.T) {
+	confirmed := "sha256:" + strings.Repeat("a", 64)
+	for _, fails := range []bool{false, true} {
+		name := "recovers without a digest"
+		if fails {
+			name = "fails after another service converged"
+		}
+		t.Run(name, func(t *testing.T) {
+			manager := swarm.NewMockServiceManager(gomock.NewController(t))
+			api := testReplicatedService("api", "api-id", 1, serviceWaitTestTime, "api:2@"+confirmed)
+			worker := testReplicatedService("worker", "worker-id", 1, serviceWaitTestTime, "worker:2")
+			tagOnly := testReplicatedService("api", "api-id", 1, serviceWaitTestTime, "api:2")
+			workerTasks := testRunningTasks(1, serviceWaitTestTime, worker.ServiceSpec.TaskTemplate)
+			calls := []any{
+				manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{api, worker}, nil),
+				manager.EXPECT().ListTasks(gomock.Any(), api.ID).Return(testRunningTasks(1, serviceWaitTestTime, api.ServiceSpec.TaskTemplate), nil),
+				manager.EXPECT().ListTasks(gomock.Any(), worker.ID).Return(nil, nil),
+			}
+			if fails {
+				worker.UpdateStatus = &swarm.ServiceUpdateStatus{State: swarm.ServiceUpdateStatePaused}
+				calls = append(calls,
+					manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{api, worker}, nil),
+					manager.EXPECT().ListTasks(gomock.Any(), api.ID).Return(testRunningTasks(1, serviceWaitTestTime, api.ServiceSpec.TaskTemplate), nil),
+					manager.EXPECT().ListTasks(gomock.Any(), worker.ID).Return(nil, nil),
+				)
+			} else {
+				calls = append(calls,
+					manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{tagOnly, worker}, nil),
+					manager.EXPECT().ListTasks(gomock.Any(), api.ID).Return(nil, nil),
+					manager.EXPECT().ListTasks(gomock.Any(), worker.ID).Return(workerTasks, nil),
+					manager.EXPECT().ListServices(gomock.Any(), gomock.Any()).Return([]swarm.StackService{tagOnly, worker}, nil),
+					manager.EXPECT().ListTasks(gomock.Any(), api.ID).Return(testRunningTasks(1, serviceWaitTestTime, tagOnly.ServiceSpec.TaskTemplate), nil),
+					manager.EXPECT().ListTasks(gomock.Any(), worker.ID).Return(workerTasks, nil),
+				)
+			}
+			gomock.InOrder(calls...)
+			var apiStates []ServiceState
+			result, err := newTestServiceWaiter(manager).Wait(t.Context(), ServiceWaitRequest{
+				StackName: "app", ServiceNames: []string{"api", "worker"},
+				Progress: func(progress ServiceProgress) {
+					if progress.Name == "api" {
+						apiStates = append(apiStates, progress.State)
+					}
+				},
+			})
+			if fails {
+				require.ErrorIs(t, err, ErrConvergenceFailed)
+				assert.Equal(t, []ServiceState{ServiceReady}, apiStates)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, []ServiceState{ServiceReady, ServicePending, ServiceReady}, apiStates)
+			}
+			assert.Nil(t, result.ImageDigests)
+		})
+	}
 }
 
 func TestServiceWaiterRollingUpdateIgnoresOldTasks(t *testing.T) {

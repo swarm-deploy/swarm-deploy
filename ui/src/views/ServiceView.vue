@@ -50,6 +50,7 @@ const networks = ref<NetworkInfo[]>([]);
 const deployments = ref<ServiceDeploymentResponse[]>([]);
 const deploymentsLoading = ref(true);
 const deploymentsError = ref("");
+const selectedImageDigest = ref<string | null>(null);
 const labelsModalOpen = ref(false);
 const syncPauseOpen = ref(false);
 
@@ -161,6 +162,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
   deployments.value = [];
   deploymentsLoading.value = true;
   deploymentsError.value = "";
+  selectedImageDigest.value = null;
   labelsModalOpen.value = false;
   syncPauseOpen.value = false;
 
@@ -362,6 +364,14 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
                   <code v-if="deployment.application_revision" class="service-application-revision" :title="deployment.application_revision">
                     <span class="sr-only">{{ t('service.applicationRevision') }} </span>{{ shortCommitHash(deployment.application_revision, 8) }}
                   </code>
+                  <button
+                    v-if="deployment.image_digest"
+                    type="button"
+                    class="service-image-digest"
+                    :aria-label="t('service.showImageDigest', { digest: deployment.image_digest })"
+                    :title="deployment.image_digest"
+                    @click.stop="selectedImageDigest = deployment.image_digest"
+                  >{{ deployment.image_digest.replace(/^sha256:/, '').slice(0, 8) }}…</button>
                 </td>
                 <td><AppStatusBadge :variant="deploymentBadge(deployment.status).variant" filled>{{ deploymentBadge(deployment.status).label }}</AppStatusBadge></td>
                 <td><time :datetime="deployment.created_at">{{ formatDate(deployment.created_at) }}</time></td>
@@ -372,6 +382,16 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
         </div>
       </div>
     </template>
+
+    <AppModal :open="selectedImageDigest !== null" labelledby="service-image-digest-title" @close="selectedImageDigest = null">
+      <template #title>
+        <h2 id="service-image-digest-title">{{ t('service.imageDigest') }}</h2>
+      </template>
+      <div class="modal-body service-image-digest-value">
+        <code>{{ selectedImageDigest }}</code>
+        <AppCopyButton :value="selectedImageDigest" :label="t('service.copyImageDigest')" />
+      </div>
+    </AppModal>
 
     <AppModal
       :open="labelsModalOpen"
@@ -699,6 +719,37 @@ button.service-entity {
 .service-deployment-open {
   padding: 1px 5px;
   font-size: 1rem;
+}
+
+.service-image-digest {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--interactive-primary);
+  font-size: inherit;
+  text-decoration: underline;
+  white-space: normal;
+}
+
+.service-image-digest:hover {
+  background: transparent;
+  transform: none;
+  filter: none;
+}
+
+.service-image-digest-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.service-image-digest-value code {
+  overflow-wrap: anywhere;
 }
 
 .service-labels-modal-body {

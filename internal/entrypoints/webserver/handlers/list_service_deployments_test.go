@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -126,9 +127,19 @@ func TestListServiceDeploymentsFollowsAttemptTargets(t *testing.T) {
 		deploymentcontroller.StartOptions{TargetServices: []string{"api"}, ManualRetry: true})
 	require.NoError(t, err)
 	require.NotNil(t, retry)
-	require.NoError(t, svc.Complete(ctx, retry.ID, deploymentcontroller.Completion{Outcome: deploymentcontroller.CompletionSucceeded}))
-	assert.Equal(t, generated.ServiceDeploymentStatusFailed, history("worker")[0].Status)
-	assert.Equal(t, generated.ServiceDeploymentStatusSucceeded, history("api")[0].Status)
+	digest := "sha256:" + strings.Repeat("a", 64)
+	require.NoError(t, svc.Complete(ctx, retry.ID, deploymentcontroller.Completion{
+		Outcome: deploymentcontroller.CompletionSucceeded, ImageDigests: map[string]string{"api": digest},
+	}))
+	worker, api = history("worker"), history("api")
+	assert.Equal(t, generated.ServiceDeploymentStatusFailed, worker[0].Status)
+	assert.False(t, worker[0].ImageDigest.Set)
+	require.Len(t, api, 2)
+	assert.Equal(t, generated.ServiceDeploymentStatusSucceeded, api[0].Status)
+	assert.Equal(t, generated.NewOptString(digest), api[0].ImageDigest)
+	assert.Equal(t, "api:v1", api[0].Image)
+	assert.Equal(t, "v1", api[0].ImageVersion)
+	assert.False(t, api[1].ImageDigest.Set)
 
 	// Deployments recorded before Attempts were persisted remain whole-stack.
 	_, err = db.Exec(ctx, "DELETE FROM deployment_attempts WHERE deployment_id = ?", initial.DeploymentID)

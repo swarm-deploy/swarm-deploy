@@ -67,6 +67,7 @@ type ServiceProgress struct {
 	pendingTaskFaults    []faults.Coded
 	placementConstraints []string
 	taskLookupFailed     bool
+	imageDigest          string
 }
 
 func (p *ServiceProgress) failTask(task swarm.ServiceTask, message string) {
@@ -87,6 +88,8 @@ type ServiceProgressCallback func(ServiceProgress)
 
 // ServiceWaitResult contains the final verification obligations, including targets never observed.
 type ServiceWaitResult struct {
+	// ImageDigests maps short service names to image digests confirmed by running tasks.
+	ImageDigests map[string]string
 	// SpecificationOnlyServices lists services verified for spec acceptance rather than task health.
 	SpecificationOnlyServices []string
 	// FailedTasks retains confirmed terminal task failures, ordered by service name.
@@ -161,7 +164,11 @@ func (w *ServiceWaiter) Wait(ctx context.Context, request ServiceWaitRequest) (S
 	}()
 
 	waitErr = w.wait(ctx, span, request, &state)
-	return state.result(), waitErr
+	result := state.result()
+	if waitErr != nil {
+		result.ImageDigests = nil
+	}
+	return result, waitErr
 }
 
 func (w *ServiceWaiter) wait(
