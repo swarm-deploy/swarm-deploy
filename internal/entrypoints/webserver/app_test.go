@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
+	"image"
 	"image/png"
 	"io/fs"
 	"net/http"
@@ -427,10 +428,11 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 				want, err := fs.ReadFile(uiFS, shortcutIconPaths[i])
 				require.NoError(t, err)
 				assert.Equal(t, want, data)
-				image, err := png.Decode(bytes.NewReader(data))
+				iconImage, err := png.Decode(bytes.NewReader(data))
 				require.NoError(t, err)
-				assert.Equal(t, 192, image.Bounds().Dx())
-				assert.Equal(t, 192, image.Bounds().Dy())
+				assert.Equal(t, 192, iconImage.Bounds().Dx())
+				assert.Equal(t, 192, iconImage.Bounds().Dy())
+				assert.True(t, hasVisiblePixel(iconImage), "%s is fully transparent", shortcutIconPaths[i])
 			}
 
 			var icons []string
@@ -444,6 +446,18 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 			}, icons)
 		})
 	}
+}
+
+func hasVisiblePixel(img image.Image) bool {
+	bounds := img.Bounds()
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			if _, _, _, alpha := img.At(x, y).RGBA(); alpha != 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func findPWAElement(t *testing.T, parent *html.Node, tag, rel string) *html.Node {

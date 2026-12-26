@@ -14,9 +14,13 @@ func TestBuildSystemPrompt(t *testing.T) {
 	assert.Contains(t, writable, "catalog-marker")
 	assert.True(t, strings.HasSuffix(writable, "custom-marker"))
 	assert.NotContains(t, writable, "{{")
+	assert.Contains(t, writable, writableAccessPolicy)
+	assert.NotContains(t, writable, readOnlyAccessPolicy)
 	assert.NotContains(t, writable, "operation_blocked")
 
 	readOnly := buildSystemPrompt("", "", "language-marker", 37, true)
+	assert.Contains(t, readOnly, readOnlyAccessPolicy)
+	assert.NotContains(t, readOnly, writableAccessPolicy)
 	assert.Contains(t, readOnly, "operation_blocked")
 	assert.Equal(t, strings.TrimSpace(readOnly), readOnly)
 }

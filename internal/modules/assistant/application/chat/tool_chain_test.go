@@ -199,6 +199,10 @@ func TestAssistantToolExecutionLimitDoesNotExecuteBeyondBudget(t *testing.T) {
 	assert.Contains(t, response.Answer, "I reached the tool execution limit")
 	require.Len(t, requests, engine.MaxToolIterations+1,
 		"bounded tool-generating completions and one finalization are expected")
+	for i, name := range toolNames {
+		assert.Contains(t, capturedToolNames(requests[i]), name, "tool missing in round %d", i+1)
+		assert.False(t, requestContains(requests[i], engine.ToolLimitFinalAnswer), "premature finalization in round %d", i+1)
+	}
 	assert.Empty(t, requests[engine.MaxToolIterations].Tools)
 	assert.True(t, requestContains(requests[engine.MaxToolIterations], engine.ToolLimitFinalAnswer))
 }

@@ -113,15 +113,22 @@ describe("AppDrawer", () => {
     expect(wrapper.emitted("close")).toHaveLength(1);
   });
 
-  it("stays open after a short slow drag", () => {
+  it("follows a short slow drag and returns to its starting position", async () => {
     vi.useFakeTimers();
     const wrapper = drawer();
     const dragZone = wrapper.get(".app-drawer-drag-zone");
+    const panel = wrapper.get<HTMLElement>('[role="dialog"]').element;
+    const initialTransform = panel.style.transform;
 
     pointer(dragZone.element, "pointerdown", 100);
     vi.advanceTimersByTime(70);
     pointer(dragZone.element, "pointermove", 120);
+    await wrapper.vm.$nextTick();
+    expect(panel.style.transform).not.toBe(initialTransform);
+
     pointer(dragZone.element, "pointerup", 120);
+    await wrapper.vm.$nextTick();
+    expect(panel.style.transform).toBe(initialTransform);
     expect(wrapper.emitted("close")).toBeUndefined();
   });
 });

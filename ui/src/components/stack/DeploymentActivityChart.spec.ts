@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchStackDeploymentActivity } from "../../api/overview";
 import type { DeploymentActivityInterval, DeploymentActivityResponse } from "../../api/types";
+import { t } from "../../i18n";
 import DeploymentActivityChart from "./DeploymentActivityChart.vue";
 
 const chartMocks = vi.hoisted(() => ({
@@ -69,16 +70,16 @@ describe("DeploymentActivityChart", () => {
     expect(wrapper.findAll(".app-stacked-chart-summary dd").map((item) => item.text())).toEqual([
       "9", "4", "2",
     ]);
+    const statuses = ["succeeded", "failed", "running", "interrupted", "superseded"].map((key) => t(`common.${key}`));
+    const legend = wrapper.get(`ul[aria-label="${t("deployments.statuses")}"]`);
+    expect(legend.isVisible()).toBe(true);
+    expect(legend.findAll("li").map((item) => item.text())).toEqual(statuses);
+
     const option = chartMocks.setOption.mock.calls.at(-1)?.[0] as {
       series: Array<{ name: string; data: number[] }>;
     };
-    expect(option.series.map((series) => [series.name, series.data.at(-1)])).toEqual([
-      ["Succeeded", 4],
-      ["Failed", 2],
-      ["Running", 1],
-      ["Interrupted", 1],
-      ["Superseded", 1],
-    ]);
+    expect(option.series.map((series) => series.name)).toEqual(statuses);
+    expect(option.series.map((series) => series.data.at(-1))).toEqual([4, 2, 1, 1, 1]);
     wrapper.unmount();
   });
 
