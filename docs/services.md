@@ -1,88 +1,92 @@
-# Services catalog
+# Service catalog
 
-At startup, swarm-deploy lists existing Docker Swarm services once, including managed
-and external services in stacks and standalone services. It filters deployment Init Jobs
-by their namespaced label before reading environment, configs or image metadata.
-Bootstrap runs asynchronously after all event consumers register, alongside HTTP and
-the Event worker. HTTP and `DeploySuccess` processing do not wait for discovery.
+Use the catalog to find a service, its image, links and dependencies.
+For the current replica count or the reason a task stopped, open
+[Realtime](#inspect-live-tasks).
 
-One shared **30-second deadline** covers listing, enrichment and saving the complete
-result. It inherits application lifecycle cancellation. A list failure, deadline or
-cancellation discards the incomplete result, retains existing catalog data and logs a
-diagnostic. There are no automatic retries. Optional enrichment failures can retain the
-listed service's basic identity and spec, but cancellation stops the whole pass.
+## Which services appear
 
-The `services` table in `<dataDir>/swarm-deploy.sqlite` has a nullable `managed_by`
-column: `'gitops'` means GitOps owns the catalog row; `NULL` means external ownership.
-Migration `0020_service_catalog_ownership.sql` assigns `'gitops'` to **every existing
-row**, independently of Docker labels. Docker identity remains in the JSON payload; the API `managed` flag is derived solely from `managed_by`.
+- At startup, swarm-deploy scans the cluster once for services in stacks
+  and standalone services. Temporary Init Jobs are excluded. The UI can
+  open while discovery is still running.
+- A successful GitOps deployment updates the catalog for that stack. A
+  matching external entry can become managed. The **External** badge in
+  the stack table marks services outside GitOps catalog ownership.
+- Manually created services can be missing until the next restart. If
+  startup discovery fails or exceeds 30 seconds, the previous catalog
+  remains available. Check the controller logs. Discovery does not retry
+  until restart. The assistant's search index can lag a catalog update.
 
-Bootstrap inserts external entries and updates/removes only external entries. It skips
-conflicts with GitOps-owned rows, including services adopted while discovery was running.
-It removes absent external entries only after a complete successful discovery. The
-`DeploySuccess` subscriber can adopt external entries, updates the managed part of its
-stack, and removes only stale GitOps-owned entries, preserving external neighbors.
-Ownership conditions are enforced by SQL inside the write transaction.
+A standalone search result opens Realtime filtered to that service.
+For API access, `GET /api/v1/services` returns the
+[service catalog](../api/resources/services.yaml). Use `full_name` for
+the Docker name and `stack` and `name` for the Compose identity. Standalone
+services have an empty `stack`. Older entries can lack a Docker ID.
 
-`internal/modules/resources/service/application` coordinates both operations:
-`ReplaceUnmanagedSnapshot` applies discovery; `ApplyDeployment` applies deployment data
-with existing source receipt and current-baseline guards. Catalog also owns discovery,
-Docker inspection and a shared enrichment path for environment, image labels, configs,
-metadata and web routes. It loads the sanitized desired snapshot for deployments, keeping
-the desired image and config payload precedence distinct from live observations.
-Bootstrap only supplies the lifecycle deadline; the subscriber only forwards deployment
-facts. Catalog collects data outside the write transaction. The repository
-owns SQL and actual change detection; the application atomically commits catalog changes
-and `ServiceCatalogUpdated` through the existing Outbox. Neither operation emits a
-catalog event for unchanged data; a new deployment receipt may still be saved.
+`managed` reports who maintains the catalog entry. It can differ from
+the [prune label](prune.md) on the live service. When upgrading from a
+catalog without ownership tracking, existing entries are treated as
+GitOps-managed regardless of their Docker labels.
 
-An empty event `StackName` requests a full refresh of the final catalog, including both
-GitOps-owned and external entries. A non-empty stack requests a stack-scoped refresh.
-Assistant RAG consumes these events asynchronously, so the index may briefly lag updates.
-Resources does not invoke Assistant directly.
+## Set a description and type
 
-There is no service watcher or periodic catalog reconciliation: services created manually
-after the startup pass are discovered on the next restart. Standalone GitOps adoption,
-stack selection and removal of the original Docker service remain outside this change.
+To override discovery for a service, add these labels to its Compose
+definition. This fragment belongs under `services.<name>`.
 
-The stack service table displays **External** for services without GitOps catalog ownership; GitOps-owned services have no ownership badge. Standalone services
-are discoverable through catalog search and Realtime; search opens Realtime filtered
-to the standalone service rather than a stack details route. Assistant `service_list`
-and RAG expose the same safe Docker identity and managed state; RAG documents exclude
-environment values.
+```yaml
+deploy:
+  labels:
+    org.swarm-deploy.service.description: "Public API for the shop"
+    org.swarm-deploy.service.type: "application"
+```
 
-You can retrieve collected metadata via API:
+Service labels take priority over container labels. Without a description,
+swarm-deploy checks `org.opencontainers.image.description` and then
+`org.opencontainers.image.title`. For each key it checks the service,
+container and image in that order.
 
-- `GET /api/v1/services`
+The supported types are `application`, `monitoring`, `delivery`, `reverseProxy`,
+`database`, `secretManager`, `cronManager`, `deploymentManagementSystem`
+and `mcp`. Without a recognized label, swarm-deploy uses the image name
+(for example, `postgres` maps to `database`) and defaults to `application`.
 
-Response item fields:
+## Inspect live tasks
 
-- `name` - service name inside a stack, or the Docker name for a standalone service
-- `stack` - stack name; empty for standalone services
-- `docker_id` - Docker service ID (empty for legacy catalog entries without live inspection)
-- `full_name` - full Docker service name, including any stack prefix
-- `managed` - whether `managed_by` is `'gitops'`
-- `description` - resolved service description
-- `type` - one of: `application`, `monitoring`, `delivery`, `reverseProxy`, `database`
-- `image` - service image reference
+1. Open **Realtime**, filter by service, stack or state and expand a service.
+2. Select the task by ID and timestamp. Several tasks can share a slot
+   after a restart. Open the error or task details to inspect the failure
+   and check that task's logs.
+3. Refresh to check the replacement task. Automatic refresh defaults to
+   five seconds. Choose **Off** to keep a snapshot while investigating.
 
-## Description resolving strategy
+**Runtime actions can interrupt work.** They leave Compose in Git unchanged.
 
-Priority (top to bottom):
+- **Scale replicas** changes a replicated service's desired count. For a
+  GitOps service, select [Pause Sync](reconciler.md#pause-sync-policy)
+  before scaling if the change should survive reconciliation. If scaling
+  fails after pausing, the pause stays active. Retry only repeats scaling.
+- **Restart service** temporarily scales the service to zero before
+  restoring the previous replica count.
+- **Run again** on a replicated job stops its current tasks and resets
+  completion progress. Check for side effects before confirming.
 
-1. Service label `org.swarm-deploy.service.description`
-2. Container label `org.swarm-deploy.service.description`
-3. Label `org.opencontainers.image.description` (service -> container -> image)
-4. Label `org.opencontainers.image.title` (service -> container -> image)
+## Explore and export dependencies
 
-## Type resolving strategy
+Open **Graph** and search for a service or endpoint. The graph infers
+connections from environment variables and web routes in the catalog.
+It does not measure live traffic or determine deployment order.
 
-Priority (top to bottom):
+1. In **Map**, select a service. **Depends on** lists its dependencies.
+   **Dependents** lists services that use it.
+2. Select the same service again or choose **Focus** to show only its
+   direct connections. Switch back to **Map** to include the whole catalog.
+3. Choose **Export**. Download PNG for an image, draw.io (`.drawio`) for
+   an editable diagram, or Mermaid (`.mmd`) for text. **Copy Mermaid**
+   puts the source on the clipboard.
 
-1. Service label `org.swarm-deploy.service.type`
-2. Container label `org.swarm-deploy.service.type`
-3. Built-in image dictionary by normalized image name (for example `postgres -> database`, `traefik -> reverseProxy`)
-4. Fallback to `application`
+Export uses the whole current view, including services outside the visible
+area. A draw.io export preserves dragged positions. Choose **Reset layout**
+to restore automatic placement.
 
 ## nginx dependency graph
 

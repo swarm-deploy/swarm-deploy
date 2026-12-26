@@ -1,14 +1,17 @@
 # Notifications
 
-Event notifications are opt-in under `notifications.events`. Alert notifications are
-automatic when Telegram and its `default` chat are configured. Telegram bot credentials,
-proxy and named chat destinations are configured once in `notifications.messengers.telegram`.
-Each Telegram rule accepts `chats` as a single name or array of names; omitting it
-selects `default`. An unknown, empty or repeated destination is a configuration error.
-The `message` field uses Go `text/template`; omitting it selects the standard template.
-The removed `notifications.on` key is rejected; no compatibility alias is provided.
-Existing configurations with `notifications.events.SendNotificationFailed` load
-with a startup warning. Remove this retired route from the configuration.
+Configure the bot token, proxy and named chats under
+`notifications.messengers.telegram`. Telegram requires a `default` chat.
+Once configured, it sends [alert notifications](#alert-lifecycle)
+automatically. To receive events such as `DeploySuccess`, add a rule
+under `notifications.events`. See the [example](#example).
+
+- Set `chats` to a name or list of names. Omitting it selects `default`.
+  Unknown names, duplicates and empty destinations fail validation.
+- Set `message` to a Go template or omit it to use the standard message.
+- When upgrading, replace `notifications.on` with `notifications.events`.
+  The old key prevents startup. Remove `notifications.events.SendNotificationFailed`
+  if present. This retired route triggers a startup warning.
 
 ## Notification actions
 
@@ -18,87 +21,69 @@ opening or resolution opens the alert. The URL combines `web.origin`, `web.baseP
 and the application route. Without `web.origin`, notifications do not include actions.
 
 Action labels follow `system.language`. Telegram renders actions as one inline button
-per row. Custom webhooks receive the same transport-neutral `actions` JSON array next
-to `Payload`; receivers decide how to present it. Notification routes do not accept a
-`buttons` field.
+per row. Custom webhooks receive an `actions` array alongside `Payload`.
+Notification routes do not accept a `buttons` field.
 
 ## Alert lifecycle
 
 Notification configuration uses the exact PascalCase alert names `SyncFailed`,
 `NodeDisconnected`, `GitRepositoryUnavailable`, `ServiceDrift`,
 `MessengerUnavailable`, and `MessengerMisconfigured`.
-The special `default` key remains the fallback rule. Internal alert kinds and
-fingerprints keep their existing snake_case identifiers.
-A kind rule replaces `alerts.default`, and an omitted `alerts.default` selects built-in
-opened and resolved messages in Telegram chat `default`. Configuring Telegram requires
-that chat. Without Telegram, alerts continue to be stored and shown in the UI.
+Each named rule replaces `notifications.alerts.default` for that kind.
+With no matching rule and no fallback, Telegram sends the built-in opening
+and resolution messages to the `default` chat. Alerts remain available in
+the UI even without Telegram.
 
 An alert sends one new message when opened. Repeated detections update its alert record
-without sending another message. Resolution replies to or edits that initial message;
-`reply` is the default action. A new opening after resolution has a new alert ID and a
-new initial message.
+without sending another message. On resolution, `reply` (default) sends a reply
+and `edit` updates the original message. A new opening after resolution has a
+new alert ID and a new initial message.
 
 Alert history retains every open alert and the 100 most recently resolved alerts across
 all kinds and resources. The standard Git resolution message reports when a repository
 was removed from configuration. When access returns, it reports recovery.
 
-Each alert rule may route to one chat (`chats: deployments`) or several
-(`chats: [default, infrastructure]`). An omitted `chats` selects `default`.
-Empty lists, unknown names and repeated names are errors. The initial physical chat ID
-and topic are persisted, so resolution uses the original destination even if an alias
-changes or is removed at the next restart. If the original bot credentials are no
-longer available, its Outbox delivery records an error for inspection and replay.
+Resolution uses the original chat and topic even if you rename or remove
+the alias. Losing access to the original destination can prevent
+delivery. Check the [delivery diagnostics](#validation-and-runtime-errors).
 
-Alert templates use the shared Go template renderer. The typed fields at the root are
-`ID`, `Kind`, `Title`, `Message`, `ResourceType`, `ResourceID`, `OpenedAt`,
-`DeploymentID`, `ResolvedAt` (`*time.Time`), `Resolution` and `ResolutionReason`.
-For example, `{{ .ResourceID }}` is valid; `.alert.Title` and `.event.StackName` are not.
-`DeploymentID` is populated for synchronization failures created after a deployment
-Attempt starts. A notification can link directly to its UI modal with
+Alert templates expose `ID`, `Kind`, `Title`, `Message`, `ResourceType`, `ResourceID`, `OpenedAt`,
+`DeploymentID`, `ResolvedAt`, `Resolution` and `ResolutionReason`.
+Use `{{ .ResourceID }}` to identify the affected resource.
+`DeploymentID` is populated for synchronization failures after a deployment
+attempt starts. A notification can link directly to its UI modal with
 `/deployments?deployment_id={{ .DeploymentID }}`. Preparation failures may leave it empty.
 Custom opened and resolved templates are validated when configuration loads, with the
 exact path such as `notifications.alerts["SyncFailed"].telegram[0].resolved.message`
 in an error.
 
-The internal `AlertOpened` and `AlertResolved` transitions join the SQLite transaction
-that changes the alert, but are not written to Event History. Telegram calls run later
-through the existing Outbox, independently for each physical recipient. Retries,
-leases, replay and acknowledgement are shared with event notifications. Opened delivery
-precedes resolved delivery for each recipient. A temporary Telegram error is retried;
-an invalid original message reference falls back to a regular resolution message.
-Without an original message ID, resolution also sends a regular message.
-
-The initial SQLite schema has one `notification_messages`
-row per alert ID, messenger, bot identity, chat ID and thread ID. It stores the initial
-message ID and send time, the processed resolution time and action, and a reply message
-ID when applicable. Resolved links are removed only after their lifecycle events have
-left the Outbox; open links have no TTL. There is no second delivery queue. Successful
-database recording prevents repeat sends on replay, but a crash after Telegram accepts
-a call and before its receipt is stored can duplicate a message. Telegram delivery is
-therefore at least once, not exactly once.
+Open **Events & Alerts** and select **Alerts** to see openings and resolutions. They have no
+[Event History](event-history.md) entries. Delivery is independent for
+each recipient. Temporary Telegram errors are retried. If the original
+message is missing or can no longer be used, a resolution can arrive as
+a separate message. A crash after Telegram accepts a message but before
+swarm-deploy records the result can cause a duplicate.
 
 ## Messenger health
 
-Telegram request attempts for event notifications and ordinary alerts publish
-internal messenger health observations. Transport
-failures and HTTP 5xx responses open or update one `messenger_unavailable` alert with
-resource ID `telegram`. Any non-5xx Telegram response resolves it, even when the
-notification itself is rejected. Configuration rejections open or update a
-`messenger_misconfigured` alert with resource ID `telegram:<chat-name>`; a successful
-delivery to that same named chat resolves it. Chat IDs, thread IDs and bot credentials
-are never part of these resource IDs.
+Check [delivery](#validation-and-runtime-errors) separately from recovery.
+A Telegram API response can resolve an availability alert even when the
+message was rejected.
 
-These observations are durable Event Bus inputs but are neither public notification
-event names nor Event History entries. Availability alerts are not routed through
-Telegram. Configuration alerts exclude their own failing named chat, while other
-configured alert destinations may still receive the lifecycle notification. Deliveries
-of messenger health alerts suppress observations to prevent recursion. A delivery to
-a persisted recipient whose chat is no longer configured only reports availability.
+| Alert and resource ID | Opens when | Resolves when |
+| --- | --- | --- |
+| `messenger_unavailable` on `telegram` | A notification request fails in transit or receives HTTP 5xx. | Telegram returns a non-5xx response. |
+| `messenger_misconfigured` on `telegram:<chat-name>` | Telegram rejects the configuration for a named chat. | A delivery to the same named chat succeeds. |
+
+Availability alerts stay out of Telegram. A configuration alert skips the
+failing chat but can reach other configured destinations. Delivering these
+alerts cannot trigger further messenger alerts. Deliveries to a previously
+saved chat that is no longer configured only affect availability.
 
 ## Template API
 
-Payloads are typed contracts rather than internal event, alert, deployment, or Compose
-models. Public fields use Go names and are available at the template root:
+Use the fields for the selected event directly at the template root.
+This example formats a `DeploySuccess` message.
 
 ```gotemplate
 {{ .Status }}
@@ -107,8 +92,7 @@ models. Public fields use Go names and are available at the template root:
 {{ range .Releases }}{{ .ServiceName }} by {{ .Author }}: {{ .Body }}{{ end }}
 ```
 
-All payloads have `ID`, `Type`, and `OccurredAt` (`time.Time`, UTC). Most also provide
-`Message`. Source-specific fields are:
+Each event exposes the fields listed in its row. `OccurredAt` is in UTC.
 
 | Event types | Payload fields |
 | --- | --- |
@@ -119,7 +103,7 @@ All payloads have `ID`, `Type`, and `OccurredAt` (`time.Time`, UTC). Most also p
 | `UserAuthenticated` | `ID`, `Type`, `Username`, `Message`, `OccurredAt` |
 | `AssistantPromptInjectionDetected` | `ID`, `Type`, `Detector`, `Username`, `Message`, `OccurredAt` |
 
-Shared template fields and serialized JSON names match Event History semantics:
+Shared template fields map to these JSON and Event History names.
 
 | Template field | JSON and Event History attribute |
 | --- | --- |
@@ -133,62 +117,62 @@ Shared template fields and serialized JSON names match Event History semantics:
 | `.NodeID`, `.NodeName` | `node_id`, `node_name` |
 | `.NetworkID`, `.NetworkName` | `network_id`, `network_name` |
 | `.Status` | `status` |
-| `.Error` | `error` (bounded, secret-masked diagnostic) |
-| `.ErrorCode` | `error_code` (stable failure category) |
-| `.Stage` | `stage` |
 
 The former `.TriggeredBy` template field and `triggered_by` JSON field have been
-removed; manual synchronization templates must use `.Username`. The obsolete
+removed. Use `.Username` in manual sync templates. The obsolete
 `stack` and `service` aliases are not available in notification JSON.
 
-`DeploySuccess.Services` lists only the services selected for that deployment Attempt.
-Unchanged services are omitted from its notification payload. An Attempt without
-selected services, such as one that only prunes removed services, sends no
-`DeploySuccess` notification; `ServicePruned` reports each removal.
+`DeploySuccess.Services` lists only the services selected for that attempt.
+An attempt without selected services, such as one that only prunes removed
+services, sends no `DeploySuccess` notification. `ServicePruned` reports
+each removal.
 
-When `releaseManagement.enabled` is true, `DeploySuccess.Releases` is built directly from the persisted desired snapshot and intersected with `DeploySuccess.Services`. Notifications never read Release Management tables and therefore do not depend on subscriber execution order. `Body` is a deterministic, Unicode-safe presentation excerpt of the untrusted external Markdown; the full body remains in Release Management. A body containing `{{ ... }}` is rendered as data and is not executed as a nested Go template. Plain-text Telegram rendering also applies a deterministic Unicode-safe 4,096-unit total presentation limit, while the structured webhook payload and `.Releases` entries remain unchanged. When the module is disabled or no target service has metadata, the payload and standard message keep their previous form.
+With [Release Management](release-management.md) enabled, `.Releases`
+contains excerpts for targeted services with release metadata. The
+release body is text, so any template expressions inside it stay literal.
+swarm-deploy truncates plain-text Telegram messages at 4,096 UTF-16 code units.
+The webhook keeps the structured payload.
 
-`DeployFailed`, `DeployPreparationFailed`, and `DeployInterrupted` are internal lifecycle
-events. They cannot be configured under `notifications.events`; synchronization failures
-open or update the `sync_failed` alert and use Alert Notifications instead.
-A reconciliation step that fails after a successful Attempt also reports its diagnostic
-through this alert.
+Use [`SyncFailed` alerts](#alert-lifecycle) for deployment failures,
+preparation failures and interruptions. `notifications.events` rejects
+`DeployFailed`, `DeployPreparationFailed` and `DeployInterrupted`.
+A later reconciliation step can still open an
+alert after a successful deployment. Inspect [the latest attempt](reconciler.md#diagnose-a-failed-sync)
+for the failed stage and diagnostic.
 
 ## Date formatting
 
-The shared `date` function accepts a standard Go time layout and either `time.Time` or
-`*time.Time`:
+Use `date` with a Go time layout and a timestamp.
 
 ```gotemplate
 {{ date "2006-01-02 15:04" .OccurredAt }}
 ```
 
-Dates are always converted to UTC before formatting, so output does not depend on the
-server timezone. If a future or source-specific contract exposes a nullable time, a nil
-`*time.Time` renders as an empty string.
+The output uses UTC regardless of the server time zone. An absent timestamp,
+such as `ResolvedAt` on an open alert, renders as an empty string.
 
 ## Validation and runtime errors
 
-Every custom template is parsed and executed against a representative payload while the
-configuration is loaded.
-Unknown fields, invalid functions, syntax errors, and execution errors reject the entire
-configuration before modules are initialized. The error includes the event type and YAML
-path, for example:
+Restart swarm-deploy to apply changes to notification settings. At
+startup each template is checked against a sample payload. An unknown
+field, invalid function or syntax error can prevent startup. The error
+identifies the YAML path. Check the field against the payload for that
+specific event. For example, `DeploySuccess` exposes `{{ .StackName }}`.
+Using `{{ .Stack }}` in its place prevents startup.
 
-```text
-notifications.events["DeploySuccess"].telegram[0].message: invalid template: execute template: template: notification:1:3: executing "notification" at <.Stack>: can't evaluate field Stack in type eventnotify.DeploymentPayload
-```
+A template branch that the sample skipped can still fail during delivery.
+Other destinations can succeed independently.
 
-The current application loads configuration only at startup; there is no hot-reload path.
-If hot reload is added, callers must keep the active configuration until `config.Load`
-returns a fully validated replacement.
-
-Representative payload validation cannot prove every runtime branch safe. A runtime
-rendering error is returned as a normal delivery error: it does not panic and the Event
-Bus records/retries that destination independently according to the existing delivery
-semantics.
+For a missing notification, check the configured route and the destination
+chat. The [assistant tool](assistant/tools.md#extended-tools) `outbox_status_get`
+reports current retries, failures and a sample of errors. It cannot confirm
+that a particular message arrived. To track the queue over time, monitor
+`swarm_deploy_outbox_deliveries` by `status` and `subscription_id`.
 
 ## Example
+
+This runtime configuration fragment routes deployment messages to a named
+chat. Replace the example origin, token path, chat IDs and topic IDs.
 
 ```yaml
 web:

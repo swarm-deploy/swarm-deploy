@@ -21,7 +21,7 @@ sent message keeps its own references, which remain visible when you reopen the 
 ## Guides
 
 - [Configuration](assistant/configuration.md) — model settings, service search, tool access and language.
-- [Request lifecycle](assistant/lifecycle.md) — the model loop, history, safeguards and limits.
+- [Request lifecycle](assistant/lifecycle.md) — track progress, [stop a reply](assistant/lifecycle.md#stop-a-reply) or download a chat.
 - [Tool reference](assistant/tools.md) — tool names, categories and required integrations.
 - [Diagnostics and incidents](assistant/diagnostics.md) — outages, resource usage and postmortems.
 - [Operations and confirmation](assistant/operations.md) — restarts, scaling, sync control and Git proposals.

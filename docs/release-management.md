@@ -1,17 +1,14 @@
 # Release Management
 
-Release Management records meaningful, service-scoped descriptions of what was deployed. It is disabled by default:
+Use `x-swarm-deploy-release` to record the application revision and release
+notes for a service. The GitOps repository commit and the application commit
+can be different. Changing only release metadata does not start a deployment.
 
-```yaml
-releaseManagement:
-  enabled: false
-```
+## Add a release to Compose
 
-Enabling it starts a durable projection of existing deployment lifecycle events, enriches successful deployment notifications, and exposes the read-only `release_list` and `release_get` assistant tools. Disabling it leaves existing notifications unchanged and does not offer those tools. Compose parsing and desired-snapshot persistence remain enabled in both modes so digest semantics never depend on a feature flag.
-
-## Compose contract
-
-Release metadata belongs to the service it describes:
+Have your release process put the metadata on the service it describes.
+swarm-deploy reads the supplied text directly. It does not fetch release
+notes from GitHub.
 
 ```yaml
 services:
@@ -29,24 +26,41 @@ services:
         - Fixed expired-session handling
 ```
 
-`source`, `external_id`, `author`, and `body` are required strings. `body` is bounded to 256 KiB; source, external ID, and author are bounded by Unicode character count. The full body is stored as untrusted external Markdown. It is data, not a Go template or an instruction to the assistant.
+| Field | Value | Limit |
+| --- | --- | --- |
+| `source` | Required source name | 64 characters |
+| `external_id` | Required release identifier in that source | 512 characters |
+| `revision` | Optional application commit | 64 characters |
+| `author` | Required author name | 256 characters |
+| `body` | Required Markdown release notes | 256 KiB |
 
-The optional `revision` string identifies the application commit (up to 64 characters). Service deployment history returns it as `application_revision` alongside the GitOps `commit`. Each deployment keeps its own value even when a release tag is reused.
+Use strings for all fields. Quote numeric-looking revisions and IDs.
+Release notes are stored as supplied. Keep secrets out of them.
 
-The descriptor is stored beside the effective Compose definition in each Deployment's desired snapshot. It is not a field of `compose.Service`, is not converted to a Docker `ServiceSpec`, and is excluded from canonical Compose, whole-stack deployment digest, per-service digests, change selection, and semantic comparison fields. The raw source-file digest can change because the Compose text changed. Consequently, changing only revision, author or body can trigger reconciliation but does not create a Deployment; the persisted Release is refreshed on the next actual Deployment with the same release identity.
+After deploying the service, check the [service deployment history](reconciler.md#read-deployment-history).
+The API returns `application_revision` alongside the GitOps `commit` when
+a revision was supplied. Each deployment keeps its own value, even if a
+release tag is reused. This works with Release Management disabled.
 
-Ordinary `x-*` extensions keep their existing ignored behavior. Release metadata is round-tripped by `compose.File.MarshalYAML`. Extraction and validation respect YAML aliases and root merges, including an aliased `services` block and explicit overrides of merged services.
+## Enable release lookup and notifications
 
-## Identity and Deployment links
+Add this fragment to the runtime configuration and restart swarm-deploy.
+Release Management defaults to disabled.
 
-A Release identity is:
-
-```text
-stack_name + service_name + source + external_id
+```yaml
+releaseManagement:
+  enabled: true
 ```
 
-One Release therefore always describes exactly one stack/service pair. The same upstream release deployed to `stage/api` and `prod/api` produces two swarm-deploy Releases. A Release can be linked to multiple Deployments, such as its initial rollout and later configuration fixes. A multi-service Deployment can in turn link to multiple Releases. Release Management does not copy Deployment status, commit, Attempts, or diagnostics and is not a source of truth for deployment state.
+When enabled, the assistant can use [`release_list` and `release_get`](assistant/tools.md#extended-tools)
+if permitted. [Successful deployment notifications](notifications.md#template-api)
+can include a release excerpt for each targeted service.
 
-The projection is a durable DB subscriber external to the Deployments module and consumes the existing `DeploySuccess`, `DeployFailed`, and `DeployInterrupted` events. Its database changes commit atomically with the Outbox acknowledgement; it is not a `dispatcher.External` network-I/O consumer. It loads release metadata through the public Deployments desired-state reader using `deployment_id`; it does not serialize Compose into the Outbox or read Deployments tables directly. Only services named by the event are linked, so metadata for an unchanged service is never mixed into a targeted Deployment.
+A release is identified by its stack, service, `source` and `external_id`.
+Deploying the same release to `stage/api` and `prod/api` creates two records.
+A later configuration change for `prod/api` can link a new deployment to
+the same release and refresh its description.
 
-swarm-deploy does not call GitHub or another release API to obtain the body. The body is snapshot data delivered through rendered Compose.
+Only targeted services contribute release links. Failed and interrupted
+deployments can also be linked. Check the deployment status to see whether
+the rollout succeeded.

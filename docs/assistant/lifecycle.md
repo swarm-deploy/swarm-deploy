@@ -73,6 +73,20 @@ The assistant has a separate two-minute execution timeout.
 A completed reply can be a refusal, a clarification or a report of a failed action.
 Check the [operation outcome](operations.md) before assuming a change took effect.
 
+## Stop a reply
+
+Select **Stop generating** while the button is available. The chat shows
+**Generation stopped** once cancellation finishes. The saved question stays
+in history without an assistant reply. Stopping generation cannot interrupt
+a confirmed operation that has started executing.
+
+API clients can stop a reply when `cancellable` is `true`. Send
+`POST /api/v1/assistant/chats/{conversationID}/cancel` with the active
+`request_id` in the JSON body. HTTP 204 acknowledges the request. Continue
+polling until the reply reaches a final status, such as `cancelled`. HTTP 409
+means it has finished or can no longer be stopped. HTTP 404 means the
+request ID did not match a request in that chat.
+
 ## History and restarts
 
 SQLite preserves messages, including unanswered questions. Restarting the process loses
