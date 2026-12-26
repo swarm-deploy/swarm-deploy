@@ -39,14 +39,20 @@ from stale runtime entries. Losing membership consumes that marker in the
 transaction that opens the request and publishes its Outbox event.
 
 Migration 0022 adds `gitops_stack_deletions` for open requests only. GitOps
-serializes source acceptance with individual removal steps. Confirmation
-checks the reviewed fingerprint against a fresh inventory and conditionally
-saves exact IDs and ownership evidence. The regular stack queue schedules
-confirmed requests alongside deployments, including on an empty dispatch.
-The first Docker call follows a durable start marker. On restart a fresh
-source check precedes resumption. Missing targets count as completed.
-Changed targets require review. Git and Docker calls run outside SQL
-transactions. Deletion creates no Deployment or Attempt.
+revokes approvals for restored stacks immediately after configuration
+reload. New requests wait for successful network reconciliation and queue
+replacement. Confirmation checks the reviewed fingerprint against a fresh
+inventory and saves exact IDs and ownership evidence. The runner compares
+the confirmation counter at pull start and dispatch. A decision made during
+a pull waits for another successful pull. Startup also requires a fresh pull.
+
+The regular stack queue schedules confirmed requests alongside deployments.
+Each step collects inventory outside the reload lock, then checks the
+accepted revision again. Inventory has a 30-second timeout. The lock covers
+one Docker removal at a time with a 5-second timeout. A run has 15 minutes.
+The first removal follows a durable start marker. Missing targets count as
+completed. Changed targets require review. Git and Docker calls run outside
+SQL transactions. Deletion creates no Deployment or Attempt.
 
 Closing a deletion or orphan request clears the active baseline, runtime
 entry and pauses. The owning subscribers project catalog and recommendation

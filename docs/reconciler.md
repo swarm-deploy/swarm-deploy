@@ -18,7 +18,9 @@ with `gitops.sync.mode` in the runtime configuration.
 
 A scheduled poll starts a sync when it finds a new revision. Between pulls,
 swarm-deploy also reconciles the local revision to check for drift and retry
-eligible failures. This periodic check works in all three modes.
+eligible failures. This periodic check works in all three modes. Confirming
+or retrying a stack deletion requires a new successful pull, even in webhook
+mode. If a sync is already queued, it can perform that pull.
 
 | Runtime setting | Default | What it controls |
 | --- | --- | --- |
@@ -73,28 +75,34 @@ object. Enable rotation to deliver new contents.
    or the stack page, even if the stack has no listed services.
 4. Review the current Swarm IDs. **Delete stack** authorizes just those
    targets. **Keep unmanaged** ends GitOps management and leaves running
-   resources in place as external services. Closing the dialog leaves the
-   request open. Neither a sync nor a timeout approves a pending request.
+   resources in place. After a partial removal, only surviving services
+   remain in the catalog as external. Closing the dialog leaves the request
+   open. Neither a sync nor a timeout approves a pending request.
 
 Removal stops managed services and remaining owned init jobs first. It then
 tries to remove unused owned configs, Swarm secrets and networks. Shared,
-external and uncertain resources stay. Volumes, bind mount data, images and
-provider secrets are outside the plan. [Service pruning](prune.md) remains
-independent. A stack or service pause holds the entire deletion. Resume it
+external and uncertain resources stay. A reference in another stack's
+accepted Compose file protects a dependency even before its first deployment.
+If that file cannot be read or validated, the dependencies stay in Swarm.
+Volumes, bind mount data, images and provider secrets are outside the plan.
+[Service pruning](prune.md) remains independent. A stack or service pause
+holds the entire deletion. Resume it
 or restore the stack entry and Compose in Git to change a service's explicit
 `prune=false` label. Sync the corrected stack before proposing removal again.
 
 ### Recover from a change or failure
 
-If the stack returns in an accepted sync before execution starts, the
-request closes and the previous instance resumes. After execution has
-started, a return interrupts removal and triggers a fresh deployment,
+When GitOps reloads a restored stack entry, it revokes the approval even
+if shared network reconciliation then fails. A later removal requires a new
+confirmation. If execution had not started, the previous instance resumes.
+Otherwise the return interrupts removal and triggers a fresh deployment,
 including for identical Compose. Inspect the remaining resources and the
 deployment history. Restoring Git cannot recover lost in-memory data.
 
 After a restart the controller verifies the source before continuing.
 A failed request waits for **Retry deletion** and another review of the
-remaining targets. Investigate changed ownership, dependencies or Docker
+remaining targets. A replacement with the same name and a different ID
+also requires review. Investigate changed ownership, dependencies or Docker
 errors first. The [event history](event-history.md) records each transition.
 A successful retry or recovery resolves the failure alert.
 

@@ -284,20 +284,22 @@ func (s *SQLStore) executeChange(ctx context.Context, query interface{ ToSQL() (
 	return count > 0, err
 }
 
-func (s *SQLStore) ReleaseStack(ctx context.Context, stack string, orphan bool) (bool, error) {
+func (s *SQLStore) ReleaseStack(ctx context.Context, stack string, retained []string) (bool, error) {
 	where := goqu.Ex{"stack": stack, "managed_by": gitopsOwner}
-	q, args, err := s.db.Dialect().Delete("services").Prepared(true).Where(where).ToSQL()
-	if orphan {
-		q, args, err = s.db.Dialect().Update("services").Prepared(true).
-			Set(goqu.Record{"managed_by": nil}).Where(where).ToSQL()
-	}
-	if err != nil {
-		return false, err
-	}
-	result, err := s.db.Exec(ctx, q, args...)
-	if err != nil {
-		return false, err
-	}
-	count, err := result.RowsAffected()
-	return count > 0, err
+	var changed bool
+	err := s.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		if len(retained) > 0 {
+			release := s.db.Dialect().Update("services").Prepared(true).
+				Set(goqu.Record{"managed_by": nil}).Where(where, goqu.I("name").In(retained))
+			updated, err := s.executeChange(ctx, release)
+			if err != nil {
+				return err
+			}
+			changed = updated
+		}
+		deleted, err := s.executeChange(ctx, s.db.Dialect().Delete("services").Prepared(true).Where(where))
+		changed = changed || deleted
+		return err
+	})
+	return changed && err == nil, err
 }

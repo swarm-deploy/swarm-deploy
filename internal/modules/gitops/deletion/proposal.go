@@ -58,10 +58,9 @@ func (s *Service) Proposal(ctx context.Context, stack, action, expected, author 
 
 func (s *Service) bindPreview(ctx context.Context, p *Plan, digest string, write config.GitSpec) error {
 	stack := p.Stack
-	s.gate.RLock()
-	defer s.gate.RUnlock()
+	p.acceptedRevision = s.currentRevision()
 	idx := slices.IndexFunc(s.stacks.Stacks(), func(x config.StackSpec) bool { return x.Name == stack })
-	if !s.ready || idx < 0 {
+	if p.acceptedRevision == "" || idx < 0 {
 		return ErrTarget
 	}
 	rt, err := s.runtime.Read(ctx)
@@ -74,6 +73,9 @@ func (s *Service) bindPreview(ctx context.Context, p *Plan, digest string, write
 	}
 	if err = s.inventory(ctx, p, st.ID); err != nil {
 		return ErrInventory
+	}
+	if s.currentRevision() != p.acceptedRevision {
+		return ErrConflict
 	}
 	p.Fingerprint = fingerprint(
 		s.source,

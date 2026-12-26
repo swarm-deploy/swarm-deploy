@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
+const ambiguous = "ambiguous"
+
 // Plan is a safe view of expected Git changes or a live request.
 type Plan struct {
 	// BranchURL opens the pushed branch.
@@ -24,6 +27,7 @@ type Plan struct {
 	// PullRequestNumber labels the review artifact.
 	PullRequestNumber int
 	watched           []Resource
+	acceptedRevision  string
 	// Stack identifies the exact namespace.
 	Stack string
 	// ID is empty until a removal is observed.
@@ -114,6 +118,8 @@ func definitions(stack string, c compose.Compose) ownership {
 }
 
 func (s *Service) inventory(ctx context.Context, p *Plan, instance string) error {
+	ctx, cancel := context.WithTimeout(ctx, inventoryTimeout)
+	defer cancel()
 	_, desired, err := s.deployments.Latest(ctx, p.Stack)
 	if err != nil && !errors.Is(err, deploymentstore.ErrNotFound) {
 		return err
@@ -132,13 +138,6 @@ func (s *Service) inventory(ctx context.Context, p *Plan, instance string) error
 }
 
 func (s *Service) collect(ctx context.Context, p *Plan, def compose.Compose) error {
-	policy, err := s.pauses.Active(ctx, p.Stack)
-	if err != nil {
-		return err
-	}
-	if policy.StackPause != nil || len(policy.ServicePauses) > 0 {
-		p.Blockers = append(p.Blockers, "paused")
-	}
 	services, err := s.swarm.Services.ListServices(ctx, swarm.ListServicesFilter{})
 	if err != nil {
 		return err
@@ -156,10 +155,7 @@ func (s *Service) collect(ctx context.Context, p *Plan, def compose.Compose) err
 		return err
 	}
 	o := definitions(p.Stack, def)
-	used, err := s.otherReferences(ctx, p.Stack)
-	if err != nil {
-		return err
-	}
+	used := map[string]bool{}
 	for _, service := range services {
 		if p.service(service) {
 			continue
@@ -185,6 +181,16 @@ func (s *Service) collect(ctx context.Context, p *Plan, def compose.Compose) err
 			net.Ingress || net.Scope != "swarm" || labelsdict.NetworkManaged(net.Labels),
 		)
 	}
+	if err = s.protectDependencies(ctx, p); err != nil {
+		return err
+	}
+	policy, err := s.pauses.Active(ctx, p.Stack)
+	if err != nil {
+		return err
+	}
+	if policy.StackPause != nil || len(policy.ServicePauses) > 0 {
+		p.Blockers = append(p.Blockers, "paused")
+	}
 	slices.SortFunc(
 		p.Resources,
 		func(a, b Resource) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ID, b.ID)) },
@@ -194,30 +200,71 @@ func (s *Service) collect(ctx context.Context, p *Plan, def compose.Compose) err
 	return nil
 }
 
-// A scaled-down or paused consumer can retain an external declaration even
-// when no running task exposes that reference in Swarm.
-func (s *Service) otherReferences(ctx context.Context, stack string) (map[string]bool, error) {
+func (s *Service) protectDependencies(ctx context.Context, p *Plan) error {
+	candidate := func(r Resource) bool {
+		return r.Remove && r.Kind != ServiceKind && r.Kind != jobKind
+	}
+	if !slices.ContainsFunc(p.Resources, candidate) {
+		return nil
+	}
+	used, uncertain, err := s.otherReferences(ctx, p.Stack, p.acceptedRevision)
+	if err != nil {
+		return err
+	}
+	for i, r := range p.Resources {
+		if !candidate(r) {
+			continue
+		}
+		switch {
+		case used[r.Kind+":"+r.Name]:
+			p.Resources[i].Reason, p.Resources[i].Remove = "shared", false
+		case uncertain:
+			p.Resources[i].Reason, p.Resources[i].Remove = ambiguous, false
+		}
+	}
+	return nil
+}
+
+// A newly admitted consumer may have no deployment yet. Keep both the accepted
+// source and the last deployed references until Swarm has converged.
+func (s *Service) otherReferences(ctx context.Context, stack, revision string) (map[string]bool, bool, error) {
 	used := map[string]bool{}
-	for _, spec := range s.stacks.Stacks() {
+	uncertain := false
+	loader := compose.NewFileLoaderWithReader(func(ctx context.Context, path string) ([]byte, error) {
+		return s.git.ReadFile(ctx, revision, path)
+	})
+	s.gate.RLock()
+	if s.revision != revision {
+		s.gate.RUnlock()
+		return nil, false, ErrConflict
+	}
+	stacks := s.stacks.Stacks()
+	s.gate.RUnlock()
+	for _, spec := range stacks {
 		if spec.Name == stack {
 			continue
+		}
+		file, err := loader.Load(ctx, spec.ComposeFile)
+		if err != nil {
+			uncertain = true
+		} else {
+			definitions(spec.Name, file.Compose).addReferences(used)
 		}
 		_, snapshot, err := s.deployments.Latest(ctx, spec.Name)
 		if errors.Is(err, deploymentstore.ErrNotFound) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		refs := definitions(spec.Name, snapshot.Definition.Compose)
-		for key := range refs.external {
-			used[key] = true
-		}
-		for key := range refs.owned {
-			used[key] = true
-		}
+		definitions(spec.Name, snapshot.Definition.Compose).addReferences(used)
 	}
-	return used, nil
+	return used, uncertain, ctx.Err()
+}
+
+func (o ownership) addReferences(used map[string]bool) {
+	maps.Copy(used, o.external)
+	maps.Copy(used, o.owned)
 }
 
 func (p *Plan) service(s swarm.StackService) bool {
@@ -225,7 +272,7 @@ func (p *Plan) service(s swarm.StackService) bool {
 	job := labels[labelsdict.InitJobStack] == p.Stack && labels[labelsdict.InitJobName] == s.FullName &&
 		labels[labelsdict.InitJobService] != ""
 	namespace := labels[labelsdict.StackNamespace]
-	if namespace != p.Stack && !job && !p.watches(s.ID) {
+	if namespace != p.Stack && !job && !p.watches(ServiceKind, s.FullName, s.ID) {
 		return false
 	}
 	r := Resource{
@@ -309,7 +356,7 @@ func (p *Plan) dependency(
 	owner := labels[labelsdict.StackNamespace]
 	logical := labels[labelsdict.RotatedResourceLogicalNameLabelKey]
 	managed := labels[labelsdict.RotatedResourceManagedLabelKey]
-	if owner != p.Stack && !o.external[key] && !o.owned[key] && !p.watches(id) {
+	if owner != p.Stack && !o.external[key] && !o.owned[key] && !p.watches(kind, name, id) {
 		return
 	}
 	r := Resource{Kind: kind, Name: name, ID: id, Evidence: fingerprint(owner, logical, managed)}
@@ -317,8 +364,8 @@ func (p *Plan) dependency(
 	case protected || o.external[key]:
 		r.Reason = "external"
 	case owner != p.Stack || id == "":
-		r.Reason = "ambiguous"
-	case used[id] || used[name] || used[key]:
+		r.Reason = ambiguous
+	case used[id] || used[name]:
 		r.Reason = "shared"
 	case managed == "true" && logical != "" && o.rotated[kind+":"+logical]:
 		r.Reason = "rotated"
@@ -327,11 +374,22 @@ func (p *Plan) dependency(
 		r.Reason = "owned"
 		r.Remove = true
 	default:
-		r.Reason = "ambiguous"
+		r.Reason = ambiguous
 	}
 	p.Resources = append(p.Resources, r)
 }
 
-func (p *Plan) watches(id string) bool {
-	return slices.ContainsFunc(p.watched, func(r Resource) bool { return r.ID == id })
+func (p *Plan) watches(kind, name, id string) bool {
+	return slices.ContainsFunc(p.watched, func(r Resource) bool {
+		return r.Remove && r.matches(kind, name, id)
+	})
+}
+
+// Init jobs and application services share Docker's service name space.
+func (r Resource) matches(kind, name, id string) bool {
+	if r.ID == id {
+		return true
+	}
+	return r.Name == name && (r.Kind == kind ||
+		(r.Kind == ServiceKind || r.Kind == jobKind) && (kind == ServiceKind || kind == jobKind))
 }

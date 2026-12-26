@@ -72,7 +72,7 @@ func InitModule(
 	}
 
 	srv.Deletions = deletion.New(cfg, cnt.GetStorage(), cnt.GetConfigStore(), srv.Store,
-		cnt.GetDeploymentsModule().Store, srv.SyncPauses, cnt.GetEventModule().Dispatcher, cnt.GetSwarm())
+		cnt.GetDeploymentsModule().Store, srv.SyncPauses, cnt.GetEventModule().Dispatcher, cnt.GetSwarm(), srv.GitRepository)
 	srv.Controller = controller.New(
 		cfg,
 		cnt.GetConfigStore(),

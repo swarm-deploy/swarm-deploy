@@ -15,6 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
@@ -42,16 +43,16 @@ func TestDeletionHTTPWithoutCatalogServices(t *testing.T) {
 	networks.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 	flow := deletion.New(cfg, db, cfg, store, deploymentstore.NewStore(db), pauses, bus, &swarm.Swarm{
 		Services: services, Configs: configs, Secrets: secrets, Networks: networks,
-	})
+	}, git.NewMockRepository(ctrl))
 	flow.BindQueue(func(string) bool { return false })
 	for _, content := range []string{"- {name: app, composeFile: app.yaml}", "stacks: []"} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "stacks.yaml"), []byte(content), 0600))
-		unlock := flow.BeginReload()
+		flow.BeginReload()
 		_, err := cfg.Reload(dir)
 		require.NoError(t, err)
-		_, err = flow.Accept(ctx, "revision")
-		unlock()
+		_, err = flow.AfterReload(ctx)
 		require.NoError(t, err)
+		require.NoError(t, flow.Activate(ctx, "revision"))
 	}
 	catalog := servicestore.NewSQLStore(db)
 	h := &handler{stackProvider: cfg, stateStore: store, syncPauses: pauses, services: catalog, deletions: usecase.NewStackDeletion(flow, nil, catalog)}

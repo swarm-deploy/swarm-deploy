@@ -182,6 +182,7 @@ func (c *Controller) releaseOwnership(ctx context.Context, handle *ownershipHand
 }
 
 // ScheduleDeletion requests a fresh pull without enabling manual deployment retries.
+// If the queue is full, the pending run also checks for unverified confirmations.
 func (c *Controller) ScheduleDeletion(ctx context.Context) {
 	c.scheduler.Schedule(ctx, syncrun.Task{Reason: TriggerPoll})
 }

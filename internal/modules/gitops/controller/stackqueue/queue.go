@@ -420,9 +420,11 @@ func (q *Queue) updateStateLocked() {
 	}
 }
 
-// Busy reports active reconciliation or cleanup under the queue lock.
+// Busy includes queued operations so a stale deletion cannot pick up a new retry
+// before the runner has verified its source.
 func (q *Queue) Busy(name string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return q.isRunningLocked(name)
+	_, pending := q.pending[name]
+	return pending || q.isRunningLocked(name)
 }

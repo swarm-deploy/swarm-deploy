@@ -21,6 +21,7 @@ import (
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
@@ -58,16 +59,18 @@ func TestOrphanStackThroughChat(t *testing.T) {
 	configs.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 	eventDispatcher := &dispatcher.NopDispatcher{}
 	rt := modelstore.NewSQLStore(db)
-	d := deletion.New(cfg, db, cfg, rt, deploymentstore.NewStore(db), syncpause.NewService(db, rt, cfg, eventDispatcher), eventDispatcher, &swarm.Swarm{Services: manager, Networks: network, Secrets: secrets, Configs: configs})
+	d := deletion.New(cfg, db, cfg, rt, deploymentstore.NewStore(db),
+		syncpause.NewService(db, rt, cfg, eventDispatcher), eventDispatcher,
+		&swarm.Swarm{Services: manager, Networks: network, Secrets: secrets, Configs: configs}, git.NewMockRepository(ctrl))
 	d.BindQueue(func(string) bool { return false })
 	for _, data := range []string{"- {name: prod, composeFile: stack.yaml}", "[]"} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "stacks.yaml"), []byte(data), 0600))
+		d.BeginReload()
 		_, err := cfg.Reload(dir)
 		require.NoError(t, err)
-		done := d.BeginReload()
-		_, err = d.Accept(t.Context(), "revision")
-		done()
+		_, err = d.AfterReload(t.Context())
 		require.NoError(t, err)
+		require.NoError(t, d.Activate(t.Context(), "revision"))
 	}
 	flow := usecase.NewStackDeletion(d, nil, catalog)
 	executor := tools.NewExecutor(tools.Dependencies{

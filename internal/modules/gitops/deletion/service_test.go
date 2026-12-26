@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	gogit "github.com/go-git/go-git/v5"
@@ -22,6 +23,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
@@ -45,6 +47,7 @@ type fixture struct {
 	live     []swarm.StackService
 	networks []swarm.Network
 	flow     *deletion.Service
+	git      *git.MockRepository
 }
 
 func setup(t *testing.T) *fixture {
@@ -71,6 +74,7 @@ func setup(t *testing.T) *fixture {
 			},
 		},
 		services: services,
+		git:      git.NewMockRepository(ctrl),
 		sw:       &swarm.Swarm{Services: services, Configs: configs, Secrets: secrets, Networks: networks},
 	}
 	services.EXPECT().
@@ -107,19 +111,25 @@ func (f *fixture) restart() {
 		deploymentstore.NewStore(f.db),
 		syncpause.NewService(f.db, f.rt, f.cfg, f.bus),
 		f.bus,
-		f.sw,
+		f.sw, f.git,
 	)
 	f.flow.BindQueue(func(string) bool { return false })
 }
 
 func (f *fixture) sync(t *testing.T, content string) []deletion.Plan {
 	t.Helper()
-	defer f.flow.BeginReload()()
+	return f.syncRevision(t, "revision", content)
+}
+
+func (f *fixture) syncRevision(t *testing.T, revision, content string) []deletion.Plan {
+	t.Helper()
+	f.flow.BeginReload()
 	require.NoError(t, os.WriteFile(filepath.Join(f.dir, "stacks.yaml"), []byte(content), 0600))
 	_, err := f.cfg.Reload(f.dir)
 	require.NoError(t, err)
-	work, err := f.flow.Accept(t.Context(), "revision")
+	work, err := f.flow.AfterReload(t.Context())
 	require.NoError(t, err)
+	require.NoError(t, f.flow.Activate(t.Context(), revision))
 	return work
 }
 
@@ -207,7 +217,12 @@ func TestFailureRequiresFreshRetry(t *testing.T) {
 	p := f.pending(t)
 	_, err := f.flow.Decide(ctx, "app", p.ID, "confirm", p.Fingerprint, "alice")
 	require.NoError(t, err)
-	f.services.EXPECT().Remove(gomock.Any(), "one").Return(errors.New("sensitive diagnostic"))
+	f.services.EXPECT().Remove(gomock.Any(), "one").DoAndReturn(func(ctx context.Context, _ string) error {
+		deadline, ok := ctx.Deadline()
+		require.True(t, ok)
+		require.LessOrEqual(t, time.Until(deadline), 5*time.Second)
+		return errors.New("sensitive diagnostic")
+	})
 	require.NoError(t, f.flow.Execute(ctx, "app", p.ID))
 	f.restart()
 	require.Empty(t, f.sync(t, "[]"))
@@ -318,7 +333,7 @@ func TestPausedAndProtectedStack(t *testing.T) {
 }
 
 func TestInterruptedRemoval(t *testing.T) {
-	for _, mode := range []string{"resume", "restore", "replacement"} {
+	for _, mode := range []string{"resume", "restore", "replacement", "unmanaged replacement"} {
 		t.Run(mode, func(t *testing.T) {
 			f := setup(t)
 			ctx := t.Context()
@@ -346,7 +361,10 @@ func TestInterruptedRemoval(t *testing.T) {
 					f.live = nil
 					return nil
 				})
-			case "replacement":
+			case "replacement", "unmanaged replacement":
+				if mode == "unmanaged replacement" {
+					f.live[0].Labels = nil
+				}
 				f.live[0].ID = "other"
 				require.Len(t, f.sync(t, "[]"), 1)
 			case "restore":
@@ -359,7 +377,7 @@ func TestInterruptedRemoval(t *testing.T) {
 			require.NoError(t, f.flow.Execute(ctx, "app", p.ID))
 			rows, err := f.flow.List(ctx)
 			require.NoError(t, err)
-			if mode == "replacement" {
+			if mode == "replacement" || mode == "unmanaged replacement" {
 				require.Len(t, rows, 1)
 				require.Equal(t, "failed", rows[0].Status)
 				require.Equal(t, "changed", rows[0].LastError)
@@ -374,10 +392,9 @@ func TestUnreadableSourceCannotAuthorizeRemoval(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
 	f.sync(t, initial)
-	unlock := f.flow.BeginReload()
+	f.flow.BeginReload()
 	require.NoError(t, os.WriteFile(filepath.Join(f.dir, "stacks.yaml"), []byte("stacks: ["), 0600))
 	_, err := f.cfg.Reload(f.dir)
-	unlock()
 	require.Error(t, err)
 	rows, err := f.flow.List(ctx)
 	require.NoError(t, err)
@@ -386,7 +403,7 @@ func TestUnreadableSourceCannotAuthorizeRemoval(t *testing.T) {
 	pending := f.pending(t)
 	_, err = f.flow.Decide(ctx, "app", pending.ID, "confirm", pending.Fingerprint, "alice")
 	require.NoError(t, err)
-	f.flow.BeginReload()()
+	f.flow.BeginReload()
 	require.NoError(t, f.flow.Execute(ctx, "app", pending.ID))
 	_, err = f.flow.Review(ctx, "app", pending.ID)
 	require.ErrorIs(t, err, deletion.ErrConflict)
@@ -418,7 +435,8 @@ func TestRemovalKeepsUnmanagedServicesAndIncludesInitJobs(t *testing.T) {
 	require.Equal(t, "external", f.live[0].ID)
 }
 
-func TestNewConsumerInvalidatesNetworkApproval(t *testing.T) {
+func confirmedNetwork(t *testing.T) (*fixture, deletion.Plan) {
+	t.Helper()
 	f := setup(t)
 	ctx := t.Context()
 	f.sync(t, initial)
@@ -440,6 +458,12 @@ func TestNewConsumerInvalidatesNetworkApproval(t *testing.T) {
 	require.False(t, p.Resources[1].Remove)
 	_, err = f.flow.Decide(ctx, "app", p.ID, "confirm", p.Fingerprint, "alice")
 	require.NoError(t, err)
+	return f, p
+}
+
+func TestNewConsumerInvalidatesNetworkApproval(t *testing.T) {
+	f, p := confirmedNetwork(t)
+	ctx := t.Context()
 	f.live = append(f.live, swarm.StackService{ID: "consumer", FullName: "db",
 		PreviousSpec: &dockerswarm.ServiceSpec{TaskTemplate: dockerswarm.TaskSpec{
 			Networks: []dockerswarm.NetworkAttachmentConfig{{Target: "net"}},
@@ -451,4 +475,79 @@ func TestNewConsumerInvalidatesNetworkApproval(t *testing.T) {
 	require.Equal(t, "failed", failed.Status)
 	require.Equal(t, "shared", failed.Resources[0].Reason)
 	require.False(t, failed.Resources[0].Remove)
+}
+
+func TestAcceptedComposeProtectsNetworkBeforeFirstDeployment(t *testing.T) {
+	for _, tc := range []struct {
+		name, compose, reason string
+	}{
+		{"consumer", "services: {db: {image: db}}\nnetworks: {default: {external: true, name: app_default}}", "shared"},
+		{"invalid", "services: [", "ambiguous"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, p := confirmedNetwork(t)
+			ctx := t.Context()
+			f.git.EXPECT().ReadFile(gomock.Any(), "new", "consumer.yaml").
+				Return([]byte(tc.compose), nil).AnyTimes()
+			f.syncRevision(t, "new", "- {name: consumer, composeFile: consumer.yaml}")
+			require.NoError(t, f.flow.Execute(ctx, "app", p.ID))
+			failed, err := f.flow.Review(ctx, "app", p.ID)
+			require.NoError(t, err)
+			require.Equal(t, "failed", failed.Status)
+			require.Equal(t, "changed", failed.LastError)
+			require.Equal(t, tc.reason, failed.Resources[0].Reason)
+			require.False(t, failed.Resources[0].Remove)
+		})
+	}
+}
+
+func TestDeletionRechecksChangesDuringInventory(t *testing.T) {
+	for _, change := range []string{"restore", "pause"} {
+		t.Run(change, func(t *testing.T) {
+			f := setup(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			p := f.pending(t)
+			_, err := f.flow.Decide(ctx, "app", p.ID, "confirm", p.Fingerprint, "alice")
+			require.NoError(t, err)
+			started, release := make(chan struct{}), make(chan struct{})
+			configs := swarm.NewMockConfigManager(gomock.NewController(t))
+			f.sw.Configs = configs
+			configs.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(ctx context.Context, _ swarm.ListConfigsFilter) ([]swarm.Config, error) {
+					close(started)
+					select {
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					case <-release:
+						return nil, nil
+					}
+				})
+			done := make(chan error, 1)
+			go func() { done <- f.flow.Execute(ctx, "app", p.ID) }()
+			select {
+			case <-started:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if change == "restore" {
+				f.syncRevision(t, "restored", initial)
+			} else {
+				_, err = syncpause.NewRepository(f.db).Upsert(ctx, syncpause.Pause{
+					Scope: syncpause.ScopeService, StackName: "app", ServiceName: "api",
+				})
+				require.NoError(t, err)
+			}
+			close(release)
+			require.NoError(t, <-done)
+			rows, err := f.flow.List(ctx)
+			require.NoError(t, err)
+			if change == "pause" {
+				require.Len(t, rows, 1)
+				require.Equal(t, "confirmed", rows[0].Status)
+			} else {
+				require.Empty(t, rows)
+			}
+		})
+	}
 }

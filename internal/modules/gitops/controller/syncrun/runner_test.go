@@ -26,6 +26,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
+	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"go.uber.org/mock/gomock"
 )
@@ -175,7 +176,7 @@ func TestRunFailureAfterConfigurationReloadDropsWaitingWork(t *testing.T) {
 		})
 	networkManager := swarm.NewMockNetworkManager(ctrl)
 	networkManager.EXPECT().Get(gomock.Any(), "edge").Return(swarm.Network{}, errors.New("docker unavailable"))
-	runner, store, queue := newTestRunnerWithNetworks(t, repository, reconciler, 1, networkManager, "networks.yaml")
+	runner, store, queue, _ := newTestRunnerWithNetworks(t, repository, reconciler, 1, networkManager, "networks.yaml")
 
 	// Revision A: the only worker is busy with slow, so waiting is queued.
 	runner.run(t.Context(), Task{Reason: TriggerInterval}, &gitx.PullResult{OldRevision: "A", NewRevision: "A"})
@@ -241,7 +242,7 @@ func TestCleanupSkipsInvalidatedDispatchAfterFailedRun(t *testing.T) {
 	reconciler.EXPECT().Reconcile(gomock.Any(), gomock.Any()).Return(nil)
 	networkManager := swarm.NewMockNetworkManager(ctrl)
 	networkManager.EXPECT().Get(gomock.Any(), "edge").Return(swarm.Network{}, errors.New("docker unavailable"))
-	runner, store, queue := newTestRunnerWithNetworks(t, repository, reconciler, 1, networkManager, "networks.yaml")
+	runner, store, queue, _ := newTestRunnerWithNetworks(t, repository, reconciler, 1, networkManager, "networks.yaml")
 
 	runner.run(t.Context(), Task{Reason: TriggerInterval}, &gitx.PullResult{OldRevision: "A", NewRevision: "A"})
 	waitIdle(t, queue)
@@ -448,13 +449,14 @@ func newTestRunner(
 	t *testing.T, repository gitx.Repository, reconciler stackloop.StackReconciler, parallelism int,
 ) (*Runner, *modelstore.SQLStore, *stackqueue.Queue) {
 	t.Helper()
-	return newTestRunnerWithNetworks(t, repository, reconciler, parallelism, nil, "")
+	runner, store, queue, _ := newTestRunnerWithNetworks(t, repository, reconciler, parallelism, nil, "")
+	return runner, store, queue
 }
 
 func newTestRunnerWithNetworks(
 	t *testing.T, repository gitx.Repository, reconciler stackloop.StackReconciler, parallelism int,
 	networkManager swarm.NetworkManager, networksFile string,
-) (*Runner, *modelstore.SQLStore, *stackqueue.Queue) {
+) (*Runner, *modelstore.SQLStore, *stackqueue.Queue, storage.Database) {
 	t.Helper()
 	db, store := newSQLState(t)
 	cfg := &config.Config{Spec: config.Spec{
@@ -474,7 +476,7 @@ func newTestRunnerWithNetworks(
 	queue.Start(context.WithoutCancel(t.Context()))
 	t.Cleanup(queue.Stop)
 	return New(configuration, repository, metricGroup, events, store,
-		networkCoordinator, puller, queue), store, queue
+		networkCoordinator, puller, queue), store, queue, db
 }
 
 func waitIdle(t *testing.T, queue *stackqueue.Queue) {
@@ -530,7 +532,7 @@ func TestRunBlocksObsoleteAdmissionDuringNetworkReconciliation(t *testing.T) {
 				}
 				return swarm.Network{Name: "edge", Driver: "overlay", Labels: map[string]string{labelsdict.NetworkManagedKey: labelsdict.NetworkManagedValue}}, nil
 			})
-			runner, _, queue := newTestRunnerWithNetworks(t, repository, reconciler, 1, networkManager, "networks.yaml")
+			runner, _, queue, _ := newTestRunnerWithNetworks(t, repository, reconciler, 1, networkManager, "networks.yaml")
 			runner.run(t.Context(), Task{Reason: TriggerInterval}, &gitx.PullResult{NewRevision: "A"})
 			receive(t, slowStarted)
 			stacks := []string{"slow"}

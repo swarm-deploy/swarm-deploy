@@ -11,11 +11,32 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
-const dependencyWait = 15 * time.Second
+const (
+	dependencyWait   = 15 * time.Second
+	executionTimeout = 15 * time.Minute
+	inventoryTimeout = 30 * time.Second
+	removeTimeout    = 5 * time.Second
+)
 
 // Execute runs exclusively on the stack queue. Re-inventory between individual
 // calls so recovery can skip missing IDs without ever acting on replacements.
 func (s *Service) Execute(ctx context.Context, stack, id string) error {
+	run, cancel := context.WithTimeout(ctx, executionTimeout)
+	defer cancel()
+	err := s.execute(run, stack, id)
+	if !errors.Is(run.Err(), context.DeadlineExceeded) || ctx.Err() != nil {
+		return err
+	}
+	// The operation exhausted its own budget. Shutdown, in contrast, leaves
+	// the approved plan resumable on the next verified sync.
+	d, readErr := s.repo.get(ctx, id)
+	if readErr != nil || d.Stack != stack || d.Status != confirmed {
+		return err
+	}
+	return s.fail(ctx, d, "docker")
+}
+
+func (s *Service) execute(ctx context.Context, stack, id string) error {
 	var deadline time.Time
 	removed := make(map[string]bool)
 	for ctx.Err() == nil {
@@ -41,8 +62,10 @@ func (s *Service) Execute(ctx context.Context, stack, id string) error {
 
 func (s *Service) step(ctx context.Context, stack, id string,
 	removed map[string]bool, expired bool) (bool, bool, error) {
-	s.gate.RLock()
-	defer s.gate.RUnlock()
+	revision := s.currentRevision()
+	if revision == "" {
+		return true, false, nil
+	}
 	d, err := s.repo.get(ctx, id)
 	if errors.Is(err, ErrConflict) {
 		return true, false, nil
@@ -50,11 +73,8 @@ func (s *Service) step(ctx context.Context, stack, id string,
 	if err != nil {
 		return true, false, err
 	}
-	if d.Stack != stack || d.Status != confirmed || !s.ready {
+	if d.Stack != stack || d.Status != confirmed {
 		return true, false, nil
-	}
-	if err = s.check(ctx, d); err != nil {
-		return true, false, err
 	}
 	a, err := d.approval()
 	if err != nil {
@@ -62,8 +82,20 @@ func (s *Service) step(ctx context.Context, stack, id string,
 	}
 	p := summary(d)
 	// Keep approved identities visible if their ownership labels disappear.
-	p.watched = a.Targets
-	if err = s.inventory(ctx, &p, d.Instance); err != nil {
+	p.watched, p.acceptedRevision = a.Targets, revision
+	inventoryErr := s.inventory(ctx, &p, d.Instance)
+
+	// A reload can proceed during inventory. Only the final validation and
+	// one bounded mutation must be serialized with accepting a new source.
+	s.gate.RLock()
+	defer s.gate.RUnlock()
+	if s.revision != revision {
+		return s.revision == "", false, nil
+	}
+	if err = s.check(ctx, d); err != nil {
+		return true, false, err
+	}
+	if inventoryErr != nil {
 		return true, false, s.fail(ctx, d, "inventory")
 	}
 	if slices.Contains(p.Blockers, "paused") {
@@ -124,7 +156,7 @@ func remaining(approved, live []Resource) (*Resource, bool) {
 	for _, r := range live {
 		if !r.Remove {
 			if slices.ContainsFunc(approved, func(x Resource) bool {
-				return x.Remove && (x.ID == r.ID || (x.Kind == r.Kind && x.Name == r.Name))
+				return x.Remove && x.matches(r.Kind, r.Name, r.ID)
 			}) {
 				return nil, false
 			}
@@ -153,6 +185,8 @@ func rank(kind string) int {
 }
 
 func (s *Service) remove(ctx context.Context, r Resource) error {
+	ctx, cancel := context.WithTimeout(ctx, removeTimeout)
+	defer cancel()
 	switch r.Kind {
 	case ServiceKind, jobKind:
 		return s.swarm.Services.Remove(ctx, r.ID)

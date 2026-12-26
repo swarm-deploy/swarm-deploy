@@ -313,7 +313,7 @@ func newGitOpsLifecycleFixture(t *testing.T) *gitOpsLifecycleFixture {
 	stacks.Start(context.WithoutCancel(base.ctx))
 	t.Cleanup(stacks.Stop)
 	runner := syncrun.New(configs, repository, metricGroup, f.bus, f.state, networks, puller, stacks)
-	runner.Deletions = deletion.New(cfg, f.db, configs, f.state, f.store, syncpause.NewService(f.db, f.state, configs, f.bus), f.bus, f.sw)
+	runner.Deletions = deletion.New(cfg, f.db, configs, f.state, f.store, syncpause.NewService(f.db, f.state, configs, f.bus), f.bus, f.sw, repository)
 	runner.Deletions.BindQueue(stacks.Busy)
 	return &gitOpsLifecycleFixture{
 		lifecycleFixture: f, writer: writer, repository: repository,

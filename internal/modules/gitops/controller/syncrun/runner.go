@@ -42,7 +42,7 @@ const (
 	TriggerStartup TriggerReason = "startup"
 	// TriggerPoll follows a Git poll that found a changed revision.
 	TriggerPoll TriggerReason = "poll"
-	// TriggerInterval is a periodic reconciliation without a Git pull.
+	// TriggerInterval normally reconciles local HEAD. Unverified deletion approvals require a pull.
 	TriggerInterval TriggerReason = "interval"
 	// TriggerWebhook is requested by the webhook entry point.
 	TriggerWebhook TriggerReason = "webhook"
@@ -90,7 +90,8 @@ type Runner struct {
 	dispatchMu   sync.Mutex
 	lastDispatch *dispatch
 	// Only serialized poll and sync runs access this flag. Never trust a cached HEAD after a failed pull.
-	sourceVerified bool
+	sourceVerified        bool
+	verifiedConfirmations uint64
 }
 
 // New creates a synchronization runner from the existing GitOps components.
@@ -124,8 +125,7 @@ func (r *Runner) Poll(ctx context.Context) {
 	))
 	defer span.End()
 
-	gitResult, err := r.puller.Pull(ctx, string(TriggerPoll))
-	r.sourceVerified = err == nil
+	gitResult, err := r.pull(ctx, TriggerPoll)
 	if err != nil {
 		tracing.FailSpan(span, err)
 		return
@@ -184,7 +184,7 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 	}
 	defer r.stacks.Resume()
 	if r.Deletions != nil {
-		defer r.Deletions.BeginReload()()
+		r.Deletions.BeginReload()
 	}
 	if err = r.configStore.Reload(ctx, r.git.WorkingDir()); err != nil {
 		r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "configuration reload", err)
@@ -192,6 +192,16 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 	}
 	// Cleanup must not recreate operations from the previously accepted configuration.
 	r.invalidateDispatch()
+	// A restored stack revokes the old approval even if an unrelated network fails next.
+	var removals []deletion.Plan
+	if r.Deletions != nil {
+		removals, err = r.Deletions.AfterReload(ctx)
+		if err != nil {
+			r.stacks.Clear(nil)
+			r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "stack membership", err)
+			return
+		}
+	}
 	slog.InfoContext(ctx, "[controller] configuration reloaded",
 		slog.Int("stacks", len(r.configStore.Stacks())), slog.Int("networks", len(r.configStore.Networks())))
 
@@ -217,7 +227,7 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 
 	stackCtx, stackSpan := r.tracer.Start(ctx, "controller.dispatchStacks", trace.WithAttributes(
 		tracing.StacksTotal.Int(len(plan.Stacks)), tracing.StacksChanged.Int(len(plan.Changed))))
-	if err = r.dispatchStacks(stackCtx, plan, gitResult.NewRevision, task.Reason); err != nil {
+	if err = r.dispatchStacks(stackCtx, plan, gitResult.NewRevision, task.Reason, removals); err != nil {
 		tracing.FailSpan(stackSpan, err)
 		stackSpan.End()
 		tracing.FailSpan(span, err)
@@ -297,7 +307,7 @@ func (r *Runner) finishStageFailure(
 // the stack queue, changed stacks first. Waiting work of stacks that are no longer configured is
 // dropped atomically. It returns errQueueStopped when the queue no longer accepts work.
 func (r *Runner) dispatchStacks(
-	ctx context.Context, plan stackplan.Plan, commit string, reason TriggerReason,
+	ctx context.Context, plan stackplan.Plan, commit string, reason TriggerReason, removals []deletion.Plan,
 ) error {
 	requests := make([]stackloop.ReconciliationRequest, 0, len(plan.Stacks))
 	for _, stackCfg := range plan.Stacks {
@@ -306,13 +316,9 @@ func (r *Runner) dispatchStacks(
 		})
 	}
 
-	if r.Deletions != nil {
-		work, err := r.Deletions.Accept(ctx, commit)
-		if err != nil {
-			r.stacks.Clear(plan.Changed)
-			return err
-		}
-		for _, d := range work {
+	// A decision made while a pull was in flight must wait for another pull.
+	if r.Deletions != nil && r.sourceCurrent() {
+		for _, d := range removals {
 			requests = append(requests, stackloop.ReconciliationRequest{Stack: config.StackSpec{Name: d.Stack},
 				Commit: commit, DeletionID: d.ID, Deletions: r.Deletions})
 		}
@@ -320,6 +326,12 @@ func (r *Runner) dispatchStacks(
 	dropped, accepted := r.stacks.Replace(ctx, requests, plan.Changed)
 	if !accepted {
 		return errQueueStopped
+	}
+	if r.Deletions != nil {
+		if err := r.Deletions.Activate(ctx, commit); err != nil {
+			r.stacks.Clear(plan.Changed)
+			return err
+		}
 	}
 	r.dispatchMu.Lock()
 	r.lastDispatch = &dispatch{commit: commit, stacks: plan.Stacks}
@@ -337,12 +349,23 @@ func (r *Runner) resolveGitState(
 	if gitResult != nil {
 		return *gitResult, nil
 	}
-	if reason == TriggerInterval && (r.Deletions == nil || r.sourceVerified) {
+	if reason == TriggerInterval && r.sourceCurrent() {
 		revision, err := r.git.Head(ctx)
 		if err != nil {
 			return gitx.PullResult{}, err
 		}
 		return gitx.PullResult{OldRevision: revision, NewRevision: revision}, nil
+	}
+	return r.pull(ctx, reason)
+}
+
+func (r *Runner) sourceCurrent() bool {
+	return r.Deletions == nil || r.sourceVerified && r.verifiedConfirmations == r.Deletions.ConfirmationVersion()
+}
+
+func (r *Runner) pull(ctx context.Context, reason TriggerReason) (gitx.PullResult, error) {
+	if r.Deletions != nil {
+		r.verifiedConfirmations = r.Deletions.ConfirmationVersion()
 	}
 	result, err := r.puller.Pull(ctx, string(reason))
 	r.sourceVerified = err == nil

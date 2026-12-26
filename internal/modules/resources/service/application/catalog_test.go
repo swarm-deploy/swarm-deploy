@@ -279,18 +279,30 @@ func TestStackReleaseProjection(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
 			store := servicestore.NewSQLStore(db)
-			require.NoError(t, store.ReplaceStack(ctx, "app", []domain.Info{{Stack: "app", Name: "api"}}))
-			publisher := dispatcher.NewMockDispatcher(gomock.NewController(t))
+			require.NoError(t, store.ReplaceStack(ctx, "app", []domain.Info{{Stack: "app", Name: "api"}, {Stack: "app", Name: "removed"}}))
+			ctrl := gomock.NewController(t)
+			services := swarm.NewMockServiceManager(ctrl)
+			if kind == events.TypeStackOrphaned {
+				filter := swarm.ListServicesFilter{Stack: "app"}
+				services.EXPECT().ListServices(gomock.Any(), filter).Return(nil, assert.AnError)
+				services.EXPECT().ListServices(gomock.Any(), filter).
+					Return([]swarm.StackService{{Name: "api", Stack: "app"}}, nil).AnyTimes()
+			}
+			publisher := dispatcher.NewMockDispatcher(ctrl)
 			publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{StackName: "app"}).Return(nil)
-			catalog := NewCatalog(store, deploymentstore.NewStore(db), db, publisher, nil, nil)
+			catalog := NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: services}, nil)
 			d := &events.StackDeletion{Kind: kind, RequestID: "request", StackName: "app"}
 			envelope := events.Envelope{ID: "release", OccurredAt: time.Now().UTC(), Event: d}
+			if kind == events.TypeStackOrphaned {
+				require.ErrorIs(t, catalog.ReleaseStack(ctx, envelope, d), assert.AnError)
+			}
 			require.NoError(t, catalog.ReleaseStack(ctx, envelope, d))
 			require.NoError(t, catalog.ReleaseStack(ctx, envelope, d))
 			rows, err := store.ReadByStack(ctx, "app")
 			require.NoError(t, err)
 			if kind == events.TypeStackOrphaned {
 				require.Len(t, rows, 1)
+				require.Equal(t, "api", rows[0].Name)
 				require.False(t, rows[0].Managed)
 			} else {
 				require.Empty(t, rows)

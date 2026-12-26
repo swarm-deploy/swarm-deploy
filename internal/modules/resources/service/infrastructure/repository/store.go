@@ -10,8 +10,8 @@ import (
 
 // Store persists and queries service metadata snapshots.
 type Store interface {
-	// ReleaseStack relinquishes GitOps ownership for the completed request.
-	ReleaseStack(ctx context.Context, stack string, orphan bool) (bool, error)
+	// ReleaseStack retains only the listed GitOps services as external and drops the rest.
+	ReleaseStack(ctx context.Context, stack string, retained []string) (bool, error)
 	// ReplaceUnmanagedSnapshot replaces only externally owned services, reporting actual changes.
 	ReplaceUnmanagedSnapshot(ctx context.Context, services []domain.Info) (bool, error)
 

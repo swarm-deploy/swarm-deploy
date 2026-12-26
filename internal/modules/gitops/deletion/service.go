@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,9 +52,11 @@ type Service struct {
 	cfg         *config.Config
 	source      string
 	// Serializes acceptance against each individual irreversible step, never a whole rollout.
-	gate  sync.RWMutex
-	ready bool
-	busy  func(string) bool
+	gate          sync.RWMutex
+	revision      string
+	confirmations atomic.Uint64
+	git           git.Repository
+	busy          func(string) bool
 }
 
 func New(
@@ -65,10 +68,12 @@ func New(
 	pauses *syncpause.Service,
 	bus dispatcher.Dispatcher,
 	docker *swarm.Swarm,
+	repo git.Repository,
 ) *Service {
 	spec := cfg.Spec.GitOps
 	return &Service{
 		cfg:         cfg,
+		git:         repo,
 		repo:        repository{db},
 		stacks:      stacks,
 		runtime:     runtime,
@@ -92,10 +97,40 @@ func fingerprint(parts ...any) string {
 func (s *Service) BindQueue(busy func(string) bool) { s.busy = busy }
 
 // BeginReload prevents a pending Docker step racing acceptance of a restored stack.
-func (s *Service) BeginReload() func() {
+func (s *Service) BeginReload() {
 	s.gate.Lock()
-	s.ready = false
-	return s.gate.Unlock
+	s.revision = ""
+	s.gate.Unlock()
+}
+
+// Activate records membership and opens new requests only after networks and
+// queue replacement succeed. Workers remain paused until activation returns.
+func (s *Service) Activate(ctx context.Context, revision string) error {
+	active := s.activeStacks()
+	err := s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		rt, err := s.runtime.Read(ctx)
+		if err != nil {
+			return err
+		}
+		return s.admit(ctx, rt, active, revision)
+	})
+	if err != nil {
+		return err
+	}
+	s.gate.Lock()
+	s.revision = revision
+	s.gate.Unlock()
+	return nil
+}
+
+// ConfirmationVersion lets the runner detect approvals made during or after its last pull.
+// Startup always pulls before activation, so the counter is local to this process.
+func (s *Service) ConfirmationVersion() uint64 { return s.confirmations.Load() }
+
+func (s *Service) currentRevision() string {
+	s.gate.RLock()
+	defer s.gate.RUnlock()
+	return s.revision
 }
 
 func (s *Service) publish(ctx context.Context, d row, kind events.Type, reason string) error {
@@ -116,40 +151,57 @@ func (s *Service) publish(ctx context.Context, d row, kind events.Type, reason s
 	return s.bus.Publish(ctx, e)
 }
 
-// Accept runs under the reload gate with queue admission paused. The marker on
-// each runtime instance proves prior admission, even for an as yet unstarted job.
-func (s *Service) Accept(ctx context.Context, revision string) ([]Plan, error) {
-	var work []Plan
+func (s *Service) activeStacks() map[string]bool {
 	active := map[string]bool{}
 	for _, spec := range s.stacks.Stacks() {
 		active[spec.Name] = true
 	}
-	err := s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
+	return active
+}
+
+// AfterReload revokes obsolete approvals before network reconciliation.
+// Decisions and Docker mutations are suspended until Activate.
+func (s *Service) AfterReload(ctx context.Context) ([]Plan, error) {
+	rows, err := s.repo.list(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	active := s.activeStacks()
+	var work []Plan
+	var restored []row
+	for _, d := range rows {
+		if active[d.Stack] || d.Source != s.source {
+			restored = append(restored, d)
+		} else if d.Status == confirmed {
+			work = append(work, Plan{Stack: d.Stack, ID: d.ID})
+		}
+	}
+	if len(restored) == 0 {
+		return work, nil
+	}
+	return work, s.revokeApprovals(ctx, restored, active)
+}
+
+func (s *Service) revokeApprovals(ctx context.Context, restored []row, active map[string]bool) error {
+	return s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		rt, err := s.runtime.Read(ctx)
 		if err != nil {
 			return err
 		}
-		rows, err := s.repo.list(ctx)
-		if err != nil {
-			return err
-		}
-		for _, d := range rows {
+		for _, d := range restored {
 			st, exists := rt.Stacks[d.Stack]
 			if !exists || st.ID != d.Instance {
 				return ErrConflict
 			}
-			if active[d.Stack] || d.Source != s.source {
-				if err = s.restore(ctx, &rt, d); err != nil {
-					return err
-				}
-			} else if d.Status == confirmed {
-				work = append(work, Plan{Stack: d.Stack, ID: d.ID})
+			if err = s.restore(ctx, &rt, d); err != nil {
+				return err
+			}
+			if active[d.Stack] {
+				s.markAccepted(rt, d.Stack)
 			}
 		}
-		return s.admit(ctx, rt, active, revision)
+		return s.runtime.Save(ctx, rt)
 	})
-	s.ready = err == nil
-	return work, err
 }
 
 // List returns request identities without reading Docker or modifying state.
@@ -172,7 +224,7 @@ func summary(d row) Plan {
 }
 
 func (s *Service) check(ctx context.Context, d row) error {
-	if !s.ready || d.Source != s.source ||
+	if s.revision == "" || d.Source != s.source ||
 		slices.ContainsFunc(s.stacks.Stacks(), func(st config.StackSpec) bool { return st.Name == d.Stack }) {
 		return ErrConflict
 	}
@@ -188,12 +240,22 @@ func (s *Service) check(ctx context.Context, d row) error {
 }
 
 func (s *Service) review(ctx context.Context, d row) (Plan, error) {
-	if err := s.check(ctx, d); err != nil {
-		return Plan{}, err
+	revision := s.currentRevision()
+	if revision == "" {
+		return Plan{}, ErrConflict
 	}
 	p := summary(d)
+	p.acceptedRevision = revision
 	if err := s.inventory(ctx, &p, d.Instance); err != nil {
 		return Plan{}, ErrInventory
+	}
+	s.gate.RLock()
+	defer s.gate.RUnlock()
+	if revision != s.revision {
+		return Plan{}, ErrConflict
+	}
+	if err := s.check(ctx, d); err != nil {
+		return Plan{}, err
 	}
 	if d.Status != confirmed && s.busy(d.Stack) {
 		p.Blockers = append(p.Blockers, "busy")
@@ -203,8 +265,6 @@ func (s *Service) review(ctx context.Context, d row) (Plan, error) {
 }
 
 func (s *Service) Review(ctx context.Context, stack, id string) (Plan, error) {
-	s.gate.RLock()
-	defer s.gate.RUnlock()
 	d, err := s.repo.get(ctx, id)
 	if err != nil {
 		return Plan{}, err
@@ -217,8 +277,6 @@ func (s *Service) Review(ctx context.Context, stack, id string) (Plan, error) {
 
 // Decide commits a fresh, server-calculated set of exact targets. No Docker writes here.
 func (s *Service) Decide(ctx context.Context, stack, id, action, expected, actor string) (Plan, error) {
-	s.gate.RLock()
-	defer s.gate.RUnlock()
 	d, err := s.repo.get(ctx, id)
 	if err != nil {
 		return Plan{}, err
@@ -233,11 +291,19 @@ func (s *Service) Decide(ctx context.Context, stack, id, action, expected, actor
 	if p.Fingerprint != expected {
 		return Plan{}, ErrConflict
 	}
+	s.gate.RLock()
+	defer s.gate.RUnlock()
+	if p.acceptedRevision != s.revision || s.busy(stack) {
+		return Plan{}, ErrConflict
+	}
 	next := d
 	next.Actor = actor
 	err = s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		return s.commitDecision(ctx, d, &next, p, action)
 	})
+	if err == nil && next.Status == confirmed {
+		s.confirmations.Add(1)
+	}
 	return summary(next), err
 }
 
@@ -307,15 +373,19 @@ func (s *Service) admit(ctx context.Context, rt model.Runtime, active map[string
 		rt.Stacks[name] = st
 	}
 	for name := range active {
-		st, ok := rt.Stacks[name]
-		if !ok {
-			st.ID = uuid.NewString()
-		}
-		st.Accepted = s.source
-		rt.Stacks[name] = st
+		s.markAccepted(rt, name)
 	}
 
 	return s.runtime.Save(ctx, rt)
+}
+
+func (s *Service) markAccepted(rt model.Runtime, name string) {
+	st, ok := rt.Stacks[name]
+	if !ok {
+		st.ID = uuid.NewString()
+	}
+	st.Accepted = s.source
+	rt.Stacks[name] = st
 }
 
 func (s *Service) commitDecision(ctx context.Context, d row, next *row, p Plan, action string) error {
