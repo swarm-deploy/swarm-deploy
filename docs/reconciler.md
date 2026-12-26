@@ -57,18 +57,12 @@ service's source commit. When a failed or interrupted Deployment recorded
 before Attempts were persisted is retried, its whole-stack outcome is stored
 as the first Attempt.
 
-Service history shows the verified image digest when a successful Attempt
-observed at least one running replica and all verified replicas reported the
-same SHA-256 digest. Open the shortened digest to see and copy the full value.
-Entries without task evidence, including older entries, omit the digest.
+In the service's **Deployments** section, click the shortened image digest
+to view and copy its full SHA-256 value.
 
-The Deployments Store's `ListServiceDeployments` method returns the matching
-`AttemptID`, `ImageDigest`, and optional `ComposeSource` for each entry. Pass
-`ComposeSource.Commit` and `ComposeSource.Path` together to the revision-pinned
-Git reader. The commit comes from the actual Compose read, which can differ
-from the service revision shown in history. Snapshots retain the original
-source path across file moves, and retries record a source override when they
-read a different commit or path. Older snapshots have no recorded source path.
+The digest appears only when a deployment succeeds and swarm-deploy confirms
+the same digest across all verified running replicas. Older deployments may
+have no recorded digest.
 
 Deployments persists the explicit target list and each target's digest and source
 commit on the Attempt before execution. An empty list selects no services. A nil list,
