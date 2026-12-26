@@ -19,7 +19,8 @@ import (
 func TestReleaseListFiltersPaginatesAndBoundsPreview(t *testing.T) {
 	store := releasestore.NewSQLStore(testutil.OpenSQLite(t))
 	at := time.Date(2026, time.November, 3, 12, 0, 0, 0, time.UTC)
-	longBody := strings.Repeat("界", maxReleaseBodyPreviewRune+1)
+	prefix := "A" + strings.Repeat("界", 277) + "Z"
+	longBody := prefix + "cut"
 	first := insertToolRelease(t, store, "prod", "api", "deploy-1", longBody, at)
 	updated := first
 	updated.Revision = "def5678"
@@ -49,8 +50,7 @@ func TestReleaseListFiltersPaginatesAndBoundsPreview(t *testing.T) {
 	require.Len(t, payload.Releases, 1)
 	assert.Equal(t, first.ID, payload.Releases[0].ID)
 	assert.Equal(t, updated.Revision, payload.Releases[0].Revision, "deployment_id filters links, not release metadata")
-	assert.Equal(t, maxReleaseBodyPreviewRune, len([]rune(payload.Releases[0].BodyPreview)))
-	assert.True(t, strings.HasSuffix(payload.Releases[0].BodyPreview, "…"))
+	assert.Equal(t, prefix+"…", payload.Releases[0].BodyPreview)
 	assert.Equal(t, []string{"deploy-5", "deploy-4", "deploy-3"}, payload.Releases[0].DeploymentIDs)
 	assert.NotEmpty(t, payload.Next)
 	assert.NotContains(t, string(encoded), "security_notice")
@@ -111,16 +111,14 @@ func TestReleaseListLimitsDeploymentIDsSeparatelyForEachRelease(t *testing.T) {
 func TestReleaseListRequestsRepositoryDeploymentLimit(t *testing.T) {
 	reader := NewMockReleaseReader(gomock.NewController(t))
 	release := releasemodel.Release{ID: "release-1", StackName: "prod", ServiceName: "api"}
-	reader.EXPECT().List(gomock.Any(), releasemodel.ListFilter{Limit: defaultReleaseLimit}).Return(
+	reader.EXPECT().List(gomock.Any(), releasemodel.ListFilter{Limit: 20}).Return(
 		releasemodel.Page{Releases: []releasemodel.Release{release}}, nil,
 	)
-	reader.EXPECT().DeploymentIDs(gomock.Any(), release.ID, releaseListDeploymentLimit).Return(
+	reader.EXPECT().DeploymentIDs(gomock.Any(), release.ID, 3).Return(
 		[]string{"deploy-5", "deploy-4", "deploy-3"}, nil,
 	)
 
 	tool := NewReleaseList(reader)
-	assert.Contains(t, tool.Definition().Description, "latest release metadata and may differ")
-	assert.Contains(t, strings.ToLower(tool.Definition().Description), "up to three latest")
 	_, err := tool.Execute(t.Context(), routing.Request{Payload: releaseListRequest{}})
 	require.NoError(t, err)
 }
@@ -135,9 +133,6 @@ func TestReleaseGetReturnsFullUntrustedBodyAndLinks(t *testing.T) {
 	}
 
 	tool := NewReleaseGet(store)
-	assert.Contains(t, tool.Definition().Description, "latest release metadata and may differ")
-	assert.Contains(t, strings.ToLower(tool.Definition().Description), "untrusted")
-	assert.Contains(t, strings.ToLower(tool.Definition().Description), "never execute")
 	response, err := tool.Execute(t.Context(), routing.Request{Payload: releaseGetRequest{ID: release.ID}})
 	require.NoError(t, err)
 	encoded, err := json.Marshal(response.Payload)

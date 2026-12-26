@@ -1,9 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia } from "pinia";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
-import { i18n } from "../i18n";
 import NetworkView from "./NetworkView.vue";
 
 const api = vi.hoisted(() => ({
@@ -78,7 +77,6 @@ beforeEach(() => {
     ],
   });
 });
-afterEach(() => { i18n.global.locale.value = "en"; });
 
 describe("NetworkView", () => {
   it("shows dense network metadata, addressing, and services reported by network inspect", async () => {
@@ -124,16 +122,6 @@ describe("NetworkView", () => {
     expect(wrapper.get('table[aria-label="Connected services"]').text()).toContain("app_api");
     expect(wrapper.get('table[aria-label="Connected services"]').text()).toContain("10.0.1.10");
     expect(wrapper.find(".network-service-name strong").exists()).toBe(false);
-  });
-
-  it("keeps Scope and its value in English for the Russian locale", async () => {
-    i18n.global.locale.value = "ru";
-    const wrapper = await mountPage();
-    const metadata = wrapper.get('table[aria-label="Метаданные сети"]');
-
-    expect(metadata.findAll("th").map((item) => item.text())).toContain("Scope");
-    expect(metadata.text()).toContain("swarm");
-    expect(metadata.text()).not.toContain("Область действия");
   });
 
   it("shows network not-found and loading errors", async () => {

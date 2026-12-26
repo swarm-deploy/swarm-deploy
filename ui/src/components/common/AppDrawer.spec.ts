@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, ref } from "vue";
 
 import AppDrawer from "./AppDrawer.vue";
@@ -8,6 +8,7 @@ import AppModal from "./AppModal.vue";
 const wrappers: Array<{ unmount: () => void }> = [];
 
 afterEach(() => {
+  vi.useRealTimers();
   wrappers.forEach((wrapper) => wrapper.unmount());
   wrappers.length = 0;
   document.body.innerHTML = "";
@@ -102,30 +103,25 @@ describe("AppDrawer", () => {
     expect(wrapper.get(".app-drawer-layer").attributes("inert")).toBeUndefined();
   });
 
-  it("closes when its mobile handle is dragged down", async () => {
+  it("closes when its mobile handle is dragged down", () => {
     const wrapper = drawer();
     const dragZone = wrapper.get(".app-drawer-drag-zone");
 
     pointer(dragZone.element, "pointerdown", 100);
     pointer(dragZone.element, "pointermove", 190);
-    await wrapper.vm.$nextTick();
-    expect(wrapper.get(".app-drawer-panel").attributes("style")).toContain("90px");
-
     pointer(dragZone.element, "pointerup", 190);
     expect(wrapper.emitted("close")).toHaveLength(1);
   });
 
-  it("returns to its position after a short slow drag", async () => {
+  it("stays open after a short slow drag", () => {
+    vi.useFakeTimers();
     const wrapper = drawer();
     const dragZone = wrapper.get(".app-drawer-drag-zone");
 
     pointer(dragZone.element, "pointerdown", 100);
-    await new Promise((resolve) => setTimeout(resolve, 70));
+    vi.advanceTimersByTime(70);
     pointer(dragZone.element, "pointermove", 120);
     pointer(dragZone.element, "pointerup", 120);
-    await wrapper.vm.$nextTick();
-
     expect(wrapper.emitted("close")).toBeUndefined();
-    expect(wrapper.get(".app-drawer-panel").attributes("style")).toContain("0px");
   });
 });

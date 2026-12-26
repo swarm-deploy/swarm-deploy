@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -112,68 +113,36 @@ func TestTelegramNotifyRetriesUntilSuccess(t *testing.T) {
 	assert.Equal(t, 3, attempts, "expected notify attempts")
 }
 
-func TestTelegramNotifyStopsAfterConfiguredRetries(t *testing.T) {
-	notifier, err := newTelegramNotifier(
-		"ops",
-		"12345:ABCDEF",
-		"-1001234567890",
-		&dispatcher.NopDispatcher{},
-		TelegramOptions{
-			Message: "{{.message}}",
-			Retries: 3,
-		},
-	)
-	require.NoError(t, err, "create notifier")
-	disableTelegramRetryDelay(notifier)
+func TestTelegramNotifyStopsAfterRetryLimit(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		retries      uint
+		wantAttempts int
+	}{
+		{name: "default", wantAttempts: 3},
+		{name: "configured", retries: 2, wantAttempts: 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			notifier, err := newTelegramNotifier(
+				"ops", "12345:ABCDEF", "-1001234567890", &dispatcher.NopDispatcher{},
+				TelegramOptions{Message: "{{.message}}", Retries: tt.retries},
+			)
+			require.NoError(t, err)
+			disableTelegramRetryDelay(notifier)
 
-	attempts := 0
-	notifier.client = &http.Client{
-		Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
-			attempts++
-			return nil, errors.New("temporary transport error")
-		}),
+			attempts := 0
+			notifier.client = &http.Client{
+				Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+					attempts++
+					return nil, errors.New("temporary transport error")
+				}),
+			}
+
+			_, err = notifier.Notify(t.Context(), Message{Payload: map[string]any{"message": "test"}})
+			require.ErrorContains(t, err, fmt.Sprintf("after %d attempts", tt.wantAttempts))
+			assert.Equal(t, tt.wantAttempts, attempts)
+		})
 	}
-
-	_, err = notifier.Notify(
-		context.Background(),
-		Message{
-			Payload: map[string]any{"message": "test"},
-		},
-	)
-	require.Error(t, err, "notify must fail")
-	assert.Equal(t, 3, attempts, "expected notify attempts")
-	assert.Contains(t, err.Error(), "after 3 attempts", "unexpected error")
-}
-
-func TestTelegramNotifyUsesDefaultRetries(t *testing.T) {
-	notifier, err := newTelegramNotifier(
-		"ops",
-		"12345:ABCDEF",
-		"-1001234567890",
-		&dispatcher.NopDispatcher{},
-		TelegramOptions{
-			Message: "{{.message}}",
-		},
-	)
-	require.NoError(t, err, "create notifier")
-	disableTelegramRetryDelay(notifier)
-
-	attempts := 0
-	notifier.client = &http.Client{
-		Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
-			attempts++
-			return nil, errors.New("temporary transport error")
-		}),
-	}
-
-	_, err = notifier.Notify(
-		context.Background(),
-		Message{
-			Payload: map[string]any{"message": "test"},
-		},
-	)
-	require.Error(t, err, "notify must fail")
-	assert.Equal(t, defaultTelegramRetries, attempts, "expected default notify attempts")
 }
 
 func TestTelegramNotifyReturnsRuntimeTemplateError(t *testing.T) {

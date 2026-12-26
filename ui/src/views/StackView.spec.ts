@@ -160,7 +160,7 @@ describe("Stack Details", () => {
     expect(wrapper.findAll(".stack-hero-actions > *")).toHaveLength(2);
     expect(wrapper.get(".stack-compare-button").attributes("aria-label")).toBe("Compare state");
     expect(wrapper.get(".app-action-menu-trigger").attributes("aria-label")).toBe("Stack actions");
-    expect(wrapper.get(".app-action-menu-items").text()).toBe("Pause sync");
+    expect(wrapper.get(".app-action-menu-items").text()).toBe(i18n.global.t("common.pauseSync"));
     expect(wrapper.find('[aria-label="Breadcrumb"]').exists()).toBe(false);
     expect(wrapper.get('[data-summary="health"] strong').text()).toBe("2 / 3");
     expect(wrapper.get('[data-summary="out-of-sync"] dd').text()).toBe("1");
@@ -204,12 +204,16 @@ describe("Stack Details", () => {
     wrapper.unmount();
   });
 
-  it("keeps the existing resume wording for an active stack pause", async () => {
+  it("opens sync controls for the paused stack", async () => {
     vi.mocked(fetchStack).mockResolvedValue({ name: stack.name, gitops: { ...stack, stack_pause_active: true } });
     const { wrapper } = await render();
     await flushPromises();
 
-    expect(wrapper.get(".app-action-menu-items button").text()).toBe("Resume stack sync");
+    await wrapper.get(".app-action-menu-trigger").trigger("click");
+    const resume = wrapper.get(".app-action-menu-items button");
+    expect(resume.text()).toBe(i18n.global.t("syncPause.resumeStack"));
+    await resume.trigger("click");
+    expect(wrapper.get(".sync-pause-stub").attributes("data-stack")).toBe("app");
     wrapper.unmount();
   });
 

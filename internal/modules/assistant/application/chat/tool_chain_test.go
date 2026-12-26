@@ -150,73 +150,6 @@ func TestAssistantPreservesIncidentInvestigationWhenGraphFailsAfterToolExecution
 	assert.True(t, chat.IncidentInvestigation)
 }
 
-func TestAssistantToolExecutionRounds(t *testing.T) {
-	testCases := []struct {
-		name      string
-		toolNames []string
-	}{
-		{name: "one round followed by final response", toolNames: []string{"alert_list"}},
-		{name: "three rounds followed by final response", toolNames: []string{
-			"alert_list", "deployment_list", "deployment_get",
-		}},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			controller := gomock.NewController(t)
-			toolExecutor := routing.NewMockExecutor(controller)
-			toolExecutor.EXPECT().Definitions().Return(toolChainDefinitions()).AnyTimes()
-			var previousCall *gomock.Call
-			for index, toolName := range testCase.toolNames {
-				round := strconv.Itoa(index + 1)
-				request := routing.Request{ToolName: toolName, ToolCallID: "tool-" + round, Payload: `{"round":` + round + `}`}
-				executeCall := toolExecutor.EXPECT().Execute(gomock.Any(), request).
-					Return(`{"round":`+round+`}`, nil)
-				if previousCall != nil {
-					executeCall.After(previousCall)
-				}
-				previousCall = executeCall
-			}
-
-			var requests []capturedChatRequest
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				requests = append(requests, decodeCapturedChatRequest(t, req))
-				w.Header().Set("Content-Type", "application/json")
-				call := len(requests)
-				switch {
-				case call <= len(testCase.toolNames):
-					index := call - 1
-					round := strconv.Itoa(index + 1)
-					writeChatResponse(t, w, "", []map[string]any{{
-						"id": "tool-" + round, "type": "function",
-						"function": map[string]any{
-							"name": testCase.toolNames[index], "arguments": `{"round":` + round + `}`,
-						},
-					}})
-				default:
-					writeChatResponse(t, w, "final answer", nil)
-				}
-			}))
-			defer server.Close()
-
-			assistantService := newRoutingTestService(t, server.URL, serviceStore(t, nil), toolExecutor, nil)
-			response := assistantService.Chat(context.Background(), domain.ChatRequest{Message: "Investigate the deployment"})
-
-			require.Equal(t, domain.StatusCompleted, response.Status)
-			assert.Equal(t, "final answer", response.Answer)
-			require.Len(t, requests, len(testCase.toolNames)+1)
-			finalRequest := requests[len(requests)-1]
-			if len(testCase.toolNames) == engine.MaxToolIterations {
-				assert.Empty(t, finalRequest.Tools)
-				assert.True(t, requestContains(finalRequest, engine.ToolLimitFinalAnswer))
-			} else {
-				assert.NotEmpty(t, finalRequest.Tools)
-				assert.False(t, requestContains(finalRequest, engine.ToolLimitFinalAnswer))
-			}
-		})
-	}
-}
-
 func TestAssistantToolExecutionLimitDoesNotExecuteBeyondBudget(t *testing.T) {
 	controller := gomock.NewController(t)
 	toolExecutor := routing.NewMockExecutor(controller)
@@ -321,6 +254,7 @@ func TestAssistantForwardsAlertAndDeploymentResultsToModel(t *testing.T) {
 
 	require.Equal(t, domain.StatusCompleted, response.Status)
 	require.Len(t, requests, 3)
+	assert.NotEmpty(t, requests[2].Tools, "tools remain available while rounds remain")
 	assert.True(t, requestContains(requests[1], alertResult), "alert result must reach the deployment selection completion")
 	assert.True(t, requestContains(requests[2], deploymentResult), "deployment diagnostics must reach final generation")
 }

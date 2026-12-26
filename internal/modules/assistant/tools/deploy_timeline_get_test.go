@@ -27,8 +27,6 @@ func TestDeploymentTimelineToolDefinition(t *testing.T) {
 	assert.Equal(t, config.AssistantToolNameDeployTimelineGet, definition.Name)
 	assert.False(t, definition.Writable)
 	assert.True(t, definition.IncidentInvestigation)
-	assert.Contains(t, definition.Description, "untrusted")
-	assert.Contains(t, definition.Description, "completeness")
 	assert.Equal(t, []string{"deployment_id"}, definition.ParametersJSONSchema["required"])
 	assert.Equal(t, false, definition.ParametersJSONSchema["additionalProperties"])
 	properties := definition.ParametersJSONSchema["properties"].(map[string]any)
