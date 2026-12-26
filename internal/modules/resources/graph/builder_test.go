@@ -202,7 +202,7 @@ func TestBuilderBuild(t *testing.T) {
 					Stack: "prod",
 					Name:  "worker",
 					WebRoutes: []webroute.WebRoute{
-						{Provider: webroute.ProviderName("traefik"), From: webroute.Address{Port: "8080", Address: "worker.example.com"}},
+						{Provider: webroute.ProviderNameTraefik, From: webroute.Address{Port: "8080", Address: "worker.example.com"}},
 					},
 				},
 				{
@@ -308,6 +308,61 @@ func graphDependenciesByNodeName(graph Graph) map[string]graphNodeSnapshot {
 	}
 
 	return nodes
+}
+
+func TestTraefikDependenciesByNetwork(t *testing.T) {
+	route := func(address string) webroute.WebRoute {
+		return webroute.WebRoute{Provider: webroute.ProviderNameTraefik, From: webroute.Address{Address: address}}
+	}
+	public := swarm.ServiceNetwork{Target: "public-id", Aliases: []string{"gateway"}}
+	private := swarm.ServiceNetwork{Target: "private-id", Aliases: []string{"gateway"}}
+	monitoring := swarm.ServiceNetwork{Target: "monitoring-id"}
+	services := []servicedomain.Info{
+		{
+			Stack: "edge", Name: "gateway", Image: "docker.io/library/traefik:v3",
+			Spec:        swarm.ServiceSpec{Network: []swarm.ServiceNetwork{monitoring, public, {}}},
+			WebRoutes:   []webroute.WebRoute{route("dashboard.example.org")},
+			Environment: map[string]string{"METRICS_HOST": "metrics"},
+		},
+		{
+			Stack: "edge", Name: "internal",
+			Spec: swarm.ServiceSpec{Image: "traefik:v3", Network: []swarm.ServiceNetwork{private}},
+		},
+		{
+			Stack: "shop", Name: "api",
+			Spec:      swarm.ServiceSpec{Network: []swarm.ServiceNetwork{public, monitoring}},
+			WebRoutes: []webroute.WebRoute{route("shop.example.org/api"), route("api.example.org")},
+		},
+		{
+			Stack: "office", Name: "api",
+			Spec:      swarm.ServiceSpec{Network: []swarm.ServiceNetwork{private}},
+			WebRoutes: []webroute.WebRoute{route("office.example.org")},
+		},
+		{
+			Name: "shared", Spec: swarm.ServiceSpec{Network: []swarm.ServiceNetwork{{Target: "private-id"}, {Target: "public-id"}}},
+			WebRoutes: []webroute.WebRoute{route("shared.example.org")},
+		},
+		{
+			Name: "traefik", Image: "traefik/whoami:latest",
+			Spec:      swarm.ServiceSpec{Network: []swarm.ServiceNetwork{public}},
+			WebRoutes: []webroute.WebRoute{{Provider: webroute.ProviderNameNginxProxy}},
+		},
+		{Name: "metrics"},
+		{Name: "unknown", WebRoutes: []webroute.WebRoute{route("unknown.example.org")}},
+		{
+			Name: "empty", Spec: swarm.ServiceSpec{Network: []swarm.ServiceNetwork{{}}},
+			WebRoutes: []webroute.WebRoute{route("empty.example.org")},
+		},
+	}
+
+	nodes := graphDependenciesByNodeName(NewBuilder().Build(services))
+	assert.Equal(t, []string{"metrics", "shared", "shop_api"}, nodes["edge_gateway"].Depends)
+	assert.Equal(t, []string{"office_api", "shared"}, nodes["edge_internal"].Depends)
+	assert.Empty(t, nodes["traefik"].Depends)
+	assert.Empty(t, nodes["shop_api"].Depends)
+	assert.Equal(t, []string{"shop.example.org/api", "api.example.org"}, nodes["shop_api"].Endpoints)
+	assert.Equal(t, []string{"unknown.example.org"}, nodes["unknown"].Endpoints)
+	assert.Equal(t, []string{"dashboard.example.org"}, nodes["edge_gateway"].Endpoints)
 }
 
 func TestExportedRoutesAreIsolatedByNamedVolume(t *testing.T) {

@@ -104,7 +104,10 @@ beforeEach(() => {
     services: [{
       name: "api", stack: "infra", image, type_title: "Application",
       description: "Serves the API", repository_url: "https://github.com/example/api",
-      web_routes: [{ domain: "api.example.test", address: "10.0.0.12", port: "443" }],
+      web_routes: [
+        { domain: "api.example.test", address: "10.0.0.12", port: "443" },
+        { domain: "app.example.test", address: "app.example.test/api", port: "" },
+      ],
     }],
   });
   api.fetchServiceStatus.mockResolvedValue({
@@ -192,6 +195,7 @@ describe("ServiceView", () => {
     for (const value of ["Application", "Serves the API", "replicated", "8080 → 80/tcp", "Rolling / parallelism 1", image, "api.example.test (10.0.0.12:443)"]) {
       expect(table.text()).toContain(value);
     }
+    expect(table.findAll("li").map((item) => item.text())).toContain("app.example.test/api");
     const link = table.get('a[href="https://monitoring.example.test/api"]');
     expect(link.text()).toBe("Dashboard");
     expect(link.attributes("target")).toBe("_blank");
