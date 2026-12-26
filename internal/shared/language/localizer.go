@@ -33,6 +33,15 @@ func (l *Localizer) Text(id string) string {
 	return l.Format(id, nil)
 }
 
+// TextOr renders a message or returns fallback when the catalog has no translation.
+func (l *Localizer) TextOr(id, fallback string) string {
+	text, err := l.localizer.Localize(&goi18n.LocalizeConfig{MessageID: id})
+	if err != nil && text == "" {
+		return fallback
+	}
+	return text
+}
+
 // Format renders a message with named template parameters.
 func (l *Localizer) Format(id string, data map[string]any) string {
 	return l.localizer.MustLocalize(&goi18n.LocalizeConfig{MessageID: id, TemplateData: data})

@@ -32,5 +32,5 @@ func TestHandlerGetCurrentUser_Unauthorized(t *testing.T) {
 
 	var sErr *statusError
 	require.True(t, errors.As(err, &sErr))
-	assert.Equal(t, 401, sErr.code)
+	assert.Equal(t, 401, sErr.StatusCode())
 }

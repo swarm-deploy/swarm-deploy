@@ -96,10 +96,11 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 	}
 	assert.NotContains(t, string(encoded), "credential=secret", "raw logs must not be included in deployment details")
 
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
 	recorder := httptest.NewRecorder()
-	require.NoError(t, h.GetDeploymentInitJobLogs(ctx, generated.GetDeploymentInitJobLogsParams{
-		ID: attempt.DeploymentID, AttemptID: attempt.ID, Ordinal: 1,
-	}, recorder))
+	requestPath := "/api/v1/deployments/" + attempt.DeploymentID + "/attempts/" + attempt.ID + "/init-jobs/1/logs"
+	server.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodGet, requestPath, nil))
 	assert.Equal(t, http.StatusOK, recorder.Code)
 	assert.Equal(t, "application/octet-stream", recorder.Header().Get("Content-Type"))
 	assert.Equal(t, "private, no-store", recorder.Header().Get("Cache-Control"))
@@ -114,7 +115,7 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 		err = h.GetDeploymentInitJobLogs(ctx, params, httptest.NewRecorder())
 		var responseErr *statusError
 		require.ErrorAs(t, err, &responseErr)
-		assert.Equal(t, http.StatusNotFound, responseErr.code)
+		assert.Equal(t, http.StatusNotFound, responseErr.StatusCode())
 	}
 	require.True(t, detail.Diagnostic.IsSet())
 	assert.Contains(t, detail.Diagnostic.Value, "image not found")

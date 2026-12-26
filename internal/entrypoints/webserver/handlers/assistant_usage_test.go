@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -38,9 +37,7 @@ func TestAssistantUsageHTTP(t *testing.T) {
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	h := &handler{assistant: service, assistantTexts: newTestAssistantTexts(t, "en")}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
+	server := newTestAssistantServer(t, service, newTestAssistantTexts(t, "en"))
 
 	recent := "from=" + now.AddDate(0, 0, -1).Format(time.DateOnly) + "&to=" + now.AddDate(0, 0, 2).Format(time.DateOnly)
 	tests := []struct {

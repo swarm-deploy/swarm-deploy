@@ -15,6 +15,7 @@ import {
 import type { ServiceRealtimeTask, ServiceSyncPauseResponse, SwarmService, SwarmTaskDetails } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppDrawer from "../components/common/AppDrawer.vue";
+import AppNotice from "../components/common/AppNotice.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
@@ -27,10 +28,8 @@ import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";
 import TaskStatusBadge from "../components/services/TaskStatusBadge.vue";
-import TaskLogsModal from "../components/services/TaskLogsModal.vue";
 import { useConfigStore } from "../stores/config";
 import { usePageStore } from "../stores/page";
-import { copyText } from "../utils/clipboard";
 import { formatDate, formatRelativeTime } from "../utils/format";
 import { serviceRuntimeState, type RuntimeState } from "../utils/realtime";
 
@@ -92,12 +91,10 @@ const refreshMenu = ref<HTMLDetailsElement | null>(null);
 const expandedServiceIDs = ref(new Set<string>());
 const tasksByService = ref<Record<string, TaskListState>>({});
 const selectedTaskID = ref("");
+const taskDetailsPanel = ref<InstanceType<typeof TaskDetailsPanel> | null>(null);
 const selectedTask = ref<SwarmTaskDetails | null>(null);
 const taskDetailsLoading = ref(false);
 const taskDetailsError = ref("");
-const logsTaskID = ref("");
-const logsOpen = ref(false);
-const copiedErrorTaskID = ref("");
 const scalingService = ref<SwarmService | null>(null);
 const actionsService = ref<SwarmService | null>(null);
 const actionsPosition = ref({ top: "0px", right: "0px" });
@@ -343,7 +340,6 @@ async function submitScale(): Promise<void> {
 }
 
 let pollingTimer: number | undefined;
-let copiedErrorResetTimer: number | undefined;
 let serviceRequest = 0;
 let detailRequest = 0;
 let disposed = false;
@@ -441,17 +437,6 @@ function isFailedTask(state: string): boolean {
   return ["failed", "rejected", "shutdown"].includes(state.trim().toLowerCase());
 }
 
-async function copyTaskError(task: ServiceRealtimeTask): Promise<void> {
-  if (!task.error) return;
-  await copyText(task.error);
-  if (copiedErrorResetTimer !== undefined) window.clearTimeout(copiedErrorResetTimer);
-  copiedErrorTaskID.value = task.id;
-  copiedErrorResetTimer = window.setTimeout(() => {
-    copiedErrorTaskID.value = "";
-    copiedErrorResetTimer = undefined;
-  }, 1_600);
-}
-
 function tasksFor(serviceID: string): TaskListState {
   return tasksByService.value[serviceID] ?? { tasks: [], loading: false, error: "" };
 }
@@ -522,7 +507,9 @@ function toggleService(service: SwarmService): void {
   expandedServiceIDs.value = next;
 }
 
-async function selectTask(task: ServiceRealtimeTask): Promise<void> {
+async function selectTask(task: ServiceRealtimeTask, event: MouseEvent): Promise<void> {
+  const row = event.currentTarget as HTMLTableRowElement;
+  row.querySelector<HTMLButtonElement>(".realtime-task-select")?.focus({ preventScroll: true });
   const current = ++detailRequest;
   selectedTaskID.value = task.id;
   selectedTask.value = null;
@@ -547,11 +534,6 @@ function closeTaskDetails(): void {
   selectedTask.value = null;
   taskDetailsError.value = "";
   taskDetailsLoading.value = false;
-}
-
-function openLogs(taskID: string): void {
-  logsTaskID.value = taskID;
-  logsOpen.value = true;
 }
 
 function startPolling(): void {
@@ -642,7 +624,6 @@ onUnmounted(() => {
   serviceRequest++;
   detailRequest++;
   stopPolling();
-  if (copiedErrorResetTimer !== undefined) window.clearTimeout(copiedErrorResetTimer);
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   document.removeEventListener("click", handleDocumentClick, true);
 });
@@ -817,34 +798,19 @@ onUnmounted(() => {
                   :key="task.id"
                   class="realtime-task-row"
                   :class="{ 'realtime-task-row--selected': selectedTaskID === task.id }"
+                  @click="selectTask(task, $event)"
                 >
                   <td colspan="5">
                     <div class="realtime-task-grid">
-                      <button type="button" class="realtime-task-select" @click="selectTask(task)"><strong>{{ t('realtime.slotNumber', { slot: formatNumber(task.slot) }) }}</strong><code>{{ shortID(task.id) }}</code></button>
+                      <button type="button" class="realtime-task-select" aria-haspopup="dialog">
+                        <strong>{{ t('realtime.slotNumber', { slot: formatNumber(task.slot) }) }}</strong>
+                        <code>{{ shortID(task.id) }}</code>
+                      </button>
                       <span class="realtime-task-node">{{ task.node_name || task.node || t('common.unavailable') }}</span>
                       <TaskStatusBadge class="realtime-task-state" :state="task.current_state" />
                       <time :datetime="task.updated_at" :title="formatDate(task.updated_at)">{{ formatRelativeTime(task.updated_at) }}</time>
-                      <span class="realtime-task-error-cell" :class="{ 'realtime-task-error-cell--failed': task.error && isFailedTask(task.current_state) }">
-                        <span :title="task.error || undefined">{{ task.error || "—" }}</span>
-                        <button
-                          v-if="task.error"
-                          type="button"
-                          class="realtime-task-error-copy"
-                          :aria-label="copiedErrorTaskID === task.id ? t('realtime.taskErrorCopied') : t('realtime.copyTaskError')"
-                          :title="copiedErrorTaskID === task.id ? t('common.copied') : t('realtime.copyFullError')"
-                          @click="copyTaskError(task)"
-                        >
-                          <svg v-if="copiedErrorTaskID === task.id" class="realtime-task-error-copy-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3 3L13 4.8" /></svg>
-                          <svg v-else viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="8" height="9" rx="1.5" /><path d="M3 5v7.5A1.5 1.5 0 0 0 4.5 14H11" /></svg>
-                        </button>
-                      </span>
-                      <span class="realtime-task-actions">
-                        <button type="button" class="realtime-task-action-button" :aria-label="t('realtime.openTaskDetails', { task: task.id })" :title="t('realtime.taskDetails')" @click="selectTask(task)">
-                          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="4" r=".7" /><circle cx="3" cy="8" r=".7" /><circle cx="3" cy="12" r=".7" /><path d="M6 4h7M6 8h7M6 12h7" /></svg>
-                        </button>
-                        <button type="button" class="realtime-task-action-button" :aria-label="t('realtime.openTaskLogs', { task: task.id })" :title="t('realtime.taskLogs')" @click="openLogs(task.id)">
-                          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h5l3 3v9H4zM9 2v3h3M6 8h4M6 10.5h4" /></svg>
-                        </button>
+                      <span class="realtime-task-error-cell" :class="{ 'realtime-task-error-cell--failed': task.error && isFailedTask(task.current_state) }" :title="task.error || undefined">
+                        {{ task.error || "—" }}
                       </span>
                     </div>
                   </td>
@@ -861,8 +827,11 @@ onUnmounted(() => {
       :open="Boolean(selectedTaskID)"
       labelledby="realtime-task-drawer-title"
       :close-label="t('realtime.closeTaskDetails')"
+      panel-class="realtime-task-drawer"
       mobile-fullscreen
       @close="closeTaskDetails"
+      @keydown="taskDetailsPanel?.focusLogSearch($event)"
+      @escape="taskDetailsPanel?.dismissLogSelect($event)"
     >
       <template #title>
         <div class="realtime-task-drawer-title">
@@ -874,24 +843,27 @@ onUnmounted(() => {
       </template>
       <TaskDetailsPanel
         v-if="selectedTaskID"
+        ref="taskDetailsPanel"
+        :logs-task-id="selectedTaskID"
         :task="selectedTask"
         :loading="taskDetailsLoading"
         :error="taskDetailsError"
       />
     </AppDrawer>
 
-    <div v-if="cronNotice" class="realtime-cron-notice">
-      <div v-if="'runID' in cronNotice" class="cron-notice" role="status">
+    <AppNotice
+      v-if="cronNotice" floating dismissible :role="'runID' in cronNotice ? 'status' : undefined"
+      @close="cronNotice = undefined"
+    >
+      <template v-if="'runID' in cronNotice">
         <strong>{{ t('cron.launchAccepted', { service: cronNotice.service.name }) }}</strong>
-        <button type="button" class="cron-link" @click="openHistoryFromNotice(cronNotice.runID)">{{ t('cron.historyLink') }}</button>
-        <button type="button" class="cron-link" @click="cronNotice = undefined">{{ t('common.close') }}</button>
-      </div>
-      <div v-else class="cron-notice">
+        <button type="button" class="app-notice-link" @click="openHistoryFromNotice(cronNotice.runID)">{{ t('cron.historyLink') }}</button>
+      </template>
+      <template v-else>
         <strong>{{ cronNotice.service.name }}</strong>
         <CronErrorNotice :error="cronNotice.error" :open-history="openHistoryFromNotice" />
-        <button type="button" class="cron-link" @click="cronNotice = undefined">{{ t('common.close') }}</button>
-      </div>
-    </div>
+      </template>
+    </AppNotice>
 
     <Teleport to="body">
       <CronRunsDrawer
@@ -1013,8 +985,6 @@ onUnmounted(() => {
         </div>
       </div>
     </AppModal>
-
-    <TaskLogsModal :open="logsOpen" :task-id="logsTaskID" @close="logsOpen = false" />
   </section>
 </template>
 
@@ -1025,15 +995,6 @@ onUnmounted(() => {
 .realtime-actions-menu { position: fixed; z-index: 50; display: grid; min-width: 170px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-elevated); }
 .realtime-actions-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 6px 8px; border: 0; background: transparent; color: var(--text); font-size: .8rem; text-align: left; border-radius: 4px; }
 .realtime-actions-menu button:disabled { opacity: .65; cursor: not-allowed; }
-.realtime-cron-notice {
-  position: fixed;
-  inset-inline-end: 16px;
-  inset-block-end: calc(var(--mobile-navigation-height) + 16px);
-  z-index: 36;
-  max-width: min(460px, calc(100vw - 32px));
-  border-radius: 8px;
-  box-shadow: var(--shadow-popover);
-}
 .realtime-actions-menu button:hover { background: var(--surface-hover); }
 .realtime-actions-menu button:focus-visible, .realtime-actions-button:focus-visible { outline: 2px solid var(--accent-focus); }
 .realtime-actions-menu svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -1133,31 +1094,30 @@ onUnmounted(() => {
 .realtime-expand-button[aria-expanded="true"] svg { transform: rotate(90deg); }
 .realtime-standalone { color: var(--muted); font-style: italic; }
 .realtime-service-row time { color: var(--muted); font-size: .76rem; white-space: nowrap; }
+.realtime-task-row { cursor: pointer; }
 .realtime-task-row > td { height: auto !important; padding: 0 !important; background: transparent; }
-.realtime-task-grid { position: relative; box-sizing: border-box; width: calc(100% - 44px); min-width: 0; min-height: 46px; display: grid; grid-template-columns: minmax(150px, 1.05fr) minmax(90px, .7fr) minmax(95px, .7fr) minmax(76px, .6fr) minmax(120px, 1.15fr); align-items: center; gap: 12px; margin-left: 44px; border-left: 1px solid var(--border-subtle); padding: 6px calc(20% + 118px) 6px 16px; font-size: .78rem; }
+.realtime-task-grid { box-sizing: border-box; width: calc(100% - 44px); min-width: 0; min-height: 46px; display: grid; grid-template-columns: minmax(150px, 1.05fr) minmax(90px, .7fr) minmax(95px, .7fr) minmax(76px, .6fr) minmax(120px, 1.15fr); align-items: center; gap: 12px; margin-left: 44px; border-left: 1px solid var(--border-subtle); padding: 6px 14px 6px 16px; font-size: .78rem; }
+.realtime-task-row:hover .realtime-task-grid { background: var(--surface-hover-soft); }
 .realtime-task-row--selected .realtime-task-grid { background: var(--surface-selected); }
 .realtime-task-select { width: 100%; min-width: 0; display: grid; gap: 2px; border: 0; background: transparent; color: var(--text); padding: 0; text-align: left; font: inherit; transform: none; filter: none; }
 .realtime-task-select strong { font-size: .78rem; }
 .realtime-task-select code { min-width: 0; overflow: hidden; color: var(--muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
 .realtime-task-node { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .realtime-task-grid time { color: var(--muted); font-size: .76rem; white-space: nowrap; }
-.realtime-task-error-cell { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 24px; align-items: center; gap: 4px; color: var(--muted); }
-.realtime-task-error-cell > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.realtime-task-error-cell { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .realtime-task-error-cell--failed { color: var(--error); }
-.realtime-task-error-copy { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: currentColor; padding: 0; opacity: .75; transform: none; filter: none; }
-.realtime-task-error-copy:hover { background: var(--surface-hover); opacity: 1; transform: none; filter: none; }
-.realtime-task-error-copy svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.realtime-task-error-copy .realtime-task-error-copy-check { color: var(--success); stroke-width: 2; }
-.realtime-task-actions { position: absolute; top: 50%; right: calc(20% + 8px); display: flex; align-items: center; justify-content: flex-end; gap: 2px; white-space: nowrap; transform: translateY(-50%); }
 .realtime-task-message-row > td { height: auto !important; padding: 9px 14px 9px 60px !important; color: var(--muted); font-size: .78rem; }
 .realtime-task-message-row--error > td { color: var(--error); }
 .realtime-task-message-row--warning > td { color: var(--warning); }
-.realtime-task-action-button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--interactive-primary); padding: 0; transform: none; filter: none; }
-.realtime-task-action-button:hover { background: var(--surface-hover); transform: none; filter: none; }
-.realtime-task-action-button svg { width: 16px; height: 16px; fill: none; stroke: #606060; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
 .realtime-task-drawer-title { min-width: 0; display: grid; gap: 2px; }
 .realtime-task-drawer-title span { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; }
 .realtime-task-drawer-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:deep(.realtime-task-drawer .app-drawer-body) { display: flex; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+
+@media (min-width: 651px) {
+  :deep(.realtime-task-drawer) { width: min(680px, 100vw); }
+}
 
 @media (max-width: 1180px) {
   .realtime-filters { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
@@ -1201,7 +1161,6 @@ onUnmounted(() => {
   .realtime-task-grid > .realtime-task-state { grid-column: 2; grid-row: 1; justify-self: end; }
   .realtime-task-grid time { grid-column: 2; grid-row: 2; justify-self: end; }
   .realtime-task-error-cell { grid-column: 1 / -1; grid-row: 3; }
-  .realtime-task-actions { position: static; grid-column: 1 / -1; grid-row: 4; justify-content: flex-start; transform: none; }
   .realtime-task-message-row > td { padding-left: 42px !important; }
 }
 

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { copyText } from "../../utils/clipboard";
 import AppCopyButton from "./AppCopyButton.vue";
 
-vi.mock("../../utils/clipboard", () => ({ copyText: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../../utils/clipboard", () => ({ copyText: vi.fn().mockResolvedValue(true) }));
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -35,7 +35,7 @@ describe("AppCopyButton", () => {
 
   it("drops feedback from a copy that completes after the value changes", async () => {
     let finishCopy!: () => void;
-    vi.mocked(copyText).mockImplementationOnce(() => new Promise((resolve) => { finishCopy = resolve; }));
+    vi.mocked(copyText).mockImplementationOnce(() => new Promise((resolve) => { finishCopy = () => resolve(true); }));
     const wrapper = mount(AppCopyButton, { props: { value: "first", label: "Copy value" } });
 
     await wrapper.get("button").trigger("click");

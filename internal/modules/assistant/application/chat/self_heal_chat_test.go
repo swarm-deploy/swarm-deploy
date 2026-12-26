@@ -211,7 +211,7 @@ func newSelfHealChat(
 		SelfHeal: selfHeal,
 		Spec:     cfg.Spec,
 	})
-	service := NewService(Config{
+	service := newTestChatService(Config{
 		Localizer: testAssistantTexts(t, language), SystemTimezone: time.UTC, Enabled: true,
 		ModelName: "test-model", MaxTokens: 200,
 		AllowedTools: allowed, ConversationInMemoryTTL: time.Hour,

@@ -5,6 +5,8 @@ info:
   description: |
     MVP API for Swarm Deploy.
     Includes stack status and manual sync endpoint.
+    Request bodies are limited to 1 MiB (1,048,576 bytes), including JSON escaping and whitespace.
+    Operations may enforce smaller limits on decoded fields.
 servers:
   - url: http://localhost:8080
 paths:
@@ -56,6 +58,8 @@ paths:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1export.md'
   /api/v1/assistant/chats/{conversationID}/title:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1title'
+  /api/v1/assistant/chats/{conversationID}/cancel:
+    $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1cancel'
   /api/v1/assistant/chats/{conversationID}/read:
     $ref: './assistant.yaml#/paths/~1api~1v1~1assistant~1chats~1{conversationID}~1read'
   /api/v1/assistant/chats/{conversationID}/postmortem:
@@ -142,6 +146,8 @@ paths:
     $ref: './resource-profiles.yaml#/paths/~1api~1v1~1nodes~1{nodeId}~1top-consumers'
 components:
   schemas:
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
     ResourceUsage:
       $ref: './resource-profiles.yaml#/components/schemas/ResourceUsage'
     LeakingContainer:
@@ -180,6 +186,8 @@ components:
       $ref: './assistant.yaml#/components/schemas/AssistantChatRequest'
     AssistantChatResponse:
       $ref: './assistant.yaml#/components/schemas/AssistantChatResponse'
+    AssistantActivity:
+      $ref: './assistant.yaml#/components/schemas/AssistantActivity'
     AssistantTokenUsage:
       $ref: './assistant.yaml#/components/schemas/AssistantTokenUsage'
     AssistantChatSummary:

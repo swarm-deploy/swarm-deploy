@@ -4,6 +4,7 @@ import (
 	"context"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
 )
 
@@ -22,12 +23,14 @@ func (h *handler) ListServiceDeployments(
 	items := make([]generated.ServiceDeploymentResponse, 0, len(records))
 	for _, record := range records {
 		item := generated.ServiceDeploymentResponse{
-			ID:           record.ID,
-			CreatedAt:    record.StartedAt,
-			Status:       generated.ServiceDeploymentStatus(record.Status),
-			Image:        record.Image,
-			ImageVersion: utils.ImageVersion(record.Image),
-			Commit:       toOptString(record.Commit),
+			ID:                  record.ID,
+			CreatedAt:           record.StartedAt,
+			Status:              generated.ServiceDeploymentStatus(record.Status),
+			Image:               record.Image,
+			ImageVersion:        utils.ImageVersion(record.Image),
+			ImageDigest:         httpresponse.OptString(record.ImageDigest),
+			Commit:              httpresponse.OptString(record.Commit),
+			ApplicationRevision: httpresponse.OptString(record.ApplicationRevision),
 		}
 		items = append(items, item)
 	}

@@ -10,6 +10,7 @@ linters:
     - bodyclose
     - copyloopvar
     - cyclop
+    - depguard
     - durationcheck
     - errcheck
     - errname
@@ -55,6 +56,14 @@ linters:
     - usestdlibvars
     - wastedassign
   settings:
+    depguard:
+      rules:
+        converter:
+          files:
+            - "**/internal/modules/deployments/deployer/converter/*.go"
+          deny:
+            - pkg: "github.com/docker/docker/client$"
+              desc: Use the managers in internal/swarm for Docker operations.
     revive:
       rules:
         - name: confusing-naming

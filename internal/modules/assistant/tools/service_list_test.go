@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicetype "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
@@ -143,17 +143,6 @@ func TestServiceListRejectsInvalidPagination(t *testing.T) {
 	}
 }
 
-func TestServiceListDefinition(t *testing.T) {
-	t.Parallel()
-
-	ctrl := gomock.NewController(t)
-	definition := NewServiceList(NewMockServicesReader(ctrl)).Definition()
-
-	assert.Equal(t, config.AssistantToolNameServiceList, definition.Name)
-	assert.False(t, definition.Writable)
-	assert.False(t, definition.Terminal)
-}
-
 func TestServiceListExposesDockerIdentityWithoutEnvironment(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	reader := NewMockServicesReader(ctrl)
@@ -161,14 +150,13 @@ func TestServiceListExposesDockerIdentityWithoutEnvironment(t *testing.T) {
 		{Name: "standalone", DockerID: "docker-id", FullName: "standalone", Environment: map[string]string{"TOKEN": "private-value"}},
 		{Stack: "app", Name: "api", DockerID: "managed-id", FullName: "app_api", Managed: true},
 	}, nil)
-	response, err := NewServiceList(reader).Execute(t.Context(), routing.Request{Payload: serviceListRequest{}})
+	executor := NewExecutor(Dependencies{Metrics: metrics.NopMCP{}, Services: reader})
+	encoded, err := executor.Execute(t.Context(), routing.Request{ToolName: "service_list", Payload: `{}`})
 	require.NoError(t, err)
-	encoded, err := json.Marshal(response.Payload)
-	require.NoError(t, err)
-	assert.Contains(t, string(encoded), `"docker_id":"docker-id"`)
-	assert.Contains(t, string(encoded), `"full_name":"app_api"`)
-	assert.Contains(t, string(encoded), `"managed":true`)
-	assert.Contains(t, string(encoded), `"managed":false`)
-	assert.NotContains(t, string(encoded), "TOKEN")
-	assert.NotContains(t, string(encoded), "private-value")
+	assert.Contains(t, encoded, `"docker_id":"docker-id"`)
+	assert.Contains(t, encoded, `"full_name":"app_api"`)
+	assert.Contains(t, encoded, `"managed":true`)
+	assert.Contains(t, encoded, `"managed":false`)
+	assert.NotContains(t, encoded, "TOKEN")
+	assert.NotContains(t, encoded, "private-value")
 }

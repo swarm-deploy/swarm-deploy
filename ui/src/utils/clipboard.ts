@@ -1,10 +1,10 @@
-export async function copyText(value: string): Promise<void> {
+export async function copyText(value: string): Promise<boolean> {
   const text = String(value ?? "");
 
   if (window.isSecureContext && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
-      return;
+      return true;
     } catch {
       // Fall back when the browser blocks navigator.clipboard.
     }
@@ -15,9 +15,14 @@ export async function copyText(value: string): Promise<void> {
   textarea.setAttribute("readonly", "true");
   textarea.style.position = "fixed";
   textarea.style.left = "-9999px";
+  const previous = document.activeElement;
   document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  document.execCommand("copy");
-  document.body.removeChild(textarea);
+  try {
+    textarea.focus();
+    textarea.select();
+    return document.execCommand("copy");
+  } finally {
+    textarea.remove();
+    if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+  }
 }

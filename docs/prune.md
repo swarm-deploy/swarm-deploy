@@ -1,11 +1,22 @@
-# Service Prune Policy
+# Service pruning
 
-When `gitops.sync.policy.prune=true`, swarm-deploy removes orphaned services that are no longer defined in desired compose, but only for services marked as managed in live state (`org.swarm-deploy.service.managed=true`).
+**Pruning deletes live services.** It is disabled globally by default.
+Before removing a service from Compose, check these settings in order.
+The first explicit value wins.
 
-Prune policy priority (highest to lowest):
+1. The live service label `org.swarm-deploy.service.sync.policy.prune`,
+   set in Compose under `deploy.labels`. Use `"true"` or `"false"`.
+2. `stacks[].sync.policy.prune` in the stack definitions.
+3. `gitops.sync.policy.prune` in the runtime configuration.
 
-1. Service label `org.swarm-deploy.service.sync.policy.prune` (from compose `deploy.labels`).
-2. Stack `stacks[].sync.policy.prune`.
-3. Global `gitops.sync.policy.prune`.
+Pruning applies only to services missing from the desired stack that carry
+`org.swarm-deploy.service.managed=true` in Swarm. A service omitted from an
+attempt because it has no changes is still part of the desired stack.
 
-When the service is deleted, the `ServicePruned` event will be dispatched.
+[Pause Sync](reconciler.md#pause-sync-policy) protects a paused service
+even after removal from Git. Once the pause ends, the next reconciliation
+can delete it. Restoring it in Compose selects the service for deployment
+even if pruning was disabled.
+
+Look for `ServicePruned` in [Event History](event-history.md) to confirm
+deletion. Closing a drift alert alone does not confirm removal.

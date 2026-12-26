@@ -19,7 +19,9 @@ func TestProjectMaintainsReleaseIdentityLinksAndReplayOrder(t *testing.T) {
 	store := NewSQLStore(testutil.OpenSQLite(t))
 	firstAt := time.Date(2026, time.November, 1, 10, 0, 0, 0, time.UTC)
 	first := projectRelease(t, store, projection("prod", "api", "deploy-1", "alice", "first", firstAt))
-	second := projectRelease(t, store, projection("prod", "api", "deploy-2", "bob", "second", firstAt.Add(time.Hour)))
+	update := projection("prod", "api", "deploy-2", "bob", "second", firstAt.Add(time.Hour))
+	update.Release.Revision = "abc1234"
+	second := projectRelease(t, store, update)
 	assert.Equal(t, first.ID, second.ID)
 	assert.Equal(t, first.CreatedAt, second.CreatedAt)
 	assert.Equal(t, "bob", second.Author)
@@ -28,6 +30,7 @@ func TestProjectMaintainsReleaseIdentityLinksAndReplayOrder(t *testing.T) {
 	replayed := projectRelease(t, store, projection("prod", "api", "deploy-1", "old", "old", firstAt))
 	assert.Equal(t, "bob", replayed.Author, "older replay must not regress release metadata")
 	assert.Equal(t, "second", replayed.Body)
+	assert.Equal(t, "abc1234", replayed.Revision)
 	assert.Equal(t, firstAt.Add(time.Hour), replayed.UpdatedAt)
 	assert.Equal(t, []string{"deploy-1", "deploy-2"}, mustDeploymentIDs(t, store, first.ID))
 

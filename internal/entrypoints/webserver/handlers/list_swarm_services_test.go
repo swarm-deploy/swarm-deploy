@@ -122,7 +122,7 @@ func TestHandlerListSwarmServicesDockerError(t *testing.T) {
 	require.Error(t, err)
 	var statusErr *statusError
 	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, http.StatusInternalServerError, statusErr.code)
+	assert.Equal(t, http.StatusInternalServerError, statusErr.StatusCode())
 }
 
 func TestHandlerListSwarmServicesFiltersByNodes(t *testing.T) {

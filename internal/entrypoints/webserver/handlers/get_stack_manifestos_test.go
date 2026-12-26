@@ -97,7 +97,7 @@ func TestHandlerGetStackManifestos_StackNotFound(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, 404, statusErr.code)
+	assert.Equal(t, 404, statusErr.StatusCode())
 	assert.Equal(t, "stack billing not found", statusErr.Error())
 }
 
@@ -130,7 +130,7 @@ func TestHandlerGetStackManifestos_GitReadError(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, 500, statusErr.code)
+	assert.Equal(t, 500, statusErr.StatusCode())
 	assert.Equal(t, "unable to get stack desired manifest", statusErr.Error())
 }
 
@@ -164,7 +164,7 @@ func TestHandlerGetStackManifestos_DesiredComposeLoadError(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, 500, statusErr.code)
+	assert.Equal(t, 500, statusErr.StatusCode())
 	assert.Equal(t, "unable to get stack desired manifest", statusErr.Error())
 }
 
@@ -203,7 +203,7 @@ func TestHandlerGetStackManifestos_ListServicesError(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, 500, statusErr.code)
+	assert.Equal(t, 500, statusErr.StatusCode())
 	assert.Equal(t, "unable to list stack services", statusErr.Error())
 }
 
@@ -252,7 +252,7 @@ func TestHandlerGetStackManifestos_LiveManifestError(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, 500, statusErr.code)
+	assert.Equal(t, 500, statusErr.StatusCode())
 	assert.Equal(t, "unable to get stack live manifest", statusErr.Error())
 }
 

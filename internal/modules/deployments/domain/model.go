@@ -187,6 +187,10 @@ type InitJobExecution struct {
 
 // Attempt is one execution of the deployment pipeline for a Deployment.
 type Attempt struct {
+	// ComposeSource overrides the snapshot's source pair when a retry read a different source.
+	ComposeSource *ComposeSource `json:"-"`
+	// ImageDigests contains image digests confirmed by this successful attempt, keyed by short service name.
+	ImageDigests map[string]string `json:"-"`
 	// TargetServices is the explicit execution scope. Nil identifies historical whole-stack attempts.
 	TargetServices []string `json:"target_services"`
 	// ServiceRevisions retains the source revision executed for each target, independently of later requests.
@@ -333,8 +337,22 @@ type DeploymentSummary struct {
 	AttemptCount int
 }
 
-// ServiceDeployment contains the fields needed to display a deployment for one service.
+// ComposeSource identifies the Git file read to prepare a deployment attempt.
+type ComposeSource struct {
+	// Commit is the revision passed to the Git reader.
+	Commit string `json:"commit"`
+	// Path is the Git-root-relative Compose path, empty when unknown.
+	Path string `json:"path"`
+}
+
+// ServiceDeployment describes a history entry for one service and its most recent attempt.
 type ServiceDeployment struct {
+	// AttemptID identifies the latest attempt of this deployment that targeted the service.
+	AttemptID string
+	// ComposeSource is the historical source of that attempt, when known.
+	ComposeSource *ComposeSource
+	// ImageDigest is the image digest confirmed by that attempt, when known.
+	ImageDigest string
 	// ID uniquely identifies the desired-state deployment.
 	ID string
 	// Commit identifies the Git revision being applied.
@@ -343,6 +361,8 @@ type ServiceDeployment struct {
 	Status Status
 	// StartedAt is recorded before external apply.
 	StartedAt time.Time
+	// ApplicationRevision is the source revision recorded in this service's release snapshot.
+	ApplicationRevision string
 	// Image is the service image in the deployment's desired snapshot.
 	Image string
 }
@@ -358,6 +378,8 @@ type Page struct {
 // Prepared contains the redacted effective Compose and private comparison fingerprints.
 // It is persisted in the deployment repository, never in an event envelope.
 type Prepared struct {
+	// SourceComposePath is the repository-relative Compose path at the Deployment commit.
+	SourceComposePath string `json:"source_compose_path,omitempty"`
 	// ServiceDigests identifies unmasked service state, including referenced resources.
 	ServiceDigests map[string]string `json:"service_digests,omitempty"`
 	// UnconfirmedServices lists services whose adopted digest a historical snapshot

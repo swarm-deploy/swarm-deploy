@@ -173,7 +173,7 @@ func (g *PostmortemGenerate) Execute(ctx context.Context, _ routing.Request) (ro
 		ToolCalls: execution.ToolCalls, Investigated: execution.Investigated,
 	})
 	if err != nil {
-		return routing.Response{}, err
+		return routing.Response{Usage: result.UnpersistedUsage}, err
 	}
 	return routing.Response{Payload: result}, nil
 }

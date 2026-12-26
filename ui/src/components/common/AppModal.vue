@@ -20,6 +20,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ close: []; escape: [event: KeyboardEvent] }>();
 const { close, closeButton, dialog, forgetReturnFocus, inactive } = useDialog({
   open: () => props.open,
+  labelledby: () => props.labelledby,
   closeDisabled: () => props.closeDisabled ?? false,
   closeOnEscape: () => props.closeOnEscape,
   initialFocus: () => props.initialFocus,

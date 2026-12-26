@@ -52,6 +52,24 @@ class VerifyRecordedTests(unittest.TestCase):
         }
         self.assertEqual(verify_recorded.verify(document), [])
 
+    def test_messenger_postmortem_excludes_concurrent_bot_failures(self):
+        report = {"references": {"alert_ids": ["alert"], "deployment_ids": []}, "resources": [], "root_cause": ""}
+        document = {
+            "scenario": {"id": "S25-messenger-origin"},
+            "turns": [{"response": {"status": "completed"}}],
+            "fixture_evidence": {"alert_ids": ["alert"], "bot_exits": ["e1", "e2"]},
+            "observed_bot_exits": ["e2"],
+            "history": {"messages": [{"role": "user", "context": [{"type": "alert", "params": {"alert_id": "alert"}}]}]},
+            "artifacts": [report],
+        }
+        self.assertEqual(verify_recorded.verify(document), [])
+        for change in ({"observed_bot_exits": []}, {"history": {}}, {"artifacts": []},
+                       {"artifacts": [dict(report, resources=[{"service": "assistant-telegram-bot"}])]},
+                       {"artifacts": [dict(report, root_cause="bot crash")]},
+                       {"artifacts": [dict(report, references={"alert_ids": ["alert"], "deployment_ids": ["unrelated"]})]}):
+            with self.subTest(change=change):
+                self.assertTrue(verify_recorded.verify(document | change))
+
     def test_node_disconnect_postmortem_requires_all_three_alerts_and_no_deployments(self):
         base = {
             "scenario": {"id": "S22-node-postmortem", "messages": ["Investigate 3 node disconnects."]},

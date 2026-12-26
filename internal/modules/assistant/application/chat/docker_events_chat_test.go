@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json/v2"
 	"slices"
 	"testing"
 	"time"
@@ -102,7 +103,7 @@ func TestDockerEventInvestigationAndPostmortemThroughChat(t *testing.T) {
 			return assistantdomain.CompletionResponse{}, nil
 		}
 	})
-	service := NewService(Config{
+	service := newTestChatService(Config{
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
@@ -193,7 +194,7 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 				"references":{"alert_ids":[],"deployment_ids":[]},"incident_started_at":null,"incident_ended_at":null}`}, nil
 		}),
 	)
-	service := NewService(Config{
+	service := newTestChatService(Config{
 		Localizer: localizer, SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
@@ -206,4 +207,99 @@ func TestHistoricalNodeDisconnectPostmortemThroughChat(t *testing.T) {
 	assert.Empty(t, saved.RootCause)
 	assert.Empty(t, saved.References.DeploymentIDs)
 	assert.ElementsMatch(t, []string{"alert-manager", "alert-worker-a", "alert-worker-b"}, saved.References.AlertIDs)
+}
+
+func TestMessengerAlertWithConcurrentBotFailures(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	db := testutil.OpenSQLite(t)
+	alerts := alertrepository.NewSQLStore(db)
+	const alertID = "00000000-0000-4000-8000-000000000001"
+	opened := time.Date(2026, 12, 15, 18, 9, 6, 0, time.UTC)
+	recovered := opened.Add(time.Second)
+	require.NoError(t, alerts.Create(t.Context(), alertdomain.Alert{
+		ID: alertID, Fingerprint: alertdomain.MessengerFingerprint(alertdomain.AlertKindMessengerUnavailable, "telegram"),
+		Kind: alertdomain.AlertKindMessengerUnavailable, ResourceType: alertdomain.ResourceTypeMessenger, ResourceID: "telegram",
+		Title: "Messenger unavailable", Message: "Messenger connection failed", ErrorCode: "connection_failed",
+		Status: alertdomain.AlertStatusResolved, Occurrences: 1, OpenedAt: opened, UpdatedAt: recovered, ResolvedAt: &recovered,
+		Resolution: &alertdomain.AlertResolution{Reason: alertdomain.ResolutionReasonRecovered, Message: "Messenger connectivity recovered"},
+	}))
+	const bot = "infra_assistant-telegram-bot"
+	journal := journalmock.NewMockJournalReader(ctrl)
+	journal.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{Events: []domain.JournalEvent{
+		{ID: "exit-1", ServiceName: bot, OccurredAt: opened, Action: "die", ExitCode: new(int32(1))},
+		{ID: "exit-2", ServiceName: bot, OccurredAt: recovered, Action: "die", ExitCode: new(int32(1))},
+	}}, nil)
+	dossiers := incidentdossier.NewBuilder(alerts, deploymentstore.NewStore(db), nil, journal)
+	history := assistantrepository.NewConversationHistoryRepository(db)
+	localizer := testAssistantTexts(t, "en")
+	renderer, err := postmortem.NewMarkdownRenderer(localizer.Text)
+	require.NoError(t, err)
+	completer := assistantdomain.NewMockCompleter(ctrl)
+	generator := postmortem.NewProviderGenerator(completer, "test-model", 800, "", "", renderer)
+	pm := postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history, generator, db, "Created",
+		postmortem.WithDossiers(dossiers, true))
+	executor := tools.NewExecutor(tools.Dependencies{
+		Metrics: metrics.NopMCP{}, Journal: journal, IncidentDossier: dossiers, Postmortems: pm,
+	})
+	gomock.InOrder(
+		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).Return(assistantdomain.CompletionResponse{
+			ToolCalls: []assistantdomain.ModelToolCall{
+				{ID: "incident", Name: "incident_context_get", Arguments: `{"alert_id":"` + alertID + `"}`},
+				{ID: "events", Name: "docker_event_list", Arguments: `{"from":"2026-12-15T18:05:00Z","to":"2026-12-15T18:11:00Z","minimum_severity":"error"}`},
+			},
+		}, nil),
+		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req assistantdomain.CompletionRequest) (assistantdomain.CompletionResponse, error) {
+			assert.Contains(t, req.Messages[0].Content, "Similar names and overlapping events are insufficient")
+			results := map[string]string{}
+			for _, msg := range req.Messages {
+				results[msg.ToolCallID] = msg.Content
+			}
+			assert.Contains(t, results["events"], bot)
+			assert.Contains(t, results["events"], `"exit_code":1`)
+			var incident incidentdossier.Dossier
+			require.NoError(t, json.Unmarshal([]byte(results["incident"]), &incident))
+			require.Len(t, incident.Alerts, 1)
+			alert := incident.Alerts[0]
+			assert.Equal(t, "connection_failed", alert.ErrorCode)
+			require.NotNil(t, alert.Context)
+			assert.Equal(t, "swarm-deploy", alert.Context.Component)
+			assert.Equal(t, "notifications", alert.Context.Module)
+			assert.Contains(t, alert.Context.Description, "external messenger API")
+			assert.Empty(t, incident.Resources)
+			assert.Empty(t, incident.DeploymentIDs)
+			assert.Empty(t, incident.NodeJournal)
+			return assistantdomain.CompletionResponse{ToolCalls: []assistantdomain.ModelToolCall{
+				{ID: "pm", Name: "postmortem_generate", Arguments: "{}"},
+			}}, nil
+		}),
+		completer.EXPECT().Complete(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req assistantdomain.CompletionRequest) (assistantdomain.CompletionResponse, error) {
+			require.NotNil(t, req.StructuredOutput)
+			assert.Contains(t, req.Messages[0].Content, "cannot establish a causal link")
+			var evidence postmortem.Evidence
+			require.NoError(t, json.Unmarshal([]byte(req.Messages[1].Content), &evidence))
+			require.NotNil(t, evidence.Dossier)
+			require.Len(t, evidence.Dossier.Alerts, 1)
+			require.NotNil(t, evidence.Dossier.Alerts[0].Context)
+			assert.Equal(t, "notifications", evidence.Dossier.Alerts[0].Context.Module)
+			// A model may still suggest the unrelated workload from the broad Docker event search.
+			return assistantdomain.CompletionResponse{Content: `{"title":"Messenger unavailable","summary":"Notification request failed.",
+				"resources":[{"stack":"infra","service":"assistant-telegram-bot"}],"impact":"","timeline":[],"root_cause":"",
+				"resolution":"","corrective_actions":[],"references":{"alert_ids":[],"deployment_ids":[]},
+				"incident_started_at":null,"incident_ended_at":null}`}, nil
+		}),
+	)
+	service := newTestChatService(Config{
+		Localizer: localizer, SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
+		MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
+	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	response := service.Chat(t.Context(), assistantdomain.ChatRequest{
+		Message: "Investigate this alert using deployment and cluster data and create a postmortem.",
+		Context: []assistantdomain.MessageContext{assistantdomain.NewMessageContext(assistantdomain.AlertContextParams{AlertID: alertID})},
+	})
+	require.Equal(t, assistantdomain.StatusCompleted, response.Status, response.ErrorMessage)
+	require.Len(t, response.Artifacts, 1)
+	saved, err := pm.Get(t.Context(), response.Artifacts[0].ID)
+	require.NoError(t, err)
+	assert.Empty(t, saved.Resources)
+	assert.Equal(t, []string{alertID}, saved.References.AlertIDs)
 }

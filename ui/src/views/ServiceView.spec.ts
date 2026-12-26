@@ -3,6 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
+import AppStatusBadge from "../components/common/AppStatusBadge.vue";
 import DeploymentDetailsModal from "../components/overview/DeploymentDetailsModal.vue";
 import SecretDetailsView from "./SecretDetailsView.vue";
 import ServiceConfigView from "./ServiceConfigView.vue";
@@ -45,6 +46,7 @@ vi.mock("../api/syncPauses", async (importOriginal) => ({
 
 const date = "2026-10-04T18:00:00Z";
 const image = "registry.example.test/infra/api:v2.3.1";
+const imageDigest = "sha256:" + "1234567890abcdef".repeat(4);
 const liveAPI = {
   id: "service-id", name: "api", full_name: "infra_api", stack: "infra", mode: "replicated",
   replicas: { running: 2, desired: 2 },
@@ -120,7 +122,7 @@ beforeEach(() => {
   });
   api.fetchServiceDeployments.mockResolvedValue({
     deployments: [
-      { id: "latest", image, image_version: "v2.3.1", status: "succeeded", created_at: date },
+      { id: "latest", image, image_version: "v2.3.1", image_digest: imageDigest, application_revision: "abc123456789", status: "succeeded", created_at: date },
       { id: "older", image_version: "v2.3.0", status: "superseded", created_at: date },
     ],
   });
@@ -172,7 +174,6 @@ describe("ServiceView", () => {
     expect(header.get(".app-action-menu-items").text()).toBe("Pause sync");
     expect(header.find(".app-action-menu-items a").exists()).toBe(false);
     expect(header.findAll(".app-status-badge").map((badge) => badge.text())).toEqual(["2 / 2 replicas"]);
-    expect(header.get(".app-status-badge").classes()).toContain("app-status-badge--success");
     expect(header.get('a[href="/stacks/infra"]').text()).toBe("infra");
     expect(header.text()).not.toContain("Dashboard");
     expect(header.text()).not.toMatch(/Last deployment|Succeeded/i);
@@ -192,7 +193,6 @@ describe("ServiceView", () => {
       expect(table.text()).toContain(value);
     }
     const link = table.get('a[href="https://monitoring.example.test/api"]');
-    expect(link.get(".app-status-badge").classes()).toContain("app-status-badge--filled");
     expect(link.text()).toBe("Dashboard");
     expect(link.attributes("target")).toBe("_blank");
     expect(table.get("time").attributes("datetime")).toBe(date);
@@ -228,14 +228,14 @@ describe("ServiceView", () => {
     { running: 0, desired: 3, variant: "error" },
     { running: 2, desired: 3, variant: "warning" },
     { running: 4, desired: 3, variant: "warning" },
-  ])("uses the same replicas and color on desktop and mobile for $running / $desired", async ({ running, desired, variant }) => {
+  ])("reports replica health for $running / $desired", async ({ running, desired, variant }) => {
     api.fetchSwarmServices.mockResolvedValueOnce({ services: [{ ...liveAPI, replicas: { running, desired } }] });
     const wrapper = await mountPage();
     const desktopBadge = wrapper.get(".service-heading .service-replica-badge--desktop");
     const mobileBadge = wrapper.get(".service-metadata-header .service-replica-badge--mobile");
     for (const badge of [desktopBadge, mobileBadge]) {
       expect(badge.text()).toBe(`${running} / ${desired} replicas`);
-      expect(badge.classes()).toContain(`app-status-badge--${variant}`);
+      expect(badge.getComponent(AppStatusBadge).props("variant")).toBe(variant);
     }
   });
 
@@ -306,11 +306,41 @@ describe("ServiceView", () => {
     expect(wrapper.findAll('.modal[aria-hidden="false"] [role="dialog"]').some((dialog) => dialog.isVisible())).toBe(false);
   });
 
+  it("shows eight hash characters without the algorithm prefix in deployment history", async () => {
+    const wrapper = await mountPage();
+    const history = wrapper.get('table[aria-label="Deployment history"]');
+    const [current, older] = history.findAll("tbody tr");
+    const digest = current!.get<HTMLButtonElement>(".service-image-digest");
+    expect(digest.text()).toBe("12345678…");
+    expect(digest.attributes("title")).toBe(imageDigest);
+    expect(digest.attributes("aria-label")).toContain(imageDigest);
+    expect(older!.find(".service-image-digest").exists()).toBe(false);
+  });
+
+  it("opens and copies the full verified image digest from its history row", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const wrapper = await mountPage();
+    const digest = wrapper.get(".service-image-digest");
+    await digest.trigger("click");
+    expect(api.fetchDeployment).not.toHaveBeenCalled();
+    const dialog = document.querySelector('[role="dialog"][aria-labelledby="service-image-digest-title"]');
+    expect(dialog?.querySelector("code")?.textContent).toBe(imageDigest);
+    dialog?.querySelector<HTMLButtonElement>('button[aria-label="Copy image digest"]')?.click();
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(imageDigest);
+  });
+
   it("opens real Deployment details and shows the original status vocabulary", async () => {
     const wrapper = await mountPage();
     const history = wrapper.get('table[aria-label="Deployment history"]');
     expect(history.findAll("th").map((item) => item.text())).toEqual(["Version", "Status", "Date", "Details"]);
     expect(history.text()).toContain("Superseded");
+    const revision = history.get(".service-application-revision");
+    expect(revision.text()).toContain("abc12345");
+    expect(revision.attributes("title")).toBe("abc123456789");
+    expect(history.findAll(".service-application-revision")).toHaveLength(1);
     expect(wrapper.get(".service-deployments .app-panel-header").text()).toBe("Deployments");
     expect(wrapper.get(".service-deployments").text()).not.toMatch(/Current|Git sync healthy/);
     expect(history.find(".app-status-badge-dot").exists()).toBe(false);

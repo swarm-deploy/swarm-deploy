@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
+	"go.opentelemetry.io/otel"
 
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
@@ -79,7 +81,7 @@ func newRoutingTestServiceWithLocale(
 	locale string,
 ) *Service {
 	t.Helper()
-	return NewService(
+	return newTestChatService(
 		Config{
 			Localizer:               testAssistantTexts(t, locale),
 			SystemTimezone:          time.UTC,
@@ -221,4 +223,20 @@ func assistantTestToolDefinitions() []routing.ToolDefinition {
 		})
 	}
 	return definitions
+}
+
+func newTestChatService(
+	cfg Config,
+	storage domain.ConversationStorage,
+	store operations.ServiceStore,
+	completer domain.Completer,
+	tools routing.Executor,
+	events dispatcher.Dispatcher,
+	observer metrics.Assistant,
+) *Service {
+	cfg.MessageContexts = messagecontext.NewMessageContextValidator(
+		otel.Tracer("assistant-test"), messagecontext.LimitRule{},
+		messagecontext.ReferencesRule{}, messagecontext.DuplicatesRule{},
+	)
+	return NewService(cfg, storage, store, completer, tools, events, observer)
 }

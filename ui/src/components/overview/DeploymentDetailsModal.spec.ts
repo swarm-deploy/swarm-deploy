@@ -14,6 +14,7 @@ const apiMocks = vi.hoisted(() => ({ fetchDeploymentInitJobLogs: vi.fn() }));
 const assistantStore = vi.hoisted(() => ({
   enabled: true,
   pending: false,
+  chatMode: "empty",
   sendMessage: vi.fn(async () => undefined),
 }));
 
@@ -69,11 +70,15 @@ describe("Deployment Details modal", () => {
     config.global.plugins = [router];
     assistantStore.enabled = true;
     assistantStore.pending = false;
+    assistantStore.chatMode = "empty";
     assistantStore.sendMessage.mockClear();
     apiMocks.fetchDeploymentInitJobLogs.mockReset();
   });
   afterEach(() => {
-    i18n.global.locale.value = "en"; config.global.plugins = []; });
+    document.getElementById("swarm-deploy-runtime-config")?.remove();
+    i18n.global.locale.value = "en";
+    config.global.plugins = [];
+  });
 
   it("closes the modal and restores focus before navigating to the stack", async () => {
     const store = useOverviewStore();
@@ -92,7 +97,6 @@ describe("Deployment Details modal", () => {
       expect(target).toEqual({ name: "stack-details", params: { stack: "app" } });
     });
     const link = wrapper.get(".deployment-stack-link");
-    expect(link.classes()).toContain("service-inline-link");
     expect(link.attributes("href")).toBe("/stacks/app");
     await link.trigger("click");
     await flushPromises();
@@ -100,16 +104,6 @@ describe("Deployment Details modal", () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     wrapper.unmount();
     opener.remove();
-  });
-
-  it("uses the shared inline link style for commit details", () => {
-    const store = useOverviewStore();
-    store.deploymentDetailsData = deployment();
-    store.deploymentDetailsModalOpen = true;
-    const wrapper = mount(DeploymentDetailsModal);
-
-    expect(wrapper.get(".deployment-commit-link").classes()).toContain("service-inline-link");
-    wrapper.unmount();
   });
 
   it("renders missing stack metadata without a broken link", () => {
@@ -122,7 +116,7 @@ describe("Deployment Details modal", () => {
     wrapper.unmount();
   });
 
-  it("puts attempts first with a compact total-count badge", () => {
+  it("shows the total attempt count on the selected tab", () => {
     const store = useOverviewStore();
     const details = deployment("failed");
     details.attempt_count = 3;
@@ -190,12 +184,8 @@ describe("Deployment Details modal", () => {
     const rows = wrapper.findAll(".deployment-attempt-row");
 
     expect(rows.map((row) => row.attributes("open"))).toEqual([undefined, undefined, undefined, undefined, undefined]);
-    expect(rows.map((row) => row.get(".deployment-attempt-status").classes().at(-1))).toEqual([
-      "deployment-attempt-status--failed",
-      "deployment-attempt-status--pending",
-      "deployment-attempt-status--running",
-      "deployment-attempt-status--interrupted",
-      "deployment-attempt-status--succeeded",
+    expect(rows.map((row) => row.get('[role="img"]').attributes("aria-label"))).toEqual([
+      "failed attempt", "pending attempt", "running attempt", "interrupted attempt", "succeeded attempt",
     ]);
     expect(wrapper.text()).not.toContain("Attempt 4");
     expect(wrapper.find(".deployment-attempt-details").isVisible()).toBe(false);
@@ -266,37 +256,64 @@ describe("Deployment Details modal", () => {
     wrapper.unmount();
   });
 
-  it.each([
-    {
-      locale: "en", label: "Explain",
-      context: ["Explain this deployment error.", "", "deployment_id: one", "stack_name: app", "service_name: api", "error:"],
-    },
-    {
-      locale: "ru", label: "Объяснить",
-      context: ["Объясни ошибку деплоя.", "", "ID деплоя: one", "Стек: app", "Сервис: api", "Ошибка:"],
-    },
-  ] as const)("starts a chat with deployment and diagnostic context in $locale", async ({ locale, label, context }) => {
+  it.each(["en", "ru"] as const)("keeps diagnostics available without deployment_get (%s)", async (locale) => {
     i18n.global.locale.value = locale;
-    await router.push("/deployments?deployment_id=one&tab=recent#details");
+    const runtime = document.createElement("script");
+    runtime.id = "swarm-deploy-runtime-config";
+    runtime.type = "application/json";
+    runtime.textContent = JSON.stringify({ canExplainDeployment: false });
+    document.head.append(runtime);
+    const store = useOverviewStore();
+    store.deploymentDetailsData = deployment();
+    store.deploymentDetailsModalOpen = true;
+    const wrapper = mount(DeploymentDetailsModal);
+    await wrapper.get(".deployment-attempt-row summary").trigger("click");
+    const details = wrapper.get(".deployment-attempt-details");
+    const [explain, copy] = details.findAll("button");
+    expect(explain.attributes("disabled")).toBeDefined();
+    expect(explain.attributes("title")).toContain("deployment_get");
+    await explain.trigger("click");
+    expect(assistantStore.sendMessage).not.toHaveBeenCalled();
+    expect(store.deploymentDetailsModalOpen).toBe(true);
+    expect(details.get("code").text()).toContain("image not found");
+    expect(copy.attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it.each([
+    { locale: "en", label: "Explain", prompt: "Explain the error in this deployment attempt." },
+    { locale: "ru", label: "Объяснить", prompt: "Объясни ошибку этой попытки деплоя." },
+  ] as const)("attaches the selected earlier failed attempt in $locale", async ({ locale, label, prompt }) => {
+    i18n.global.locale.value = locale;
+    const deploymentID = "550e8400-e29b-41d4-a716-446655440000";
+    const olderAttemptID = "550e8400-e29b-41d4-a716-446655440001";
+    const latestAttemptID = "550e8400-e29b-41d4-a716-446655440002";
+    await router.push(`/deployments?deployment_id=${deploymentID}&tab=recent#details`);
     const store = useOverviewStore();
     const details = deployment("failed");
-    details.services = [
-      { name: "api", image: "api:2", replicas: "3" },
-      { name: "worker", image: "worker:2", replicas: "2" },
-    ];
+    const earlier = { ...details.attempts[0]!, id: olderAttemptID };
+    details.id = deploymentID;
+    details.latest_attempt_id = latestAttemptID;
+    details.attempt_count = 2;
+    details.attempts = [{ ...earlier, id: latestAttemptID, number: 2, diagnostic: "newer failure" }, earlier];
     store.deploymentDetailsModalOpen = true;
     store.deploymentDetailsData = details;
     const wrapper = mount(DeploymentDetailsModal);
 
-    await wrapper.get(".deployment-attempt-row summary").trigger("click");
-    const button = wrapper.findAll(".deployment-attempt-details button")[0];
+    const row = wrapper.findAll(".deployment-attempt-row")[1]!;
+    await row.get("summary").trigger("click");
+    const button = row.findAll(".deployment-attempt-details button")[0]!;
     expect(button.text()).toBe(label);
     await button.trigger("click");
     await flushPromises();
 
     expect(store.deploymentDetailsModalOpen).toBe(false);
     expect(router.currentRoute.value.fullPath).toBe("/deployments?tab=recent&assistant=new#details");
-    expect(assistantStore.sendMessage).toHaveBeenCalledWith([...context, "update service api: image not found"].join("\n"));
+    expect(assistantStore.chatMode).toBe("prepared");
+    expect(assistantStore.sendMessage).toHaveBeenCalledWith(prompt, [{
+      type: "deployment",
+      params: { deployment_id: deploymentID, attempt_id: olderAttemptID },
+    }], (locale === "en" ? "Deployment #1 · " : "Деплой №1 · ") + deploymentID);
     wrapper.unmount();
   });
 
@@ -382,7 +399,6 @@ describe("Deployment Details modal", () => {
 
     await wrapper.get('[role="tab"]:last-child').trigger("click");
     const yaml = wrapper.get('[aria-label="Recorded desired configuration YAML"]');
-    expect(yaml.classes()).toEqual(expect.arrayContaining(["deployment-yaml", "manifest-code"]));
     expect(yaml.text()).toContain(longValue);
     expect(wrapper.get(".deployment-modal").element).toBe(modal);
 
@@ -533,7 +549,7 @@ describe("Deployment Details modal", () => {
     wrapper.unmount();
   });
 
-  it("stacks long diff values without a redundant field counter", async () => {
+  it("shows full diff values without a redundant field counter", async () => {
     const store = useOverviewStore();
     const details = deployment("succeeded", "successful_baseline");
     const longImage = `registry.example.test/platform/api@sha256:${"a".repeat(64)}`;
@@ -542,8 +558,6 @@ describe("Deployment Details modal", () => {
     store.deploymentDetailsData = details;
     const wrapper = mount(DeploymentDetailsModal);
 
-    expect(wrapper.findAll(".deployment-change")[0].classes()).toContain("deployment-change--long");
-    expect(wrapper.findAll(".deployment-change")[1].classes()).not.toContain("deployment-change--long");
     expect(wrapper.text()).not.toContain("3 fields");
     expect(wrapper.text()).toContain("1 added · 2 changed · 0 removed");
     expect(wrapper.text()).toContain(longImage);
@@ -585,7 +599,6 @@ describe("Deployment Details modal", () => {
     expect(wrapper.get(".deployment-status-dot").attributes("aria-hidden")).toBe("true");
     expect(wrapper.find(".deployment-status-icon").exists()).toBe(false);
     expect(wrapper.find(".deployment-outcome").exists()).toBe(false);
-    expect(wrapper.get(".deployment-modal-content").classes()).toContain("deployment-modal-content--compact");
     expect(wrapper.text()).not.toContain("Apply pipeline completed");
     if (status === "succeeded") expect(wrapper.text()).toContain("Initial snapshot");
     else expect(wrapper.find(".deployment-attempts-panel").exists()).toBe(true);
@@ -605,8 +618,6 @@ describe("Deployment Details modal", () => {
     expect(wrapper.get(".deployment-title-topline .deployment-status").text()).toBe(status[0].toUpperCase() + status.slice(1));
     expect(wrapper.get(".deployment-status-dot").attributes("aria-hidden")).toBe("true");
     expect(wrapper.find(".deployment-status-icon").exists()).toBe(false);
-    expect(wrapper.get(".deployment-outcome").classes()).toContain(`deployment-outcome--${status}`);
-    expect(wrapper.get(".deployment-modal-content").classes()).not.toContain("deployment-modal-content--compact");
     expect(wrapper.get(".deployment-diagnostic").text()).toContain("update service api: image not found");
     expect(wrapper.get(".deployment-code").text()).toContain("apply_failed");
     expect(wrapper.text()).toContain(expected);

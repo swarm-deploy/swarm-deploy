@@ -114,13 +114,14 @@ func TestControllerExecuteCompletesSuccessAndAvoidsDuplicateExecution(t *testing
 		lifecycle, stackDeployer, services,
 		pruner.NewServicePruner(services, bus, false), &metrics.NopDeploys{},
 	)
+	digests := map[string]string{"api": "sha256:" + strings.Repeat("a", 64)}
 	req := executionRequest("api:1")
 	stackDeployer.EXPECT().DeployStack(gomock.Any(), gomock.Cond(func(req deployer.StackRequest) bool {
 		return req.StackName == "app" &&
 			req.SourceComposePath == "app.yaml"
 	})).
 		Return(deployer.Result{
-			Verification: deploymentmodel.Verification{Known: true}, VerificationPerformed: true,
+			Verification: deploymentmodel.Verification{Known: true}, VerificationPerformed: true, ImageDigests: digests,
 		}, nil)
 	services.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{Stack: "app"}).Return(nil, nil).Times(2)
 
@@ -131,6 +132,8 @@ func TestControllerExecuteCompletesSuccessAndAvoidsDuplicateExecution(t *testing
 	stored, err := deploymentstore.NewStore(db).Get(t.Context(), result.Attempt.DeploymentID)
 	require.NoError(t, err)
 	assert.Equal(t, deploymentmodel.Succeeded, stored.Status)
+	require.Len(t, stored.Attempts, 1)
+	assert.Equal(t, digests, stored.Attempts[0].ImageDigests)
 	assert.Equal(t, deploymentmodel.StageSucceeded, stored.VerificationStatus)
 
 	stackDeployer.EXPECT().RefreshRegistryAuth(gomock.Any(), deployer.StackRequest{

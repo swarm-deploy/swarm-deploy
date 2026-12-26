@@ -1,19 +1,23 @@
 import { defineStore } from "pinia";
 
 import {
+  cancelAssistantChat,
   getAssistantChat,
   listAssistantChats,
   markAssistantChatRead,
   renameAssistantChat,
   sendAssistantChat,
 } from "../api/assistant";
+import { ApiError } from "../api/client";
 import type {
+  AssistantActivity,
   AssistantChatRequest,
   AssistantChatResponse,
   AssistantChatSummary,
   AssistantArtifact,
   AssistantNavigation,
   AssistantSelection,
+  AssistantMessageContext,
 } from "../api/types";
 import { t } from "../i18n";
 import { useUIStore } from "./ui";
@@ -24,12 +28,19 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+function copyContext(context: readonly AssistantMessageContext[]): AssistantMessageContext[] | undefined {
+  if (!context.length) return undefined;
+  return context.map((item) => Object.assign({}, item, { params: { ...item.params } }));
+}
+
+export type AssistantChatMode = "empty" | "prepared";
 export type AssistantMessageRole = "user" | "assistant" | "system";
 
 export interface AssistantMessage {
   role: AssistantMessageRole;
   text: string;
-  activity?: string[];
+  context?: AssistantMessageContext[];
+  activity?: AssistantActivity[];
   selection?: AssistantSelection;
   sequence?: number;
   artifacts?: AssistantArtifact[];
@@ -38,13 +49,17 @@ export interface AssistantMessage {
 
 interface AssistantState {
   enabled: boolean;
-  prefilledPrompt: string;
+  prefilledPrompt: { text: string; context: AssistantMessageContext[] } | null;
+  chatMode: AssistantChatMode;
   pending: boolean;
+  cancellable: boolean;
+  stopping: boolean;
   conversationID: string;
   readOnly: boolean;
   conversationTitle: string;
   activeRequestID: string;
-  activity: string[];
+  activity: AssistantActivity[];
+  progress: string;
   messages: AssistantMessage[];
   chats: AssistantChatSummary[];
   historyOpen: boolean;
@@ -59,13 +74,17 @@ interface AssistantState {
 export const useAssistantStore = defineStore("assistant", {
   state: (): AssistantState => ({
     enabled: true,
-    prefilledPrompt: "",
+    prefilledPrompt: null,
+    chatMode: "empty",
     pending: false,
+    cancellable: false,
+    stopping: false,
     conversationID: "",
     readOnly: false,
     conversationTitle: "",
     activeRequestID: "",
     activity: [],
+    progress: "",
     messages: [],
     chats: [],
     historyOpen: false,
@@ -136,6 +155,8 @@ export const useAssistantStore = defineStore("assistant", {
     },
     // Starts a new chat selection. Results of older loads and polls are ignored, so they never reach another chat.
     beginChatGeneration(): number {
+      this.cancellable = false;
+      this.stopping = false;
       this.chatGeneration += 1;
       return this.chatGeneration;
     },
@@ -144,13 +165,15 @@ export const useAssistantStore = defineStore("assistant", {
     },
     newChat() {
       this.beginChatGeneration();
+      this.chatMode = "empty";
+      this.prefilledPrompt = null;
       this.pending = false;
       this.chatHistoryStale = false;
       this.conversationID = "";
       this.readOnly = false;
       this.conversationTitle = "";
       this.activeRequestID = "";
-      this.activity = [];
+      this.clearActivity();
       this.messages = [];
       this.unreadReplySequence = undefined;
       this.historyOpen = false;
@@ -162,11 +185,11 @@ export const useAssistantStore = defineStore("assistant", {
         this.chatHistoryStale = true;
         this.pending = false;
         this.activeRequestID = "";
-        this.activity = [];
+        this.clearActivity();
       }
       if (await this.refreshChat(conversationID, signal)) this.historyOpen = false;
     },
-    async refreshChat(conversationID: string, signal?: AbortSignal, notice?: string) {
+    async refreshChat(conversationID: string, signal?: AbortSignal, failure?: AssistantChatResponse) {
       const previousGeneration = this.chatGeneration;
       const chat = await getAssistantChat(conversationID, signal);
       if (signal?.aborted || !this.isCurrentChat(previousGeneration)) {
@@ -181,10 +204,13 @@ export const useAssistantStore = defineStore("assistant", {
       this.readOnly = chat.read_only;
       this.conversationTitle = chat.title;
       this.activeRequestID = active?.request_id || "";
-      this.activity = active?.activity || [];
+      this.cancellable = Boolean(active?.cancellable);
+      this.activity = active?.activity ?? [];
+      this.progress = active?.progress ?? "";
       this.messages = chat.messages.map((message) => ({
         role: message.role,
         text: message.content,
+        context: message.context,
         activity: message.activity,
         selection: message.selection,
         sequence: message.sequence,
@@ -194,7 +220,7 @@ export const useAssistantStore = defineStore("assistant", {
       this.unreadReplySequence = chat.unread
         ? chat.messages.filter((message) => message.role === "assistant").at(-1)?.sequence
         : undefined;
-      if (notice) this.pushMessage("system", notice);
+      if (failure) this.pushRequestFailure(failure);
       if (active) {
         void this.resumeAssistantMessage(chat.id, active.request_id, generation);
       }
@@ -258,20 +284,50 @@ export const useAssistantStore = defineStore("assistant", {
       this.conversationID = response.conversation_id || this.conversationID;
       this.readOnly = response.read_only ?? this.readOnly;
       this.activeRequestID = response.request_id || this.activeRequestID;
-      this.activity = response.activity || this.activity;
+      this.activity = response.activity ?? [];
+      this.progress = response.progress ?? "";
+      this.cancellable = Boolean(response.cancellable);
+    },
+    clearActivity() {
+      this.activity = [];
+      this.progress = "";
+    },
+    async stopGeneration() {
+      const { chatGeneration, conversationID, activeRequestID } = this;
+      if (!this.pending || !this.cancellable || this.stopping || !conversationID || !activeRequestID) return;
+      this.stopping = true;
+      try {
+        // Keep polling. Only the worker can confirm that the chat is free again.
+        await cancelAssistantChat(conversationID, activeRequestID);
+      } catch (error) {
+        if (!this.isCurrentChat(chatGeneration) || this.activeRequestID !== activeRequestID) return;
+        if (error instanceof ApiError && error.status === 409) {
+          this.cancellable = false;
+        } else {
+          this.pushMessage("system", t("assistant.stopFailed"));
+        }
+        this.stopping = false;
+      }
     },
     async finishAssistantMessage(response?: AssistantChatResponse) {
       this.activeRequestID = "";
+      this.stopping = false;
+      this.cancellable = false;
+      if (response?.status === "cancelled") {
+        this.clearActivity();
+        this.pushMessage("system", t("assistant.cancelled"), { activity: response.activity });
+        return;
+      }
       if (response?.status === "completed") {
         this.pushMessage("assistant", response.answer || t("assistant.emptyAnswer"), {
-          activity: this.activity.length > 0 ? [...this.activity] : undefined,
+          activity: response.activity,
           sequence: response.answer_sequence,
           selection: response.selection,
           artifacts: response.artifacts,
           navigation: response.navigation,
         });
         this.unreadReplySequence = response.answer_sequence;
-        this.activity = [];
+        this.clearActivity();
         await this.loadChats(false);
         return;
       }
@@ -280,30 +336,35 @@ export const useAssistantStore = defineStore("assistant", {
         this.setEnabled(false);
       }
 
-      this.activity = [];
-      this.pushMessage("system", response
+      this.clearActivity();
+      this.pushRequestFailure(response);
+    },
+    pushRequestFailure(response?: AssistantChatResponse) {
+      const message = response
         ? response.error_message || t("assistant.status", { status: response.status })
-        : t("assistant.timeout"));
+        : t("assistant.timeout");
+      this.pushMessage("system", message, { activity: response?.activity });
     },
     showRequestError(error: unknown) {
       this.chatHistoryStale = true;
       this.activeRequestID = "";
-      this.activity = [];
+      this.clearActivity();
       const message = error instanceof Error ? error.message : t("assistant.unexpectedError");
       this.pushMessage("system", t("assistant.requestFailed", { message }));
     },
     // Return as soon as the server has accepted the first question and assigned a chat ID.
-    async createChat(message: string, requestID: string) {
+    async createChat(message: string, requestID: string, references: readonly AssistantMessageContext[] = []) {
+      const context = copyContext(references);
       const response = await this.pollAssistantMessage(
-        { message, request_id: requestID },
+        { message, request_id: requestID, ...(context && { context }) },
         (progress) => !progress.conversation_id,
       );
       if (!response) throw new Error(t("assistant.timeout"));
       return response;
     },
-    openCreatedChat(message: string, response: AssistantChatResponse) {
+    openCreatedChat(message: string, response: AssistantChatResponse, references: readonly AssistantMessageContext[] = []) {
       this.newChat();
-      this.pushMessage("user", message);
+      this.pushMessage("user", message, { context: copyContext(references) });
       this.updateAssistantProgress(response);
       const generation = this.chatGeneration;
       if (response.status === "in_progress") {
@@ -314,7 +375,9 @@ export const useAssistantStore = defineStore("assistant", {
         });
       }
     },
-    async sendMessage(message: string) {
+    async sendMessage(
+      message: string, references: readonly AssistantMessageContext[] = [], title?: string,
+    ): Promise<void | "invalid_request"> {
       if (this.pending) {
         return;
       }
@@ -326,27 +389,41 @@ export const useAssistantStore = defineStore("assistant", {
       const conversationID = this.conversationID;
       // Sending keeps the shown chat and drops any chat that is still loading.
       const generation = this.beginChatGeneration();
-      this.pushMessage("user", message);
-      this.activity = [];
+      const context = copyContext(references);
+      const optimisticIndex = this.messages.length;
+      const draft = this.prefilledPrompt;
+      this.prefilledPrompt = null;
+      this.pushMessage("user", message, { context });
+      this.clearActivity();
       this.pending = true;
 
+      let response: AssistantChatResponse | undefined;
       try {
-        const response = await this.pollSelectedChat({
+        response = await this.pollSelectedChat({
           conversation_id: conversationID || undefined,
+          ...(!conversationID && title && { title }),
           message,
+          ...(context && { context }),
         }, generation);
         if (!this.isCurrentChat(generation)) return;
         if (conversationID && (response?.status === "failed" || response?.status === "rejected")) {
           // Another client may own the running request, or the server may have rejected our optimistic turn.
           this.chatHistoryStale = true;
-          const notice = response.error_message || t("assistant.status", { status: response.status });
-          this.pushMessage("system", notice);
-          await this.refreshChat(conversationID, undefined, notice);
+          this.clearActivity();
+          this.pushRequestFailure(response);
+          await this.refreshChat(conversationID, undefined, response);
         } else {
           await this.finishAssistantMessage(response);
         }
       } catch (error) {
         if (this.isCurrentChat(generation)) {
+          // A failed poll or history refresh must not undo an accepted question.
+          if (!response && !this.activeRequestID && error instanceof ApiError && error.status === 400) {
+            this.messages.splice(optimisticIndex, 1);
+            this.prefilledPrompt = draft;
+            this.pushMessage("system", error.message);
+            return "invalid_request";
+          }
           this.showRequestError(error);
         }
       } finally {

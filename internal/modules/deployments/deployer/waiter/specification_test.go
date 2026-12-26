@@ -97,6 +97,7 @@ func TestExternalExecutionStatusAttribution(t *testing.T) {
 				require.NoError(t, err)
 				assert.Empty(t, result.UnresolvedServices)
 				assert.Equal(t, []string{"job"}, result.SpecificationOnlyServices)
+				assert.Nil(t, result.ImageDigests)
 			case ServiceFailed:
 				require.ErrorIs(t, err, ErrConvergenceFailed)
 				assert.Equal(t, []string{"job"}, result.UnresolvedServices)

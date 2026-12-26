@@ -150,10 +150,13 @@ func isUpdateConflict(err error) bool {
 	return cerrdefs.IsConflict(err) || (err != nil && strings.Contains(err.Error(), "update out of sequence"))
 }
 
+var errServiceSecurityCheck = errors.New("check service security options")
+
 // ServiceUpdateRejected reports definite refusals, for which no write was accepted.
 // Transport failures, deadlines and server errors may follow a committed write.
 func ServiceUpdateRejected(err error) bool {
-	return errors.Is(err, ErrServiceConflict) || errors.Is(err, ErrServiceNotFound) ||
+	return errors.Is(err, errServiceSecurityCheck) ||
+		errors.Is(err, ErrServiceConflict) || errors.Is(err, ErrServiceNotFound) ||
 		cerrdefs.IsInvalidArgument(err) || cerrdefs.IsPermissionDenied(err) ||
 		cerrdefs.IsUnauthorized(err) || cerrdefs.IsNotImplemented(err)
 }

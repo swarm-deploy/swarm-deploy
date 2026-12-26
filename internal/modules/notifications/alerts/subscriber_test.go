@@ -3,7 +3,6 @@ package alerts
 import (
 	"database/sql"
 	"encoding/json/v2"
-	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -880,16 +879,30 @@ func TestResolvedAlertDoesNotSendOpeningOnManualReplay(t *testing.T) {
 }
 
 func TestGitAlertDefaultTelegramHTMLAndCustomTemplates(t *testing.T) {
-	for _, custom := range []bool{false, true} {
-		t.Run(fmt.Sprintf("custom=%t", custom), func(t *testing.T) {
+	testCases := []struct {
+		name        string
+		reason      alertdomain.ResolutionReason
+		custom      bool
+		wantHeading string
+	}{
+		{name: "recovered", reason: alertdomain.ResolutionReasonRecovered, wantHeading: "✅ Git repository recovered"},
+		{
+			name: "removed", reason: alertdomain.ResolutionReasonResourceRemoved,
+			wantHeading: "Git repository removed from configuration",
+		},
+		{name: "legacy without reason", wantHeading: "✅ Git repository recovered"},
+		{name: "custom on removal", reason: alertdomain.ResolutionReasonResourceRemoved, custom: true},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 			require.NoError(t, err)
 			defer db.Close()
 			spec := alertSpec()
 			route := config.TelegramAlertChannel{}
-			if custom {
+			if tc.custom {
 				route.Opened.Message = "repo={{ .ResourceID }}"
-				route.Resolved.Message = "recovered={{ .ResourceID }}"
+				route.Resolved.Message = "reason={{ .ResolutionReason }} repo={{ .ResourceID }}"
 			}
 			spec.Alerts["GitRepositoryUnavailable"] = config.NotificationAlertRoutes{
 				Telegram: []config.TelegramAlertChannel{route},
@@ -921,21 +934,23 @@ func TestGitAlertDefaultTelegramHTMLAndCustomTemplates(t *testing.T) {
 			}}))
 			resolved := time.Now().UTC()
 			alert.ResolvedAt = &resolved
+			alert.ResolutionReason = string(tc.reason)
 			require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{Event: &events.AlertResolved{
 				Alert: alert, Recipients: []events.AlertRecipient{recipient},
 			}}))
 			require.Len(t, received, 2)
-			if custom {
+			if tc.custom {
 				assert.Empty(t, received[0].ParseMode)
 				assert.Empty(t, received[1].ParseMode)
-				assert.Contains(t, received[0].Text, "<repo>&test")
-				assert.Contains(t, received[1].Text, "<repo>&test")
+				assert.Equal(t, "repo=example.com/org/<repo>&test", received[0].Text)
+				assert.Equal(t, "reason=resource_removed repo=example.com/org/<repo>&test", received[1].Text)
 			} else {
-				for _, req := range received {
-					assert.Equal(t, "HTML", req.ParseMode)
-					assert.Contains(t, req.Text, "<code>example.com/org/&lt;repo&gt;&amp;test</code>")
-				}
+				assert.Equal(t, "HTML", received[0].ParseMode)
+				assert.Equal(t, "HTML", received[1].ParseMode)
+				assert.Contains(t, received[0].Text, "<code>example.com/org/&lt;repo&gt;&amp;test</code>")
 				assert.Contains(t, received[0].Text, "Git &lt;network&gt; &amp; unavailable")
+				assert.Equal(t, tc.wantHeading+"\nRepository: <code>example.com/org/&lt;repo&gt;&amp;test</code>"+
+					"\nFailed attempts: 3\nIncident duration: 1m19s", received[1].Text)
 			}
 		})
 	}

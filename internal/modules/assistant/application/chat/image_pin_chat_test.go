@@ -100,7 +100,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 		EventDispatcher: eventDispatcher,
 		Spec:            cfg.Spec,
 	})
-	service := NewService(Config{
+	service := newTestChatService(Config{
 		Localizer: testAssistantTexts(t, "ru"), SystemTimezone: time.UTC, Enabled: true,
 		ModelName: "test-model", MaxTokens: 200,
 		ConversationInMemoryTTL: time.Hour,

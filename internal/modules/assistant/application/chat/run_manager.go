@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 )
 
 const (
@@ -20,7 +22,6 @@ const (
 	maxConcurrentRuns  = 8
 	maxRetainedRuns    = 1024
 	runRetention       = 30 * time.Minute
-	maxRunActivity     = 32
 )
 
 var (
@@ -87,7 +88,7 @@ func (m *runManager) getOrCreate(
 	ctx context.Context,
 	requestID string,
 	conversationID string,
-	message string,
+	question domain.Turn,
 	readOnly bool,
 	readMode conversationModeReader,
 ) (*chatRun, bool, error) {
@@ -98,12 +99,13 @@ func (m *runManager) getOrCreate(
 
 	if existing := m.runs[requestID]; existing != nil {
 		if (conversationID != "" && existing.conversationID != conversationID) ||
-			existing.message != message || existing.requestedReadOnly != readOnly {
+			existing.question.Content != question.Content || existing.requestedReadOnly != readOnly ||
+			!slices.Equal(existing.question.Context, question.Context) {
 			return nil, false, errRequestIDConflict
 		}
 		return existing, false, nil
 	}
-	run, err := m.newRunLocked(ctx, requestID, conversationID, message, readOnly, readMode)
+	run, err := m.newRunLocked(ctx, requestID, conversationID, question, readOnly, readMode)
 	if err != nil {
 		return nil, false, err
 	}
@@ -114,12 +116,13 @@ func (m *runManager) getOrCreate(
 
 func (m *runManager) newRunLocked(
 	ctx context.Context,
-	requestID, conversationID, message string,
+	requestID, conversationID string,
+	question domain.Turn,
 	readOnly bool,
 	readMode conversationModeReader,
 ) (*chatRun, error) {
 	if conversationID == "" {
-		return newChatRun(requestID, uuid.NewString(), message, true, readOnly), nil
+		return newChatRun(requestID, uuid.NewString(), question, true, readOnly), nil
 	}
 	if m.activeLocked(conversationID) != nil {
 		return nil, errConversationBusy
@@ -131,7 +134,7 @@ func (m *runManager) newRunLocked(
 	if found && readOnly && !storedMode {
 		return nil, errReadOnlyCreation
 	}
-	run := newChatRun(requestID, conversationID, message, !found, readOnly)
+	run := newChatRun(requestID, conversationID, question, !found, readOnly)
 	if found {
 		run.readOnly = storedMode
 	}
@@ -197,10 +200,12 @@ func (m *runManager) makeRoomLocked() {
 	}
 }
 
-func awaitRun(ctx context.Context, run *chatRun, waitTimeout time.Duration) domain.ChatResponse {
+func awaitRun(
+	ctx context.Context, run *chatRun, waitTimeout time.Duration, localizer *texts.Localizer,
+) domain.ChatResponse {
 	select {
 	case <-run.done:
-		return run.snapshot()
+		return run.snapshot(localizer)
 	default:
 	}
 
@@ -209,13 +214,13 @@ func awaitRun(ctx context.Context, run *chatRun, waitTimeout time.Duration) doma
 
 	select {
 	case <-run.done:
-		return run.snapshot()
+		return run.snapshot(localizer)
 	case <-timer.C:
-		response := run.snapshot()
+		response := run.snapshot(localizer)
 		response.PollAfterMS = defaultPollAfterMS
 		return response
 	case <-ctx.Done():
-		response := run.snapshot()
+		response := run.snapshot(localizer)
 		response.PollAfterMS = defaultPollAfterMS
 		return response
 	}
@@ -235,7 +240,7 @@ func sanitizeWaitTimeout(timeoutMS int) time.Duration {
 type chatRun struct {
 	requestID         string
 	conversationID    string
-	message           string
+	question          domain.Turn
 	newConversation   bool
 	readOnly          bool
 	requestedReadOnly bool
@@ -245,22 +250,25 @@ type chatRun struct {
 	mu         sync.RWMutex
 	status     domain.Status
 	started    bool
+	cancel     context.CancelFunc
+	cancelled  bool
 	answer     string
 	sequence   *int
 	error      string
 	finishedAt time.Time
-	activity   []string
+	activity   []activityCall
+	progress   string
 	selection  *domain.Selection
 	navigation []domain.Navigation
 	artifacts  []domain.Artifact
 	blocked    *operations.BlockedOperation
 }
 
-func newChatRun(requestID, conversationID, message string, newConversation, readOnly bool) *chatRun {
+func newChatRun(requestID, conversationID string, question domain.Turn, newConversation, readOnly bool) *chatRun {
 	return &chatRun{
 		requestID:         requestID,
 		conversationID:    conversationID,
-		message:           message,
+		question:          question,
 		newConversation:   newConversation,
 		readOnly:          readOnly,
 		requestedReadOnly: readOnly,
@@ -270,11 +278,39 @@ func newChatRun(requestID, conversationID, message string, newConversation, read
 }
 
 // markStarted records that the question was accepted and saved, so a new conversation ID can be exposed.
-func (r *chatRun) markStarted() {
+func (r *chatRun) markStarted(cancel context.CancelFunc) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	r.started = true
+	r.cancel = cancel
+}
+
+func (r *chatRun) requestCancel() error {
+	r.mu.Lock()
+	if r.cancelled {
+		r.mu.Unlock()
+		return nil
+	}
+	cancel := r.cancel
+	if cancel == nil {
+		r.mu.Unlock()
+		return domain.ErrNotCancellable
+	}
+	r.cancelled = true
+	r.cancel = nil
+	r.mu.Unlock()
+	cancel()
+	return nil
+}
+
+// beginCommit and requestCancel compete under the same lock. Only the worker
+// finishes the run, after all work and accounting have stopped.
+func (r *chatRun) beginCommit() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cancel = nil
+	return !r.cancelled
 }
 
 func (r *chatRun) isStarted() bool {
@@ -284,31 +320,26 @@ func (r *chatRun) isStarted() bool {
 	return r.started
 }
 
-func (r *chatRun) addActivity(message string) {
-	message = strings.TrimSpace(message)
-	if message == "" {
-		return
-	}
-
+func (r *chatRun) setProgress(message string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-
-	if len(r.activity) > 0 && r.activity[len(r.activity)-1] == message {
-		return
-	}
-	if len(r.activity) >= maxRunActivity {
-		copy(r.activity, r.activity[1:])
-		r.activity[len(r.activity)-1] = message
-	} else {
-		r.activity = append(r.activity, message)
-	}
+	r.progress = message
 }
 
-func (r *chatRun) activitySnapshot() []string {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	return append([]string(nil), r.activity...)
+func (r *chatRun) recordToolCall(index int, call domain.ToolCall, cancelled bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	activity := newActivityCall(call)
+	if index == len(r.activity) {
+		activity.status = domain.ActivityInProgress
+		r.progress = ""
+		r.activity = append(r.activity, activity)
+		return
+	}
+	if cancelled {
+		activity.status = domain.ActivityCancelled
+	}
+	r.activity[index] = activity
 }
 
 func (r *chatRun) isFinished() bool {
@@ -339,7 +370,12 @@ func (r *chatRun) finishResult(
 		return
 	}
 
+	r.cancel = nil
 	r.status = status
+	r.progress = ""
+	if status == domain.StatusCompleted {
+		r.activity = activityCalls(reply.ToolCalls)
+	}
 	r.answer = strings.TrimSpace(reply.Content)
 	r.sequence = sequence
 	r.selection = reply.Selection
@@ -356,9 +392,8 @@ func (r *chatRun) finishResult(
 	close(r.done)
 }
 
-func (r *chatRun) snapshot() domain.ChatResponse {
+func (r *chatRun) snapshot(localizer *texts.Localizer) domain.ChatResponse {
 	r.mu.RLock()
-	defer r.mu.RUnlock()
 
 	conversationID := r.conversationID
 	readOnly := new(r.readOnly)
@@ -369,13 +404,14 @@ func (r *chatRun) snapshot() domain.ChatResponse {
 	}
 	response := domain.ChatResponse{
 		Status:         r.status,
+		Cancellable:    r.cancel != nil,
 		ConversationID: conversationID,
 		RequestID:      r.requestID,
 		ReadOnly:       readOnly,
 		Answer:         r.answer,
 		AnswerSequence: r.sequence,
 		ErrorMessage:   r.error,
-		Activity:       append([]string(nil), r.activity...),
+		Progress:       r.progress,
 		Selection:      r.selection,
 		Navigation:     append([]domain.Navigation(nil), r.navigation...),
 		Artifacts:      append([]domain.Artifact(nil), r.artifacts...),
@@ -385,5 +421,8 @@ func (r *chatRun) snapshot() domain.ChatResponse {
 		response.Restriction = r.blocked.Restriction
 		response.Operation = string(r.blocked.Operation)
 	}
+	calls := slices.Clone(r.activity)
+	r.mu.RUnlock()
+	response.Activity = projectActivity(localizer, calls)
 	return response
 }

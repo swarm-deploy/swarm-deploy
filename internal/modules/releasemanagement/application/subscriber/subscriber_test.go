@@ -30,7 +30,7 @@ func TestSubscriberProjectsOnlyDurableEventTargets(t *testing.T) {
 			{Name: "admin", Image: "example/admin:1"},
 		}},
 		Releases: map[string]compose.ReleaseDescriptor{
-			"api":    {Source: "github", ExternalID: "org/api@1", Author: "alice", Body: "api changes"},
+			"api":    {Source: "github", ExternalID: "org/api@1", Revision: "abc1234", Author: "alice", Body: "api changes"},
 			"worker": {Source: "github", ExternalID: "org/worker@1", Author: "bob", Body: "worker changes"},
 			"admin":  {Source: "github", ExternalID: "org/admin@1", Author: "carol", Body: "not targeted"},
 		},
@@ -69,12 +69,14 @@ func TestSubscriberProjectsOnlyDurableEventTargets(t *testing.T) {
 	serviceNames := make([]string, 0, len(page.Releases))
 	for _, release := range page.Releases {
 		serviceNames = append(serviceNames, release.ServiceName)
+		assert.Equal(t, desired.Releases[release.ServiceName].Revision, release.Revision)
 		assert.Equal(t, []string{attempt.DeploymentID}, mustReleaseDeploymentIDs(t, releases, release.ID))
 	}
 	assert.ElementsMatch(t, []string{"api", "worker"}, serviceNames)
 	linked, err := releases.ByDeployment(t.Context(), attempt.DeploymentID)
 	require.NoError(t, err)
-	assert.Len(t, linked, 2)
+	require.Len(t, linked, 2)
+	assert.ElementsMatch(t, []string{"abc1234", ""}, []string{linked[0].Revision, linked[1].Revision})
 }
 
 func TestSubscriberProjectsEveryTerminalDeploymentLifecycleEvent(t *testing.T) {

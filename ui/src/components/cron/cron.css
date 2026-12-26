@@ -9,40 +9,6 @@
   margin: 0;
 }
 
-.cron-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.cron-notice {
-  padding: 10px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--surface-card-soft);
-  overflow-wrap: anywhere;
-}
-
-.cron-link {
-  border: 0;
-  padding: 2px 0;
-  background: transparent;
-  color: var(--accent-strong);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.cron-link:focus-visible {
-  outline: 2px solid var(--accent-focus);
-  outline-offset: 2px;
-}
-
-.cron-notice[role="alert"] > strong {
-  color: var(--error);
-}
-
 .cron-banner {
   display: grid;
   gap: 6px;

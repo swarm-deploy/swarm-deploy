@@ -62,12 +62,31 @@ func (m *serviceManager) Inspect(ctx context.Context, serviceIDOrName string) (d
 	return service, nil
 }
 
+// Docker silently discards these settings on service writes before API 1.44.
+func (m *serviceManager) checkServiceSecurity(ctx context.Context, spec dockerswarm.ServiceSpec) error {
+	containerSpec := spec.TaskTemplate.ContainerSpec
+	if containerSpec == nil || containerSpec.Privileges == nil {
+		return nil
+	}
+	p := containerSpec.Privileges
+	if !p.NoNewPrivileges && p.Seccomp == nil && p.AppArmor == nil {
+		return nil
+	}
+	if err := m.dockerClient.NewVersionError(ctx, "1.44", "security_opt"); err != nil {
+		return fmt.Errorf("%w for %s: %w", errServiceSecurityCheck, spec.Name, classifyDockerError(err))
+	}
+	return nil
+}
+
 // Create creates a Docker Swarm service and returns its identifier.
 func (m *serviceManager) Create(
 	ctx context.Context,
 	spec dockerswarm.ServiceSpec,
 	options dockerswarm.ServiceCreateOptions,
 ) (string, error) {
+	if err := m.checkServiceSecurity(ctx, spec); err != nil {
+		return "", err
+	}
 	response, err := m.dockerClient.ServiceCreate(ctx, spec, options)
 	if err != nil {
 		if isConflictErr(err) {
@@ -87,6 +106,9 @@ func (m *serviceManager) Update(
 	spec dockerswarm.ServiceSpec,
 	options dockerswarm.ServiceUpdateOptions,
 ) error {
+	if err := m.checkServiceSecurity(ctx, spec); err != nil {
+		return err
+	}
 	response, err := m.dockerClient.ServiceUpdate(ctx, serviceID, version, spec, options)
 	if err != nil {
 		if isUpdateConflict(err) {
@@ -292,6 +314,9 @@ func (m *serviceManager) scale(
 	replicated.Replicas = &replicas
 	spec.Mode.Replicated = &replicated
 
+	if err := m.checkServiceSecurity(ctx, spec); err != nil {
+		return ServiceScaleResult{}, err
+	}
 	_, err := m.dockerClient.ServiceUpdate(ctx, service.ID, service.Version, spec, dockerswarm.ServiceUpdateOptions{})
 	if err != nil {
 		switch {

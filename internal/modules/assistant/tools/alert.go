@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/application/incidentdossier"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
@@ -64,6 +65,8 @@ type alertSummaryResponse struct {
 	ResourceType alertdomain.ResourceType `json:"resource_type"`
 	// ResourceID identifies the affected resource.
 	ResourceID string `json:"resource_id"`
+	// Context identifies the platform operation for integration alerts.
+	Context *incidentdossier.AlertContext `json:"context,omitempty"`
 	// Title is the short incident summary.
 	Title string `json:"title"`
 	// UpdatedAt is when the incident last changed.
@@ -85,6 +88,8 @@ type alertResponse struct {
 	ResourceType alertdomain.ResourceType `json:"resource_type"`
 	// ResourceID identifies the affected resource.
 	ResourceID string `json:"resource_id"`
+	// Context identifies the platform operation for integration alerts.
+	Context *incidentdossier.AlertContext `json:"context,omitempty"`
 	// Status is the alert lifecycle state.
 	Status alertdomain.AlertStatus `json:"status"`
 	// Title is the short incident summary.
@@ -143,7 +148,8 @@ func (l *AlertList) Definition() routing.ToolDefinition {
 					"description": "Alert lifecycle state. Defaults to open."},
 				"kind": map[string]any{"type": "string",
 					"enum": []string{string(alertdomain.AlertKindSyncFailed), string(alertdomain.AlertKindNodeDisconnected),
-						string(alertdomain.AlertKindGitRepositoryUnavailable)},
+						string(alertdomain.AlertKindGitRepositoryUnavailable), string(alertdomain.AlertKindMessengerUnavailable),
+						string(alertdomain.AlertKindMessengerMisconfigured)},
 					"description": "Optional alert kind."},
 				"resource_type": map[string]any{"type": "string", "description": "Optional resource type."},
 				"resource_id": map[string]any{
@@ -262,7 +268,8 @@ func parseAlertListFilter(request alertListRequest) (alertdomain.ListFilter, err
 
 func toAlertSummaryResponse(alert alertdomain.Alert) alertSummaryResponse {
 	return alertSummaryResponse{
-		ID: alert.ID, Status: alert.Status, Kind: alert.Kind, ResourceType: alert.ResourceType,
+		Context: incidentdossier.ContextForAlert(alert.Kind),
+		ID:      alert.ID, Status: alert.Status, Kind: alert.Kind, ResourceType: alert.ResourceType,
 		ResourceID: alert.ResourceID, Title: alert.Title, UpdatedAt: alert.UpdatedAt,
 		DeploymentID: alert.DeploymentID, ErrorCode: alert.ErrorCode,
 	}
@@ -270,7 +277,8 @@ func toAlertSummaryResponse(alert alertdomain.Alert) alertSummaryResponse {
 
 func toAlertResponse(alert alertdomain.Alert) alertResponse {
 	result := alertResponse{
-		ID: alert.ID, Fingerprint: alert.Fingerprint, Kind: alert.Kind, ResourceType: alert.ResourceType,
+		Context: incidentdossier.ContextForAlert(alert.Kind),
+		ID:      alert.ID, Fingerprint: alert.Fingerprint, Kind: alert.Kind, ResourceType: alert.ResourceType,
 		ResourceID: alert.ResourceID, Status: alert.Status, Title: alert.Title, Message: alert.Message,
 		FailureStage: alert.FailureStage, ErrorCode: alert.ErrorCode, DeploymentID: alert.DeploymentID,
 		Commit: alert.Commit, Occurrences: alert.Occurrences, OpenedAt: alert.OpenedAt, UpdatedAt: alert.UpdatedAt,

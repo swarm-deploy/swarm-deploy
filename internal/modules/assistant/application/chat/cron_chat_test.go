@@ -77,7 +77,7 @@ func TestCronToolsThroughChatRespectAllowlistAndCache(t *testing.T) {
 			}
 		})
 	history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
-	service := NewService(Config{
+	service := newTestChatService(Config{
 		Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 		MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, AllowedTools: allowlist,
 	}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
@@ -142,7 +142,7 @@ func TestCronJobStartThroughChat(t *testing.T) {
 			texts := testAssistantTexts(t, "en")
 			renderer, err := NewMarkdownRenderer(texts.Text, time.UTC, links)
 			require.NoError(t, err)
-			service := NewService(Config{
+			service := newTestChatService(Config{
 				Localizer: texts, SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 				MarkdownRenderer: renderer,
 				MaxTokens:        200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, CronJobs: launcher,
@@ -198,7 +198,7 @@ func TestCronJobStartThroughChat(t *testing.T) {
 			}}}, nil)
 
 		history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
-		service := NewService(Config{
+		service := newTestChatService(Config{
 			Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 			MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history, CronJobs: launcher,
 		}, newTestConversationStorage(), serviceStore(t, nil), completer, executor,
@@ -228,7 +228,7 @@ func TestCronJobStartThroughChat(t *testing.T) {
 			Return(assistantdomain.CompletionResponse{Content: "cron_job_start is disabled."}, nil)
 
 		history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
-		service := NewService(Config{
+		service := newTestChatService(Config{
 			Localizer: testAssistantTexts(t, "en"), SystemTimezone: time.UTC, Enabled: true, ModelName: "test-model",
 			MaxTokens: 200, ConversationInMemoryTTL: time.Hour, ConversationHistory: history,
 			AllowedTools: allowlist, CronJobs: launcher,

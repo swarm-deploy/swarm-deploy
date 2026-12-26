@@ -59,6 +59,8 @@ const generatorSystemPromptBase = "Create a factual incident postmortem from the
 	"Return exactly one JSON object with these fields:\n" + generatorOutputShape + "\n" +
 	"The object above shows field types only. Fill it strictly from the supplied evidence.\n" +
 	"- Prefer facts from `dossier` (authoritative alerts, deployments, diagnostics, timelines) when present.\n" +
+	"- Interpret each alert using its resource_type and context. Messenger and repository IDs identify " +
+	"external targets. Similar names and overlapping events cannot establish a causal link to a Swarm service.\n" +
 	"- Scope the postmortem strictly to the incident(s) actually investigated in `dossier` and detailed " +
 	"diagnostic calls; ignore unrelated alerts or deployments that only appeared in broad discovery lists " +
 	"(`alert_list`, `deployment_list`, `target_resolve`).\n" +
@@ -213,6 +215,9 @@ func (g *ProviderGenerator) Generate(
 	var lastErr error
 
 	for attempt := range postmortemMaxAttempts {
+		if err = ctx.Err(); err != nil {
+			return Generated{}, totalUsage, err
+		}
 		outcome := g.runGenerationAttempt(ctx, messages, maxTokens, evidence, verified)
 		totalUsage.Add(outcome.usage)
 		if outcome.fatalErr != nil {
@@ -656,10 +661,15 @@ func isFocusedInvestigationTool(name string) bool {
 func prioritizeEvidenceToolCalls(calls []domain.ToolCall) []domain.ToolCall {
 	filtered := make([]domain.ToolCall, 0, len(calls))
 	for _, call := range calls {
+		if call.ConfirmedOperation {
+			continue
+		}
 		switch call.Name {
 		case "tool_load", "operation_prepare", "operation_blocked", "postmortem_generate":
 			continue
 		}
+		call.StartedAt = time.Time{}
+		call.FinishedAt = time.Time{}
 		filtered = append(filtered, call)
 	}
 	slices.SortStableFunc(filtered, func(a, b domain.ToolCall) int {

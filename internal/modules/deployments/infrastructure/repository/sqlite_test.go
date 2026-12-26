@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
@@ -60,6 +61,12 @@ func TestDeploymentPersistenceAndSuccessfulBaseline(t *testing.T) {
 	baseline, err := store.Baseline(ctx, "app")
 	require.NoError(t, err)
 	assert.Equal(t, desired.Digest, baseline.Digest)
+	history, err := store.ListServiceDeployments(ctx, "app", "api", 1)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, attempt.ID, history[0].AttemptID)
+	assert.Nil(t, history[0].ComposeSource, "legacy snapshots have no recorded Compose source")
+	assert.Empty(t, history[0].ImageDigest, "legacy attempt JSON has no verified digest")
 
 	retry := attempt
 	retry.ID, retry.Number, retry.Status = "attempt-2", 2, deploymentmodel.Running
@@ -337,4 +344,104 @@ func TestListByDesiredServiceIncludesUntargetedServices(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, byDesired.Deployments, 1)
 	assert.Equal(t, deployment.ID, byDesired.Deployments[0].ID)
+}
+
+func TestLatestSuccessfulServiceUsesRetryStartAndTargets(t *testing.T) {
+	ctx := t.Context()
+	store := NewStore(testutil.OpenSQLite(t))
+	desired, err := deploymentmodel.Prepare(compose.File{Compose: compose.Compose{Services: compose.Services{
+		{Name: "api", Image: "api:1"}, {Name: "worker", Image: "worker:1"},
+	}}})
+	require.NoError(t, err)
+	start := time.Date(2026, time.October, 27, 10, 0, 0, 0, time.UTC)
+
+	first, failed := runningDeploymentFixture("first", "first-attempt", "app", start)
+	failed.TargetServices = []string{"api"}
+	require.NoError(t, store.CreateDeployment(ctx, first, desired, failed))
+	failed.Status, failed.FinishedAt = deploymentmodel.Failed, ptrTime(start.Add(time.Minute))
+	require.NoError(t, store.FinishAttempt(ctx, first, failed))
+
+	other, otherAttempt := runningDeploymentFixture("other", "other-attempt", "other-stack", start.Add(2*time.Minute))
+	otherAttempt.TargetServices = []string{"api"}
+	require.NoError(t, store.CreateDeployment(ctx, other, desired, otherAttempt))
+
+	_, retry := runningDeploymentFixture(first.ID, "retry", first.Stack, start.Add(3*time.Minute))
+	retry.Number, retry.TargetServices = 2, []string{"worker"}
+	require.NoError(t, store.StartAttempt(ctx, first, retry))
+	retry.Status, retry.FinishedAt = deploymentmodel.Succeeded, ptrTime(start.Add(4*time.Minute))
+	require.NoError(t, store.FinishAttempt(ctx, first, retry))
+	otherAttempt.Status, otherAttempt.FinishedAt = deploymentmodel.Succeeded, ptrTime(start.Add(5*time.Minute))
+	require.NoError(t, store.FinishAttempt(ctx, other, otherAttempt))
+
+	got, err := store.LatestSuccessfulService(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, FilterService{StackName: "app", ServiceName: "worker"}, got)
+}
+
+func TestLatestSuccessfulServiceIgnoresIneligibleAttempts(t *testing.T) {
+	ctx := t.Context()
+	db := testutil.OpenSQLite(t)
+	store := NewStore(db)
+	desired, err := deploymentmodel.Prepare(compose.File{Compose: compose.Compose{Services: compose.Services{{
+		Name: "api", Image: "api:1",
+	}}}})
+	require.NoError(t, err)
+	start := time.Date(2026, time.October, 27, 10, 0, 0, 0, time.UTC)
+
+	for _, tc := range []struct {
+		stack   string
+		started time.Time
+		status  deploymentmodel.Status
+		targets []string
+	}{
+		{stack: "failed", started: start.Add(2 * time.Minute), status: deploymentmodel.Failed, targets: []string{"api"}},
+		{stack: "empty", started: start.Add(3 * time.Minute), status: deploymentmodel.Succeeded, targets: []string{}},
+	} {
+		deployment, attempt := runningDeploymentFixture(tc.stack, tc.stack+"-attempt", tc.stack, tc.started)
+		attempt.TargetServices = tc.targets
+		require.NoError(t, store.CreateDeployment(ctx, deployment, desired, attempt))
+		attempt.Status, attempt.FinishedAt = tc.status, ptrTime(tc.started.Add(time.Minute))
+		require.NoError(t, store.FinishAttempt(ctx, deployment, attempt))
+	}
+	query, args, err := db.Dialect().Insert("deployment_services").Prepared(true).
+		Rows(goqu.Record{"deployment_id": "empty", "service_name": "legacy"}).ToSQL()
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, query, args...)
+	require.NoError(t, err)
+	_, err = store.LatestSuccessfulService(ctx)
+	require.ErrorIs(t, err, ErrNotFound)
+
+	deployment, attempt := runningDeploymentFixture("older", "older-attempt", "app", start)
+	require.NoError(t, store.CreateDeployment(ctx, deployment, desired, attempt))
+	attempt.Status, attempt.FinishedAt = deploymentmodel.Succeeded, ptrTime(start.Add(time.Minute))
+	require.NoError(t, store.FinishAttempt(ctx, deployment, attempt))
+
+	got, err := store.LatestSuccessfulService(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, FilterService{StackName: "app", ServiceName: "api"}, got)
+}
+
+func TestLatestSuccessfulServiceBreaksStartTimeTies(t *testing.T) {
+	ctx := t.Context()
+	store := NewStore(testutil.OpenSQLite(t))
+	desired, err := deploymentmodel.Prepare(compose.File{Compose: compose.Compose{Services: compose.Services{
+		{Name: "api", Image: "api:1"}, {Name: "worker", Image: "worker:1"},
+	}}})
+	require.NoError(t, err)
+	start := time.Date(2026, time.October, 27, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ stack, attemptID, service string }{
+		{stack: "a-stack", attemptID: "attempt-3", service: "api"},
+		{stack: "b-stack", attemptID: "attempt-1", service: "worker"},
+		{stack: "c-stack", attemptID: "attempt-2", service: "api"},
+	} {
+		deployment, attempt := runningDeploymentFixture(tc.stack, tc.attemptID, tc.stack, start)
+		attempt.TargetServices = []string{tc.service}
+		require.NoError(t, store.CreateDeployment(ctx, deployment, desired, attempt))
+		attempt.Status, attempt.FinishedAt = deploymentmodel.Succeeded, ptrTime(start.Add(time.Minute))
+		require.NoError(t, store.FinishAttempt(ctx, deployment, attempt))
+	}
+
+	got, err := store.LatestSuccessfulService(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, FilterService{StackName: "c-stack", ServiceName: "api"}, got)
 }

@@ -73,7 +73,7 @@ func TestHandlerGetGitCommitReturns404WhenCommitMissing(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, 404, statusErr.code)
+	assert.Equal(t, 404, statusErr.StatusCode())
 }
 
 func TestHandlerGetGitCommitReturns400OnEmptyHash(t *testing.T) {
@@ -92,5 +92,5 @@ func TestHandlerGetGitCommitReturns400OnEmptyHash(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, 400, statusErr.code)
+	assert.Equal(t, 400, statusErr.StatusCode())
 }

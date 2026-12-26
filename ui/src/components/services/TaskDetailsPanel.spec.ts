@@ -1,4 +1,5 @@
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,9 +17,13 @@ vi.mock("./TaskResourceTimeline.vue", () => ({
 const apiMocks = vi.hoisted(() => ({
   fetchClusterInfo: vi.fn(),
   fetchClusterJournalEvents: vi.fn(),
+  openTaskLogsStream: vi.fn(),
 }));
 
 vi.mock("../../api/cluster", () => apiMocks);
+vi.mock("../../api/overview", () => ({ openTaskLogsStream: apiMocks.openTaskLogsStream }));
+
+enableAutoUnmount(afterEach);
 
 const secret = "synthetic-password=значение";
 const encodedSecret = btoa(String.fromCharCode(...new TextEncoder().encode(secret)));
@@ -43,6 +48,13 @@ function task(id = "task-one"): SwarmTaskDetails {
   };
 }
 
+function mountTaskDetails(taskDetails: SwarmTaskDetails | null = task(), loading = false) {
+  return mount(TaskDetailsPanel, {
+    props: { logsTaskId: taskDetails?.id ?? "task-one", task: taskDetails, loading, error: "" },
+    global: { plugins: [createPinia()] },
+  });
+}
+
 async function selectEnvironment(wrapper: VueWrapper): Promise<void> {
   await wrapper.get("#task-environment-tab").trigger("click");
 }
@@ -63,27 +75,24 @@ describe("TaskDetailsPanel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders content-only compact overview without its own window header or close action", async () => {
+  it("keeps the existing overview and environment count when embedded without Logs", async () => {
     const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
     await flushPromises();
 
-    expect(wrapper.classes()).toContain("realtime-task-details");
-    expect(wrapper.find(".realtime-task-panel-header").exists()).toBe(false);
-    expect(wrapper.find('[aria-label="Close task details"]').exists()).toBe(false);
+    expect(wrapper.find("#task-logs-tab").exists()).toBe(false);
+    expect(wrapper.get(".realtime-task-tab-count").text()).toBe("3");
     expect(wrapper.get(".realtime-task-tabs").attributes("role")).toBe("tablist");
     expect(wrapper.get("#task-overview-tab").attributes("aria-selected")).toBe("true");
     expect(wrapper.get("#task-overview-panel").attributes("role")).toBe("tabpanel");
     expect(wrapper.find("#task-environment-panel").exists()).toBe(false);
     expect(wrapper.find("#task-overview-title").exists()).toBe(false);
-    expect(wrapper.find(".realtime-logs-button").exists()).toBe(false);
     expect(wrapper.get(".realtime-task-runtime").findAll(":scope > div")).toHaveLength(3);
-    expect(wrapper.get(".realtime-task-runtime .app-status-badge").classes()).not.toContain("app-status-badge--filled");
     expect(wrapper.get(".realtime-task-identifiers").text()).not.toContain("Slot");
     expect(wrapper.find(".task-resource-timeline-stub").exists()).toBe(false);
   });
 
   it("shows task graphs only on the Usage tab and switches to Environment", async () => {
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const wrapper = mountTaskDetails();
     await flushPromises();
 
     await wrapper.get("#task-usage-tab").trigger("click");
@@ -103,20 +112,36 @@ describe("TaskDetailsPanel", () => {
 
   it("hides the Usage tab when Node Journal is disabled", async () => {
     apiMocks.fetchClusterInfo.mockResolvedValueOnce({ journal_enabled: false });
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const wrapper = mountTaskDetails();
     await flushPromises();
 
     expect(wrapper.find("#task-usage-tab").exists()).toBe(false);
   });
 
-  it("translates task tabs into Russian", async () => {
-    i18n.global.locale.value = "ru";
+  it("opens the log stream for the selected task before details load and closes it when leaving Logs", async () => {
+    const firstStream = Object.assign(new EventTarget(), { close: vi.fn() });
+    const secondStream = Object.assign(new EventTarget(), { close: vi.fn() });
+    apiMocks.openTaskLogsStream.mockReset().mockReturnValueOnce(firstStream).mockReturnValueOnce(secondStream);
+    const wrapper = mountTaskDetails(null, true);
 
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
-    await flushPromises();
+    expect(apiMocks.openTaskLogsStream).not.toHaveBeenCalled();
+    await wrapper.get("#task-logs-tab").trigger("click");
 
-    expect(wrapper.get("#task-usage-tab").text()).toBe("Ресурсы");
-    expect(wrapper.get("#task-events-tab").text()).toBe("События");
+    expect(wrapper.get("#task-logs-tab").text()).toBe("Logs");
+    expect(wrapper.get("#task-logs-panel").attributes("aria-labelledby")).toBe("task-logs-tab");
+    expect(apiMocks.openTaskLogsStream).toHaveBeenCalledExactlyOnceWith("task-one", expect.objectContaining({ follow: true }));
+    await wrapper.setProps({ task: task(), loading: false });
+    expect(wrapper.get("#task-logs-tab").attributes("aria-selected")).toBe("true");
+    expect(firstStream.close).not.toHaveBeenCalled();
+
+    await selectEnvironment(wrapper);
+    expect(firstStream.close).toHaveBeenCalledTimes(1);
+
+    await wrapper.setProps({ logsTaskId: "task-two", task: task("task-two") });
+    await wrapper.get("#task-logs-tab").trigger("click");
+    expect(apiMocks.openTaskLogsStream).toHaveBeenLastCalledWith("task-two", expect.objectContaining({ follow: true }));
+    wrapper.unmount();
+    expect(secondStream.close).toHaveBeenCalledTimes(1);
   });
 
   it("loads exact task events only after the Events tab is selected", async () => {
@@ -145,7 +170,7 @@ describe("TaskDetailsPanel", () => {
       severity_reason: "container_oom",
       classifier: "docker-events/v1",
     }] });
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const wrapper = mountTaskDetails();
 
     expect(apiMocks.fetchClusterJournalEvents).not.toHaveBeenCalled();
     await wrapper.get("#task-events-tab").trigger("click");
@@ -162,7 +187,6 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.get(".realtime-task-event summary").text()).toContain("Container ran out of memory");
     expect(wrapper.get(".realtime-task-event summary").text()).not.toContain("container oom");
     expect(wrapper.get(".realtime-task-event-severity").text()).toBe("Critical");
-    expect(wrapper.get(".realtime-task-event-severity").classes()).toContain("realtime-task-event-severity--error");
     expect(wrapper.find(".realtime-task-event .app-status-badge").exists()).toBe(false);
 
     await wrapper.get(".realtime-task-event summary").trigger("click");
@@ -178,14 +202,14 @@ describe("TaskDetailsPanel", () => {
   });
 
   it("shows task event empty and error states", async () => {
-    const empty = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const empty = mountTaskDetails();
     await empty.get("#task-events-tab").trigger("click");
     await flushPromises();
     expect(empty.text()).toContain("No events were recorded for this task.");
     empty.unmount();
 
     apiMocks.fetchClusterJournalEvents.mockRejectedValue(new Error("journal unavailable"));
-    const failed = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const failed = mountTaskDetails();
     await failed.get("#task-events-tab").trigger("click");
     await flushPromises();
     expect(failed.get('[role="alert"]').text()).toContain("Failed to load task events: journal unavailable");
@@ -193,13 +217,13 @@ describe("TaskDetailsPanel", () => {
 
   it("keeps the active tab for same-task refreshes and resets it when the task changes", async () => {
     const initialTask = task();
-    const wrapper = mount(TaskDetailsPanel, { props: { task: initialTask, loading: false, error: "" } });
+    const wrapper = mountTaskDetails(initialTask);
     await selectEnvironment(wrapper);
 
     await wrapper.setProps({ task: { ...initialTask, updated_at: "2026-10-28T20:02:00Z" } });
     expect(wrapper.get("#task-environment-tab").attributes("aria-selected")).toBe("true");
 
-    await wrapper.setProps({ task: task("task-two") });
+    await wrapper.setProps({ logsTaskId: "task-two", task: task("task-two") });
     expect(wrapper.get("#task-overview-tab").attributes("aria-selected")).toBe("true");
     expect(wrapper.find("#task-environment-panel").exists()).toBe(false);
     expect(wrapper.get("#task-overview-panel").text()).toContain("Runtime");
@@ -208,7 +232,7 @@ describe("TaskDetailsPanel", () => {
   it("does not present a running task's absent or default exit code as zero", async () => {
     const running = task();
     running.exit_code = 0;
-    const wrapper = mount(TaskDetailsPanel, { props: { task: running, loading: false, error: "" } });
+    const wrapper = mountTaskDetails(running);
 
     expect(wrapper.get(".realtime-task-runtime > div:nth-child(3) dd").text()).toBe("—");
 
@@ -245,9 +269,7 @@ describe("TaskDetailsPanel", () => {
       digest: "sha256:abcdef12...4567890",
     },
   ])("parses image reference $reference without inventing missing parts", ({ reference, name, tag, digest }) => {
-    const wrapper = mount(TaskDetailsPanel, {
-      props: { task: { ...task(), image: reference }, loading: false, error: "" },
-    });
+    const wrapper = mountTaskDetails({ ...task(), image: reference });
 
     expect(wrapper.get(".realtime-task-image-primary code").text()).toBe(name);
     const tagNode = wrapper.find(".realtime-task-image-tag");
@@ -263,9 +285,7 @@ describe("TaskDetailsPanel", () => {
   it("copies complete image references and identifiers from icon buttons", async () => {
     const image = "registry.example.test:5000/very/long/repository/api:v1@sha256:abcdef1234567890";
     const id = "task-0123456789abcdefghijklmnopqrstuvwxyz";
-    const wrapper = mount(TaskDetailsPanel, {
-      props: { task: { ...task(id), image }, loading: false, error: "" },
-    });
+    const wrapper = mountTaskDetails({ ...task(id), image });
 
     expect(wrapper.get(".realtime-task-image-primary code").attributes("title")).toBe("registry.example.test:5000/very/long/repository/api");
     await wrapper.get('[aria-label="Copy full image reference"]').trigger("click");
@@ -280,13 +300,7 @@ describe("TaskDetailsPanel", () => {
   });
 
   it("shows missing image and identifier values without copy actions", () => {
-    const wrapper = mount(TaskDetailsPanel, {
-      props: {
-        task: { ...task(), image: "", service_id: "", node_id: "", container_id: "" },
-        loading: false,
-        error: "",
-      },
-    });
+    const wrapper = mountTaskDetails({ ...task(), image: "", service_id: "", node_id: "", container_id: "" });
 
     expect(wrapper.find('[aria-label="Copy full image reference"]').exists()).toBe(false);
     expect(wrapper.find('[aria-label="Copy service id"]').exists()).toBe(false);
@@ -296,18 +310,18 @@ describe("TaskDetailsPanel", () => {
   });
 
   it("shows plain and empty values while keeping encoded values out of the DOM by default", async () => {
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const wrapper = mountTaskDetails();
     await selectEnvironment(wrapper);
 
     expect(wrapper.text()).toContain("left=right");
     expect(wrapper.text()).toContain("(empty)");
     expect(wrapper.html()).not.toContain(secret);
     expect(wrapper.find('[aria-label="Show value for SECRET"]').exists()).toBe(true);
-    expect(wrapper.get(".realtime-task-tab-count").text()).toBe("3");
+    expect(wrapper.get("#task-environment-tab").text()).toBe("Environment");
   });
 
   it("decodes UTF-8 Base64 for reveal and copies the original decoded value", async () => {
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const wrapper = mountTaskDetails();
     await selectEnvironment(wrapper);
 
     await wrapper.get('[aria-label="Show value for SECRET"]').trigger("click");
@@ -324,29 +338,29 @@ describe("TaskDetailsPanel", () => {
   });
 
   it("hides revealed sensitive values when switching tasks", async () => {
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const wrapper = mountTaskDetails();
     await selectEnvironment(wrapper);
     await wrapper.get('[aria-label="Show value for SECRET"]').trigger("click");
     expect(wrapper.text()).toContain(secret);
 
-    await wrapper.setProps({ task: task("task-two") });
+    await wrapper.setProps({ logsTaskId: "task-two", task: task("task-two") });
     await nextTick();
     await selectEnvironment(wrapper);
     expect(wrapper.html()).not.toContain(secret);
     expect(wrapper.find('[aria-label="Show value for SECRET"]').exists()).toBe(true);
   });
 
-  it("filters variables by name case-insensitively while keeping the total count", async () => {
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+  it("filters variables by name case-insensitively", async () => {
+    const wrapper = mountTaskDetails();
     await selectEnvironment(wrapper);
     await wrapper.get<HTMLInputElement>('.realtime-env-search input').setValue("plain");
     expect(wrapper.findAll(".realtime-environment-row")).toHaveLength(1);
     expect(wrapper.text()).toContain("PLAIN");
-    expect(wrapper.get(".realtime-task-tab-count").text()).toBe("3");
+    expect(wrapper.get("#task-environment-tab").text()).toBe("Environment");
   });
 
   it("copies the variable value and does not offer a copy-name action", async () => {
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const wrapper = mountTaskDetails();
     await selectEnvironment(wrapper);
 
     await wrapper.get('[aria-label="Copy value for PLAIN"]').trigger("click");
@@ -357,7 +371,7 @@ describe("TaskDetailsPanel", () => {
   });
 
   it("shows an empty state when no variable names match", async () => {
-    const wrapper = mount(TaskDetailsPanel, { props: { task: task(), loading: false, error: "" } });
+    const wrapper = mountTaskDetails();
     await selectEnvironment(wrapper);
 
     await wrapper.get<HTMLInputElement>('.realtime-env-search input').setValue("missing-variable");

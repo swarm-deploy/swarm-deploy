@@ -1,5 +1,6 @@
 """Manage only the explicitly named isolated experiment daemon and its fixtures."""
 import argparse
+import datetime
 import io
 import hashlib
 import json
@@ -10,6 +11,7 @@ import shutil
 import tarfile
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -114,7 +116,9 @@ def fixture(name, restore=False):
         command(INNER + ["restart", "--time", "5", "tool-load-20261209-swarm-deploy-1"], stdout=subprocess.DEVNULL)
         time.sleep(2)
     elif name == "node-disconnect-history":
-        return seed_node_disconnect_fixture(restore=restore)
+        return seed_incident_fixture("node_disconnected", restore)
+    elif name == "messenger-bot-exits":
+        return messenger_fixture(restore)
     elif name == "reset-replicas":
         for service in ("testenv-whoami_whoami", "testenv-other_whoami"):
             replicas = subprocess.check_output(INNER + ["service", "inspect", service,
@@ -137,18 +141,57 @@ def wait_http_ready():
     raise TimeoutError('swarm-deploy HTTP API did not become ready after fixture update')
 
 
-def seed_node_disconnect_fixture(restore=False):
+BOT_SERVICE = "testenv-infra_assistant-telegram-bot"
+BOT_LABEL = "swarm-deploy.experiment.fixture=messenger-bot-exits"
+
+
+def messenger_fixture(restore):
+    if restore:
+        try:
+            return seed_incident_fixture("messenger_unavailable", True)
+        finally:
+            ids = subprocess.check_output(INNER + ["service", "ls", "-q", "--filter", "label=" + BOT_LABEL],
+                                          text=True).split()
+            if ids:
+                command(INNER + ["service", "rm", *ids], stdout=subprocess.DEVNULL)
+
+    wait_http_ready()
+    since = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    command(INNER + ["service", "create", "--detach", "--no-resolve-image", "--name", BOT_SERVICE,
+                     "--label", BOT_LABEL, "--container-label", "com.docker.stack.namespace=testenv-infra",
+                     "--restart-condition", "on-failure", "--restart-delay", "2s", "--restart-max-attempts", "3",
+                     "alpine:3.21", "sh", "-c", "exit 1"], stdout=subprocess.DEVNULL)
+    query = urllib.parse.urlencode({"from": since, "service_name": BOT_SERVICE, "object_type": "container"})
+    for _ in range(30):
+        with urllib.request.urlopen("http://127.0.0.1:18080/api/v1/cluster/events?" + query, timeout=5) as response:
+            events = json.load(response).get("events", [])
+        exits = [e for e in events if e.get("service_name") == BOT_SERVICE and e.get("action") == "die"
+                 and e.get("exit_code") == 1 and e.get("container_id")]
+        if len({e["container_id"] for e in exits}) >= 2:
+            opened = min(e["occurred_at"] for e in exits)
+            evidence = seed_incident_fixture("messenger_unavailable", False, opened)
+            evidence["bot_exits"] = [e["id"] for e in exits]
+            return evidence
+        time.sleep(2)
+    raise TimeoutError("Node Journal did not record two distinct bot containers exiting with code 1")
+
+
+def seed_incident_fixture(kind, restore, opened_at=None):
     container = "tool-load-20261209-swarm-deploy-1"
     db_in_container = container + ":/etc/swarm-deploy/.swarm-deploy/swarm-deploy.sqlite"
     command(INNER + ["stop", "--time", "5", container], stdout=subprocess.DEVNULL)
     evidence = None
     try:
-        with tempfile.TemporaryDirectory(prefix="node-disconnect-fixture-") as temp:
+        with tempfile.TemporaryDirectory(prefix="incident-fixture-") as temp:
             local_db = Path(temp) / "swarm-deploy.sqlite"
             command(INNER + ["cp", db_in_container, str(local_db)])
             action = "cleanup" if restore else "seed"
             cmd = ["go", "run", "./testenv/experiment/seednodeincident",
                    "-action", action, "-data-dir", temp, "-journal-endpoint", "127.0.0.1:19090"]
+            if kind == "messenger_unavailable":
+                cmd.append("-messenger")
+                if not restore:
+                    cmd.extend(["-opened-at", opened_at])
             output = subprocess.check_output(cmd, cwd=ROOT, text=True).strip()
             if not restore and output:
                 evidence = json.loads(output)
@@ -158,14 +201,14 @@ def seed_node_disconnect_fixture(restore=False):
     wait_http_ready()
     if not restore:
         with urllib.request.urlopen(
-            'http://127.0.0.1:18080/api/v1/alerts?kind=node_disconnected&status=resolved&limit=100',
+            'http://127.0.0.1:18080/api/v1/alerts?status=resolved&limit=100',
             timeout=5,
         ) as response:
             data = json.load(response)
         expected = set((evidence or {}).get("alert_ids", []))
-        found = {item["id"] for item in data.get("alerts", [])}
+        found = {item["id"] for item in data.get("alerts", []) if item["kind"] == kind}
         if not expected or not expected.issubset(found):
-            raise TimeoutError("Seeded node_disconnected alerts were not visible via API")
+            raise TimeoutError(f"Seeded {kind} alerts were not visible via API")
     return evidence
 
 

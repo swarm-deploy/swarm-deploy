@@ -2,6 +2,7 @@ package rag
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
+
+// ErrCacheRead identifies a storage failure distinct from a primary catalog read error.
+var ErrCacheRead = errors.New("read assistant embedding storage")
 
 const (
 	restoreStatusDisabled   = "disabled"
@@ -27,6 +31,7 @@ type IndexRestorer struct {
 	index      *Index
 	observer   Observer
 	validator  *embeddingValidator
+	stale      bool
 }
 
 // NewIndexRestorer creates a startup semantic index restorer.
@@ -48,8 +53,12 @@ func NewIndexRestorer(
 	}
 }
 
+// NeedsReconciliation reports whether startup found stale or missing catalog entries.
+func (r *IndexRestorer) NeedsReconciliation() bool { return r.stale }
+
 // Restore loads a fully valid cache snapshot without calling the embedding provider.
 func (r *IndexRestorer) Restore(ctx context.Context) error {
+	r.stale = false
 	startedAt := time.Now()
 	if r.modelName == "" {
 		r.index.Clear()
@@ -64,8 +73,9 @@ func (r *IndexRestorer) Restore(ctx context.Context) error {
 
 	entries, err := r.repository.ReadAll(ctx)
 	if err != nil {
-		return r.restoreError(ctx, startedAt, 0, "cache_read_error", err)
+		return r.restoreError(ctx, startedAt, 0, "cache_read_error", fmt.Errorf("%w: %w", ErrCacheRead, err))
 	}
+	r.stale = len(services) != len(entries)
 	if len(services) == 0 {
 		r.index.Clear()
 		r.recordRestore(restoreStatusEmpty, 0, startedAt, time.Time{})
@@ -75,7 +85,8 @@ func (r *IndexRestorer) Restore(ctx context.Context) error {
 
 	metadata, err := r.repository.ReadMetadata(ctx)
 	if err != nil {
-		return r.restoreError(ctx, startedAt, len(entries), "cache_metadata_read_error", err)
+		return r.restoreError(ctx, startedAt, len(entries), "cache_metadata_read_error",
+			fmt.Errorf("%w: %w", ErrCacheRead, err))
 	}
 	dimensions := r.validator.expectedDimensions(metadata, services, entries)
 	validated := r.validator.validateSnapshot(services, entries, dimensions)
@@ -100,6 +111,7 @@ func (r *IndexRestorer) fallback(
 	reason string,
 ) error {
 	r.index.Clear()
+	r.stale = true
 	r.recordRestore(status, 0, startedAt, time.Time{})
 	r.logRestore(ctx, status, size, reason)
 	return nil

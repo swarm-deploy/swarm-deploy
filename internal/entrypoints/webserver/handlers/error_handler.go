@@ -5,29 +5,18 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/ogen-go/ogen/ogenerrors"
+	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 )
 
-type statusError struct {
-	code int
-	err  error
-}
-
-func (e *statusError) Error() string {
-	return e.err.Error()
-}
-
-func (e *statusError) Unwrap() error {
-	return e.err
-}
+type statusError = httpresponse.StatusError
 
 func withStatusError(code int, err error) error {
-	return &statusError{
-		code: code,
-		err:  err,
-	}
+	return httpresponse.WithStatus(code, err)
 }
 
 func HandleHTTPError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
@@ -42,13 +31,27 @@ func HandleHTTPError(ctx context.Context, w http.ResponseWriter, r *http.Request
 	code := ogenerrors.ErrorCode(err)
 	var sErr *statusError
 	if errors.As(err, &sErr) {
-		code = sErr.code
+		code = sErr.StatusCode()
+	}
+
+	message := err.Error()
+	var bodyLimit *http.MaxBytesError
+	if errors.As(err, &bodyLimit) {
+		code = http.StatusRequestEntityTooLarge
+		message = fmt.Sprintf("Request body exceeds %d bytes.", bodyLimit.Limit)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
+	if code == http.StatusRequestEntityTooLarge {
+		_ = json.MarshalWrite(w, generated.ErrorResponse{
+			ErrorCode:    "request_too_large",
+			ErrorMessage: message,
+		})
+		return
+	}
 	_ = json.MarshalEncode(jsontext.NewEncoder(w, jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true),
 		jsontext.AllowInvalidUTF8(true)), map[string]string{
-		"error_message": err.Error(),
+		"error_message": message,
 	})
 }

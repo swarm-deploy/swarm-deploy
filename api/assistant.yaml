@@ -1,8 +1,11 @@
 paths:
   /api/assistant/suggestions:
+    x-ogen-operation-group: Assistant
     get:
       operationId: getAssistantSuggestions
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Best-effort assistant suggestions for an empty chat.
           content:
@@ -10,15 +13,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantSuggestionsResponse'
   /api/v1/assistant/chat:
+    x-ogen-operation-group: Assistant
     post:
       operationId: assistantChat
+      description: The combined decoded chat fields and serialized context are limited to 64 KiB.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/AssistantChatRequest'
+            example:
+              message: Why is this service restarting?
+              context:
+                - type: service
+                  params: {stack: wheremy-beer, service: web-gateway}
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
+        '400':
+          description: An attached reference is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Assistant long-poll response
           content:
@@ -26,9 +46,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantChatResponse'
   /api/v1/assistant/chats:
+    x-ogen-operation-group: Assistant
     get:
       operationId: listAssistantChats
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Persisted assistant chat summaries ordered by latest activity.
           content:
@@ -36,6 +59,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantChatsResponse'
   /api/v1/assistant/chats/{conversationID}:
+    x-ogen-operation-group: Assistant
     get:
       operationId: getAssistantChat
       parameters:
@@ -46,6 +70,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Persisted assistant chat history including messages.
           content:
@@ -53,6 +79,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantChatHistory'
   /api/v1/assistant/chats/{conversationID}/export.md:
+    x-ogen-operation-group: Assistant
     get:
       operationId: exportAssistantChatMarkdown
       parameters:
@@ -63,6 +90,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Markdown snapshot of the saved conversation.
           headers:
@@ -79,6 +108,7 @@ paths:
         '404':
           description: The assistant chat does not exist.
   /api/v1/assistant/chats/{conversationID}/title:
+    x-ogen-operation-group: Assistant
     put:
       operationId: renameAssistantChat
       parameters:
@@ -95,6 +125,10 @@ paths:
             schema:
               $ref: '#/components/schemas/AssistantChatTitleRequest'
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Assistant chat title updated without changing chat activity metadata.
           content:
@@ -107,7 +141,42 @@ paths:
           description: The assistant chat does not exist.
         '500':
           description: The assistant chat title could not be updated.
+  /api/v1/assistant/chats/{conversationID}/cancel:
+    x-ogen-operation-group: Assistant
+    post:
+      operationId: cancelAssistantChat
+      summary: Stop generating a specific reply
+      parameters:
+        - in: path
+          name: conversationID
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id]
+              properties:
+                request_id:
+                  type: string
+                  minLength: 1
+      responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
+        '204':
+          description: Cancellation requested or already accepted. Continue polling until the request finishes.
+        '404':
+          description: No matching request in this chat.
+        '409':
+          description: The request has finished or can no longer be cancelled.
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
   /api/v1/assistant/chats/{conversationID}/read:
+    x-ogen-operation-group: Assistant
     put:
       operationId: markAssistantChatRead
       parameters:
@@ -124,9 +193,14 @@ paths:
             schema:
               $ref: '#/components/schemas/AssistantChatReadRequest'
       responses:
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '204':
           description: Read state updated if the viewed reply is still the latest.
   /api/v1/assistant/chats/{conversationID}/postmortem:
+    x-ogen-operation-group: Assistant
     post:
       operationId: generateAssistantPostmortem
       parameters:
@@ -137,6 +211,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: The current postmortem generated from the investigated chat.
           content:
@@ -144,6 +220,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantPostmortem'
   /api/v1/assistant/artifacts:
+    x-ogen-operation-group: Assistant
     get:
       operationId: listAssistantArtifacts
       parameters:
@@ -161,6 +238,8 @@ paths:
             maximum: 100
             default: 20
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Durable assistant artifacts ordered newest first, with undated artifacts last.
           content:
@@ -168,6 +247,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantArtifactsResponse'
   /api/v1/assistant/postmortems:
+    x-ogen-operation-group: Assistant
     get:
       operationId: searchAssistantPostmortems
       parameters:
@@ -203,6 +283,8 @@ paths:
             maximum: 50
             default: 20
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Compact matching postmortems ordered newest first.
           content:
@@ -210,6 +292,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantPostmortemsResponse'
   /api/v1/assistant/postmortems/{postmortemID}:
+    x-ogen-operation-group: Assistant
     get:
       operationId: getAssistantPostmortem
       parameters:
@@ -220,6 +303,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Full structured postmortem and Markdown document.
           content:
@@ -227,6 +312,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssistantPostmortem'
   /api/v1/assistant/usage:
+    x-ogen-operation-group: Assistant
     get:
       operationId: getAssistantUsage
       summary: Read assistant token totals grouped by chat creation date
@@ -252,6 +338,8 @@ paths:
           schema:
             $ref: '#/components/schemas/AssistantUsageInterval'
       responses:
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
           description: Accumulated token totals grouped by the UTC creation dates of chats.
           content:
@@ -270,6 +358,9 @@ components:
           type: string
         prompt:
           type: string
+        context:
+          $ref: '#/components/schemas/AssistantMessageContexts'
+          description: References for this suggestion alone. Omit for questions without a target.
     AssistantSuggestionsResponse:
       type: object
       required: [suggestions]
@@ -279,6 +370,225 @@ components:
           maxItems: 4
           items:
             $ref: '#/components/schemas/AssistantSuggestion'
+    AssistantMessageContexts:
+      type: array
+      maxItems: 8
+      items:
+        $ref: '#/components/schemas/AssistantMessageContext'
+    AssistantMessageContext:
+      oneOf:
+        - $ref: '#/components/schemas/AssistantContextStack'
+        - $ref: '#/components/schemas/AssistantContextService'
+        - $ref: '#/components/schemas/AssistantContextDeployment'
+        - $ref: '#/components/schemas/AssistantContextCommit'
+        - $ref: '#/components/schemas/AssistantContextAlert'
+        - $ref: '#/components/schemas/AssistantContextNode'
+        - $ref: '#/components/schemas/AssistantContextTask'
+        - $ref: '#/components/schemas/AssistantContextSecret'
+        - $ref: '#/components/schemas/AssistantContextNetwork'
+        - $ref: '#/components/schemas/AssistantContextPage'
+      discriminator:
+        propertyName: type
+        mapping:
+          stack: '#/components/schemas/AssistantContextStack'
+          service: '#/components/schemas/AssistantContextService'
+          deployment: '#/components/schemas/AssistantContextDeployment'
+          commit: '#/components/schemas/AssistantContextCommit'
+          alert: '#/components/schemas/AssistantContextAlert'
+          node: '#/components/schemas/AssistantContextNode'
+          task: '#/components/schemas/AssistantContextTask'
+          secret: '#/components/schemas/AssistantContextSecret'
+          network: '#/components/schemas/AssistantContextNetwork'
+          page: '#/components/schemas/AssistantContextPage'
+    AssistantContextStack:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [stack]
+        params:
+          type: object
+          additionalProperties: false
+          required: [stack]
+          properties:
+            stack:
+              type: string
+              minLength: 1
+              maxLength: 255
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    AssistantContextService:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [service]
+        params:
+          type: object
+          additionalProperties: false
+          required: [stack, service]
+          properties:
+            stack:
+              type: string
+              minLength: 1
+              maxLength: 255
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+            service:
+              type: string
+              minLength: 1
+              maxLength: 255
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    AssistantContextDeployment:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [deployment]
+        params:
+          type: object
+          additionalProperties: false
+          required: [deployment_id]
+          properties:
+            deployment_id:
+              type: string
+              minLength: 36
+              maxLength: 36
+              pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+            attempt_id:
+              type: string
+              minLength: 36
+              maxLength: 36
+              pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+    AssistantContextCommit:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [commit]
+        params:
+          type: object
+          additionalProperties: false
+          required: [commit]
+          properties:
+            commit:
+              type: string
+              description: Full Git commit hash.
+              minLength: 40
+              maxLength: 40
+              pattern: '^[a-f0-9]{40}$'
+    AssistantContextAlert:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [alert]
+        params:
+          type: object
+          additionalProperties: false
+          required: [alert_id]
+          properties:
+            alert_id:
+              type: string
+              minLength: 36
+              maxLength: 36
+              pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+    AssistantContextNode:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [node]
+        params:
+          type: object
+          additionalProperties: false
+          required: [node_id]
+          properties:
+            node_id:
+              type: string
+              minLength: 25
+              maxLength: 25
+              pattern: '^[a-z0-9]{25}$'
+    AssistantContextTask:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [task]
+        params:
+          type: object
+          additionalProperties: false
+          required: [task_id]
+          properties:
+            task_id:
+              type: string
+              minLength: 25
+              maxLength: 25
+              pattern: '^[a-z0-9]{25}$'
+    AssistantContextSecret:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [secret]
+        params:
+          type: object
+          additionalProperties: false
+          required: [secret_name]
+          properties:
+            secret_name:
+              type: string
+              minLength: 1
+              maxLength: 64
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    AssistantContextNetwork:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [network]
+        params:
+          type: object
+          additionalProperties: false
+          required: [network_name]
+          properties:
+            network_name:
+              type: string
+              minLength: 1
+              maxLength: 255
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    AssistantContextPage:
+      type: object
+      additionalProperties: false
+      required: [type, params]
+      properties:
+        type:
+          type: string
+          enum: [page]
+        params:
+          type: object
+          additionalProperties: false
+          required: [page]
+          properties:
+            page:
+              type: string
+              enum: [secrets, deployments, cluster, realtime, events]
     AssistantChatRequest:
       type: object
       properties:
@@ -288,6 +598,9 @@ components:
           type: string
         message:
           type: string
+        context:
+          $ref: '#/components/schemas/AssistantMessageContexts'
+          description: Ordered references attached to a new user message. Omit for polling.
         title:
           type: string
           maxLength: 60
@@ -303,11 +616,14 @@ components:
           maximum: 30000
     AssistantChatResponse:
       type: object
-      required: [status, request_id, conversation_id]
+      required: [status, request_id, conversation_id, cancellable]
       properties:
+        cancellable:
+          type: boolean
+          description: Whether the user can still stop generation of this reply.
         status:
           type: string
-          enum: [in_progress, completed, failed, rejected, disabled]
+          enum: [in_progress, completed, failed, rejected, disabled, cancelled]
         request_id:
           type: string
         conversation_id:
@@ -336,10 +652,13 @@ components:
           type: integer
           format: int32
           minimum: 1
+        progress:
+          type: string
+          description: Localized generation stage while the request is in progress.
         activity:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AssistantActivity'
         navigation:
           type: array
           items:
@@ -350,6 +669,32 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AssistantArtifact'
+    AssistantActivity:
+      type: object
+      description: One visible tool invocation. Lists are snapshots in start order.
+      required: [id, tool, title, arguments, status]
+      properties:
+        id:
+          type: string
+          description: Stable invocation ID within the reply.
+        tool:
+          type: string
+          description: Technical tool name.
+        title:
+          type: string
+          description: Tool title in the installation language.
+        arguments:
+          type: object
+          description: JSON arguments passed to the tool. Empty object when no arguments are available.
+          additionalProperties: true
+        status:
+          type: string
+          enum: [in_progress, completed, failed, cancelled]
+        duration_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Elapsed milliseconds rounded to the nearest millisecond. Omitted while running or when unknown.
     AssistantNavigation:
       type: object
       description: Server-selected destination attached to a reply.
@@ -527,10 +872,13 @@ components:
           enum: [user, assistant, system]
         content:
           type: string
+        context:
+          $ref: '#/components/schemas/AssistantMessageContexts'
+          description: References saved with this user message.
         activity:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AssistantActivity'
         navigation:
           type: array
           items:
@@ -593,14 +941,20 @@ components:
     AssistantActiveChatRequest:
       type: object
       description: Reply that is still being generated. Poll it with request_id to continue the chat after a page reload.
-      required: [request_id]
+      required: [request_id, cancellable]
       properties:
+        cancellable:
+          type: boolean
+          description: Whether the user can still stop generation of this reply.
         request_id:
           type: string
+        progress:
+          type: string
+          description: Localized generation stage while the request is in progress.
         activity:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AssistantActivity'
 
     AssistantPostmortemResource:
       type: object

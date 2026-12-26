@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +18,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"go.uber.org/mock/gomock"
@@ -83,12 +86,91 @@ func TestPullerPullOnChangedRepository(t *testing.T) {
 	}
 }
 
+func TestPullerRetriesRepositoryChangeAfterSecondPublicationFails(t *testing.T) {
+	ctx := t.Context()
+	ctrl := gomock.NewController(t)
+	db, store := newSQLState(t)
+	require.NoError(t, store.Update(ctx, func(state *model.Runtime) {
+		state.GitAccess = &model.GitAccess{Repository: repositoryA, Available: false}
+		state.GitPullFailure = &model.GitPullFailure{Repository: repositoryA}
+		state.LastPollAt, state.LastPollResult, state.LastPollError = time.Unix(1, 0), "error", "previous failure"
+		state.LastSyncAt, state.LastSyncResult, state.LastSyncReason = time.Unix(2, 0), "success", "manual"
+		state.GitRevision = "deployed-revision"
+		state.Stacks["app"] = model.Stack{LastCommit: state.GitRevision, Services: map[string]model.Service{
+			"web": {Image: "registry.example.com/web:1", SyncStatus: model.SyncStatusSynced},
+		}}
+		state.Networks["frontend"] = model.Network{Driver: "overlay", LastCommit: state.GitRevision}
+	}))
+	before := readState(t, store)
+
+	const remote = "https://robot:private-token@git.example.com/team/b.git"
+	repo := gitx.NewMockRepository(ctrl)
+	repo.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{}, &net.DNSError{Name: remote, IsTemporary: true}).Times(2)
+	queue := outbox.New(db)
+	publish := func(ctx context.Context, event events.Event) error {
+		return queue.Publish(ctx, event, []string{"test-git-events"}, time.Now())
+	}
+	changeEvent := &events.ConfigurationChanged{PreviousRepository: repositoryA, Repository: repositoryB}
+	failureEvent := &events.GitPullFailed{
+		Repository: repositoryB, Category: events.GitFailureCategory(gitx.FailureNetwork), Code: events.GitFailureCode(gitx.FailureCodeDNS),
+		Description: "Git repository DNS lookup failed", TriggerReason: "startup",
+	}
+	publisher := dispatcher.NewMockDispatcher(ctrl)
+	gomock.InOrder(
+		publisher.EXPECT().Publish(gomock.Any(), changeEvent).DoAndReturn(publish),
+		publisher.EXPECT().Publish(gomock.Any(), failureEvent).DoAndReturn(func(txCtx context.Context, _ events.Event) error {
+			pending, err := queue.ListPublications(txCtx, outbox.ListFilter{})
+			require.NoError(t, err)
+			require.Len(t, pending, 1, "the first publication was written to SQLite")
+			assert.Equal(t, changeEvent, pending[0].Envelope.Event)
+			return errors.New("second publication failed")
+		}),
+		publisher.EXPECT().Publish(gomock.Any(), changeEvent).DoAndReturn(publish),
+		publisher.EXPECT().Publish(gomock.Any(), failureEvent).DoAndReturn(publish),
+	)
+	puller := NewPuller(repo, NewMonitor(db, store, publisher),
+		metrics.NewGroup(metrics.CreateGroupParams{Namespace: "test_git_repository_change_rollback"}).Git,
+		config.GitSpec{Repository: remote})
+
+	_, err := puller.Pull(ctx, "startup")
+	require.EqualError(t, err, failureEvent.Description)
+	assert.Equal(t, gitx.FailureCodeDNS, gitx.PullFailureCode(err))
+	assert.Equal(t, before, readState(t, store))
+	pending, err := queue.ListPublications(ctx, outbox.ListFilter{})
+	require.NoError(t, err)
+	assert.Empty(t, pending)
+	deliveries, err := queue.ListDeliveries(ctx, outbox.ListDeliveriesFilter{})
+	require.NoError(t, err)
+	assert.Empty(t, deliveries)
+
+	_, err = puller.Pull(ctx, "startup")
+	require.EqualError(t, err, failureEvent.Description)
+	pending, err = queue.ListPublications(ctx, outbox.ListFilter{})
+	require.NoError(t, err)
+	require.Len(t, pending, 2)
+	assert.Equal(t, changeEvent, pending[0].Envelope.Event)
+	assert.Equal(t, failureEvent, pending[1].Envelope.Event)
+	deliveries, err = queue.ListDeliveries(ctx, outbox.ListDeliveriesFilter{})
+	require.NoError(t, err)
+	assert.Len(t, deliveries, 2)
+
+	after := readState(t, store)
+	assert.True(t, after.LastPollAt.After(before.LastPollAt))
+	before.LastPollAt, before.LastPollError = after.LastPollAt, failureEvent.Description
+	before.GitAccess = &model.GitAccess{Repository: repositoryB, Available: false}
+	before.GitPullFailure = &model.GitPullFailure{Repository: repositoryB}
+	assert.Equal(t, before, after)
+}
+
 func TestPullerRecoveryPublicationFailureDoesNotChangeSuccessfulPull(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	db, store := newSQLState(t)
 	require.NoError(t, store.Update(t.Context(), func(state *model.Runtime) {
 		state.GitPullFailure = &model.GitPullFailure{Repository: "git.example.com/team/app"}
+		state.GitAccess = &model.GitAccess{Repository: "git.example.com/team/app", Available: false}
+		state.LastPollAt, state.LastPollResult, state.LastPollError = time.Unix(1, 0), "error", "offline"
 	}), "seed previous failure")
+	before := readState(t, store)
 
 	repository := gitx.NewMockRepository(ctrl)
 	repository.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{OldRevision: "one", NewRevision: "two", Updated: true}, nil)
@@ -106,8 +188,7 @@ func TestPullerRecoveryPublicationFailureDoesNotChangeSuccessfulPull(t *testing.
 	require.NoError(t, err, "pull")
 	assert.True(t, result.Updated)
 	assert.Equal(t, "two", result.NewRevision)
-	assert.NotNil(t, readState(t, store).GitPullFailure,
-		"failed recovery publication must remain retryable after a successful pull")
+	assert.Equal(t, before, readState(t, store), "failed recovery publication must remain retryable")
 }
 
 func TestPullerFailureMonitoringCoversEveryPullTrigger(t *testing.T) {
@@ -139,6 +220,10 @@ func TestPullerFailureMonitoringCoversEveryPullTrigger(t *testing.T) {
 
 			require.Error(t, err, "pull")
 			assert.NotContains(t, err.Error(), "private-token")
+			state := readState(t, store)
+			assert.False(t, state.LastPollAt.IsZero())
+			assert.Equal(t, "error", state.LastPollResult)
+			assert.Equal(t, err.Error(), state.LastPollError)
 		})
 	}
 }

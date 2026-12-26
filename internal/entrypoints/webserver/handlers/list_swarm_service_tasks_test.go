@@ -225,7 +225,7 @@ func TestHandlerListSwarmServiceTasks_NotFound(t *testing.T) {
 
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
-	assert.Equal(t, 404, statusErr.code)
+	assert.Equal(t, 404, statusErr.StatusCode())
 }
 
 func TestHandlerListSwarmServiceTasks_DockerError(t *testing.T) {
@@ -243,5 +243,5 @@ func TestHandlerListSwarmServiceTasks_DockerError(t *testing.T) {
 
 	var statusErr *statusError
 	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, 500, statusErr.code)
+	assert.Equal(t, 500, statusErr.StatusCode())
 }

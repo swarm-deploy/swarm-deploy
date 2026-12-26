@@ -417,8 +417,10 @@ export interface ServiceDeploymentResponse {
   status: ServiceDeploymentStatus;
   image: string;
   image_version: string;
+  image_digest?: string;
   message?: string;
   commit?: string;
+  application_revision?: string;
 }
 
 export interface ServiceDeploymentsResponse {
@@ -596,9 +598,38 @@ export interface SearchResponse {
   results: SearchResult[];
 }
 
-export type AssistantStatus = "in_progress" | "completed" | "failed" | "rejected" | "disabled";
+export type AssistantActivityStatus = "in_progress" | "completed" | "failed" | "cancelled";
+
+type JSONValue = string | number | boolean | null | JSONValue[] | { [key: string]: JSONValue };
+
+export interface AssistantActivity {
+  id: string;
+  tool: string;
+  title: string;
+  arguments: Record<string, JSONValue>;
+  status: AssistantActivityStatus;
+  duration_ms?: number;
+}
+
+export type AssistantStatus = "cancelled" | "in_progress" | "completed" | "failed" | "rejected" | "disabled";
+
+export type AssistantContextPage = "secrets" | "deployments" | "cluster" | "realtime" | "events";
+
+export type AssistantMessageContext =
+  | { type: "stack"; params: { stack: string } }
+  | { type: "service"; params: { stack: string; service: string } }
+  | { type: "deployment"; params: { deployment_id: string; attempt_id?: string } }
+  | { type: "commit"; params: { commit: string } }
+  | { type: "alert"; params: { alert_id: string } }
+  | { type: "node"; params: { node_id: string } }
+  | { type: "task"; params: { task_id: string } }
+  | { type: "secret"; params: { secret_name: string } }
+  | { type: "network"; params: { network_name: string } }
+  | { type: "page"; params: { page: AssistantContextPage } };
 
 export interface AssistantChatRequest {
+  title?: string;
+  context?: AssistantMessageContext[];
   conversation_id?: string;
   request_id?: string;
   message?: string;
@@ -607,6 +638,7 @@ export interface AssistantChatRequest {
 }
 
 export interface AssistantChatResponse {
+  cancellable?: boolean;
   status: AssistantStatus;
   request_id: string;
   conversation_id: string;
@@ -618,7 +650,8 @@ export interface AssistantChatResponse {
   answer_sequence?: number;
   error_message?: string;
   poll_after_ms?: number;
-  activity?: string[];
+  progress?: string;
+  activity?: AssistantActivity[];
   navigation?: AssistantNavigation[];
   selection?: AssistantSelection;
   artifacts?: AssistantArtifact[];
@@ -707,6 +740,7 @@ export interface AssistantSuggestion {
   id: string;
   title: string;
   prompt: string;
+  context?: AssistantMessageContext[];
 }
 
 export interface AssistantSuggestionsResponse {
@@ -714,11 +748,12 @@ export interface AssistantSuggestionsResponse {
 }
 
 export interface AssistantChatMessage {
+  context?: AssistantMessageContext[];
   sequence: number;
   created_at?: string;
   role: "user" | "assistant" | "system";
   content: string;
-  activity?: string[];
+  activity?: AssistantActivity[];
   navigation?: AssistantNavigation[];
   selection?: AssistantSelection;
   artifacts?: AssistantArtifact[];
@@ -735,8 +770,10 @@ export interface AssistantSelectionOption {
 }
 
 export interface AssistantActiveChatRequest {
+  cancellable?: boolean;
   request_id: string;
-  activity?: string[];
+  progress?: string;
+  activity?: AssistantActivity[];
 }
 
 export interface AssistantChatHistory extends AssistantChatSummary {

@@ -1,144 +1,156 @@
-# SQLite storage cutover
+# SQLite storage and recovery
 
-SQLite is the only supported persistent application store. This is an
-intentional breaking change: data from the previous JSON repositories is not migrated.
+swarm-deploy creates `.swarm-deploy/` beside its runtime configuration file.
+Keep this directory and the SQLite files on persistent local storage.
+Before changing versions or storage paths, [back up the databases](#consistent-backup-and-incident-evidence)
+and verify that the replacement task will mount the same data.
 
-At startup, swarm-deploy:
+## Database configuration
 
-1. creates or opens `<dataDir>/swarm-deploy.sqlite`;
-2. applies embedded Goose migrations;
-3. initializes modules and workers against that database.
+The primary database defaults to `.swarm-deploy/swarm-deploy.sqlite`. Set
+`database.default.dsn` to choose another file. The assistant uses the primary
+file by default. To place assistant data in a separate file, set
+`database.assistant.dsn`.
 
-It does not inspect, parse, import, update or delete old files such as
-`controller.state.json`, `event-history.json`, `alerts.state.json`,
-`recommendations.state.json`, `nodes.json`, `services.json`,
-`secrets.state.json` or `assistant/chats/*.json`. Those files may be retained as
-an operator-owned archive.
+```yaml
+database:
+  assistant:
+    dsn: .swarm-deploy/assistant.sqlite
+```
 
-A clean SQLite database therefore starts with empty Events, Alerts,
-Recommendations, Assistant history, resource projections and Deployment history.
-No previous Deployment or successful desired baseline is reconstructed from JSON or
-from the current Docker Swarm state.
+Each configured DSN is a persistent SQLite file path. Relative paths resolve
+from the directory containing the runtime configuration. Swarm Deploy uses the
+assistant DSN only when `assistant.enabled` is true. Path changes take effect
+after a restart.
+
+The primary file holds deployment history, GitOps state, the service
+catalog, alerts, events and notification deliveries. Chat history, artifacts,
+postmortems and the search cache use the selected assistant file.
+
+## Assistant storage failures
+
+When swarm-deploy cannot open or migrate a dedicated assistant file, or cannot
+read its embedding tables at startup, GitOps and Deployments continue running.
+The assistant stays unavailable until the next restart. It never switches to
+the main file automatically.
+
+- The assistant API returns HTTP 503 with `error_code` set to
+  `assistant_storage_unavailable`. The UI shows a storage error.
+- `/healthz` stays healthy. For an enabled assistant, monitor
+  `swarm_deploy_assistant_available`. It reports the startup result, with
+  `0` for unavailable and `1` for available. A later request failure does
+  not change it.
+- Check the startup error, repair access to the configured file or restore it
+  from backup, then restart swarm-deploy. Verify the mount first. A missing
+  file in a writable directory creates an empty database.
+
+After recovery the assistant can fall back to lexical search while a stale
+cache is rebuilt on the next catalog change. See [service search](../assistant/configuration.md#service-search-and-rag).
+
+Invalid configuration, primary database errors and failures to migrate the
+shared file still stop startup. With `assistant.enabled: false`, swarm-deploy
+skips the dedicated file and omits the availability metric.
 
 ## Schema lifecycle
 
-The complete initial schema is in `migrations/sqlite/0001_initial.sql`. Goose applies it on a new database and records
-version 1 in `goose_db_version`. Restarting with an existing database preserves
-its state and applies only pending future migrations. This squashed baseline does not
-upgrade databases that stopped at an older schema version; migrate those databases
-through the previous release before deploying this one.
+swarm-deploy applies pending migrations at startup. A new database starts
+with empty history and no successful deployment to compare against. Check
+the mount before allowing a fresh controller to reconcile existing stacks.
+[Init Jobs](../init-deploy-jobs.md) may run again.
 
-Back up the complete data directory before rollout. Do not delete the SQLite database
-or edit Goose migration history to bypass a startup failure.
+### Change the assistant file
 
-Migration `0002_deployment_attempts.sql` is forward-only and strictly additive. It
-only creates `deployment_attempts` and its indexes; it does not alter or backfill
-existing tables. Historical Deployments therefore have no Attempts. The application
-reads them from the original Deployment fields, derives supersession from newer
-Deployments in the same stack, and starts numbering newly executed retries at one.
-Legacy `running` Deployments receive an Attempt only when the new controller recovers
-and interrupts that in-flight execution.
+**Changing the path does not move your data.** A separate file must be
+empty or have an existing assistant migration history. Selecting an empty
+file starts with empty chats, artifacts and cache. Removing
+`database.assistant.dsn` resumes using the assistant data in the primary
+file. To preserve history across a move, plan an offline migration and
+keep the originals until you have verified the result.
 
-Application rollback across this migration is supported: stop the newer task and
-run the older binary against the same additive schema. The older binary ignores the
-new table and continues reading and writing `deployments`; records it creates remain
-readable by the new binary without synthetic historical Attempts. Schema downgrade is
-intentionally unsupported. Do not run Goose down or remove Attempt history. Restore
-a pre-upgrade backup only when a true database rollback is unavoidable, accepting
-that all data committed after that backup will be absent.
+### Upgrade an older installation
 
-Migration `0004_deployment_init_jobs.sql` adds `deployment_init_jobs`. Each row is
-owned by one Deployment Attempt and is removed automatically through the existing
-foreign-key cascades when that Attempt or its parent Deployment is deleted. Logs are
-nullable so an unavailable Docker stream remains distinct from successfully
-collected empty output. Existing databases and historical Attempts require no
-backfill; they simply have no Init Job execution rows. The migration is additive,
-and older application versions ignore the new table.
+If you are upgrading from a version before v0.14.0, keep the old JSON
+files as an archive. swarm-deploy neither imports nor deletes them.
+It cannot reconstruct deployment history from live Swarm services.
 
-## Connections and concurrent access
+Older deployments can lack individual attempts and Init Job logs.
+See [upgrading from whole-stack history](../reconciler.md#upgrade-from-whole-stack-history)
+for when services may be applied again.
 
-The SQLite adapter uses one writer connection and a separate read-only pool of up to
-four connections. `WithinTransaction` and standalone `Exec` calls share the writer.
-Concurrent writes wait for that connection through `database/sql`, respecting context
-cancellation and deadlines, instead of competing for SQLite's write lock inside the process.
+### Roll back an upgrade
 
-`Get` and `Select` outside a transaction use the read-only pool. WAL lets these readers
-observe committed state while a writer is active. All queries inside a transaction use
-that transaction's connection, including reads; nested `WithinTransaction` calls join it.
-Queries that write and return rows must run inside `WithinTransaction`.
+Stop the newer controller. Before reusing the upgraded database, check
+the release notes for the two versions. [v0.14.2](https://github.com/swarm-deploy/swarm-deploy/releases/tag/v0.14.2)
+supports rolling back to v0.14.1 with the same database. This guarantee
+does not extend to later migrations.
 
-Write transactions still use `BEGIN IMMEDIATE`. The five-second SQLite busy timeout
-remains configured for locks held by other connections or processes. This does not
-remove the need to keep transactions short: queued writers still wait for a long-running
-transaction and may reach their own context deadline. The pools are owned by one storage
-instance; opening another instance for the same file does not share its writer queue.
+Schema downgrades are unsupported. **Restoring a backup discards changes
+made since that backup.** If compatibility is unconfirmed, preserve the
+current files and restore the verified pre-upgrade backup, including any
+separate assistant database, before starting the older version.
 
 ## Consistent backup and incident evidence
 
-Do not copy only `swarm-deploy.sqlite` while the application is running: committed data may still be in
-`swarm-deploy.sqlite-wal`. Prefer SQLite's online backup API, for example from a host with `sqlite3`:
+A live `.sqlite` file can be missing committed data still in its matching
+`-wal` file. Use SQLite's online backup API. With the `sqlite3` CLI, substitute
+the actual source and backup paths in these commands.
 
 ```shell
-sqlite3 /path/to/data/swarm-deploy.sqlite ".backup '/safe/path/swarm-deploy-before-upgrade.sqlite'"
-sqlite3 /safe/path/swarm-deploy-before-upgrade.sqlite "PRAGMA integrity_check;"
+sqlite3 -readonly /path/to/data/swarm-deploy.sqlite ".backup '/safe/path/swarm-deploy-before-upgrade.sqlite'"
+sqlite3 -readonly /safe/path/swarm-deploy-before-upgrade.sqlite "PRAGMA integrity_check;"
 ```
+
+Check that the backup command succeeds and the integrity check prints `ok`.
+Repeat both steps for a separate assistant file in the same maintenance window.
 
 If an online backup is unavailable, stop the process cleanly and copy the database together with any `-wal` and `-shm`
 files as one set before it is restarted. Retain the original files unchanged. Run diagnostic queries against the backup,
 or open the live database using `mode=ro` and immediately enable `PRAGMA query_only=ON`.
 
-Before restarting a controller with a stuck deployment, capture the following read-only evidence because the pending
-completion itself is process memory and disappears with the process:
+Before restarting a controller with a stuck deployment, preserve the
+backup and capture the following evidence. A pending completion may be
+lost on restart.
 
-- current and previous Swarm task/container IDs, node IDs, start times, desired/current states, and application logs;
-- `/api/v1/deployments` plus `/api/v1/deployments/{id}` for every relevant Deployment ID and its nested Attempts;
-- the controller runtime sync reason, revision, result, and full recovery error;
-- `deployments` rows plus `deployment_attempts`, including statuses, phases, timestamps, commit, error codes,
-  Deployment/Attempt IDs, and the `details_payload` needed to diagnose each execution;
-- `desired_snapshots`, matching `outbox_events`/`outbox_deliveries`, and the current Git revision/digest;
-- the consistent SQLite backup and its integrity-check result.
+- The affected deployment and attempts from `GET /api/v1/deployments/{id}`,
+  including IDs, status, timestamps, stage and error code.
+- The stack name, Git revision, last sync error and controller logs.
+- Current and previous Swarm task IDs, node IDs, states, timestamps and
+  relevant logs. Store them securely, especially raw Init Job output.
 
-Do not confuse the Deployment ID used by UI routes with the Attempt ID retained for completion recovery. Correlate both IDs,
-commit, timestamps, logs, and persisted status.
+Use the deployment ID to open the record in the UI. Keep the attempt ID
+as well to distinguish retries of the same deployment.
 
 ## Controller ownership and recovery
 
-The deployment controller holds `swarm-deploy-controller.lock` beside the SQLite database for its entire active
-lifetime. A second `start-first` task may serve health/UI traffic, but it cannot reconcile, apply, or interrupt a
-deployment until it owns that lock. Clean shutdown keeps the lock while an in-flight reconciliation gets a bounded
-grace period. Process exit closes the descriptor automatically; the next owner then atomically marks genuine orphaned
-`running` attempts `interrupted` exactly once before its startup reconciliation.
+Run **one replica on one manager**. During a `start-first` update both
+tasks need access to the same SQLite database and the same lock file,
+`.swarm-deploy/swarm-deploy-controller.lock`. Changing the database path
+leaves the lock in this directory.
+See the [recommended placement and update settings](../../README.md#recommended-swarm-update-configuration).
+Separate local volumes on different nodes cannot coordinate ownership.
+A network filesystem is unsupported for SQLite WAL.
 
-This mechanism requires one replica pinned to one manager and the same node-local `dataDir` volume for overlapping
-old/new tasks. Label exactly one manager (for example `swarm-deploy.data=true`) and constrain the service to that label.
-SQLite WAL on a multi-host/network filesystem and replicas with separate local volumes are unsupported. During the
-first upgrade from a version without this lock, capture the evidence and backup above, then use a one-time `stop-first`
-update or otherwise prove the old task has stopped; later upgrades can use `start-first` safely.
+Controllers before v0.14.0 have no lock. When upgrading from one of
+these versions, use `stop-first` once or confirm the old task has stopped
+before starting the new one. Later updates can use `start-first`.
 
-On restart, the lock owner marks genuinely orphaned `running` Attempts
-`interrupted` before reconciliation. Already-terminal rows remain unchanged. A
-retry receives a new Attempt ID under the same unchanged Deployment; only a successful Attempt advances the desired
-baseline. If recovery fails, preserve the database and diagnostic evidence rather
-than editing deployment or Goose rows by hand.
+The replacement task can serve the UI and health checks while waiting for
+the old task to finish. Once it owns the lock, it marks abandoned running
+attempts `interrupted` before reconciling. Check [deployment history](../reconciler.md#read-deployment-history)
+and the [retry policy](../reconciler.md#retry-a-deployment). If recovery
+fails, preserve the database and diagnostics. Do not edit records by hand.
 
 ## First deployment
 
-The first real apply attempt has `comparison_basis=none` because no successful
-desired snapshot exists. The UI presents this as **Initial Deployment Snapshot** and
-shows the safe recorded target configuration without claiming that every field or
-resource was newly created in Swarm. Successful execution verifies the applicable rollout targets, but does not
-prove continuous service health or convergence of unrelated unchanged services.
-
-Later Deployments with a trustworthy comparison basis show the normal structured
-`added` / `changed` / `removed` semantic diff.
+With no successful baseline, **Initial snapshot** shows the recorded target
+configuration. Some of these resources may already exist in Swarm. For later
+deployments, check the comparison basis before reading the added, changed
+and removed fields. The previous attempt can differ from live state.
 
 ## Deployments and eventual consistency
 
-Deployment completion and its Outbox publication commit atomically. Event History,
-Alerts, Recommendations and other subscribers process that publication later in
-separate transactions. A successful Deployment means the apply pipeline completed, including waiting
-for convergence of the affected services when required. A no-op without service
-mutations or active updates is not a health check; externally managed replicated
-services can be verified for specification acceptance rather than task health.
-Deployment success does not guarantee continued health after completion or
-convergence of unrelated unchanged services.
+A deployment can appear in history before the corresponding alert,
+notification or catalog update. Check the deployment's own attempts for
+the outcome. See [delivery guarantees](../architecture/event-bus-outbox-schema.md)
+and [deployment execution guarantees](../architecture/deployment-execution.md)
+for how these records stay consistent.

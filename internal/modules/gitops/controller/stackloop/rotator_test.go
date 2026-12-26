@@ -46,14 +46,14 @@ func TestRotatorUsesLoadedContent(t *testing.T) {
 			compose: compose.Compose{Configs: compose.Configs{
 				"app": {File: "./app.conf", Data: []byte("current")},
 			}},
-			expectedName: NewRotator().buildRotatedObjectName("app", "app", "./app.conf", []byte("current"), 8, false),
+			expectedName: "app-app-97b05602",
 		},
 		{
 			name: "secret content",
 			compose: compose.Compose{Secrets: compose.Secrets{
 				"app": {File: "./app.secret", Data: []byte("current")},
 			}},
-			expectedName: NewRotator().buildRotatedObjectName("app", "app", "./app.secret", []byte("current"), 8, false),
+			expectedName: "app-app-97b05602",
 		},
 		{
 			name: "config content was not loaded",
@@ -105,8 +105,8 @@ func TestRotatorInlineConfig(t *testing.T) {
 				"no-source": {},
 			}}}
 			expected := map[string]string{
-				"app":   rotator.buildRotatedObjectName("demo", "app", "", []byte("current"), 8, false),
-				"empty": rotator.buildRotatedObjectName("demo", "empty", "", []byte{}, 8, false),
+				"app":   "demo-app-97b05602",
+				"empty": "demo-empty-e3b0c442",
 			}
 			names, _, err := rotator.DesiredResourceNames(file, "demo", 8, includePath)
 			require.NoError(t, err)

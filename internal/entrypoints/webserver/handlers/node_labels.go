@@ -14,34 +14,40 @@ func (h *handler) AddNodeLabel(
 	ctx context.Context,
 	req *generated.NodeLabelCreateRequest,
 	params generated.AddNodeLabelParams,
-) error {
+) (generated.AddNodeLabelRes, error) {
 	key := strings.TrimSpace(req.Key)
 	if key == "" {
-		return withStatusError(http.StatusBadRequest, errors.New("label key is required"))
+		return nil, withStatusError(http.StatusBadRequest, errors.New("label key is required"))
 	}
 
-	return h.setNodeLabel(ctx, swarm.NodeLabelUpdateRequest{
+	if err := h.setNodeLabel(ctx, swarm.NodeLabelUpdateRequest{
 		NodeID: params.ID,
 		Key:    key,
 		Value:  req.Value,
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return &generated.AddNodeLabelNoContent{}, nil
 }
 
 func (h *handler) UpdateNodeLabel(
 	ctx context.Context,
 	req *generated.NodeLabelUpdateRequest,
 	params generated.UpdateNodeLabelParams,
-) error {
+) (generated.UpdateNodeLabelRes, error) {
 	key := strings.TrimSpace(params.Key)
 	if key == "" {
-		return withStatusError(http.StatusBadRequest, errors.New("label key is required"))
+		return nil, withStatusError(http.StatusBadRequest, errors.New("label key is required"))
 	}
 
-	return h.setNodeLabel(ctx, swarm.NodeLabelUpdateRequest{
+	if err := h.setNodeLabel(ctx, swarm.NodeLabelUpdateRequest{
 		NodeID: params.ID,
 		Key:    key,
 		Value:  req.Value,
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return &generated.UpdateNodeLabelNoContent{}, nil
 }
 
 func (h *handler) DeleteNodeLabel(ctx context.Context, params generated.DeleteNodeLabelParams) error {

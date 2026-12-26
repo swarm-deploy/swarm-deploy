@@ -65,7 +65,7 @@ func TestReasoningEffortPropagationAndPostmortemBudget(t *testing.T) {
 		}))
 		defer server.Close()
 
-		service := NewService(Config{
+		service := newTestChatService(Config{
 			Localizer:               testAssistantTexts(t, "en"),
 			SystemTimezone:          time.UTC,
 			Enabled:                 true,

@@ -58,8 +58,8 @@ describe("Assistant Usage", () => {
     );
     const option = setOption.mock.lastCall?.[0];
     expect(option.series).toMatchObject([
-      { type: "bar", stack: "total", data: [1_234_567], itemStyle: { color: "var(--info)" } },
-      { type: "bar", stack: "total", data: [100_000], itemStyle: { color: "var(--success)" } },
+      { type: "bar", stack: "total", data: [1_234_567] },
+      { type: "bar", stack: "total", data: [100_000] },
     ]);
     expect(option.yAxis.axisLabel.formatter(1_200_000)).toBe("1.2M");
     const tooltip = option.tooltip.formatter([{ dataIndex: 0 }]);

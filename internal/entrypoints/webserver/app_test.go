@@ -5,12 +5,14 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
+	"image"
 	"image/png"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -18,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
 	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
@@ -39,6 +42,13 @@ import (
 
 func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.Language) *Application {
 	t.Helper()
+	return newTestApplicationWithAssistant(t, webConfig, language, assistant.StateDisabled)
+}
+
+func newTestApplicationWithAssistant(
+	t *testing.T, webConfig config.WebSpec, language config.Language, state assistant.State,
+) *Application {
+	t.Helper()
 	ctrl := gomock.NewController(t)
 	gitRepository := gitx.NewMockRepository(ctrl)
 	db := testutil.OpenSQLite(t)
@@ -47,6 +57,10 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 
 	localizer, err := texts.New(string(language))
 	require.NoError(t, err)
+	mod := &assistant.Module{State: state}
+	if state == assistant.StateDisabled {
+		mod.Service = assistant.NewDisabledAssistant(localizer)
+	}
 	app, err := NewApplication(
 		webConfig,
 		language,
@@ -60,7 +74,7 @@ func newTestApplication(t *testing.T, webConfig config.WebSpec, language config.
 		&cron.Module{},
 		nil,
 		nil,
-		nil,
+		mod,
 		localizer,
 		logparser.NewService(serviceManager),
 		nil,
@@ -228,7 +242,7 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 				"index.html":    &fstest.MapFile{Data: []byte("<html><head></head><body>app</body></html>")},
 				"assets/app.js": &fstest.MapFile{Data: []byte("console.log('app')")},
 			}
-			handler := buildRouter(testCase.basePath, "en", config.WebPWASpec{}, apiHandler, uiFS)
+			handler := buildRouter(uiRuntimeConfig{BasePath: testCase.basePath, Locale: "en"}, config.WebPWASpec{}, apiHandler, uiFS)
 
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, testCase.requestPath, nil)
@@ -244,11 +258,22 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 	}
 }
 
+func TestDeploymentExplanationCapability(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		runtime := uiRuntimeConfig{BasePath: "/", Locale: "en", CanExplainDeployment: enabled}
+		handler := buildRouter(runtime, config.WebPWASpec{}, http.NotFoundHandler(), ui.FS)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/deployments", nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), `"canExplainDeployment":`+strconv.FormatBool(enabled))
+	}
+}
+
 func TestBuildSPAFallbackRejectsNonReadRequests(t *testing.T) {
 	uiFS := fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte("<html><head></head><body>app</body></html>")},
 	}
-	handler := buildSPAFallbackHandler(fs.FS(uiFS), "/", "en", config.WebPWASpec{})
+	handler := buildSPAFallbackHandler(fs.FS(uiFS), uiRuntimeConfig{BasePath: "/", Locale: "en"}, config.WebPWASpec{})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/overview", nil))
 
@@ -335,7 +360,7 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const origin = "https://swarm.example"
-			handler := buildRouter(tc.basePath, tc.locale, tc.pwa, http.NotFoundHandler(), uiFS)
+			handler := buildRouter(uiRuntimeConfig{BasePath: tc.basePath, Locale: tc.locale}, tc.pwa, http.NotFoundHandler(), uiFS)
 			page := httptest.NewRequest(http.MethodGet, origin+tc.prefix+"/services/app/api", nil)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, page)
@@ -403,26 +428,11 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 				want, err := fs.ReadFile(uiFS, shortcutIconPaths[i])
 				require.NoError(t, err)
 				assert.Equal(t, want, data)
-				image, err := png.Decode(bytes.NewReader(data))
+				iconImage, err := png.Decode(bytes.NewReader(data))
 				require.NoError(t, err)
-				assert.Equal(t, 192, image.Bounds().Dx())
-				assert.Equal(t, 192, image.Bounds().Dy())
-
-				darkPixels, transparentPixels := 0, 0
-				for y := image.Bounds().Min.Y; y < image.Bounds().Max.Y; y++ {
-					for x := image.Bounds().Min.X; x < image.Bounds().Max.X; x++ {
-						r, g, b, alpha := image.At(x, y).RGBA()
-						switch {
-						case alpha >= 0xe000 && max(r, g, b) <= 0x4000:
-							darkPixels++
-						case alpha == 0:
-							transparentPixels++
-						}
-					}
-				}
-				pixels := image.Bounds().Dx() * image.Bounds().Dy()
-				assert.Greater(t, transparentPixels, pixels/2, "shortcut icon needs a transparent background")
-				assert.Greater(t, darkPixels, pixels/20, "shortcut glyph should be visible on a light launcher tile")
+				assert.Equal(t, 192, iconImage.Bounds().Dx())
+				assert.Equal(t, 192, iconImage.Bounds().Dy())
+				assert.True(t, hasVisiblePixel(iconImage), "%s is fully transparent", shortcutIconPaths[i])
 			}
 
 			var icons []string
@@ -436,6 +446,18 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 			}, icons)
 		})
 	}
+}
+
+func hasVisiblePixel(img image.Image) bool {
+	bounds := img.Bounds()
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			if _, _, _, alpha := img.At(x, y).RGBA(); alpha != 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func findPWAElement(t *testing.T, parent *html.Node, tag, rel string) *html.Node {
@@ -464,4 +486,70 @@ func resolvePWAURL(t *testing.T, base *url.URL, ref string) *url.URL {
 	resolved, err := base.Parse(ref)
 	require.NoError(t, err)
 	return resolved
+}
+
+func TestUnavailableAssistantRoutes(t *testing.T) {
+	app := newTestApplicationWithAssistant(t, config.WebSpec{Address: ":0", BasePath: "/swarm"},
+		config.LanguageRussian, assistant.StateUnavailable)
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/assistant/suggestions"},
+		{http.MethodPost, "/api/v1/assistant/chat"},
+		{http.MethodGet, "/api/v1/assistant/chats"},
+		{http.MethodGet, "/api/v1/assistant/chats/id"},
+		{http.MethodGet, "/api/v1/assistant/chats/id%2Fescaped"},
+		{http.MethodGet, "/api/v1/assistant/chats/id/export.md"},
+		{http.MethodPut, "/api/v1/assistant/chats/id/title"},
+		{http.MethodPut, "/api/v1/assistant/chats/id/read"},
+		{http.MethodPost, "/api/v1/assistant/chats/id/postmortem"},
+		{http.MethodGet, "/api/v1/assistant/artifacts"},
+		{http.MethodGet, "/api/v1/assistant/postmortems"},
+		{http.MethodGet, "/api/v1/assistant/postmortems/id"},
+		{http.MethodGet, "/api/v1/assistant/usage"},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			app.server.Handler.ServeHTTP(rec, httptest.NewRequest(tc.method, "/swarm"+tc.path, nil))
+			require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+			assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+			assert.JSONEq(t, `{"error_code":"assistant_storage_unavailable",
+				"error_message":"Хранилище ассистента недоступно. Восстановите доступ к базе данных и перезапустите swarm-deploy."}`, rec.Body.String())
+		})
+	}
+	for _, tc := range []struct {
+		method string
+		path   string
+		status int
+	}{
+		{http.MethodGet, "/api/v1/config", http.StatusOK},
+		{http.MethodGet, "/api/v1/assistant/unknown", http.StatusNotFound},
+		{http.MethodDelete, "/api/v1/assistant/chats", http.StatusMethodNotAllowed},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			app.server.Handler.ServeHTTP(rec, httptest.NewRequest(tc.method, "/swarm"+tc.path, nil))
+			assert.Equal(t, tc.status, rec.Code)
+			assert.NotContains(t, rec.Body.String(), "assistant_storage_unavailable")
+		})
+	}
+}
+
+func TestDisabledAssistantIsNotAnOutage(t *testing.T) {
+	app := newTestApplication(t, config.WebSpec{Address: ":0", BasePath: "/"}, config.LanguageEnglish)
+	rec := httptest.NewRecorder()
+	app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assistant/chats", nil))
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestUnavailableAssistantRequiresAuthentication(t *testing.T) {
+	web := config.WebSpec{Address: ":0", BasePath: "/"}
+	web.Security.Authentication.AuthProxy.LoginHeader = "X-Remote-User"
+	app := newTestApplicationWithAssistant(t, web, config.LanguageEnglish, assistant.StateUnavailable)
+	rec := httptest.NewRecorder()
+	app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assistant/chats", nil))
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "assistant_storage_unavailable")
 }

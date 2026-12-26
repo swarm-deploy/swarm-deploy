@@ -82,10 +82,13 @@ func (s *waitState) invalidateChangedService(
 
 func (s *waitState) emit(span trace.Span, callback ServiceProgressCallback, progress ServiceProgress) {
 	// Faults are reconstructed on each poll, so compare their values rather than pointer identity.
-	if previous, ok := s.last[progress.Name]; ok && reflect.DeepEqual(previous, progress) {
+	previous, observed := s.last[progress.Name]
+	s.last[progress.Name] = progress
+	// Digest evidence is private to the final result and does not trigger progress events.
+	previous.imageDigest, progress.imageDigest = "", ""
+	if observed && reflect.DeepEqual(previous, progress) {
 		return
 	}
-	s.last[progress.Name] = progress
 	span.AddEvent("service convergence state changed", trace.WithAttributes(
 		tracing.ResourceServiceID.String(progress.ServiceID),
 		tracing.ResourceServiceName.String(progress.Name),
@@ -173,10 +176,16 @@ func (s *waitState) result() ServiceWaitResult {
 		if progress.State == ServiceFailed && progress.FailedTaskID != "" {
 			result.FailedTasks = append(result.FailedTasks, progress)
 		}
-		if progress.State != ServiceReady {
+		switch {
+		case progress.State != ServiceReady:
 			result.UnresolvedServices = append(result.UnresolvedServices, name)
-		} else if progress.SpecificationOnly {
+		case progress.SpecificationOnly:
 			result.SpecificationOnlyServices = append(result.SpecificationOnlyServices, name)
+		case progress.imageDigest != "":
+			if result.ImageDigests == nil {
+				result.ImageDigests = make(map[string]string)
+			}
+			result.ImageDigests[name] = progress.imageDigest
 		}
 	}
 	return result

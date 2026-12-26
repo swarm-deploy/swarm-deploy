@@ -13,6 +13,10 @@ gitops:
   stacks:
     file: stacks.yaml
 
+database:
+  assistant:
+    dsn: .swarm-deploy/assistant.sqlite
+
 assistant:
   enabled: true
   model:
@@ -34,6 +38,13 @@ system:
 cluster:
   journal:
     endpoint: node-journal:9090
+
+# The test environment runs without an authentication proxy.
+web:
+  security:
+    authentication:
+      authProxy:
+        trustedProxies: []
 
 healthServer:
   address: ":8082"

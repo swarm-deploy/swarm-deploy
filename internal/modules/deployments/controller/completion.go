@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -37,6 +38,8 @@ const (
 
 // Completion describes the terminal outcome selected by a deployment orchestrator.
 type Completion struct {
+	// ImageDigests is the verified image evidence for a successful execution, keyed by short service name.
+	ImageDigests map[string]string
 	// Verification contains the rollout obligations known at completion.
 	Verification deploymentmodel.Verification
 	// VerificationPerformed reports that convergence was checked for at least one service.
@@ -54,6 +57,7 @@ type Completion struct {
 
 type completionState struct {
 	rolloutVerification deploymentmodel.Verification
+	imageDigests        map[string]string
 	status              deploymentmodel.Status
 	errorCode           string
 	diagnostic          error
@@ -122,6 +126,9 @@ func (s *Service) complete(
 		} else {
 			unresolved = append(unresolved, attempt.Services(desired).Names()...)
 		}
+	} else {
+		attempt.ImageDigests = maps.Clone(state.imageDigests)
+		maps.DeleteFunc(attempt.ImageDigests, func(name, _ string) bool { return !attempt.Targets(name) })
 	}
 	slices.Sort(unresolved)
 	deployment.Verification.Known = true
@@ -156,6 +163,7 @@ func (s *Service) recordSuccess(
 func (completion Completion) state() (completionState, error) {
 	state := completionState{
 		rolloutVerification: completion.rolloutObligations(),
+		imageDigests:        completion.ImageDigests,
 		errorCode:           completion.ErrorCode(),
 		diagnostic:          faults.SafeError(completion.Diagnostic),
 		observedAt:          completion.ObservedAt,

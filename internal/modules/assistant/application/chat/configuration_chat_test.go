@@ -157,7 +157,12 @@ func TestConfigurationThroughChat(t *testing.T) {
 				require.True(t, found)
 				require.Len(t, history.Messages, 2)
 				assert.Equal(t, tt.answer, history.Messages[1].Content)
-				assert.NotContains(t, fmt.Sprint(history.Messages[1].Activity), "canary")
+				if tt.concept {
+					assert.Empty(t, response.Activity)
+					assert.Empty(t, history.Messages[1].Activity)
+				} else {
+					assert.Equal(t, response.Activity, history.Messages[1].Activity)
+				}
 			}
 
 			expectedCalls := 3
@@ -233,7 +238,11 @@ func TestConfigurationThroughChat(t *testing.T) {
 			assert.NotContains(t, traces, "canary")
 			assert.NotContains(t, traces, "99117823")
 			assert.NotContains(t, logs.String()[loggerOffset:], "canary")
-			assert.NotContains(t, fmt.Sprint(response.Activity), "canary")
+			for _, activity := range response.Activity {
+				if activity.Tool == configurationToolName && tt.arguments == configChatInvalid {
+					assert.Equal(t, `"invalid-stack-canary"`, string(activity.Arguments["stack"]))
+				}
+			}
 			if !tt.concept {
 				assert.NotContains(t, fmt.Sprint(response.Activity), tt.wantResult)
 				assert.Contains(t, traces, "[configuration result omitted]")
@@ -260,7 +269,7 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec,
 		Spec:    spec,
 		Journal: journal,
 	})
-	return NewService(Config{
+	return newTestChatService(Config{
 		Localizer:      testAssistantTexts(t, "en"),
 		SystemTimezone: time.UTC,
 		Enabled:        true, ModelName: "test-model",

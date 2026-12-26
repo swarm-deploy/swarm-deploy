@@ -2,6 +2,27 @@
 
 The current build uses the tool-native Core + Extended `tool_load` architecture by default. This lab provides reusable assistant regression scenarios with a bounded model budget.
 
+## Manual live E2E
+
+Set two GitHub Actions secrets in the repository.
+
+- `LLM_API_KEY` is the provider's API key.
+- `LLM_API_ENDPOINT` is its OpenAI-compatible HTTPS base URL, such as
+  `https://openrouter.ai/api/v1`. The gateway appends `/chat/completions`.
+
+In **Actions → Assistant E2E → Run workflow**, select a trusted branch and
+enter the provider's model ID. The default is `z-ai/glm-5.3:free` for OpenRouter.
+Choose a model supporting tools and structured outputs. Provider charges may
+apply. CI limits each scenario to 24 calls in five minutes and does not check prices.
+
+The job compares the branch with its merge base with the default branch. On the
+default branch it checks the last commit against its first parent. Without a
+change under `internal/modules/assistant/`, the live job is skipped.
+
+The [full suite](scenarios-short.json) runs in order on one isolated Swarm.
+Each scenario starts a new chat. The first failure stops the job. See the job
+summary for dialog excerpts, upstream HTTP statuses and runtime checks.
+
 ## Isolated test environment
 
 Requirements: Linux Docker with privileged DinD and Compose v2, Git, Python 3.12+,
@@ -87,7 +108,23 @@ python3 testenv/experiment/label_chats.py
 python3 testenv/experiment/analyze.py
 ```
 
-The main suite has 24 short-name dialogues (including `S22-node-postmortem`, which seeds three historical 48h-old resolved `node_disconnected` alerts plus node/container journal events via the `node-disconnect-history` fixture and cleans up the seeded alerts afterwards, as well as `S23-cron-list` and `S24-cron-start` against `cron-controller`). `finish_short.py` runs six frozen
+To run only the Telegram alert regression on a prepared lab with the budget gateway running, use
+
+```bash
+python3 testenv/experiment/compare_short.py --candidate C --ids S25-messenger-origin
+python3 testenv/experiment/verify_recorded.py "${EXPERIMENT_RESULTS:-testenv/experiment/results}/short-comparison-C.json"
+```
+
+`S25-messenger-origin` starts a disposable Swarm service named `testenv-infra_assistant-telegram-bot`
+that exits with code 1. Once Node Journal records two distinct failed containers, the fixture
+seeds a one-second resolved `messenger_unavailable` alert at the first exit. No Telegram credentials
+or calls to Telegram are needed. The first message attaches the alert by ID. The second asks for
+Docker evidence and a postmortem. Cleanup removes the service and seeded alert.
+The verifier checks that the model saw bot exits, that only the alert is linked and that the
+root cause remains empty. Review the first answer and postmortem text for correct attribution
+to the built-in notification client and for unsupported claims about delivery or causation.
+
+The main suite has 25 short-name dialogues (including `S22-node-postmortem`, which seeds three historical 48h-old resolved `node_disconnected` alerts plus node/container journal events via the `node-disconnect-history` fixture and cleans up the seeded alerts afterwards, as well as `S23-cron-list` and `S24-cron-start` against `cron-controller`). `finish_short.py` runs six frozen
 held-out paraphrases and two additional repetitions of seven key cases. The suite uses separate chats and resets replicas before each dialogue. Git failure starts
 only after a real error alert is visible; a fixture timeout is recorded separately
 without a model call. Faults are restored in `finally`. Journal history is real

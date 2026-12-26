@@ -578,9 +578,17 @@ func TestGitRepositoryNetworkThresholdSurvivesRestartAndDeduplicatesDelivery(t *
 	ctx := context.Background()
 	dir := t.TempDir()
 	at := time.Now().UTC()
+	newSubscriber := func(db storage.Database, repo *repository.SQLStore) *TransactionalSubscriber {
+		bus := eventbus.NewOutboxDispatcher(outbox.New(db))
+		alerts := lifecycle.NewLifecycle(repo, bus, func(domain.AlertKind, string) []events.AlertRecipient { return nil })
+		subscriber := NewTransactionalSubscriber(repo, NewSubscriber(repo, alerts, &config.Config{}))
+		require.NoError(t, bus.Subscribe(events.TypeNameAlertOpened, "test-open", subscriber))
+		require.NoError(t, bus.Subscribe(events.TypeNameAlertResolved, "test-resolve", subscriber))
+		return subscriber
+	}
 	db, err := storage.OpenSQLite(ctx, dir)
 	require.NoError(t, err)
-	subscriber := newTestTransactionalSubscriber(repository.NewSQLStore(db))
+	subscriber := newSubscriber(db, repository.NewSQLStore(db))
 	for index := range 2 {
 		event := events.Envelope{
 			ID: fmt.Sprintf("network-%d", index), OccurredAt: at.Add(time.Duration(index) * time.Second),
@@ -595,13 +603,14 @@ func TestGitRepositoryNetworkThresholdSurvivesRestartAndDeduplicatesDelivery(t *
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 		ID: "configuration", OccurredAt: at.Add(1500 * time.Millisecond), Event: &events.ConfigurationChanged{},
 	}), "configuration changes must not reset repository failure streaks")
+	assert.Zero(t, alertSignalCount(t, db, events.TypeNameAlertOpened))
 	require.NoError(t, db.Close())
 
 	db, err = storage.OpenSQLite(ctx, dir)
 	require.NoError(t, err)
 	defer db.Close()
 	repo := repository.NewSQLStore(db)
-	subscriber = newTestTransactionalSubscriber(repo)
+	subscriber = newSubscriber(db, repo)
 	third := events.Envelope{
 		ID: "network-2", OccurredAt: at.Add(2 * time.Second), Event: &events.GitPullFailed{
 			Repository: "git.example.com/team/app", Category: events.GitFailureNetwork,
@@ -614,17 +623,27 @@ func TestGitRepositoryNetworkThresholdSurvivesRestartAndDeduplicatesDelivery(t *
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.EqualValues(t, 3, alerts[0].Occurrences)
+	assert.Equal(t, 1, alertSignalCount(t, db, events.TypeNameAlertOpened))
+	assert.EqualValues(t, 3, openedSnapshot(t, db).Occurrences)
 
-	require.NoError(t, subscriber.Handle(ctx, events.Envelope{
+	fourth := events.Envelope{
 		ID: "network-3", OccurredAt: at.Add(3 * time.Second), Event: &events.GitPullFailed{
 			Repository: "git.example.com/team/app", Category: events.GitFailureNetwork,
 			Description: "Git repository is temporarily unreachable",
 		},
-	}))
+	}
+	require.NoError(t, subscriber.Handle(ctx, fourth))
+	require.NoError(t, subscriber.Handle(ctx, fourth))
 	alerts, err = repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1, "repeated failures must update one incident")
 	assert.EqualValues(t, 4, alerts[0].Occurrences)
+	var failures uint64
+	require.NoError(t, db.Get(ctx, &failures,
+		"SELECT failures FROM alert_failure_streaks WHERE fingerprint=?", alerts[0].Fingerprint))
+	assert.EqualValues(t, 4, failures)
+	assert.Equal(t, 1, alertSignalCount(t, db, events.TypeNameAlertOpened))
+	assert.Zero(t, alertSignalCount(t, db, events.TypeNameAlertResolved))
 
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 		ID: "network-recovered", OccurredAt: at.Add(4 * time.Second), Event: &events.GitPullSucceeded{
@@ -635,6 +654,7 @@ func TestGitRepositoryNetworkThresholdSurvivesRestartAndDeduplicatesDelivery(t *
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
+	assert.Equal(t, 1, alertSignalCount(t, db, events.TypeNameAlertResolved))
 
 	var counters int
 	require.NoError(t, db.Get(ctx, &counters, "SELECT count(*) FROM alert_failure_streaks"))

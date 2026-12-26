@@ -64,6 +64,14 @@ export function getAssistantChat(conversationID: string, signal?: AbortSignal): 
   return apiRequest<AssistantChatHistory>(`/api/v1/assistant/chats/${encodeURIComponent(conversationID)}`, { signal });
 }
 
+export function cancelAssistantChat(conversationID: string, requestID: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/assistant/chats/${encodeURIComponent(conversationID)}/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request_id: requestID }),
+  });
+}
+
 export function markAssistantChatRead(conversationID: string, sequence: number): Promise<void> {
   return apiRequest<void>(`/api/v1/assistant/chats/${encodeURIComponent(conversationID)}/read`, {
     method: "PUT",

@@ -132,5 +132,5 @@ func TestGetStackRejectsEmptyIdentity(t *testing.T) {
 	_, err := (&handler{}).GetStack(t.Context(), generated.GetStackParams{})
 	var status *statusError
 	require.ErrorAs(t, err, &status)
-	assert.Equal(t, http.StatusBadRequest, status.code)
+	assert.Equal(t, http.StatusBadRequest, status.StatusCode())
 }

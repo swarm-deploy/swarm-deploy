@@ -123,6 +123,22 @@ class RunTests(unittest.TestCase):
         self.tasks.assert_called_once()
         self.assert_cleaned(output)
 
+    def test_messenger_scenario_attaches_only_first_turn_and_checks_actual_tool_results(self):
+        suite = json.loads(Path(__file__).with_name("scenarios-short.json").read_text())
+        scenario = next(s for s in suite if s["id"] == "S25-messenger-origin")
+        self.fixture.return_value = {"alert_ids": ["incident"], "bot_exits": ["exit-1", "exit-2"]}
+        output = run.run(scenario, "C", "smoke")
+        self.assertNotIn("runner_error", output)
+        first, followup, _ = self.request.call_args_list
+        self.assertEqual(first.args[1]["context"], [{"type": "alert", "params": {"alert_id": "incident"}}])
+        self.assertNotIn("context", followup.args[1])
+        self.assertEqual(followup.args[1]["conversation_id"], "chat")
+        self.fixture.assert_any_call("messenger-bot-exits", restore=True)
+        path = budget.RESULTS / "recorded.json"
+        path.write_text(json.dumps({"messages": [
+            {"role": "user", "content": "exit-1"}, {"role": "tool", "content": '{"id":"exit-2"}'}]}))
+        self.assertEqual(run.observed_bot_exits([{"request_file": path.name}], ["exit-1", "exit-2"]), ["exit-2"])
+
     def test_verify_cron_run_captures_before_and_after_runs(self):
         def respond_cron(path, data=None):
             if path.startswith("/api/v1/cron/runs?"):

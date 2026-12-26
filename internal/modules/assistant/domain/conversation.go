@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json/v2"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,7 +27,9 @@ type Turn struct {
 	Role string `json:"role"`
 	// Content is a raw message text.
 	Content string `json:"content"`
-	// Activity contains safe execution trace metadata for assistant turns.
+	// Context contains the references attached to this user message.
+	Context []MessageContext `json:"context,omitempty"`
+	// Activity contains legacy execution text for Markdown export.
 	Activity []string `json:"activity,omitempty"`
 	// Selection contains structured reply options rendered by clients.
 	Selection *Selection `json:"selection,omitempty"`
@@ -35,7 +38,7 @@ type Turn struct {
 	// Artifacts contains structured outputs produced by an assistant operation.
 	Artifacts []Artifact `json:"artifacts,omitempty"`
 	// ToolCalls contains safe tool evidence retained for postmortem generation.
-	// It is persisted with the turn but is not exposed by the chat HTTP API.
+	// It is persisted with the turn. Chat clients receive only projected activity metadata.
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
 }
 
@@ -49,6 +52,12 @@ type ToolCall struct {
 	Result string `json:"result,omitempty"`
 	// Error contains the safe error result returned to the model.
 	Error string `json:"error,omitempty"`
+	// StartedAt records when the invocation started.
+	StartedAt time.Time `json:"started_at,omitzero"`
+	// FinishedAt records when the invocation finished.
+	FinishedAt time.Time `json:"finished_at,omitzero"`
+	// ConfirmedOperation marks an invocation recorded by the confirmation flow for the activity display.
+	ConfirmedOperation bool `json:"confirmed_operation,omitzero"`
 }
 
 // NavigationCronHistory opens a service's Cron run history.
@@ -320,6 +329,12 @@ func buildChatTitle(turns []Turn) string {
 // MessageForModel converts a persisted conversation turn into model input.
 func MessageForModel(turn Turn) ModelMessage {
 	message := ModelMessage{Role: turn.Role, Content: turn.Content}
+	if turn.Role == "user" && len(turn.Context) > 0 {
+		// Validated references contain only typed strings and always encode as compact JSON.
+		if attached, err := json.Marshal(turn.Context); err == nil {
+			message.Content += "\n\nAttached references: " + string(attached)
+		}
+	}
 	if turn.Role != roleAssistant || len(turn.Artifacts) == 0 {
 		return message
 	}

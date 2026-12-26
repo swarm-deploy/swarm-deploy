@@ -244,6 +244,10 @@ func (s *Service) startExisting(
 	}
 	attempt := newAttempt(latest.ID, number, s.now())
 	setAttemptTargets(&attempt, desired, commit, options)
+	if desired.SourceComposePath != snapshot.SourceComposePath ||
+		(desired.SourceComposePath != "" && commit != latest.Commit) {
+		attempt.ComposeSource = &deploymentmodel.ComposeSource{Commit: commit, Path: desired.SourceComposePath}
+	}
 	if err = s.store.StartAttempt(ctx, latest, attempt); err != nil {
 		return nil, err
 	}

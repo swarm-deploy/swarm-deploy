@@ -48,7 +48,7 @@ func TestScaleSwarmService(t *testing.T) {
 				}).Return(tc.eventError)
 			}
 			h := &handler{serviceInspector: manager, eventDispatcher: publisher}
-			err := h.ScaleSwarmService(t.Context(), &generated.ScaleSwarmServiceRequest{Replicas: int64(tc.replicas)},
+			_, err := h.ScaleSwarmService(t.Context(), &generated.ScaleSwarmServiceRequest{Replicas: int64(tc.replicas)},
 				generated.ScaleSwarmServiceParams{ServiceID: "service-id"})
 			require.NoError(t, err)
 		})

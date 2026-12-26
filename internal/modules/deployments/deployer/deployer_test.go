@@ -364,6 +364,7 @@ func TestDeployStackPropagatesServiceWaitFailure(t *testing.T) {
 }
 
 func TestDeployServiceWaitsOnlyForTarget(t *testing.T) {
+	digests := map[string]string{"api": "sha256:" + strings.Repeat("a", 64)}
 	ctrl := gomock.NewController(t)
 	waiter := NewMockServiceWaitExecutor(ctrl)
 	baseline := []swarm.StackService{{ID: "api-id", Name: "api"}, {ID: "worker-id", Name: "worker"}}
@@ -376,7 +377,7 @@ func TestDeployServiceWaitsOnlyForTarget(t *testing.T) {
 			assert.Equal(t, baseline, request.Baseline)
 			require.Len(t, request.ExpectedSpecs, 1)
 			assert.True(t, services.SpecsEqual(nativeMinimalServiceSpec("api"), request.ExpectedSpecs["api"]))
-			return ServiceWaitResult{}, nil
+			return ServiceWaitResult{ImageDigests: digests}, nil
 		})
 	deployer := &Deployer{
 		secretResolver: newTestSecretResolver(), initJobRunner: &fakeInitJobExecutor{}, serviceWaiter: waiter,
@@ -384,13 +385,14 @@ func TestDeployServiceWaitsOnlyForTarget(t *testing.T) {
 	wireNativeTestDeployer(t, deployer)
 	desired := minimalCompose("api", "worker")
 
-	_, err := deployer.DeployService(t.Context(), ServiceRequest{
+	result, err := deployer.DeployService(t.Context(), ServiceRequest{
 		StackName:         "demo",
 		SourceComposePath: "source.yaml",
 		ServiceName:       "api",
 		Desired:           desired,
 	})
 	require.NoError(t, err)
+	assert.Equal(t, digests, result.ImageDigests)
 }
 
 func TestDeployStackPreservesInitJobResultsWhenNativeApplyFails(t *testing.T) {

@@ -17,6 +17,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/authenticator"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers"
+	assistanthttp "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/middlewares"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
@@ -37,7 +38,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/ui"
 )
 
-const readHeaderTimeout = 10 * time.Second
+const (
+	readHeaderTimeout      = 10 * time.Second
+	apiRequestBodyMaxBytes = 1 << 20 // 1 MiB
+)
 
 type Application struct {
 	server *http.Server
@@ -45,14 +49,23 @@ type Application struct {
 
 const indexHtml = "index.html"
 
-func buildSPAFallbackHandler(uiFS fs.FS, basePath, locale string, pwaConfig config.WebPWASpec) http.Handler {
+type uiRuntimeConfig struct {
+	// BasePath is the browser-visible root of the application.
+	BasePath string `json:"basePath"`
+	// Locale selects the UI language.
+	Locale string `json:"locale"`
+	// CanExplainDeployment controls the assistant action for a failed attempt.
+	CanExplainDeployment bool `json:"canExplainDeployment"`
+}
+
+func buildSPAFallbackHandler(uiFS fs.FS, runtime uiRuntimeConfig, pwaConfig config.WebPWASpec) http.Handler {
 	fileServer := http.FileServer(http.FS(uiFS))
 	indexBytes, indexErr := fs.ReadFile(uiFS, indexHtml)
 	if indexErr != nil {
 		panic(fmt.Errorf("read embedded index.html: %w", indexErr))
 	}
-	indexBytes = injectRuntimeConfig(indexBytes, basePath, locale)
-	manifestBytes, manifestErr := pwa.Prepare(uiFS, locale, pwaConfig)
+	indexBytes = injectRuntimeConfig(indexBytes, runtime)
+	manifestBytes, manifestErr := pwa.Prepare(uiFS, runtime.Locale, pwaConfig)
 	if manifestErr != nil {
 		panic(manifestErr)
 	}
@@ -100,16 +113,13 @@ func buildSPAFallbackHandler(uiFS fs.FS, basePath, locale string, pwaConfig conf
 	})
 }
 
-func injectRuntimeConfig(indexBytes []byte, basePath, locale string) []byte {
-	baseHref := basePath
+func injectRuntimeConfig(indexBytes []byte, runtime uiRuntimeConfig) []byte {
+	baseHref := runtime.BasePath
 	if baseHref != "/" {
 		baseHref += "/"
 	}
 
-	runtimeConfig, err := json.Marshal(struct {
-		BasePath string `json:"basePath"`
-		Locale   string `json:"locale"`
-	}{BasePath: basePath, Locale: locale}, jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true))
+	runtimeConfig, err := json.Marshal(runtime, jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true))
 	if err != nil {
 		panic(fmt.Errorf("encode UI runtime config: %w", err))
 	}
@@ -120,12 +130,31 @@ func injectRuntimeConfig(indexBytes []byte, basePath, locale string) []byte {
 		runtimeConfig,
 	)
 
-	indexBytes = bytes.Replace(indexBytes, []byte(`<html lang="en">`), []byte(`<html lang="`+locale+`">`), 1)
+	indexBytes = bytes.Replace(indexBytes, []byte(`<html lang="en">`), []byte(`<html lang="`+runtime.Locale+`">`), 1)
 	return bytes.Replace(indexBytes, []byte("<head>"), []byte("<head>"+injection), 1)
 }
 
+// Keep the guard inside authentication and base-path routing, including raw Markdown exports.
+func withUnavailableAssistant(next *generated.Server, localizer *texts.Localizer) http.Handler {
+	response := generated.ErrorResponse{
+		ErrorCode:    "assistant_storage_unavailable",
+		ErrorMessage: localizer.Text("http.storage_unavailable"),
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		route, ok := next.FindPath(r.Method, r.URL)
+		if !ok || route.OperationGroup() != "Assistant" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.MarshalWrite(w, &response)
+	})
+}
+
 func buildRouter(
-	basePath, locale string,
+	runtime uiRuntimeConfig,
 	pwaConfig config.WebPWASpec,
 	apiHandler http.Handler,
 	uiFS fs.FS,
@@ -133,7 +162,8 @@ func buildRouter(
 	mux := http.NewServeMux()
 
 	mountedAPIHandler := apiHandler
-	mountedUIHandler := buildSPAFallbackHandler(uiFS, basePath, locale, pwaConfig)
+	mountedUIHandler := buildSPAFallbackHandler(uiFS, runtime, pwaConfig)
+	basePath := runtime.BasePath
 	if basePath != "/" {
 		mountedAPIHandler = http.StripPrefix(basePath, mountedAPIHandler)
 		mountedUIHandler = http.StripPrefix(basePath, mountedUIHandler)
@@ -201,11 +231,18 @@ func NewApplication(
 	cronModule *cron.Module,
 	recommendations recommendationstore.Store,
 	alerts alertdomain.Store,
-	assistantService assistant.Assistant,
+	assistantModule *assistant.Module,
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,
 	profiles *usecase.ResourceProfiles,
 ) (*Application, error) {
+	assistantHandler := assistanthttp.New(
+		assistantModule.Service,
+		assistantTexts,
+		weblinks.NewRouter(webConfig.Origin, webConfig.BasePath),
+		deploymentsModule.Store,
+		alerts,
+	)
 	h := handlers.New(
 		webConfig,
 		cronModule.Client, cronModule.Enabled,
@@ -224,20 +261,28 @@ func NewApplication(
 		resourcesModule.SecretManagers,
 		recommendations,
 		alerts,
-		assistantService,
-		assistantTexts,
+		assistantHandler,
 		deploymentsModule.Store,
 		taskLogs,
 		eventModule.Dispatcher,
 		profiles,
 	)
 
-	apiHandler, err := generated.NewServer(h, h, generated.WithErrorHandler(handlers.HandleHTTPError))
+	apiHandler, err := generated.NewServer(h, h,
+		generated.WithErrorHandler(assistanthttp.LocalizedHTTPErrorHandler(assistantTexts, handlers.HandleHTTPError)))
 	if err != nil {
 		return nil, fmt.Errorf("build ogen api server: %w", err)
 	}
 
-	handler := buildRouter(webConfig.BasePath, string(language), webConfig.PWA, apiHandler, ui.FS)
+	var api http.Handler = apiHandler
+	if assistantModule.State == assistant.StateUnavailable {
+		api = withUnavailableAssistant(apiHandler, assistantTexts)
+	}
+	api = http.MaxBytesHandler(api, apiRequestBodyMaxBytes)
+	handler := buildRouter(uiRuntimeConfig{
+		BasePath: webConfig.BasePath, Locale: string(language),
+		CanExplainDeployment: assistantModule.CanExplainDeployment,
+	}, webConfig.PWA, api, ui.FS)
 	auth, err := authenticator.Create(webConfig.Security.Authentication)
 	if err != nil {
 		return nil, fmt.Errorf("build authenticator: %w", err)

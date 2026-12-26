@@ -18,6 +18,12 @@ gitops:
 - `no_latest` rejects untagged references and explicit `:latest`, including tagged digest references such as `image:latest@sha256:...`. Digest-only references remain valid.
 - `only_sha` requires a digest reference such as `image@sha256:...`.
 
-All rules are disabled by default. When every rule is disabled, image references follow the existing deployment path unchanged.
+All rules are disabled by default. Restart swarm-deploy after changing
+the policy. To require an exact image identity, set `only_sha: true`.
+Moving a tag in the registry alone does not [trigger a rollout](reconciler.md#service-revisions-and-targeted-execution).
 
-A violation is reported as a structured Compose validation issue with the service, image field, policy code, and actionable message. Init Job violations also identify the job name in the field and message. All violations are collected before the synchronization is rejected, and no deployment attempt is created. The internal failure fact feeds Alert Management, so the first permanent violation opens the stack's `sync_failed` alert without creating a public Event History entry. Repeated observations update that alert without sending another opening notification, and the next successful synchronization resolves it.
+A violation stops deployment before an attempt starts. Check the stack's
+`sync_failed` alert for the affected service, image field and, when applicable,
+Init Job name. Correct all reported references in Git. A successful sync
+resolves the alert. Repeated failures update the same alert without sending
+another opening notification.

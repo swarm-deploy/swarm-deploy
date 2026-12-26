@@ -4,6 +4,8 @@ import { useRoute, useRouter } from "vue-router";
 
 import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "../../router/assistant";
 import { generateAssistantPostmortem, getAssistantSuggestions } from "../../api/assistant";
+import { ApiError } from "../../api/client";
+import { assistantContextKey, useAssistantContext } from "../../composables/useAssistantContext";
 import { useShare } from "../../composables/useShare";
 import { locale, t } from "../../i18n";
 import type { AssistantChatSummary, AssistantSelectionOption, AssistantSuggestion } from "../../api/types";
@@ -12,6 +14,8 @@ import { useUIStore } from "../../stores/ui";
 import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { escapeHtml } from "../../utils/escape";
 import AppCopyButton from "../common/AppCopyButton.vue";
+import AssistantActivityList from "./AssistantActivityList.vue";
+import AssistantContextChip from "./AssistantContextChip.vue";
 import AssistantNavigation from "./AssistantNavigation.vue";
 import AssistantArtifacts from "./AssistantArtifacts.vue";
 import AssistantArtifactList from "./AssistantArtifactList.vue";
@@ -26,15 +30,28 @@ const uiStore = useUIStore();
 const assistantStore = useAssistantStore();
 const route = useRoute();
 const router = useRouter();
+const { visible: pageContext, dismiss: dismissContext } = useAssistantContext();
 const { isSupported: shareSupported, share } = useShare();
 
-const messageInput = ref("");
+const manualDraft = ref({ text: "" });
+const preparedDraft = computed(() => route.query.assistant === "new" ? assistantStore.prefilledPrompt : null);
+const draft = computed(() => preparedDraft.value ?? manualDraft.value);
 const inputRef = ref<HTMLTextAreaElement | null>(null);
 const historyMessage = ref("");
 const historyMessageRef = ref<HTMLTextAreaElement | null>(null);
 const historyError = ref("");
+const storageUnavailable = ref(false);
+
+function handleStorageError(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 503 || error.code !== "assistant_storage_unavailable") {
+    return false;
+  }
+  storageUnavailable.value = true;
+  return true;
+}
+
 const historySending = ref(false);
-let historyRequest: { message: string; id: string } | undefined;
+let historyRequest: { message: string; contextKey: string; id: string } | undefined;
 const searchOpen = ref(false);
 const searchQuery = ref("");
 const searchRef = ref<HTMLInputElement | null>(null);
@@ -56,7 +73,8 @@ let suggestionsGeneration = 0;
 const isOpen = computed(() => uiStore.assistantDrawerOpen && assistantStore.enabled);
 const messages = computed(() => assistantStore.messages);
 const pending = computed(() => assistantStore.pending);
-const activity = computed(() => assistantStore.activity);
+const activeTool = computed(() => assistantStore.activity.find((item) => item.status === "in_progress"));
+const currentProgress = computed(() => activeTool.value?.title || assistantStore.progress || t("assistant.analyzing"));
 // A question followed by another question has no reply; the last question has none unless a reply is running.
 // Client errors are shown as system messages, so they are not marked again.
 function replyMissing(index: number): boolean {
@@ -90,6 +108,18 @@ const historyOpen = computed(
 const chatOpen = computed(
   () => !historyOpen.value && !usageOpen.value && !artifactListOpen.value && !artifactOpen.value,
 );
+const visibleContext = computed(() => {
+  // The history composer always starts a separate chat.
+  if (historyOpen.value) return pageContext.value;
+  if (route.query.assistant !== "new") return [];
+  if (assistantStore.chatMode === "prepared") return preparedDraft.value?.context ?? [];
+  // A rejected first question leaves a validation notice alongside the editable draft.
+  return messages.value.some((message) => message.role === "user") ? [] : pageContext.value;
+});
+function removeDraftContext(index: number) {
+  if (preparedDraft.value) preparedDraft.value.context.splice(index, 1);
+  else dismissContext();
+}
 const historyLoading = computed(() => assistantStore.historyLoading);
 const usageRoute = computed(() => ({ query: assistantQuery(route.query, "usage"), hash: route.hash }));
 const artifactsRoute = computed(() => ({ query: assistantQuery(route.query, "artifacts"), hash: route.hash }));
@@ -125,7 +155,8 @@ const existingChatLoading = computed(() => {
 const composerDisabled = computed(() => pending.value || existingChatLoading.value);
 
 const emptyChatVisible = computed(
-  () => isOpen.value && chatOpen.value && messages.value.length === 0 && !existingChatLoading.value,
+  () => isOpen.value && chatOpen.value && !storageUnavailable.value && !preparedDraft.value &&
+    messages.value.length === 0 && !existingChatLoading.value,
 );
 
 const currentChatTitle = computed(() => {
@@ -357,8 +388,9 @@ watch(
       if (generation === suggestionsGeneration && emptyChatVisible.value) {
         suggestions.value = response.suggestions || [];
       }
-    } catch {
-      // Suggested prompts are optional; the composer remains fully functional.
+    } catch (error) {
+      // Suggestions are optional. Only a storage outage disables the composer.
+      if (generation === suggestionsGeneration && emptyChatVisible.value) handleStorageError(error);
     }
   },
   { immediate: true },
@@ -513,7 +545,7 @@ async function newChat() {
     return;
   }
 
-  await openNewAssistantChat(router);
+  await openNewAssistantChat(router, "empty");
 }
 
 async function closeDrawer() {
@@ -598,6 +630,7 @@ watch(
   () => route.query.assistant,
   async (assistant, _, onCleanup) => {
     const value = typeof assistant === "string" ? assistant : "";
+    storageUnavailable.value = false;
 
     if (value !== "chats") {
       searchOpen.value = false;
@@ -614,10 +647,19 @@ watch(
     if (value === "usage" || value === "artifacts") return;
 
     if (value === "chats") {
-      if (!assistantStore.historyOpen) {
-        await assistantStore.toggleHistory();
-      } else {
-        await assistantStore.loadChats();
+      historyError.value = "";
+      let current = true;
+      onCleanup(() => { current = false; });
+      try {
+        if (!assistantStore.historyOpen) {
+          await assistantStore.toggleHistory();
+        } else {
+          await assistantStore.loadChats();
+        }
+      } catch (error) {
+        if (current && !handleStorageError(error)) {
+          historyError.value = error instanceof Error ? error.message : t("assistant.unexpectedError");
+        }
       }
       return;
     }
@@ -642,7 +684,7 @@ watch(
       try {
         await assistantStore.openChat(value, controller.signal);
       } catch (error) {
-        if (!controller.signal.aborted) throw error;
+        if (!controller.signal.aborted && !handleStorageError(error)) throw error;
       } finally {
         if (!controller.signal.aborted) loadingChatID.value = "";
       }
@@ -652,10 +694,9 @@ watch(
 );
 
 // Contextual actions may prefill a new chat without sending a request.
-watch(() => assistantStore.prefilledPrompt, (prompt) => {
+watch(preparedDraft, (prompt) => {
   if (!prompt) return;
-  messageInput.value = prompt;
-  assistantStore.prefilledPrompt = "";
+  manualDraft.value.text = "";
   void nextTick(() => inputRef.value?.focus());
 }, { immediate: true });
 
@@ -665,11 +706,14 @@ async function submitHistoryMessage() {
     return;
   }
 
+  const references = visibleContext.value;
+  const contextKey = JSON.stringify(references.map(assistantContextKey));
   historyError.value = "";
   // Reuse the request ID when a transport error leaves the outcome unknown.
-  if (historyRequest?.message !== message) {
+  if (historyRequest?.message !== message || historyRequest.contextKey !== contextKey) {
     historyRequest = {
       message,
+      contextKey,
       id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
     };
   }
@@ -677,7 +721,7 @@ async function submitHistoryMessage() {
   try {
     historySending.value = true;
     const origin = router.currentRoute.value;
-    const response = await assistantStore.createChat(message, historyRequest.id);
+    const response = await assistantStore.createChat(message, historyRequest.id, references);
     historyRequest = undefined;
     if (!response.conversation_id || response.status === "disabled") {
       historyError.value = response.error_message || t('assistant.startChatFailed');
@@ -685,13 +729,16 @@ async function submitHistoryMessage() {
     }
     historyMessage.value = "";
     if (router.currentRoute.value === origin) {
-      assistantStore.openCreatedChat(message, response);
+      assistantStore.openCreatedChat(message, response, references);
       await router.push({ query: assistantQuery(route.query, response.conversation_id), hash: route.hash });
     } else if (historyOpen.value) {
       await assistantStore.loadChats();
     }
   } catch (error) {
-    historyError.value = error instanceof Error ? error.message : t('assistant.startChatFailed');
+    if (error instanceof ApiError && error.status === 400) historyRequest = undefined;
+    if (!handleStorageError(error)) {
+      historyError.value = error instanceof Error ? error.message : t('assistant.startChatFailed');
+    }
   } finally {
     historySending.value = false;
   }
@@ -707,23 +754,26 @@ watch(
 );
 
 async function submitMessage() {
-  const text = messageInput.value.trim();
+  const original = draft.value.text;
+  const text = original.trim();
   if (!text || composerDisabled.value) {
     return;
   }
 
-  messageInput.value = "";
-  await assistantStore.sendMessage(text);
+  const references = visibleContext.value;
+  manualDraft.value.text = "";
+  const result = await assistantStore.sendMessage(text, references);
+  if (result === "invalid_request" && !draft.value.text) manualDraft.value.text = original;
   await nextTick();
   focusComposer();
 }
 
 async function submitSuggestion(suggestion: AssistantSuggestion) {
-  if (composerDisabled.value) {
-    return;
-  }
+  if (composerDisabled.value || preparedDraft.value) return;
 
-  await assistantStore.sendMessage(suggestion.prompt);
+  // A suggestion owns its target even when the composer shows a different page.
+  const title = suggestion.context?.length ? Array.from(suggestion.title).slice(0, 60).join("") : undefined;
+  await assistantStore.sendMessage(suggestion.prompt, suggestion.context ?? [], title);
   await nextTick();
   focusComposer();
 }
@@ -733,7 +783,8 @@ async function submitSelection(index: number, option: AssistantSelectionOption) 
     return;
   }
 
-  await assistantStore.sendMessage(option.value);
+  const question = messages.value.slice(0, index).reverse().find((message) => message.role === "user");
+  await assistantStore.sendMessage(option.value, question?.context ?? []);
   await nextTick();
   focusComposer();
 }
@@ -826,7 +877,7 @@ function renderMessageText(role: string, text: string): string {
 
         <div class="assistant-drawer-actions">
           <button
-            v-if="historyOpen"
+            v-if="historyOpen && !storageUnavailable"
             ref="searchButtonRef"
             type="button"
             class="assistant-icon-button assistant-search-button"
@@ -844,7 +895,7 @@ function renderMessageText(role: string, text: string): string {
             </svg>
           </button>
           <RouterLink
-            v-if="historyOpen"
+            v-if="historyOpen && !storageUnavailable"
             :to="artifactsRoute"
             class="assistant-icon-button"
             :aria-label="t('assistant.artifacts')"
@@ -856,7 +907,7 @@ function renderMessageText(role: string, text: string): string {
             </svg>
           </RouterLink>
           <RouterLink
-            v-if="historyOpen"
+            v-if="historyOpen && !storageUnavailable"
             :to="usageRoute"
             class="assistant-icon-button"
             :aria-label="t('assistant.assistantUsage')"
@@ -867,7 +918,7 @@ function renderMessageText(role: string, text: string): string {
             </svg>
           </RouterLink>
           <button
-            v-if="chatOpen"
+            v-if="chatOpen && !storageUnavailable"
             type="button"
             class="assistant-icon-button"
             :aria-label="t('assistant.newChat')"
@@ -942,6 +993,9 @@ function renderMessageText(role: string, text: string): string {
         </template>
       </AssistantPostmortemView>
       <AssistantUsage v-else-if="usageOpen" class="assistant-drawer-body" />
+      <div v-else-if="storageUnavailable" class="assistant-drawer-body" role="alert">
+        {{ t('assistant.storageUnavailable') }}
+      </div>
       <div v-else-if="historyOpen" class="assistant-history">
         <button
           type="button"
@@ -1032,7 +1086,7 @@ function renderMessageText(role: string, text: string): string {
 
         <div v-else class="assistant-chat-list">
           <div v-if="currentChatDateLabel" class="assistant-chat-date">{{ currentChatDateLabel }}</div>
-          <template v-for="(message, index) in messages" :key="`${message.role}-${index}`">
+          <template v-for="(message, index) in messages" :key="`${assistantStore.conversationID}-${message.role}-${message.sequence ?? index}`">
             <article
               class="assistant-chat-message"
               :class="[
@@ -1046,6 +1100,10 @@ function renderMessageText(role: string, text: string): string {
                 :data-reply-sequence="message.role === 'assistant' ? message.sequence : undefined"
                 v-html="renderMessageText(message.role, message.text)"
               />
+              <div v-if="message.role === 'user' && message.context?.length" class="assistant-message-context">
+                <AssistantContextChip v-for="reference in message.context" :key="assistantContextKey(reference)"
+                  :reference="reference" />
+              </div>
               <AssistantNavigation
                 v-if="isOpen && message.role === 'assistant' && message.navigation?.length"
                 :key="assistantStore.conversationID"
@@ -1100,31 +1158,23 @@ function renderMessageText(role: string, text: string): string {
               >
                 {{ t('assistant.shareFailed') }}
               </p>
-              <details v-if="message.activity?.length" class="assistant-activity-details">
-                <summary>{{ t('assistant.activity') }}</summary>
-                <ol>
-                  <li v-for="(item, activityIndex) in message.activity" :key="activityIndex + '-' + item">
-                    {{ item }}
-                  </li>
-                </ol>
-              </details>
+              <AssistantActivityList v-if="message.activity?.length" :items="message.activity" />
             </article>
             <article v-if="replyMissing(index)" class="assistant-chat-message assistant-chat-message-system">
               <p class="assistant-chat-text">{{ t('assistant.noReply') }}</p>
             </article>
           </template>
-          <div v-if="pending" class="assistant-activity-live" role="status" aria-live="polite">
-            <span class="assistant-activity-spinner" aria-hidden="true" />
-            <div>
-              <strong>{{ t('assistant.working') }}</strong>
-              <span>{{ activity[activity.length - 1] || t('assistant.analyzing') }}</span>
-            </div>
-          </div>
+          <AssistantActivityList
+            v-if="pending"
+            :key="assistantStore.activeRequestID"
+            :items="assistantStore.activity"
+            :progress="currentProgress"
+          />
         </div>
       </div>
 
       <form
-        v-if="historyOpen && !searchOpen"
+        v-if="historyOpen && !searchOpen && !storageUnavailable"
         class="assistant-history-form"
         :aria-busy="historySending"
         @submit.prevent="submitHistoryMessage"
@@ -1140,6 +1190,10 @@ function renderMessageText(role: string, text: string): string {
             :readonly="composerDisabled || historySending"
             @input="historyMessage = ($event.target as HTMLTextAreaElement).value; historyError = ''"
           />
+          <div v-if="visibleContext.length" class="assistant-composer-context">
+            <AssistantContextChip v-for="reference in visibleContext" :key="assistantContextKey(reference)"
+              :reference="reference" removable @remove="dismissContext" />
+          </div>
           <button
             v-if="historyMessage.trim()"
             class="assistant-send-button"
@@ -1155,7 +1209,7 @@ function renderMessageText(role: string, text: string): string {
         </div>
       </form>
 
-      <form v-if="chatOpen" class="assistant-chat-form" @submit.prevent="submitMessage">
+      <form v-if="chatOpen && !storageUnavailable" class="assistant-chat-form" @submit.prevent="submitMessage">
         <button
           v-if="newReplySequence !== undefined && showingConversationID"
           type="button"
@@ -1174,15 +1228,33 @@ function renderMessageText(role: string, text: string): string {
         <div class="assistant-composer">
           <textarea
             ref="inputRef"
-            :value="messageInput"
-            @input="messageInput = ($event.target as HTMLTextAreaElement).value"
+            :value="draft.text"
+            @input="draft.text = ($event.target as HTMLTextAreaElement).value"
             rows="1"
             :placeholder="t('assistant.placeholder')"
             :aria-label="t('assistant.ask')"
-            :disabled="composerDisabled"
+            :disabled="existingChatLoading"
           />
+          <div v-if="visibleContext.length" class="assistant-composer-context">
+            <AssistantContextChip v-for="(reference, index) in visibleContext" :key="assistantContextKey(reference)"
+              :reference="reference" removable @remove="removeDraftContext(index)" />
+          </div>
           <button
-            v-if="messageInput.trim()"
+            v-if="pending && assistantStore.cancellable"
+            id="assistant-chat-stop"
+            class="assistant-send-button"
+            type="button"
+            :aria-label="t('assistant.stop')"
+            :title="t('assistant.stop')"
+            :disabled="assistantStore.stopping"
+            @click="assistantStore.stopGeneration()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" />
+            </svg>
+          </button>
+          <button
+            v-else-if="!pending && draft.text.trim()"
             id="assistant-chat-send"
             class="assistant-send-button"
             type="submit"

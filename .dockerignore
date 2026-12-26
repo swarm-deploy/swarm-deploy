@@ -1,6 +1,7 @@
 .git
 .idea
 .cursor
+.ai
 ui/node_modules
 ui/dist
 testenv

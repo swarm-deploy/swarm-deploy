@@ -2,7 +2,9 @@
 
 swarm-deploy can keep shared Docker networks in Git together with the stacks that use them. This is useful for networks that must exist before stack deployment or are shared by services from multiple stacks.
 
-Configure the network definition file in `swarm-deploy.yaml`:
+For a network used only within one stack, declare it in
+[Compose](compose-converter.md#networks-and-published-ports). For a shared
+network, add this fragment to `swarm-deploy.yaml` and restart the controller.
 
 ```yaml
 gitops:
@@ -23,6 +25,10 @@ networks:
     options:
       encrypted: "true"
 ```
+
+In each consuming stack, declare `shared-backend` as an
+[external Compose network](compose-converter.md#networks-and-published-ports).
+Verify the network in the cluster before diagnosing service attachment errors.
 
 `driver` defaults to `overlay` when omitted.
 

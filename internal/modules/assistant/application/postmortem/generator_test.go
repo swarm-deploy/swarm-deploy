@@ -67,6 +67,21 @@ func TestProviderGeneratorUsesToolEvidenceWithoutInventedMessageTimes(t *testing
 	assert.False(t, strings.Contains(generated.Markdown, chatCreatedAt.Format(time.RFC3339)))
 }
 
+func TestEvidenceFromChatKeepsDiagnosticCallsWithoutActivityMetadata(t *testing.T) {
+	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	diagnostic := domain.ToolCall{Name: "alert_list", Arguments: `{"limit":10}`, Result: `{"alerts":[]}`}
+	timedDiagnostic := diagnostic
+	timedDiagnostic.StartedAt, timedDiagnostic.FinishedAt = at, at.Add(time.Millisecond)
+	evidence := evidenceFromChat(domain.Chat{Turns: []domain.Turn{{
+		Role: "assistant", ToolCalls: []domain.ToolCall{
+			timedDiagnostic,
+			{Name: "service_replicas_set", Arguments: `{"replicas":3}`, ConfirmedOperation: true},
+		},
+	}}})
+	require.Len(t, evidence.Messages, 1)
+	assert.Equal(t, []domain.ToolCall{diagnostic}, evidence.Messages[0].ToolCalls)
+}
+
 func TestEvidenceFromChatDoesNotTreatAttemptIDAsDeploymentID(t *testing.T) {
 	evidence := evidenceFromChat(domain.Chat{Turns: []domain.Turn{{
 		Role: "assistant", Content: "Deployment details", ToolCalls: []domain.ToolCall{{

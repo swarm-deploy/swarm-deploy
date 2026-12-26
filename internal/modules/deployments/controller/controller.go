@@ -227,7 +227,7 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 		return result, errors.Join(cleanupErr, completeErr)
 	}
 
-	return c.succeed(ctx, req, *attempt, deployResult.VerificationPerformed, result)
+	return c.succeed(ctx, req, *attempt, deployResult, result)
 }
 
 // succeed completes a successful Attempt and reports the receipts of its desired state.
@@ -235,12 +235,12 @@ func (c *Controller) succeed(
 	ctx context.Context,
 	req ExecuteRequest,
 	attempt deploymentmodel.Attempt,
-	verificationPerformed bool,
+	deployed deployer.Result,
 	result ExecuteResult,
 ) (ExecuteResult, error) {
 	completion := Completion{
 		Outcome: CompletionSucceeded, ObservedAt: &result.ObservedAt,
-		VerificationPerformed: verificationPerformed,
+		VerificationPerformed: deployed.VerificationPerformed, ImageDigests: deployed.ImageDigests,
 	}
 	result.Status, result.AppliedRevisions = deploymentmodel.Succeeded, attempt.ServiceRevisions
 	if err := c.complete(ctx, req.Stack.Name, attempt.ID, completion); err != nil {

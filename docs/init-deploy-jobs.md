@@ -1,32 +1,17 @@
 # Init Deploy Jobs
 
-Init jobs run before application services are applied through the Docker API:
-- in service networks,
-- with an attempt to attach service and job secrets/configs.
+Use `x-init-deploy-jobs` for work that must finish before an application
+rollout, such as a database migration. Only services [selected for this
+deployment](reconciler.md#service-revisions-and-targeted-execution) run
+their jobs. A [self-heal repair](drift.md#self-heal-policy) skips them.
 
-Every Init Job execution that reaches the Docker service stage is recorded under
-its Deployment Attempt. Deployment Details shows the jobs in execution order and
-loads their Docker output only when **View Logs** is selected. The stored output is
-the original, unfiltered tail (up to 64 KiB); the UI marks truncated output and
-cases where Docker logs could not be retrieved.
+Jobs run one at a time in Compose service order, then list order. The first
+failure stops the remaining jobs and prevents the application rollout.
+**A retry can repeat jobs that already succeeded.** Make migrations safe
+to run again.
 
-Log collection and persistence are best-effort observability operations. A failure
-in either operation does not change the Init Job result, fail a successful
-Deployment, alter an existing failure, prevent later Init Jobs, or delay Docker
-service cleanup beyond the bounded collection attempt.
-
-Init Job output can contain credentials. Access uses the same authentication and
-authorization as Deployment Details, and raw output is available only from the
-execution-specific log endpoint. It is not included in Deployment list/detail
-payloads, events, traces, diagnostics, or application errors.
-
-The deployment pipeline validates desired state, reconciles networks and configs/secrets,
-and converts Compose to final Docker API specs before running Init Jobs. Jobs receive
-the resolved network, config and secret IDs. After the jobs succeed, Deployments
-captures the service baseline, applies application services through the Docker API,
-and waits for convergence. No Docker CLI binary is required.
-
-`entrypoint` overrides the image entrypoint. When `entrypoint` is set, `command` is passed as arguments to it. Without `entrypoint`, `command` keeps the existing init-job behavior for backward compatibility.
+This Compose fragment assumes the stack defines the `backend` network and
+`db_password` secret.
 
 ```yaml
 services:
@@ -45,3 +30,46 @@ services:
         environment:
           APP_ENV: production
 ```
+
+Use lists for `entrypoint` and `command`. The job passes `command` as
+arguments to the image entrypoint unless you override it with `entrypoint`.
+Set the job's own `environment`. It does not inherit the service environment.
+
+## Networks and files
+
+The example uses `backend` and mounts `db_password` at
+`/run/secrets/db_password`. By default a job joins the service's networks,
+or the stack's default network when none are listed. Set the job's
+`networks` to replace that selection.
+
+A job inherits the service's configs and secrets and can declare additional
+ones. Configs default to `/<alias>`. Relative secret targets resolve under
+`/run/secrets/`. When both job and service mount the same source at the
+same path, the job's `uid`, `gid` and `mode` win. Repeated declarations
+within the job must agree on those settings.
+
+If an older job expects a config at `/run/secrets/<alias>`, set `target`
+explicitly. Short-form configs and configs without a target now both
+mount at `/<alias>`.
+
+## Timeouts
+
+The default job timeout is `deployments.initJobs.maxDuration` (`10m`).
+A positive `timeout` on a job replaces it for that job. All jobs share
+a 15-minute deadline with deployment preparation, rollout, verification
+and pruning. Increasing the job timeout cannot extend that deadline.
+`deployments.pollInterval` defaults to `2s`.
+
+## Inspect a failure
+
+Open the deployment, find the failed attempt and choose **View logs** for
+the job. Jobs appear in execution order. If the job could not start, check
+the attempt diagnostic for image, registry or resource errors.
+
+**Logs can contain credentials.** Users with access to deployment details
+can request up to the last 64 KiB of original, unfiltered output. The UI
+indicates truncated or unavailable logs. Failure diagnostics can contain
+a shorter, masked excerpt. Missing logs do not change the job outcome.
+
+After fixing the cause, [retry the deployment](reconciler.md#retry-a-deployment)
+and verify that the job succeeded before checking the application rollout.

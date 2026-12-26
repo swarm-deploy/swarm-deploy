@@ -4,7 +4,7 @@ paths:
       operationId: getDeploymentFilters
       responses:
         '200':
-          description: Stack and service names with recorded desired-state deployments.
+          description: Stack names with deployment history and services targeted by at least one attempt.
           content:
             application/json:
               schema:
@@ -23,7 +23,7 @@ paths:
               minLength: 1
         - in: query
           name: service_name
-          description: Exact service names from the recorded desired configuration. Multiple values are combined with OR.
+          description: Exact service names targeted by any attempt. Multiple values are combined with OR.
           schema:
             type: array
             items:

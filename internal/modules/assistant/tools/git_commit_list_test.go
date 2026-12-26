@@ -13,7 +13,7 @@ import (
 )
 
 func TestListGitCommitsExecute(t *testing.T) {
-	tool := NewListGitCommits(&fakeGitRepository{
+	repository := &fakeGitRepository{
 		commits: []gitx.CommitMeta{
 			{
 				Hash:        "abc123",
@@ -30,17 +30,15 @@ func TestListGitCommitsExecute(t *testing.T) {
 				Time:        time.Date(2026, time.March, 27, 11, 0, 0, 0, time.UTC),
 			},
 		},
-	})
+	}
 
-	response, err := tool.Execute(context.Background(), routing.Request{
+	response, err := NewListGitCommits(repository).Execute(context.Background(), routing.Request{
 		Payload: listGitCommitsRequest{
 			Limit: intPointer(2),
 		},
 	})
 	require.NoError(t, err, "execute git_commit_list")
 
-	repository, ok := tool.repository.(*fakeGitRepository)
-	require.True(t, ok, "expected fake git repository")
 	assert.Equal(t, 1, repository.listCalled, "repository list should be called once")
 	assert.Equal(t, 2, repository.listLimit, "unexpected repository list limit")
 
@@ -57,30 +55,32 @@ func TestListGitCommitsExecute(t *testing.T) {
 	assert.Equal(t, "2026-03-27T11:00:00Z", payload.Commits[1].Time, "unexpected second commit time")
 }
 
-func TestListGitCommitsExecuteUsesDefaultLimit(t *testing.T) {
-	tool := NewListGitCommits(&fakeGitRepository{})
-
-	_, err := tool.Execute(context.Background(), routing.Request{
-		Payload: listGitCommitsRequest{},
-	})
-	require.NoError(t, err, "execute git_commit_list with default limit")
-
-	repository, ok := tool.repository.(*fakeGitRepository)
-	require.True(t, ok, "expected fake git repository")
-	assert.Equal(t, 1, repository.listCalled, "repository list should be called once")
-	assert.Equal(t, defaultGitCommitsLimit, repository.listLimit, "unexpected default limit")
-}
-
-func TestListGitCommitsExecuteFailsOnInvalidLimit(t *testing.T) {
-	tool := NewListGitCommits(&fakeGitRepository{})
-
-	_, err := tool.Execute(context.Background(), routing.Request{
-		Payload: map[string]any{
-			"limit": "abc",
-		},
-	})
-	require.Error(t, err, "expected parse error")
-	assert.Contains(t, err.Error(), "request payload has unexpected type", "unexpected error")
+func TestListGitCommitsExecuteLimits(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		limit     *int
+		wantLimit int
+	}{
+		{name: "default", wantLimit: 10},
+		{name: "above maximum", limit: intPointer(101), wantLimit: 100},
+		{name: "zero", limit: intPointer(0)},
+		{name: "negative", limit: intPointer(-1)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repository := &fakeGitRepository{}
+			_, err := NewListGitCommits(repository).Execute(t.Context(), routing.Request{
+				Payload: listGitCommitsRequest{Limit: tt.limit},
+			})
+			if tt.wantLimit == 0 {
+				require.ErrorContains(t, err, "limit must be > 0")
+				assert.Zero(t, repository.listCalled)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, 1, repository.listCalled)
+			assert.Equal(t, tt.wantLimit, repository.listLimit)
+		})
+	}
 }
 
 func intPointer(value int) *int {

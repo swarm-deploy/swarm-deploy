@@ -5,6 +5,7 @@ import { ApiError } from "../../api/client";
 import type { ServiceSpecResponse } from "../../api/types";
 import { fetchClusterInfo } from "../../api/cluster";
 import { fetchServiceResourceProfile, type ResourceProfile, type ResourceWindow } from "../../api/resourceProfiles";
+import { resolveAssistantContext } from "../../composables/useAssistantContext";
 import { formatNumber, t } from "../../i18n";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
@@ -20,6 +21,7 @@ const props = defineProps<{
 }>();
 const router = useRouter();
 const assistant = useAssistantStore();
+const serviceReference = computed(() => resolveAssistantContext(router.currentRoute.value));
 const enabled = ref(false);
 const window = ref<ResourceWindow>("24h");
 const profile = ref<ResourceProfile | null>(null);
@@ -127,9 +129,12 @@ function usageClass(value: number, limit: number) {
 }
 
 async function analyze() {
-  if (!assistant.enabled || assistant.pending || !profile.value) return;
-  const prompt = t("resourceProfiles.analyzePrompt", { service: props.service, window: window.value });
-  if (await openNewAssistantChat(router)) assistant.prefilledPrompt = prompt;
+  const reference = serviceReference.value;
+  if (!assistant.enabled || assistant.pending || !profile.value || reference?.type !== "service") return;
+  const text = t("resourceProfiles.analyzePrompt", { window: window.value });
+  if (await openNewAssistantChat(router, "prepared")) {
+    assistant.prefilledPrompt = { text, context: [reference] };
+  }
 }
 </script>
 
@@ -211,7 +216,7 @@ async function analyze() {
         <AppStatusBadge v-if="profile.signals.mem_trend === 'MONOTONIC_GROWTH' || profile.signals.leaking_containers.length > 0" variant="error" filled>{{ t('resourceProfiles.memoryLeak') }}</AppStatusBadge>
         <AppStatusBadge v-if="profile.signals.mem_skew_ratio > 2 || profile.signals.cpu_skew_ratio > 2" variant="warning" filled>{{ t('resourceProfiles.replicaSkew') }}</AppStatusBadge>
       </div>
-      <AppButton v-if="assistant.enabled" class="resource-analyze" variant="secondary" compact :disabled="assistant.pending" @click="analyze">{{ t('resourceProfiles.analyze') }}</AppButton>
+      <AppButton v-if="assistant.enabled && serviceReference?.type === 'service'" class="resource-analyze" variant="secondary" compact :disabled="assistant.pending" @click="analyze">{{ t('resourceProfiles.analyze') }}</AppButton>
     </div>
   </AppPanel>
 </template>

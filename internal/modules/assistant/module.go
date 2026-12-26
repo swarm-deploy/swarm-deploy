@@ -2,7 +2,9 @@ package assistant
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
@@ -13,6 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/postmortem"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -36,17 +39,34 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
+	"go.opentelemetry.io/otel"
+)
+
+// State describes the outcome of assistant initialization for the process lifetime.
+type State string
+
+const (
+	StateDisabled    State = "disabled"
+	StateAvailable   State = "available"
+	StateUnavailable State = "unavailable"
+
+	ragSubscription = "assistant-rag-index"
 )
 
 // Module contains assistant services exposed to application entrypoints.
 type Module struct {
+	// State determines whether entrypoints can call Service.
+	State State
+	// Service is absent when dedicated storage could not be initialized.
 	Service Assistant
+	// CanExplainDeployment enables the UI action that requires deployment_get.
+	CanExplainDeployment bool
 }
 
 // Container supplies dependencies required by the assistant module.
 type Container interface {
-	// GetStorage returns the shared database.
-	GetStorage() storage.Database
+	// GetAssistantStorage returns the database for assistant-owned persistence.
+	GetAssistantStorage() (db storage.Database, dedicated bool, err error)
 	GetMetrics() *metrics.Group
 	GetSwarm() *swarm.Swarm
 	// GetTaskLogs returns the shared task log parsing and filtering service.
@@ -74,7 +94,7 @@ func InitModule(
 	releases tools.ReleaseReader, profiles *usecase.ResourceProfiles, cronLauncher crondomain.Launcher,
 ) (*Module, error) {
 	if !cfg.Spec.Assistant.Enabled {
-		return &Module{Service: NewDisabledAssistant(localizer)}, nil
+		return &Module{State: StateDisabled, Service: NewDisabledAssistant(localizer)}, nil
 	}
 
 	temperature, err := cfg.Spec.Assistant.Model.OpenAI.ResolveTemperature()
@@ -90,7 +110,10 @@ func InitModule(
 	resourcesModule := cnt.GetResourcesModule()
 	gitopsModule := cnt.GetGitOpsModule()
 	eventModule := cnt.GetEventModule()
-	db := cnt.GetStorage()
+	db, dedicated, err := cnt.GetAssistantStorage()
+	if err != nil {
+		return unavailableModule(ctx, eventModule.Dispatcher, err)
+	}
 	artifactRepository := assistantrepository.NewArtifactRepository(db)
 	embeddingRepository := assistantrepository.NewEmbeddingRepository(db)
 	history := assistantrepository.NewConversationHistoryRepository(db)
@@ -101,10 +124,13 @@ func InitModule(
 		engine.CustomPromptSuffix(cfg.Spec.Assistant.SystemPrompt),
 	)
 	ragBundle, err := initRAG(
-		ctx, resourcesModule.ServiceStore, embeddingRepository, modelProvider,
+		ctx, resourcesModule.ServiceStore, embeddingRepository, modelProvider, dedicated,
 		cfg.Spec.Assistant.Model.EmbeddingName, cfg.Spec.Assistant.Model.OpenAI.BaseURL, cnt.GetMetrics().Assistant,
 	)
 	if err != nil {
+		if dedicated && ctx.Err() == nil && errors.Is(err, rag.ErrCacheRead) {
+			return unavailableModule(ctx, eventModule.Dispatcher, err)
+		}
 		return nil, err
 	}
 	postmortemService, err := initPostmortems(
@@ -137,6 +163,7 @@ func InitModule(
 		return nil, fmt.Errorf("initialize chat template: %w", err)
 	}
 	service := chat.NewService(chat.Config{
+		MessageContexts:         newMessageContextValidator(),
 		MarkdownRenderer:        chatRenderer,
 		Localizer:               localizer,
 		SystemTimezone:          cfg.Spec.System.Timezone.Location(),
@@ -158,14 +185,35 @@ func InitModule(
 	}, conversationStorage, resourcesModule.ServiceStore, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 
-	err = eventModule.Dispatcher.Subscribe(
-		events.TypeNameServiceCatalogUpdated, "assistant-rag-index", dispatcher.External(ragBundle.subscriber),
+	return moduleWithIndex(eventModule.Dispatcher, &Module{
+		State: StateAvailable, Service: service, CanExplainDeployment: toolExecutor.DeploymentGetAllowed(),
+	}, dispatcher.External(ragBundle.subscriber))
+}
+
+func newMessageContextValidator() *messagecontext.MessageContextValidator {
+	return messagecontext.NewMessageContextValidator(
+		otel.Tracer("github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"),
+		messagecontext.LimitRule{}, messagecontext.ReferencesRule{}, messagecontext.DuplicatesRule{},
 	)
-	if err != nil {
+}
+
+func moduleWithIndex(bus dispatcher.Dispatcher, mod *Module, index dispatcher.Subscriber) (*Module, error) {
+	if err := bus.Subscribe(events.TypeNameServiceCatalogUpdated, ragSubscription, index); err != nil {
 		return nil, fmt.Errorf("subscribe assistant RAG index: %w", err)
 	}
+	return mod, nil
+}
 
-	return &Module{Service: service}, nil
+// The index is derived from the durable catalog. Acknowledge even pre-existing
+// deliveries under the original ID. Restore checks the latest catalog on restart.
+type unavailableIndex struct{}
+
+func (unavailableIndex) Handle(context.Context, events.Envelope) error { return nil }
+
+func unavailableModule(ctx context.Context, bus dispatcher.Dispatcher, cause error) (*Module, error) {
+	slog.ErrorContext(ctx, "[assistant] dedicated storage unavailable, restart after repairing the database",
+		slog.Any("err", cause))
+	return moduleWithIndex(bus, &Module{State: StateUnavailable}, unavailableIndex{})
 }
 
 type ragComponents struct {
@@ -179,6 +227,7 @@ func initRAG(
 	store rag.ServiceStore,
 	embeddingRepository domain.EmbeddingRepository,
 	embedder domain.Embedder,
+	dedicated bool,
 	embeddingModelName string,
 	baseURL string,
 	observer rag.Observer,
@@ -193,6 +242,9 @@ func initRAG(
 	subscriber := rag.NewIndexSubscriber(
 		store, embedder, modelName, baseURL, index, embeddingRepository, observer,
 	)
+	if dedicated && restorer.NeedsReconciliation() {
+		subscriber.ReconcileOnNextUpdate()
+	}
 	return &ragComponents{
 		retriever:  retriever,
 		subscriber: subscriber,

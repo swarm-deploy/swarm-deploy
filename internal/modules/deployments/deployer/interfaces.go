@@ -17,6 +17,8 @@ import (
 
 // Result contains observable results produced while deploying one stack.
 type Result struct {
+	// ImageDigests maps short service names to image digests confirmed by running tasks.
+	ImageDigests map[string]string
 	// SpecificationOnlyServices were verified for spec acceptance without checking task health.
 	SpecificationOnlyServices []string
 	// Verification contains the known rollout obligations produced by execution.

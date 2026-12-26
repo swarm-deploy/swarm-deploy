@@ -1,5 +1,4 @@
-// Command seednodeincident seeds or removes a deterministic historical 3-node disconnect incident
-// in the isolated testenv experiment SQLite store and Node Journal gRPC service.
+// Command seednodeincident manages incident fixtures in the isolated experiment store.
 package main
 
 import (
@@ -26,6 +25,7 @@ import (
 )
 
 const (
+	messengerAlertID      = "388ecff5-af5e-42af-92de-1ab545ca104a"
 	defaultIncidentAge    = 48 * time.Hour
 	recoveryDelay         = 2 * time.Second
 	containerDieOffset    = 20 * time.Second
@@ -70,16 +70,16 @@ var fixtureNodes = []fixtureNode{
 }
 
 type seedEvidence struct {
-	// AlertIDs lists the three seeded resolved node_disconnected alert IDs.
+	// AlertIDs lists the seeded resolved alerts.
 	AlertIDs []string `json:"alert_ids"`
-	// NodeIDs lists the three affected Swarm node IDs.
-	NodeIDs []string `json:"node_ids"`
-	// OpenedAt is the UTC timestamp when the simulated disconnect was detected.
+	// NodeIDs lists nodes in a disconnect fixture.
+	NodeIDs []string `json:"node_ids,omitempty"`
+	// OpenedAt is the UTC timestamp when the incident was detected.
 	OpenedAt time.Time `json:"opened_at"`
-	// ResolvedAt is the UTC timestamp when all three nodes reconnected.
+	// ResolvedAt is the UTC timestamp when the incident resolved.
 	ResolvedAt time.Time `json:"resolved_at"`
 	// EventsPerNode reports how many journal events were appended and verified per node.
-	EventsPerNode int `json:"events_per_node"`
+	EventsPerNode int `json:"events_per_node,omitzero"`
 }
 
 func main() {
@@ -91,6 +91,8 @@ func main() {
 
 func run(args []string) error {
 	fs := flag.NewFlagSet("seednodeincident", flag.ContinueOnError)
+	messenger := fs.Bool("messenger", false, "manage the messenger alert instead of the node incident")
+	openedAt := fs.String("opened-at", "", "RFC3339 time of the observed bot exit for the messenger fixture")
 	action := fs.String("action", "seed", "seed or cleanup")
 	dataDir := fs.String("data-dir", "", "directory containing swarm-deploy.sqlite")
 	journalEndpoint := fs.String("journal-endpoint", "127.0.0.1:19090", "Node Journal gRPC endpoint")
@@ -116,15 +118,23 @@ func run(args []string) error {
 
 	switch strings.TrimSpace(*action) {
 	case "cleanup":
+		if *messenger {
+			return deleteAlerts(ctx, db, messengerAlertID)
+		}
 		return cleanupAlerts(ctx, db)
 	case "seed":
-		if *age <= 0 {
-			return errors.New("age must be positive")
+		var evidence seedEvidence
+		if *messenger {
+			evidence, err = seedMessenger(ctx, db, *openedAt)
+		} else {
+			if *age <= 0 {
+				return errors.New("age must be positive")
+			}
+			opened := time.Now().UTC().Add(-*age).Truncate(time.Second)
+			evidence, err = seedAll(ctx, db, strings.TrimSpace(*journalEndpoint), opened)
 		}
-		opened := time.Now().UTC().Add(-*age).Truncate(time.Second)
-		evidence, seedErr := seedAll(ctx, db, strings.TrimSpace(*journalEndpoint), opened)
-		if seedErr != nil {
-			return seedErr
+		if err != nil {
+			return err
 		}
 		encoded, marshalErr := json.Marshal(evidence)
 		if marshalErr != nil {
@@ -135,6 +145,32 @@ func run(args []string) error {
 	default:
 		return fmt.Errorf("unsupported action %q", *action)
 	}
+}
+
+func seedMessenger(ctx context.Context, db storage.Database, openedAt string) (seedEvidence, error) {
+	opened, err := time.Parse(time.RFC3339Nano, openedAt)
+	if err != nil {
+		return seedEvidence{}, fmt.Errorf("parse opened-at: %w", err)
+	}
+	if err = deleteAlerts(ctx, db, messengerAlertID); err != nil {
+		return seedEvidence{}, err
+	}
+	recovered := opened.Add(time.Second)
+	const kind = alertdomain.AlertKindMessengerUnavailable
+	err = alertrepository.NewSQLStore(db).Create(ctx, alertdomain.Alert{
+		ID: messengerAlertID, Fingerprint: alertdomain.MessengerFingerprint(kind, "telegram"),
+		Kind: kind, ResourceType: alertdomain.ResourceTypeMessenger, ResourceID: "telegram",
+		Title: "Messenger unavailable", Message: "Messenger connection failed", ErrorCode: "connection_failed",
+		Status: alertdomain.AlertStatusResolved, Occurrences: 1, OpenedAt: opened, UpdatedAt: recovered,
+		ResolvedAt: &recovered, OpenEventID: "evt-telegram-open", LatestEventID: "evt-telegram-recovered",
+		Resolution: &alertdomain.AlertResolution{
+			Reason: alertdomain.ResolutionReasonRecovered, Message: "Messenger connectivity recovered",
+		},
+	})
+	if err != nil {
+		return seedEvidence{}, fmt.Errorf("create messenger alert: %w", err)
+	}
+	return seedEvidence{AlertIDs: []string{messengerAlertID}, OpenedAt: opened, ResolvedAt: recovered}, nil
 }
 
 func seedAll(
@@ -204,6 +240,10 @@ func cleanupAlerts(ctx context.Context, db storage.Database) error {
 	for _, node := range fixtureNodes {
 		ids = append(ids, node.alertID)
 	}
+	return deleteAlerts(ctx, db, ids...)
+}
+
+func deleteAlerts(ctx context.Context, db storage.Database, ids ...any) error {
 	query, args, err := db.Dialect().Delete("alerts").Prepared(true).
 		Where(goqu.C("id").In(ids...)).ToSQL()
 	if err != nil {

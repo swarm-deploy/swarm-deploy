@@ -14,34 +14,37 @@ var (
 	rn5AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn103AllowedHeaders = map[string]string{
-		"PUT": "Content-Type",
+	rn8AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
 	}
 	rn104AllowedHeaders = map[string]string{
+		"PUT": "Content-Type",
+	}
+	rn105AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn3AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn14AllowedHeaders = map[string]string{
+	rn17AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn10AllowedHeaders = map[string]string{
+	rn13AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn12AllowedHeaders = map[string]string{
+	rn15AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn20AllowedHeaders = map[string]string{
+	rn23AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn22AllowedHeaders = map[string]string{
+	rn25AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn111AllowedHeaders = map[string]string{
+	rn112AllowedHeaders = map[string]string{
 		"POST": "Idempotency-Key",
 	}
-	rn108AllowedHeaders = map[string]string{
+	rn109AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 )
@@ -390,6 +393,33 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											break
 										}
 										switch elem[0] {
+										case 'c': // Prefix: "cancel"
+
+											if l := len("cancel"); len(elem) >= l && elem[0:l] == "cancel" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch r.Method {
+												case "POST":
+													s.handleCancelAssistantChatRequest([1]string{
+														args[0],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "POST",
+														allowedHeaders: rn8AllowedHeaders,
+														acceptPost:     "application/json",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+
 										case 'e': // Prefix: "export.md"
 
 											if l := len("export.md"); len(elem) >= l && elem[0:l] == "export.md" {
@@ -462,7 +492,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "PUT",
-														allowedHeaders: rn103AllowedHeaders,
+														allowedHeaders: rn104AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -489,7 +519,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "PUT",
-														allowedHeaders: rn104AllowedHeaders,
+														allowedHeaders: rn105AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -1341,7 +1371,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "DELETE,PUT",
-													allowedHeaders: rn14AllowedHeaders,
+													allowedHeaders: rn17AllowedHeaders,
 													acceptPost:     "",
 													acceptPatch:    "",
 												})
@@ -1570,7 +1600,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "POST",
-															allowedHeaders: rn10AllowedHeaders,
+															allowedHeaders: rn13AllowedHeaders,
 															acceptPost:     "application/json",
 															acceptPatch:    "",
 														})
@@ -1632,7 +1662,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn12AllowedHeaders,
+											allowedHeaders: rn15AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -2008,7 +2038,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "DELETE,GET,PUT",
-															allowedHeaders: rn20AllowedHeaders,
+															allowedHeaders: rn23AllowedHeaders,
 															acceptPost:     "",
 															acceptPatch:    "",
 														})
@@ -2042,7 +2072,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "DELETE,PUT",
-													allowedHeaders: rn22AllowedHeaders,
+													allowedHeaders: rn25AllowedHeaders,
 													acceptPost:     "",
 													acceptPatch:    "",
 												})
@@ -2175,7 +2205,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn111AllowedHeaders,
+													allowedHeaders: rn112AllowedHeaders,
 													acceptPost:     "",
 													acceptPatch:    "",
 												})
@@ -2214,7 +2244,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "PUT",
-														allowedHeaders: rn108AllowedHeaders,
+														allowedHeaders: rn109AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -2561,7 +2591,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 						r.name = GetAssistantSuggestionsOperation
 						r.summary = ""
 						r.operationID = "getAssistantSuggestions"
-						r.operationGroup = ""
+						r.operationGroup = "Assistant"
 						r.pathPattern = "/api/assistant/suggestions"
 						r.args = args
 						r.count = 0
@@ -2730,7 +2760,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									r.name = ListAssistantArtifactsOperation
 									r.summary = ""
 									r.operationID = "listAssistantArtifacts"
-									r.operationGroup = ""
+									r.operationGroup = "Assistant"
 									r.pathPattern = "/api/v1/assistant/artifacts"
 									r.args = args
 									r.count = 0
@@ -2754,7 +2784,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									r.name = AssistantChatOperation
 									r.summary = ""
 									r.operationID = "assistantChat"
-									r.operationGroup = ""
+									r.operationGroup = "Assistant"
 									r.pathPattern = "/api/v1/assistant/chat"
 									r.args = args
 									r.count = 0
@@ -2778,7 +2808,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										r.name = ListAssistantChatsOperation
 										r.summary = ""
 										r.operationID = "listAssistantChats"
-										r.operationGroup = ""
+										r.operationGroup = "Assistant"
 										r.pathPattern = "/api/v1/assistant/chats"
 										r.args = args
 										r.count = 0
@@ -2811,7 +2841,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											r.name = GetAssistantChatOperation
 											r.summary = ""
 											r.operationID = "getAssistantChat"
-											r.operationGroup = ""
+											r.operationGroup = "Assistant"
 											r.pathPattern = "/api/v1/assistant/chats/{conversationID}"
 											r.args = args
 											r.count = 1
@@ -2833,6 +2863,31 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											break
 										}
 										switch elem[0] {
+										case 'c': // Prefix: "cancel"
+
+											if l := len("cancel"); len(elem) >= l && elem[0:l] == "cancel" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch method {
+												case "POST":
+													r.name = CancelAssistantChatOperation
+													r.summary = "Stop generating a specific reply"
+													r.operationID = "cancelAssistantChat"
+													r.operationGroup = "Assistant"
+													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/cancel"
+													r.args = args
+													r.count = 1
+													return r, true
+												default:
+													return
+												}
+											}
+
 										case 'e': // Prefix: "export.md"
 
 											if l := len("export.md"); len(elem) >= l && elem[0:l] == "export.md" {
@@ -2848,7 +2903,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = ExportAssistantChatMarkdownOperation
 													r.summary = ""
 													r.operationID = "exportAssistantChatMarkdown"
-													r.operationGroup = ""
+													r.operationGroup = "Assistant"
 													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/export.md"
 													r.args = args
 													r.count = 1
@@ -2873,7 +2928,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = GenerateAssistantPostmortemOperation
 													r.summary = ""
 													r.operationID = "generateAssistantPostmortem"
-													r.operationGroup = ""
+													r.operationGroup = "Assistant"
 													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/postmortem"
 													r.args = args
 													r.count = 1
@@ -2898,7 +2953,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = MarkAssistantChatReadOperation
 													r.summary = ""
 													r.operationID = "markAssistantChatRead"
-													r.operationGroup = ""
+													r.operationGroup = "Assistant"
 													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/read"
 													r.args = args
 													r.count = 1
@@ -2923,7 +2978,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = RenameAssistantChatOperation
 													r.summary = ""
 													r.operationID = "renameAssistantChat"
-													r.operationGroup = ""
+													r.operationGroup = "Assistant"
 													r.pathPattern = "/api/v1/assistant/chats/{conversationID}/title"
 													r.args = args
 													r.count = 1
@@ -2955,7 +3010,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									r.name = SearchAssistantPostmortemsOperation
 									r.summary = ""
 									r.operationID = "searchAssistantPostmortems"
-									r.operationGroup = ""
+									r.operationGroup = "Assistant"
 									r.pathPattern = "/api/v1/assistant/postmortems"
 									r.args = args
 									r.count = 0
@@ -2989,7 +3044,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										r.name = GetAssistantPostmortemOperation
 										r.summary = ""
 										r.operationID = "getAssistantPostmortem"
-										r.operationGroup = ""
+										r.operationGroup = "Assistant"
 										r.pathPattern = "/api/v1/assistant/postmortems/{postmortemID}"
 										r.args = args
 										r.count = 1
@@ -3016,7 +3071,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									r.name = GetAssistantUsageOperation
 									r.summary = "Read assistant token totals grouped by chat creation date"
 									r.operationID = "getAssistantUsage"
-									r.operationGroup = ""
+									r.operationGroup = "Assistant"
 									r.pathPattern = "/api/v1/assistant/usage"
 									r.args = args
 									r.count = 0
