@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -104,4 +106,36 @@ func TestPrepareDoesNotPersistInlineConfigContent(t *testing.T) {
 	assert.Equal(t, "settings", changes[0].ResourceName)
 	assert.Equal(t, "content", changes[0].Field)
 	assert.True(t, changes[0].Redacted)
+}
+
+func TestPrepareIgnoresSecuritySourceOnlyChanges(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"policy.json", "renamed.json"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(`{"defaultAction":"SCMP_ACT_ERRNO"}`), 0o600))
+	}
+	manifest := filepath.Join(dir, "stack.yaml")
+	prepare := func(options string) Prepared {
+		t.Helper()
+		require.NoError(t, os.WriteFile(manifest, []byte("services:\n  app:\n    image: alpine\n    "+options+"\n"), 0o600))
+		file, err := compose.NewFileLoader().Load(t.Context(), manifest)
+		require.NoError(t, err)
+		prepared, err := Prepare(*file)
+		require.NoError(t, err)
+		return prepared
+	}
+	for _, tc := range []struct{ name, before, after string }{
+		{"empty list", "", "security_opt: []"},
+		{"renamed profile", "security_opt: [seccomp=policy.json]", "security_opt: [seccomp=./renamed.json]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after := prepare(tc.before), prepare(tc.after)
+			assert.Equal(t, before.Digest, after.Digest)
+			assert.Equal(t, before.ServiceDigests, after.ServiceDigests)
+			if tc.before != "" {
+				raw, err := after.Definition.MarshalYAML()
+				require.NoError(t, err)
+				assert.Contains(t, string(raw), "seccomp=./renamed.json")
+			}
+		})
+	}
 }

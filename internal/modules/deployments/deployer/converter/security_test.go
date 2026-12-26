@@ -22,6 +22,9 @@ func TestServiceSecurityOptions(t *testing.T) {
     credential_spec: {file: example.json}
   peer:
     image: alpine
+  empty:
+    image: alpine
+    security_opt: []
 `)
 	require.NoError(t, os.WriteFile(manifest, raw, 0o600))
 	policy := []byte(`{"defaultAction":"SCMP_ACT_ERRNO","syscalls":[]}`)
@@ -37,9 +40,11 @@ func TestServiceSecurityOptions(t *testing.T) {
 		AppArmor:        &dockerswarm.AppArmorOpts{Mode: dockerswarm.AppArmorModeDisabled},
 		Seccomp:         &dockerswarm.SeccompOpts{Mode: dockerswarm.SeccompModeCustom, Profile: policy},
 	}, spec.TaskTemplate.ContainerSpec.Privileges)
-	peer, err := convertService("demo", file.Compose.Services[1], nil, networks, resources.Resolved{})
-	require.NoError(t, err)
-	assert.Nil(t, peer.TaskTemplate.ContainerSpec.Privileges)
+	for _, service := range file.Compose.Services[1:] {
+		peer, err := convertService("demo", service, nil, networks, resources.Resolved{})
+		require.NoError(t, err)
+		assert.Nil(t, peer.TaskTemplate.ContainerSpec.Privileges, service.Name)
+	}
 	unresolved := parseStack(t, string(raw))
 	_, err = convertService("demo", unresolved.Services[0], nil, networks, resources.Resolved{})
 	require.ErrorContains(t, err, "seccomp profile not loaded")

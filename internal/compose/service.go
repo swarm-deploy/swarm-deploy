@@ -241,6 +241,10 @@ func (s *Service) normalizeCommands() error {
 func normalizeServices(services []Service) {
 	for i := range services {
 		service := &services[i]
+		if opts := service.SecurityOpt; opts != nil && !opts.NoNewPrivileges && !opts.DisableAppArmor &&
+			opts.SeccompFile == "" && opts.SeccompDigest == "" {
+			service.SecurityOpt = nil
+		}
 		if service.Healthcheck != nil {
 			health := service.Healthcheck.Canonical()
 			service.Healthcheck = &health

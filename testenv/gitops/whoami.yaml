@@ -1,6 +1,7 @@
 services:
   whoami:
     image: traefik/whoami:v1.11.0
+    # Requires Docker Engine API 1.44 or later.
     security_opt: [no-new-privileges]
     x-swarm-deploy-release:
       source: testenv

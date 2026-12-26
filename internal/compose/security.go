@@ -26,36 +26,58 @@ type SecurityOptions struct {
 }
 
 func (s *SecurityOptions) UnmarshalYAML(node *yaml.Node) error {
-	var entries []string
+	// Decoding into []string silently drops null list items.
+	var entries []*string
 	if err := node.Decode(&entries); err != nil {
 		return fmt.Errorf("security_opt: expected a list of strings: %w", err)
 	}
 	for _, entry := range entries {
-		key, value, hasValue := strings.Cut(entry, "=")
-		if !hasValue {
-			key, value, hasValue = strings.Cut(entry, ":")
+		if entry == nil {
+			return fmt.Errorf("security_opt: expected a string, got null")
 		}
-		switch key {
-		case "no-new-privileges":
-			if s.NoNewPrivileges || (hasValue && value != "true") {
-				return fmt.Errorf("security_opt: expected a single no-new-privileges or no-new-privileges=true")
-			}
-			s.NoNewPrivileges = true
-		case "apparmor":
-			if s.DisableAppArmor || value != "unconfined" {
-				return fmt.Errorf("security_opt: expected a single apparmor=unconfined")
-			}
-			s.DisableAppArmor = true
-		case "seccomp":
-			if s.SeccompFile != "" || !filepath.IsLocal(value) || value == "unconfined" || value == "default" {
-				return fmt.Errorf("security_opt: expected a single relative seccomp profile path")
-			}
-			s.SeccompFile = value
-		default:
-			return fmt.Errorf("security_opt: unsupported option")
+		if err := s.add(*entry); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func (s *SecurityOptions) add(entry string) error {
+	key, value, hasValue := strings.Cut(entry, "=")
+	if !hasValue {
+		key, value, hasValue = strings.Cut(entry, ":")
+	}
+	switch key {
+	case "no-new-privileges":
+		if s.NoNewPrivileges || (hasValue && value != "true") {
+			return fmt.Errorf("security_opt: expected a single no-new-privileges or no-new-privileges=true")
+		}
+		s.NoNewPrivileges = true
+	case "apparmor":
+		if s.DisableAppArmor || value != "unconfined" {
+			return fmt.Errorf("security_opt: expected a single apparmor=unconfined")
+		}
+		s.DisableAppArmor = true
+	case "seccomp":
+		if s.SeccompFile != "" || !filepath.IsLocal(value) || value == "unconfined" || value == "default" {
+			return fmt.Errorf("security_opt: expected a single relative seccomp profile path")
+		}
+		s.SeccompFile = value
+	default:
+		return fmt.Errorf("security_opt: unsupported option")
+	}
+	return nil
+}
+
+// Only the loaded profile identifies the policy. Keep its source path in
+// the original definition for deployment history and YAML export.
+func (s *SecurityOptions) forDigest() *SecurityOptions {
+	if s == nil || s.SeccompDigest == "" {
+		return s
+	}
+	opts := *s
+	opts.SeccompFile = ""
+	return &opts
 }
 
 func (s SecurityOptions) MarshalYAML() (any, error) {

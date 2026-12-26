@@ -53,7 +53,7 @@ func TestSecurityProfileRevision(t *testing.T) {
 }
 
 func TestRejectInvalidSecurityOptions(t *testing.T) {
-	for _, entry := range []string{"label=disable", "apparmor=custom", "no-new-privileges=false",
+	for _, entry := range []string{"null", "no-new-privileges, ~", "label=disable", "apparmor=custom", "no-new-privileges=false",
 		"no-new-privileges, no-new-privileges:true", "apparmor=unconfined, apparmor=unconfined",
 		"seccomp=a, seccomp=b", "seccomp=unconfined", "seccomp=/etc/policy", "seccomp=../policy", "seccomp="} {
 		t.Run(entry, func(t *testing.T) {
