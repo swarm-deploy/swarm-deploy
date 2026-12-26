@@ -206,7 +206,6 @@ describe("TopBar search", () => {
     await toggle.trigger("click");
 
     expect(toggle.attributes("aria-expanded")).toBe("true");
-    expect(wrapper.get(".topbar-search").classes()).toContain("mobile-open");
     expect(document.activeElement).toBe(wrapper.get('input[type="search"]').element);
     wrapper.unmount();
   });
@@ -243,7 +242,6 @@ describe("TopBar search", () => {
 
     expect(wrapper.get(".topbar-mobile-title").text()).toBe("Realtime");
     expect(wrapper.get(".topbar-mobile-status").text()).toBe("Live");
-    expect(wrapper.get(".topbar-mobile-status").classes()).not.toContain("live-indicator--paused");
     wrapper.unmount();
   });
 });

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -77,15 +75,6 @@ describe("Assistant Drawer", () => {
     await flushPromises();
     expect(wrapper.find(".assistant-chat-form").exists()).toBe(true);
     wrapper.unmount();
-  });
-
-  it("keeps every history actions trigger in a fixed-width flex column", () => {
-    const stylesheet = readFileSync("src/style.css", "utf8");
-    const rule = stylesheet.match(/\.assistant-history-actions-trigger\s*\{([^}]*)\}/)?.[1];
-
-    expect(rule).toContain("flex-grow: 0");
-    expect(rule).toContain("flex-shrink: 0");
-    expect(rule).toContain("flex-basis: 28px");
   });
 
   it.each([
@@ -760,7 +749,6 @@ describe("Assistant Drawer", () => {
     );
     const renderedOptions = wrapper.findAll(".assistant-selection-option");
     expect(renderedOptions.every((option) => option.attributes("disabled") !== undefined)).toBe(true);
-    expect(renderedOptions[1].classes()).toContain("selected");
     wrapper.unmount();
   });
 
@@ -1481,7 +1469,6 @@ describe("Assistant unread replies", () => {
     const markRead = vi.spyOn(assistantApi, "markAssistantChatRead").mockImplementation(() =>
       new Promise<void>((resolve) => { finishRead = resolve; }));
     const { wrapper, router } = await mountDrawer("/?assistant=chats");
-    expect(wrapper.get(".assistant-history-title").classes()).toContain("unread");
     expect(wrapper.find(".assistant-history-unread-dot").exists()).toBe(true);
     expect(wrapper.find(".assistant-history-actions-trigger").exists()).toBe(true);
 
@@ -1513,7 +1500,6 @@ describe("Assistant unread replies", () => {
     finishRead();
     await flushPromises();
     expect(wrapper.find(".assistant-history-unread-dot").exists()).toBe(false);
-    expect(wrapper.get(".assistant-history-title").classes()).not.toContain("unread");
     resolveStaleList({ chats: [{ ...chat, unread: true }] });
     await flushPromises();
     expect(wrapper.find(".assistant-history-unread-dot").exists()).toBe(false);

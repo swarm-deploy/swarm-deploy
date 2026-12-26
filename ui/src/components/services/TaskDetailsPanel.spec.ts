@@ -87,7 +87,6 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.find("#task-environment-panel").exists()).toBe(false);
     expect(wrapper.find("#task-overview-title").exists()).toBe(false);
     expect(wrapper.get(".realtime-task-runtime").findAll(":scope > div")).toHaveLength(3);
-    expect(wrapper.get(".realtime-task-runtime .app-status-badge").classes()).not.toContain("app-status-badge--filled");
     expect(wrapper.get(".realtime-task-identifiers").text()).not.toContain("Slot");
     expect(wrapper.find(".task-resource-timeline-stub").exists()).toBe(false);
   });
@@ -200,7 +199,6 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.get(".realtime-task-event summary").text()).toContain("Container ran out of memory");
     expect(wrapper.get(".realtime-task-event summary").text()).not.toContain("container oom");
     expect(wrapper.get(".realtime-task-event-severity").text()).toBe("Critical");
-    expect(wrapper.get(".realtime-task-event-severity").classes()).toContain("realtime-task-event-severity--error");
     expect(wrapper.find(".realtime-task-event .app-status-badge").exists()).toBe(false);
 
     await wrapper.get(".realtime-task-event summary").trigger("click");

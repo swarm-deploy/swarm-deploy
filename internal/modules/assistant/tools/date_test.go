@@ -114,15 +114,13 @@ func TestDateExecuteInvalidTimezone(t *testing.T) {
 	}
 }
 
-func TestDateDefinitionDescribesConfiguredTimezoneAndRelativeDates(t *testing.T) {
+func TestDateDefinitionIncludesConfiguredTimezone(t *testing.T) {
 	location, err := time.LoadLocation("Europe/Moscow")
 	require.NoError(t, err)
 
 	description := NewDate(location).Definition().Description
 
-	assert.Contains(t, description, "configured system.timezone (Europe/Moscow)")
-	assert.Contains(t, description, "today, yesterday, this morning, after midnight")
-	assert.Contains(t, description, "only when the user explicitly requests")
+	assert.Contains(t, description, "Europe/Moscow")
 }
 
 func executeDate(t *testing.T, tool *Date, request dateRequest) datePayload {

@@ -362,7 +362,7 @@ secrets:
     file: ./token
 `), 0o600), "write compose")
 
-	currentName := NewRotator().buildRotatedObjectName("app", "token", "./token", []byte("current-token"), 8, false)
+	const currentName = "app-token-ef6036bf"
 	liveSecrets := []swarm.Secret{
 		managedSecret("old", "app-token-old", "token", now.Add(-2*time.Hour)),
 		managedSecret("current", currentName, "token", now.Add(-time.Hour)),
@@ -605,14 +605,7 @@ configs:
 	require.NoError(t, reconcileErr, "reconcile")
 	require.NotNil(t, preparedCompose, "expected prepared compose during deploy")
 
-	expectedConfigName := NewRotator().buildRotatedObjectName(
-		"app",
-		"app-config",
-		"./config/app.yaml",
-		[]byte("version: new\n"),
-		8,
-		false,
-	)
+	const expectedConfigName = "app-app-config-b93ba019"
 	assert.Equal(t, expectedConfigName, preparedCompose.Configs["app-config"].Name, "rotated config name should use new file content")
 
 	stackState, exists := readSQLState(t, stateStore).Stacks["app"]

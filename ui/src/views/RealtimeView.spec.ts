@@ -206,11 +206,6 @@ describe("RealtimeView", () => {
     expect(wrapper.text()).toContain("Standalone");
     const badges = wrapper.findAll(".realtime-state-cell .app-status-badge");
     expect(badges.map((badge) => badge.text())).toEqual(["2/2", "1/2", "0/0", "3/2"]);
-    expect(badges.every((badge) => badge.classes().includes("app-status-badge--filled"))).toBe(true);
-    expect(badges[0].classes()).toContain("app-status-badge--success");
-    expect(badges[1].classes()).toContain("app-status-badge--warning");
-    expect(badges[2].classes()).toContain("app-status-badge--success");
-    expect(badges[3].classes()).toContain("app-status-badge--warning");
     expect(wrapper.findAll(".realtime-services-table > thead th").map((header) => header.text())).toEqual([
       "Service",
       "Stack",
@@ -836,7 +831,6 @@ describe("Realtime service restart", () => {
     expect(apiMocks.fetchSwarmServices).toHaveBeenCalledTimes(2);
     const badge = wrapper.get(".realtime-state-cell .app-status-badge");
     expect(badge.text()).toBe(failure ? "0/0" : "0/4");
-    expect(badge.classes()).toContain(failure ? "app-status-badge--success" : "app-status-badge--error");
     if (failure) {
       expect(wrapper.get('[role="alert"]').text()).toContain(failure);
       expect(wrapper.get('[role="alert"]').text()).toContain("Replica state may have changed");

@@ -186,7 +186,7 @@ func TestToolCallWithoutExecutorDefinitionIsRejected(t *testing.T) {
 
 func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) {
 	const sensitiveText = "private-user-value"
-	definition := routing.ToolDefinition{
+	definition := domain.ModelTool{
 		Name:        "service_logs_get",
 		Description: "Returns service logs.",
 		ParametersJSONSchema: map[string]any{
@@ -202,19 +202,19 @@ func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) 
 			{Role: "user", Content: sensitiveText},
 			{Role: "tool", Content: "runtime-result", Name: "service_logs_get", ToolCallID: "tool-1"},
 		},
-		Tools: modelTools([]routing.ToolDefinition{definition}),
+		Tools: []domain.ModelTool{definition},
 	}
 	prepared := preparedRequestSizes{
-		systemPromptChars: textChars("system"),
-		userMessageChars:  textChars(sensitiveText),
+		systemPromptChars: 6,
+		userMessageChars:  18,
 		messageCount:      2,
 	}
 	diagnostics := calculateModelRequestDiagnostics(request, prepared)
 
 	assert.Equal(t, 1, diagnostics.toolCount)
-	assert.Equal(t, toolDefinitionsChars(modelTools([]routing.ToolDefinition{definition})), diagnostics.toolsChars)
-	assert.Equal(t, modelMessageChars(request.Messages[2]), diagnostics.historyChars)
-	assert.Equal(t, len(request.Messages), diagnostics.messageCount)
+	assert.Equal(t, 139, diagnostics.toolsChars, "serialized tool name, description and parameters")
+	assert.Equal(t, 36, diagnostics.historyChars, "tool result, name and call ID")
+	assert.Equal(t, 3, diagnostics.messageCount)
 	assert.NotContains(t, fmt.Sprint(diagnostics), sensitiveText, "diagnostics must contain only numeric values")
 }
 

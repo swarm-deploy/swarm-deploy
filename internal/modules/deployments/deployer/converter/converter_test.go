@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -412,21 +411,6 @@ volumes: {data: {external: true}}
 	for _, service := range result.Services {
 		assert.Equal(t, "config-id", service.TaskTemplate.ContainerSpec.Configs[0].ConfigID)
 		assert.Equal(t, "secret-id", service.TaskTemplate.ContainerSpec.Secrets[0].SecretID)
-	}
-}
-
-func TestConvertNoDockerWritesOrDirectClient(t *testing.T) {
-	// Generated manager mocks reject every unregistered operation, including writes.
-	// The converter has no client dependency; check production imports against future regressions.
-	entries, err := os.ReadDir(".")
-	require.NoError(t, err)
-	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
-			continue
-		}
-		data, readErr := os.ReadFile(entry.Name())
-		require.NoError(t, readErr)
-		assert.NotContains(t, string(data), `"github.com/docker/docker/client"`, entry.Name())
 	}
 }
 

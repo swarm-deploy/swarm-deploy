@@ -30,7 +30,12 @@ apply: by file patterns
 
 - Put all user-facing UI text in the i18n catalogs; do not hardcode labels, messages, placeholders, tooltips, or accessibility text in Vue and TypeScript files.
 - Add or update the same translation key in both `ui/src/i18n/en.json` and `ui/src/i18n/ru.json` in the same change. If a technical term intentionally stays identical, keep it explicit in both catalogs.
-- Cover new navigation labels, tabs, and primary actions with locale-aware tests so missing translations are caught before merge.
+- Keep catalog parity, non-empty translations and interpolation checks in `ui/src/i18n/catalogs.spec.ts`. Add locale-specific cases only for distinct behavior such as pluralization.
+
+# UI testing
+
+- Follow [the shared testing rules](testing.md). Prioritize action targets, disabled mutations, stale responses, navigation and keyboard accessibility.
+- Exercise user actions and check their effects. Prefer roles and accessible names for locating controls. Avoid assertions on CSS classes, layout, source text and exact copy. Verify visual changes in the browser.
 
 # Accessibility and verification
 

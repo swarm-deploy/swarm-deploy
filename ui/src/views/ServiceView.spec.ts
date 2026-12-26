@@ -3,6 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
+import AppStatusBadge from "../components/common/AppStatusBadge.vue";
 import DeploymentDetailsModal from "../components/overview/DeploymentDetailsModal.vue";
 import SecretDetailsView from "./SecretDetailsView.vue";
 import ServiceConfigView from "./ServiceConfigView.vue";
@@ -173,7 +174,6 @@ describe("ServiceView", () => {
     expect(header.get(".app-action-menu-items").text()).toBe("Pause sync");
     expect(header.find(".app-action-menu-items a").exists()).toBe(false);
     expect(header.findAll(".app-status-badge").map((badge) => badge.text())).toEqual(["2 / 2 replicas"]);
-    expect(header.get(".app-status-badge").classes()).toContain("app-status-badge--success");
     expect(header.get('a[href="/stacks/infra"]').text()).toBe("infra");
     expect(header.text()).not.toContain("Dashboard");
     expect(header.text()).not.toMatch(/Last deployment|Succeeded/i);
@@ -193,7 +193,6 @@ describe("ServiceView", () => {
       expect(table.text()).toContain(value);
     }
     const link = table.get('a[href="https://monitoring.example.test/api"]');
-    expect(link.get(".app-status-badge").classes()).toContain("app-status-badge--filled");
     expect(link.text()).toBe("Dashboard");
     expect(link.attributes("target")).toBe("_blank");
     expect(table.get("time").attributes("datetime")).toBe(date);
@@ -229,14 +228,14 @@ describe("ServiceView", () => {
     { running: 0, desired: 3, variant: "error" },
     { running: 2, desired: 3, variant: "warning" },
     { running: 4, desired: 3, variant: "warning" },
-  ])("uses the same replicas and color on desktop and mobile for $running / $desired", async ({ running, desired, variant }) => {
+  ])("reports replica health for $running / $desired", async ({ running, desired, variant }) => {
     api.fetchSwarmServices.mockResolvedValueOnce({ services: [{ ...liveAPI, replicas: { running, desired } }] });
     const wrapper = await mountPage();
     const desktopBadge = wrapper.get(".service-heading .service-replica-badge--desktop");
     const mobileBadge = wrapper.get(".service-metadata-header .service-replica-badge--mobile");
     for (const badge of [desktopBadge, mobileBadge]) {
       expect(badge.text()).toBe(`${running} / ${desired} replicas`);
-      expect(badge.classes()).toContain(`app-status-badge--${variant}`);
+      expect(badge.getComponent(AppStatusBadge).props("variant")).toBe(variant);
     }
   });
 

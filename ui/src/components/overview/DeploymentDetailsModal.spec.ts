@@ -97,7 +97,6 @@ describe("Deployment Details modal", () => {
       expect(target).toEqual({ name: "stack-details", params: { stack: "app" } });
     });
     const link = wrapper.get(".deployment-stack-link");
-    expect(link.classes()).toContain("service-inline-link");
     expect(link.attributes("href")).toBe("/stacks/app");
     await link.trigger("click");
     await flushPromises();
@@ -105,16 +104,6 @@ describe("Deployment Details modal", () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     wrapper.unmount();
     opener.remove();
-  });
-
-  it("uses the shared inline link style for commit details", () => {
-    const store = useOverviewStore();
-    store.deploymentDetailsData = deployment();
-    store.deploymentDetailsModalOpen = true;
-    const wrapper = mount(DeploymentDetailsModal);
-
-    expect(wrapper.get(".deployment-commit-link").classes()).toContain("service-inline-link");
-    wrapper.unmount();
   });
 
   it("renders missing stack metadata without a broken link", () => {
@@ -127,7 +116,7 @@ describe("Deployment Details modal", () => {
     wrapper.unmount();
   });
 
-  it("puts attempts first with a compact total-count badge", () => {
+  it("shows the total attempt count on the selected tab", () => {
     const store = useOverviewStore();
     const details = deployment("failed");
     details.attempt_count = 3;
@@ -195,12 +184,8 @@ describe("Deployment Details modal", () => {
     const rows = wrapper.findAll(".deployment-attempt-row");
 
     expect(rows.map((row) => row.attributes("open"))).toEqual([undefined, undefined, undefined, undefined, undefined]);
-    expect(rows.map((row) => row.get(".deployment-attempt-status").classes().at(-1))).toEqual([
-      "deployment-attempt-status--failed",
-      "deployment-attempt-status--pending",
-      "deployment-attempt-status--running",
-      "deployment-attempt-status--interrupted",
-      "deployment-attempt-status--succeeded",
+    expect(rows.map((row) => row.get('[role="img"]').attributes("aria-label"))).toEqual([
+      "failed attempt", "pending attempt", "running attempt", "interrupted attempt", "succeeded attempt",
     ]);
     expect(wrapper.text()).not.toContain("Attempt 4");
     expect(wrapper.find(".deployment-attempt-details").isVisible()).toBe(false);
@@ -414,7 +399,6 @@ describe("Deployment Details modal", () => {
 
     await wrapper.get('[role="tab"]:last-child').trigger("click");
     const yaml = wrapper.get('[aria-label="Recorded desired configuration YAML"]');
-    expect(yaml.classes()).toEqual(expect.arrayContaining(["deployment-yaml", "manifest-code"]));
     expect(yaml.text()).toContain(longValue);
     expect(wrapper.get(".deployment-modal").element).toBe(modal);
 
@@ -565,7 +549,7 @@ describe("Deployment Details modal", () => {
     wrapper.unmount();
   });
 
-  it("stacks long diff values without a redundant field counter", async () => {
+  it("shows full diff values without a redundant field counter", async () => {
     const store = useOverviewStore();
     const details = deployment("succeeded", "successful_baseline");
     const longImage = `registry.example.test/platform/api@sha256:${"a".repeat(64)}`;
@@ -574,8 +558,6 @@ describe("Deployment Details modal", () => {
     store.deploymentDetailsData = details;
     const wrapper = mount(DeploymentDetailsModal);
 
-    expect(wrapper.findAll(".deployment-change")[0].classes()).toContain("deployment-change--long");
-    expect(wrapper.findAll(".deployment-change")[1].classes()).not.toContain("deployment-change--long");
     expect(wrapper.text()).not.toContain("3 fields");
     expect(wrapper.text()).toContain("1 added · 2 changed · 0 removed");
     expect(wrapper.text()).toContain(longImage);
@@ -617,7 +599,6 @@ describe("Deployment Details modal", () => {
     expect(wrapper.get(".deployment-status-dot").attributes("aria-hidden")).toBe("true");
     expect(wrapper.find(".deployment-status-icon").exists()).toBe(false);
     expect(wrapper.find(".deployment-outcome").exists()).toBe(false);
-    expect(wrapper.get(".deployment-modal-content").classes()).toContain("deployment-modal-content--compact");
     expect(wrapper.text()).not.toContain("Apply pipeline completed");
     if (status === "succeeded") expect(wrapper.text()).toContain("Initial snapshot");
     else expect(wrapper.find(".deployment-attempts-panel").exists()).toBe(true);
@@ -637,8 +618,6 @@ describe("Deployment Details modal", () => {
     expect(wrapper.get(".deployment-title-topline .deployment-status").text()).toBe(status[0].toUpperCase() + status.slice(1));
     expect(wrapper.get(".deployment-status-dot").attributes("aria-hidden")).toBe("true");
     expect(wrapper.find(".deployment-status-icon").exists()).toBe(false);
-    expect(wrapper.get(".deployment-outcome").classes()).toContain(`deployment-outcome--${status}`);
-    expect(wrapper.get(".deployment-modal-content").classes()).not.toContain("deployment-modal-content--compact");
     expect(wrapper.get(".deployment-diagnostic").text()).toContain("update service api: image not found");
     expect(wrapper.get(".deployment-code").text()).toContain("apply_failed");
     expect(wrapper.text()).toContain(expected);
