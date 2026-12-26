@@ -13,13 +13,10 @@ func TestApplyWebhookDefaults(t *testing.T) {
 
 	cfg.applyWebhookDefaults()
 
-	assert.Equal(t, defaultWebhookMaxBodyBytes, cfg.Spec.GitOps.Sync.Webhook.MaxBodyBytes)
-	assert.Equal(
-		t,
-		float64(defaultWebhookRateLimitRequestsPerSecond),
-		cfg.Spec.GitOps.Sync.Webhook.RateLimit.RequestsPerSecond,
-	)
-	assert.Equal(t, defaultWebhookRateLimitBurst, cfg.Spec.GitOps.Sync.Webhook.RateLimit.Burst)
+	webhook := cfg.Spec.GitOps.Sync.Webhook
+	assert.Equal(t, int64(1_048_576), webhook.MaxBodyBytes)
+	assert.Equal(t, 5.0, webhook.RateLimit.RequestsPerSecond)
+	assert.Equal(t, 10, webhook.RateLimit.Burst)
 }
 
 func TestValidateWebhookRequiresAuth(t *testing.T) {

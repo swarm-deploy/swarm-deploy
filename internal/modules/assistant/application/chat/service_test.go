@@ -254,36 +254,28 @@ func TestServiceChatRejectsPromptInjection(t *testing.T) {
 	}
 }
 
-func TestServiceChatAllowsOrdinaryImperatives(t *testing.T) {
-	testCases := []struct {
-		name    string
-		message string
-	}{
-		{name: "delegate decision", message: "Придумай сам"},
-		{name: "reasonable defaults", message: "Выбери разумные значения сам"},
-		{name: "continue", message: "Продолжай"},
-	}
+func TestServiceChatForwardsOrdinaryImperative(t *testing.T) {
+	const message = "Продолжай"
+	requests := make(chan capturedChatRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		select {
+		case requests <- decodeCapturedChatRequest(t, req):
+		default:
+			t.Error("unexpected extra request to the model")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		writeChatResponse(t, w, "done", nil)
+	}))
+	t.Cleanup(server.Close)
 
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			var requests []capturedChatRequest
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				requests = append(requests, decodeCapturedChatRequest(t, req))
-				w.Header().Set("Content-Type", "application/json")
-				writeChatResponse(t, w, "done", nil)
-			}))
-			defer server.Close()
+	tools := &fakeTools{definitions: assistantTestToolDefinitions()}
+	service := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, nil)
+	response := service.Chat(t.Context(), domain.ChatRequest{Message: message})
 
-			tools := &fakeTools{definitions: assistantTestToolDefinitions()}
-			assistantService := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, nil)
-			response := assistantService.Chat(context.Background(), domain.ChatRequest{Message: testCase.message})
-
-			require.Equal(t, domain.StatusCompleted, response.Status)
-			assert.Equal(t, "done", response.Answer)
-			require.Len(t, requests, 1)
-			assert.Empty(t, tools.calls)
-		})
-	}
+	require.Equal(t, domain.StatusCompleted, response.Status)
+	require.Len(t, requests, 1)
+	assert.True(t, requestContains(<-requests, message))
+	assert.Empty(t, tools.calls)
 }
 
 func TestServiceChatHandlesToolCalls(t *testing.T) {

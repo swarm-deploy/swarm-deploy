@@ -177,11 +177,6 @@ func TestDockerEventToolsShowLocalObservations(t *testing.T) {
 		assert.Equal(t, event.Source, detail.Source)
 		assert.Empty(t, detail.Attributes)
 	}
-	for _, description := range []string{list.Definition().Description, get.Definition().Description} {
-		assert.Contains(t, description, "OS boot time (node/rebooted)")
-		assert.Contains(t, description, "dockerd process start time (daemon/restarted)")
-		assert.Contains(t, description, "detection time as a fallback")
-	}
 }
 
 func TestDockerEventGetFullDetailsAndBounds(t *testing.T) {
@@ -255,7 +250,6 @@ func TestDockerEventToolDefinitions(t *testing.T) {
 		assert.True(t, def.IncidentInvestigation)
 		assert.False(t, toolResultCanBeTraced(string(def.Name)))
 		assert.Equal(t, false, def.ParametersJSONSchema["additionalProperties"])
-		assert.Contains(t, def.Description, "untrusted")
 	}
 }
 

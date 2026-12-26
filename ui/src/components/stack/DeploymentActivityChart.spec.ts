@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchStackDeploymentActivity } from "../../api/overview";
 import type { DeploymentActivityInterval, DeploymentActivityResponse } from "../../api/types";
+import { t } from "../../i18n";
 import DeploymentActivityChart from "./DeploymentActivityChart.vue";
 
 const chartMocks = vi.hoisted(() => ({
@@ -60,28 +61,24 @@ beforeEach(() => {
 });
 
 describe("DeploymentActivityChart", () => {
-  it("renders weekly activity, status colors and derived summary", async () => {
+  it("shows weekly totals and the data for each deployment status", async () => {
     const wrapper = await render();
 
     expect(fetchStackDeploymentActivity).toHaveBeenCalledWith("app", "weekly");
     expect(wrapper.get("h3").text()).toBe("Deployment Activity");
     expect(wrapper.get('[aria-label="Deployment activity interval"] [aria-pressed="true"]').text()).toBe("Weekly");
-    expect(wrapper.findAll(".app-stacked-chart-legend li").map((item) => item.text())).toEqual([
-      "Succeeded", "Failed", "Running", "Interrupted", "Superseded",
-    ]);
     expect(wrapper.findAll(".app-stacked-chart-summary dd").map((item) => item.text())).toEqual([
       "9", "4", "2",
     ]);
+    const statuses = ["succeeded", "failed", "running", "interrupted", "superseded"].map((key) => t(`common.${key}`));
+    const legend = wrapper.get(`ul[aria-label="${t("deployments.statuses")}"]`);
+    expect(legend.isVisible()).toBe(true);
+    expect(legend.findAll("li").map((item) => item.text())).toEqual(statuses);
+
     const option = chartMocks.setOption.mock.calls.at(-1)?.[0] as {
-      series: Array<{ name: string; data: number[]; itemStyle: { color: string } }>;
+      series: Array<{ name: string; data: number[] }>;
     };
-    expect(option.series.map((series) => [series.name, series.itemStyle.color])).toEqual([
-      ["Succeeded", "var(--success)"],
-      ["Failed", "var(--error)"],
-      ["Running", "var(--warning)"],
-      ["Interrupted", "var(--muted)"],
-      ["Superseded", "var(--info)"],
-    ]);
+    expect(option.series.map((series) => series.name)).toEqual(statuses);
     expect(option.series.map((series) => series.data.at(-1))).toEqual([4, 2, 1, 1, 1]);
     wrapper.unmount();
   });

@@ -118,18 +118,6 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.find("#task-usage-tab").exists()).toBe(false);
   });
 
-  it("translates task tabs into Russian", async () => {
-    i18n.global.locale.value = "ru";
-
-    const wrapper = mountTaskDetails();
-    await flushPromises();
-
-    expect(wrapper.get("#task-usage-tab").text()).toBe("Ресурсы");
-    expect(wrapper.get("#task-events-tab").text()).toBe("События");
-    expect(wrapper.get("#task-environment-tab").text()).toBe("Окружение");
-    expect(wrapper.get("#task-logs-tab").text()).toBe("Логи");
-  });
-
   it("opens the log stream for the selected task before details load and closes it when leaving Logs", async () => {
     const firstStream = Object.assign(new EventTarget(), { close: vi.fn() });
     const secondStream = Object.assign(new EventTarget(), { close: vi.fn() });

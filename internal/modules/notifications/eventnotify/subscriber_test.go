@@ -46,7 +46,7 @@ func TestSubscriberReturnsDeliveryFailureWithoutPublishing(t *testing.T) {
 
 func TestSubscriberEnrichesFromDesiredSnapshotWithoutReleaseProjection(t *testing.T) {
 	db := testutil.OpenSQLite(t)
-	longBody := strings.Repeat("界", maxNotificationReleaseBodyRunes+20) + " {{ .NotATemplate }}"
+	body := strings.Repeat("界", 512)
 	desired := compose.File{
 		Path: "compose.yaml", Digest: "source",
 		Compose: compose.Compose{Services: compose.Services{
@@ -55,7 +55,7 @@ func TestSubscriberEnrichesFromDesiredSnapshotWithoutReleaseProjection(t *testin
 			{Name: "admin", Image: "example/admin:1"},
 		}},
 		Releases: map[string]compose.ReleaseDescriptor{
-			"api":    {Source: "github", ExternalID: "api@1", Author: "alice", Body: longBody},
+			"api":    {Source: "github", ExternalID: "api@1", Author: "alice", Body: body},
 			"worker": {Source: "github", ExternalID: "worker@1", Author: "bob", Body: "{{ .NotATemplate }}"},
 			"admin":  {Source: "github", ExternalID: "admin@1", Author: "carol", Body: "not targeted"},
 		},
@@ -79,15 +79,13 @@ func TestSubscriberEnrichesFromDesiredSnapshotWithoutReleaseProjection(t *testin
 		DeploymentID: deployment.ID, AttemptID: attempt.ID, StackName: "prod", Commit: "commit",
 		Services: []compose.Service{{Name: "api", Image: "example/api:1"}, {Name: "worker", Image: "example/worker:1"}},
 	}}
-	excerpt := releaseBodyExcerpt(longBody)
-	assert.Equal(t, maxNotificationReleaseBodyRunes, len([]rune(excerpt)))
-	assert.True(t, strings.HasSuffix(excerpt, "…"))
+
 	notifier.EXPECT().Notify(gomock.Any(), notifiers.Message{Payload: DeploymentPayload{
 		ID: "source", DeploymentID: deployment.ID, AttemptID: attempt.ID,
 		Type: "DeploySuccess", Status: StatusSuccess, StackName: "prod", Commit: "commit",
 		Services: []DeploymentService{{Name: "api", Image: "example/api:1"}, {Name: "worker", Image: "example/worker:1"}},
 		Releases: []DeploymentRelease{
-			{ServiceName: "api", Author: "alice", Body: excerpt},
+			{ServiceName: "api", Author: "alice", Body: body},
 			{ServiceName: "worker", Author: "bob", Body: "{{ .NotATemplate }}"},
 		},
 		OccurredAt: time.Time{}.UTC(),
@@ -101,7 +99,8 @@ func TestSubscriberEnrichesFromDesiredSnapshotWithoutReleaseProjection(t *testin
 
 func TestSubscriberSendsStructuredReleasesToWebhookWithoutMutatingSnapshot(t *testing.T) {
 	db := testutil.OpenSQLite(t)
-	body := strings.Repeat("界", maxNotificationReleaseBodyRunes+20) + " {{ .NotATemplate }}"
+	prefix := "A" + strings.Repeat("界", 509) + "Z"
+	body := prefix + " {{ .NotATemplate }}"
 	desired := compose.File{
 		Path: "compose.yaml", Digest: "source",
 		Compose: compose.Compose{Services: compose.Services{
@@ -149,9 +148,11 @@ func TestSubscriberSendsStructuredReleasesToWebhookWithoutMutatingSnapshot(t *te
 	payload := <-received
 	require.Len(t, payload.Releases, 1)
 	assert.Equal(t, "api", payload.Releases[0].ServiceName)
-	assert.Equal(t, releaseBodyExcerpt(body), payload.Releases[0].Body)
-	assert.NotContains(t, payload.Releases[0].Body, "{{ .NotATemplate }}")
-	assert.Equal(t, body, desired.Releases["api"].Body, "presentation enrichment must not mutate snapshot metadata")
+	assert.Equal(t, prefix+"…", payload.Releases[0].Body)
+
+	stored, err := store.Desired(t.Context(), deployment.ID)
+	require.NoError(t, err)
+	assert.Equal(t, body, stored.Releases["api"].Body, "presentation enrichment must not mutate snapshot metadata")
 }
 
 func TestSubscriberSkipsDeploySuccessWithoutServices(t *testing.T) {

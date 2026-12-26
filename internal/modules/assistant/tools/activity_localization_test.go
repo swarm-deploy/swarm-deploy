@@ -14,7 +14,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestRegisteredToolsHaveActivityTitlesInBothLocales(t *testing.T) {
+func TestRegisteredToolDefinitions(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	cron := &grpcclient.Client{}
 	executor := NewExecutor(Dependencies{
@@ -31,6 +31,11 @@ func TestRegisteredToolsHaveActivityTitlesInBothLocales(t *testing.T) {
 	for _, definition := range executor.Definitions() {
 		name := string(definition.Name)
 		t.Run(name, func(t *testing.T) {
+			// Writable operations can omit their own schema because the model uses operation_prepare.
+			if !definition.Writable || definition.ParametersJSONSchema != nil {
+				assert.Equal(t, "object", definition.ParametersJSONSchema["type"], "tool arguments must be a JSON object")
+			}
+
 			en := english.TextOr("tool."+name, "")
 			ru := russian.TextOr("tool."+name, "")
 			assert.NotEmpty(t, en)

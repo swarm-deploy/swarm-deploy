@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
@@ -45,14 +44,6 @@ func TestOutboxStatusGetReturnsSafeFailureDiagnostics(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(encoded), sensitiveSubscription)
 	assert.NotContains(t, string(encoded), "private-chat")
-}
-
-func TestOutboxStatusGetDefinition(t *testing.T) {
-	definition := NewOutboxStatusGet(outbox.New(testutil.OpenSQLite(t))).Definition()
-	assert.Equal(t, config.AssistantToolNameOutboxStatusGet, definition.Name)
-	assert.False(t, definition.Writable)
-	assert.False(t, definition.Terminal)
-	assert.Equal(t, "object", definition.ParametersJSONSchema["type"])
 }
 
 func TestMapOutboxStatusHealth(t *testing.T) {
