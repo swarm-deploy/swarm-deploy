@@ -103,18 +103,26 @@ no expiration. Send `DELETE` to remove that scope's pause.
 
 | Attempt result | What to do |
 | --- | --- |
-| `init_failed` | Inspect the failed job before rerunning it. Earlier jobs may have completed. |
+| `init_failed` | Inspect the failed job before rerunning it. A nonzero exit code alone does not trigger an automatic retry. Earlier jobs may have completed. |
 | `apply_failed` | Check the named service, resource ownership and [external replica controller](drift.md#replica-ownership-during-deployments). Other services may already have changed. |
 | `convergence_failed` | Inspect the rollout and the failing task. Resolve the cause and retry manually or commit a fix. An unchanged terminal failure gets no automatic retry. |
 | `verification_unknown` or `process_interrupted` | Check live state. The controller could not confirm the outcome and can retry automatically. |
-| `prune_failed` | Check which orphaned services remain. A retry can repeat cleanup alone. |
+| `prune_failed` | Check which orphaned services remain. A retry runs cleanup alone if it has no services to apply. |
 
 ### Retry a deployment
 
 Temporary failures and interruptions become eligible for retry after one
 minute. The delay doubles after each failed attempt up to one hour, survives
 restarts and has no attempt limit. Reconciliation checks eligibility, so the
-next attempt may start later. A wait between retries adds no history entry.
+next attempt may start later. Waiting alone does not create an attempt
+or increase the occurrence count of a `SyncFailed` alert.
+
+While a failed or interrupted deployment waits for an automatic or manual
+retry, swarm-deploy postpones pruning orphaned services in that stack.
+Self-heal skips the attempt's targets after an Init Job or apply failure.
+If rollout verification failed, self-heal skips services whose rollout
+is still unconfirmed. Drift checks and self-heal can continue for other
+services according to their policies.
 
 **Sync now** on **Overview** pulls Git and requests reconciliation for all
 configured stacks. It bypasses the retry delay for failed or interrupted

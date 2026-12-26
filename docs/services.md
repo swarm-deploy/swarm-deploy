@@ -9,13 +9,18 @@ For the current replica count or the reason a task stopped, open
 - At startup, swarm-deploy scans the cluster once for services in stacks
   and standalone services. Temporary Init Jobs are excluded. The UI can
   open while discovery is still running.
-- A successful GitOps deployment updates the catalog for that stack. A
-  matching external entry can become managed. The **External** badge in
-  the stack table marks services outside GitOps catalog ownership.
+- The catalog updates for a GitOps stack only after swarm-deploy confirms
+  all pending service changes. This can take several deployments. A matching
+  external entry can become managed. The **External** badge in the stack
+  table marks services outside GitOps catalog ownership.
 - Manually created services can be missing until the next restart. If
   startup discovery fails or exceeds 30 seconds, the previous catalog
   remains available. Check the controller logs. Discovery does not retry
   until restart. The assistant's search index can lag a catalog update.
+
+Suppose a commit changes both `api` and `worker`, and `worker` is paused.
+Even after `api` deploys successfully, the catalog and graph can still
+show the previous configuration. Check **Realtime** to see what is running.
 
 A standalone search result opens Realtime filtered to that service.
 For API access, `GET /api/v1/services` returns the
@@ -101,6 +106,5 @@ volume with the job. The volume name comes from the service spec. If no nginx
 matches or several match, the graph omits those routes. A job that exports
 configuration does not serve the endpoints.
 
-The graph reflects declared routes at the last catalog update. It cannot confirm
-that nginx reloaded them. Existing GitOps services pick up this metadata after
-their stack's next successful deployment.
+The graph reflects declared routes at the last catalog update. It cannot
+confirm that nginx reloaded them.

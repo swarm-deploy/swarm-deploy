@@ -69,21 +69,25 @@ keep the originals until you have verified the result.
 
 ### Upgrade an older installation
 
-- Keep legacy JSON files as an archive. swarm-deploy neither imports nor
-  deletes them. It cannot reconstruct previous deployments from live Swarm
-  services.
-- If an older SQLite installation predates the consolidated initial schema
-  and still has migrations pending, complete them with the previous release
-  before upgrading.
-- Historical deployments can lack individual attempts and Init Job logs.
-  See [upgrading from whole-stack history](../reconciler.md#upgrade-from-whole-stack-history)
-  for when services may be applied again.
+If you are upgrading from a version before v0.14.0, keep the old JSON
+files as an archive. swarm-deploy neither imports nor deletes them.
+It cannot reconstruct deployment history from live Swarm services.
 
-Keep application rollback and data restoration separate. The release
-that introduced deployment attempts allowed the preceding binary to
-use the same database. That guarantee does not cover later migrations.
-Do not downgrade the schema or delete attempt history. Restoring a backup
-discards changes committed after that backup.
+Older deployments can lack individual attempts and Init Job logs.
+See [upgrading from whole-stack history](../reconciler.md#upgrade-from-whole-stack-history)
+for when services may be applied again.
+
+### Roll back an upgrade
+
+Stop the newer controller. Before reusing the upgraded database, check
+the release notes for the two versions. [v0.14.2](https://github.com/swarm-deploy/swarm-deploy/releases/tag/v0.14.2)
+supports rolling back to v0.14.1 with the same database. This guarantee
+does not extend to later migrations.
+
+Schema downgrades are unsupported. **Restoring a backup discards changes
+made since that backup.** If compatibility is unconfirmed, preserve the
+current files and restore the verified pre-upgrade backup, including any
+separate assistant database, before starting the older version.
 
 ## Consistent backup and incident evidence
 
@@ -126,10 +130,9 @@ See the [recommended placement and update settings](../../README.md#recommended-
 Separate local volumes on different nodes cannot coordinate ownership.
 A network filesystem is unsupported for SQLite WAL.
 
-For the first upgrade from a version without the controller lock, collect
-the backup and evidence above. Use `stop-first` once or confirm the old
-task has stopped before starting the new one. Later updates can use
-`start-first`.
+Controllers before v0.14.0 have no lock. When upgrading from one of
+these versions, use `stop-first` once or confirm the old task has stopped
+before starting the new one. Later updates can use `start-first`.
 
 The replacement task can serve the UI and health checks while waiting for
 the old task to finish. Once it owns the lock, it marks abandoned running

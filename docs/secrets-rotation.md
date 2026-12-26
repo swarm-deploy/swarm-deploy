@@ -84,10 +84,20 @@ therefore keeps the same name at the default length.
 
 After changing a file, check the service's config or secret name and
 [deployment status](reconciler.md#read-deployment-history). A new object
-can exist even if the rollout failed. A reused non-external secret must
-carry the current stack's `com.docker.stack.namespace` label. A missing
-or conflicting owner blocks deployment. For a secret provisioned separately,
-declare it external and use its existing Docker name.
+can exist even if the rollout failed.
+
+To reuse a non-external secret, swarm-deploy checks that its
+`com.docker.stack.namespace` label matches the stack. A missing or
+conflicting owner blocks deployment.
+
+**Keep custom labels in Compose under `secrets.<name>.labels`.** When a
+deployment reuses a stack-owned secret, swarm-deploy replaces its labels
+with those from Compose plus the labels it manages automatically. This can
+remove labels added by hand even when the contents stay the same and
+rotation is off.
+
+For a separately provisioned secret, set `external: true` and use its
+existing Docker name. External secrets keep their labels.
 
 Compose configs may also provide inline `content` instead of `file`:
 
