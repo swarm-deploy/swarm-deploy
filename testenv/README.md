@@ -56,6 +56,13 @@ first two-minute inventory. The first volume scan starts after a randomized
 delay of two to five minutes. Check the inventory time separately from the
 size measurement time. See [Storage](../docs/storage.md) for interpretation.
 
+To test custom volume scan intervals, replace the pinned Node Agent image in
+`compose.storage.yaml` with a build that supports the two commented scan
+settings. Version 0.3.0 ignores them. Uncomment the settings and rerun the
+command above. Compare successive measurement timestamps on a volume used by
+a running container and one with no running containers. The two-minute
+inventory schedule stays the same.
+
 ### Enable the assistant
 
 Save your OpenAI API key in `testenv/.openai-api-token` and run
