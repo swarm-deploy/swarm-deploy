@@ -64,7 +64,9 @@ it("keeps the node identity through filtering, profile dismissal and navigation"
   const nodeChoice = wrapper.findAll("button").find(button => button.text().includes("worker-b"));
   await nodeChoice!.trigger("click");
   await vi.waitFor(() => expect(table().findAll("tbody tr")).toHaveLength(1));
-  await table().get("button").trigger("click");
+  const trigger = table().get("button");
+  trigger.element.focus();
+  await trigger.trigger("click");
   await flushPromises();
   expect(wrapper.get('[role="dialog"][aria-labelledby="volume-title"]').text()).toContain("db_postgres");
   expect(wrapper.get('[role="dialog"][aria-labelledby="volume-title"]').text()).toContain(t("storage.placement.multiple"));
@@ -72,6 +74,7 @@ it("keeps the node identity through filtering, profile dismissal and navigation"
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   await flushPromises();
   expect(wrapper.find('[role="dialog"][aria-labelledby="volume-title"]').exists()).toBe(false);
+  expect(document.activeElement).toBe(trigger.element);
   expect(table().findAll("tbody tr")).toHaveLength(1);
   await table().get("a").trigger("click");
   await flushPromises();

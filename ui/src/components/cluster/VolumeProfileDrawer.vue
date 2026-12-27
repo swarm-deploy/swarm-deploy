@@ -4,7 +4,7 @@ import { ApiError } from "../../api/client";
 import { fetchVolumeProfile, type VolumeProfile, type VolumeSummary } from "../../api/storage";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
-import AppModal from "../common/AppModal.vue";
+import AppDrawer from "../common/AppDrawer.vue";
 import AppTable from "../common/AppTable.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import VolumeHistory from "./VolumeHistory.vue";
@@ -24,7 +24,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <AppModal open labelledby="volume-title" @close="$emit('close')">
+  <AppDrawer open labelledby="volume-title" @close="$emit('close')">
     <template #title><h2 id="volume-title">{{ volume.volume_name }}</h2></template>
     <AppTableEmpty v-if="errorKey" role="alert" :message="t(errorKey)" />
     <AppTableEmpty v-else-if="!profile" role="status" :message="t('common.loading')" />
@@ -47,12 +47,12 @@ onMounted(async () => {
       <VolumeHistory v-if="profile.timeline.length" :points="profile.timeline" />
       <AppTableEmpty v-else />
       <h3>{{ t('storage.attachments') }}</h3>
-      <AppTable v-if="profile.summary.attachments.length" :aria-label="t('storage.attachments')">
+      <AppTable v-if="profile.summary.attachments.length" wrap-class="storage-table storage-mounts" :aria-label="t('storage.attachments')">
         <template #head><tr><th>{{ t('common.service') }}</th><th>{{ t('storage.container') }}</th><th>{{ t('storage.path') }}</th></tr></template>
         <tr v-for="mount in profile.summary.attachments" :key="mount.container_id + ':' + mount.destination">
-          <td>{{ mount.service_name || t('common.notApplicable') }}</td>
-          <td>{{ mount.container_name || mount.container_id }} · {{ t(mount.container_running ? 'storage.running' : 'storage.stopped') }}</td>
-          <td><code>{{ mount.destination }}</code> · {{ t(mount.rw ? 'storage.rw' : 'storage.ro') }}</td>
+          <td class="storage-wide" :data-label="t('common.service')">{{ mount.service_name || t('common.notApplicable') }}</td>
+          <td class="storage-wide" :data-label="t('storage.container')">{{ mount.container_name || mount.container_id }} · {{ t(mount.container_running ? 'storage.running' : 'storage.stopped') }}</td>
+          <td class="storage-wide" :data-label="t('storage.path')"><code>{{ mount.destination }}</code> · {{ t(mount.rw ? 'storage.rw' : 'storage.ro') }}</td>
         </tr>
       </AppTable>
       <p v-else>{{ t('storage.noMounts') }}</p>
@@ -68,16 +68,15 @@ onMounted(async () => {
         <small>{{ t('storage.constraints') }}</small>
       </template>
     </div>
-  </AppModal>
+  </AppDrawer>
 </template>
 
 <style scoped>
 .profile { display: grid; gap: 12px; padding: 16px; }
 .profile > * { min-width: 0; }
 h2, .profile { overflow-wrap: anywhere; }
-h2, h3, p { margin: 0; }
-h2 { font-size: 1.1rem; }
+h3, p { margin: 0; }
 h3 { margin-top: 4px; font-size: 1rem; }
-th { overflow-wrap: normal; }
+th { overflow-wrap: anywhere; }
 small { display: block; color: var(--muted); }
 </style>

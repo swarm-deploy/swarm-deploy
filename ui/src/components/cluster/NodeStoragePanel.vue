@@ -9,6 +9,7 @@ import AppStatusBadge from "../common/AppStatusBadge.vue";
 import AppTable from "../common/AppTable.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import VolumeTable from "./VolumeTable.vue";
+import "./storage.css";
 import { forecast, growth, percent, snapshot } from "./storage";
 
 const props = defineProps<{ nodeId: string }>();
@@ -39,7 +40,7 @@ onMounted(async () => {
         <p>{{ snapshot(detail.filesystems_state) }}</p>
       </template>
       <AppTableEmpty v-if="!detail.filesystems.length" :message="detail.filesystems_state ? t('storage.noFilesystems') : t('common.noData')" />
-      <AppTable v-else min-width="850px" :aria-label="t('storage.filesystems')">
+      <AppTable v-else wrap-class="storage-table" :aria-label="t('storage.filesystems')">
         <template #head>
           <tr>
             <th>{{ t('storage.filesystem') }}</th>
@@ -53,20 +54,20 @@ onMounted(async () => {
         </template>
         <tr v-for="fs in detail.filesystems" :key="fs.current.device">
           <td>
-            <AppButton compact :variant="mount === fs.current.mount_point ? 'primary' : 'secondary'"
-              :aria-pressed="mount === fs.current.mount_point" @click="mount = mount === fs.current.mount_point ? '' : fs.current.mount_point">
-              {{ fs.current.mount_point }}
-            </AppButton>
-            <small>{{ fs.current.device }} · {{ fs.current.fs_type }}</small>
+            <button type="button" class="storage-link storage-device" :aria-pressed="mount === fs.current.mount_point"
+              @click="mount = mount === fs.current.mount_point ? '' : fs.current.mount_point">
+              <span>{{ fs.current.mount_point }}</span>
+              <small>{{ fs.current.device }} · {{ fs.current.fs_type }}</small>
+            </button>
           </td>
-          <td>{{ formatBytes(fs.current.used_bytes) }} / {{ formatBytes(fs.current.total_bytes) }}<small>{{ percent(fs.usage_percent) }}</small></td>
-          <td>{{ formatBytes(fs.current.available_bytes) }}</td>
-          <td>{{ formatNumber(fs.current.inodes_used) }} / {{ formatNumber(fs.current.inodes_total) }}<small>{{ percent(fs.inode_usage_percent) }}</small></td>
-          <td><AppStatusBadge :variant="fs.current.read_only ? 'warning' : 'neutral'">{{ t(fs.current.read_only ? 'storage.ro' : 'storage.rw') }}</AppStatusBadge></td>
-          <td>{{ forecast(fs.days_to_full) }}
+          <td :data-label="t('storage.used')">{{ formatBytes(fs.current.used_bytes) }} / {{ formatBytes(fs.current.total_bytes) }}<small>{{ percent(fs.usage_percent) }}</small></td>
+          <td :data-label="t('storage.available')">{{ formatBytes(fs.current.available_bytes) }}</td>
+          <td :data-label="t('storage.inodes')">{{ formatNumber(fs.current.inodes_used) }} / {{ formatNumber(fs.current.inodes_total) }}<small>{{ percent(fs.inode_usage_percent) }}</small></td>
+          <td class="storage-end"><AppStatusBadge :variant="fs.current.read_only ? 'warning' : 'neutral'">{{ t(fs.current.read_only ? 'storage.ro' : 'storage.rw') }}</AppStatusBadge></td>
+          <td :data-label="t('storage.forecast')">{{ forecast(fs.days_to_full) }}
             <small v-if="fs.growth_bytes_per_day_7d != null">{{ growth(fs.growth_bytes_per_day_7d) }}</small>
           </td>
-          <td>
+          <td class="storage-wide" :data-label="t('storage.volumes')">
             <template v-if="fs.volumes_bytes != null && fs.unattributed_bytes != null && !fs.breakdown_unavailable_reason">
               {{ formatBytes(fs.volumes_bytes) }}
               <span v-if="fs.current.used_bytes"> · {{ percent(fs.volumes_bytes / fs.current.used_bytes * 100) }}</span>
@@ -94,8 +95,7 @@ onMounted(async () => {
 
 <style scoped>
 .storage-detail { display: grid; gap: 20px; min-width: 0; }
-td, h3 { overflow-wrap: anywhere; }
-td { min-width: 95px; }
+h3 { overflow-wrap: anywhere; }
 small, p { display: block; color: var(--muted); }
 p { font-size: .82rem; margin: 0 0 10px; }
 </style>

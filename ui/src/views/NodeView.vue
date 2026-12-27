@@ -226,7 +226,7 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
     <AppTableEmpty v-else-if="loadError" role="alert" :message="loadError" />
 
     <template v-else-if="node">
-      <AppTabs :model-value="activeTab" :tabs="tabs" :label="t('cluster.nodeDetails.tabs')" @update:model-value="selectTab" />
+      <AppTabs class="node-tabs" :model-value="activeTab" :tabs="tabs" :label="t('cluster.nodeDetails.tabs')" @update:model-value="selectTab" />
 
       <div v-show="activeTab === 'overview'" id="node-overview-panel" class="node-dossier" role="tabpanel" aria-labelledby="node-overview-tab">
         <div class="node-primary">
@@ -361,5 +361,9 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
 @container service-details-page (max-width: 490px) {
   .node-heading-icon { display: none; }
   :deep(.node-metadata-label) { width: clamp(94px, 35%, 126px); }
+}
+@container service-details-page (max-width: 340px) {
+  .node-tabs { gap: 2px; flex-wrap: wrap; }
+  .node-tabs :deep(.app-tabs-tab) { padding-inline: 5px; }
 }
 </style>

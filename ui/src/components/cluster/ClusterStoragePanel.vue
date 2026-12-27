@@ -10,6 +10,7 @@ import AppStatusBadge from "../common/AppStatusBadge.vue";
 import AppTable from "../common/AppTable.vue";
 import AppTableEmpty from "../common/AppTableEmpty.vue";
 import VolumeTable from "./VolumeTable.vue";
+import "./storage.css";
 import { forecast, nodeLink, percent, snapshot } from "./storage";
 
 const overview = ref<StorageOverview>();
@@ -74,7 +75,7 @@ watch([overview, filters], ([data], _, cleanup) => {
       <p>{{ t('storage.coverage', { fs: overview.fresh_filesystems_nodes, volumes: overview.fresh_volumes_nodes, total: overview.expected_nodes }) }}</p>
       <p v-if="incomplete" role="status">{{ t('storage.sharedPool') }}</p>
     </AppPanel>
-    <AppTable v-if="nodes.length" min-width="890px" :aria-label="t('cluster.nodes')">
+    <AppTable v-if="nodes.length" wrap-class="storage-table" :aria-label="t('cluster.nodes')">
       <template #head>
         <tr>
           <th>{{ t('storage.node') }}</th>
@@ -87,19 +88,19 @@ watch([overview, filters], ([data], _, cleanup) => {
         </tr>
       </template>
       <tr v-for="node in nodes" :key="node.node_id">
-        <td>
+        <td class="storage-wide storage-node">
           <RouterLink class="service-inline-link" v-if="node.expected" :to="nodeLink(node.node_id)">{{ node.hostname || node.node_id }}</RouterLink>
           <template v-else>{{ node.node_id }} · {{ t('storage.departed') }}</template>
           <small v-if="node.has_read_only_fs"><AppStatusBadge variant="warning">{{ t('storage.ro') }}</AppStatusBadge></small>
         </td>
-        <td>{{ node.filesystems_state && !node.filesystems_state.stale && !(node.capacity_incomplete && !node.total_disk_bytes) ? formatBytes(node.available_disk_bytes) : t('common.noData') }}
+        <td :data-label="t('storage.available')">{{ node.filesystems_state && !node.filesystems_state.stale && !(node.capacity_incomplete && !node.total_disk_bytes) ? formatBytes(node.available_disk_bytes) : t('common.noData') }}
           <small v-if="node.capacity_incomplete">{{ t('storage.partial') }}</small>
         </td>
-        <td>{{ percent(node.max_fs_usage_percent) }}</td>
-        <td>{{ forecast(node.min_days_to_full) }}</td>
-        <td>{{ node.volumes_state && !node.volumes_state.stale ? formatBytes(node.unused_bytes) : t('common.noData') }}</td>
-        <td>{{ snapshot(node.filesystems_state) }}</td>
-        <td>{{ snapshot(node.volumes_state) }}</td>
+        <td :data-label="t('storage.maxUsage')">{{ percent(node.max_fs_usage_percent) }}</td>
+        <td :data-label="t('storage.forecast')">{{ forecast(node.min_days_to_full) }}</td>
+        <td :data-label="t('storage.knownUnused')">{{ node.volumes_state && !node.volumes_state.stale ? formatBytes(node.unused_bytes) : t('common.noData') }}</td>
+        <td :data-label="t('storage.filesystems')">{{ snapshot(node.filesystems_state) }}</td>
+        <td :data-label="t('storage.volumes')">{{ snapshot(node.volumes_state) }}</td>
       </tr>
     </AppTable>
     <AppTableEmpty v-else />
@@ -124,7 +125,6 @@ dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210
 dt, p { font-size: .82rem; color: var(--muted); }
 dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 p { margin: 0; padding: 0 14px 12px; }
-td { overflow-wrap: anywhere; min-width: 90px; }
 small { display: block; margin-top: 4px; }
 h3 { margin: 0 0 10px; font-size: 1rem; }
 input { font: inherit; font-size: .85rem; min-width: 0; padding: 9px; color: var(--text); border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-control); }
