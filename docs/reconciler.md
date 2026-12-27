@@ -38,6 +38,15 @@ operations on the same stack never overlap. If several revisions arrive while
 a stack is busy, the running operation finishes and only the latest pending
 revision waits. Intermediate commits can therefore be absent from history.
 
+Removing or renaming a stack in Git leaves its Swarm resources in place.
+[Event History](event-history.md) records `StackOrphaned` once for the old
+name when GitOps accepts the change. If GitOps cannot record the event,
+the sync fails and the previous configuration stays in effect. Restoring
+the name and removing it again produces another event. The first successful
+configuration reload after upgrade establishes a baseline, as does switching
+the repository, branch or stack file.
+You can [route the event](notifications.md#template-api) to Telegram or a webhook.
+
 ## Service revisions and targeted execution
 
 Suppose `api` and `worker` are up to date in the same stack. Changing

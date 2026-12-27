@@ -27,6 +27,7 @@ const eventParameters = new Map<string, string[]>([
   ["ServiceDrifted", [...service, "reason"]],
   ["ServiceMissed", service],
   ["ServicePruned", service],
+  ["StackOrphaned", stack],
   ["ServiceRemovedFromDesired", []],
   ["ServiceReplicasDecreased", replicas],
   ["ServiceReplicasIncreased", replicas],

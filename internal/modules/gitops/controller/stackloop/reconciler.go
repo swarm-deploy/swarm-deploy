@@ -453,6 +453,8 @@ func (r *Reconciler) recordPipelineFailure(
 	failed.Status = model.NewStackStatus(failed.Services)
 	persist := func(ctx context.Context) error {
 		return r.stateStore.Update(ctx, func(runtime *model.Runtime) {
+			// An older operation must not restore a marker consumed by a later sync.
+			failed.Accepted = runtime.Stacks[req.Stack.Name].Accepted
 			runtime.Stacks[req.Stack.Name] = failed
 		})
 	}
@@ -491,6 +493,7 @@ func (r *Reconciler) persistResult(
 ) error {
 	return r.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		if err := r.stateStore.Update(ctx, func(state *model.Runtime) {
+			result.Accepted = state.Stacks[req.Stack.Name].Accepted
 			state.Stacks[req.Stack.Name] = result
 		}); err != nil {
 			return err

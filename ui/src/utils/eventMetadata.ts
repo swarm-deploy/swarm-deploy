@@ -11,6 +11,7 @@ export const eventFilterTypes = [
   "ServiceReplicasDecreased",
   "ServiceRestarted",
   "ServicePruned",
+  "StackOrphaned",
   "NetworkCreated",
   "UserAuthenticated",
   "AssistantPromptInjectionDetected",
