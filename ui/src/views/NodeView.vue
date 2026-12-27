@@ -285,14 +285,33 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
           <AppTableEmpty v-if="tasksLoading" role="status" :message="t('cluster.nodeDetails.loadingTasks')" />
           <p v-if="tasksError" class="meta" role="status">{{ tasksError }}</p>
           <AppTableEmpty v-if="!tasksLoading && !tasks.length" :message="t('cluster.nodeDetails.noTasks')" />
-          <AppTable v-else-if="tasks.length" min-width="650px" :aria-label="t('cluster.nodeDetails.tasks')">
-            <template #head><tr><th>{{ t('common.service') }}</th><th>{{ t('cluster.nodeDetails.task') }}</th><th>{{ t('common.status') }}</th><th>{{ t('common.updated') }}</th><th><span class="sr-only">{{ t('common.details') }}</span></th></tr></template>
-            <tr v-for="row in tasks" :key="row.task.id">
-              <td><RouterLink v-if="row.service.stack" class="service-inline-link" :to="{ name: 'service-details', params: { stack: row.service.stack, service: row.service.name } }">{{ row.service.name }}</RouterLink><span v-else>{{ row.service.name || row.service.full_name }}</span></td>
-              <td><code>{{ row.service.full_name }}{{ row.task.slot ? `.${row.task.slot}` : '' }}</code><small class="node-task-id">{{ row.task.id }}</small></td>
+          <AppTable v-else-if="tasks.length" wrap-class="node-tasks-table" :aria-label="t('cluster.nodeDetails.tasks')">
+            <template #head>
+              <tr>
+                <th>{{ t('common.service') }}</th>
+                <th>{{ t('cluster.nodeDetails.task') }}</th>
+                <th>{{ t('common.status') }}</th>
+                <th>{{ t('common.updated') }}</th>
+              </tr>
+            </template>
+            <tr v-for="row in tasks" :key="row.task.id" class="app-table-row--clickable" @click="openTask(row.task.id)">
+              <td>
+                <RouterLink
+                  v-if="row.service.stack"
+                  class="service-inline-link"
+                  :to="{ name: 'service-details', params: { stack: row.service.stack, service: row.service.name } }"
+                  @click.stop
+                >{{ row.service.name }}</RouterLink>
+                <span v-else>{{ row.service.name || row.service.full_name }}</span>
+              </td>
+              <td>
+                <button type="button" class="node-task-name" :aria-label="t('cluster.nodeDetails.openTask', { task: row.task.id })">
+                  <code>{{ row.service.full_name }}{{ row.task.slot ? `.${row.task.slot}` : '' }}</code>
+                </button>
+                <small class="node-task-id">{{ row.task.id }}</small>
+              </td>
               <td><TaskStatusBadge :state="row.task.current_state" /></td>
               <td><time :datetime="row.task.updated_at" :title="formatDate(row.task.updated_at)">{{ formatRelativeTime(row.task.updated_at) }}</time></td>
-              <td><button type="button" class="node-task-open service-inline-link" :aria-label="t('cluster.nodeDetails.openTask', { task: row.task.id })" @click="openTask(row.task.id)">{{ t('common.details') }}</button></td>
             </tr>
           </AppTable>
         </AppPanel>
@@ -348,8 +367,28 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
 .node-preview-event-content strong { font-size: .82rem; font-weight: 600; overflow-wrap: anywhere; }
 .node-preview-event-content small { color: var(--muted); overflow-wrap: anywhere; }
 .node-preview-event time { margin-inline-start: auto; white-space: nowrap; color: var(--muted); font-size: .76rem; }
+.node-tasks-table :deep(td) { overflow-wrap: anywhere; }
+@container service-details-page (max-width: 650px) {
+  .node-tasks-table :deep(.app-table),
+  .node-tasks-table :deep(tbody) { display: block; }
+  .node-tasks-table :deep(thead) { display: none; }
+  .node-tasks-table :deep(tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .node-tasks-table :deep(.app-table tr > td) { min-width: 0; padding: 0; border: 0; }
+  .node-tasks-table td:first-child { font-weight: 600; }
+  .node-tasks-table td:nth-child(2) { grid-column: 1 / -1; color: var(--muted); font-size: .78rem; }
+  .node-tasks-table td:nth-child(3) { grid-area: 1 / 2; text-align: right; }
+  .node-tasks-table td:last-child { grid-column: 1 / -1; color: var(--muted); font-size: .78rem; }
+}
+.node-task-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.node-task-name:hover { transform: none; filter: none; }
 .node-task-id { display: block; color: var(--muted); overflow-wrap: anywhere; }
-.node-task-open { background: none; border: 0; padding: 0; cursor: pointer; }
 @container service-details-page (max-width: 900px) {
   .node-dossier { gap: 16px; }
   .node-related { padding-inline-start: 16px; }

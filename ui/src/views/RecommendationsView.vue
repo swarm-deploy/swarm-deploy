@@ -70,10 +70,6 @@ function severityClass(severity: RecommendationSeverity): string {
   return `recommendation-severity-${severity}`;
 }
 
-function severityDotClass(severity: RecommendationSeverity): string {
-  return `overview-recommendation-severity-${severity}`;
-}
-
 function selectStack(stack: string): void {
   selectedStack.value = stack;
   stackSearch.value = "";
@@ -213,19 +209,9 @@ onBeforeUnmount(() => {
                 {{ recommendationSeverityLabel(recommendation.severity) }}
               </span>
             </td>
-            <td>
-              <span class="recommendation-cell-content">
-                <span
-                  class="overview-recommendation-severity-dot recommendation-mobile-severity-dot"
-                  :class="severityDotClass(recommendation.severity)"
-                  :title="recommendationSeverityLabel(recommendation.severity)"
-                  aria-hidden="true"
-                ></span>
-                <span>{{ recommendationAdvice(recommendation) }}</span>
-              </span>
-            </td>
-            <td>{{ recommendation.subject.service || t('recommendations.unknownService') }}</td>
-            <td>{{ recommendation.subject.stack || t('overview.unknownStack') }}</td>
+            <td>{{ recommendationAdvice(recommendation) }}</td>
+            <td :data-label="t('common.service')">{{ recommendation.subject.service || t('recommendations.unknownService') }}</td>
+            <td :data-label="t('common.stack')">{{ recommendation.subject.stack || t('overview.unknownStack') }}</td>
           </tr>
     </AppTable>
   </section>
@@ -233,6 +219,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .recommendations-page {
+  container: recommendations / inline-size;
   width: 100%;
   min-width: 0;
 }
@@ -374,7 +361,24 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--accent-focus);
   outline-offset: 2px;
 }
-@media (max-width: 720px) {
+@container recommendations (max-width: 720px) {
+  :deep(.recommendations-table),
+  :deep(.recommendations-table tbody) { display: block; }
+  :deep(.recommendations-table thead) { display: none; }
+  :deep(.recommendations-table tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 5px 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  :deep(.recommendations-table tr td) { width: auto; padding: 0; border: 0; }
+  .recommendations-table-wrap td:first-child { grid-area: 1 / 2; }
+  .recommendations-table-wrap td:nth-child(2) { grid-area: 1 / 1; }
+  .recommendations-table-wrap td[data-label] { grid-column: 1 / -1; font-size: .78rem; }
+  .recommendations-table-wrap td[data-label]::before { content: attr(data-label) " "; color: var(--muted); }
+
   .recommendations-mobile-filter-toggle {
     display: inline-flex;
     align-items: center;

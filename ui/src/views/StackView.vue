@@ -336,8 +336,10 @@ onUnmounted(() => { request++; });
 .stack-services-panel :deep(.services-stack-table--detail .services-col-sync-status) { width: 15%; }
 .stack-services-panel :deep(.services-stack-table--detail .services-col-type) { width: 20%; }
 .stack-services-panel :deep(.services-stack-table--detail .services-col-version) { width: 30%; }
-.stack-services-panel :deep(.services-cell-image) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stack-services-panel :deep(.stack-service-name-wrap) { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stack-services-panel :deep(.services-cell-image),
+.stack-services-panel :deep(.stack-service-name) { white-space: normal; overflow-wrap: anywhere; }
+.stack-services-panel :deep(.app-status-badge) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.stack-services-panel :deep(.stack-service-name-wrap) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .stack-services-panel :deep(.stack-service-sync-error) { white-space: normal; overflow-wrap: anywhere; }
 .stack-alert-panel :deep(.app-panel-content) { border-top: 1px solid var(--border-subtle); }
 .stack-alert-row { width: 100%; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 4px 8px; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; background: transparent; color: var(--text); padding: 8px 0; text-align: left; box-shadow: none; font-size: .84rem; }
@@ -376,7 +378,7 @@ onUnmounted(() => { request++; });
   .stack-services-panel :deep(.services-stack-table--detail tr:last-child > td) { border: 0; }
   .stack-services-panel :deep(.services-cell-name) { grid-column: 1; grid-row: 1; }
   .stack-services-panel :deep(.services-cell-sync-status) { grid-column: 2; grid-row: 1; text-align: right; }
-  .stack-services-panel :deep(.services-cell-type) { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .78rem; }
+  .stack-services-panel :deep(.services-cell-type) { white-space: normal; overflow-wrap: anywhere; grid-column: 1; grid-row: 2; color: var(--muted); font-size: .78rem; }
   .stack-services-panel :deep(.services-cell-image) { grid-column: 2; grid-row: 2; color: var(--muted); font-size: .78rem; text-align: right; }
   .stack-services-panel :deep(.app-table-empty-cell) { grid-column: 1 / -1; text-align: left; }
 }

@@ -602,7 +602,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.events-page { min-width: 0; }
+.events-page { container: activity / inline-size; min-width: 0; }
 :deep(.events-table) { min-width: 720px; }
 :deep(.events-table th:nth-child(1)),
 :deep(.events-table td:nth-child(1)) { width: 21%; }
@@ -631,8 +631,7 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.events-severity,
-.events-time { white-space: nowrap; }
+.events-severity { white-space: nowrap; }
 .events-message { overflow-wrap: anywhere; }
 .event-details-body { padding: 16px 18px 24px; }
 .event-details-section { margin-top: 20px; }
@@ -661,10 +660,9 @@ onMounted(() => {
   padding: 0;
 }
 
-@media (max-width: 720px) {
+@container activity (max-width: 720px) {
   :deep(.events-table-wrap .app-table-scroll) { overflow-x: visible; }
-  :deep(.events-table) { min-width: 0; table-layout: auto; }
-  :deep(.events-table thead) { display: none; }
+  :deep(.events-table) { display: block; min-width: 0; table-layout: auto; }
   :deep(.events-table tbody) { display: block; }
   :deep(.events-date-row) { display: block; }
   :deep(.events-table .events-row > td) { width: auto; }

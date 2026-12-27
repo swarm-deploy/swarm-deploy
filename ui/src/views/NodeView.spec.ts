@@ -109,6 +109,34 @@ it("shows node details and tasks obtained through the filtered realtime service 
   wrapper.unmount();
 });
 
+it("opens the selected task from a click on its update time", async () => {
+  api.fetchSwarmTask.mockResolvedValueOnce({
+    id: "task-here", service_id: "service-1", node_id: "node-1", slot: 1,
+    current_state: "running", desired_state: "running", container_id: "container-1",
+    created_at: "2026-12-06T08:00:00Z", updated_at: "2026-12-06T08:01:00Z",
+    image: "example/api:v1", environment: [],
+  });
+  const wrapper = await render("/cluster/nodes/node-1?tab=tasks");
+
+  await wrapper.get("#node-tasks-panel time").trigger("click");
+  await flushPromises();
+
+  expect(api.fetchSwarmTask).toHaveBeenCalledExactlyOnceWith("task-here");
+  expect(wrapper.get('[aria-labelledby="node-task-drawer-title"]').text()).toContain("task-here");
+  wrapper.unmount();
+});
+
+it("follows the service link without opening the task", async () => {
+  const wrapper = await render("/cluster/nodes/node-1?tab=tasks");
+
+  await wrapper.get('#node-tasks-panel a[href="/services/infra/api"]').trigger("click");
+  await flushPromises();
+
+  expect(wrapper.vm.$route.path).toBe("/services/infra/api");
+  expect(api.fetchSwarmTask).not.toHaveBeenCalled();
+  wrapper.unmount();
+});
+
 it("shows the journal tab and Russian labels when journal is configured", async () => {
   i18n.global.locale.value = "ru";
   api.fetchClusterInfo.mockResolvedValue({ journal_enabled: true });

@@ -259,12 +259,12 @@ onMounted(() => void loadAlerts());
 </template>
 
 <style scoped>
-.alerts-page { min-width: 0; }
+.alerts-page { container: activity / inline-size; min-width: 0; }
 .alerts-date-row,
 .alerts-updated-compact,
 .alerts-occurrences-compact { display: none; }
 .alerts-updated-column {
-  width: 160px;
+  width: 180px;
 }
 .alerts-status-column {
   width: 105px;
@@ -302,11 +302,10 @@ onMounted(() => void loadAlerts());
 .alerts-resource {
   overflow-wrap: anywhere;
 }
-@media (max-width: 720px) {
+@container activity (max-width: 720px) {
   :deep(.alerts-table-wrap .app-table-scroll) { overflow-x: visible; }
-  :deep(.alerts-table) { min-width: 0; table-layout: auto; }
+  :deep(.alerts-table) { display: block; min-width: 0; table-layout: auto; }
   :deep(.alerts-table colgroup) { display: none; }
-  :deep(.alerts-table thead) { display: none; }
   :deep(.alerts-table tbody) { display: block; width: 100%; }
   :deep(.alerts-date-row) { display: block; }
   :deep(.alerts-table .alerts-row > td) { width: auto; }

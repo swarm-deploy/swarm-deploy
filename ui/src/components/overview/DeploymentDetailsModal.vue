@@ -15,6 +15,7 @@ import { useOverviewStore } from "../../stores/overview";
 import { openNewAssistantChat } from "../../router/assistant";
 import { deploymentPhase, deploymentStatus } from "../../utils/deployments";
 import { formatDate, formatDecimal, shortCommitHash } from "../../utils/format";
+import AppTable from "../common/AppTable.vue";
 import AppTabs from "../common/AppTabs.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";
 
@@ -593,12 +594,22 @@ watch(activeTab, dismissInfo);
                   <strong>{{ section.label }}</strong>
                   <span class="deployment-resource-count">{{ formatNumber(section.count) }}</span>
                 </summary>
-                <div v-if="section.key === 'service' && initialServices.length" class="deployment-service-table-wrap">
-                  <table class="deployment-service-table">
-                    <thead><tr><th>{{ t('common.name') }}</th><th>{{ t('common.image') }}</th><th>{{ t('common.replicas') }}</th></tr></thead>
-                    <tbody><tr v-for="service in initialServices" :key="service.name"><td><span class="deployment-table-name"><DeploymentIcon name="service" />{{ service.name }}</span></td><td :title="service.image">{{ service.image }}</td><td>{{ /^\d+$/.test(service.replicas) ? formatNumber(Number(service.replicas)) : service.replicas }}</td></tr></tbody>
-                  </table>
-                </div>
+                <AppTable
+                  v-if="section.key === 'service' && initialServices.length"
+                  fixed
+                  wrap-class="deployment-service-table-wrap"
+                  table-class="deployment-service-table"
+                  :aria-label="section.label"
+                >
+                  <template #head>
+                    <tr><th>{{ t('common.name') }}</th><th>{{ t('common.image') }}</th><th>{{ t('common.replicas') }}</th></tr>
+                  </template>
+                  <tr v-for="service in initialServices" :key="service.name">
+                    <td><span class="deployment-table-name"><DeploymentIcon name="service" />{{ service.name }}</span></td>
+                    <td>{{ service.image }}</td>
+                    <td :data-label="t('common.replicas')">{{ /^\d+$/.test(service.replicas) ? formatNumber(Number(service.replicas)) : service.replicas }}</td>
+                  </tr>
+                </AppTable>
                 <ul v-else-if="section.groups.length" class="deployment-resource-list">
                   <li v-for="group in section.groups" :key="group.name"><DeploymentIcon :name="section.key" /><span>{{ group.name }}</span></li>
                 </ul>
@@ -886,16 +897,32 @@ watch(activeTab, dismissInfo);
 .deployment-chevron { width: 18px; height: 18px; transition: transform 140ms ease; }
 details[open] > summary .deployment-chevron { transform: rotate(90deg); }
 .deployment-resource-count { min-width: 27px; border-radius: 999px; background: var(--surface-muted-strong); padding: 3px 8px; color: var(--text); font-size: .75rem; text-align: center; }
-.deployment-service-table-wrap { margin: 0 0 14px 33px; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
-.deployment-service-table { width: 100%; min-width: 620px; border-collapse: collapse; table-layout: fixed; font-size: .84rem; }
-.deployment-service-table th { color: var(--muted); background: var(--surface-panel-header); font-weight: 500; text-align: left; }
-.deployment-service-table th, .deployment-service-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.deployment-service-table th:first-child { width: 30%; }
-.deployment-service-table th:nth-child(2) { width: 58%; }
-.deployment-service-table th:last-child, .deployment-service-table td:last-child { width: 12%; text-align: right; }
-.deployment-service-table tbody tr:last-child td { border-bottom: 0; }
-.deployment-table-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
-.deployment-table-name :deep(.deployment-icon) { width: 21px; height: 21px; color: var(--muted); }
+.deployment-service-table-wrap { container: initial-services / inline-size; margin: 0 0 14px 33px; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.deployment-service-table-wrap :deep(th) { background: var(--surface-panel-header); font-weight: 500; }
+.deployment-service-table-wrap :deep(th:first-child) { width: 30%; }
+.deployment-service-table-wrap :deep(th:last-child) { width: 15%; text-align: right; }
+.deployment-service-table-wrap :deep(td) { padding: 8px 10px; overflow-wrap: anywhere; }
+.deployment-service-table-wrap td:last-child { text-align: right; }
+.deployment-service-table-wrap tr:last-child td { border-bottom: 0; }
+.deployment-table-name { display: flex; align-items: center; gap: 10px; }
+.deployment-table-name :deep(.deployment-icon) { flex: none; width: 21px; height: 21px; color: var(--muted); }
+@container initial-services (max-width: 620px) {
+  .deployment-service-table-wrap :deep(.app-table),
+  .deployment-service-table-wrap :deep(tbody) { display: block; }
+  .deployment-service-table-wrap :deep(thead) { display: none; }
+  .deployment-service-table-wrap tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: center;
+    padding: 10px;
+  }
+  .deployment-service-table-wrap tr + tr { border-top: 1px solid var(--border-subtle); }
+  .deployment-service-table-wrap tr td { padding: 0; border: 0; }
+  .deployment-table-name { font-weight: 600; gap: 6px; }
+  .deployment-service-table-wrap td:nth-child(2) { grid-area: 2 / 1 / auto / -1; font-size: .78rem; color: var(--muted); }
+  .deployment-service-table-wrap td:last-child::before { content: attr(data-label) " "; color: var(--muted); }
+}
 .deployment-resource-list { margin: 0 0 12px 33px; padding: 0; list-style: none; border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; }
 .deployment-resource-list li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 7px 10px; }
 .deployment-resource-list li:first-child { border-top: 0; }
