@@ -34,18 +34,24 @@ for a `testenv-whoami_whoami` service with `1/1` replicas.
 
 ### Enable Storage on the dedicated test node
 
-The pinned images in `compose.journal.yaml` predate Storage. Build compatible
-node-journal and node-agent images locally, then create an untracked Compose
-override outside the checkout with their image names. Run from `testenv/`,
-replacing `/path/to/images.yaml` with that override.
+Use a dedicated test manager. The [Storage override](compose.storage.yaml)
+selects Node Journal and Node Agent 0.3.0 and mounts the host root into the
+agent with `ro,rslave`. New submounts can propagate as writable. See the
+[agent setup](https://github.com/swarm-deploy/node-agent/blob/v0.3.0/README.md#storage)
+for the required checks.
+
+Back up any existing metrics database and its WAL first. Node Journal migrates
+the database on startup. The older journal in `compose.journal.yaml` cannot
+open it afterward. Keep the override when restarting this environment.
+
+Run this command from `testenv/`.
 
 ```sh
-make up COMPOSE='docker --host unix:///var/run/docker.sock compose --project-name swarm-deploy-testenv -f compose.yaml -f compose.journal.yaml -f compose.storage.yaml -f /path/to/images.yaml'
+make up COMPOSE='docker --host unix:///var/run/docker.sock compose --project-name swarm-deploy-testenv -f compose.yaml -f compose.journal.yaml -f compose.storage.yaml'
 ```
 
-The [Storage override](compose.storage.yaml) gives the agent read-only access to
-the host root. Use it only on a dedicated test manager. The existing journal
-configuration enables resource metrics. Open **Cluster → Storage** after the
+The existing journal configuration enables resource metrics.
+Open **Cluster → Storage** after the
 first two-minute inventory. The first volume scan starts after a randomized
 delay of two to five minutes. Check the inventory time separately from the
 size measurement time. See [Storage](../docs/storage.md) for interpretation.

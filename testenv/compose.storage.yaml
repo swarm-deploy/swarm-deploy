@@ -1,5 +1,8 @@
 services:
+  node-journal:
+    image: swarmdeployorg/node-journal:0.3.0
   node-agent:
+    image: swarmdeployorg/node-agent:0.3.0
     environment:
       NODE_AGENT_STORAGE_ENABLED: "true"
       NODE_AGENT_STORAGE_HOST_ROOT: /host/root
