@@ -106,7 +106,11 @@ func TestStackDeletionDispatch(t *testing.T) {
 				require.Empty(t, dispatched)
 				return
 			}
-			sync(TriggerWebhook, "B", "- {name: other, composeFile: other.yaml}", "[]")
+			stacks := "[]"
+			if scenario == "failed poll" {
+				stacks = "- {name: other, composeFile: other.yaml}"
+			}
+			sync(TriggerWebhook, "B", stacks, "[]")
 			if scenario == "confirmed interval" {
 				interval("B")
 				require.Empty(t, dispatched)
