@@ -39,14 +39,12 @@ from stale runtime entries. Losing membership consumes that marker in the
 transaction that opens the request and publishes its Outbox event.
 
 Migration 0022 adds `gitops_stack_deletions` for open requests only. GitOps
-revokes approvals for restored stacks immediately after configuration
-reload. New requests wait for successful network reconciliation and queue
-replacement. Confirmation checks the reviewed fingerprint against a fresh
-inventory and saves exact IDs and ownership evidence. The runner compares
-the confirmation counter at pull start and dispatch. A decision made during
-a pull waits for another successful pull. Startup also requires a fresh pull.
-After a failed pull, interval runs can still check drift and retry deployments
-if local HEAD matches the last dispatch. They cannot dispatch deletions.
+revokes approvals for restored stacks when it accepts the configuration,
+before reconciling shared networks. Confirmation checks the reviewed
+fingerprint against a fresh inventory and saves exact IDs and ownership
+evidence. Confirmation and retry schedule an interval sync. It uses local
+HEAD even after a failed pull. A remote restoration can cancel deletion
+only once GitOps accepts the restored configuration.
 
 The regular stack queue schedules confirmed requests alongside deployments.
 Each step collects inventory outside the reload lock, then checks the

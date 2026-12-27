@@ -28,7 +28,7 @@ func (s *Service) Execute(ctx context.Context, stack, id string) error {
 		return err
 	}
 	// The operation exhausted its own budget. Shutdown, in contrast, leaves
-	// the approved plan resumable on the next verified sync.
+	// the approved plan resumable on the next successful sync.
 	d, readErr := s.repo.get(ctx, id)
 	if readErr != nil || d.Stack != stack || d.Status != confirmed {
 		return err

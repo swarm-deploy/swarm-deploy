@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,11 +52,10 @@ type Service struct {
 	cfg         *config.Config
 	source      string
 	// Serializes acceptance against each individual irreversible step, never a whole rollout.
-	gate          sync.RWMutex
-	revision      string
-	confirmations atomic.Uint64
-	git           git.Repository
-	busy          func(string) bool
+	gate     sync.RWMutex
+	revision string
+	git      git.Repository
+	busy     func(string) bool
 }
 
 func New(
@@ -109,18 +107,6 @@ func (s *Service) Activate(revision string) {
 	s.gate.Lock()
 	s.revision = revision
 	s.gate.Unlock()
-}
-
-// ConfirmationVersion lets the runner detect approvals made during or after its last pull.
-// Startup always pulls before activation, so the counter is local to this process.
-func (s *Service) ConfirmationVersion() uint64 { return s.confirmations.Load() }
-
-// HasConfirmed reports whether an interval needs a fresh pull to resume a removal.
-func (s *Service) HasConfirmed(ctx context.Context) (bool, error) {
-	rows, err := s.repo.list(ctx)
-	return slices.ContainsFunc(rows, func(d row) bool {
-		return d.Source == s.source && d.Status == confirmed
-	}), err
 }
 
 func (s *Service) currentRevision() string {
@@ -281,9 +267,6 @@ func (s *Service) Decide(ctx context.Context, stack, id, action, expected, actor
 	err = s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		return s.commitDecision(ctx, d, &next, p, action)
 	})
-	if err == nil && next.Status == confirmed {
-		s.confirmations.Add(1)
-	}
 	return summary(next), err
 }
 

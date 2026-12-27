@@ -420,8 +420,7 @@ func (q *Queue) updateStateLocked() {
 	}
 }
 
-// Busy includes queued operations so a stale deletion cannot pick up a new retry
-// before the runner has verified its source.
+// Busy prevents a new decision while a stack operation is queued or running.
 func (q *Queue) Busy(name string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()

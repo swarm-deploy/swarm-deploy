@@ -20,9 +20,9 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
+func TestStackDeletionDispatch(t *testing.T) {
 	for _, scenario := range []string{
-		"queued interval", "in-flight pull", "network failure", "pull failure", "offline interval",
+		"confirmed interval", "failed poll", "local restoration", "in-flight pull", "network failure",
 		"publication failure",
 	} {
 		t.Run(scenario, func(t *testing.T) {
@@ -83,19 +83,9 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 				run(reason)
 			}
 			sync(TriggerStartup, "A", app, "[]")
-			const other = "- {name: other, composeFile: other.yaml}"
-			if scenario == "offline interval" {
-				repo.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{}, assert.AnError)
-				runner.Poll(ctx)
-				repo.EXPECT().Head(gomock.Any()).Return("A", nil)
+			interval := func(revision string) {
+				repo.EXPECT().Head(gomock.Any()).Return(revision, nil)
 				run(TriggerInterval)
-				require.Equal(t, []string{"app@A", "app@A"}, reconciled)
-				repo.EXPECT().Head(gomock.Any()).Return("unverified", nil)
-				run(TriggerInterval)
-				require.Equal(t, "error", readSQLState(t, store).LastSyncResult)
-				require.Equal(t, []string{"app@A", "app@A"}, reconciled)
-				require.Empty(t, dispatched)
-				return
 			}
 			if scenario == "publication failure" {
 				sync(TriggerWebhook, "B", "[]", "[]")
@@ -116,10 +106,10 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 				require.Empty(t, dispatched)
 				return
 			}
-			if scenario == "pull failure" {
-				sync(TriggerWebhook, "B", other, "[]")
-			} else {
-				sync(TriggerWebhook, "B", "[]", "[]")
+			sync(TriggerWebhook, "B", "- {name: other, composeFile: other.yaml}", "[]")
+			if scenario == "confirmed interval" {
+				interval("B")
+				require.Empty(t, dispatched)
 			}
 			rows, err := d.List(ctx)
 			require.NoError(t, err)
@@ -136,10 +126,27 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 					return gitx.PullResult{OldRevision: "B", NewRevision: "B"}, nil
 				})
 				run(TriggerWebhook)
-			} else {
-				confirm()
+				require.Equal(t, []string{p.ID}, dispatched)
+				return
 			}
+			confirm()
 			switch scenario {
+			case "confirmed interval":
+				interval("B")
+				require.Equal(t, []string{p.ID}, dispatched)
+			case "failed poll":
+				repo.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{}, assert.AnError)
+				runner.Poll(ctx)
+				interval("C")
+				require.Equal(t, []string{p.ID}, dispatched)
+				require.Equal(t, []string{"app@A", "other@B", "other@C"}, reconciled)
+			case "local restoration":
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "stacks.yaml"), []byte(app), 0o600))
+				interval("C")
+				rows, err = d.List(ctx)
+				require.NoError(t, err)
+				require.Empty(t, rows)
+				require.Empty(t, dispatched)
 			case "network failure":
 				networks.EXPECT().Get(gomock.Any(), "edge").Return(swarm.Network{}, assert.AnError)
 				sync(TriggerWebhook, "C", app, "- {name: edge, driver: overlay}")
@@ -163,22 +170,8 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 				require.Equal(t, request.ID, rows[0].ID)
 				require.NotEqual(t, p.ID, rows[0].ID)
 				require.Equal(t, "pending", rows[0].Status)
-			case "pull failure":
-				repo.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{}, assert.AnError)
-				repo.EXPECT().Head(gomock.Any()).Return("B", nil)
-				run(TriggerInterval)
 				require.Empty(t, dispatched)
-				require.Equal(t, []string{"app@A", "other@B", "other@B"}, reconciled)
-				sync(TriggerInterval, "B", other, "[]")
-				require.Equal(t, []string{p.ID}, dispatched)
-				return
-			default:
-				sync(TriggerInterval, "C", app, "[]")
-				rows, err = d.List(ctx)
-				require.NoError(t, err)
-				require.Empty(t, rows)
 			}
-			require.Empty(t, dispatched)
 		})
 	}
 }

@@ -43,7 +43,7 @@ const (
 	TriggerStartup TriggerReason = "startup"
 	// TriggerPoll follows a Git poll that found a changed revision.
 	TriggerPoll TriggerReason = "poll"
-	// TriggerInterval normally reconciles local HEAD. Unverified deletion approvals require a pull.
+	// TriggerInterval reconciles local HEAD without a Git pull.
 	TriggerInterval TriggerReason = "interval"
 	// TriggerWebhook is requested by the webhook entry point.
 	TriggerWebhook TriggerReason = "webhook"
@@ -95,9 +95,6 @@ type Runner struct {
 
 	dispatchMu   sync.Mutex
 	lastDispatch *dispatch
-	// Only serialized poll and sync runs access this flag. A cached HEAD cannot authorize deletion after a failed pull.
-	sourceVerified        bool
-	verifiedConfirmations uint64
 }
 
 // New creates a synchronization runner from the existing GitOps components.
@@ -134,7 +131,7 @@ func (r *Runner) Poll(ctx context.Context) {
 	))
 	defer span.End()
 
-	gitResult, err := r.pull(ctx, TriggerPoll)
+	gitResult, err := r.puller.Pull(ctx, string(TriggerPoll))
 	if err != nil {
 		tracing.FailSpan(span, err)
 		return
@@ -318,19 +315,17 @@ func (r *Runner) finishStageFailure(
 func (r *Runner) dispatchStacks(
 	ctx context.Context, plan stackplan.Plan, commit string, reason TriggerReason, removals []deletion.Plan,
 ) error {
-	requests := make([]stackloop.ReconciliationRequest, 0, len(plan.Stacks))
+	requests := make([]stackloop.ReconciliationRequest, 0, len(plan.Stacks)+len(removals))
 	for _, stackCfg := range plan.Stacks {
 		requests = append(requests, stackloop.ReconciliationRequest{
 			Stack: stackCfg, Commit: commit, IsManual: reason == TriggerManual,
 		})
 	}
 
-	// A decision made while a pull was in flight must wait for another pull.
-	if r.Deletions != nil && r.sourceCurrent() {
-		for _, d := range removals {
-			requests = append(requests, stackloop.ReconciliationRequest{Stack: config.StackSpec{Name: d.Stack},
-				Commit: commit, DeletionID: d.ID, Deletions: r.Deletions})
-		}
+	for _, d := range removals {
+		requests = append(requests, stackloop.ReconciliationRequest{
+			Stack: config.StackSpec{Name: d.Stack}, Commit: commit, DeletionID: d.ID, Deletions: r.Deletions,
+		})
 	}
 	dropped, accepted := r.stacks.Replace(ctx, requests, plan.Changed)
 	if !accepted {
@@ -355,54 +350,14 @@ func (r *Runner) resolveGitState(
 	if gitResult != nil {
 		return *gitResult, nil
 	}
-	if reason != TriggerInterval {
-		return r.pull(ctx, reason)
-	}
-	if r.sourceCurrent() {
-		return r.localHead(ctx, "")
-	}
-	r.dispatchMu.Lock()
-	last := r.lastDispatch
-	r.dispatchMu.Unlock()
-	if last == nil {
-		return r.pull(ctx, reason)
-	}
-	confirmed, err := r.Deletions.HasConfirmed(ctx)
-	if err != nil {
-		return gitx.PullResult{}, err
-	}
-	if confirmed {
-		if result, pullErr := r.pull(ctx, reason); pullErr == nil {
-			return result, nil
+	if reason == TriggerInterval {
+		revision, err := r.git.Head(ctx)
+		if err != nil {
+			return gitx.PullResult{}, err
 		}
+		return gitx.PullResult{OldRevision: revision, NewRevision: revision}, nil
 	}
-	return r.localHead(ctx, last.commit)
-}
-
-func (r *Runner) localHead(ctx context.Context, accepted string) (gitx.PullResult, error) {
-	// Keep drift checks and retries running on the last accepted checkout.
-	// dispatchStacks still excludes deletions until a successful fresh pull.
-	revision, err := r.git.Head(ctx)
-	if err != nil {
-		return gitx.PullResult{}, err
-	}
-	if accepted != "" && revision != accepted {
-		return gitx.PullResult{}, errors.New("unverified local HEAD differs from the accepted revision")
-	}
-	return gitx.PullResult{OldRevision: revision, NewRevision: revision}, nil
-}
-
-func (r *Runner) sourceCurrent() bool {
-	return r.Deletions == nil || r.sourceVerified && r.verifiedConfirmations == r.Deletions.ConfirmationVersion()
-}
-
-func (r *Runner) pull(ctx context.Context, reason TriggerReason) (gitx.PullResult, error) {
-	if r.Deletions != nil {
-		r.verifiedConfirmations = r.Deletions.ConfirmationVersion()
-	}
-	result, err := r.puller.Pull(ctx, string(reason))
-	r.sourceVerified = err == nil
-	return result, err
+	return r.puller.Pull(ctx, string(reason))
 }
 
 func (r *Runner) updateState(ctx context.Context, fn func(*model.Runtime)) error {

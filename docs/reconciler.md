@@ -18,9 +18,7 @@ with `gitops.sync.mode` in the runtime configuration.
 
 A scheduled poll starts a sync when it finds a new revision. Between pulls,
 swarm-deploy also reconciles the local revision to check for drift and retry
-eligible failures. This periodic check works in all three modes. Confirming
-or retrying a stack deletion requires a new successful pull, even in webhook
-mode. If a sync is already queued, it can perform that pull.
+eligible failures. This periodic check works in all three modes.
 
 | Runtime setting | Default | What it controls |
 | --- | --- | --- |
@@ -84,10 +82,14 @@ object. Enable rotation to deliver new contents.
    direct edit, squash or rebase. The last entry can become `stacks: []`
    or `[]` in a list file. Find **Awaiting deletion confirmation** on Overview
    or the stack page, even if the stack has no listed services.
-4. Review the current Swarm IDs. **Delete stack** authorizes just those
-   targets. **Keep unmanaged** records `StackUnmanaged`, ends GitOps
-   management and leaves running resources in place. After a partial removal,
-   only surviving services remain in the catalog as external. Closing the dialog leaves the request
+4. Review the current Swarm IDs. When you confirm or retry deletion, GitOps
+   requests a sync using the local revision. Deletion can proceed even when
+   Git is unreachable. If someone restored the stack on the remote branch,
+   select **Sync now** and verify that the request disappears.
+5. **Delete stack** authorizes only the reviewed targets. **Keep unmanaged**
+   records `StackUnmanaged`, ends GitOps management and leaves running
+   resources in place. After a partial removal, only surviving services
+   remain in the catalog as external. Closing the dialog leaves the request
    open. Neither a sync nor a timeout approves a pending request.
 
 Removal stops managed services and remaining owned init jobs first. It then
@@ -115,7 +117,7 @@ Otherwise the return interrupts removal and triggers a fresh deployment,
 including for identical Compose. Inspect the remaining resources and the
 deployment history. Restoring Git cannot recover lost in-memory data.
 
-After a restart the controller verifies the source before continuing.
+After a restart, a confirmed request can resume on the next local sync.
 A failed request waits for **Retry deletion** and another review of the
 remaining targets. A replacement with the same name and a different ID
 also requires review. Investigate changed ownership, dependencies or Docker
