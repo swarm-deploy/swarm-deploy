@@ -1,0 +1,394 @@
+paths:
+  /api/v1/swarm/storage:
+    get:
+      operationId: getClusterStorageOverview
+      responses:
+        '200':
+          description: ClusterStorageOverview from Node Journal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterStorageOverview'
+        '400':
+          description: Invalid storage query.
+        '503':
+          description: Storage observations are unavailable.
+  /api/v1/swarm/nodes/{node}/storage:
+    get:
+      operationId: getNodeStorageDetail
+      parameters:
+        - name: node
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: NodeStorageDetail from Node Journal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeStorageDetail'
+        '400':
+          description: Invalid storage query.
+        '503':
+          description: Storage observations are unavailable.
+  /api/v1/swarm/storage/volumes:
+    get:
+      operationId: listClusterVolumes
+      parameters:
+        - name: node_id
+          in: query
+          schema:
+            type: string
+            minLength: 1
+        - name: stack_name
+          in: query
+          schema:
+            type: string
+            minLength: 1
+        - name: service_name
+          in: query
+          schema:
+            type: string
+            minLength: 1
+        - name: status
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            enum: [IN_USE, ATTACHED_STOPPED, UNUSED]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: uint32
+            minimum: 1
+      responses:
+        '200':
+          description: ClusterVolumes from Node Journal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterVolumes'
+        '400':
+          description: Invalid storage query.
+        '503':
+          description: Storage observations are unavailable.
+  /api/v1/swarm/nodes/{node}/storage/volumes/{volume}:
+    get:
+      operationId: getVolumeProfile
+      parameters:
+        - name: node
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: volume
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: lookback_days
+          in: query
+          schema:
+            type: integer
+            format: uint32
+            minimum: 1
+            maximum: 90
+            default: 7
+      responses:
+        '200':
+          description: VolumeProfile from Node Journal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolumeProfile'
+        '400':
+          description: Invalid storage query.
+        '404':
+          description: Volume not found on this node.
+        '503':
+          description: Storage observations are unavailable.
+components:
+  schemas:
+    ClusterStorageOverview:
+      type: object
+      required: [total_disk_bytes, used_disk_bytes, available_disk_bytes, total_volumes_bytes, unused_bytes, total_volumes_count, unused_volumes_count, nodes, measured_volumes_count, measured_unused_volumes_count, expected_nodes, fresh_filesystems_nodes, fresh_volumes_nodes]
+      properties:
+        total_disk_bytes:
+          type: integer
+          format: uint64
+        used_disk_bytes:
+          type: integer
+          format: uint64
+        available_disk_bytes:
+          type: integer
+          format: uint64
+        total_volumes_bytes:
+          type: integer
+          format: uint64
+        unused_bytes:
+          type: integer
+          format: uint64
+        total_volumes_count:
+          type: integer
+          format: uint32
+        unused_volumes_count:
+          type: integer
+          format: uint32
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/NodeStorageBrief'
+        measured_volumes_count:
+          type: integer
+          format: uint32
+        measured_unused_volumes_count:
+          type: integer
+          format: uint32
+        expected_nodes:
+          type: integer
+          format: uint32
+        fresh_filesystems_nodes:
+          type: integer
+          format: uint32
+        fresh_volumes_nodes:
+          type: integer
+          format: uint32
+    NodeStorageDetail:
+      type: object
+      required: [node_id, filesystems, volumes]
+      properties:
+        node_id:
+          type: string
+        filesystems:
+          type: array
+          items:
+            $ref: '#/components/schemas/NodeFilesystemProfile'
+        volumes:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolumeSummary'
+        filesystems_state:
+          $ref: '#/components/schemas/SnapshotState'
+        volumes_state:
+          $ref: '#/components/schemas/SnapshotState'
+    ClusterVolumes:
+      type: object
+      required: [volumes]
+      properties:
+        volumes:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolumeSummary'
+    VolumeProfile:
+      type: object
+      required: [summary, timeline]
+      properties:
+        summary:
+          $ref: '#/components/schemas/VolumeSummary'
+        parent_filesystem:
+          $ref: '#/components/schemas/NodeFilesystemProfile'
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorageTimelinePoint'
+        filesystems_state:
+          $ref: '#/components/schemas/SnapshotState'
+    NodeStorageBrief:
+      type: object
+      required: [node_id, total_disk_bytes, available_disk_bytes, unused_bytes, has_read_only_fs, hostname, expected, capacity_incomplete]
+      properties:
+        node_id:
+          type: string
+        total_disk_bytes:
+          type: integer
+          format: uint64
+        available_disk_bytes:
+          type: integer
+          format: uint64
+        max_fs_usage_percent:
+          type: number
+          format: double
+        min_days_to_full:
+          type: number
+          format: double
+        unused_bytes:
+          type: integer
+          format: uint64
+        has_read_only_fs:
+          type: boolean
+        filesystems_state:
+          $ref: '#/components/schemas/SnapshotState'
+        volumes_state:
+          $ref: '#/components/schemas/SnapshotState'
+        capacity_incomplete:
+          type: boolean
+          description: Some filesystem capacity was excluded because distinct datasets can share one pool.
+        hostname:
+          type: string
+        expected:
+          type: boolean
+    NodeFilesystemProfile:
+      type: object
+      required: [current, breakdown_unavailable_reason]
+      properties:
+        current:
+          $ref: '#/components/schemas/NodeFilesystemSnapshot'
+        usage_percent:
+          type: number
+          format: double
+        inode_usage_percent:
+          type: number
+          format: double
+        volumes_bytes:
+          type: integer
+          format: uint64
+        unattributed_bytes:
+          type: integer
+          format: uint64
+        growth_bytes_per_day_7d:
+          type: number
+          format: double
+        days_to_full:
+          type: number
+          format: double
+        breakdown_unavailable_reason:
+          type: string
+    NodeFilesystemSnapshot:
+      type: object
+      required: [device, mount_point, fs_type, total_bytes, used_bytes, available_bytes, inodes_total, inodes_used, inodes_free, read_only]
+      properties:
+        device:
+          type: string
+        mount_point:
+          type: string
+        fs_type:
+          type: string
+        total_bytes:
+          type: integer
+          format: uint64
+        used_bytes:
+          type: integer
+          format: uint64
+        available_bytes:
+          type: integer
+          format: uint64
+        inodes_total:
+          type: integer
+          format: uint64
+        inodes_used:
+          type: integer
+          format: uint64
+        inodes_free:
+          type: integer
+          format: uint64
+        read_only:
+          type: boolean
+    VolumeAttachment:
+      type: object
+      required: [container_id, container_name, kind, stack_name, service_name, destination, rw, container_running]
+      properties:
+        container_id:
+          type: string
+        container_name:
+          type: string
+        kind:
+          type: string
+          enum: [SWARM_TASK, COMPOSE, STANDALONE, UNSPECIFIED]
+        stack_name:
+          type: string
+        service_name:
+          type: string
+        destination:
+          type: string
+        rw:
+          type: boolean
+        container_running:
+          type: boolean
+    VolumeSummary:
+      type: object
+      required: [node_id, volume_name, driver, status, sizing_status, attachments, references, references_available]
+      properties:
+        node_id:
+          type: string
+        volume_name:
+          type: string
+        driver:
+          type: string
+        fs_mount_point:
+          type: string
+        status:
+          type: string
+          enum: [IN_USE, ATTACHED_STOPPED, UNUSED, UNSPECIFIED]
+        sizing_status:
+          type: string
+          enum: [OK, PENDING, TIMEOUT, NOT_FOUND, ERROR, UNSPECIFIED]
+        size_bytes:
+          type: integer
+          format: uint64
+        inode_count:
+          type: integer
+          format: uint64
+        growth_bytes_per_day_7d:
+          type: number
+          format: double
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolumeAttachment'
+        sized_at:
+          type: string
+          format: date-time
+        volumes_state:
+          $ref: '#/components/schemas/SnapshotState'
+        created_at:
+          type: string
+          format: date-time
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolumeReference'
+        references_available:
+          type: boolean
+    StorageTimelinePoint:
+      type: object
+      required: [timestamp, size_bytes, inode_count]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        size_bytes:
+          type: integer
+          format: uint64
+        inode_count:
+          type: integer
+          format: uint64
+    SnapshotState:
+      type: object
+      required: [collected_at, stale]
+      properties:
+        collected_at:
+          type: string
+          format: date-time
+        stale:
+          type: boolean
+    VolumeReference:
+      type: object
+      required: [service_name, stack_name, placement, matching_node_ids]
+      properties:
+        service_name:
+          type: string
+        stack_name:
+          type: string
+        placement:
+          type: string
+          enum: [unknown, multiple, none, match, mismatch]
+        matching_node_ids:
+          type: array
+          items:
+            type: string

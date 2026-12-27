@@ -140,6 +140,13 @@ func (UnimplementedHandler) GetClusterJournalEvent(ctx context.Context, params G
 	return r, ht.ErrNotImplemented
 }
 
+// GetClusterStorageOverview implements getClusterStorageOverview operation.
+//
+// GET /api/v1/swarm/storage
+func (UnimplementedHandler) GetClusterStorageOverview(ctx context.Context) (r GetClusterStorageOverviewRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetConfig implements getConfig operation.
 //
 // GET /api/v1/config
@@ -214,6 +221,13 @@ func (UnimplementedHandler) GetNetwork(ctx context.Context, params GetNetworkPar
 //
 // GET /api/v1/nodes/{id}
 func (UnimplementedHandler) GetNode(ctx context.Context, params GetNodeParams) (r GetNodeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetNodeStorageDetail implements getNodeStorageDetail operation.
+//
+// GET /api/v1/swarm/nodes/{node}/storage
+func (UnimplementedHandler) GetNodeStorageDetail(ctx context.Context, params GetNodeStorageDetailParams) (r GetNodeStorageDetailRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -320,6 +334,13 @@ func (UnimplementedHandler) GetTaskResourceTimeline(ctx context.Context, params 
 	return r, ht.ErrNotImplemented
 }
 
+// GetVolumeProfile implements getVolumeProfile operation.
+//
+// GET /api/v1/swarm/nodes/{node}/storage/volumes/{volume}
+func (UnimplementedHandler) GetVolumeProfile(ctx context.Context, params GetVolumeProfileParams) (r GetVolumeProfileRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListAlerts implements listAlerts operation.
 //
 // GET /api/v1/alerts
@@ -345,6 +366,13 @@ func (UnimplementedHandler) ListAssistantChats(ctx context.Context) (r ListAssis
 //
 // GET /api/v1/cluster/events
 func (UnimplementedHandler) ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (r ListClusterJournalEventsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListClusterVolumes implements listClusterVolumes operation.
+//
+// GET /api/v1/swarm/storage/volumes
+func (UnimplementedHandler) ListClusterVolumes(ctx context.Context, params ListClusterVolumesParams) (r ListClusterVolumesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

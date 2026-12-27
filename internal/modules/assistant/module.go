@@ -91,7 +91,8 @@ type Container interface {
 func InitModule(
 	ctx context.Context, cfg *config.Config, cnt Container, localizer *texts.Localizer,
 	selfHeal *usecase.ServiceSelfHealChanger, imagePinner *usecase.ServiceImagePinner,
-	releases tools.ReleaseReader, profiles *usecase.ResourceProfiles, cronLauncher crondomain.Launcher,
+	releases tools.ReleaseReader, profiles *usecase.ResourceProfiles,
+	storageProfiles *usecase.Storage, cronLauncher crondomain.Launcher,
 ) (*Module, error) {
 	if !cfg.Spec.Assistant.Enabled {
 		return &Module{State: StateDisabled, Service: NewDisabledAssistant(localizer)}, nil
@@ -152,8 +153,8 @@ func InitModule(
 		cronOps = cronLauncher
 	}
 	toolExecutor := initToolExecutor(
-		cfg, cnt, selfHeal, imagePinner, hostingProviders,
-		artifactRepository, postmortemService, releases, profiles, cronReader, cronToolExec, ragBundle.finder,
+		cfg, cnt, selfHeal, imagePinner, hostingProviders, artifactRepository, postmortemService, releases,
+		profiles, storageProfiles, cronReader, cronToolExec, ragBundle.finder,
 	)
 	ttl := cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value
 	conversationStorage := assistantrepository.NewInMemoryConversationStorage(ttl, chat.MaxConversationTurns)
@@ -289,6 +290,7 @@ func initToolExecutor(
 	postmortemService *postmortem.Service,
 	releases tools.ReleaseReader,
 	profiles *usecase.ResourceProfiles,
+	storageProfiles *usecase.Storage,
 	cronReader tools.CronReader,
 	cronLauncher tools.CronLauncher,
 	semanticFinder tools.SemanticServiceFinder,
@@ -333,6 +335,7 @@ func initToolExecutor(
 		Spec:                  cfg.Spec,
 		Journal:               clusterModule.Journal,
 		Profiles:              optionalResourceProfileReader(profiles),
+		StorageProfiles:       storageProfiles,
 		Cron:                  cronReader,
 		CronLauncher:          cronLauncher,
 		Releases:              releaseReader,

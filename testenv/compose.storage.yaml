@@ -1,0 +1,8 @@
+services:
+  node-agent:
+    environment:
+      NODE_AGENT_STORAGE_ENABLED: "true"
+      NODE_AGENT_STORAGE_HOST_ROOT: /host/root
+      NODE_AGENT_STORAGE_INTERVAL: 2m
+    volumes:
+      - /:/host/root:ro,rslave

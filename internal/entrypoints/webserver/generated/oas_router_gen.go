@@ -17,10 +17,10 @@ var (
 	rn8AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn104AllowedHeaders = map[string]string{
+	rn112AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn105AllowedHeaders = map[string]string{
+	rn113AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn3AllowedHeaders = map[string]string{
@@ -41,10 +41,10 @@ var (
 	rn25AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn112AllowedHeaders = map[string]string{
+	rn120AllowedHeaders = map[string]string{
 		"POST": "Idempotency-Key",
 	}
-	rn109AllowedHeaders = map[string]string{
+	rn117AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 )
@@ -492,7 +492,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "PUT",
-														allowedHeaders: rn104AllowedHeaders,
+														allowedHeaders: rn112AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -519,7 +519,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "PUT",
-														allowedHeaders: rn105AllowedHeaders,
+														allowedHeaders: rn113AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -2130,49 +2130,128 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							break
 						}
 						switch elem[0] {
-						case 's': // Prefix: "services"
+						case 'n': // Prefix: "nodes/"
 
-							if l := len("services"); len(elem) >= l && elem[0:l] == "services" {
+							if l := len("nodes/"); len(elem) >= l && elem[0:l] == "nodes/" {
+								elem = elem[l:]
+							} else {
+								break
+							}
+
+							// Param: "node"
+							// Match until "/"
+							idx := strings.IndexByte(elem, '/')
+							if idx < 0 {
+								idx = len(elem)
+							}
+							args[0] = elem[:idx]
+							elem = elem[idx:]
+
+							if len(elem) == 0 {
+								break
+							}
+							switch elem[0] {
+							case '/': // Prefix: "/storage"
+
+								if l := len("/storage"); len(elem) >= l && elem[0:l] == "/storage" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									switch r.Method {
+									case "GET":
+										s.handleGetNodeStorageDetailRequest([1]string{
+											args[0],
+										}, elemIsEscaped, w, r)
+									default:
+										s.notAllowed(w, r, notAllowedParams{
+											allowedMethods: "GET",
+											allowedHeaders: nil,
+											acceptPost:     "",
+											acceptPatch:    "",
+										})
+									}
+
+									return
+								}
+								switch elem[0] {
+								case '/': // Prefix: "/volumes/"
+
+									if l := len("/volumes/"); len(elem) >= l && elem[0:l] == "/volumes/" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									// Param: "volume"
+									// Leaf parameter, slashes are prohibited
+									idx := strings.IndexByte(elem, '/')
+									if idx >= 0 {
+										break
+									}
+									args[1] = elem
+									elem = ""
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch r.Method {
+										case "GET":
+											s.handleGetVolumeProfileRequest([2]string{
+												args[0],
+												args[1],
+											}, elemIsEscaped, w, r)
+										default:
+											s.notAllowed(w, r, notAllowedParams{
+												allowedMethods: "GET",
+												allowedHeaders: nil,
+												acceptPost:     "",
+												acceptPatch:    "",
+											})
+										}
+
+										return
+									}
+
+								}
+
+							}
+
+						case 's': // Prefix: "s"
+
+							if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
 								elem = elem[l:]
 							} else {
 								break
 							}
 
 							if len(elem) == 0 {
-								switch r.Method {
-								case "GET":
-									s.handleListSwarmServicesRequest([0]string{}, elemIsEscaped, w, r)
-								default:
-									s.notAllowed(w, r, notAllowedParams{
-										allowedMethods: "GET",
-										allowedHeaders: nil,
-										acceptPost:     "",
-										acceptPatch:    "",
-									})
-								}
-
-								return
+								break
 							}
 							switch elem[0] {
-							case '/': // Prefix: "/"
+							case 'e': // Prefix: "ervices"
 
-								if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+								if l := len("ervices"); len(elem) >= l && elem[0:l] == "ervices" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
-								// Param: "service"
-								// Match until "/"
-								idx := strings.IndexByte(elem, '/')
-								if idx < 0 {
-									idx = len(elem)
-								}
-								args[0] = elem[:idx]
-								elem = elem[idx:]
-
 								if len(elem) == 0 {
-									break
+									switch r.Method {
+									case "GET":
+										s.handleListSwarmServicesRequest([0]string{}, elemIsEscaped, w, r)
+									default:
+										s.notAllowed(w, r, notAllowedParams{
+											allowedMethods: "GET",
+											allowedHeaders: nil,
+											acceptPost:     "",
+											acceptPatch:    "",
+										})
+									}
+
+									return
 								}
 								switch elem[0] {
 								case '/': // Prefix: "/"
@@ -2183,40 +2262,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										break
 									}
 
+									// Param: "service"
+									// Match until "/"
+									idx := strings.IndexByte(elem, '/')
+									if idx < 0 {
+										idx = len(elem)
+									}
+									args[0] = elem[:idx]
+									elem = elem[idx:]
+
 									if len(elem) == 0 {
 										break
 									}
 									switch elem[0] {
-									case 'c': // Prefix: "cron/runs"
+									case '/': // Prefix: "/"
 
-										if l := len("cron/runs"); len(elem) >= l && elem[0:l] == "cron/runs" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										if len(elem) == 0 {
-											// Leaf node.
-											switch r.Method {
-											case "POST":
-												s.handleStartCronRunRequest([1]string{
-													args[0],
-												}, elemIsEscaped, w, r)
-											default:
-												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "POST",
-													allowedHeaders: rn112AllowedHeaders,
-													acceptPost:     "",
-													acceptPatch:    "",
-												})
-											}
-
-											return
-										}
-
-									case 'r': // Prefix: "re"
-
-										if l := len("re"); len(elem) >= l && elem[0:l] == "re" {
+										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 											elem = elem[l:]
 										} else {
 											break
@@ -2226,9 +2287,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											break
 										}
 										switch elem[0] {
-										case 'p': // Prefix: "plicas"
+										case 'c': // Prefix: "cron/runs"
 
-											if l := len("plicas"); len(elem) >= l && elem[0:l] == "plicas" {
+											if l := len("cron/runs"); len(elem) >= l && elem[0:l] == "cron/runs" {
 												elem = elem[l:]
 											} else {
 												break
@@ -2237,14 +2298,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											if len(elem) == 0 {
 												// Leaf node.
 												switch r.Method {
-												case "PUT":
-													s.handleScaleSwarmServiceRequest([1]string{
+												case "POST":
+													s.handleStartCronRunRequest([1]string{
 														args[0],
 													}, elemIsEscaped, w, r)
 												default:
 													s.notAllowed(w, r, notAllowedParams{
-														allowedMethods: "PUT",
-														allowedHeaders: rn109AllowedHeaders,
+														allowedMethods: "POST",
+														allowedHeaders: rn120AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -2253,9 +2314,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												return
 											}
 
-										case 's': // Prefix: "s"
+										case 'r': // Prefix: "re"
 
-											if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
+											if l := len("re"); len(elem) >= l && elem[0:l] == "re" {
 												elem = elem[l:]
 											} else {
 												break
@@ -2265,9 +2326,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												break
 											}
 											switch elem[0] {
-											case 'o': // Prefix: "ource-profile"
+											case 'p': // Prefix: "plicas"
 
-												if l := len("ource-profile"); len(elem) >= l && elem[0:l] == "ource-profile" {
+												if l := len("plicas"); len(elem) >= l && elem[0:l] == "plicas" {
 													elem = elem[l:]
 												} else {
 													break
@@ -2276,14 +2337,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												if len(elem) == 0 {
 													// Leaf node.
 													switch r.Method {
-													case "GET":
-														s.handleGetServiceResourceProfileRequest([1]string{
+													case "PUT":
+														s.handleScaleSwarmServiceRequest([1]string{
 															args[0],
 														}, elemIsEscaped, w, r)
 													default:
 														s.notAllowed(w, r, notAllowedParams{
-															allowedMethods: "GET",
-															allowedHeaders: nil,
+															allowedMethods: "PUT",
+															allowedHeaders: rn117AllowedHeaders,
 															acceptPost:     "",
 															acceptPatch:    "",
 														})
@@ -2292,64 +2353,156 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													return
 												}
 
-											case 't': // Prefix: "tart"
+											case 's': // Prefix: "s"
 
-												if l := len("tart"); len(elem) >= l && elem[0:l] == "tart" {
+												if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
 													elem = elem[l:]
 												} else {
 													break
 												}
 
 												if len(elem) == 0 {
-													// Leaf node.
-													switch r.Method {
-													case "POST":
-														s.handleRestartSwarmServiceRequest([1]string{
-															args[0],
-														}, elemIsEscaped, w, r)
-													default:
-														s.notAllowed(w, r, notAllowedParams{
-															allowedMethods: "POST",
-															allowedHeaders: nil,
-															acceptPost:     "",
-															acceptPatch:    "",
-														})
+													break
+												}
+												switch elem[0] {
+												case 'o': // Prefix: "ource-profile"
+
+													if l := len("ource-profile"); len(elem) >= l && elem[0:l] == "ource-profile" {
+														elem = elem[l:]
+													} else {
+														break
 													}
 
-													return
+													if len(elem) == 0 {
+														// Leaf node.
+														switch r.Method {
+														case "GET":
+															s.handleGetServiceResourceProfileRequest([1]string{
+																args[0],
+															}, elemIsEscaped, w, r)
+														default:
+															s.notAllowed(w, r, notAllowedParams{
+																allowedMethods: "GET",
+																allowedHeaders: nil,
+																acceptPost:     "",
+																acceptPatch:    "",
+															})
+														}
+
+														return
+													}
+
+												case 't': // Prefix: "tart"
+
+													if l := len("tart"); len(elem) >= l && elem[0:l] == "tart" {
+														elem = elem[l:]
+													} else {
+														break
+													}
+
+													if len(elem) == 0 {
+														// Leaf node.
+														switch r.Method {
+														case "POST":
+															s.handleRestartSwarmServiceRequest([1]string{
+																args[0],
+															}, elemIsEscaped, w, r)
+														default:
+															s.notAllowed(w, r, notAllowedParams{
+																allowedMethods: "POST",
+																allowedHeaders: nil,
+																acceptPost:     "",
+																acceptPatch:    "",
+															})
+														}
+
+														return
+													}
+
 												}
 
 											}
 
-										}
+										case 't': // Prefix: "tasks"
 
-									case 't': // Prefix: "tasks"
-
-										if l := len("tasks"); len(elem) >= l && elem[0:l] == "tasks" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										if len(elem) == 0 {
-											// Leaf node.
-											switch r.Method {
-											case "GET":
-												s.handleListSwarmServiceTasksRequest([1]string{
-													args[0],
-												}, elemIsEscaped, w, r)
-											default:
-												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "GET",
-													allowedHeaders: nil,
-													acceptPost:     "",
-													acceptPatch:    "",
-												})
+											if l := len("tasks"); len(elem) >= l && elem[0:l] == "tasks" {
+												elem = elem[l:]
+											} else {
+												break
 											}
 
-											return
+											if len(elem) == 0 {
+												// Leaf node.
+												switch r.Method {
+												case "GET":
+													s.handleListSwarmServiceTasksRequest([1]string{
+														args[0],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "GET",
+														allowedHeaders: nil,
+														acceptPost:     "",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+
 										}
 
+									}
+
+								}
+
+							case 't': // Prefix: "torage"
+
+								if l := len("torage"); len(elem) >= l && elem[0:l] == "torage" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									switch r.Method {
+									case "GET":
+										s.handleGetClusterStorageOverviewRequest([0]string{}, elemIsEscaped, w, r)
+									default:
+										s.notAllowed(w, r, notAllowedParams{
+											allowedMethods: "GET",
+											allowedHeaders: nil,
+											acceptPost:     "",
+											acceptPatch:    "",
+										})
+									}
+
+									return
+								}
+								switch elem[0] {
+								case '/': // Prefix: "/volumes"
+
+									if l := len("/volumes"); len(elem) >= l && elem[0:l] == "/volumes" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch r.Method {
+										case "GET":
+											s.handleListClusterVolumesRequest([0]string{}, elemIsEscaped, w, r)
+										default:
+											s.notAllowed(w, r, notAllowedParams{
+												allowedMethods: "GET",
+												allowedHeaders: nil,
+												acceptPost:     "",
+												acceptPatch:    "",
+											})
+										}
+
+										return
 									}
 
 								}
@@ -4558,49 +4711,123 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 							break
 						}
 						switch elem[0] {
-						case 's': // Prefix: "services"
+						case 'n': // Prefix: "nodes/"
 
-							if l := len("services"); len(elem) >= l && elem[0:l] == "services" {
+							if l := len("nodes/"); len(elem) >= l && elem[0:l] == "nodes/" {
+								elem = elem[l:]
+							} else {
+								break
+							}
+
+							// Param: "node"
+							// Match until "/"
+							idx := strings.IndexByte(elem, '/')
+							if idx < 0 {
+								idx = len(elem)
+							}
+							args[0] = elem[:idx]
+							elem = elem[idx:]
+
+							if len(elem) == 0 {
+								break
+							}
+							switch elem[0] {
+							case '/': // Prefix: "/storage"
+
+								if l := len("/storage"); len(elem) >= l && elem[0:l] == "/storage" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									switch method {
+									case "GET":
+										r.name = GetNodeStorageDetailOperation
+										r.summary = ""
+										r.operationID = "getNodeStorageDetail"
+										r.operationGroup = ""
+										r.pathPattern = "/api/v1/swarm/nodes/{node}/storage"
+										r.args = args
+										r.count = 1
+										return r, true
+									default:
+										return
+									}
+								}
+								switch elem[0] {
+								case '/': // Prefix: "/volumes/"
+
+									if l := len("/volumes/"); len(elem) >= l && elem[0:l] == "/volumes/" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									// Param: "volume"
+									// Leaf parameter, slashes are prohibited
+									idx := strings.IndexByte(elem, '/')
+									if idx >= 0 {
+										break
+									}
+									args[1] = elem
+									elem = ""
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch method {
+										case "GET":
+											r.name = GetVolumeProfileOperation
+											r.summary = ""
+											r.operationID = "getVolumeProfile"
+											r.operationGroup = ""
+											r.pathPattern = "/api/v1/swarm/nodes/{node}/storage/volumes/{volume}"
+											r.args = args
+											r.count = 2
+											return r, true
+										default:
+											return
+										}
+									}
+
+								}
+
+							}
+
+						case 's': // Prefix: "s"
+
+							if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
 								elem = elem[l:]
 							} else {
 								break
 							}
 
 							if len(elem) == 0 {
-								switch method {
-								case "GET":
-									r.name = ListSwarmServicesOperation
-									r.summary = ""
-									r.operationID = "listSwarmServices"
-									r.operationGroup = ""
-									r.pathPattern = "/api/v1/swarm/services"
-									r.args = args
-									r.count = 0
-									return r, true
-								default:
-									return
-								}
+								break
 							}
 							switch elem[0] {
-							case '/': // Prefix: "/"
+							case 'e': // Prefix: "ervices"
 
-								if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+								if l := len("ervices"); len(elem) >= l && elem[0:l] == "ervices" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
-								// Param: "service"
-								// Match until "/"
-								idx := strings.IndexByte(elem, '/')
-								if idx < 0 {
-									idx = len(elem)
-								}
-								args[0] = elem[:idx]
-								elem = elem[idx:]
-
 								if len(elem) == 0 {
-									break
+									switch method {
+									case "GET":
+										r.name = ListSwarmServicesOperation
+										r.summary = ""
+										r.operationID = "listSwarmServices"
+										r.operationGroup = ""
+										r.pathPattern = "/api/v1/swarm/services"
+										r.args = args
+										r.count = 0
+										return r, true
+									default:
+										return
+									}
 								}
 								switch elem[0] {
 								case '/': // Prefix: "/"
@@ -4611,38 +4838,22 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										break
 									}
 
+									// Param: "service"
+									// Match until "/"
+									idx := strings.IndexByte(elem, '/')
+									if idx < 0 {
+										idx = len(elem)
+									}
+									args[0] = elem[:idx]
+									elem = elem[idx:]
+
 									if len(elem) == 0 {
 										break
 									}
 									switch elem[0] {
-									case 'c': // Prefix: "cron/runs"
+									case '/': // Prefix: "/"
 
-										if l := len("cron/runs"); len(elem) >= l && elem[0:l] == "cron/runs" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										if len(elem) == 0 {
-											// Leaf node.
-											switch method {
-											case "POST":
-												r.name = StartCronRunOperation
-												r.summary = ""
-												r.operationID = "startCronRun"
-												r.operationGroup = ""
-												r.pathPattern = "/api/v1/swarm/services/{serviceID}/cron/runs"
-												r.args = args
-												r.count = 1
-												return r, true
-											default:
-												return
-											}
-										}
-
-									case 'r': // Prefix: "re"
-
-										if l := len("re"); len(elem) >= l && elem[0:l] == "re" {
+										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 											elem = elem[l:]
 										} else {
 											break
@@ -4652,9 +4863,9 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											break
 										}
 										switch elem[0] {
-										case 'p': // Prefix: "plicas"
+										case 'c': // Prefix: "cron/runs"
 
-											if l := len("plicas"); len(elem) >= l && elem[0:l] == "plicas" {
+											if l := len("cron/runs"); len(elem) >= l && elem[0:l] == "cron/runs" {
 												elem = elem[l:]
 											} else {
 												break
@@ -4663,12 +4874,12 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											if len(elem) == 0 {
 												// Leaf node.
 												switch method {
-												case "PUT":
-													r.name = ScaleSwarmServiceOperation
+												case "POST":
+													r.name = StartCronRunOperation
 													r.summary = ""
-													r.operationID = "scaleSwarmService"
+													r.operationID = "startCronRun"
 													r.operationGroup = ""
-													r.pathPattern = "/api/v1/swarm/services/{serviceID}/replicas"
+													r.pathPattern = "/api/v1/swarm/services/{serviceID}/cron/runs"
 													r.args = args
 													r.count = 1
 													return r, true
@@ -4677,9 +4888,9 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 												}
 											}
 
-										case 's': // Prefix: "s"
+										case 'r': // Prefix: "re"
 
-											if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
+											if l := len("re"); len(elem) >= l && elem[0:l] == "re" {
 												elem = elem[l:]
 											} else {
 												break
@@ -4689,9 +4900,9 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 												break
 											}
 											switch elem[0] {
-											case 'o': // Prefix: "ource-profile"
+											case 'p': // Prefix: "plicas"
 
-												if l := len("ource-profile"); len(elem) >= l && elem[0:l] == "ource-profile" {
+												if l := len("plicas"); len(elem) >= l && elem[0:l] == "plicas" {
 													elem = elem[l:]
 												} else {
 													break
@@ -4700,12 +4911,12 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 												if len(elem) == 0 {
 													// Leaf node.
 													switch method {
-													case "GET":
-														r.name = GetServiceResourceProfileOperation
+													case "PUT":
+														r.name = ScaleSwarmServiceOperation
 														r.summary = ""
-														r.operationID = "getServiceResourceProfile"
+														r.operationID = "scaleSwarmService"
 														r.operationGroup = ""
-														r.pathPattern = "/api/v1/swarm/services/{service}/resource-profile"
+														r.pathPattern = "/api/v1/swarm/services/{serviceID}/replicas"
 														r.args = args
 														r.count = 1
 														return r, true
@@ -4714,60 +4925,150 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													}
 												}
 
-											case 't': // Prefix: "tart"
+											case 's': // Prefix: "s"
 
-												if l := len("tart"); len(elem) >= l && elem[0:l] == "tart" {
+												if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
 													elem = elem[l:]
 												} else {
 													break
 												}
 
 												if len(elem) == 0 {
-													// Leaf node.
-													switch method {
-													case "POST":
-														r.name = RestartSwarmServiceOperation
-														r.summary = ""
-														r.operationID = "restartSwarmService"
-														r.operationGroup = ""
-														r.pathPattern = "/api/v1/swarm/services/{serviceID}/restart"
-														r.args = args
-														r.count = 1
-														return r, true
-													default:
-														return
+													break
+												}
+												switch elem[0] {
+												case 'o': // Prefix: "ource-profile"
+
+													if l := len("ource-profile"); len(elem) >= l && elem[0:l] == "ource-profile" {
+														elem = elem[l:]
+													} else {
+														break
 													}
+
+													if len(elem) == 0 {
+														// Leaf node.
+														switch method {
+														case "GET":
+															r.name = GetServiceResourceProfileOperation
+															r.summary = ""
+															r.operationID = "getServiceResourceProfile"
+															r.operationGroup = ""
+															r.pathPattern = "/api/v1/swarm/services/{service}/resource-profile"
+															r.args = args
+															r.count = 1
+															return r, true
+														default:
+															return
+														}
+													}
+
+												case 't': // Prefix: "tart"
+
+													if l := len("tart"); len(elem) >= l && elem[0:l] == "tart" {
+														elem = elem[l:]
+													} else {
+														break
+													}
+
+													if len(elem) == 0 {
+														// Leaf node.
+														switch method {
+														case "POST":
+															r.name = RestartSwarmServiceOperation
+															r.summary = ""
+															r.operationID = "restartSwarmService"
+															r.operationGroup = ""
+															r.pathPattern = "/api/v1/swarm/services/{serviceID}/restart"
+															r.args = args
+															r.count = 1
+															return r, true
+														default:
+															return
+														}
+													}
+
 												}
 
 											}
 
-										}
+										case 't': // Prefix: "tasks"
 
-									case 't': // Prefix: "tasks"
-
-										if l := len("tasks"); len(elem) >= l && elem[0:l] == "tasks" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										if len(elem) == 0 {
-											// Leaf node.
-											switch method {
-											case "GET":
-												r.name = ListSwarmServiceTasksOperation
-												r.summary = ""
-												r.operationID = "listSwarmServiceTasks"
-												r.operationGroup = ""
-												r.pathPattern = "/api/v1/swarm/services/{serviceIDOrName}/tasks"
-												r.args = args
-												r.count = 1
-												return r, true
-											default:
-												return
+											if l := len("tasks"); len(elem) >= l && elem[0:l] == "tasks" {
+												elem = elem[l:]
+											} else {
+												break
 											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch method {
+												case "GET":
+													r.name = ListSwarmServiceTasksOperation
+													r.summary = ""
+													r.operationID = "listSwarmServiceTasks"
+													r.operationGroup = ""
+													r.pathPattern = "/api/v1/swarm/services/{serviceIDOrName}/tasks"
+													r.args = args
+													r.count = 1
+													return r, true
+												default:
+													return
+												}
+											}
+
 										}
 
+									}
+
+								}
+
+							case 't': // Prefix: "torage"
+
+								if l := len("torage"); len(elem) >= l && elem[0:l] == "torage" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									switch method {
+									case "GET":
+										r.name = GetClusterStorageOverviewOperation
+										r.summary = ""
+										r.operationID = "getClusterStorageOverview"
+										r.operationGroup = ""
+										r.pathPattern = "/api/v1/swarm/storage"
+										r.args = args
+										r.count = 0
+										return r, true
+									default:
+										return
+									}
+								}
+								switch elem[0] {
+								case '/': // Prefix: "/volumes"
+
+									if l := len("/volumes"); len(elem) >= l && elem[0:l] == "/volumes" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch method {
+										case "GET":
+											r.name = ListClusterVolumesOperation
+											r.summary = ""
+											r.operationID = "listClusterVolumes"
+											r.operationGroup = ""
+											r.pathPattern = "/api/v1/swarm/storage/volumes"
+											r.args = args
+											r.count = 0
+											return r, true
+										default:
+											return
+										}
 									}
 
 								}

@@ -78,6 +78,7 @@ func newTestApplicationWithAssistant(
 		localizer,
 		logparser.NewService(serviceManager),
 		nil,
+		nil,
 	)
 	require.NoError(t, err, "new application")
 	return app

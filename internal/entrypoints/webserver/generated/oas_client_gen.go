@@ -64,6 +64,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/cluster/events/{id}
 	GetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (GetClusterJournalEventRes, error)
+	// GetClusterStorageOverview invokes getClusterStorageOverview operation.
+	//
+	// GET /api/v1/swarm/storage
+	GetClusterStorageOverview(ctx context.Context) (GetClusterStorageOverviewRes, error)
 	// GetConfig invokes getConfig operation.
 	//
 	// GET /api/v1/config
@@ -108,6 +112,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/nodes/{id}
 	GetNode(ctx context.Context, params GetNodeParams) (GetNodeRes, error)
+	// GetNodeStorageDetail invokes getNodeStorageDetail operation.
+	//
+	// GET /api/v1/swarm/nodes/{node}/storage
+	GetNodeStorageDetail(ctx context.Context, params GetNodeStorageDetailParams) (GetNodeStorageDetailRes, error)
 	// GetNodeTopConsumers invokes getNodeTopConsumers operation.
 	//
 	// GET /api/v1/nodes/{nodeId}/top-consumers
@@ -172,6 +180,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/swarm/tasks/{taskId}/resource-timeline
 	GetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (GetTaskResourceTimelineRes, error)
+	// GetVolumeProfile invokes getVolumeProfile operation.
+	//
+	// GET /api/v1/swarm/nodes/{node}/storage/volumes/{volume}
+	GetVolumeProfile(ctx context.Context, params GetVolumeProfileParams) (GetVolumeProfileRes, error)
 	// ListAlerts invokes listAlerts operation.
 	//
 	// GET /api/v1/alerts
@@ -180,6 +192,10 @@ type Invoker interface {
 	//
 	// GET /api/v1/cluster/events
 	ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error)
+	// ListClusterVolumes invokes listClusterVolumes operation.
+	//
+	// GET /api/v1/swarm/storage/volumes
+	ListClusterVolumes(ctx context.Context, params ListClusterVolumesParams) (ListClusterVolumesRes, error)
 	// ListCronRunArtifacts invokes listCronRunArtifacts operation.
 	//
 	// GET /api/v1/cron/runs/{runID}/artifacts
@@ -1966,6 +1982,78 @@ func (c *Client) sendGetClusterJournalEvent(ctx context.Context, params GetClust
 	return result, nil
 }
 
+// GetClusterStorageOverview invokes getClusterStorageOverview operation.
+//
+// GET /api/v1/swarm/storage
+func (c *Client) GetClusterStorageOverview(ctx context.Context) (GetClusterStorageOverviewRes, error) {
+	res, err := c.sendGetClusterStorageOverview(ctx)
+	return res, err
+}
+
+func (c *Client) sendGetClusterStorageOverview(ctx context.Context) (res GetClusterStorageOverviewRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getClusterStorageOverview"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/swarm/storage"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetClusterStorageOverviewOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/v1/swarm/storage"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetClusterStorageOverviewResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetConfig invokes getConfig operation.
 //
 // GET /api/v1/config
@@ -2896,6 +2984,97 @@ func (c *Client) sendGetNode(ctx context.Context, params GetNodeParams) (res Get
 
 	stage = "DecodeResponse"
 	result, err := decodeGetNodeResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetNodeStorageDetail invokes getNodeStorageDetail operation.
+//
+// GET /api/v1/swarm/nodes/{node}/storage
+func (c *Client) GetNodeStorageDetail(ctx context.Context, params GetNodeStorageDetailParams) (GetNodeStorageDetailRes, error) {
+	res, err := c.sendGetNodeStorageDetail(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetNodeStorageDetail(ctx context.Context, params GetNodeStorageDetailParams) (res GetNodeStorageDetailRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getNodeStorageDetail"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/swarm/nodes/{node}/storage"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetNodeStorageDetailOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/v1/swarm/nodes/"
+	{
+		// Encode "node" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "node",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.Node))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/storage"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetNodeStorageDetailResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -4363,6 +4542,136 @@ func (c *Client) sendGetTaskResourceTimeline(ctx context.Context, params GetTask
 	return result, nil
 }
 
+// GetVolumeProfile invokes getVolumeProfile operation.
+//
+// GET /api/v1/swarm/nodes/{node}/storage/volumes/{volume}
+func (c *Client) GetVolumeProfile(ctx context.Context, params GetVolumeProfileParams) (GetVolumeProfileRes, error) {
+	res, err := c.sendGetVolumeProfile(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetVolumeProfile(ctx context.Context, params GetVolumeProfileParams) (res GetVolumeProfileRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getVolumeProfile"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/swarm/nodes/{node}/storage/volumes/{volume}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetVolumeProfileOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/v1/swarm/nodes/"
+	{
+		// Encode "node" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "node",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.Node))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/storage/volumes/"
+	{
+		// Encode "volume" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "volume",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.Volume))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "lookback_days" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "lookback_days",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LookbackDays.Get(); ok {
+				return e.EncodeValue(conv.Uint32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetVolumeProfileResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListAlerts invokes listAlerts operation.
 //
 // GET /api/v1/alerts
@@ -4936,6 +5245,167 @@ func (c *Client) sendListClusterJournalEvents(ctx context.Context, params ListCl
 
 	stage = "DecodeResponse"
 	result, err := decodeListClusterJournalEventsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListClusterVolumes invokes listClusterVolumes operation.
+//
+// GET /api/v1/swarm/storage/volumes
+func (c *Client) ListClusterVolumes(ctx context.Context, params ListClusterVolumesParams) (ListClusterVolumesRes, error) {
+	res, err := c.sendListClusterVolumes(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListClusterVolumes(ctx context.Context, params ListClusterVolumesParams) (res ListClusterVolumesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listClusterVolumes"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/v1/swarm/storage/volumes"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListClusterVolumesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/v1/swarm/storage/volumes"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "node_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "node_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.NodeID.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "stack_name" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "stack_name",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.StackName.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "service_name" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "service_name",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ServiceName.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "limit" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "limit",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Limit.Get(); ok {
+				return e.EncodeValue(conv.Uint32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListClusterVolumesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

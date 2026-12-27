@@ -32,6 +32,24 @@ Wait for `testenv-whoami` and `testenv-valkey` to appear in the Stacks page.
 Check `docker --host unix:///var/run/docker.sock stack services testenv-whoami`
 for a `testenv-whoami_whoami` service with `1/1` replicas.
 
+### Enable Storage on the dedicated test node
+
+The pinned images in `compose.journal.yaml` predate Storage. Build compatible
+node-journal and node-agent images locally, then create an untracked Compose
+override outside the checkout with their image names. Run from `testenv/`,
+replacing `/path/to/images.yaml` with that override.
+
+```sh
+make up COMPOSE='docker --host unix:///var/run/docker.sock compose --project-name swarm-deploy-testenv -f compose.yaml -f compose.journal.yaml -f compose.storage.yaml -f /path/to/images.yaml'
+```
+
+The [Storage override](compose.storage.yaml) gives the agent read-only access to
+the host root. Use it only on a dedicated test manager. The existing journal
+configuration enables resource metrics. Open **Cluster → Storage** after the
+first two-minute inventory. The first volume scan starts after a randomized
+delay of two to five minutes. Check the inventory time separately from the
+size measurement time. See [Storage](../docs/storage.md) for interpretation.
+
 ### Enable the assistant
 
 Save your OpenAI API key in `testenv/.openai-api-token` and run

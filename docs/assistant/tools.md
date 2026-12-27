@@ -36,14 +36,24 @@ makes the permitted DNS, HTTP and TLS checks available together.
 | `registry` | `registry_image_version_get`, `external_repository_release_latest_get` |
 | `resources` | `get_service_resource_profile`, `get_container_timeline`, `get_node_top_consumers` |
 | `services` | `service_list`, `service_task_logs_get`, `dependency_graph_get` |
+| `storage` | `cluster_storage_overview_get`, `cluster_node_storage_get`, `cluster_volume_profile_get`, `cluster_unused_volume_list` |
 
-Docker events and resource profiles require Node Journal (`cluster.journal.endpoint`).
+Docker events, resource profiles and [Storage](../storage.md) require Node Journal (`cluster.journal.endpoint`).
 For `release_list` and `release_get`, enable [Release Management](../release-management.md).
 External release lookup uses the configured Git hosting provider independently.
 Cron tools require Cron Controller (`cron.endpoint`) and give read-only access to projected
 history and artifacts; manual job launches go through `cron_job_start` with confirmation.
 Operators can also start a manual run from Realtime.
 Cron tool results are omitted from telemetry tool-result payloads.
+
+## Reading storage observations
+
+Start with `cluster_storage_overview_get` to check coverage. Use
+`cluster_node_storage_get` with `node_id` for filesystems and the first 25 volumes,
+then `cluster_volume_profile_get` with `node_id` and `volume_name` for seven days
+of history. `cluster_unused_volume_list` returns up to 25 volumes without container
+attachments, optionally filtered by `node_id`. Check `truncated` before treating a
+list as complete. A service with zero replicas can still reference a volume name.
 
 ## Reading logs
 

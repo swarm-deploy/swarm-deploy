@@ -50,6 +50,7 @@ type handler struct {
 	nodes            clusterdomain.NodeRepository
 	journal          clusterdomain.JournalReader
 	profiles         *usecase.ResourceProfiles
+	storageProfiles  *usecase.Storage
 	recommendations  recommendationstore.Store
 	alerts           alertdomain.Store
 	git              gitx.Repository
@@ -82,6 +83,7 @@ func New(
 	taskLogs *logparser.Service,
 	eventDispatcher dispatcher.Dispatcher,
 	profiles *usecase.ResourceProfiles,
+	storageProfiles *usecase.Storage,
 ) *handler {
 	return &handler{
 		AssistantHandler: assistantHandler,
@@ -109,6 +111,7 @@ func New(
 		nodes:            nodes,
 		journal:          journal,
 		profiles:         profiles,
+		storageProfiles:  storageProfiles,
 		recommendations:  recommendations,
 		alerts:           alerts,
 		git:              gitRepository,

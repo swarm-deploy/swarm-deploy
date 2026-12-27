@@ -23,7 +23,9 @@ type Module struct {
 	Journal domain.JournalReader
 	// ResourceProfiles provides the optional metrics read API over the same journal connection.
 	ResourceProfiles domain.ResourceProfileReader
-	journalClient    *journalclient.Client
+	// Storage provides optional storage observations over the same journal connection.
+	Storage       domain.StorageReader
+	journalClient *journalclient.Client
 }
 
 // Container supplies dependencies required by the cluster module.
@@ -56,6 +58,7 @@ func InitModule(spec config.ClusterSpec, cnt Container) (*Module, error) {
 	}
 	module.Journal = client
 	module.ResourceProfiles = client
+	module.Storage = client
 	module.journalClient = client
 	return module, nil
 }

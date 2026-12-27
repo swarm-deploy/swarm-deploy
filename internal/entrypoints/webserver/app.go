@@ -235,6 +235,7 @@ func NewApplication(
 	assistantTexts *texts.Localizer,
 	taskLogs *logparser.Service,
 	profiles *usecase.ResourceProfiles,
+	storageProfiles *usecase.Storage,
 ) (*Application, error) {
 	assistantHandler := assistanthttp.New(
 		assistantModule.Service,
@@ -266,6 +267,7 @@ func NewApplication(
 		taskLogs,
 		eventModule.Dispatcher,
 		profiles,
+		storageProfiles,
 	)
 
 	apiHandler, err := generated.NewServer(h, h,
