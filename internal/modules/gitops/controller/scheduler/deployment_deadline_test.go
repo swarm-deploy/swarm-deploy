@@ -117,7 +117,7 @@ func TestDeploymentDeadlinePreservesGitOpsProgress(t *testing.T) {
 				stateStore := modelstore.NewSQLStore(db)
 				puller := gitpull.NewPuller(repository, gitpull.NewMonitor(db, stateStore, bus), metricGroup.Git, cfg.Spec.GitOps.Git)
 				coordinator := networkloop.NewCoordinator(db, configuration, stateStore, networkloop.New(nil), bus)
-				runner := syncrun.New(configuration, repository, metricGroup, bus, stateStore, coordinator, puller, queue)
+				runner := syncrun.New(configuration, repository, metricGroup, bus, stateStore, coordinator, puller, queue, db, cfg.Spec.GitOps)
 				scheduler := New(cfg, runner)
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()

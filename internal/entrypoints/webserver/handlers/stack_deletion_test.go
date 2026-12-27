@@ -50,9 +50,9 @@ func TestDeletionHTTPWithoutCatalogServices(t *testing.T) {
 		flow.BeginReload()
 		_, err := cfg.Reload(dir)
 		require.NoError(t, err)
-		_, err = flow.AfterReload(ctx)
+		_, err = flow.AfterReload(ctx, "revision")
 		require.NoError(t, err)
-		require.NoError(t, flow.Activate(ctx, "revision"))
+		flow.Activate("revision")
 	}
 	catalog := servicestore.NewSQLStore(db)
 	h := &handler{stackProvider: cfg, stateStore: store, syncPauses: pauses, services: catalog, deletions: usecase.NewStackDeletion(flow, nil, catalog)}

@@ -41,10 +41,10 @@ const (
 	TypeNameDeployInterrupted                TypeName = "DeployInterrupted"
 	TypeNameSendNotificationFailed           TypeName = "SendNotificationFailed"
 	TypeNameSyncManualStarted                TypeName = "SyncManualStarted"
-	TypeNameStackDeletionPending             TypeName = "StackDeletionPending"
+	TypeNameStackOrphaned                    TypeName = "StackOrphaned"
 	TypeNameStackDeletionConfirmed           TypeName = "StackDeletionConfirmed"
 	TypeNameStackDeletionCancelled           TypeName = "StackDeletionCancelled"
-	TypeNameStackOrphaned                    TypeName = "StackOrphaned"
+	TypeNameStackUnmanaged                   TypeName = "StackUnmanaged"
 	TypeNameStackDeleted                     TypeName = "StackDeleted"
 	TypeNameStackDeletionFailed              TypeName = "StackDeletionFailed"
 	TypeNameSyncPaused                       TypeName = "SyncPaused"
@@ -174,8 +174,8 @@ var (
 		category: CategorySync,
 		window:   defaultSyncDedupWindow,
 	}
-	TypeStackDeletionPending = Type{
-		name: TypeNameStackDeletionPending, isPublic: true, severity: SeverityInfo, category: CategorySync,
+	TypeStackOrphaned = Type{
+		name: TypeNameStackOrphaned, isPublic: true, severity: SeverityInfo, category: CategorySync,
 	}
 	TypeStackDeletionConfirmed = Type{
 		name: TypeNameStackDeletionConfirmed, isPublic: true, severity: SeverityInfo, category: CategorySync,
@@ -183,8 +183,8 @@ var (
 	TypeStackDeletionCancelled = Type{
 		name: TypeNameStackDeletionCancelled, isPublic: true, severity: SeverityInfo, category: CategorySync,
 	}
-	TypeStackOrphaned = Type{
-		name: TypeNameStackOrphaned, isPublic: true, severity: SeverityInfo, category: CategorySync,
+	TypeStackUnmanaged = Type{
+		name: TypeNameStackUnmanaged, isPublic: true, severity: SeverityInfo, category: CategorySync,
 	}
 	TypeStackDeleted = Type{
 		name: TypeNameStackDeleted, isPublic: true, severity: SeverityInfo, category: CategorySync,
@@ -314,10 +314,10 @@ var (
 		TypeDeploySuccess,
 		TypeSendNotificationFailed,
 		TypeSyncManualStarted,
-		TypeStackDeletionPending,
+		TypeStackOrphaned,
 		TypeStackDeletionConfirmed,
 		TypeStackDeletionCancelled,
-		TypeStackOrphaned,
+		TypeStackUnmanaged,
 		TypeStackDeleted,
 		TypeStackDeletionFailed,
 		TypeSyncPaused,

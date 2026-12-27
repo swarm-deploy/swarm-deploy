@@ -121,11 +121,16 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 				sync(TriggerWebhook, "D", "[]", "- {name: edge, driver: overlay}")
 				rows, err = d.List(ctx)
 				require.NoError(t, err)
-				require.Empty(t, rows)
+				require.Len(t, rows, 1)
+				request := rows[0]
+				require.Equal(t, "D", request.Revision)
+				_, err = d.Review(ctx, "app", request.ID)
+				require.ErrorIs(t, err, deletion.ErrConflict)
 				sync(TriggerWebhook, "E", "[]", "[]")
 				rows, err = d.List(ctx)
 				require.NoError(t, err)
 				require.Len(t, rows, 1)
+				require.Equal(t, request.ID, rows[0].ID)
 				require.NotEqual(t, p.ID, rows[0].ID)
 				require.Equal(t, "pending", rows[0].Status)
 			case "pull failure":

@@ -40,6 +40,13 @@ operations on the same stack never overlap. If several revisions arrive while
 a stack is busy, the running operation finishes and only the latest pending
 revision waits. Intermediate commits can therefore be absent from history.
 
+Removing or renaming a stack in Git leaves its Swarm resources in place.
+[Event History](event-history.md) records `StackOrphaned` once for the old
+name when GitOps accepts the change. Restoring the name and removing it
+again produces another event. The first sync with this feature establishes
+a baseline, as does switching the repository, branch or stack file.
+You can [route the event](notifications.md#template-api) to Telegram or a webhook.
+
 ## Service revisions and targeted execution
 
 Suppose `api` and `worker` are up to date in the same stack. Changing
@@ -70,14 +77,15 @@ object. Enable rotation to deliver new contents.
    established. Shared or uncertain files stay in Git, including files
    in directories mounted by another stack. If opening the PR fails
    after push, use the published branch. Services keep running.
-3. Apply the change to the tracked branch. A successful sync also recognizes
-   a direct edit, squash or rebase. The last entry can become `stacks: []`
+3. Apply the change to the tracked branch. When GitOps accepts the change,
+   it opens a request and records `StackOrphaned`. The same applies to a
+   direct edit, squash or rebase. The last entry can become `stacks: []`
    or `[]` in a list file. Find **Awaiting deletion confirmation** on Overview
    or the stack page, even if the stack has no listed services.
 4. Review the current Swarm IDs. **Delete stack** authorizes just those
-   targets. **Keep unmanaged** ends GitOps management and leaves running
-   resources in place. After a partial removal, only surviving services
-   remain in the catalog as external. Closing the dialog leaves the request
+   targets. **Keep unmanaged** records `StackUnmanaged`, ends GitOps
+   management and leaves running resources in place. After a partial removal,
+   only surviving services remain in the catalog as external. Closing the dialog leaves the request
    open. Neither a sync nor a timeout approves a pending request.
 
 Removal stops managed services and remaining owned init jobs first. It then
@@ -93,6 +101,10 @@ create a new pause or change a service's explicit `prune=false` label.
 Sync the corrected stack before proposing removal again.
 
 ### Recover from a change or failure
+
+If shared network reconciliation fails after GitOps accepts the removal,
+the request remains pending. Resolve the network error and sync again
+before reviewing or approving the request.
 
 When GitOps reloads a restored stack entry, it revokes the approval even
 if shared network reconciliation then fails. A later removal requires a new

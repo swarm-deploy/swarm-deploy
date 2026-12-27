@@ -73,5 +73,5 @@ func (r *Module) registerEventSubscribers(
 ) error {
 	return dispatcher.SubscribeMany(eventDispatcher,
 		[]events.TypeName{events.TypeNameDeploySuccess, events.TypeNameDeployFailed,
-			events.TypeNameStackDeleted, events.TypeNameStackOrphaned}, "recommendations", subscriber)
+			events.TypeNameStackDeleted, events.TypeNameStackUnmanaged}, "recommendations", subscriber)
 }

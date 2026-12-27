@@ -957,26 +957,36 @@ func TestTransactionalSubscriberRollsBackAllConfigurationActionsOnPublicationFai
 }
 
 func TestDeletionIncidentSurvivesMissingStackUntilCompletion(t *testing.T) {
-	ctx := t.Context()
-	db, err := storage.OpenSQLite(ctx, t.TempDir())
-	require.NoError(t, err)
-	defer db.Close()
-	repo := repository.NewSQLStore(db)
-	sub := newTestTransactionalSubscriber(repo)
-	now := time.Now().UTC()
-	for i, typ := range []events.Type{events.TypeStackDeletionPending, events.TypeStackDeletionFailed, events.TypeStackDeleted} {
-		env := events.Envelope{ID: fmt.Sprint(i), OccurredAt: now.Add(time.Duration(i) * time.Minute), Event: &events.StackDeletion{Kind: typ, StackName: "gone", RequestID: "request"}}
-		require.NoError(t, sub.Handle(ctx, env))
-		if i == 1 {
-			require.NoError(t, sub.Handle(ctx, events.Envelope{ID: "reload", OccurredAt: env.OccurredAt.Add(time.Second), Event: &events.ConfigurationChanged{}}))
-		}
-		alerts, err := repo.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
-		require.NoError(t, err)
-		if i == 1 {
-			require.Len(t, alerts, 1)
-			assert.Equal(t, domain.AlertKindStackDeletionFailed, alerts[0].Kind)
-		} else {
-			assert.Empty(t, alerts)
-		}
+	for _, terminal := range []events.Type{events.TypeStackDeleted, events.TypeStackUnmanaged, events.TypeStackDeletionCancelled} {
+		t.Run(terminal.String(), func(t *testing.T) {
+			ctx := t.Context()
+			db, err := storage.OpenSQLite(ctx, t.TempDir())
+			require.NoError(t, err)
+			defer db.Close()
+			repo := repository.NewSQLStore(db)
+			sub := newTestTransactionalSubscriber(repo)
+			now := time.Now().UTC()
+			for i, step := range []struct {
+				event events.Event
+				open  bool
+			}{
+				{&events.StackOrphaned{StackName: "gone", RequestID: "request"}, false},
+				{&events.StackDeletion{Kind: events.TypeStackDeletionFailed, StackName: "gone", RequestID: "request"}, true},
+				{&events.ConfigurationChanged{}, true},
+				{&events.StackOrphaned{StackName: "gone", RequestID: "request"}, true},
+				{&events.StackDeletion{Kind: terminal, StackName: "gone", RequestID: "request"}, false},
+			} {
+				env := events.Envelope{ID: fmt.Sprint(i), OccurredAt: now.Add(time.Duration(i) * time.Minute), Event: step.event}
+				require.NoError(t, sub.Handle(ctx, env))
+				alerts, err := repo.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
+				require.NoError(t, err)
+				if step.open {
+					require.Len(t, alerts, 1)
+					assert.Equal(t, domain.AlertKindStackDeletionFailed, alerts[0].Kind)
+				} else {
+					assert.Empty(t, alerts)
+				}
+			}
+		})
 	}
 }

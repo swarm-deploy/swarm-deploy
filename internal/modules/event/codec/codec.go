@@ -41,11 +41,10 @@ func Encode(event events.Event) ([]byte, error) {
 	if payload, pause, err := encodeSyncPauseContract(event); pause {
 		return payload, err
 	}
+	if payload, stack, err := encodeStackContract(event); stack {
+		return payload, err
+	}
 	switch e := event.(type) {
-	case *events.StackDeletion:
-		return json.Marshal(stackDeletionPayload{
-			RequestID: e.RequestID, Stack: e.StackName, Revision: e.Revision, Actor: e.Actor, Reason: e.Reason, URL: e.URL,
-		})
 	case *events.ConfigurationChanged:
 		return encodeConfigurationChanged(e)
 	case *events.ServiceCatalogUpdated:
@@ -97,6 +96,22 @@ func Encode(event events.Event) ([]byte, error) {
 	}
 }
 
+func encodeStackContract(event events.Event) ([]byte, bool, error) {
+	var p stackDeletionPayload
+	switch e := event.(type) {
+	case *events.StackOrphaned:
+		p = stackDeletionPayload{Stack: e.StackName, Revision: e.Revision, RequestID: e.RequestID, URL: e.URL}
+	case *events.StackDeletion:
+		p = stackDeletionPayload{
+			RequestID: e.RequestID, Stack: e.StackName, Revision: e.Revision, Actor: e.Actor, Reason: e.Reason, URL: e.URL,
+		}
+	default:
+		return nil, false, nil
+	}
+	payload, err := json.Marshal(p)
+	return payload, true, err
+}
+
 func encodeSyncPauseContract(event events.Event) ([]byte, bool, error) {
 	switch value := event.(type) {
 	case *events.SyncPaused:
@@ -130,10 +145,13 @@ func Decode(typ events.TypeName, version int, payload []byte) (events.Event, err
 		return event, err
 	}
 	switch typ { //nolint:exhaustive // Failure events are decoded by decodeDeploymentFailure above.
-	case events.TypeNameStackDeletionPending,
-		events.TypeNameStackDeletionConfirmed,
+	case events.TypeNameStackOrphaned:
+		return decodeAs(payload, func(p stackDeletionPayload) events.Event {
+			return &events.StackOrphaned{StackName: p.Stack, Revision: p.Revision, RequestID: p.RequestID, URL: p.URL}
+		})
+	case events.TypeNameStackDeletionConfirmed,
 		events.TypeNameStackDeletionCancelled,
-		events.TypeNameStackOrphaned,
+		events.TypeNameStackUnmanaged,
 		events.TypeNameStackDeleted,
 		events.TypeNameStackDeletionFailed:
 		return decodeAs(payload, func(p stackDeletionPayload) events.Event {

@@ -82,7 +82,7 @@ func New(
 		pauses:      pauses,
 		bus:         bus,
 		swarm:       docker,
-		source:      fingerprint(git.RepositoryIdentifier(spec.Git.Repository), spec.Git.Branch, spec.Stacks.File),
+		source:      git.StackSourceID(spec),
 	}
 }
 
@@ -104,24 +104,11 @@ func (s *Service) BeginReload() {
 	s.gate.Unlock()
 }
 
-// Activate records membership and opens new requests only after networks and
-// queue replacement succeed. Workers remain paused until activation returns.
-func (s *Service) Activate(ctx context.Context, revision string) error {
-	active := s.activeStacks()
-	err := s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
-		rt, err := s.runtime.Read(ctx)
-		if err != nil {
-			return err
-		}
-		return s.admit(ctx, rt, active, revision)
-	})
-	if err != nil {
-		return err
-	}
+// Activate permits decisions and Docker operations only after networks and dispatch succeed.
+func (s *Service) Activate(revision string) {
 	s.gate.Lock()
 	s.revision = revision
 	s.gate.Unlock()
-	return nil
 }
 
 // ConfirmationVersion lets the runner detect approvals made during or after its last pull.
@@ -153,8 +140,7 @@ func (s *Service) publish(ctx context.Context, d row, kind events.Type, reason s
 	}
 	web := s.cfg.Spec.Web
 	if web.Origin != "" && reason != interrupted &&
-		(kind == events.TypeStackDeletionPending ||
-			kind == events.TypeStackDeletionConfirmed || kind == events.TypeStackDeletionFailed) {
+		(kind == events.TypeStackDeletionConfirmed || kind == events.TypeStackDeletionFailed) {
 		e.URL = weblinks.NewRouter(web.Origin, web.BasePath).StackDeletion(d.Stack, d.ID)
 	}
 	return s.bus.Publish(ctx, e)
@@ -168,12 +154,13 @@ func (s *Service) activeStacks() map[string]bool {
 	return active
 }
 
-// AfterReload revokes obsolete approvals before network reconciliation.
+// AfterReload records membership, opens requests and revokes obsolete approvals
+// in the same transaction as the corresponding events, before network reconciliation.
 // Decisions and Docker mutations are suspended until Activate.
-func (s *Service) AfterReload(ctx context.Context) ([]Plan, error) {
-	rows, err := s.repo.list(ctx)
-	if err != nil || len(rows) == 0 {
-		return nil, err
+func (s *Service) AfterReload(ctx context.Context, revision string) ([]Plan, error) {
+	rows, listErr := s.repo.list(ctx)
+	if listErr != nil {
+		return nil, listErr
 	}
 	active := s.activeStacks()
 	var work []Plan
@@ -185,14 +172,7 @@ func (s *Service) AfterReload(ctx context.Context) ([]Plan, error) {
 			work = append(work, Plan{Stack: d.Stack, ID: d.ID})
 		}
 	}
-	if len(restored) == 0 {
-		return work, nil
-	}
-	return work, s.revokeApprovals(ctx, restored, active)
-}
-
-func (s *Service) revokeApprovals(ctx context.Context, restored []row, active map[string]bool) error {
-	return s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
+	return work, s.repo.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		rt, err := s.runtime.Read(ctx)
 		if err != nil {
 			return err
@@ -205,11 +185,8 @@ func (s *Service) revokeApprovals(ctx context.Context, restored []row, active ma
 			if err = s.restore(ctx, &rt, d); err != nil {
 				return err
 			}
-			if active[d.Stack] {
-				s.markAccepted(rt, d.Stack)
-			}
 		}
-		return s.runtime.Save(ctx, rt)
+		return s.admit(ctx, rt, active, revision)
 	})
 }
 
@@ -363,45 +340,28 @@ func (s *Service) restore(ctx context.Context, rt *model.Runtime, d row) error {
 }
 
 func (s *Service) admit(ctx context.Context, rt model.Runtime, active map[string]bool, revision string) error {
-	for name, st := range rt.Stacks {
-		if active[name] || st.Accepted == "" {
-			continue
-		}
-		if st.Accepted == s.source {
-			d := row{
-				ID:       uuid.NewString(),
-				Stack:    name,
-				Instance: st.ID,
-				Source:   s.source,
-				Revision: revision,
-				Created:  time.Now().UTC(),
-				Status:   "pending",
-				Payload:  "{}",
-			}
-			if err := s.repo.insert(ctx, d); err != nil {
-				return err
-			}
-			if err := s.publish(ctx, d, events.TypeStackDeletionPending, "awaiting confirmation"); err != nil {
-				return err
-			}
-		}
-		st.Accepted = ""
-		rt.Stacks[name] = st
-	}
 	for name := range active {
-		s.markAccepted(rt, name)
+		if _, exists := rt.Stacks[name]; !exists {
+			rt.Stacks[name] = model.Stack{ID: uuid.NewString()}
+		}
 	}
-
+	for _, name := range rt.AcceptStacks(active, s.source) {
+		d := row{
+			ID: uuid.NewString(), Stack: name, Instance: rt.Stacks[name].ID, Source: s.source,
+			Revision: revision, Created: time.Now().UTC(), Status: "pending", Payload: "{}",
+		}
+		if err := s.repo.insert(ctx, d); err != nil {
+			return err
+		}
+		event := &events.StackOrphaned{StackName: name, Revision: revision, RequestID: d.ID}
+		if web := s.cfg.Spec.Web; web.Origin != "" {
+			event.URL = weblinks.NewRouter(web.Origin, web.BasePath).StackDeletion(name, d.ID)
+		}
+		if err := s.bus.Publish(ctx, event); err != nil {
+			return err
+		}
+	}
 	return s.runtime.Save(ctx, rt)
-}
-
-func (s *Service) markAccepted(rt model.Runtime, name string) {
-	st, ok := rt.Stacks[name]
-	if !ok {
-		st.ID = uuid.NewString()
-	}
-	st.Accepted = s.source
-	rt.Stacks[name] = st
 }
 
 func (s *Service) commitDecision(ctx context.Context, d row, next *row, p Plan, action string) error {
@@ -410,7 +370,7 @@ func (s *Service) commitDecision(ctx context.Context, d row, next *row, p Plan, 
 	}
 	if action == "orphan" {
 		next.Status = "orphaned"
-		return s.finish(ctx, d, events.TypeStackOrphaned, next.Actor, p.Resources)
+		return s.finish(ctx, d, events.TypeStackUnmanaged, next.Actor, p.Resources)
 	}
 	valid := action == "confirm" && d.Status == "pending" || action == "retry" && d.Status == "failed"
 	if len(p.Blockers) > 0 || !valid {

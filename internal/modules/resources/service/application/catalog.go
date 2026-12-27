@@ -162,7 +162,7 @@ func (c *Catalog) ReleaseStack(ctx context.Context, envelope events.Envelope, d 
 	// A failed removal may have already deleted part of the stack. Collect
 	// survivors before the transaction and retry delivery on Docker errors.
 	var retained []string
-	if d.Kind == events.TypeStackOrphaned {
+	if d.Kind == events.TypeStackUnmanaged {
 		live, err := c.swarm.Services.ListServices(ctx, swarm.ListServicesFilter{Stack: d.StackName})
 		if err != nil {
 			return err

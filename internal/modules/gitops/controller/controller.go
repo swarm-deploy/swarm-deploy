@@ -80,7 +80,7 @@ func New(
 	stacks := stackqueue.New(stackReconciler, metricGroup.Sync, cfg.Spec.GitOps.Sync.Parallelism)
 	runner := syncrun.New(
 		configStore, git, metricGroup, eventDispatcher, stateStore,
-		networkCoordinator, puller, stacks, pauseService,
+		networkCoordinator, puller, stacks, db, cfg.Spec.GitOps, pauseService,
 	)
 	deletions.BindQueue(stacks.Busy)
 	runner.Deletions = deletions

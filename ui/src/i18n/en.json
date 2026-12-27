@@ -748,6 +748,10 @@
     "sync": "Sync"
   },
   "eventFields": {
+    "revision": "Git revision",
+    "actor": "Actor",
+    "request_id": "Request ID",
+    "url": "URL",
     "attempt_id": "Attempt ID",
     "channel": "Channel",
     "commit": "Commit",
@@ -777,10 +781,10 @@
     "username": "Username"
   },
   "eventMessages": {
-    "StackDeletionPending": "Stack {stack_name} awaits deletion confirmation",
+    "StackOrphaned": "Stack {stack_name} is no longer in the GitOps configuration",
     "StackDeletionConfirmed": "Deletion of {stack_name} confirmed",
     "StackDeletionCancelled": "Deletion of {stack_name} cancelled",
-    "StackOrphaned": "Management of {stack_name} stopped",
+    "StackUnmanaged": "Management of {stack_name} stopped",
     "StackDeleted": "Stack {stack_name} deleted",
     "StackDeletionFailed": "Deletion of {stack_name} failed",
     "AlertOpened": "Alert opened",
@@ -824,10 +828,10 @@
     "warn": "Warning"
   },
   "eventTypeDescriptions": {
-    "StackDeletionPending": "Awaiting deletion confirmation",
+    "StackOrphaned": "Stack removed from GitOps configuration",
     "StackDeletionConfirmed": "Deletion plan approved",
     "StackDeletionCancelled": "Deletion cancelled before execution",
-    "StackOrphaned": "Stack management stopped",
+    "StackUnmanaged": "Stack management stopped",
     "StackDeleted": "Stack deletion completed",
     "StackDeletionFailed": "Stack deletion failed",
     "AlertOpened": "Alert opened",

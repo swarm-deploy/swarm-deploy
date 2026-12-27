@@ -49,7 +49,7 @@ func InitModule(ctx context.Context, cfg *config.Config, container Container) (*
 		events.TypeNameDeployFailed, events.TypeNameDeployPreparationFailed,
 		events.TypeNameDeployInterrupted, events.TypeNameDeploySuccess,
 		events.TypeNameStackDeletionCancelled,
-		events.TypeNameStackOrphaned,
+		events.TypeNameStackUnmanaged,
 		events.TypeNameStackDeleted,
 		events.TypeNameStackDeletionFailed,
 		events.TypeNameNodeDisconnected, events.TypeNameNodeConnected,

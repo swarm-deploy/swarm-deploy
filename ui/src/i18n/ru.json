@@ -748,6 +748,10 @@
     "sync": "Синхронизация"
   },
   "eventFields": {
+    "revision": "Коммит Git",
+    "actor": "Инициатор",
+    "request_id": "Идентификатор запроса",
+    "url": "URL",
     "attempt_id": "Идентификатор попытки",
     "channel": "Канал",
     "commit": "Коммит",
@@ -777,10 +781,10 @@
     "username": "Имя пользователя"
   },
   "eventMessages": {
-    "StackDeletionPending": "Удаление стека {stack_name} ожидает подтверждения",
+    "StackOrphaned": "Стек {stack_name} больше не описан в конфигурации GitOps",
     "StackDeletionConfirmed": "Удаление стека {stack_name} подтверждено",
     "StackDeletionCancelled": "Удаление стека {stack_name} отменено",
-    "StackOrphaned": "Стек {stack_name} оставлен без управления",
+    "StackUnmanaged": "Стек {stack_name} оставлен без управления",
     "StackDeleted": "Стек {stack_name} удалён",
     "StackDeletionFailed": "Не удалось удалить стек {stack_name}",
     "AlertOpened": "Алерт открыт",
@@ -824,10 +828,10 @@
     "warn": "Warning"
   },
   "eventTypeDescriptions": {
-    "StackDeletionPending": "Ожидание подтверждения удаления",
+    "StackOrphaned": "Стек исключён из конфигурации GitOps",
     "StackDeletionConfirmed": "План удаления подтверждён",
     "StackDeletionCancelled": "Отмена удаления до начала работ",
-    "StackOrphaned": "Управление стеком прекращено",
+    "StackUnmanaged": "Управление стеком прекращено",
     "StackDeleted": "Удаление стека завершено",
     "StackDeletionFailed": "Ошибка удаления стека",
     "AlertOpened": "Алерт открыт",

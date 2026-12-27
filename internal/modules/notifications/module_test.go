@@ -108,7 +108,7 @@ func TestDeletionWebhookIsOptIn(t *testing.T) {
 	var endpoint specw.URL
 	require.NoError(t, endpoint.UnmarshalString(server.URL))
 	spec := config.NotificationSpec{Events: map[events.TypeName]config.NotificationEventRoutes{
-		events.TypeNameStackDeletionPending: {Custom: []config.CustomChannel{{
+		events.TypeNameStackOrphaned: {Custom: []config.CustomChannel{{
 			Name: "review", Method: http.MethodPost, URL: specw.Env[specw.URL]{Value: endpoint},
 		}}},
 	}}
@@ -123,8 +123,8 @@ func TestDeletionWebhookIsOptIn(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, deliveries)
 	const link = "https://example.org/admin/stacks/app?deletion=new"
-	require.NoError(t, bus.Publish(ctx, &events.StackDeletion{
-		Kind: events.TypeStackDeletionPending, StackName: "app", RequestID: "new", URL: link, Revision: "abc",
+	require.NoError(t, bus.Publish(ctx, &events.StackOrphaned{
+		StackName: "app", RequestID: "new", URL: link, Revision: "abc",
 	}))
 	handled, err := bus.ProcessNext(ctx)
 	require.NoError(t, err)

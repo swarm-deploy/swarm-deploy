@@ -54,3 +54,15 @@ func TestServiceRemovedFromDesiredHasNoDirectNotificationContract(t *testing.T) 
 	_, reference := ReferencePayloads(events.TypeNameServiceRemovedFromDesired)
 	assert.False(t, reference)
 }
+
+func TestStackOrphanedTemplateIdentifiesRemovedStackAndRevision(t *testing.T) {
+	payload, err := notificationPayload(events.Envelope{
+		ID: "event-1", Event: &events.StackOrphaned{StackName: "monitoring", Revision: "abc123"},
+	})
+	require.NoError(t, err)
+	renderer, err := notificationtemplate.New("{{ .Type }} {{ .StackName }} {{ .Revision }}")
+	require.NoError(t, err)
+	message, err := renderer.Render(payload)
+	require.NoError(t, err)
+	assert.Equal(t, "StackOrphaned monitoring abc123", message)
+}

@@ -108,7 +108,7 @@ func setup(t *testing.T) *fixture {
 	}
 	hist, err := history.NewSQLStore(db, 100)
 	require.NoError(t, err)
-	require.NoError(t, f.bus.Subscribe(events.TypeNameStackDeletionPending, "history", hist))
+	require.NoError(t, f.bus.Subscribe(events.TypeNameStackOrphaned, "history", hist))
 	f.restart()
 	return f
 }
@@ -138,9 +138,9 @@ func (f *fixture) syncRevision(t *testing.T, revision, content string) []deletio
 	require.NoError(t, os.WriteFile(filepath.Join(f.dir, "stacks.yaml"), []byte(content), 0600))
 	_, err := f.cfg.Reload(f.dir)
 	require.NoError(t, err)
-	work, err := f.flow.AfterReload(t.Context())
+	work, err := f.flow.AfterReload(t.Context(), revision)
 	require.NoError(t, err)
-	require.NoError(t, f.flow.Activate(t.Context(), revision))
+	f.flow.Activate(revision)
 	return work
 }
 
@@ -153,6 +153,44 @@ func (f *fixture) pending(t *testing.T) deletion.Plan {
 	p, err := f.flow.Review(t.Context(), "app", rows[0].ID)
 	require.NoError(t, err)
 	return p
+}
+
+func TestOrphanedAndUnmanagedAreSeparateTransitions(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	hist, err := history.NewSQLStore(f.db, 10)
+	require.NoError(t, err)
+	require.NoError(t, f.bus.Subscribe(events.TypeNameStackUnmanaged, "history", hist))
+	p := f.pending(t)
+	f.restart()
+	f.syncRevision(t, "another", "[]")
+	read := func() []history.Entry {
+		t.Helper()
+		for {
+			handled, err := f.bus.ProcessNext(ctx)
+			require.NoError(t, err)
+			if !handled {
+				break
+			}
+		}
+		entries, err := hist.Read(ctx)
+		require.NoError(t, err)
+		return entries
+	}
+	entries := read()
+	require.Len(t, entries, 1)
+	require.Equal(t, events.TypeStackOrphaned, entries[0].Type)
+	require.Equal(t, p.ID, entries[0].Details["request_id"])
+	require.Equal(t, "revision", entries[0].Details["revision"])
+	review, err := f.flow.Review(ctx, "app", p.ID)
+	require.NoError(t, err)
+	_, err = f.flow.Decide(ctx, "app", p.ID, "orphan", review.Fingerprint, "alice")
+	require.NoError(t, err)
+	entries = read()
+	require.Len(t, entries, 2)
+	require.Equal(t, events.TypeStackUnmanaged, entries[1].Type)
+	require.Equal(t, p.ID, entries[1].Details["request_id"])
+	require.Equal(t, "alice", entries[1].Details["actor"])
 }
 
 func TestConfirmOnceAndResumeAfterRestart(t *testing.T) {

@@ -89,7 +89,7 @@ func InitModule(
 
 func (s *Module) registerEventSubscribers(cnt Container) error {
 	return dispatcher.SubscribeMany(cnt.GetEventModule().Dispatcher,
-		[]events.TypeName{events.TypeNameDeploySuccess, events.TypeNameStackDeleted, events.TypeNameStackOrphaned},
+		[]events.TypeName{events.TypeNameDeploySuccess, events.TypeNameStackDeleted, events.TypeNameStackUnmanaged},
 		"service-metadata",
 		dispatcher.External(subscriber.NewSubscriber(s.catalog)))
 }

@@ -20,7 +20,7 @@ func (e *deletionEvaluator) Evaluate(ctx context.Context, event events.Envelope)
 	if !ok {
 		return nil, nil
 	}
-	if d.Kind == events.TypeStackDeletionPending || d.Kind == events.TypeStackDeletionConfirmed {
+	if d.Kind == events.TypeStackDeletionConfirmed {
 		return nil, nil
 	}
 	key := deletionFingerprint(d.StackName)

@@ -68,9 +68,9 @@ func TestOrphanStackThroughChat(t *testing.T) {
 		d.BeginReload()
 		_, err := cfg.Reload(dir)
 		require.NoError(t, err)
-		_, err = d.AfterReload(t.Context())
+		_, err = d.AfterReload(t.Context(), "revision")
 		require.NoError(t, err)
-		require.NoError(t, d.Activate(t.Context(), "revision"))
+		d.Activate("revision")
 	}
 	flow := usecase.NewStackDeletion(d, nil, catalog)
 	executor := tools.NewExecutor(tools.Dependencies{
