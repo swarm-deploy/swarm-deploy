@@ -25,7 +25,15 @@ func New(cfg *config.Config, eventsDispatcher dispatcher.Dispatcher) *ConfigStor
 // Reload reloads configuration and publishes a signal after the first successful
 // reload and whenever the effective state changes afterward.
 func (s *ConfigStore) Reload(ctx context.Context, baseDirs ...string) error {
-	changed, err := s.cfg.Reload(baseDirs...)
+	return s.ReloadWithStackCommit(ctx, nil, baseDirs...)
+}
+
+// ReloadWithStackCommit keeps the previous snapshot and readiness on commit failure.
+// Only accepted configurations can signal ConfigurationChanged.
+func (s *ConfigStore) ReloadWithStackCommit(
+	ctx context.Context, commit func([]config.StackSpec) error, baseDirs ...string,
+) error {
+	changed, err := s.cfg.ReloadWithStackCommit(commit, baseDirs...)
 	if err != nil {
 		return err
 	}

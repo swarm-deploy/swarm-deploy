@@ -893,11 +893,14 @@ notifications:
 func TestLoadValidatesNotificationTemplates(t *testing.T) {
 	tests := []struct {
 		name      string
+		event     string
 		message   string
 		wantError string
 	}{
 		{name: "valid", message: `{{ .Status }} {{ .StackName }} {{ date "2006-01-02" .OccurredAt }}`},
 		{name: "condition and optional value", message: `{{ if .Commit }}{{ .Commit }}{{ else }}ok{{ end }}`},
+		{name: "short orphan revision", event: "StackOrphaned", message: `{{ .StackName }} {{ slice .Revision 0 7 }}`},
+		{name: "short deletion revision", event: "StackDeleted", message: `{{ .RequestID }} {{ slice .Revision 0 7 }}`},
 		{name: "syntax error", message: `{{ if }}`, wantError: "parse template"},
 		{name: "unknown field", message: `{{ .Stack }}`, wantError: `can't evaluate field Stack`},
 		{name: "unknown nested field", message: `{{ (index .Services 0).Digest }}`, wantError: "can't evaluate field Digest"},
@@ -913,6 +916,10 @@ stacks:
     composeFile: app.yaml
 `), 0o600))
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "telegram-token"), []byte("12345:ABCDEF"), 0o600))
+			event := test.event
+			if event == "" {
+				event = "DeploySuccess"
+			}
 			configPayload := fmt.Sprintf(`
 gitops:
   git:
@@ -928,10 +935,10 @@ notifications:
         default:
           id: "-1001234567890"
   events:
-    DeploySuccess:
+    %s:
       telegram:
         - message: %q
-`, filepath.Join(dir, "telegram-token"), test.message)
+`, filepath.Join(dir, "telegram-token"), event, test.message)
 			configPath := filepath.Join(dir, "swarm-deploy.yaml")
 			require.NoError(t, os.WriteFile(configPath, []byte(configPayload), 0o600))
 
@@ -941,7 +948,7 @@ notifications:
 				return
 			}
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), `notifications.events["DeploySuccess"].telegram[0].message: invalid template`)
+			assert.Contains(t, err.Error(), fmt.Sprintf(`notifications.events[%q].telegram[0].message: invalid template`, event))
 			assert.Contains(t, err.Error(), test.wantError)
 		})
 	}

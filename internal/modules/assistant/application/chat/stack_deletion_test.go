@@ -66,9 +66,10 @@ func TestOrphanStackThroughChat(t *testing.T) {
 	for _, data := range []string{"- {name: prod, composeFile: stack.yaml}", "[]"} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "stacks.yaml"), []byte(data), 0600))
 		d.BeginReload()
-		_, err := cfg.Reload(dir)
-		require.NoError(t, err)
-		_, err = d.AfterReload(t.Context(), "revision")
+		_, err := cfg.ReloadWithStackCommit(func(stacks []config.StackSpec) error {
+			_, commitErr := d.CommitStacks(t.Context(), stacks, "revision")
+			return commitErr
+		}, dir)
 		require.NoError(t, err)
 		d.Activate("revision")
 	}

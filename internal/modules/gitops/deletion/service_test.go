@@ -136,9 +136,12 @@ func (f *fixture) syncRevision(t *testing.T, revision, content string) []deletio
 	t.Helper()
 	f.flow.BeginReload()
 	require.NoError(t, os.WriteFile(filepath.Join(f.dir, "stacks.yaml"), []byte(content), 0600))
-	_, err := f.cfg.Reload(f.dir)
-	require.NoError(t, err)
-	work, err := f.flow.AfterReload(t.Context(), revision)
+	var work []deletion.Plan
+	_, err := f.cfg.ReloadWithStackCommit(func(stacks []config.StackSpec) error {
+		var commitErr error
+		work, commitErr = f.flow.CommitStacks(t.Context(), stacks, revision)
+		return commitErr
+	}, f.dir)
 	require.NoError(t, err)
 	f.flow.Activate(revision)
 	return work

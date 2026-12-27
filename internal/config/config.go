@@ -527,6 +527,13 @@ func (c *Config) loadInitialDesired(configDir string) error {
 // Reload loads and validates all reloadable configuration, then atomically
 // replaces the accepted state when its effective value changed.
 func (c *Config) Reload(baseDirs ...string) (bool, error) {
+	return c.ReloadWithStackCommit(nil, baseDirs...)
+}
+
+// ReloadWithStackCommit calls commit, if supplied, after validation and before
+// replacing either snapshot. It runs outside the lock even for unchanged stacks
+// so the first reload can record membership for a preloaded configuration.
+func (c *Config) ReloadWithStackCommit(commit func([]StackSpec) error, baseDirs ...string) (bool, error) {
 	stacks, err := c.loadStacks(baseDirs...)
 	if err != nil {
 		return false, err
@@ -534,6 +541,12 @@ func (c *Config) Reload(baseDirs ...string) (bool, error) {
 	networks, err := c.loadNetworks(baseDirs...)
 	if err != nil {
 		return false, err
+	}
+
+	if commit != nil {
+		if err = commit(stacks); err != nil {
+			return false, err
+		}
 	}
 
 	c.mu.Lock()

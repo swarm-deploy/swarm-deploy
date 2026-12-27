@@ -48,9 +48,10 @@ func TestDeletionHTTPWithoutCatalogServices(t *testing.T) {
 	for _, content := range []string{"- {name: app, composeFile: app.yaml}", "stacks: []"} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "stacks.yaml"), []byte(content), 0600))
 		flow.BeginReload()
-		_, err := cfg.Reload(dir)
-		require.NoError(t, err)
-		_, err = flow.AfterReload(ctx, "revision")
+		_, err := cfg.ReloadWithStackCommit(func(stacks []config.StackSpec) error {
+			_, commitErr := flow.CommitStacks(ctx, stacks, "revision")
+			return commitErr
+		}, dir)
 		require.NoError(t, err)
 		flow.Activate("revision")
 	}

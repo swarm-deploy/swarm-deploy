@@ -42,6 +42,21 @@ func TestStackOrphanedOncePerAcceptedRemoval(t *testing.T) {
 	run("A", app)
 	run("invalid", "[")
 	require.Equal(t, "error", readSQLState(t, store).LastSyncResult)
+	// A failed publication must leave the accepted list intact, even if a newer
+	// revision restores app before the failed revision is retried.
+	failing := dispatcher.NewMockDispatcher(ctrl)
+	failing.EXPECT().Publish(gomock.Any(), &events.StackOrphaned{StackName: "app", Revision: "failed"}).
+		Return(os.ErrPermission)
+	runner.event = failing
+	run("failed", "[]")
+	require.Equal(t, "error", readSQLState(t, store).LastSyncResult)
+	accepted := runner.configStore.Stacks()
+	require.Len(t, accepted, 1)
+	require.Equal(t, "app", accepted[0].Name)
+	runner.event = bus
+	run("restored", app)
+	require.Equal(t, "restored", readSQLState(t, store).GitRevision)
+
 	run("B", "[]")
 	run("C", "[]")
 	run("D", app)

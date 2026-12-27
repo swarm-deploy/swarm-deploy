@@ -221,6 +221,15 @@ func ReconciliationReferencePayload(eventType string) ReconciliationPayload {
 		Username: "operator", Queued: true, NetworkName: "payments", NetworkID: "network-42", Driver: "overlay",
 		OccurredAt: referenceTime()}
 	switch eventType {
+	case "StackOrphaned", "StackDeletionConfirmed", "StackDeletionCancelled",
+		"StackUnmanaged", "StackDeleted", "StackDeletionFailed":
+		payload.Revision = "0123456789abcdef0123456789abcdef01234567"
+		payload.RequestID = "9bdcbba7-d7fe-4511-8c4a-9920cb5cf105"
+		payload.Message = eventType + " · " + payload.StackName
+		if eventType == "StackOrphaned" {
+			payload.Message = "Stack " + payload.StackName + " was removed from GitOps at " +
+				payload.Revision + ". Swarm resources were kept."
+		}
 	case "ServiceCatalogUpdated":
 		payload.Message = "Service catalog updated"
 	case "SyncManualStarted":

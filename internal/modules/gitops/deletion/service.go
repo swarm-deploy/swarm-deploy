@@ -146,23 +146,17 @@ func (s *Service) publish(ctx context.Context, d row, kind events.Type, reason s
 	return s.bus.Publish(ctx, e)
 }
 
-func (s *Service) activeStacks() map[string]bool {
-	active := map[string]bool{}
-	for _, spec := range s.stacks.Stacks() {
-		active[spec.Name] = true
-	}
-	return active
-}
-
-// AfterReload records membership, opens requests and revokes obsolete approvals
-// in the same transaction as the corresponding events, before network reconciliation.
-// Decisions and Docker mutations are suspended until Activate.
-func (s *Service) AfterReload(ctx context.Context, revision string) ([]Plan, error) {
+// CommitStacks records membership, requests and events before the validated
+// configuration becomes visible. Decisions and Docker mutations wait for Activate.
+func (s *Service) CommitStacks(ctx context.Context, stacks []config.StackSpec, revision string) ([]Plan, error) {
 	rows, listErr := s.repo.list(ctx)
 	if listErr != nil {
 		return nil, listErr
 	}
-	active := s.activeStacks()
+	active := make(map[string]bool, len(stacks))
+	for _, stack := range stacks {
+		active[stack.Name] = true
+	}
 	var work []Plan
 	var restored []row
 	for _, d := range rows {

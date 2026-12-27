@@ -195,25 +195,22 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 	if r.Deletions != nil {
 		r.Deletions.BeginReload()
 	}
-	if err = r.configStore.Reload(ctx, r.git.WorkingDir()); err != nil {
+	var removals []deletion.Plan
+	commitStacks := func(stacks []config.StackSpec) error {
+		if r.Deletions == nil {
+			return r.acceptStacks(ctx, stacks, gitResult.NewRevision, task.Reason)
+		}
+		var commitErr error
+		removals, commitErr = r.Deletions.CommitStacks(ctx, stacks, gitResult.NewRevision)
+		return commitErr
+	}
+	if err = r.configStore.ReloadWithStackCommit(ctx, commitStacks, r.git.WorkingDir()); err != nil {
 		r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "configuration reload", err)
 		return
 	}
 	// Cleanup must not recreate operations from the previously accepted configuration.
 	r.invalidateDispatch()
-	// A restored stack revokes the old approval even if an unrelated network fails next.
 	stacks := r.configStore.Stacks()
-	var removals []deletion.Plan
-	if r.Deletions != nil {
-		removals, err = r.Deletions.AfterReload(ctx, gitResult.NewRevision)
-	} else {
-		err = r.acceptStacks(ctx, stacks, gitResult.NewRevision, task.Reason)
-	}
-	if err != nil {
-		r.stacks.Clear(nil)
-		r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "stack membership", err)
-		return
-	}
 	slog.InfoContext(ctx, "[controller] configuration reloaded",
 		slog.Int("stacks", len(stacks)), slog.Int("networks", len(r.configStore.Networks())))
 

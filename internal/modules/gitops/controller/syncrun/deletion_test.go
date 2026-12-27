@@ -11,6 +11,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
@@ -20,7 +21,10 @@ import (
 )
 
 func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
-	for _, scenario := range []string{"queued interval", "in-flight pull", "network failure", "pull failure", "offline interval"} {
+	for _, scenario := range []string{
+		"queued interval", "in-flight pull", "network failure", "pull failure", "offline interval",
+		"publication failure",
+	} {
 		t.Run(scenario, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			ctx := t.Context()
@@ -47,7 +51,14 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 			configs.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 			secrets.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 			networks.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-			bus := &dispatcher.NopDispatcher{}
+			var bus dispatcher.Dispatcher = &dispatcher.NopDispatcher{}
+			if scenario == "publication failure" {
+				publisher := dispatcher.NewMockDispatcher(ctrl)
+				orphaned := gomock.AssignableToTypeOf(&events.StackOrphaned{})
+				publisher.EXPECT().Publish(gomock.Any(), orphaned).Return(assert.AnError)
+				publisher.EXPECT().Publish(gomock.Any(), orphaned).Return(nil)
+				bus = publisher
+			}
 			cfg := &config.Config{Spec: config.Spec{GitOps: config.GitOpsSpec{
 				Git: config.GitSpec{Repository: "repo"}, Stacks: config.StacksSourceSpec{File: "stacks.yaml"},
 			}}}
@@ -83,6 +94,25 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 				run(TriggerInterval)
 				require.Equal(t, "error", readSQLState(t, store).LastSyncResult)
 				require.Equal(t, []string{"app@A", "app@A"}, reconciled)
+				require.Empty(t, dispatched)
+				return
+			}
+			if scenario == "publication failure" {
+				sync(TriggerWebhook, "B", "[]", "[]")
+				require.Equal(t, "error", readSQLState(t, store).LastSyncResult)
+				accepted := runner.configStore.Stacks()
+				require.Len(t, accepted, 1)
+				require.Equal(t, "app", accepted[0].Name)
+				rows, err := d.List(ctx)
+				require.NoError(t, err)
+				require.Empty(t, rows)
+
+				sync(TriggerWebhook, "C", app, "[]")
+				sync(TriggerWebhook, "D", "[]", "[]")
+				rows, err = d.List(ctx)
+				require.NoError(t, err)
+				require.Len(t, rows, 1)
+				require.Equal(t, "D", rows[0].Revision)
 				require.Empty(t, dispatched)
 				return
 			}
