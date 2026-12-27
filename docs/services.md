@@ -1,6 +1,8 @@
 # Service catalog
 
 Use the catalog to find a service, its image, links and dependencies.
+The service page opens repository and service links only for HTTP or HTTPS URLs.
+Links with other schemes or invalid URLs are omitted.
 For the current replica count or the reason a task stopped, open
 [Realtime](#inspect-live-tasks).
 
