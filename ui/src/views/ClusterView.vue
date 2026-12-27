@@ -3,6 +3,7 @@ import { enumLabel, t } from "../i18n";
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import ClusterStoragePanel from "../components/cluster/ClusterStoragePanel.vue";
 import AppTabs from "../components/common/AppTabs.vue";
 import { fetchClusterInfo, fetchNodes } from "../api/cluster";
 import type { NodeInfo } from "../api/types";
@@ -11,7 +12,7 @@ import NodeLabels from "../components/cluster/NodeLabels.vue";
 import NodeEventsView from "./NodeEventsView.vue";
 import { formatBytes, formatNanoCPU } from "../utils/format";
 
-type ClusterTab = "nodes" | "events";
+type ClusterTab = "nodes" | "events" | "storage";
 
 const nodes = ref<NodeInfo[]>([]);
 const journalEnabled = ref(false);
@@ -21,11 +22,11 @@ const route = useRoute();
 const router = useRouter();
 const clusterTabs = computed(() => [
   { value: "nodes", label: t("cluster.nodes"), id: "cluster-nodes-tab", panelId: "cluster-nodes-panel" },
-  ...(journalEnabled.value ? [{
+  ...(journalEnabled.value ? [{ value: "storage", label: t("storage.tab"), id: "cluster-storage-tab", panelId: "cluster-storage-panel" }, {
     value: "events", label: t("cluster.eventsTab"), id: "cluster-events-tab", panelId: "cluster-events-panel",
   }] : []),
 ]);
-const activeTab = computed<ClusterTab>(() => journalEnabled.value && route.query.tab === "events" ? "events" : "nodes");
+const activeTab = computed<ClusterTab>(() => journalEnabled.value && (route.query.tab === "events" || route.query.tab === "storage") ? route.query.tab : "nodes");
 
 const possibleStaleNodeIDs = computed(() => {
   const readyWorkers = new Map<string, Set<string>>();
@@ -119,10 +120,10 @@ async function loadClusterInfo() {
 }
 
 function selectTab(tab: string): void {
-  if (tab !== "nodes" && tab !== "events") return;
-  if (tab === "events" && !journalEnabled.value) return;
+  if (tab !== "nodes" && tab !== "events" && tab !== "storage") return;
+  if ((tab === "events" || tab === "storage") && !journalEnabled.value) return;
   const query = { ...route.query };
-  if (tab === "events") query.tab = "events";
+  if (tab !== "nodes") query.tab = tab;
   else delete query.tab;
   void router.replace({ query });
 }
@@ -236,6 +237,10 @@ onMounted(() => {
       </AppCard>
     </div>
 
+    </section>
+
+    <section v-if="activeTab === 'storage'" id="cluster-storage-panel" role="tabpanel" aria-labelledby="cluster-storage-tab">
+      <ClusterStoragePanel />
     </section>
 
     <section

@@ -116,7 +116,7 @@ it("shows the journal tab and Russian labels when journal is configured", async 
     total_cpu: 2, free_cpu: 0.75, total_mem_mb: 4000, free_mem_mb: 1024,
   }, containers: [] });
   const wrapper = await render();
-  expect(wrapper.findAll('.node-details-page > [role="tablist"] > [role="tab"]').map((tab) => tab.text())).toEqual(["Обзор", "Задачи", "События"]);
+  expect(wrapper.findAll('.node-details-page > [role="tablist"] > [role="tab"]').map((tab) => tab.text())).toEqual(["Обзор", "Задачи", "Хранилище", "События"]);
   expect(api.fetchClusterJournalEvents).toHaveBeenCalledWith(expect.objectContaining({ nodeIDs: ["node-1"] }));
   expect(api.fetchNodeTopConsumers).toHaveBeenCalledWith("node-1");
   const resourcesSection = wrapper.get('[aria-labelledby="node-resources-title"]');
