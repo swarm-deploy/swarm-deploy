@@ -7,5 +7,8 @@ services:
       NODE_AGENT_STORAGE_ENABLED: "true"
       NODE_AGENT_STORAGE_HOST_ROOT: /host/root
       NODE_AGENT_STORAGE_INTERVAL: 2m
+      # Use an agent image with configurable volume scans before enabling these overrides.
+      # NODE_AGENT_STORAGE_ACTIVE_SCAN_INTERVAL: 5m
+      # NODE_AGENT_STORAGE_INACTIVE_SCAN_INTERVAL: 1h30m
     volumes:
       - /:/host/root:ro,rslave
