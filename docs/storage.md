@@ -41,7 +41,7 @@ with a different Docker creation time starts a new history.
 
 The table filters by node, stack, service and attachment status. Stack and
 service must match the same container attachment. A volume can have several
-mount paths. **Without attachments** means the last inventory found no local
+mount paths. **No attachments** means the last inventory found no local
 container mounts. A service scaled to zero may still reference the volume name.
 Check its specification and data ownership before making any changes.
 

@@ -8,6 +8,7 @@ import (
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
@@ -80,4 +81,46 @@ func TestStorageToolsRequireJournalAndVolumeIdentity(t *testing.T) {
 	)})
 	_, err = executor.Execute(t.Context(), req)
 	assert.ErrorContains(t, err, "node_id")
+}
+
+func TestStorageToolsAllowlist(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled []string
+		want    []string
+	}{
+		{"unrelated", []string{"date"}, nil},
+		{"partial", []string{"cluster_storage_overview_get"}, []string{"cluster_storage_overview_get"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			reader := journalmock.NewMockStorageReader(ctrl)
+			nodes := swarm.NewMockNodeManager(ctrl)
+			executor := NewExecutor(Dependencies{
+				Spec:            config.Spec{Assistant: config.AssistantSpec{Tools: tc.enabled}},
+				Metrics:         metrics.NopMCP{},
+				StorageProfiles: usecase.NewStorage(reader, nodes, swarm.NewMockServiceManager(ctrl)),
+			})
+			var registered []string
+			for _, def := range executor.Definitions() {
+				if def.Category == "storage" {
+					registered = append(registered, string(def.Name))
+				}
+			}
+			assert.ElementsMatch(t, tc.want, registered)
+			denied := []string{"cluster_node_storage_get", "cluster_volume_profile_get", "cluster_unused_volume_list"}
+			if len(tc.want) == 0 {
+				denied = append(denied, "cluster_storage_overview_get")
+			} else {
+				reader.EXPECT().GetClusterStorageOverview(gomock.Any()).Return(domain.ClusterStorageOverview{}, nil)
+				nodes.EXPECT().List(gomock.Any()).Return([]swarm.Node{}, nil)
+				_, err := executor.Execute(t.Context(), routing.Request{ToolName: tc.want[0], Payload: `{}`})
+				require.NoError(t, err)
+			}
+			for _, name := range denied {
+				_, _, err := executor.ExecuteWithUsage(t.Context(), routing.Request{ToolName: name, Payload: `{}`})
+				assert.ErrorContains(t, err, "unknown tool", name)
+			}
+		})
+	}
 }

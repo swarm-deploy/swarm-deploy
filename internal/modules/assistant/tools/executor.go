@@ -197,15 +197,10 @@ func appendOptionalTools(
 ) []routing.Tool {
 	components = append(components, resourceProfileTools(deps.Profiles)...)
 	if deps.StorageProfiles != nil {
-		components = append(components, storageTools(deps.StorageProfiles)...)
+		components = appendAllowedReadTools(components, storageTools(deps.StorageProfiles), allowed)
 	}
 	if deps.Cron != nil {
-		for _, tool := range newCronTools(deps.Cron) {
-			name := string(tool.Definition().Name)
-			if _, ok := allowed[name]; len(allowed) == 0 || ok {
-				components = append(components, tool)
-			}
-		}
+		components = appendAllowedReadTools(components, newCronTools(deps.Cron), allowed)
 	}
 	if deps.CronLauncher != nil {
 		components = append(components, newCronJobStart(deps.CronLauncher))
@@ -253,6 +248,18 @@ func appendOptionalTools(
 	}
 	if deps.ImagePinner != nil {
 		components = append(components, &serviceImagePin{publish: deps.ImagePinner.Publish})
+	}
+	return components
+}
+
+func appendAllowedReadTools(
+	components, candidates []routing.Tool, allowed map[string]struct{},
+) []routing.Tool {
+	for _, tool := range candidates {
+		name := string(tool.Definition().Name)
+		if _, ok := allowed[name]; len(allowed) == 0 || ok {
+			components = append(components, tool)
+		}
 	}
 	return components
 }
