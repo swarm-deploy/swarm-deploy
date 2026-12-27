@@ -15,7 +15,7 @@ const volumes = nodes.map(({ node_id }, index) => ({
   ...(index ? { sizing_status: "PENDING" } : { sizing_status: "TIMEOUT", sized_at: "2026-02-28T12:00:00Z", size_bytes: 0 }),
 }));
 
-async function render(path: string, storageStatus = 200) {
+async function render(path: string, storageStatus = 200, inventory: object[] = [volumes[1]]) {
   const request = vi.fn(async (url: string) => {
     const { pathname, searchParams } = new URL(url, "http://localhost");
     if (pathname.endsWith("/storage") && storageStatus !== 200) return new Response(null, { status: storageStatus });
@@ -31,7 +31,7 @@ async function render(path: string, storageStatus = 200) {
       case "/api/v1/swarm/storage/volumes":
         return Response.json({ volumes: searchParams.get("node_id") === "b" ? [volumes[1]] : volumes });
       case "/api/v1/swarm/nodes/b/storage":
-        return Response.json({ node_id: "b", volumes_state: state, filesystems: [], volumes: [volumes[1]] });
+        return Response.json({ node_id: "b", volumes_state: state, filesystems: [], volumes: inventory });
       case "/api/v1/swarm/nodes/b/storage/volumes/data":
         return Response.json({ summary: volumes[1], timeline: [] });
       default: return Response.json({ nodes: [], services: [], events: [] });
@@ -92,5 +92,24 @@ it.each(["/cluster?tab=storage", "/cluster/nodes/b?tab=storage"])("keeps other t
   await wrapper.get('[role="tab"]').trigger("click");
   await flushPromises();
   expect(router.currentRoute.value.query.tab).toBeUndefined();
+  wrapper.unmount();
+});
+
+it("filters bound and unbound volumes together and restores the entire inventory", async () => {
+  const { wrapper } = await render("/cluster/nodes/b?tab=storage", 200, [
+    volumes[1], { ...volumes[1], volume_name: "orders_pgdata", fs_mount_point: "/srv" },
+  ]);
+  const names = () => wrapper.get('table[aria-label="Volumes"]').findAll('button[aria-haspopup="dialog"]').map(button => button.text());
+  const choose = async (label: string) => {
+    await wrapper.get('summary[aria-label="Filesystem"]').trigger("click");
+    await wrapper.findAll("button").find(button => button.text() === label)!.trigger("click");
+  };
+  expect(names()).toEqual(["data", "orders_pgdata"]);
+  await choose("/srv");
+  expect(names()).toEqual(["orders_pgdata"]);
+  await choose(t("storage.unbound"));
+  expect(names()).toEqual(["data"]);
+  await choose(t("storage.allFilesystems"));
+  expect(names()).toEqual(["data", "orders_pgdata"]);
   wrapper.unmount();
 });

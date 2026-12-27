@@ -23,8 +23,8 @@ watch(plot, (element, _, cleanup) => {
       type: "time", min: end - 7 * 86400000, max: end,
       axisLabel: { color: "var(--muted)", hideOverlap: true, formatter: (ms: number) => formatDate(new Date(ms).toISOString(), { month: "short", day: "numeric" }) },
     },
-    yAxis: { type: "value", scale: true, minInterval: 1, axisLabel: { color: "var(--muted)", formatter: formatBytes }, splitLine: { lineStyle: { color: "var(--border-subtle)" } } },
-    series: [{ name: t("storage.size"), type: "line", symbolSize: 5, itemStyle: { color: "var(--accent)" },
+    yAxis: { splitNumber: 4, type: "value", scale: true, minInterval: 1, axisLabel: { color: "var(--muted)", formatter: formatBytes }, splitLine: { lineStyle: { color: "var(--border-subtle)" } } },
+    series: [{ name: t("storage.size"), type: "line", showSymbol: props.points.length === 1, symbolSize: 5, itemStyle: { color: "var(--accent)" },
       data: props.points.map(point => [Date.parse(point.timestamp), point.size_bytes]) }],
   });
   const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => chart.resize());
