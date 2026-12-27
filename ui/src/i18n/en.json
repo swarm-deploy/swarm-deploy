@@ -700,6 +700,7 @@
     "sync": "Sync"
   },
   "eventFields": {
+    "revision": "Git revision",
     "attempt_id": "Attempt ID",
     "channel": "Channel",
     "commit": "Commit",
@@ -751,6 +752,7 @@
     "ServiceDrifted": "Service {stack_name}/{service_name} drifted: {reason}",
     "ServiceMissed": "Service {stack_name}/{service_name} is missing",
     "ServicePruned": "Service {stack_name}/{service_name} pruned",
+    "StackOrphaned": "Stack {stack_name} is no longer in the GitOps configuration",
     "ServiceRemovedFromDesired": "Service removed from desired state",
     "ServiceReplicasDecreased": "Service {stack_name}/{service_name} replicas decreased from {previous_replicas} to {current_replicas}",
     "ServiceReplicasIncreased": "Service {stack_name}/{service_name} replicas increased from {previous_replicas} to {current_replicas}",
@@ -794,6 +796,7 @@
     "ServiceDrifted": "Service drift detected",
     "ServiceMissed": "Expected service is missing",
     "ServicePruned": "Managed orphan service was removed",
+    "StackOrphaned": "Stack removed from GitOps configuration",
     "ServiceRemovedFromDesired": "Service removed from desired state",
     "ServiceReplicasDecreased": "Service replica count decreased",
     "ServiceReplicasIncreased": "Service replica count increased",

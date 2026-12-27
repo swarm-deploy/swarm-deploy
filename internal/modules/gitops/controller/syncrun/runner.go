@@ -28,6 +28,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
+	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
@@ -72,6 +73,8 @@ type Task struct {
 
 // Runner executes Git polling, complete synchronization runs and scheduled cleanup.
 type Runner struct {
+	db                storage.Database
+	source            string
 	configStore       *configstore.ConfigStore
 	git               gitx.Repository
 	metrics           *metrics.Group
@@ -83,6 +86,9 @@ type Runner struct {
 	stacks            *stackqueue.Queue
 	tracer            trace.Tracer
 	pauseService      *syncpause.Service
+
+	// Only serialized sync runs access this cache of committed membership.
+	accepted map[string]bool
 
 	dispatchMu   sync.Mutex
 	lastDispatch *dispatch
@@ -98,9 +104,12 @@ func New(
 	networkReconciler *networkloop.Coordinator,
 	puller *gitpull.Puller,
 	stacks *stackqueue.Queue,
+	db storage.Database,
+	spec config.GitOpsSpec,
 	pauseServices ...*syncpause.Service,
 ) *Runner {
 	runner := &Runner{
+		db: db, source: gitx.StackSourceID(spec),
 		configStore: configStore, git: git, metrics: metricGroup, event: eventDispatcher,
 		stateStore: stateStore, networkReconciler: networkReconciler,
 		stackPlanner: stackplan.NewPlanner(git), puller: puller, stacks: stacks,
@@ -183,12 +192,18 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 	}
 	// Cleanup must not recreate operations from the previously accepted configuration.
 	r.invalidateDispatch()
+	stacks := r.configStore.Stacks()
+	if err = r.acceptStacks(ctx, stacks, gitResult.NewRevision, task.Reason); err != nil {
+		r.stacks.Clear(nil)
+		r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "stack membership", err)
+		return
+	}
 	slog.InfoContext(ctx, "[controller] configuration reloaded",
-		slog.Int("stacks", len(r.configStore.Stacks())), slog.Int("networks", len(r.configStore.Networks())))
+		slog.Int("stacks", len(stacks)), slog.Int("networks", len(r.configStore.Networks())))
 
 	// Plan first so that changes detected by a run that fails during network reconciliation
 	// still receive priority on the next successful (possibly periodic) run.
-	plan := r.stackPlanner.Plan(ctx, r.configStore.Stacks(), *gitResult)
+	plan := r.stackPlanner.Plan(ctx, stacks, *gitResult)
 	if plan.DiffErr != nil {
 		slog.ErrorContext(ctx, "git diff failed, continue with default stack order",
 			slog.String("reason", string(task.Reason)), slog.String("old_revision", gitResult.OldRevision),

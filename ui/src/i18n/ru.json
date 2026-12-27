@@ -700,6 +700,7 @@
     "sync": "Синхронизация"
   },
   "eventFields": {
+    "revision": "Коммит Git",
     "attempt_id": "Идентификатор попытки",
     "channel": "Канал",
     "commit": "Коммит",
@@ -751,6 +752,7 @@
     "ServiceDrifted": "Обнаружено отклонение конфигурации сервиса {stack_name}/{service_name}: {reason}",
     "ServiceMissed": "Сервис {stack_name}/{service_name} отсутствует",
     "ServicePruned": "Сервис {stack_name}/{service_name} удалён как лишний",
+    "StackOrphaned": "Стек {stack_name} больше не описан в конфигурации GitOps",
     "ServiceRemovedFromDesired": "Сервис удалён из целевой конфигурации",
     "ServiceReplicasDecreased": "Для сервиса {stack_name}/{service_name} число реплик уменьшено с {previous_replicas} до {current_replicas}",
     "ServiceReplicasIncreased": "Для сервиса {stack_name}/{service_name} число реплик увеличено с {previous_replicas} до {current_replicas}",
@@ -794,6 +796,7 @@
     "ServiceDrifted": "Обнаружено отклонение конфигурации сервиса",
     "ServiceMissed": "Ожидаемый сервис отсутствует",
     "ServicePruned": "Удалён управляемый сервис, отсутствующий в конфигурации",
+    "StackOrphaned": "Стек исключён из конфигурации GitOps",
     "ServiceRemovedFromDesired": "Сервис удалён из целевой конфигурации",
     "ServiceReplicasDecreased": "Число реплик сервиса уменьшено",
     "ServiceReplicasIncreased": "Число реплик сервиса увеличено",

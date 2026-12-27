@@ -41,6 +41,7 @@ const (
 	TypeNameDeployInterrupted                TypeName = "DeployInterrupted"
 	TypeNameSendNotificationFailed           TypeName = "SendNotificationFailed"
 	TypeNameSyncManualStarted                TypeName = "SyncManualStarted"
+	TypeNameStackOrphaned                    TypeName = "StackOrphaned"
 	TypeNameSyncPaused                       TypeName = "SyncPaused"
 	TypeNameSyncResumed                      TypeName = "SyncResumed"
 	TypeNameSyncPauseExpired                 TypeName = "SyncPauseExpired"
@@ -168,6 +169,9 @@ var (
 		category: CategorySync,
 		window:   defaultSyncDedupWindow,
 	}
+	TypeStackOrphaned = Type{
+		name: TypeNameStackOrphaned, isPublic: true, severity: SeverityInfo, category: CategorySync,
+	}
 	TypeSyncPaused = Type{
 		name: TypeNameSyncPaused, severity: SeverityInfo, category: CategorySync,
 	}
@@ -290,6 +294,7 @@ var (
 		TypeDeploySuccess,
 		TypeSendNotificationFailed,
 		TypeSyncManualStarted,
+		TypeStackOrphaned,
 		TypeSyncPaused,
 		TypeSyncResumed,
 		TypeSyncPauseExpired,

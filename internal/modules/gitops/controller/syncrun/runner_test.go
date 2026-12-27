@@ -329,7 +329,7 @@ func TestPollRecoveryPublicationFailurePreservesRuntime(t *testing.T) {
 	metricGroup := metrics.NewGroup(metrics.CreateGroupParams{Namespace: "test_poll_recovery_rollback"})
 	puller := gitpull.NewPuller(repository, gitpull.NewMonitor(db, store, publisher), metricGroup.Git,
 		config.GitSpec{Repository: remote})
-	runner := New(nil, repository, metricGroup, publisher, store, nil, puller, nil)
+	runner := New(nil, repository, metricGroup, publisher, store, nil, puller, nil, db, config.GitOpsSpec{})
 
 	runner.Poll(t.Context())
 
@@ -474,7 +474,7 @@ func newTestRunnerWithNetworks(
 	queue.Start(context.WithoutCancel(t.Context()))
 	t.Cleanup(queue.Stop)
 	return New(configuration, repository, metricGroup, events, store,
-		networkCoordinator, puller, queue), store, queue
+		networkCoordinator, puller, queue, db, cfg.Spec.GitOps), store, queue
 }
 
 func waitIdle(t *testing.T, queue *stackqueue.Queue) {

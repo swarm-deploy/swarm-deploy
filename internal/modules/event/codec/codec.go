@@ -17,6 +17,11 @@ import (
 // Version identifies this durable payload schema.
 const Version = 1
 
+type stackOrphanedPayload struct {
+	Stack    string `json:"stack"`
+	Revision string `json:"revision"`
+}
+
 // Encode copies approved fields only. It never marshals Event, Details, errors,
 // logs, prompts, environment or Compose definitions.
 func Encode(event events.Event) ([]byte, error) {
@@ -33,6 +38,8 @@ func Encode(event events.Event) ([]byte, error) {
 		return payload, err
 	}
 	switch e := event.(type) {
+	case *events.StackOrphaned:
+		return json.Marshal(stackOrphanedPayload{Stack: e.StackName, Revision: e.Revision})
 	case *events.ConfigurationChanged:
 		return encodeConfigurationChanged(e)
 	case *events.ServiceCatalogUpdated:
@@ -119,6 +126,10 @@ func Decode(typ events.TypeName, version int, payload []byte) (events.Event, err
 	switch typ { //nolint:exhaustive // Failure events are decoded by decodeDeploymentFailure above.
 	case events.TypeNameSyncPaused, events.TypeNameSyncResumed, events.TypeNameSyncPauseExpired:
 		return decodeSyncPause(typ, payload)
+	case events.TypeNameStackOrphaned:
+		return decodeAs(payload, func(p stackOrphanedPayload) events.Event {
+			return &events.StackOrphaned{StackName: p.Stack, Revision: p.Revision}
+		})
 	case events.TypeNameConfigurationChanged:
 		return decodeConfigurationChanged(payload)
 	case events.TypeNameGitPullFailed:

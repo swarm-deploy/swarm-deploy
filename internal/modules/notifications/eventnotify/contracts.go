@@ -97,6 +97,8 @@ type ServicePayload struct {
 
 // ReconciliationPayload is the stable public data contract for reconciliation notification templates.
 type ReconciliationPayload struct {
+	// Revision is the accepted commit where a stack disappeared.
+	Revision string `json:"revision,omitempty"`
 	// ID identifies the source event delivery.
 	ID string `json:"id"`
 	// Type is the configured notification event type.

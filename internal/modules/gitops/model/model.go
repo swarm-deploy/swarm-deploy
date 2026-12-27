@@ -31,6 +31,8 @@ type Service struct {
 }
 
 type Stack struct {
+	// Accepted identifies the Git source that last included this stack.
+	Accepted string `json:"accepted,omitempty"`
 	// DriftedServices tracks verified drift episodes independently of deployment status.
 	DriftedServices map[string]bool `json:"drifted_services,omitempty"`
 	// SourceDigest is the digest of the source compose file used for deployment.
@@ -151,4 +153,26 @@ func (s *Stack) ServiceSyncStatus(serviceName string) SyncStatus {
 	}
 
 	return srv.SyncStatus
+}
+
+// AcceptStacks returns only names lost from the same source. Legacy deployment
+// records have no marker and cannot establish previous membership.
+func (r *Runtime) AcceptStacks(active map[string]bool, source string) []string {
+	var orphaned []string
+	for name, stack := range r.Stacks {
+		if active[name] || stack.Accepted == "" {
+			continue
+		}
+		if stack.Accepted == source {
+			orphaned = append(orphaned, name)
+		}
+		stack.Accepted = ""
+		r.Stacks[name] = stack
+	}
+	for name := range active {
+		stack := r.Stacks[name]
+		stack.Accepted = source
+		r.Stacks[name] = stack
+	}
+	return orphaned
 }

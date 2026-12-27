@@ -37,6 +37,7 @@ func TestEventTypeIdentifiersUsePascalCase(t *testing.T) {
 		TypeNameMessengerMisconfigured:           true,
 		TypeNameMessengerDeliverySucceeded:       true,
 		TypeNameSendNotificationFailed:           true,
+		TypeNameStackOrphaned:                    true,
 		TypeNameSyncManualStarted:                true,
 		TypeNameSyncPaused:                       true,
 		TypeNameSyncResumed:                      true,

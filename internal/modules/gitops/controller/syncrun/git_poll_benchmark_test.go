@@ -168,7 +168,7 @@ func newGitPollFixture(tb testing.TB, services int, scenario gitPollScenario, po
 	}, scenario.pullErr).Times(polls)
 	puller := gitpull.NewPuller(repo, gitpull.NewMonitor(db, pollStore, bus), metricGroup.Git,
 		config.GitSpec{Repository: pollBenchmarkRemote})
-	fixture.runner = New(nil, repo, metricGroup, bus, pollStore, nil, puller, nil)
+	fixture.runner = New(nil, repo, metricGroup, bus, pollStore, nil, puller, nil, db, config.GitOpsSpec{})
 	return fixture
 }
 
