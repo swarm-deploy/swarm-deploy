@@ -36,6 +36,7 @@ const open = ref(false);
 
 <style scoped>
 .events-header {
+  container: filters / inline-size;
   display: block;
 }
 .events-mobile-filter-toggle {
@@ -70,7 +71,7 @@ const open = ref(false);
   left: auto;
   right: 0;
 }
-@media (max-width: 980px) {
+@container filters (max-width: 980px) {
   .events-filter-bar {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -79,7 +80,7 @@ const open = ref(false);
     right: 0;
   }
 }
-@media (max-width: 720px) {
+@container filters (max-width: 720px) {
   .events-mobile-filter-toggle {
     display: inline-flex;
     align-items: center;

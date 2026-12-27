@@ -746,7 +746,7 @@ onUnmounted(() => {
         <AppTableEmpty v-else-if="services.length === 0" :message="t('realtime.noServices')" />
         <AppTableEmpty v-else-if="filteredServices.length === 0" :message="t('realtime.noFilterMatches')" />
 
-        <AppTable v-else fixed min-width="900px" table-class="realtime-services-table" :aria-label="t('realtime.swarmServices')">
+        <AppTable v-else fixed table-class="realtime-services-table" :aria-label="t('realtime.swarmServices')">
           <template #colgroup>
             <col class="realtime-col-service" />
             <col class="realtime-col-stack" />
@@ -989,7 +989,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.realtime-col-actions { width: 64px; }
+.realtime-col-actions { width: 92px; }
 .realtime-actions-cell { text-align: center; }
 .realtime-actions-button { width: 28px; height: 26px; padding: 0; background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-size: 20px; line-height: 1; }
 .realtime-actions-menu { position: fixed; z-index: 50; display: grid; min-width: 170px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-elevated); }
@@ -1041,7 +1041,7 @@ onUnmounted(() => {
 .realtime-scale-error { margin: 0; color: var(--error); overflow-wrap: anywhere; }
 .realtime-scale-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
-.realtime-page { display: grid; gap: 16px; min-width: 0; }
+.realtime-page { container: realtime / inline-size; display: grid; gap: 16px; min-width: 0; }
 .realtime-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; min-width: 0; }
 .realtime-heading { display: grid; gap: 4px; min-width: 0; }
 .realtime-title-row { display: flex; align-items: center; gap: 10px; }
@@ -1085,7 +1085,7 @@ onUnmounted(() => {
 .realtime-service-name-cell { min-width: 0; }
 .realtime-service-name-cell > div { min-width: 0; display: grid; gap: 2px; }
 .realtime-service-title { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.realtime-service-name-cell strong, .realtime-service-name-cell small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.realtime-service-name-cell, .realtime-stack-cell { overflow-wrap: anywhere; }
 .realtime-service-name-cell strong { min-width: 0; font-size: .86rem; }
 .realtime-service-name-cell small { color: var(--muted); font-size: .7rem; }
 .realtime-expand-button, .realtime-icon-button { display: inline-grid; place-items: center; flex: 0 0 auto; border: 0; background: transparent; color: var(--muted); padding: 0; transform: none; filter: none; }
@@ -1119,29 +1119,33 @@ onUnmounted(() => {
   :deep(.realtime-task-drawer) { width: min(680px, 100vw); }
 }
 
-@media (max-width: 1180px) {
+@container realtime (max-width: 880px) {
   .realtime-filters { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
   .realtime-search { grid-column: 1 / -1; }
 }
 
-@media (max-width: 900px) {
-  .realtime-header { align-items: stretch; flex-direction: column; gap: 10px; }
+@media (max-width: 650px) {
   .realtime-heading { display: none; }
+}
+
+@container realtime (max-width: 650px) {
+  .realtime-header { align-items: stretch; flex-direction: column; gap: 10px; }
   .realtime-refresh-control { align-self: flex-end; }
   .realtime-filters { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
   .realtime-search { grid-column: 1 / -1; }
 }
 
-@media (max-width: 700px) {
-  .realtime-page { gap: 12px; }
+@container realtime (max-width: 500px) {
   .realtime-refresh-control { width: 100%; }
   .realtime-refresh-button { flex: 1 1 auto; justify-content: center; }
   .realtime-refresh-dropdown { flex: 0 0 auto; }
   .realtime-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 10px; }
   .realtime-search { grid-column: 1 / -1; }
   .realtime-state-filter { grid-column: 1 / -1; }
-  .realtime-services-panel :deep(.app-table-scroll) { overflow: visible; }
-  .realtime-services-panel :deep(.realtime-services-table) { display: block; min-width: 0 !important; }
+}
+
+@container realtime (max-width: 900px) {
+  .realtime-services-panel :deep(.realtime-services-table) { display: block; }
   .realtime-services-panel :deep(.realtime-services-table colgroup), .realtime-services-panel :deep(.realtime-services-table > thead) { display: none; }
   .realtime-services-panel :deep(.realtime-services-table > tbody) { display: block; }
   .realtime-service-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; padding: 12px; border-bottom: 1px solid var(--border-subtle); }
@@ -1151,8 +1155,9 @@ onUnmounted(() => {
   .realtime-service-title .realtime-expand-button { order: 2; }
   .realtime-stack-cell { grid-column: 1; grid-row: 2; align-items: center; font-size: .76rem; }
   .realtime-state-cell { grid-column: 2; grid-row: 1; align-items: center; justify-content: flex-end; }
-  .realtime-actions-cell { grid-column: 2; grid-row: 2; justify-content: flex-end; }
-  .realtime-updated-cell { display: none !important; }
+  .realtime-actions-cell { grid-column: 2; grid-row: 2 / span 2; justify-content: flex-end; align-items: center; }
+  .realtime-updated-cell { grid-column: 1; grid-row: 3; }
+  .realtime-updated-cell::before { content: attr(data-label); margin-right: 5px; color: var(--muted); font-size: .76rem; }
   .realtime-task-row, .realtime-task-message-row { display: block; }
   .realtime-task-row > td, .realtime-task-message-row > td { display: block; }
   .realtime-task-grid { width: calc(100% - 28px); grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; min-height: 0; margin-left: 28px; padding: 9px 12px; }

@@ -239,7 +239,7 @@ async function handleSecretCreated(message?: string) {
 </script>
 
 <template>
-  <section class="services-page">
+  <section class="services-page secrets-page">
     <header class="services-header">
       <h2 class="mobile-title-duplicate">{{ t('common.secrets') }}</h2>
     </header>
@@ -285,7 +285,7 @@ async function handleSecretCreated(message?: string) {
 
     <AppTableEmpty v-else-if="filteredSecrets.length === 0" :message="t('secrets.noSearchMatches')" />
 
-    <AppTable v-else class="secrets-table" fixed :min-width="showDescriptionColumn ? '900px' : '720px'">
+    <AppTable v-else class="secrets-table" fixed>
       <template #head>
           <tr>
             <th class="secrets-desktop-cell" :aria-sort="ariaSort('name')">
@@ -360,6 +360,7 @@ async function handleSecretCreated(message?: string) {
 </template>
 
 <style scoped>
+.secrets-page { container: secrets / inline-size; min-width: 0; }
 .secrets-toolbar-actions { width: 100%; max-width: none; align-items: center; justify-content: space-between; gap: 10px; }
 .secrets-toolbar-actions .secrets-search-input { flex: 1 1 360px; max-width: 520px; min-width: 0; }
 .secrets-create-button { flex: 0 0 auto; }
@@ -367,7 +368,7 @@ async function handleSecretCreated(message?: string) {
 .secrets-create-feedback { margin: 0; border: 1px solid var(--success-border); border-radius: 8px; background: var(--success-muted); color: var(--success); padding: 8px 10px; font-size: .82rem; }
 .secrets-table :deep(td) { overflow-wrap: anywhere; }
 
-@media (max-width: 650px) {
+@container secrets (max-width: 900px) {
   .secrets-table :deep(.app-table-scroll) { overflow: visible; }
 
   .secrets-toolbar-actions {
@@ -398,11 +399,6 @@ async function handleSecretCreated(message?: string) {
 
   .secrets-create-label-desktop { display: none; }
   .secrets-create-label-mobile { display: inline; }
-
-  .secrets-table :deep(.app-table) {
-    min-width: 0 !important;
-    table-layout: fixed;
-  }
 
   .secrets-table :deep(.secrets-desktop-cell) { display: none; }
   .secrets-table :deep(.secrets-mobile-cell) { display: table-cell; }
@@ -444,6 +440,7 @@ async function handleSecretCreated(message?: string) {
   .secrets-mobile-external {
     min-width: 0;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     margin-top: 2px;
@@ -451,15 +448,12 @@ async function handleSecretCreated(message?: string) {
 
   .secrets-mobile-external code {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--muted);
     font-size: .68rem;
   }
 
   .secrets-mobile-version {
-    flex: 0 0 auto;
+    max-width: 100%;
     border-radius: 999px;
     background: var(--accent-muted);
     color: var(--accent-strong);
@@ -475,7 +469,7 @@ async function handleSecretCreated(message?: string) {
   }
 }
 
-@media (max-width: 360px) {
+@container secrets (max-width: 360px) {
   .secrets-toolbar-actions { grid-template-columns: minmax(0, 1fr); }
   .secrets-toolbar-actions .secrets-search-input { grid-column: 1; }
   .secrets-mobile-sort { width: 100%; }

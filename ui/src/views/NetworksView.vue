@@ -174,7 +174,7 @@ onMounted(() => {
 
     <AppTableEmpty v-else-if="filteredNetworks.length === 0" :message="t('networks.noFilterMatches')" />
 
-    <AppTable v-else class="networks-table" min-width="880px">
+    <AppTable v-else class="networks-table">
       <template #head>
           <tr>
             <th class="networks-desktop-cell">{{ t('common.name') }}</th>
@@ -271,6 +271,7 @@ onMounted(() => {
 
 <style scoped>
 .networks-page {
+  container: networks / inline-size;
   gap: 16px;
   min-width: 0;
 }
@@ -334,6 +335,8 @@ onMounted(() => {
   outline-offset: 2px;
 }
 
+.networks-table :deep(td) { overflow-wrap: anywhere; }
+
 .networks-mobile-cell {
   display: none;
 }
@@ -378,26 +381,19 @@ onMounted(() => {
   transform: translate(-50%, 0);
 }
 
-@media (max-width: 700px) {
-  .networks-page {
-    gap: 12px;
-  }
-
+@container networks (max-width: 560px) {
   .networks-filters {
     grid-template-columns: minmax(0, 1fr);
     padding: 10px;
   }
+}
 
-  .networks-table {
-    min-width: 0;
-  }
-
+@container networks (max-width: 880px) {
   .networks-table :deep(.app-table-scroll) {
     overflow: visible;
   }
 
   .networks-table :deep(.app-table) {
-    min-width: 0 !important;
     table-layout: fixed;
   }
 
@@ -450,9 +446,10 @@ onMounted(() => {
     font-size: .7rem;
   }
 
-  .networks-mobile-heading span,
-  .networks-mobile-runtime span:last-child {
-    flex: 0 0 auto;
+  .networks-mobile-heading span {
+    flex-shrink: 0;
+    max-width: 45%;
+    text-align: right;
   }
 
   .networks-mobile-flags,
@@ -514,7 +511,7 @@ onMounted(() => {
   }
 }
 
-@media (max-width: 460px) {
+@container networks (max-width: 460px) {
   .networks-search input {
     font-size: 16px;
   }

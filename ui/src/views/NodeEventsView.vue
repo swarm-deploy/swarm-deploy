@@ -329,7 +329,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.node-events-page { min-width: 0; }
+.node-events-page { container: activity / inline-size; min-width: 0; }
 :deep(.node-events-table) { min-width: 1080px; }
 :deep(.node-events-table th:nth-child(1)),
 :deep(.node-events-table td:nth-child(1)) { width: 10%; }
@@ -360,12 +360,14 @@ onMounted(async () => {
 :deep(.node-events-table--single-node td:nth-child(6)) { width: 25%; }
 .node-event-time { white-space: nowrap; }
 .node-event-time-compact { display: none; }
+.node-event-name,
+.node-event-resource,
 .node-event-node,
 .node-event-object,
 .node-event-summary { overflow-wrap: anywhere; }
-@media (max-width: 720px) {
+@container activity (max-width: 1080px) {
   :deep(.node-events-table-wrap .app-table-scroll) { overflow-x: visible; }
-  :deep(.node-events-table) { min-width: 0; table-layout: auto; }
+  :deep(.node-events-table) { display: block; min-width: 0; table-layout: auto; }
   :deep(.node-events-table thead) { display: none; }
   :deep(.node-events-table tbody) { display: block; }
   :deep(.node-events-row) {

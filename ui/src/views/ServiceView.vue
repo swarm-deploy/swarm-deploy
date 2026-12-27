@@ -685,6 +685,8 @@ button.service-entity {
   filter: none;
 }
 
+.service-deployments { container: deployment-history / inline-size; }
+
 .service-deployments :deep(.app-table th),
 .service-deployments :deep(.app-table td) {
   padding: 7px 4px;
@@ -705,6 +707,7 @@ button.service-entity {
 }
 
 .service-deployments :deep(.app-status-badge) {
+  white-space: normal;
   max-width: 100%;
   padding-inline: 5px;
   font-size: .7rem;
@@ -712,6 +715,27 @@ button.service-entity {
 
 .service-deployments tbody tr {
   cursor: pointer;
+}
+
+@container deployment-history (max-width: 400px) {
+  .service-deployments :deep(.app-table),
+  .service-deployments :deep(tbody) { display: block; }
+  .service-deployments :deep(thead) { display: none; }
+  .service-deployments tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 24px;
+    gap: 5px 8px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .service-deployments :deep(.app-table tr > td) { padding: 0; border: 0; }
+  .service-deployments td:first-child { grid-column: 1 / 3; min-width: 0; }
+  .service-deployments td:nth-child(2) { grid-area: 2 / 2; }
+  .service-deployments td:nth-child(3) { grid-area: 2 / 1; }
+  .service-deployments td:last-child { grid-area: 1 / 3 / span 2; }
+  .service-deployments .service-application-revision,
+  .service-deployments .service-image-digest { display: inline-block; margin-inline-start: 6px; }
 }
 
 .service-application-revision {

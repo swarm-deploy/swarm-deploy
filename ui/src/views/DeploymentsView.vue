@@ -303,7 +303,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.deployments-page { gap: 16px; min-width: 0; }
+.deployments-page { container: deployments / inline-size; gap: 16px; min-width: 0; }
 .deployments-filter-bar {
   min-width: 0;
   display: grid;
@@ -370,11 +370,10 @@ onMounted(() => {
   outline-offset: 2px;
 }
 
-@media (max-width: 700px) {
-  .deployments-page { gap: 12px; }
+@container deployments (max-width: 700px) {
   .deployments-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px; }
   :deep(.deployments-table-wrap .app-table-scroll) { overflow-x: visible; }
-  :deep(.deployments-table) { min-width: 0; table-layout: auto; }
+  :deep(.deployments-table) { display: block; min-width: 0; table-layout: auto; }
   :deep(.deployments-table thead) { display: none; }
   :deep(.deployments-table tbody) { display: block; }
   :deep(.deployment-date-row) { display: block; }
@@ -414,6 +413,8 @@ onMounted(() => {
   .deployment-started-full { display: none; }
   .deployment-started-compact { display: inline; }
   .deployment-stack {
+    white-space: normal;
+    overflow-wrap: anywhere;
     grid-column: 2;
     grid-row: 1;
     color: var(--text);
@@ -436,7 +437,7 @@ onMounted(() => {
   }
 }
 
-@media (max-width: 460px) {
+@container deployments (max-width: 460px) {
   .deployments-filter-bar { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
