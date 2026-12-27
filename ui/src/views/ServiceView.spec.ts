@@ -205,12 +205,46 @@ describe("ServiceView", () => {
     ]);
   });
 
-  it.each([undefined, "", " "])("hides the Repository row for %j", async (repositoryURL) => {
+  it.each([undefined, "", " ", "github.com/org/repo", "org/repo", "/org/repo"])("hides the Repository row for %j", async (repositoryURL) => {
     api.fetchServices.mockResolvedValueOnce({ services: [{ name: "api", stack: "infra", repository_url: repositoryURL }] });
     const wrapper = await mountPage();
     const table = wrapper.get('table[aria-label="Service"]');
 
     expect(table.findAll("th").map((heading) => heading.text())).not.toContain("Repository");
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "JaVaScRiPt:alert(1)",
+    "java\tscript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+  ])("does not offer active service metadata links for %j", async (unsafeURL) => {
+    api.fetchServices.mockResolvedValueOnce({ services: [{ name: "api", stack: "infra", repository_url: unsafeURL }] });
+    api.fetchServiceStatus.mockResolvedValueOnce({
+      stack: "infra", service: "api", spec: storedSpec,
+      links: [
+        { type: "Unsafe dashboard", url: unsafeURL },
+        { type: "OpenAPI", url: "https://api.example.test/openapi.json" },
+      ],
+    });
+    const wrapper = await mountPage();
+    const table = wrapper.get('table[aria-label="Service"]');
+
+    expect(table.findAll("a").some((link) => link.attributes("href") === unsafeURL)).toBe(false);
+    expect(table.get('a[href="https://api.example.test/openapi.json"]').text()).toBe("OpenAPI");
+  });
+
+  it("keeps relative dashboard links and protocol-relative repository URLs navigable", async () => {
+    api.fetchServices.mockResolvedValueOnce({ services: [{ name: "api", stack: "infra", repository_url: "//git.example.test/org/repo" }] });
+    api.fetchServiceStatus.mockResolvedValueOnce({
+      stack: "infra", service: "api", spec: storedSpec,
+      links: [{ type: "Grafana", url: "/grafana/d/api" }],
+    });
+    const wrapper = await mountPage();
+    const table = wrapper.get('table[aria-label="Service"]');
+
+    expect(table.get(`a[href="${window.location.protocol}//git.example.test/org/repo"]`).text()).toBe("org/repo");
+    expect(table.get(`a[href="${window.location.origin}/grafana/d/api"]`).text()).toBe("Grafana");
   });
 
   it.each([

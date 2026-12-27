@@ -1,6 +1,10 @@
 # Service catalog
 
 Use the catalog to find a service, its image, links and dependencies.
+The service page shows repository links for HTTP or HTTPS URLs and for
+addresses like `//git.example.com/org/repo` that use the page’s protocol.
+Grafana and OpenAPI links can also use relative paths. The page hides
+invalid links and links with other schemes.
 For the current replica count or the reason a task stopped, open
 [Realtime](#inspect-live-tasks).
 
