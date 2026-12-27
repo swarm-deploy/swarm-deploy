@@ -89,6 +89,9 @@ regex, negation or unsupported condition skips only the affected router.
 3. Refresh to check the replacement task. Automatic refresh defaults to
    five seconds. Choose **Off** to keep a snapshot while investigating.
 
+On a phone, tap a service row to toggle its tasks. Press and hold the row
+for half a second to see available actions. On desktop, select **⋯**.
+
 **Runtime actions can interrupt work.** They leave Compose in Git unchanged.
 
 - **Scale replicas** changes a replicated service's desired count. For a
