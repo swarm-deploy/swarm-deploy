@@ -54,12 +54,14 @@ type pipelinePayload struct {
 	ProtectedServices []string
 	// PreservedServices are omitted from apply, pruning, drift and self-heal.
 	PreservedServices []string
-	CleanupResult     rotatedCleanupResult
-	Drift             map[string]drift.ServiceDrift
-	RemainingDrift    map[string]drift.ServiceDrift
-	Remediations      map[string]serviceRemediation
-	PendingSelfHeal   map[string]bool
-	RemediationErr    []error
+	// PreservedServiceIDs excludes orphaned Docker IDs from pruning by service name.
+	PreservedServiceIDs map[string]string
+	CleanupResult       rotatedCleanupResult
+	Drift               map[string]drift.ServiceDrift
+	RemainingDrift      map[string]drift.ServiceDrift
+	Remediations        map[string]serviceRemediation
+	PendingSelfHeal     map[string]bool
+	RemediationErr      []error
 }
 
 func (r *Reconciler) attachPipeline() {
@@ -132,7 +134,8 @@ func (r *Reconciler) executeDeployment(ctx context.Context, payload *pipelinePay
 		StackID: payload.StackID, TargetServices: payload.TargetServices, ServiceCommits: payload.ServiceCommits,
 		Stack: payload.Stack, Commit: payload.Commit, Desired: *payload.Desired,
 		SourceChanged: payload.IsNewDigest, ManualRetry: payload.IsManualSync,
-		PreservedServices: payload.PreservedServices,
+		PreservedServices:   payload.PreservedServices,
+		PreservedServiceIDs: payload.PreservedServiceIDs,
 	})
 	payload.Attempt = result.Attempt
 	payload.AppliedRevisions = result.AppliedRevisions
@@ -163,11 +166,12 @@ func (r *Reconciler) loadLiveState(ctx context.Context, payload *pipelinePayload
 
 func (r *Reconciler) pruneOrphanedServices(ctx context.Context, payload *pipelinePayload) error {
 	prunedServices, err := r.pruner.Prune(ctx, pruner.PruneServicesRequest{
-		Stack:             payload.Stack,
-		Commit:            payload.Commit,
-		Desired:           payload.Desired.Compose.Services,
-		Live:              payload.LiveServices,
-		PreservedServices: payload.PreservedServices,
+		Stack:               payload.Stack,
+		Commit:              payload.Commit,
+		Desired:             payload.Desired.Compose.Services,
+		Live:                payload.LiveServices,
+		PreservedServices:   payload.PreservedServices,
+		PreservedServiceIDs: payload.PreservedServiceIDs,
 	})
 	// Removals confirmed before a failure must reach the failure state as well.
 	payload.PrunedServices = prunedServices

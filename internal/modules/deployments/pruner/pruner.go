@@ -62,7 +62,8 @@ func (p *ServicePruner) Prune(
 	var pruneErrors []error
 	for _, liveService := range req.Live {
 		liveServiceNames = append(liveServiceNames, liveService.Name)
-		if slices.Contains(req.PreservedServices, liveService.Name) {
+		if slices.Contains(req.PreservedServices, liveService.Name) ||
+			liveService.ID != "" && req.PreservedServiceIDs[liveService.Name] == liveService.ID {
 			span.AddEvent("Service skipped: service is preserved", trace.WithAttributes(
 				tracing.ResourceServiceName.String(liveService.Name),
 			))

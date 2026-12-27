@@ -767,3 +767,45 @@ func runConfirmedStackDeletion(t *testing.T, scaledDown bool) {
 	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerInterval})
 	require.Len(t, f.deploymentHistory(t), 2)
 }
+
+func TestRealSwarmOrphanedServiceSurvivesStackReuse(t *testing.T) {
+	f := newGitOpsLifecycleFixture(t)
+	spec := gitOpsManifest{hostNetwork: true, scheduler: true, apiCommand: "initial", mode: "v1", secret: "secret-v1", config: "config-v1"}
+	first, _ := f.pushRevision(t, "create", spec)
+	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerStartup})
+	require.Equal(t, deploymentmodel.Succeeded, f.latest(t).Status)
+	scheduler := f.inspect(t, "scheduler")
+
+	require.NoError(t, os.WriteFile(filepath.Join(f.writer, "stacks.yaml"), []byte("stacks: []\n"), 0o600))
+	f.pushRevision(t, "detach", spec)
+	f.pollGit(t)
+	d := f.runner.runner.Deletions
+	rows, err := d.List(f.ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	plan, err := d.Review(f.ctx, f.stack, rows[0].ID)
+	require.NoError(t, err)
+	_, err = d.Decide(f.ctx, f.stack, plan.ID, "orphan", plan.Fingerprint, "tester")
+	require.NoError(t, err)
+
+	gitCommand(t, f.ctx, f.writer, "checkout", first, "--", "stacks.yaml")
+	spec.scheduler = false
+	reused, _ := f.pushRevision(t, "reuse stack without scheduler", spec)
+	f.pollGit(t)
+	require.Equal(t, reused, f.latest(t).Commit)
+	require.Equal(t, deploymentmodel.Succeeded, f.latest(t).Status)
+	require.Equal(t, scheduler.ID, f.inspect(t, "scheduler").ID)
+	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerInterval})
+	require.Equal(t, scheduler.ID, f.inspect(t, "scheduler").ID)
+
+	spec.scheduler = true
+	f.pushRevision(t, "adopt scheduler", spec)
+	f.pollGit(t)
+	require.Equal(t, deploymentmodel.Succeeded, f.latest(t).Status)
+	require.Equal(t, scheduler.ID, f.inspect(t, "scheduler").ID)
+	spec.scheduler = false
+	f.pushRevision(t, "prune adopted scheduler", spec)
+	f.pollGit(t)
+	_, err = f.sw.Services.Inspect(f.ctx, scheduler.ID)
+	require.ErrorIs(t, err, swarm.ErrServiceNotFound)
+}

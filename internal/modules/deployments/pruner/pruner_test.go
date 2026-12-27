@@ -34,11 +34,24 @@ func TestServicePrunerPrune(t *testing.T) {
 		globalPrune    bool
 		stackCfg       config.StackSpec
 		desired        []compose.Service
+		preservedIDs   map[string]string
 		stackServices  []swarm.StackService
 		removeCalls    []removeExpectation
 		expectedPruned []string
 		wantError      bool
 	}{
+		{
+			name:         "keeps only the Docker ID retained by a previous stack instance",
+			globalPrune:  true,
+			stackCfg:     config.StackSpec{Name: "app"},
+			preservedIDs: map[string]string{"worker": "retained", "scheduler": "old"},
+			stackServices: []swarm.StackService{
+				{ID: "retained", Name: "worker", Labels: map[string]string{labelsdict.ServiceManagedLabelKey: labelsdict.ServiceManagedLabelValue}},
+				{ID: "replacement", Name: "scheduler", Labels: map[string]string{labelsdict.ServiceManagedLabelKey: labelsdict.ServiceManagedLabelValue}},
+			},
+			removeCalls:    []removeExpectation{{serviceID: "replacement"}},
+			expectedPruned: []string{"scheduler"},
+		},
 		{
 			name:        "removes managed orphan services",
 			globalPrune: true,
@@ -190,10 +203,11 @@ func TestServicePrunerPrune(t *testing.T) {
 			prunedServices, err := pruner.Prune(
 				context.Background(),
 				PruneServicesRequest{
-					Stack:   tt.stackCfg,
-					Commit:  "commit-1",
-					Desired: tt.desired,
-					Live:    tt.stackServices,
+					Stack:               tt.stackCfg,
+					Commit:              "commit-1",
+					Desired:             tt.desired,
+					Live:                tt.stackServices,
+					PreservedServiceIDs: tt.preservedIDs,
 				},
 			)
 

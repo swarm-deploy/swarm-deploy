@@ -49,3 +49,22 @@ func TestSyncPauseResponsesValidateAndDoNotDoubleCount(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, generated.EffectiveSyncPauseSourceBoth, source)
 }
+
+func TestRemovedStackExposesPauseForServiceMissingFromRuntime(t *testing.T) {
+	ctx := t.Context()
+	state := modelstore.NewMemoryStore()
+	require.NoError(t, state.Update(ctx, func(runtime *gitopsmodel.Runtime) {
+		runtime.Stacks["app"] = gitopsmodel.Stack{Services: map[string]gitopsmodel.Service{"worker": {}}}
+	}))
+	pauses := syncpause.NewService(testutil.OpenSQLite(t), state, pauseStackProvider{}, &dispatcher.NopDispatcher{})
+	_, err := pauses.SetService(ctx, "app", "worker", nil)
+	require.NoError(t, err)
+	require.NoError(t, state.Update(ctx, func(runtime *gitopsmodel.Runtime) {
+		delete(runtime.Stacks["app"].Services, "worker")
+	}))
+	h := &handler{syncPauses: pauses}
+	item, err := h.stackView(ctx, config.StackSpec{Name: "app"}, state.Get())
+	require.NoError(t, err)
+	assert.Equal(t, 1, item.EffectivelyPausedServices.Value)
+	assert.False(t, item.StackPauseActive.Value)
+}

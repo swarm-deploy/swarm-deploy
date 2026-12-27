@@ -89,7 +89,7 @@ type Runner struct {
 
 	dispatchMu   sync.Mutex
 	lastDispatch *dispatch
-	// Only serialized poll and sync runs access this flag. Never trust a cached HEAD after a failed pull.
+	// Only serialized poll and sync runs access this flag. A cached HEAD cannot authorize deletion after a failed pull.
 	sourceVerified        bool
 	verifiedConfirmations uint64
 }
@@ -349,14 +349,41 @@ func (r *Runner) resolveGitState(
 	if gitResult != nil {
 		return *gitResult, nil
 	}
-	if reason == TriggerInterval && r.sourceCurrent() {
-		revision, err := r.git.Head(ctx)
-		if err != nil {
-			return gitx.PullResult{}, err
-		}
-		return gitx.PullResult{OldRevision: revision, NewRevision: revision}, nil
+	if reason != TriggerInterval {
+		return r.pull(ctx, reason)
 	}
-	return r.pull(ctx, reason)
+	if r.sourceCurrent() {
+		return r.localHead(ctx, "")
+	}
+	r.dispatchMu.Lock()
+	last := r.lastDispatch
+	r.dispatchMu.Unlock()
+	if last == nil {
+		return r.pull(ctx, reason)
+	}
+	confirmed, err := r.Deletions.HasConfirmed(ctx)
+	if err != nil {
+		return gitx.PullResult{}, err
+	}
+	if confirmed {
+		if result, pullErr := r.pull(ctx, reason); pullErr == nil {
+			return result, nil
+		}
+	}
+	return r.localHead(ctx, last.commit)
+}
+
+func (r *Runner) localHead(ctx context.Context, accepted string) (gitx.PullResult, error) {
+	// Keep drift checks and retries running on the last accepted checkout.
+	// dispatchStacks still excludes deletions until a successful fresh pull.
+	revision, err := r.git.Head(ctx)
+	if err != nil {
+		return gitx.PullResult{}, err
+	}
+	if accepted != "" && revision != accepted {
+		return gitx.PullResult{}, errors.New("unverified local HEAD differs from the accepted revision")
+	}
+	return gitx.PullResult{OldRevision: revision, NewRevision: revision}, nil
 }
 
 func (r *Runner) sourceCurrent() bool {

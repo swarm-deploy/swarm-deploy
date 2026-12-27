@@ -67,8 +67,9 @@ object. Enable rotation to deliver new contents.
    listed URLs before stopping services. Users may lose access to them.
 2. Select **Create branch** or, when supported, **Open Pull Request**. One
    commit removes the entry and its Compose file if exclusive use can be
-   established. Shared or uncertain files stay in Git. If opening the PR
-   fails after push, use the published branch. Services keep running.
+   established. Shared or uncertain files stay in Git, including files
+   in directories mounted by another stack. If opening the PR fails
+   after push, use the published branch. Services keep running.
 3. Apply the change to the tracked branch. A successful sync also recognizes
    a direct edit, squash or rebase. The last entry can become `stacks: []`
    or `[]` in a list file. Find **Awaiting deletion confirmation** on Overview
@@ -86,9 +87,10 @@ accepted Compose file protects a dependency even before its first deployment.
 If that file cannot be read or validated, the dependencies stay in Swarm.
 Volumes, bind mount data, images and provider secrets are outside the plan.
 [Service pruning](prune.md) remains independent. A stack or service pause
-holds the entire deletion. Resume it
-or restore the stack entry and Compose in Git to change a service's explicit
-`prune=false` label. Sync the corrected stack before proposing removal again.
+holds the entire deletion. While the stack is absent from Git, you can
+resume existing pauses. Restore the stack entry and Compose in Git to
+create a new pause or change a service's explicit `prune=false` label.
+Sync the corrected stack before proposing removal again.
 
 ### Recover from a change or failure
 

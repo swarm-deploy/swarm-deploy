@@ -54,3 +54,18 @@ func TestAmbiguousComposeIsRetained(t *testing.T) {
 		require.True(t, referencesFile([]byte(raw), "other/app.yml", "app.yml"), raw)
 	}
 }
+
+func TestComposeBelowBindMountIsRetained(t *testing.T) {
+	for _, mount := range []string{
+		"'../manifests:/etc/manifests:ro'",
+		"{type: bind, source: ../manifests, target: /etc/manifests}",
+		"'..:/repo'",
+	} {
+		raw := []byte("services: {api: {volumes: [" + mount + "]}}")
+		require.True(t, referencesFile(raw, "ops/api.yaml", "manifests/app.yaml"), mount)
+	}
+	for _, mount := range []string{"'../manifest:/etc/data'", "'manifests:/etc/data'", "'./other:/etc/data'"} {
+		raw := []byte("services: {api: {volumes: [" + mount + "]}}")
+		require.False(t, referencesFile(raw, "ops/api.yaml", "manifests/app.yaml"), mount)
+	}
+}

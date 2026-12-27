@@ -81,6 +81,17 @@ func setup(t *testing.T) *fixture {
 		ListServices(gomock.Any(), swarm.ListServicesFilter{}).
 		DoAndReturn(func(context.Context, swarm.ListServicesFilter) ([]swarm.StackService, error) { return f.live, nil }).
 		AnyTimes()
+	services.EXPECT().Inspect(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, id string) (dockerswarm.Service, error) {
+			for _, live := range f.live {
+				if live.ID == id {
+					return dockerswarm.Service{ID: id, Spec: dockerswarm.ServiceSpec{
+						Annotations: dockerswarm.Annotations{Name: live.FullName, Labels: live.Labels},
+					}}, nil
+				}
+			}
+			return dockerswarm.Service{}, swarm.ErrServiceNotFound
+		}).AnyTimes()
 	secrets.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 	networks.EXPECT().List(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(context.Context, swarm.ListNetworksFilter) ([]swarm.Network, error) { return f.networks, nil }).AnyTimes()
@@ -209,6 +220,15 @@ func TestRestoreBeforeExecutionAndOrphan(t *testing.T) {
 	rows, err := f.flow.List(ctx)
 	require.NoError(t, err)
 	require.Empty(t, rows)
+	// A later stack with the same namespace has not adopted app_api.
+	newPlan := f.pending(t)
+	require.Len(t, newPlan.Resources, 1)
+	assert.False(t, newPlan.Resources[0].Remove)
+	f.live[0].ID = "replacement"
+	review, err := f.flow.Review(ctx, "app", newPlan.ID)
+	require.NoError(t, err)
+	require.Len(t, review.Resources, 1)
+	assert.True(t, review.Resources[0].Remove)
 }
 
 func TestFailureRequiresFreshRetry(t *testing.T) {
@@ -502,7 +522,7 @@ func TestAcceptedComposeProtectsNetworkBeforeFirstDeployment(t *testing.T) {
 }
 
 func TestDeletionRechecksChangesDuringInventory(t *testing.T) {
-	for _, change := range []string{"restore", "pause"} {
+	for _, change := range []string{"restore", "pause", "prune", "ownership"} {
 		t.Run(change, func(t *testing.T) {
 			f := setup(t)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -530,19 +550,38 @@ func TestDeletionRechecksChangesDuringInventory(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
 			}
-			if change == "restore" {
+			switch change {
+			case "restore":
 				f.syncRevision(t, "restored", initial)
-			} else {
+			case "prune", "ownership":
+				// Replace the live spec while the inventory still holds the old list.
+				live := f.live[0]
+				live.Labels = map[string]string{labelsdict.StackNamespace: "app"}
+				if change == "prune" {
+					live.Labels[labelsdict.ServiceManagedLabelKey] = "true"
+					live.Labels[labelsdict.ServiceSyncPolicyPruneLabelKey] = "false"
+				}
+				f.live = []swarm.StackService{live}
+			case "pause":
 				_, err = syncpause.NewRepository(f.db).Upsert(ctx, syncpause.Pause{
 					Scope: syncpause.ScopeService, StackName: "app", ServiceName: "api",
 				})
 				require.NoError(t, err)
 			}
 			close(release)
-			require.NoError(t, <-done)
+			select {
+			case err := <-done:
+				require.NoError(t, err)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
 			rows, err := f.flow.List(ctx)
 			require.NoError(t, err)
-			if change == "pause" {
+			if change == "prune" || change == "ownership" {
+				require.Len(t, rows, 1)
+				require.Equal(t, "failed", rows[0].Status)
+				require.Equal(t, "changed", rows[0].LastError)
+			} else if change == "pause" {
 				require.Len(t, rows, 1)
 				require.Equal(t, "confirmed", rows[0].Status)
 			} else {

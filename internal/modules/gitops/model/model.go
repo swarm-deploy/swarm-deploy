@@ -91,6 +91,8 @@ type Runtime struct {
 	GitRevision string `json:"git_revision"`
 	// Stacks stores deployment state keyed by stack name.
 	Stacks map[string]Stack `json:"stacks"`
+	// OrphanedServices protects retained Docker IDs by stack and short service name.
+	OrphanedServices map[string]map[string]string `json:"orphaned_services,omitempty"`
 	// Networks stores network reconciliation state keyed by network name.
 	Networks map[string]Network `json:"networks"`
 }
@@ -120,6 +122,10 @@ func (r *Runtime) Clone() Runtime {
 		failure := *r.GitPullFailure
 		cloned.GitPullFailure = &failure
 	}
+	cloned.OrphanedServices = maps.Clone(r.OrphanedServices)
+	for stack, ids := range r.OrphanedServices {
+		cloned.OrphanedServices[stack] = maps.Clone(ids)
+	}
 	cloned.Stacks = map[string]Stack{}
 
 	for stackName, stack := range r.Stacks {
@@ -137,6 +143,31 @@ func (r *Runtime) Clone() Runtime {
 	}
 
 	return cloned
+}
+
+// PreserveService keeps an orphan outside pruning without mutating its Swarm spec.
+func (r *Runtime) PreserveService(stack, service, id string) {
+	if r.OrphanedServices == nil {
+		r.OrphanedServices = make(map[string]map[string]string)
+	}
+	if r.OrphanedServices[stack] == nil {
+		r.OrphanedServices[stack] = make(map[string]string)
+	}
+	r.OrphanedServices[stack][service] = id
+}
+
+// RecordStack releases protection only after the new instance has applied the service.
+func (r *Runtime) RecordStack(name string, stack Stack) {
+	r.Stacks[name] = stack
+	ids := r.OrphanedServices[name]
+	for service := range ids {
+		if stack.Services[service].AppliedDigest != "" {
+			delete(ids, service)
+		}
+	}
+	if len(ids) == 0 {
+		delete(r.OrphanedServices, name)
+	}
 }
 
 func (r *Runtime) Stack(stackName string) (Stack, bool) {

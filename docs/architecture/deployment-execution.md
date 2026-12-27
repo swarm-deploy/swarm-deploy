@@ -45,17 +45,24 @@ replacement. Confirmation checks the reviewed fingerprint against a fresh
 inventory and saves exact IDs and ownership evidence. The runner compares
 the confirmation counter at pull start and dispatch. A decision made during
 a pull waits for another successful pull. Startup also requires a fresh pull.
+After a failed pull, interval runs can still check drift and retry deployments
+if local HEAD matches the last dispatch. They cannot dispatch deletions.
 
 The regular stack queue schedules confirmed requests alongside deployments.
 Each step collects inventory outside the reload lock, then checks the
 accepted revision again. Inventory has a 30-second timeout. The lock covers
 one Docker removal at a time with a 5-second timeout. A run has 15 minutes.
-The first removal follows a durable start marker. Missing targets count as
+The first removal follows a durable start marker. Immediately before removing
+a service or init job, GitOps inspects the approved ID again and checks the
+name, ownership and prune policy. Missing targets count as
 completed. Changed targets require review. Git and Docker calls run outside
 SQL transactions. Deletion creates no Deployment or Attempt.
 
 Closing a deletion or orphan request clears the active baseline, runtime
-entry and pauses. The owning subscribers project catalog and recommendation
+entry and pauses. For an orphan request, GitOps records retained service
+IDs in the same runtime transaction. Both prune paths and future stack
+deletions skip these IDs until the new instance applies the service.
+The owning subscribers project catalog and recommendation
 changes from terminal events. History survives. An interrupted removal
 invalidates the instance on restoration, while cancellation before execution
 preserves it. Deployments compares `Prepared.StackID` in `desired_payload`

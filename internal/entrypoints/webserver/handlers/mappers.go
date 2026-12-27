@@ -76,6 +76,10 @@ func (h *handler) stackView(
 		}
 		paused = len(pauseState.EffectivelyPausedServices)
 		stackPauseActive = pauseState.StackPause != nil
+		if stackCfg.ComposeFile == "" && !stackPauseActive {
+			// A direct pause still blocks deletion after its service leaves runtime.
+			paused = len(pauseState.ServicePauses)
+		}
 	}
 	item.EffectivelyPausedServices = generated.NewOptInt(paused)
 	item.StackPauseActive = generated.NewOptBool(stackPauseActive)

@@ -64,6 +64,21 @@ describe("SyncPauseModal", () => {
     expect(api.resumeStackSync).toHaveBeenCalledWith("app");
   });
 
+  it("allows only removal of service pauses for a stack that left Git", async () => {
+    api.getStackSyncPauses.mockResolvedValue({
+      service_pauses: [{ scope: "service", stack: "app", service: "api", expires_at: null }],
+    });
+    const wrapper = mount(SyncPauseModal, { props: { open: true, stack: "app", resumeOnly: true } });
+    await flushPromises();
+    expect(wrapper.find('button[type="submit"]').exists()).toBe(false);
+    await wrapper.get("form").trigger("submit");
+    expect(api.setStackSyncPause).not.toHaveBeenCalled();
+    await buttonByText(wrapper, "Remove service pause").trigger("click");
+    await flushPromises();
+    expect(api.removeServiceSyncPause).toHaveBeenCalledWith("app", "api");
+    wrapper.unmount();
+  });
+
   it("disables mutations when loading the current state fails", async () => {
     api.getStackSyncPauses.mockRejectedValue(new Error("manager unavailable"));
     const wrapper = mount(SyncPauseModal, { props: { open: true, stack: "app" } });

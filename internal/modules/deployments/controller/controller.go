@@ -71,6 +71,8 @@ type ExecuteRequest struct {
 	SourceChanged bool
 	// PreservedServices are retained during pruning and registry authentication refresh.
 	PreservedServices []string
+	// PreservedServiceIDs excludes orphaned Docker IDs from pruning by service name.
+	PreservedServiceIDs map[string]string
 }
 
 // ExecuteServiceRequest contains one drift-remediation execution.
@@ -215,7 +217,8 @@ func (c *Controller) execute(ctx context.Context, req ExecuteRequest) (ExecuteRe
 
 	pruned, cleanupErr := c.pruner.Prune(ctx, pruner.PruneServicesRequest{
 		Stack: req.Stack, Commit: req.Commit, Desired: req.Desired.Compose.Services, Live: live,
-		PreservedServices: req.PreservedServices,
+		PreservedServices:   req.PreservedServices,
+		PreservedServiceIDs: req.PreservedServiceIDs,
 	})
 	result.PrunedServices = pruned
 	cleanupErr = executionError(ctx, cleanupErr)

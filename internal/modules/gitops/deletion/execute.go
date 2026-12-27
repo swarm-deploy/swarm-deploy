@@ -108,7 +108,7 @@ func (s *Service) step(ctx context.Context, stack, id string,
 	if next == nil {
 		return true, false, s.repo.db.WithinTransaction(
 			ctx,
-			func(ctx context.Context) error { return s.finish(ctx, d, events.TypeStackDeleted, d.Actor) },
+			func(ctx context.Context) error { return s.finish(ctx, d, events.TypeStackDeleted, d.Actor, nil) },
 		)
 	}
 	return s.removeNext(ctx, d, a, next, removed, expired)
@@ -137,7 +137,10 @@ func (s *Service) removeNext(ctx context.Context, d row, a approval, next *Resou
 		}
 		d = started
 	}
-	if err = s.remove(ctx, *next); err != nil {
+	if err = s.remove(ctx, d.Stack, *next); err != nil {
+		if errors.Is(err, ErrConflict) {
+			return true, false, s.fail(ctx, d, "changed")
+		}
 		if errors.Is(err, swarm.ErrServiceNotFound) {
 			removed[next.ID] = true
 			return false, false, nil
@@ -184,11 +187,26 @@ func rank(kind string) int {
 	}
 }
 
-func (s *Service) remove(ctx context.Context, r Resource) error {
+func (s *Service) remove(ctx context.Context, stack string, r Resource) error {
 	ctx, cancel := context.WithTimeout(ctx, removeTimeout)
 	defer cancel()
 	switch r.Kind {
 	case ServiceKind, jobKind:
+		// The initial service list predates all dependency lookups. Recheck
+		// mutable ownership and prune labels immediately before removal by ID.
+		live, err := s.swarm.Services.Inspect(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+		check := Plan{Stack: stack}
+		if !check.service(swarm.StackService{ID: live.ID, FullName: live.Spec.Name, Labels: live.Spec.Labels}) ||
+			len(check.Blockers) != 0 {
+			return ErrConflict
+		}
+		actual := check.Resources[0]
+		if actual.ID != r.ID || actual.Name != r.Name || actual.Kind != r.Kind || actual.Evidence != r.Evidence {
+			return ErrConflict
+		}
 		return s.swarm.Services.Remove(ctx, r.ID)
 	case "config":
 		return s.swarm.Configs.Remove(ctx, r.ID)

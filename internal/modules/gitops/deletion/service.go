@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -126,6 +127,14 @@ func (s *Service) Activate(ctx context.Context, revision string) error {
 // ConfirmationVersion lets the runner detect approvals made during or after its last pull.
 // Startup always pulls before activation, so the counter is local to this process.
 func (s *Service) ConfirmationVersion() uint64 { return s.confirmations.Load() }
+
+// HasConfirmed reports whether an interval needs a fresh pull to resume a removal.
+func (s *Service) HasConfirmed(ctx context.Context) (bool, error) {
+	rows, err := s.repo.list(ctx)
+	return slices.ContainsFunc(rows, func(d row) bool {
+		return d.Source == s.source && d.Status == confirmed
+	}), err
+}
 
 func (s *Service) currentRevision() string {
 	s.gate.RLock()
@@ -307,7 +316,7 @@ func (s *Service) Decide(ctx context.Context, stack, id, action, expected, actor
 	return summary(next), err
 }
 
-func (s *Service) finish(ctx context.Context, d row, kind events.Type, actor string) error {
+func (s *Service) finish(ctx context.Context, d row, kind events.Type, actor string, retained []Resource) error {
 	if err := s.repo.change(ctx, d, nil); err != nil {
 		return err
 	}
@@ -317,7 +326,14 @@ func (s *Service) finish(ctx context.Context, d row, kind events.Type, actor str
 	if err := syncpause.NewRepository(s.repo.db).ClearStack(ctx, d.Stack); err != nil {
 		return err
 	}
-	if err := s.runtime.Update(ctx, func(rt *model.Runtime) { delete(rt.Stacks, d.Stack) }); err != nil {
+	if err := s.runtime.Update(ctx, func(rt *model.Runtime) {
+		delete(rt.Stacks, d.Stack)
+		for _, r := range retained {
+			if r.Kind == ServiceKind && r.Remove {
+				rt.PreserveService(d.Stack, strings.TrimPrefix(r.Name, d.Stack+"_"), r.ID)
+			}
+		}
+	}); err != nil {
 		return err
 	}
 	d.Actor = actor
@@ -394,7 +410,7 @@ func (s *Service) commitDecision(ctx context.Context, d row, next *row, p Plan, 
 	}
 	if action == "orphan" {
 		next.Status = "orphaned"
-		return s.finish(ctx, d, events.TypeStackOrphaned, next.Actor)
+		return s.finish(ctx, d, events.TypeStackOrphaned, next.Actor, p.Resources)
 	}
 	valid := action == "confirm" && d.Status == "pending" || action == "retry" && d.Status == "failed"
 	if len(p.Blockers) > 0 || !valid {

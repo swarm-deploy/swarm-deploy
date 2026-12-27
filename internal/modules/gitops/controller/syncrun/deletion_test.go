@@ -20,7 +20,7 @@ import (
 )
 
 func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
-	for _, scenario := range []string{"queued interval", "in-flight pull", "network failure", "pull failure"} {
+	for _, scenario := range []string{"queued interval", "in-flight pull", "network failure", "pull failure", "offline interval"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			ctx := t.Context()
@@ -28,11 +28,13 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 			repo := gitx.NewMockRepository(ctrl)
 			repo.EXPECT().WorkingDir().Return(dir).AnyTimes()
 			reconciler := stackloop.NewMockStackReconciler(ctrl)
-			var dispatched []string
+			var dispatched, reconciled []string
 			reconciler.EXPECT().Reconcile(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(_ context.Context, req stackloop.ReconciliationRequest) error {
 					if req.DeletionID != "" {
 						dispatched = append(dispatched, req.DeletionID)
+					} else {
+						reconciled = append(reconciled, req.Stack.Name+"@"+req.Commit)
 					}
 					return nil
 				}).AnyTimes()
@@ -70,7 +72,25 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 				run(reason)
 			}
 			sync(TriggerStartup, "A", app, "[]")
-			sync(TriggerWebhook, "B", "[]", "[]")
+			const other = "- {name: other, composeFile: other.yaml}"
+			if scenario == "offline interval" {
+				repo.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{}, assert.AnError)
+				runner.Poll(ctx)
+				repo.EXPECT().Head(gomock.Any()).Return("A", nil)
+				run(TriggerInterval)
+				require.Equal(t, []string{"app@A", "app@A"}, reconciled)
+				repo.EXPECT().Head(gomock.Any()).Return("unverified", nil)
+				run(TriggerInterval)
+				require.Equal(t, "error", readSQLState(t, store).LastSyncResult)
+				require.Equal(t, []string{"app@A", "app@A"}, reconciled)
+				require.Empty(t, dispatched)
+				return
+			}
+			if scenario == "pull failure" {
+				sync(TriggerWebhook, "B", other, "[]")
+			} else {
+				sync(TriggerWebhook, "B", "[]", "[]")
+			}
 			rows, err := d.List(ctx)
 			require.NoError(t, err)
 			require.Len(t, rows, 1)
@@ -110,9 +130,11 @@ func TestDeletionRequiresPullAfterConfirmation(t *testing.T) {
 				require.Equal(t, "pending", rows[0].Status)
 			case "pull failure":
 				repo.EXPECT().Pull(gomock.Any()).Return(gitx.PullResult{}, assert.AnError)
+				repo.EXPECT().Head(gomock.Any()).Return("B", nil)
 				run(TriggerInterval)
 				require.Empty(t, dispatched)
-				sync(TriggerInterval, "B", "[]", "[]")
+				require.Equal(t, []string{"app@A", "other@B", "other@B"}, reconciled)
+				sync(TriggerInterval, "B", other, "[]")
 				require.Equal(t, []string{p.ID}, dispatched)
 				return
 			default:

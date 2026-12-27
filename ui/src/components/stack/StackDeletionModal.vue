@@ -14,7 +14,7 @@ interface Plan {
   last_error: string; note: string; diff: string; branch: string; url: string; can_open_pr: boolean;
 }
 const props = defineProps<{ stack: string; requestId?: string }>();
-const emit = defineEmits<{ close: []; changed: [] }>();
+const emit = defineEmits<{ close: []; changed: []; refresh: [] }>();
 const busy = ref(false);
 const error = ref("");
 const plan = ref<Plan>();
@@ -91,7 +91,7 @@ onMounted(() => review());
     </div>
     <footer>
       <AppButton variant="secondary" :disabled="busy" @click="emit('close')">{{ t("common.closeModal") }}</AppButton>
-      <AppButton v-if="error || plan?.status === 'confirmed'" :disabled="busy" @click="review()">{{ t("deletion.refresh") }}</AppButton>
+      <AppButton v-if="error || plan?.status === 'confirmed'" :disabled="busy" @click="requestId ? emit('refresh') : review()">{{ t("deletion.refresh") }}</AppButton>
       <template v-if="plan?.status === 'preview'">
         <AppButton variant="secondary" :disabled="busy" @click="review('branch')">{{ t("deletion.branch") }}</AppButton>
         <AppButton v-if="plan.can_open_pr" :disabled="busy" @click="review('pull_request')">{{ t("deletion.pr") }}</AppButton>

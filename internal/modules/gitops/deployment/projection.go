@@ -118,7 +118,7 @@ func projectRuntime(
 		state.Services[service.Name] = current
 	}
 	state.Status = gitopsmodel.NewStackStatus(state.Services)
-	runtime.Stacks[deployment.Stack] = state
+	runtime.RecordStack(deployment.Stack, state)
 }
 
 func projectionEvent(event events.Event) (events.DeployEvent, deploymentmodel.Status, string, bool) {

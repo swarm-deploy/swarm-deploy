@@ -108,6 +108,19 @@ describe("Overview stack navigation", () => {
     store.services = [];
   });
 
+  it("omits pause and compare actions while a stack awaits deletion", async () => {
+    store.stacks = [{ name: "app", compose_file: "", status: { synced: 1, out_of_synced: 0 },
+      deletion_id: "request", deletion_status: "pending" }];
+    vi.mocked(fetchDeployments).mockResolvedValue({ deployments: [] });
+    const wrapper = mount(OverviewView, { global: { stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Awaiting deletion confirmation");
+    expect(wrapper.find('[aria-label="Pause sync"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Compare state"]').exists()).toBe(false);
+    wrapper.unmount();
+    store.stacks = [];
+  });
+
   it("shows the resume action for a stack-level sync pause", async () => {
     store.stacks = [{ name: "app", compose_file: "app.yaml", status: { synced: 1, out_of_synced: 0 }, stack_pause_active: true }];
     vi.mocked(fetchDeployments).mockResolvedValue({ deployments: [] });

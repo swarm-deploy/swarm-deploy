@@ -137,11 +137,12 @@ func (r *Reconciler) Reconcile(
 		return wrapReconcileError("load compose", nil, errors.Join(err, persistErr))
 	}
 
-	prev, hasPrev, readErr := r.currentStackState(ctx, req.Stack.Name)
+	runtime, readErr := r.stateStore.Read(ctx)
 	if readErr != nil {
 		return readErr
 	}
 
+	prev, hasPrev := runtime.Stack(req.Stack.Name)
 	if !hasPrev {
 		prev.ID = uuid.NewString()
 		if err = r.stateStore.Update(ctx, func(rt *model.Runtime) {
@@ -166,14 +167,15 @@ func (r *Reconciler) Reconcile(
 		return wrapReconcileError(stage, desiredState.Compose.Services, errors.Join(err, persistErr))
 	}
 	pl := &pipelinePayload{
-		StackID:          prev.ID,
-		Stack:            req.Stack,
-		Commit:           req.Commit,
-		IsNewDigest:      !hasPrev || prev.SourceDigest != desiredState.Digest,
-		IsManualSync:     req.IsManual,
-		HasPreviousDrift: stackHasDrift(prev),
-		Desired:          prepared,
-		PendingSelfHeal:  map[string]bool{},
+		PreservedServiceIDs: runtime.OrphanedServices[req.Stack.Name],
+		StackID:             prev.ID,
+		Stack:               req.Stack,
+		Commit:              req.Commit,
+		IsNewDigest:         !hasPrev || prev.SourceDigest != desiredState.Digest,
+		IsManualSync:        req.IsManual,
+		HasPreviousDrift:    stackHasDrift(prev),
+		Desired:             prepared,
+		PendingSelfHeal:     map[string]bool{},
 	}
 	if r.pauseService != nil {
 		policy, pauseErr := r.pauseService.Active(ctx, req.Stack.Name)
@@ -217,15 +219,6 @@ func (r *Reconciler) Reconcile(
 
 func stackHasDrift(stack model.Stack) bool {
 	return len(stack.DriftedServices) > 0
-}
-
-func (r *Reconciler) currentStackState(ctx context.Context, stackName string) (model.Stack, bool, error) {
-	currentState, err := r.stateStore.Read(ctx)
-	if err != nil {
-		return model.Stack{}, false, err
-	}
-	stack, ok := currentState.Stack(stackName)
-	return stack, ok, nil
 }
 
 func (r *Reconciler) recordPreparedDesired(
@@ -475,7 +468,7 @@ func (r *Reconciler) recordPipelineFailure(
 		return r.stateStore.Update(ctx, func(runtime *model.Runtime) {
 			// A newer sync may have consumed the admission marker while this Attempt ran.
 			failed.Accepted = runtime.Stacks[req.Stack.Name].Accepted
-			runtime.Stacks[req.Stack.Name] = failed
+			runtime.RecordStack(req.Stack.Name, failed)
 		})
 	}
 	var persistErr error
@@ -514,7 +507,7 @@ func (r *Reconciler) persistResult(
 	return r.db.WithinTransaction(ctx, func(ctx context.Context) error {
 		if err := r.stateStore.Update(ctx, func(state *model.Runtime) {
 			result.Accepted = state.Stacks[req.Stack.Name].Accepted
-			state.Stacks[req.Stack.Name] = result
+			state.RecordStack(req.Stack.Name, result)
 		}); err != nil {
 			return err
 		}

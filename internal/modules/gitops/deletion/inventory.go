@@ -26,6 +26,7 @@ type Plan struct {
 	PullRequestURL string
 	// PullRequestNumber labels the review artifact.
 	PullRequestNumber int
+	orphaned          map[string]string
 	watched           []Resource
 	acceptedRevision  string
 	// Stack identifies the exact namespace.
@@ -134,6 +135,11 @@ func (s *Service) inventory(ctx context.Context, p *Plan, instance string) error
 			p.Blockers = append(p.Blockers, "prune=false · "+p.Stack+"_"+service.Name)
 		}
 	}
+	rt, err := s.runtime.Read(ctx)
+	if err != nil {
+		return err
+	}
+	p.orphaned = rt.OrphanedServices[p.Stack]
 	return s.collect(ctx, p, def)
 }
 
@@ -296,7 +302,8 @@ func (p *Plan) service(s swarm.StackService) bool {
 		r.Kind = jobKind
 		r.Reason = "init"
 		r.Remove = true
-	} else if namespace == p.Stack && labelsdict.ServiceManaged(labels) {
+	} else if namespace == p.Stack && labelsdict.ServiceManaged(labels) &&
+		p.orphaned[strings.TrimPrefix(s.FullName, p.Stack+"_")] != s.ID {
 		r.Remove = true
 		r.Reason = "managed"
 	}

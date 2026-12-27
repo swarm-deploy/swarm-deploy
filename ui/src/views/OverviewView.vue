@@ -28,6 +28,7 @@ const eventDetailsLoading = ref(false);
 const eventDetailsError = ref("");
 const eventDetails = ref<EventHistoryItem | null>(null);
 const pauseStack = ref("");
+const pauseResumeOnly = computed(() => !!overviewStore.stacks.find(stack => stack.name === pauseStack.value)?.deletion_id);
 const deploymentsLimit = 4;
 const alertEventsLimit = 4;
 const recommendationsLimit = 4;
@@ -436,5 +437,5 @@ onUnmounted(() => {
     :error="eventDetailsError"
     @close="closeEventDetails"
   />
-  <SyncPauseModal :open="Boolean(pauseStack)" :stack="pauseStack" @close="closePauseSync" @changed="pauseChanged" />
+  <SyncPauseModal :resume-only="pauseResumeOnly" :open="Boolean(pauseStack)" :stack="pauseStack" @close="closePauseSync" @changed="pauseChanged" />
 </template>

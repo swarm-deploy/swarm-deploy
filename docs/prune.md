@@ -15,6 +15,11 @@ Pruning applies only to services missing from the desired stack that carry
 `org.swarm-deploy.service.managed=true` in Swarm. A service omitted from an
 attempt because it has no changes is still part of the desired stack.
 
+**Keep unmanaged** protects the retained service IDs even if a new stack
+uses the same name and enables pruning. Once GitOps successfully applies
+a retained service again, normal pruning rules apply to it. A replacement
+with another Docker ID does not inherit this protection.
+
 [Pause Sync](reconciler.md#pause-sync-policy) protects a paused service
 even after removal from Git. Once the pause ends, the next reconciliation
 can delete it. Restoring it in Compose selects the service for deployment

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/githosting"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
@@ -261,34 +262,55 @@ func referencesFile(raw []byte, from, target string) bool {
 	if !services {
 		return true
 	}
-	return hasFileReference(root, from, target)
+	return referencesNode(root, from, target, false)
 }
 
-func hasFileReference(root *yaml.Node, from, target string) bool {
-	var visit func(*yaml.Node, bool) bool
-	visit = func(n *yaml.Node, ref bool) bool {
-		if n.Kind == yaml.AliasNode {
+func referencesNode(n *yaml.Node, from, target string, ref bool) bool {
+	if n.Kind == yaml.AliasNode {
+		return true
+	}
+	if n.Kind == yaml.ScalarNode && ref {
+		source, _, _ := strings.Cut(n.Value, ":")
+		return strings.ContainsAny(source, "$\\") || path.Clean(source) == target ||
+			path.Join(path.Dir(from), source) == target
+	}
+	for i := 0; i < len(n.Content); i++ {
+		check := ref
+		if n.Kind == yaml.MappingNode {
+			switch n.Content[i].Value {
+			case "volumes":
+				if bindIncludes(n.Content[i+1], from, target) {
+					return true
+				}
+				check = true
+			case "file", "env_file", "include", "extends", "label_file", "source":
+				check = true
+			}
+			i++
+		}
+		if referencesNode(n.Content[i], from, target, check) {
 			return true
 		}
-		if n.Kind == yaml.ScalarNode && ref {
-			source, _, _ := strings.Cut(n.Value, ":")
-			return strings.ContainsAny(source, "$\\") || path.Clean(source) == target ||
-				path.Join(path.Dir(from), source) == target
-		}
-		for i := 0; i < len(n.Content); i++ {
-			check := ref
-			if n.Kind == yaml.MappingNode {
-				switch n.Content[i].Value {
-				case "file", "env_file", "include", "extends", "label_file", "source", "volumes":
-					check = true
-				}
-				i++
-			}
-			if visit(n.Content[i], check) {
-				return true
-			}
-		}
+	}
+	return false
+}
+
+func bindIncludes(node *yaml.Node, from, target string) bool {
+	if node.Kind != yaml.SequenceNode {
 		return false
 	}
-	return visit(root, false)
+	var mounts compose.ServiceVolumes
+	if err := node.Decode(&mounts); err != nil {
+		return true // Ambiguous mount syntax must never authorize removal.
+	}
+	for _, mount := range mounts.Volumes {
+		if mount.Type != compose.ServiceVolumeTypeBind || path.IsAbs(mount.Source) {
+			continue
+		}
+		dir := path.Join(path.Dir(from), mount.Source)
+		if dir == "." || dir == ".." || strings.HasPrefix(dir, "../") || strings.HasPrefix(target, dir+"/") {
+			return true
+		}
+	}
+	return false
 }

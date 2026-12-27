@@ -106,7 +106,7 @@ async function render(path = "/stacks/app") {
   return { wrapper, router, store };
 }
 
-afterEach(() => { i18n.global.locale.value = "en"; });
+afterEach(() => { vi.unstubAllGlobals(); i18n.global.locale.value = "en"; });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -129,6 +129,41 @@ beforeEach(() => {
 });
 
 describe("Stack Details", () => {
+  it("refreshes the request identity after a conflict without resubmitting the decision", async () => {
+    const pending: Stack = { ...stack, compose_file: "", deletion_id: "old", deletion_status: "pending" };
+    vi.mocked(fetchStack).mockResolvedValueOnce({ name: "app", gitops: pending })
+      .mockResolvedValueOnce({ name: "app", gitops: { ...pending, deletion_id: "new" } });
+    const plan = { stack: "app", id: "old", status: "pending", resources: [], files: [], urls: [], blockers: [], fingerprint: "old-plan" };
+    const fetchPlan = vi.fn().mockResolvedValueOnce(Response.json(plan))
+      .mockResolvedValueOnce(Response.json({}, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ ...plan, id: "new", fingerprint: "new-plan" }));
+    vi.stubGlobal("fetch", fetchPlan);
+    const { wrapper } = await render("/stacks/app?deletion=old");
+    await flushPromises();
+    const button = (key: string) => wrapper.findAll("footer button").find(b => b.text() === i18n.global.t(key))!;
+    await button("deletion.title").trigger("click");
+    await flushPromises();
+    await button("deletion.refresh").trigger("click");
+    await flushPromises();
+    expect(fetchPlan).toHaveBeenLastCalledWith("/api/v1/stacks/app/deletion/new", undefined);
+    expect(fetchPlan.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it("hides new pauses for a removed stack but keeps existing pauses accessible", async () => {
+    for (const paused of [false, true]) {
+      vi.mocked(fetchStack).mockResolvedValueOnce({ name: "app", gitops: {
+        ...stack, deletion_id: "request", deletion_status: "pending", stack_pause_active: paused,
+      } });
+      const { wrapper } = await render();
+      await flushPromises();
+      const menu = wrapper.get(".app-action-menu-items").text();
+      expect(menu).not.toContain(i18n.global.t("common.pauseSync"));
+      expect(menu.includes(i18n.global.t("syncPause.resumeStack"))).toBe(paused);
+      wrapper.unmount();
+    }
+  });
+
   it("shows managed and external services together and preserves details navigation", async () => {
     vi.mocked(fetchServices).mockResolvedValue({ services: [
       { ...service("api", "Synced"), managed: true },
