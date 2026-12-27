@@ -73,7 +73,8 @@ func (f *ProposalFile) Close(ctx context.Context) {
 }
 
 // Push commits the edited file and publishes it on a proposal branch.
-func (f *ProposalFile) Push(ctx context.Context, branch, message, author string, updated []byte) (string, error) {
+func (f *ProposalFile) Push(ctx context.Context, branch, message,
+	author string, updated []byte, remove ...string) (string, error) {
 	ref := plumbing.NewBranchReferenceName(branch)
 	if branch == f.baseBranch || ref.Validate() != nil {
 		return "", errors.New("invalid proposal branch")
@@ -90,6 +91,14 @@ func (f *ProposalFile) Push(ctx context.Context, branch, message, author string,
 	}
 	if _, err = worktree.Add(f.filename); err != nil {
 		return "", fmt.Errorf("stage Compose change: %w", err)
+	}
+	for _, name := range remove {
+		if _, err = f.Read(name); err != nil {
+			return "", err
+		}
+		if _, err = worktree.Remove(name); err != nil {
+			return "", errors.New("stage tracked file removal")
+		}
 	}
 	commit, err := worktree.Commit(message, &gogit.CommitOptions{Author: &object.Signature{
 		Name: author, Email: "swarm-deploy@localhost", When: time.Now(),
@@ -142,4 +151,12 @@ func writeTrackedFile(checkout, filename string, updated []byte) error {
 		return fmt.Errorf("write Compose file: %w", writeErr)
 	}
 	return nil
+}
+
+// Read returns a regular tracked blob from the same immutable proposal base.
+func (f *ProposalFile) Read(name string) ([]byte, error) {
+	if !filepath.IsLocal(name) || path.Clean(name) != name || name == "." {
+		return nil, errors.New("unsafe proposal path")
+	}
+	return readTrackedFile(f.repo, name)
 }

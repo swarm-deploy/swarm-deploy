@@ -156,3 +156,36 @@ func (c *Catalog) applyDeployment(ctx context.Context, sourceID string,
 		return c.publisher.Publish(ctx, &events.ServiceCatalogUpdated{StackName: deployment.StackName})
 	})
 }
+
+// ReleaseStack ignores delayed events after another deployment took ownership.
+func (c *Catalog) ReleaseStack(ctx context.Context, envelope events.Envelope, d *events.StackDeletion) error {
+	// A failed removal may have already deleted part of the stack. Collect
+	// survivors before the transaction and retry delivery on Docker errors.
+	var retained []string
+	if d.Kind == events.TypeStackUnmanaged {
+		live, err := c.swarm.Services.ListServices(ctx, swarm.ListServicesFilter{Stack: d.StackName})
+		if err != nil {
+			return err
+		}
+		for _, service := range live {
+			if _, job := service.Labels[labelsdict.InitJobName]; !job {
+				retained = append(retained, service.Name)
+			}
+		}
+	}
+	return c.db.WithinTransaction(ctx, func(ctx context.Context) error {
+		ok, err := storage.AdvanceProjection(ctx, c.db, "catalog-release", d.StackName, envelope.OccurredAt, envelope.ID)
+		if err != nil || !ok {
+			return err
+		}
+		_, err = c.deployments.BaselineDeploymentID(ctx, d.StackName)
+		if !errors.Is(err, deploymentstore.ErrNotFound) {
+			return err
+		}
+		changed, err := c.store.ReleaseStack(ctx, d.StackName, retained)
+		if err != nil || !changed {
+			return err
+		}
+		return c.publisher.Publish(ctx, &events.ServiceCatalogUpdated{StackName: d.StackName})
+	})
+}

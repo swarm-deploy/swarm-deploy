@@ -208,6 +208,10 @@ func (t *TargetResolve) matchGitOpsRuntimeTargets(
 		return
 	}
 	for stackName, stackState := range runtime.Stacks {
+		if len(stackState.Services) == 0 && strings.EqualFold(stackName, query) {
+			candidates[candidateKey(stackName, "")] = &targetCandidate{Stack: stackName,
+				FullName: stackName, Managed: true, MatchSource: "gitops"}
+		}
 		for svcName, svcState := range stackState.Services {
 			if !matchesTargetQuery(stackName, svcName, query) {
 				continue

@@ -1,5 +1,7 @@
 # Service pruning
 
+Removing a whole stack follows the [stack deletion procedure](reconciler.md#delete-a-stack).
+
 **Pruning deletes live services.** It is disabled globally by default.
 Before removing a service from Compose, check these settings in order.
 The first explicit value wins.
@@ -12,6 +14,11 @@ The first explicit value wins.
 Pruning applies only to services missing from the desired stack that carry
 `org.swarm-deploy.service.managed=true` in Swarm. A service omitted from an
 attempt because it has no changes is still part of the desired stack.
+
+**Keep unmanaged** protects the retained service IDs even if a new stack
+uses the same name and enables pruning. Once GitOps successfully applies
+a retained service again, normal pruning rules apply to it. A replacement
+with another Docker ID does not inherit this protection.
 
 [Pause Sync](reconciler.md#pause-sync-policy) protects a paused service
 even after removal from Git. Once the pause ends, the next reconciliation

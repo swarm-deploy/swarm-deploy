@@ -67,7 +67,10 @@ func (s *ProjectionSubscriber) project(
 	return s.runtime.Update(ctx, func(runtime *gitopsmodel.Runtime) {
 		// Deployment events can arrive after a newer GitOps reconciliation that
 		// did not create an Attempt (for example, a preparation failure).
-		current := runtime.Stacks[deployment.Stack]
+		current, exists := runtime.Stacks[deployment.Stack]
+		if !exists || current.ID != desired.StackID {
+			return
+		}
 		if !current.StateUpdatedAt.IsZero() && !projectionTime(attempt).After(current.StateUpdatedAt) {
 			return
 		}
@@ -115,7 +118,7 @@ func projectRuntime(
 		state.Services[service.Name] = current
 	}
 	state.Status = gitopsmodel.NewStackStatus(state.Services)
-	runtime.Stacks[deployment.Stack] = state
+	runtime.RecordStack(deployment.Stack, state)
 }
 
 func projectionEvent(event events.Event) (events.DeployEvent, deploymentmodel.Status, string, bool) {

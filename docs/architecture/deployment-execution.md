@@ -28,6 +28,46 @@ repository files. Resolving a bare key or expanding a placeholder could
 expose a controller credential to a workload and make the same revision
 produce different results across controllers.
 
+## Correlate stack instances across deletion and recovery
+
+GitOps records a UUID on first admission to `gitops_runtime.Stacks` before
+preparation or dispatch. A present entry with an empty ID and old prepared
+payloads identify the same legacy instance. The accepted source marker on
+each entry fingerprints the repository identity, branch and stacks path.
+A successful reload establishes missing markers without inferring removals
+from stale runtime entries. Losing membership consumes that marker in the
+transaction that opens the request and publishes its Outbox event.
+
+Migration 0022 adds `gitops_stack_deletions` for open requests only. GitOps
+revokes approvals for restored stacks when it accepts the configuration,
+before reconciling shared networks. Confirmation checks the reviewed
+fingerprint against a fresh inventory and saves exact IDs and ownership
+evidence. Confirmation and retry schedule an interval sync. It uses local
+HEAD even after a failed pull. A remote restoration can cancel deletion
+only once GitOps accepts the restored configuration.
+
+The regular stack queue schedules confirmed requests alongside deployments.
+Each step collects inventory outside the reload lock, then checks the
+accepted revision again. Inventory has a 30-second timeout. The lock covers
+one Docker removal at a time with a 5-second timeout. A run has 15 minutes.
+The first removal follows a durable start marker. Immediately before removing
+a service or init job, GitOps inspects the approved ID again and checks the
+name, ownership and prune policy. Missing targets count as
+completed. Changed targets require review. Git and Docker calls run outside
+SQL transactions. Deletion creates no Deployment or Attempt.
+
+Closing a deletion or orphan request clears the active baseline, runtime
+entry and pauses. For an orphan request, GitOps records retained service
+IDs in the same runtime transaction. Both prune paths and future stack
+deletions skip these IDs until the new instance applies the service.
+The owning subscribers project catalog and recommendation
+changes from terminal events. History survives. An interrupted removal
+invalidates the instance on restoration, while cancellation before execution
+preserves it. Deployments compares `Prepared.StackID` in `desired_payload`
+before digest, retry and applied revision reuse. Completion projections
+require an existing matching runtime instance. Instance identity stays out
+of Compose, release identity and revision digests.
+
 ## Separate target selection from stack membership
 
 GitOps prepares effective service definitions and selects pending services.

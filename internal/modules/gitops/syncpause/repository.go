@@ -210,3 +210,17 @@ func (r pauseRow) pause(scope Scope) Pause {
 	}
 	return pause
 }
+
+// ClearStack removes both direct pause scopes after management ends.
+func (r *Repository) ClearStack(ctx context.Context, stack string) error {
+	for _, table := range []string{"gitops_stack_sync_pauses", "gitops_service_sync_pauses"} {
+		q, args, err := r.db.Dialect().Delete(table).Prepared(true).Where(goqu.Ex{"stack_name": stack}).ToSQL()
+		if err != nil {
+			return err
+		}
+		if _, err = r.db.Exec(ctx, q, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}

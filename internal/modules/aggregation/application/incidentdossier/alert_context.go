@@ -32,7 +32,8 @@ func ContextForAlert(kind alertdomain.AlertKind) *AlertContext {
 			Component: "swarm-deploy", Module: "gitops",
 			Description: "GitOps failed to pull the configured Git repository.",
 		}
-	case alertdomain.AlertKindSyncFailed, alertdomain.AlertKindServiceDrift, alertdomain.AlertKindNodeDisconnected:
+	case alertdomain.AlertKindStackDeletionFailed, alertdomain.AlertKindSyncFailed,
+		alertdomain.AlertKindServiceDrift, alertdomain.AlertKindNodeDisconnected:
 	}
 	return nil
 }

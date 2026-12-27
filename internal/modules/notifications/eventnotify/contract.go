@@ -14,7 +14,12 @@ func StandardTemplate(eventType events.TypeName) (string, bool) {
 		events.TypeNameServiceReplicasDecreased, events.TypeNameServiceRestarted:
 		return DefaultTemplate(), true
 	case events.TypeNameServiceCatalogUpdated, events.TypeNameSyncManualStarted, events.TypeNameWebhookReceived,
-		events.TypeNameStackOrphaned, events.TypeNameNetworkCreated:
+		events.TypeNameStackOrphaned,
+		events.TypeNameStackDeletionConfirmed,
+		events.TypeNameStackDeletionCancelled,
+		events.TypeNameStackUnmanaged,
+		events.TypeNameStackDeleted,
+		events.TypeNameStackDeletionFailed, events.TypeNameNetworkCreated:
 		return DefaultTemplate(), true
 	case events.TypeNameUserAuthenticated:
 		return DefaultTemplate(), true
@@ -48,7 +53,12 @@ func ReferencePayloads(eventType events.TypeName) ([]any, bool) {
 		events.TypeNameServiceReplicasDecreased, events.TypeNameServiceRestarted:
 		return []any{ServiceReferencePayload(string(eventType))}, true
 	case events.TypeNameServiceCatalogUpdated, events.TypeNameSyncManualStarted, events.TypeNameWebhookReceived,
-		events.TypeNameStackOrphaned, events.TypeNameNetworkCreated:
+		events.TypeNameStackOrphaned,
+		events.TypeNameStackDeletionConfirmed,
+		events.TypeNameStackDeletionCancelled,
+		events.TypeNameStackUnmanaged,
+		events.TypeNameStackDeleted,
+		events.TypeNameStackDeletionFailed, events.TypeNameNetworkCreated:
 		return []any{ReconciliationReferencePayload(string(eventType))}, true
 	case events.TypeNameUserAuthenticated:
 		return []any{SecurityReferencePayload()}, true

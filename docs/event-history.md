@@ -29,7 +29,12 @@ for `SyncPaused`, `SyncResumed` and `SyncPauseExpired`. For these three events,
 | Type                               | Severity | Category   | Trigger                             | Details keys                                                 |
 |------------------------------------|----------|------------|-------------------------------------|--------------------------------------------------------------|
 | `DeploySuccess`                    | `info`   | `sync`     | Successful stack deployment         | `stack_name`, `commit`, `deployment_id`, `attempt_id`, `status` |
-| `StackOrphaned` | `info` | `sync` | A previously configured stack disappeared from the accepted Git configuration | `stack_name`, `revision` |
+| `StackOrphaned` | `info` | `sync` | A previously configured stack disappeared from the accepted Git configuration | `stack_name`, `revision`, `request_id`, `url` (when configured) |
+| `StackDeletionConfirmed` | `info` | `sync` | Current plan approved | `stack_name`, `request_id`, `revision`, `actor`, `reason`, `url` |
+| `StackDeletionCancelled` | `info` | `sync` | Removal cancelled before execution | `stack_name`, `request_id`, `revision`, `actor`, `reason`, `url` |
+| `StackUnmanaged` | `info` | `sync` | Operator chose to keep the stack unmanaged | `stack_name`, `request_id`, `revision`, `actor`, `reason`, `url` |
+| `StackDeleted` | `info` | `sync` | Removal completed | `stack_name`, `request_id`, `revision`, `actor`, `reason`, `url` |
+| `StackDeletionFailed` | `error` | `sync` | Removal failed or was interrupted | `stack_name`, `request_id`, `revision`, `actor`, `reason`, `url` |
 | `ServicePruned`                    | `info`   | `sync`     | Orphaned managed service was removed | `stack_name`, `service_name`, `commit`                       |
 | `NetworkCreated`                   | `info`   | `sync`     | Managed network was created          | `network_name`, `network_id`, `driver`                       |
 | `WebhookReceived`                  | `info`   | `sync`     | Authenticated webhook received and reconciliation scheduling attempted | `queued` (`true` or `false`)                     |

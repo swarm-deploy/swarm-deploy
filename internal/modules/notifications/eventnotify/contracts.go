@@ -97,8 +97,12 @@ type ServicePayload struct {
 
 // ReconciliationPayload is the stable public data contract for reconciliation notification templates.
 type ReconciliationPayload struct {
-	// Revision is the accepted commit where a stack disappeared.
+	// RequestID identifies a stack deletion request.
+	RequestID string `json:"request_id,omitempty"`
+	// Revision is the detection commit.
 	Revision string `json:"revision,omitempty"`
+	// URL links to the read-only review.
+	URL string `json:"url,omitempty"`
 	// ID identifies the source event delivery.
 	ID string `json:"id"`
 	// Type is the configured notification event type.
@@ -217,9 +221,15 @@ func ReconciliationReferencePayload(eventType string) ReconciliationPayload {
 		Username: "operator", Queued: true, NetworkName: "payments", NetworkID: "network-42", Driver: "overlay",
 		OccurredAt: referenceTime()}
 	switch eventType {
-	case "StackOrphaned":
+	case "StackOrphaned", "StackDeletionConfirmed", "StackDeletionCancelled",
+		"StackUnmanaged", "StackDeleted", "StackDeletionFailed":
 		payload.Revision = "0123456789abcdef0123456789abcdef01234567"
-		payload.Message = "Stack payments was removed from GitOps at " + payload.Revision + ". Swarm resources were kept."
+		payload.RequestID = "9bdcbba7-d7fe-4511-8c4a-9920cb5cf105"
+		payload.Message = eventType + " · " + payload.StackName
+		if eventType == "StackOrphaned" {
+			payload.Message = "Stack " + payload.StackName + " was removed from GitOps at " +
+				payload.Revision + ". Swarm resources were kept."
+		}
 	case "ServiceCatalogUpdated":
 		payload.Message = "Service catalog updated"
 	case "SyncManualStarted":

@@ -110,3 +110,14 @@ func TestNotificationEventsRejectInternalSynchronizationFailures(t *testing.T) {
 	assert.Contains(t, errs, "DeployFailed")
 	assert.Contains(t, errs, "SyncFailed")
 }
+
+func TestStackDeletionNotificationRoutes(t *testing.T) {
+	var cfg NotificationSpec
+	assert.Empty(t, cfg.Events[events.TypeNameStackOrphaned].Telegram)
+	assert.Len(t, cfg.AlertTelegramRoutes("stack_deletion_failed"), 1)
+	cfg.Events = map[events.TypeName]NotificationEventRoutes{
+		events.TypeNameStackDeletionFailed: {Telegram: []TelegramChannel{{}}},
+	}
+	assert.Empty(t, cfg.AlertTelegramRoutes("stack_deletion_failed"))
+	assert.Len(t, cfg.AlertTelegramRoutes("sync_failed"), 1)
+}

@@ -29,9 +29,11 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/networkloop"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackqueue"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/syncrun"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	gitdeployment "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deployment"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	gitmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/syncpause"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"golang.org/x/sync/errgroup"
 )
@@ -267,6 +269,8 @@ func (w waitingSyncRunner) Poll(ctx context.Context) {
 type gitOpsManifest struct {
 	apiCommand, mode, secret, config string
 	scheduler, broken                bool
+	scaledDown                       bool
+	hostNetwork                      bool
 }
 
 type gitOpsAPIObservation struct {
@@ -309,6 +313,8 @@ func newGitOpsLifecycleFixture(t *testing.T) *gitOpsLifecycleFixture {
 	stacks.Start(context.WithoutCancel(base.ctx))
 	t.Cleanup(stacks.Stop)
 	runner := syncrun.New(configs, repository, metricGroup, f.bus, f.state, networks, puller, stacks, f.db, cfg.Spec.GitOps)
+	runner.Deletions = deletion.New(cfg, f.db, configs, f.state, f.store, syncpause.NewService(f.db, f.state, configs, f.bus), f.bus, f.sw, repository)
+	runner.Deletions.BindQueue(stacks.Busy)
 	return &gitOpsLifecycleFixture{
 		lifecycleFixture: f, writer: writer, repository: repository,
 		runner: waitingSyncRunner{runner: runner, stacks: stacks},
@@ -330,6 +336,12 @@ func (m gitOpsManifest) compose(subnet string) string {
 	services := api + worker
 	if m.scheduler {
 		services += lifecycleService("scheduler", "sleep 600", "")
+	}
+	if m.hostNetwork {
+		return fmt.Sprintf("services:\n%s\nsecrets:\n  password: {file: ./password.txt}\nconfigs:\n  settings: {file: ./settings.txt}\nnetworks:\n  default: {external: true, name: host}\n", services)
+	}
+	if m.scaledDown {
+		services = strings.NewReplacer("replicas: 2", "replicas: 0", "replicas: 1", "replicas: 0").Replace(services)
 	}
 	return fmt.Sprintf("services:\n%s\nsecrets:\n  password: {file: ./password.txt}\nconfigs:\n  settings: {file: ./settings.txt}\nnetworks:\n  default:\n    ipam:\n      config: [{subnet: %s}]\n", services, subnet)
 }
@@ -680,4 +692,120 @@ func assertGitOpsTaskOutput(t *testing.T, f *lifecycleFixture, taskID, expected 
 		return slices.Contains(observed, expected)
 	})
 	assert.Contains(t, observed, expected)
+}
+
+func TestRealSwarmConfirmedStackDeletion(t *testing.T)  { runConfirmedStackDeletion(t, false) }
+func TestRealSwarmScaledDownStackDeletion(t *testing.T) { runConfirmedStackDeletion(t, true) }
+func runConfirmedStackDeletion(t *testing.T, scaledDown bool) {
+	f := newGitOpsLifecycleFixture(t)
+	d := f.runner.runner.Deletions
+	spec := gitOpsManifest{hostNetwork: !scaledDown, scaledDown: scaledDown, apiCommand: "initial", mode: "v1", secret: "secret-v1", config: "config-v1"}
+	sha, _ := f.pushRevision(t, "create", spec)
+	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerStartup})
+	before := f.runtime(t).Stacks[f.stack]
+	require.NotEmpty(t, before.ID)
+	first := f.inspect(t, "worker")
+	if !scaledDown {
+		f.runningService(t, "worker", 2)
+	}
+	original := f.latest(t)
+	require.Equal(t, deploymentmodel.Succeeded, original.Status)
+	proposal, err := d.Proposal(f.ctx, f.stack, "", "", "")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"stacks.yaml", "compose.yaml"}, proposal.Files)
+	published, err := d.Proposal(f.ctx, f.stack, "branch", proposal.Fingerprint, "test")
+	require.NoError(t, err)
+	rows, err := d.List(f.ctx)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+	gitCommand(t, f.ctx, f.writer, "fetch", "origin")
+	gitCommand(t, f.ctx, f.writer, "merge", "--ff-only", "origin/"+published.Branch)
+	gitCommand(t, f.ctx, f.writer, "push", "origin", "main")
+	f.pollGit(t)
+	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerManual})
+	rows, err = d.List(f.ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, first.ID, f.inspect(t, "worker").ID)
+	plan, err := d.Review(f.ctx, f.stack, rows[0].ID)
+	require.NoError(t, err)
+	require.Empty(t, plan.Blockers)
+	var removed []string
+	for _, item := range plan.Resources {
+		if item.Remove {
+			removed = append(removed, item.Kind)
+		}
+	}
+	want := []string{"service", "service", "config", "secret"}
+	if scaledDown {
+		want = append(want, "network")
+	} else {
+		f.runningService(t, "worker", 2)
+	}
+	require.ElementsMatch(t, want, removed)
+	_, err = d.Decide(f.ctx, f.stack, plan.ID, "confirm", plan.Fingerprint, "tester")
+	require.NoError(t, err)
+	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerInterval})
+	require.NotContains(t, f.runtime(t).Stacks, f.stack)
+	services, err := f.sw.Services.ListServices(f.ctx, swarm.ListServicesFilter{Stack: f.stack})
+	require.NoError(t, err)
+	require.Empty(t, services)
+	configs, err := f.sw.Configs.List(f.ctx, swarm.ListConfigsFilter{StackName: f.stack})
+	require.NoError(t, err)
+	require.Empty(t, configs)
+	secrets, err := f.sw.Secrets.List(f.ctx, swarm.ListSecretsFilter{StackName: f.stack})
+	require.NoError(t, err)
+	require.Empty(t, secrets)
+	gitCommand(t, f.ctx, f.writer, "checkout", sha, "--", "stacks.yaml", "compose.yaml")
+	f.pushRevision(t, "restore", spec)
+	f.pollGit(t)
+	require.NotEqual(t, before.ID, f.runtime(t).Stacks[f.stack].ID)
+	require.NotEqual(t, first.ID, f.inspect(t, "worker").ID)
+	require.NotEqual(t, original.ID, f.latest(t).ID)
+	require.Equal(t, deploymentmodel.Succeeded, f.latest(t).Status)
+	require.Len(t, f.deploymentHistory(t), 2)
+	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerInterval})
+	require.Len(t, f.deploymentHistory(t), 2)
+}
+
+func TestRealSwarmOrphanedServiceSurvivesStackReuse(t *testing.T) {
+	f := newGitOpsLifecycleFixture(t)
+	spec := gitOpsManifest{hostNetwork: true, scheduler: true, apiCommand: "initial", mode: "v1", secret: "secret-v1", config: "config-v1"}
+	first, _ := f.pushRevision(t, "create", spec)
+	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerStartup})
+	require.Equal(t, deploymentmodel.Succeeded, f.latest(t).Status)
+	scheduler := f.inspect(t, "scheduler")
+
+	require.NoError(t, os.WriteFile(filepath.Join(f.writer, "stacks.yaml"), []byte("stacks: []\n"), 0o600))
+	f.pushRevision(t, "detach", spec)
+	f.pollGit(t)
+	d := f.runner.runner.Deletions
+	rows, err := d.List(f.ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	plan, err := d.Review(f.ctx, f.stack, rows[0].ID)
+	require.NoError(t, err)
+	_, err = d.Decide(f.ctx, f.stack, plan.ID, "orphan", plan.Fingerprint, "tester")
+	require.NoError(t, err)
+
+	gitCommand(t, f.ctx, f.writer, "checkout", first, "--", "stacks.yaml")
+	spec.scheduler = false
+	reused, _ := f.pushRevision(t, "reuse stack without scheduler", spec)
+	f.pollGit(t)
+	require.Equal(t, reused, f.latest(t).Commit)
+	require.Equal(t, deploymentmodel.Succeeded, f.latest(t).Status)
+	require.Equal(t, scheduler.ID, f.inspect(t, "scheduler").ID)
+	f.runner.Run(f.ctx, syncrun.Task{Reason: syncrun.TriggerInterval})
+	require.Equal(t, scheduler.ID, f.inspect(t, "scheduler").ID)
+
+	spec.scheduler = true
+	f.pushRevision(t, "adopt scheduler", spec)
+	f.pollGit(t)
+	require.Equal(t, deploymentmodel.Succeeded, f.latest(t).Status)
+	require.Equal(t, scheduler.ID, f.inspect(t, "scheduler").ID)
+	spec.scheduler = false
+	f.pushRevision(t, "prune adopted scheduler", spec)
+	f.pollGit(t)
+	_, err = f.sw.Services.Inspect(f.ctx, scheduler.ID)
+	require.ErrorIs(t, err, swarm.ErrServiceNotFound)
 }

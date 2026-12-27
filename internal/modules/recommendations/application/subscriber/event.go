@@ -27,6 +27,9 @@ func (r *RecommenderEventSubscriber) Name() string {
 }
 
 func (r *RecommenderEventSubscriber) Handle(ctx context.Context, event events.Envelope) error {
+	if d, ok := event.Event.(*events.StackDeletion); ok {
+		return r.recommender.Clear(ctx, d.StackName)
+	}
 	stack, stackValid, err := r.stack(ctx, event)
 	if err != nil {
 		return err

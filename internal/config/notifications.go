@@ -18,6 +18,7 @@ const (
 	defaultNotificationTelegramRetries = 3
 
 	notificationAlertNameDefault                  = "default"
+	notificationAlertNameStackDeletionFailed      = "StackDeletionFailed"
 	notificationAlertNameSyncFailed               = "SyncFailed"
 	notificationAlertNameNodeDisconnected         = "NodeDisconnected"
 	notificationAlertNameGitRepositoryUnavailable = "GitRepositoryUnavailable"
@@ -87,6 +88,11 @@ func (c NotificationSpec) AlertTelegramRoutesWithSource(kind string) ([]Telegram
 	}
 	if route, ok := c.Alerts[notificationAlertNameDefault]; ok {
 		return route.Telegram, "configuredDefault"
+	}
+	// An explicit failure event already delivers the opening message.
+	if kind == string(alertdomain.AlertKindStackDeletionFailed) &&
+		len(c.Events[events.TypeNameStackDeletionFailed].Telegram) > 0 {
+		return nil, "event"
 	}
 	return []TelegramAlertChannel{{
 		Resolved: AlertMessageSpec{Action: "reply"},
@@ -320,6 +326,8 @@ func (c *NotificationSpec) validateTelegramMessenger() []error {
 
 func notificationAlertConfigKey(kind alertdomain.AlertKind) string {
 	switch kind {
+	case alertdomain.AlertKindStackDeletionFailed:
+		return notificationAlertNameStackDeletionFailed
 	case alertdomain.AlertKindSyncFailed:
 		return notificationAlertNameSyncFailed
 	case alertdomain.AlertKindNodeDisconnected:
@@ -339,6 +347,8 @@ func notificationAlertConfigKey(kind alertdomain.AlertKind) string {
 
 func notificationAlertKind(configKey string) alertdomain.AlertKind {
 	switch configKey {
+	case notificationAlertNameStackDeletionFailed:
+		return alertdomain.AlertKindStackDeletionFailed
 	case notificationAlertNameSyncFailed:
 		return alertdomain.AlertKindSyncFailed
 	case notificationAlertNameNodeDisconnected:
@@ -358,7 +368,7 @@ func notificationAlertKind(configKey string) alertdomain.AlertKind {
 
 func validNotificationAlertConfigKey(kind string) bool {
 	switch kind {
-	case notificationAlertNameDefault, notificationAlertNameSyncFailed,
+	case notificationAlertNameDefault, notificationAlertNameSyncFailed, notificationAlertNameStackDeletionFailed,
 		notificationAlertNameNodeDisconnected, notificationAlertNameGitRepositoryUnavailable,
 		notificationAlertNameMessengerUnavailable, notificationAlertNameMessengerMisconfigured,
 		notificationAlertNameServiceDrift:

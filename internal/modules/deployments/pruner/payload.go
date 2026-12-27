@@ -13,4 +13,6 @@ type PruneServicesRequest struct {
 	Live    []swarm.StackService
 	// PreservedServices are intentionally retained even when absent from desired state.
 	PreservedServices []string
+	// PreservedServiceIDs excludes orphaned Docker IDs from pruning by service name.
+	PreservedServiceIDs map[string]string
 }

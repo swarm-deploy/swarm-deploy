@@ -18,6 +18,8 @@ export interface StackStatus {
 }
 
 export interface StackView {
+  deletion_id?: string;
+  deletion_status?: "pending" | "confirmed" | "failed";
   name: string;
   compose_file: string;
   status: StackStatus;
@@ -278,6 +280,7 @@ export interface Alert {
   fingerprint: string;
   kind:
     | "sync_failed"
+    | "stack_deletion_failed"
     | "node_disconnected"
     | "git_repository_unavailable"
     | "service_drift"

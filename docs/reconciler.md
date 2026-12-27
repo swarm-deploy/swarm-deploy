@@ -67,6 +67,69 @@ The comparison includes [Downward variables](downward.md) and
 config or secret file can select the service while Docker still uses the old
 object. Enable rotation to deliver new contents.
 
+## Delete a stack
+
+1. Open a GitOps stack and select **Delete stack** from its menu. Check the
+   proposed Git files, the stack entry and the expected impact. Review the
+   listed URLs before stopping services. Users may lose access to them.
+2. Select **Create branch** or, when supported, **Open Pull Request**. One
+   commit removes the entry and its Compose file if exclusive use can be
+   established. Shared or uncertain files stay in Git, including files
+   in directories mounted by another stack. If opening the PR fails
+   after push, use the published branch. Services keep running.
+3. Apply the change to the tracked branch. When GitOps accepts the change,
+   it opens a request and records `StackOrphaned`. The same applies to a
+   direct edit, squash or rebase. The last entry can become `stacks: []`
+   or `[]` in a list file. Find **Awaiting deletion confirmation** on Overview
+   or the stack page, even if the stack has no listed services.
+4. Review the current Swarm IDs. When you confirm or retry deletion, GitOps
+   requests a sync using the local revision. Deletion can proceed even when
+   Git is unreachable. If someone restored the stack on the remote branch,
+   select **Sync now** and verify that the request disappears.
+5. **Delete stack** authorizes only the reviewed targets. **Keep unmanaged**
+   records `StackUnmanaged`, ends GitOps management and leaves running
+   resources in place. After a partial removal, only surviving services
+   remain in the catalog as external. Closing the dialog leaves the request
+   open. Neither a sync nor a timeout approves a pending request.
+
+Removal stops managed services and remaining owned init jobs first. It then
+tries to remove unused owned configs, Swarm secrets and networks. Shared,
+external and uncertain resources stay. A reference in another stack's
+accepted Compose file protects a dependency even before its first deployment.
+If that file cannot be read or validated, the dependencies stay in Swarm.
+Volumes, bind mount data, images and provider secrets are outside the plan.
+[Service pruning](prune.md) remains independent. A stack or service pause
+holds the entire deletion. While the stack is absent from Git, you can
+resume existing pauses. Restore the stack entry and Compose in Git to
+create a new pause or change a service's explicit `prune=false` label.
+Sync the corrected stack before proposing removal again.
+
+### Recover from a change or failure
+
+If shared network reconciliation fails after GitOps accepts the removal,
+the request remains pending. Resolve the network error and sync again
+before reviewing or approving the request.
+
+When GitOps reloads a restored stack entry, it revokes the approval even
+if shared network reconciliation then fails. A later removal requires a new
+confirmation. If execution had not started, the previous instance resumes.
+Otherwise the return interrupts removal and triggers a fresh deployment,
+including for identical Compose. Inspect the remaining resources and the
+deployment history. Restoring Git cannot recover lost in-memory data.
+
+After a restart, a confirmed request can resume on the next local sync.
+A failed request waits for **Retry deletion** and another review of the
+remaining targets. A replacement with the same name and a different ID
+also requires review. Investigate changed ownership, dependencies or Docker
+errors first. The [event history](event-history.md) records each transition.
+A successful retry or recovery resolves the failure alert.
+
+For API clients, GET `/api/v1/stacks/{stack}/deletion` previews a Git proposal.
+POST the reviewed `fingerprint` and an `action` of `branch` or `pull_request`.
+After sync, append `/{id}` using the stack's `deletion_id`. GET the live plan
+and POST its fingerprint with `confirm`, `orphan` or `retry`. On HTTP 409,
+reload the stack and review the current request before deciding again.
+
 ## Pause Sync policy
 
 Use a pause before making a temporary change in Swarm. **Operations already

@@ -23,6 +23,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackloop"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackplan"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller/stackqueue"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
@@ -42,7 +43,7 @@ const (
 	TriggerStartup TriggerReason = "startup"
 	// TriggerPoll follows a Git poll that found a changed revision.
 	TriggerPoll TriggerReason = "poll"
-	// TriggerInterval is a periodic reconciliation without a Git pull.
+	// TriggerInterval reconciles local HEAD without a Git pull.
 	TriggerInterval TriggerReason = "interval"
 	// TriggerWebhook is requested by the webhook entry point.
 	TriggerWebhook TriggerReason = "webhook"
@@ -73,6 +74,8 @@ type Task struct {
 
 // Runner executes Git polling, complete synchronization runs and scheduled cleanup.
 type Runner struct {
+	// Deletions coordinates removal during configuration acceptance.
+	Deletions         *deletion.Service
 	db                storage.Database
 	source            string
 	configStore       *configstore.ConfigStore
@@ -186,8 +189,17 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 		return
 	}
 	defer r.stacks.Resume()
+	if r.Deletions != nil {
+		r.Deletions.BeginReload()
+	}
+	var removals []deletion.Plan
 	commitStacks := func(stacks []config.StackSpec) error {
-		return r.acceptStacks(ctx, stacks, gitResult.NewRevision, task.Reason)
+		if r.Deletions == nil {
+			return r.acceptStacks(ctx, stacks, gitResult.NewRevision, task.Reason)
+		}
+		var commitErr error
+		removals, commitErr = r.Deletions.CommitStacks(ctx, stacks, gitResult.NewRevision)
+		return commitErr
 	}
 	if err = r.configStore.ReloadWithStackCommit(ctx, commitStacks, r.git.WorkingDir()); err != nil {
 		r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "configuration reload", err)
@@ -221,7 +233,7 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 
 	stackCtx, stackSpan := r.tracer.Start(ctx, "controller.dispatchStacks", trace.WithAttributes(
 		tracing.StacksTotal.Int(len(plan.Stacks)), tracing.StacksChanged.Int(len(plan.Changed))))
-	if err = r.dispatchStacks(stackCtx, plan, gitResult.NewRevision, task.Reason); err != nil {
+	if err = r.dispatchStacks(stackCtx, plan, gitResult.NewRevision, task.Reason, removals); err != nil {
 		tracing.FailSpan(stackSpan, err)
 		stackSpan.End()
 		tracing.FailSpan(span, err)
@@ -301,18 +313,26 @@ func (r *Runner) finishStageFailure(
 // the stack queue, changed stacks first. Waiting work of stacks that are no longer configured is
 // dropped atomically. It returns errQueueStopped when the queue no longer accepts work.
 func (r *Runner) dispatchStacks(
-	ctx context.Context, plan stackplan.Plan, commit string, reason TriggerReason,
+	ctx context.Context, plan stackplan.Plan, commit string, reason TriggerReason, removals []deletion.Plan,
 ) error {
-	requests := make([]stackloop.ReconciliationRequest, 0, len(plan.Stacks))
+	requests := make([]stackloop.ReconciliationRequest, 0, len(plan.Stacks)+len(removals))
 	for _, stackCfg := range plan.Stacks {
 		requests = append(requests, stackloop.ReconciliationRequest{
 			Stack: stackCfg, Commit: commit, IsManual: reason == TriggerManual,
 		})
 	}
 
+	for _, d := range removals {
+		requests = append(requests, stackloop.ReconciliationRequest{
+			Stack: config.StackSpec{Name: d.Stack}, Commit: commit, DeletionID: d.ID, Deletions: r.Deletions,
+		})
+	}
 	dropped, accepted := r.stacks.Replace(ctx, requests, plan.Changed)
 	if !accepted {
 		return errQueueStopped
+	}
+	if r.Deletions != nil {
+		r.Deletions.Activate(commit)
 	}
 	r.dispatchMu.Lock()
 	r.lastDispatch = &dispatch{commit: commit, stacks: plan.Stacks}

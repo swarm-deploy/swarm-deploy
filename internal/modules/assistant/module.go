@@ -180,6 +180,7 @@ func InitModule(
 		Postmortems:             postmortemService,
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
+		Deletions:               stackDeletions(cnt),
 		PrepareImagePin:         imagePinner.Prepare,
 		CronJobs:                cronOps,
 	}, conversationStorage, resourcesModule.ServiceStore, modelProvider, toolExecutor,
@@ -320,6 +321,7 @@ func initToolExecutor(
 		SyncPauses:            gitopsModule.SyncPauses,
 		SelfHeal:              selfHeal,
 		ImagePinner:           imagePinner,
+		Deletions:             stackDeletions(cnt),
 		Deployments:           cnt.GetDeploymentsModule().Store,
 		Alerts:                cnt.GetAlertManagementModule().Store,
 		EventHistory:          eventModule.History,
@@ -380,4 +382,9 @@ func optionalResourceProfileReader(profiles *usecase.ResourceProfiles) tools.Res
 		return nil
 	}
 	return profiles
+}
+
+func stackDeletions(cnt Container) *usecase.StackDeletion {
+	mod := cnt.GetGitOpsModule()
+	return usecase.NewStackDeletion(mod.Deletions, mod.Controller, cnt.GetResourcesModule().ServiceStore)
 }

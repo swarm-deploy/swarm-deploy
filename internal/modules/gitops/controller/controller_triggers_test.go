@@ -18,7 +18,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestControllerManualAndWebhookTriggers(t *testing.T) {
+func TestControllerSyncTriggers(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	runner := scheduler.NewMockRunner(ctrl)
 	startup := make(chan struct{})
@@ -98,6 +98,14 @@ func TestControllerManualAndWebhookTriggers(t *testing.T) {
 		require.FailNow(t, "webhook sync was not executed")
 	}
 	assert.Equal(t, []bool{false, true}, receipts)
+
+	controller.ScheduleDeletion(t.Context())
+	select {
+	case task := <-tasks:
+		assert.Equal(t, syncrun.TriggerInterval, task.Reason)
+	case <-time.After(time.Second):
+		require.FailNow(t, "deletion sync was not executed")
+	}
 }
 
 func TestControllerWebhookPublishesReceiptWhenSchedulerIsInactive(t *testing.T) {

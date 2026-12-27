@@ -240,7 +240,7 @@ describe("EventsView", () => {
     const { wrapper } = await mountView();
     const options = wrapper.findAll(".events-type-filter .app-select-option");
 
-    expect(options).toHaveLength(16);
+    expect(options).toHaveLength(21);
     expect(options.map((option) => option.find(".app-select-option-label").text())).toEqual([
       "DeploySuccess",
       "SendNotificationFailed",
@@ -255,6 +255,11 @@ describe("EventsView", () => {
       "ServiceRestarted",
       "ServicePruned",
       "StackOrphaned",
+      "StackDeletionConfirmed",
+      "StackDeletionCancelled",
+      "StackUnmanaged",
+      "StackDeleted",
+      "StackDeletionFailed",
       "NetworkCreated",
       "UserAuthenticated",
       "AssistantPromptInjectionDetected",

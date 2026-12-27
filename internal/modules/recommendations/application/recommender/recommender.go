@@ -34,3 +34,7 @@ func (r *Recommender) Recommend(ctx context.Context, stack domain.Stack) error {
 
 	return nil
 }
+
+func (r *Recommender) Clear(ctx context.Context, stack string) error {
+	return r.store.UpdateStack(ctx, stack, nil)
+}

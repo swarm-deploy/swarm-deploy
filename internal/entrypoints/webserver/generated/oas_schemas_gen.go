@@ -282,6 +282,7 @@ type AlertKind string
 
 const (
 	AlertKindSyncFailed               AlertKind = "sync_failed"
+	AlertKindStackDeletionFailed      AlertKind = "stack_deletion_failed"
 	AlertKindNodeDisconnected         AlertKind = "node_disconnected"
 	AlertKindGitRepositoryUnavailable AlertKind = "git_repository_unavailable"
 	AlertKindServiceDrift             AlertKind = "service_drift"
@@ -293,6 +294,7 @@ const (
 func (AlertKind) AllValues() []AlertKind {
 	return []AlertKind{
 		AlertKindSyncFailed,
+		AlertKindStackDeletionFailed,
 		AlertKindNodeDisconnected,
 		AlertKindGitRepositoryUnavailable,
 		AlertKindServiceDrift,
@@ -305,6 +307,8 @@ func (AlertKind) AllValues() []AlertKind {
 func (s AlertKind) MarshalText() ([]byte, error) {
 	switch s {
 	case AlertKindSyncFailed:
+		return []byte(s), nil
+	case AlertKindStackDeletionFailed:
 		return []byte(s), nil
 	case AlertKindNodeDisconnected:
 		return []byte(s), nil
@@ -326,6 +330,9 @@ func (s *AlertKind) UnmarshalText(data []byte) error {
 	switch AlertKind(data) {
 	case AlertKindSyncFailed:
 		*s = AlertKindSyncFailed
+		return nil
+	case AlertKindStackDeletionFailed:
+		*s = AlertKindStackDeletionFailed
 		return nil
 	case AlertKindNodeDisconnected:
 		*s = AlertKindNodeDisconnected
@@ -5001,6 +5008,16 @@ func (s *DSNSuggestionsResponse) SetSuggestions(val []DSNSuggestion) {
 	s.Suggestions = val
 }
 
+// DecideStackDeletionConflict is response for DecideStackDeletion operation.
+type DecideStackDeletionConflict struct{}
+
+func (*DecideStackDeletionConflict) decideStackDeletionRes() {}
+
+// DecideStackDeletionNotFound is response for DecideStackDeletion operation.
+type DecideStackDeletionNotFound struct{}
+
+func (*DecideStackDeletionNotFound) decideStackDeletionRes() {}
+
 // DeleteNodeLabelNoContent is response for DeleteNodeLabel operation.
 type DeleteNodeLabelNoContent struct{}
 
@@ -5009,6 +5026,76 @@ type DeleteServiceSyncPauseNoContent struct{}
 
 // DeleteStackSyncPauseNoContent is response for DeleteStackSyncPause operation.
 type DeleteStackSyncPauseNoContent struct{}
+
+// Ref: #/components/schemas/DeletionResource
+type DeletionResource struct {
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+	Remove bool   `json:"remove"`
+	Tasks  int    `json:"tasks"`
+}
+
+// GetKind returns the value of Kind.
+func (s *DeletionResource) GetKind() string {
+	return s.Kind
+}
+
+// GetName returns the value of Name.
+func (s *DeletionResource) GetName() string {
+	return s.Name
+}
+
+// GetID returns the value of ID.
+func (s *DeletionResource) GetID() string {
+	return s.ID
+}
+
+// GetReason returns the value of Reason.
+func (s *DeletionResource) GetReason() string {
+	return s.Reason
+}
+
+// GetRemove returns the value of Remove.
+func (s *DeletionResource) GetRemove() bool {
+	return s.Remove
+}
+
+// GetTasks returns the value of Tasks.
+func (s *DeletionResource) GetTasks() int {
+	return s.Tasks
+}
+
+// SetKind sets the value of Kind.
+func (s *DeletionResource) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetName sets the value of Name.
+func (s *DeletionResource) SetName(val string) {
+	s.Name = val
+}
+
+// SetID sets the value of ID.
+func (s *DeletionResource) SetID(val string) {
+	s.ID = val
+}
+
+// SetReason sets the value of Reason.
+func (s *DeletionResource) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetRemove sets the value of Remove.
+func (s *DeletionResource) SetRemove(val bool) {
+	s.Remove = val
+}
+
+// SetTasks sets the value of Tasks.
+func (s *DeletionResource) SetTasks(val int) {
+	s.Tasks = val
+}
 
 // Merged schema.
 // Ref: #/components/schemas/Deployment
@@ -7030,6 +7117,7 @@ func (s *ErrorResponse) SetErrorMessage(val string) {
 func (*ErrorResponse) addNodeLabelRes()                {}
 func (*ErrorResponse) createExternalSecretRes()        {}
 func (*ErrorResponse) createSecretRes()                {}
+func (*ErrorResponse) decideStackDeletionRes()         {}
 func (*ErrorResponse) exportAssistantChatMarkdownRes() {}
 func (*ErrorResponse) generateAssistantPostmortemRes() {}
 func (*ErrorResponse) getAssistantChatRes()            {}
@@ -7038,6 +7126,7 @@ func (*ErrorResponse) getAssistantSuggestionsRes()     {}
 func (*ErrorResponse) getAssistantUsageRes()           {}
 func (*ErrorResponse) listAssistantArtifactsRes()      {}
 func (*ErrorResponse) listAssistantChatsRes()          {}
+func (*ErrorResponse) publishStackDeletionRes()        {}
 func (*ErrorResponse) putServiceSyncPauseRes()         {}
 func (*ErrorResponse) putStackSyncPauseRes()           {}
 func (*ErrorResponse) scaleSwarmServiceRes()           {}
@@ -7619,6 +7708,16 @@ func (s *GetServiceResourceProfileWindow) UnmarshalText(data []byte) error {
 	}
 }
 
+// GetStackDeletionConflict is response for GetStackDeletion operation.
+type GetStackDeletionConflict struct{}
+
+func (*GetStackDeletionConflict) getStackDeletionRes() {}
+
+// GetStackDeletionNotFound is response for GetStackDeletion operation.
+type GetStackDeletionNotFound struct{}
+
+func (*GetStackDeletionNotFound) getStackDeletionRes() {}
+
 // GetStackNotFound is response for GetStack operation.
 type GetStackNotFound struct{}
 
@@ -7796,6 +7895,8 @@ type GitOpsStackProjection struct {
 	LastDeployAt              OptDateTime `json:"last_deploy_at"`
 	SourceDigest              OptString   `json:"source_digest"`
 	EffectivelyPausedServices OptInt      `json:"effectively_paused_services"`
+	DeletionID                OptString   `json:"deletion_id"`
+	DeletionStatus            OptString   `json:"deletion_status"`
 	// Whether synchronization is paused for the entire stack.
 	StackPauseActive OptBool `json:"stack_pause_active"`
 }
@@ -7833,6 +7934,16 @@ func (s *GitOpsStackProjection) GetSourceDigest() OptString {
 // GetEffectivelyPausedServices returns the value of EffectivelyPausedServices.
 func (s *GitOpsStackProjection) GetEffectivelyPausedServices() OptInt {
 	return s.EffectivelyPausedServices
+}
+
+// GetDeletionID returns the value of DeletionID.
+func (s *GitOpsStackProjection) GetDeletionID() OptString {
+	return s.DeletionID
+}
+
+// GetDeletionStatus returns the value of DeletionStatus.
+func (s *GitOpsStackProjection) GetDeletionStatus() OptString {
+	return s.DeletionStatus
 }
 
 // GetStackPauseActive returns the value of StackPauseActive.
@@ -7873,6 +7984,16 @@ func (s *GitOpsStackProjection) SetSourceDigest(val OptString) {
 // SetEffectivelyPausedServices sets the value of EffectivelyPausedServices.
 func (s *GitOpsStackProjection) SetEffectivelyPausedServices(val OptInt) {
 	s.EffectivelyPausedServices = val
+}
+
+// SetDeletionID sets the value of DeletionID.
+func (s *GitOpsStackProjection) SetDeletionID(val OptString) {
+	s.DeletionID = val
+}
+
+// SetDeletionStatus sets the value of DeletionStatus.
+func (s *GitOpsStackProjection) SetDeletionStatus(val OptString) {
+	s.DeletionStatus = val
 }
 
 // SetStackPauseActive sets the value of StackPauseActive.
@@ -10992,6 +11113,26 @@ func (s *PlacementHeadroom) SetMaxFreeCPU(val float64) {
 	s.MaxFreeCPU = val
 }
 
+// PreviewStackDeletionConflict is response for PreviewStackDeletion operation.
+type PreviewStackDeletionConflict struct{}
+
+func (*PreviewStackDeletionConflict) previewStackDeletionRes() {}
+
+// PreviewStackDeletionNotFound is response for PreviewStackDeletion operation.
+type PreviewStackDeletionNotFound struct{}
+
+func (*PreviewStackDeletionNotFound) previewStackDeletionRes() {}
+
+// PublishStackDeletionConflict is response for PublishStackDeletion operation.
+type PublishStackDeletionConflict struct{}
+
+func (*PublishStackDeletionConflict) publishStackDeletionRes() {}
+
+// PublishStackDeletionNotFound is response for PublishStackDeletion operation.
+type PublishStackDeletionNotFound struct{}
+
+func (*PublishStackDeletionNotFound) publishStackDeletionRes() {}
+
 // Ref: #/components/schemas/QueueResponse
 type QueueResponse struct {
 	Queued bool `json:"queued"`
@@ -13115,6 +13256,268 @@ func (s *ServicesResponse) SetServices(val []ServiceInfo) {
 	s.Services = val
 }
 
+// Ref: #/components/schemas/StackDeletionDecision
+type StackDeletionDecision struct {
+	Action      StackDeletionDecisionAction `json:"action"`
+	Fingerprint string                      `json:"fingerprint"`
+}
+
+// GetAction returns the value of Action.
+func (s *StackDeletionDecision) GetAction() StackDeletionDecisionAction {
+	return s.Action
+}
+
+// GetFingerprint returns the value of Fingerprint.
+func (s *StackDeletionDecision) GetFingerprint() string {
+	return s.Fingerprint
+}
+
+// SetAction sets the value of Action.
+func (s *StackDeletionDecision) SetAction(val StackDeletionDecisionAction) {
+	s.Action = val
+}
+
+// SetFingerprint sets the value of Fingerprint.
+func (s *StackDeletionDecision) SetFingerprint(val string) {
+	s.Fingerprint = val
+}
+
+type StackDeletionDecisionAction string
+
+const (
+	StackDeletionDecisionActionBranch      StackDeletionDecisionAction = "branch"
+	StackDeletionDecisionActionPullRequest StackDeletionDecisionAction = "pull_request"
+	StackDeletionDecisionActionConfirm     StackDeletionDecisionAction = "confirm"
+	StackDeletionDecisionActionOrphan      StackDeletionDecisionAction = "orphan"
+	StackDeletionDecisionActionRetry       StackDeletionDecisionAction = "retry"
+)
+
+// AllValues returns all StackDeletionDecisionAction values.
+func (StackDeletionDecisionAction) AllValues() []StackDeletionDecisionAction {
+	return []StackDeletionDecisionAction{
+		StackDeletionDecisionActionBranch,
+		StackDeletionDecisionActionPullRequest,
+		StackDeletionDecisionActionConfirm,
+		StackDeletionDecisionActionOrphan,
+		StackDeletionDecisionActionRetry,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s StackDeletionDecisionAction) MarshalText() ([]byte, error) {
+	switch s {
+	case StackDeletionDecisionActionBranch:
+		return []byte(s), nil
+	case StackDeletionDecisionActionPullRequest:
+		return []byte(s), nil
+	case StackDeletionDecisionActionConfirm:
+		return []byte(s), nil
+	case StackDeletionDecisionActionOrphan:
+		return []byte(s), nil
+	case StackDeletionDecisionActionRetry:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *StackDeletionDecisionAction) UnmarshalText(data []byte) error {
+	switch StackDeletionDecisionAction(data) {
+	case StackDeletionDecisionActionBranch:
+		*s = StackDeletionDecisionActionBranch
+		return nil
+	case StackDeletionDecisionActionPullRequest:
+		*s = StackDeletionDecisionActionPullRequest
+		return nil
+	case StackDeletionDecisionActionConfirm:
+		*s = StackDeletionDecisionActionConfirm
+		return nil
+	case StackDeletionDecisionActionOrphan:
+		*s = StackDeletionDecisionActionOrphan
+		return nil
+	case StackDeletionDecisionActionRetry:
+		*s = StackDeletionDecisionActionRetry
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/StackDeletionPlan
+type StackDeletionPlan struct {
+	Stack       string             `json:"stack"`
+	ID          string             `json:"id"`
+	Status      string             `json:"status"`
+	Revision    string             `json:"revision"`
+	Fingerprint string             `json:"fingerprint"`
+	Diff        string             `json:"diff"`
+	Note        string             `json:"note"`
+	Branch      string             `json:"branch"`
+	URL         string             `json:"url"`
+	LastError   string             `json:"last_error"`
+	CanOpenPr   bool               `json:"can_open_pr"`
+	Files       []string           `json:"files"`
+	Blockers    []string           `json:"blockers"`
+	Urls        []string           `json:"urls"`
+	Resources   []DeletionResource `json:"resources"`
+}
+
+// GetStack returns the value of Stack.
+func (s *StackDeletionPlan) GetStack() string {
+	return s.Stack
+}
+
+// GetID returns the value of ID.
+func (s *StackDeletionPlan) GetID() string {
+	return s.ID
+}
+
+// GetStatus returns the value of Status.
+func (s *StackDeletionPlan) GetStatus() string {
+	return s.Status
+}
+
+// GetRevision returns the value of Revision.
+func (s *StackDeletionPlan) GetRevision() string {
+	return s.Revision
+}
+
+// GetFingerprint returns the value of Fingerprint.
+func (s *StackDeletionPlan) GetFingerprint() string {
+	return s.Fingerprint
+}
+
+// GetDiff returns the value of Diff.
+func (s *StackDeletionPlan) GetDiff() string {
+	return s.Diff
+}
+
+// GetNote returns the value of Note.
+func (s *StackDeletionPlan) GetNote() string {
+	return s.Note
+}
+
+// GetBranch returns the value of Branch.
+func (s *StackDeletionPlan) GetBranch() string {
+	return s.Branch
+}
+
+// GetURL returns the value of URL.
+func (s *StackDeletionPlan) GetURL() string {
+	return s.URL
+}
+
+// GetLastError returns the value of LastError.
+func (s *StackDeletionPlan) GetLastError() string {
+	return s.LastError
+}
+
+// GetCanOpenPr returns the value of CanOpenPr.
+func (s *StackDeletionPlan) GetCanOpenPr() bool {
+	return s.CanOpenPr
+}
+
+// GetFiles returns the value of Files.
+func (s *StackDeletionPlan) GetFiles() []string {
+	return s.Files
+}
+
+// GetBlockers returns the value of Blockers.
+func (s *StackDeletionPlan) GetBlockers() []string {
+	return s.Blockers
+}
+
+// GetUrls returns the value of Urls.
+func (s *StackDeletionPlan) GetUrls() []string {
+	return s.Urls
+}
+
+// GetResources returns the value of Resources.
+func (s *StackDeletionPlan) GetResources() []DeletionResource {
+	return s.Resources
+}
+
+// SetStack sets the value of Stack.
+func (s *StackDeletionPlan) SetStack(val string) {
+	s.Stack = val
+}
+
+// SetID sets the value of ID.
+func (s *StackDeletionPlan) SetID(val string) {
+	s.ID = val
+}
+
+// SetStatus sets the value of Status.
+func (s *StackDeletionPlan) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetRevision sets the value of Revision.
+func (s *StackDeletionPlan) SetRevision(val string) {
+	s.Revision = val
+}
+
+// SetFingerprint sets the value of Fingerprint.
+func (s *StackDeletionPlan) SetFingerprint(val string) {
+	s.Fingerprint = val
+}
+
+// SetDiff sets the value of Diff.
+func (s *StackDeletionPlan) SetDiff(val string) {
+	s.Diff = val
+}
+
+// SetNote sets the value of Note.
+func (s *StackDeletionPlan) SetNote(val string) {
+	s.Note = val
+}
+
+// SetBranch sets the value of Branch.
+func (s *StackDeletionPlan) SetBranch(val string) {
+	s.Branch = val
+}
+
+// SetURL sets the value of URL.
+func (s *StackDeletionPlan) SetURL(val string) {
+	s.URL = val
+}
+
+// SetLastError sets the value of LastError.
+func (s *StackDeletionPlan) SetLastError(val string) {
+	s.LastError = val
+}
+
+// SetCanOpenPr sets the value of CanOpenPr.
+func (s *StackDeletionPlan) SetCanOpenPr(val bool) {
+	s.CanOpenPr = val
+}
+
+// SetFiles sets the value of Files.
+func (s *StackDeletionPlan) SetFiles(val []string) {
+	s.Files = val
+}
+
+// SetBlockers sets the value of Blockers.
+func (s *StackDeletionPlan) SetBlockers(val []string) {
+	s.Blockers = val
+}
+
+// SetUrls sets the value of Urls.
+func (s *StackDeletionPlan) SetUrls(val []string) {
+	s.Urls = val
+}
+
+// SetResources sets the value of Resources.
+func (s *StackDeletionPlan) SetResources(val []DeletionResource) {
+	s.Resources = val
+}
+
+func (*StackDeletionPlan) decideStackDeletionRes()  {}
+func (*StackDeletionPlan) getStackDeletionRes()     {}
+func (*StackDeletionPlan) previewStackDeletionRes() {}
+func (*StackDeletionPlan) publishStackDeletionRes() {}
+
 // Ref: #/components/schemas/StackDetailsResponse
 type StackDetailsResponse struct {
 	Name   string                   `json:"name"`
@@ -13323,6 +13726,8 @@ type StackView struct {
 	LastDeployAt              OptDateTime `json:"last_deploy_at"`
 	SourceDigest              OptString   `json:"source_digest"`
 	EffectivelyPausedServices OptInt      `json:"effectively_paused_services"`
+	DeletionID                OptString   `json:"deletion_id"`
+	DeletionStatus            OptString   `json:"deletion_status"`
 	// Whether synchronization is paused for the entire stack.
 	StackPauseActive OptBool `json:"stack_pause_active"`
 }
@@ -13365,6 +13770,16 @@ func (s *StackView) GetSourceDigest() OptString {
 // GetEffectivelyPausedServices returns the value of EffectivelyPausedServices.
 func (s *StackView) GetEffectivelyPausedServices() OptInt {
 	return s.EffectivelyPausedServices
+}
+
+// GetDeletionID returns the value of DeletionID.
+func (s *StackView) GetDeletionID() OptString {
+	return s.DeletionID
+}
+
+// GetDeletionStatus returns the value of DeletionStatus.
+func (s *StackView) GetDeletionStatus() OptString {
+	return s.DeletionStatus
 }
 
 // GetStackPauseActive returns the value of StackPauseActive.
@@ -13410,6 +13825,16 @@ func (s *StackView) SetSourceDigest(val OptString) {
 // SetEffectivelyPausedServices sets the value of EffectivelyPausedServices.
 func (s *StackView) SetEffectivelyPausedServices(val OptInt) {
 	s.EffectivelyPausedServices = val
+}
+
+// SetDeletionID sets the value of DeletionID.
+func (s *StackView) SetDeletionID(val OptString) {
+	s.DeletionID = val
+}
+
+// SetDeletionStatus sets the value of DeletionStatus.
+func (s *StackView) SetDeletionStatus(val OptString) {
+	s.DeletionStatus = val
 }
 
 // SetStackPauseActive sets the value of StackPauseActive.

@@ -42,6 +42,11 @@ const (
 	TypeNameSendNotificationFailed           TypeName = "SendNotificationFailed"
 	TypeNameSyncManualStarted                TypeName = "SyncManualStarted"
 	TypeNameStackOrphaned                    TypeName = "StackOrphaned"
+	TypeNameStackDeletionConfirmed           TypeName = "StackDeletionConfirmed"
+	TypeNameStackDeletionCancelled           TypeName = "StackDeletionCancelled"
+	TypeNameStackUnmanaged                   TypeName = "StackUnmanaged"
+	TypeNameStackDeleted                     TypeName = "StackDeleted"
+	TypeNameStackDeletionFailed              TypeName = "StackDeletionFailed"
 	TypeNameSyncPaused                       TypeName = "SyncPaused"
 	TypeNameSyncResumed                      TypeName = "SyncResumed"
 	TypeNameSyncPauseExpired                 TypeName = "SyncPauseExpired"
@@ -172,6 +177,21 @@ var (
 	TypeStackOrphaned = Type{
 		name: TypeNameStackOrphaned, isPublic: true, severity: SeverityInfo, category: CategorySync,
 	}
+	TypeStackDeletionConfirmed = Type{
+		name: TypeNameStackDeletionConfirmed, isPublic: true, severity: SeverityInfo, category: CategorySync,
+	}
+	TypeStackDeletionCancelled = Type{
+		name: TypeNameStackDeletionCancelled, isPublic: true, severity: SeverityInfo, category: CategorySync,
+	}
+	TypeStackUnmanaged = Type{
+		name: TypeNameStackUnmanaged, isPublic: true, severity: SeverityInfo, category: CategorySync,
+	}
+	TypeStackDeleted = Type{
+		name: TypeNameStackDeleted, isPublic: true, severity: SeverityInfo, category: CategorySync,
+	}
+	TypeStackDeletionFailed = Type{
+		name: TypeNameStackDeletionFailed, isPublic: true, severity: SeverityError, category: CategorySync,
+	}
 	TypeSyncPaused = Type{
 		name: TypeNameSyncPaused, severity: SeverityInfo, category: CategorySync,
 	}
@@ -295,6 +315,11 @@ var (
 		TypeSendNotificationFailed,
 		TypeSyncManualStarted,
 		TypeStackOrphaned,
+		TypeStackDeletionConfirmed,
+		TypeStackDeletionCancelled,
+		TypeStackUnmanaged,
+		TypeStackDeleted,
+		TypeStackDeletionFailed,
 		TypeSyncPaused,
 		TypeSyncResumed,
 		TypeSyncPauseExpired,

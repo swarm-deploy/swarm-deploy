@@ -676,6 +676,12 @@ func loadStacksFromFile(stacksPath string) ([]StackSpec, error) {
 		return nil, fmt.Errorf("read stacks file %s: %w", stacksPath, err)
 	}
 
+	return ParseStacks(data, stacksPath)
+}
+
+// ParseStacks decodes the same two document shapes for reload and Git edits.
+func ParseStacks(data []byte, stacksPath string) ([]StackSpec, error) {
+	var err error
 	type stacksContainer struct {
 		Stacks *[]StackSpec `yaml:"stacks"`
 	}
@@ -909,6 +915,9 @@ func (c *Config) validateNetworks() []error {
 
 	return validateNetworksList(networks)
 }
+
+// ValidateStacks checks the proposed source before it is committed.
+func ValidateStacks(stacks []StackSpec) error { return errors.Join(validateStacksList(stacks)...) }
 
 func validateStacksList(stacks []StackSpec) []error {
 	var errs []error

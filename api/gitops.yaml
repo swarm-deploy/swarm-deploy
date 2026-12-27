@@ -1,4 +1,94 @@
 paths:
+  /api/v1/stacks/{stack}/deletion:
+    get:
+      operationId: previewStackDeletion
+      parameters:
+        - $ref: '#/components/parameters/StackName'
+      responses:
+        '200':
+          description: Safe stack deletion plan or result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDeletionPlan'
+        '409':
+          description: Refresh the plan and review the current request
+        '404':
+          description: GitOps target or request not found
+    post:
+      operationId: publishStackDeletion
+      parameters:
+        - $ref: '#/components/parameters/StackName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StackDeletionDecision'
+      responses:
+        '200':
+          description: Safe stack deletion plan or result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDeletionPlan'
+        '409':
+          description: Refresh the plan and review the current request
+        '404':
+          description: GitOps target or request not found
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
+  /api/v1/stacks/{stack}/deletion/{id}:
+    get:
+      operationId: getStackDeletion
+      parameters:
+        - $ref: '#/components/parameters/StackName'
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Safe stack deletion plan or result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDeletionPlan'
+        '409':
+          description: Refresh the plan and review the current request
+        '404':
+          description: GitOps target or request not found
+    post:
+      operationId: decideStackDeletion
+      parameters:
+        - $ref: '#/components/parameters/StackName'
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StackDeletionDecision'
+      responses:
+        '200':
+          description: Safe stack deletion plan or result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDeletionPlan'
+        '409':
+          description: Refresh the plan and review the current request
+        '404':
+          description: GitOps target or request not found
+        '413':
+          $ref: './common.yaml#/components/responses/RequestTooLarge'
   /api/v1/stacks:
     get:
       operationId: listStacks
@@ -388,9 +478,53 @@ components:
         effectively_paused_services:
           type: integer
           minimum: 0
+        deletion_id: {type: string}
+        deletion_status: {type: string}
         stack_pause_active:
           type: boolean
           description: Whether synchronization is paused for the entire stack.
+    StackDeletionDecision:
+      type: object
+      required: [action, fingerprint]
+      properties:
+        action:
+          type: string
+          enum: [branch, pull_request, confirm, orphan, retry]
+        fingerprint:
+          type: string
+          minLength: 1
+    StackDeletionPlan:
+      type: object
+      required: [stack, id, status, revision, fingerprint, resources, blockers, files, diff, note, branch, url, last_error, urls, can_open_pr]
+      properties:
+        stack: {type: string}
+        id: {type: string}
+        status: {type: string}
+        revision: {type: string}
+        fingerprint: {type: string}
+        diff: {type: string}
+        note: {type: string}
+        branch: {type: string}
+        url: {type: string}
+        last_error: {type: string}
+        can_open_pr: {type: boolean}
+        files: {type: array, items: {type: string}}
+        blockers: {type: array, items: {type: string}}
+        urls: {type: array, items: {type: string}}
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeletionResource'
+    DeletionResource:
+      type: object
+      required: [kind, name, id, reason, remove, tasks]
+      properties:
+        kind: {type: string}
+        name: {type: string}
+        id: {type: string}
+        reason: {type: string}
+        remove: {type: boolean}
+        tasks: {type: integer}
     StackView:
       type: object
       required: [name, compose_file, status]
@@ -413,6 +547,8 @@ components:
         effectively_paused_services:
           type: integer
           minimum: 0
+        deletion_id: {type: string}
+        deletion_status: {type: string}
         stack_pause_active:
           type: boolean
           description: Whether synchronization is paused for the entire stack.

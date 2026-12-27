@@ -28,6 +28,8 @@ import (
 
 // Config contains settings and optional hooks for deterministic mutating operations.
 type Config struct {
+	// Deletions prepares an exact stack review.
+	Deletions *usecase.StackDeletion
 	// Localizer renders localized operation prompts and results.
 	Localizer *texts.Localizer
 	// SystemTimezone formats pause expiration times.
@@ -54,6 +56,7 @@ type Config struct {
 
 // Flow runs the deterministic collect, confirm, and execute workflow for supported mutations.
 type Flow struct {
+	deletions       *usecase.StackDeletion
 	texts           *texts.Localizer
 	systemTimezone  *time.Location
 	now             func() time.Time
@@ -87,6 +90,7 @@ func NewFlow(
 		allowedToolSet:  allowedToolSet,
 		pauseTargets:    cfg.SyncPauses,
 		prepareSelfHeal: cfg.PrepareSelfHeal,
+		deletions:       cfg.Deletions,
 		prepareImagePin: cfg.PrepareImagePin,
 		cronJobs:        cfg.CronJobs,
 		pending:         newPendingOperationStore(cfg.PendingTTL),
@@ -219,6 +223,9 @@ func (t *Turn) StartPending(
 		Replicas:       intent.Replicas,
 		Scope:          strings.TrimSpace(intent.Scope),
 		PauseExpiresAt: intent.ExpiresAt,
+	}
+	if stackDecision(op.Type) {
+		return t.collectDeletion(ctx, op, op.Target), domain.TokenUsage{}
 	}
 	if isSelfHealOperation(op.Type) {
 		return t.collectSelfHeal(ctx, op, op.Target)
@@ -403,6 +410,9 @@ func (t *Turn) handleSpecializedPendingCollection(
 		answer, usage := t.collectSelfHeal(ctx, op, op.replyTarget(message))
 		return answer, usage, true
 	}
+	if stackDecision(op.Type) {
+		return t.collectDeletion(ctx, op, op.replyTarget(message)), domain.TokenUsage{}, true
+	}
 	if op.Type == OperationServiceImagePin {
 		answer, usage := t.collectImagePin(ctx, op, op.replyTarget(message))
 		return answer, usage, true
@@ -528,6 +538,8 @@ func (f *Flow) pendingOperationArguments(
 	case OperationSyncPauseSet, OperationSyncPauseResume:
 		args, aborted := f.pauseOperationArguments(ctx, op)
 		return args, aborted, nil
+	case OperationStackPropose, OperationStackConfirm, OperationStackOrphan:
+		return op.Decision, "", nil
 	case OperationDeploySync:
 		return map[string]any{}, "", nil
 	case OperationServiceSelfHealEnable, OperationServiceSelfHealDisable:
@@ -572,7 +584,11 @@ func (f *Flow) OperationAllowed(operation OperationType) bool {
 	if _, ok := f.allowedToolSet[string(operation)]; len(f.allowedToolSet) > 0 && !ok {
 		return false
 	}
-	if !isSelfHealOperation(operation) && operation != OperationServiceImagePin && operation != OperationCronJobStart {
+	if stackDecision(operation) && f.deletions == nil {
+		return false
+	}
+	if !stackDecision(operation) && !isSelfHealOperation(operation) &&
+		operation != OperationServiceImagePin && operation != OperationCronJobStart {
 		return true
 	}
 	switch {
@@ -690,6 +706,8 @@ func isSelfResolveRequest(message string) bool {
 func (f *Flow) confirmationMessage(op PendingOperation) string {
 	data := operationTargetData(op)
 	switch op.Type {
+	case OperationStackPropose, OperationStackConfirm, OperationStackOrphan:
+		return f.texts.Text("operation.stack_phase")
 	case OperationDeploySync:
 		return f.texts.Text("operation.confirm_sync")
 	case OperationServiceReplicasSet:

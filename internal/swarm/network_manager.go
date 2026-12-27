@@ -152,3 +152,7 @@ func (*networkManager) sortNetworks(networks []Network) {
 		return networks[i].Name < networks[j].Name
 	})
 }
+
+func (m *networkManager) Remove(ctx context.Context, id string) error {
+	return m.dockerClient.NetworkRemove(ctx, id)
+}

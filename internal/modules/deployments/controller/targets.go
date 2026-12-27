@@ -51,7 +51,8 @@ func (s *Service) coversDesired(
 		if _, ok := revisions[name]; ok {
 			continue
 		}
-		if digest == "" || baseline.ServiceDigests[name] != digest || slices.Contains(baseline.UnconfirmedServices, name) {
+		if baseline.StackID != snapshot.StackID || digest == "" ||
+			baseline.ServiceDigests[name] != digest || slices.Contains(baseline.UnconfirmedServices, name) {
 			return false, nil
 		}
 	}
@@ -124,7 +125,8 @@ func (s *Service) appliedRevisions(
 		if err != nil {
 			return revisions, err
 		}
-		if previous.Digest != snapshot.Digest || !maps.Equal(previous.ServiceDigests, snapshot.ServiceDigests) {
+		if previous.StackID != snapshot.StackID || previous.Digest != snapshot.Digest ||
+			!maps.Equal(previous.ServiceDigests, snapshot.ServiceDigests) {
 			break
 		}
 		deployment, err = s.store.Get(ctx, id)

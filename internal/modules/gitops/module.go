@@ -12,6 +12,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/controller"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deployment"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/differ"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
@@ -22,6 +23,8 @@ import (
 )
 
 type Module struct {
+	// Deletions owns confirmed stack removal.
+	Deletions     *deletion.Service
 	Controller    *controller.Controller
 	Store         *modelstore.SQLStore
 	GitRepository git.Repository
@@ -68,6 +71,8 @@ func InitModule(
 		return nil, err
 	}
 
+	srv.Deletions = deletion.New(cfg, cnt.GetStorage(), cnt.GetConfigStore(), srv.Store,
+		cnt.GetDeploymentsModule().Store, srv.SyncPauses, cnt.GetEventModule().Dispatcher, cnt.GetSwarm(), srv.GitRepository)
 	srv.Controller = controller.New(
 		cfg,
 		cnt.GetConfigStore(),
@@ -78,7 +83,7 @@ func InitModule(
 		cnt.GetEventModule().Dispatcher,
 		srv.Store,
 		cnt.GetStorage(),
-		srv.SyncPauses,
+		srv.SyncPauses, srv.Deletions,
 	)
 	return srv, nil
 }

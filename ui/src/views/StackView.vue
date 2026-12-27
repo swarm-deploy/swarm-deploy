@@ -8,6 +8,7 @@ import { fetchAlerts, fetchDeployments, fetchStackResources, fetchStack } from "
 import { ApiError } from "../api/client";
 import { fetchServices } from "../api/services";
 import type { Alert, DeploymentSummary, NetworkInfo, ServiceInfo, StackResourceInfo, StackDetailsResponse } from "../api/types";
+import StackDeletionModal from "../components/stack/StackDeletionModal.vue";
 import AppActionMenu from "../components/common/AppActionMenu.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppPanel from "../components/common/AppPanel.vue";
@@ -36,13 +37,18 @@ const loading = ref(false);
 const error = ref("");
 const servicesError = ref("");
 const servicesLoading = ref(false);
+const deletionOpen = ref(false);
 const gitops = computed(() => stack.value?.gitops);
 const deploymentsError = ref("");
 const alertsError = ref("");
 const resourcesError = ref("");
 const syncPauseOpen = ref(false);
 const syncStatus = computed(() => stackSyncStatus(gitops.value?.status));
-const syncActionLabel = computed(() => gitops.value?.stack_pause_active ? t("syncPause.resumeStack") : t("common.pauseSync"));
+const syncActionLabel = computed(() => {
+  if (gitops.value?.stack_pause_active) return t("syncPause.resumeStack");
+  if (gitops.value?.deletion_id) return gitops.value.effectively_paused_services ? t("syncPause.directServicePauses") : "";
+  return t("common.pauseSync");
+});
 let request = 0;
 
 function errorMessage(reason: unknown): string {
@@ -69,7 +75,7 @@ const recentDeployments = computed(() => deployments.value.map((deployment) => (
   summary: deploymentSummary(deployment),
 })));
 
-async function load() {
+async function load(refreshDeletion = false) {
   const current = ++request;
   const name = stackName.value;
   stack.value = null;
@@ -89,7 +95,7 @@ async function load() {
   if (!name) { loading.value = false; return; }
   loading.value = true;
   const [, , deploymentResult, alertResult, resourceResult] = await Promise.allSettled([
-    loadIdentity(name, current), loadServices(name, current), fetchDeployments({ stack: name, limit: 4 }),
+    loadIdentity(name, current, refreshDeletion), loadServices(name, current), fetchDeployments({ stack: name, limit: 4 }),
     fetchAlerts({ status: "open", stack: name }), fetchStackResources(name),
   ]);
   if (current !== request) return;
@@ -109,10 +115,14 @@ async function load() {
   } else resourcesError.value = errorMessage(resourceResult.reason);
 }
 
-async function loadIdentity(name: string, pageRequest: number): Promise<void> {
+async function loadIdentity(name: string, pageRequest: number, refreshDeletion: boolean): Promise<void> {
   try {
     const response = await fetchStack(name);
-    if (pageRequest === request) stack.value = response;
+    if (pageRequest === request) {
+      stack.value = response;
+      const id = response.gitops?.deletion_id;
+      if (id && (refreshDeletion || route.query.deletion === id)) deletionOpen.value = true;
+    }
   } catch (reason) {
     if (pageRequest !== request) return;
     if (!(reason instanceof ApiError && reason.status === 404)) error.value = errorMessage(reason);
@@ -147,7 +157,7 @@ async function pauseChanged(): Promise<void> {
   await load();
 }
 
-watch(stackName, () => { void load(); }, { immediate: true });
+watch(stackName, () => { deletionOpen.value = false; void load(); }, { immediate: true });
 onUnmounted(() => { request++; });
 </script>
 
@@ -158,7 +168,10 @@ onUnmounted(() => { request++; });
       <div class="stack-hero-copy">
         <div class="stack-hero-title">
           <h2>{{ stack?.name ?? stackName }}</h2>
-          <span v-if="gitops && !error" class="stack-state" :class="`stack-state--${syncStatus.kind}`">
+          <AppButton v-if="gitops?.deletion_status" compact variant="secondary" @click="deletionOpen = true">
+            {{ t("deletion." + gitops.deletion_status) }}
+          </AppButton>
+          <span v-else-if="gitops && !error" class="stack-state" :class="`stack-state--${syncStatus.kind}`">
             <span class="stack-state-dot" />{{ syncStatus.label }}
           </span>
         </div>
@@ -177,6 +190,7 @@ onUnmounted(() => { request++; });
       <div v-if="stack && gitops && !error" class="stack-hero-actions">
         <button
           type="button"
+          v-if="!gitops.deletion_id"
           class="stack-action-button stack-compare-button"
           :aria-label="t('stack.compareState')"
           :title="t('stack.compareState')"
@@ -192,15 +206,19 @@ onUnmounted(() => { request++; });
         </button>
         <AppActionMenu :label="t('stack.actions')">
           <template #default="{ close }">
-            <button type="button" @click="openPause(close)">{{ syncActionLabel }}</button>
+            <button v-if="syncActionLabel" type="button" @click="openPause(close)">{{ syncActionLabel }}</button>
+            <button type="button" @click="close(); deletionOpen = true">{{ t(gitops.deletion_id ? "deletion.review" : "deletion.title") }}</button>
           </template>
         </AppActionMenu>
       </div>
     </header>
 
+    <StackDeletionModal v-if="deletionOpen && gitops" :key="stackName + gitops.deletion_id"
+      :stack="stackName" :request-id="gitops.deletion_id"
+      @refresh="deletionOpen = false; load(true)" @close="deletionOpen = false" @changed="deletionOpen = false; load()" />
     <AppTableEmpty v-if="loading" role="status" :message="t('stack.loadingStack')" />
     <AppTableEmpty v-else-if="error" role="alert">
-      {{ t('stack.loadError', { error }) }} <AppButton variant="secondary" compact @click="load">{{ t('common.retry') }}</AppButton>
+      {{ t('stack.loadError', { error }) }} <AppButton variant="secondary" compact @click="load()">{{ t('common.retry') }}</AppButton>
     </AppTableEmpty>
     <AppTableEmpty v-else-if="!stack" :message="t('stack.notFound')" />
     <template v-else>
@@ -274,7 +292,7 @@ onUnmounted(() => { request++; });
       </div>
 
     </template>
-    <SyncPauseModal v-if="gitops" :open="syncPauseOpen" :stack="stackName" @close="syncPauseOpen = false" @changed="pauseChanged" />
+    <SyncPauseModal v-if="gitops" :resume-only="!!gitops.deletion_id" :open="syncPauseOpen" :stack="stackName" @close="syncPauseOpen = false" @changed="pauseChanged" />
   </section>
 </template>
 

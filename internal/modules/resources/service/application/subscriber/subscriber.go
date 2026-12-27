@@ -23,6 +23,9 @@ func (s *Subscriber) Name() string {
 
 // Handle requests catalog collection and application for DeploySuccess events.
 func (s *Subscriber) Handle(ctx context.Context, event events.Envelope) error {
+	if d, ok := event.Event.(*events.StackDeletion); ok {
+		return s.catalog.ReleaseStack(ctx, event, d)
+	}
 	deploySuccess, ok := event.Event.(*events.DeploySuccess)
 	if !ok {
 		return nil

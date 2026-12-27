@@ -87,6 +87,21 @@ func (mr *MockStoreMockRecorder) ReadByStack(ctx, stackName any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadByStack", reflect.TypeOf((*MockStore)(nil).ReadByStack), ctx, stackName)
 }
 
+// ReleaseStack mocks base method.
+func (m *MockStore) ReleaseStack(ctx context.Context, stack string, retained []string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReleaseStack", ctx, stack, retained)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReleaseStack indicates an expected call of ReleaseStack.
+func (mr *MockStoreMockRecorder) ReleaseStack(ctx, stack, retained any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReleaseStack", reflect.TypeOf((*MockStore)(nil).ReleaseStack), ctx, stack, retained)
+}
+
 // ReplaceStack mocks base method.
 func (m *MockStore) ReplaceStack(ctx context.Context, stackName string, services []domain.Info) error {
 	m.ctrl.T.Helper()

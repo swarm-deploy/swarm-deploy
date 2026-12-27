@@ -113,6 +113,8 @@ type ConfigManager interface {
 }
 
 type NetworkManager interface {
+	// Remove deletes the exact Docker network.
+	Remove(ctx context.Context, id string) error
 	// Get returns Docker network by name or identifier, with optional inspection options.
 	Get(ctx context.Context, name string, options ...dockernetwork.InspectOptions) (Network, error)
 

@@ -378,6 +378,8 @@ type Page struct {
 // Prepared contains the redacted effective Compose and private comparison fingerprints.
 // It is persisted in the deployment repository, never in an event envelope.
 type Prepared struct {
+	// StackID identifies the stack instance. Empty denotes the legacy instance.
+	StackID string `json:"stack_id,omitempty"`
 	// SourceComposePath is the repository-relative Compose path at the Deployment commit.
 	SourceComposePath string `json:"source_compose_path,omitempty"`
 	// ServiceDigests identifies unmasked service state, including referenced resources.

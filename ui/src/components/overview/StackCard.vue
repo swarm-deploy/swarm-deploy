@@ -21,7 +21,7 @@ const emit = defineEmits<{
 
 const status = computed(() => stackSyncStatus(props.stack.status));
 const statusKind = computed(() => status.value.kind);
-const statusLabel = computed(() => status.value.label);
+const statusLabel = computed(() => props.stack.deletion_status ? t("deletion." + props.stack.deletion_status) : status.value.label);
 const statusVariant = computed(() => ({
   synced: "success",
   "out-of-sync": "warning",
@@ -31,8 +31,12 @@ const statusVariant = computed(() => ({
 const serviceLabel = computed(() => plural("common.serviceCount", props.serviceCount));
 const pausedLabel = computed(() => t("stack.pausedCount", { count: formatNumber(props.stack.effectively_paused_services ?? 0) }));
 const stackPauseActive = computed(() => props.stack.stack_pause_active ?? false);
-const syncActionLabel = computed(() => stackPauseActive.value ? t("syncPause.resumeStack") : t("common.pauseSync"));
-const syncActionText = computed(() => stackPauseActive.value ? t("syncPause.resumeAction") : t("syncPause.pauseAction"));
+const showPause = computed(() => !props.stack.deletion_id || stackPauseActive.value || !!props.stack.effectively_paused_services);
+const syncActionLabel = computed(() => {
+  if (stackPauseActive.value) return t("syncPause.resumeStack");
+  return props.stack.deletion_id ? t("syncPause.directServicePauses") : t("common.pauseSync");
+});
+const syncActionText = computed(() => stackPauseActive.value || props.stack.deletion_id ? t("syncPause.resumeAction") : t("syncPause.pauseAction"));
 const stackAnchor = computed(() => `stack-${encodeURIComponent(props.stack.name)}`);
 
 function formatLastDeploy(raw: string | undefined): string {
@@ -62,7 +66,7 @@ function formatLastDeploy(raw: string | undefined): string {
         <AppStatusBadge
           class="overview-stack-status-badge"
           :class="`overview-stack-status-badge--${statusKind}`"
-          :variant="statusVariant"
+          :variant="stack.deletion_status ? 'warning' : statusVariant"
           dot
         >
           {{ statusLabel }}
@@ -97,8 +101,9 @@ function formatLastDeploy(raw: string | undefined): string {
       </div>
     </dl>
 
-    <footer class="overview-stack-card-actions">
+    <footer v-if="!stack.deletion_id || showPause" class="overview-stack-card-actions">
       <button
+        v-if="!stack.deletion_id"
         type="button"
         class="overview-stack-card-action app-tooltip"
         :aria-label="t('stack.compareState')"
@@ -115,6 +120,7 @@ function formatLastDeploy(raw: string | undefined): string {
         <span>{{ t('stack.compareAction') }}</span>
       </button>
       <button
+        v-if="showPause"
         type="button"
         class="overview-stack-card-action app-tooltip"
         :aria-label="syncActionLabel"

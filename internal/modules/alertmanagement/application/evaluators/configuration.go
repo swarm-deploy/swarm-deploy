@@ -65,7 +65,7 @@ func (e *ConfigurationEvaluator) Evaluate(ctx context.Context, event events.Enve
 
 func alertStackName(alert domain.Alert) (string, bool) {
 	switch {
-	case alert.ResourceType == domain.ResourceTypeStack:
+	case alert.ResourceType == domain.ResourceTypeStack && alert.Kind != domain.AlertKindStackDeletionFailed:
 		return alert.ResourceID, true
 	case alert.Kind == domain.AlertKindServiceDrift && alert.ResourceType == domain.ResourceTypeService:
 		stackName, _, ok := strings.Cut(alert.ResourceID, "/")

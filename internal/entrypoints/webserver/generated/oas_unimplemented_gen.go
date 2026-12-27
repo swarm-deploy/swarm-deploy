@@ -54,6 +54,13 @@ func (UnimplementedHandler) CreateSecret(ctx context.Context, req *CreateSecretR
 	return r, ht.ErrNotImplemented
 }
 
+// DecideStackDeletion implements decideStackDeletion operation.
+//
+// POST /api/v1/stacks/{stack}/deletion/{id}
+func (UnimplementedHandler) DecideStackDeletion(ctx context.Context, req *StackDeletionDecision, params DecideStackDeletionParams) (r DecideStackDeletionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // DeleteNodeLabel implements deleteNodeLabel operation.
 //
 // DELETE /api/v1/nodes/{id}/labels/{key}
@@ -264,6 +271,13 @@ func (UnimplementedHandler) GetStack(ctx context.Context, params GetStackParams)
 	return r, ht.ErrNotImplemented
 }
 
+// GetStackDeletion implements getStackDeletion operation.
+//
+// GET /api/v1/stacks/{stack}/deletion/{id}
+func (UnimplementedHandler) GetStackDeletion(ctx context.Context, params GetStackDeletionParams) (r GetStackDeletionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetStackDeploymentActivity implements getStackDeploymentActivity operation.
 //
 // Aggregated deployment operations for a configured stack, grouped by UTC start time.
@@ -461,6 +475,20 @@ func (UnimplementedHandler) ListSwarmServices(ctx context.Context, params ListSw
 //
 // PUT /api/v1/assistant/chats/{conversationID}/read
 func (UnimplementedHandler) MarkAssistantChatRead(ctx context.Context, req *AssistantChatReadRequest, params MarkAssistantChatReadParams) (r MarkAssistantChatReadRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PreviewStackDeletion implements previewStackDeletion operation.
+//
+// GET /api/v1/stacks/{stack}/deletion
+func (UnimplementedHandler) PreviewStackDeletion(ctx context.Context, params PreviewStackDeletionParams) (r PreviewStackDeletionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PublishStackDeletion implements publishStackDeletion operation.
+//
+// POST /api/v1/stacks/{stack}/deletion
+func (UnimplementedHandler) PublishStackDeletion(ctx context.Context, req *StackDeletionDecision, params PublishStackDeletionParams) (r PublishStackDeletionRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

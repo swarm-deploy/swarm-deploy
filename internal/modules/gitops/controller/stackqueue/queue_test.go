@@ -185,11 +185,11 @@ func TestQueueRunsOneOperationPerStackAndCoalescesRequests(t *testing.T) {
 	receive(t, started)
 	replace(t, queue, request("app", "v2", true))
 	replace(t, queue, request("app", "v3", false))
-	assert.True(t, queueBusy(queue, "app"))
+	assert.True(t, queue.Busy("app"))
 	close(release)
 
 	waitIdle(t, queue)
-	assert.False(t, queueBusy(queue, "app"))
+	assert.False(t, queue.Busy("app"))
 	mu.Lock()
 	defer mu.Unlock()
 	require.Len(t, seen, 2, "a busy stack never runs twice at once and keeps only the latest waiting request")
@@ -282,8 +282,8 @@ func TestQueueStopDropsWaitingWorkAndRejectsNewWork(t *testing.T) {
 	close(release)
 	receive(t, stopped)
 	assert.True(t, finished.Load())
-	assert.False(t, queueBusy(queue, "waiting"), "waiting work is dropped on Stop")
-	assert.False(t, queueBusy(queue, "late"), "waiting work is dropped on Stop")
+	assert.False(t, queue.Busy("waiting"), "waiting work is dropped on Stop")
+	assert.False(t, queue.Busy("late"), "waiting work is dropped on Stop")
 	waitIdle(t, queue)
 }
 
@@ -303,9 +303,9 @@ func TestQueueReplaceDropsWaitingWorkOfStacksAbsentFromDesiredState(t *testing.T
 	dropped := replace(t, queue, request("kept", "C", false), request("new", "C", false))
 
 	assert.Equal(t, []string{"old", "removed", "renamed"}, dropped)
-	assert.True(t, queueBusy(queue, "renamed"), "a running operation is not interrupted")
-	assert.False(t, queueBusy(queue, "old"))
-	assert.False(t, queueBusy(queue, "removed"))
+	assert.True(t, queue.Busy("renamed"), "a running operation is not interrupted")
+	assert.False(t, queue.Busy("old"))
+	assert.False(t, queue.Busy("removed"))
 	close(release)
 	waitIdle(t, queue)
 	assert.Equal(t, []string{"renamed@A", "kept@C", "new@C"}, seen(),
@@ -346,10 +346,11 @@ func TestQueueClearDropsAllWaitingWork(t *testing.T) {
 	receive(t, started)
 	replace(t, queue, request("running", "B", false), request("waiting", "B", false))
 
+	assert.True(t, queue.Busy("waiting"), "a queued operation prevents a conflicting decision")
 	assert.Equal(t, []string{"running", "waiting"}, queue.Clear(nil))
 	assert.Nil(t, queue.Clear(nil), "nothing left to drop")
-	assert.True(t, queueBusy(queue, "running"), "a running operation is not interrupted")
-	assert.False(t, queueBusy(queue, "waiting"))
+	assert.True(t, queue.Busy("running"), "a running operation is not interrupted")
+	assert.False(t, queue.Busy("waiting"))
 	close(release)
 	waitIdle(t, queue)
 	assert.Equal(t, []string{"running@A"}, seen())
@@ -466,15 +467,6 @@ func queueBusyPending(queue *Queue, name string) bool {
 	defer queue.mu.Unlock()
 	_, pending := queue.pending[name]
 	return pending
-}
-
-// queueBusy inspects the private queue state solely for queue unit tests.
-func queueBusy(queue *Queue, name string) bool {
-	queue.mu.Lock()
-	defer queue.mu.Unlock()
-	_, pending := queue.pending[name]
-	_, running := queue.running[name]
-	return pending || running
 }
 
 // recordReconciliations blocks the first reconciliation until release and returns the observed order.

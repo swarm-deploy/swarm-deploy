@@ -1272,3 +1272,13 @@ func (s *Store) SaveVerification(ctx context.Context, d deploymentmodel.Deployme
 	}
 	return requireOneRunning(result)
 }
+
+// ForgetBaseline drops only the current pointer. Deployment history remains queryable.
+func (s *Store) ForgetBaseline(ctx context.Context, stack string) error {
+	q, args, err := s.db.Dialect().Delete("desired_snapshots").Prepared(true).Where(goqu.Ex{"stack": stack}).ToSQL()
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, q, args...)
+	return err
+}

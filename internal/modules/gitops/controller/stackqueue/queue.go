@@ -186,7 +186,8 @@ func (q *Queue) Replace(
 		// waiting for the stack is stale: for example, a revision that was reverted while it waited.
 		// Manual requests (including a manual mark inherited from waiting work) still run again.
 		if running, busy := q.running[name]; busy && running.kind == OperationReconcile &&
-			running.request.Commit == req.Commit && reflect.DeepEqual(running.request.Stack, req.Stack) &&
+			running.request.DeletionID == req.DeletionID && running.request.Commit == req.Commit &&
+			reflect.DeepEqual(running.request.Stack, req.Stack) &&
 			!op.request.IsManual {
 			delete(q.pending, name)
 			continue
@@ -417,4 +418,12 @@ func (q *Queue) updateStateLocked() {
 			close(q.idle)
 		}
 	}
+}
+
+// Busy prevents a new decision while a stack operation is queued or running.
+func (q *Queue) Busy(name string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	_, pending := q.pending[name]
+	return pending || q.isRunningLocked(name)
 }

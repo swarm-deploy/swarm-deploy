@@ -94,3 +94,13 @@ func (t traceableNetworkManager) Create(ctx context.Context, req CreateNetworkRe
 
 	return id, nil
 }
+
+func (t traceableNetworkManager) Remove(ctx context.Context, id string) error {
+	ctx, span := t.tracer.Start(ctx, "swarm.RemoveNetwork", trace.WithAttributes(tracing.ResourceNetworkID.String(id)))
+	defer span.End()
+	err := t.networkManager.Remove(ctx, id)
+	if err != nil {
+		tracing.FailSpan(span, err)
+	}
+	return err
+}

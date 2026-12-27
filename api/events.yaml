@@ -233,7 +233,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [sync_failed, node_disconnected, git_repository_unavailable, service_drift, messenger_unavailable, messenger_misconfigured]
+          enum: [sync_failed, stack_deletion_failed, node_disconnected, git_repository_unavailable, service_drift, messenger_unavailable, messenger_misconfigured]
         resourceType:
           type: string
           enum: [stack, node, repository, service, messenger]

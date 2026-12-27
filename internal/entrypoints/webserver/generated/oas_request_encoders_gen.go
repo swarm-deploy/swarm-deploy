@@ -80,8 +80,36 @@ func encodeCreateSecretRequest(
 	return nil
 }
 
+func encodeDecideStackDeletionRequest(
+	req *StackDeletionDecision,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeMarkAssistantChatReadRequest(
 	req *AssistantChatReadRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodePublishStackDeletionRequest(
+	req *StackDeletionDecision,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

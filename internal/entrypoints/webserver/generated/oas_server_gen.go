@@ -22,6 +22,10 @@ type Handler interface {
 	//
 	// POST /api/v1/secrets
 	CreateSecret(ctx context.Context, req *CreateSecretRequest) (CreateSecretRes, error)
+	// DecideStackDeletion implements decideStackDeletion operation.
+	//
+	// POST /api/v1/stacks/{stack}/deletion/{id}
+	DecideStackDeletion(ctx context.Context, req *StackDeletionDecision, params DecideStackDeletionParams) (DecideStackDeletionRes, error)
 	// DeleteNodeLabel implements deleteNodeLabel operation.
 	//
 	// DELETE /api/v1/nodes/{id}/labels/{key}
@@ -115,6 +119,10 @@ type Handler interface {
 	//
 	// GET /api/v1/stacks/{stack}
 	GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error)
+	// GetStackDeletion implements getStackDeletion operation.
+	//
+	// GET /api/v1/stacks/{stack}/deletion/{id}
+	GetStackDeletion(ctx context.Context, params GetStackDeletionParams) (GetStackDeletionRes, error)
 	// GetStackDeploymentActivity implements getStackDeploymentActivity operation.
 	//
 	// Aggregated deployment operations for a configured stack, grouped by UTC start time.
@@ -218,6 +226,14 @@ type Handler interface {
 	//
 	// GET /api/v1/swarm/services
 	ListSwarmServices(ctx context.Context, params ListSwarmServicesParams) (*SwarmServicesResponse, error)
+	// PreviewStackDeletion implements previewStackDeletion operation.
+	//
+	// GET /api/v1/stacks/{stack}/deletion
+	PreviewStackDeletion(ctx context.Context, params PreviewStackDeletionParams) (PreviewStackDeletionRes, error)
+	// PublishStackDeletion implements publishStackDeletion operation.
+	//
+	// POST /api/v1/stacks/{stack}/deletion
+	PublishStackDeletion(ctx context.Context, req *StackDeletionDecision, params PublishStackDeletionParams) (PublishStackDeletionRes, error)
 	// PutServiceSyncPause implements putServiceSyncPause operation.
 	//
 	// PUT /api/v1/stacks/{stack}/services/{service}/sync-pause

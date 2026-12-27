@@ -43,6 +43,8 @@ func (s *TransactionalSubscriber) Handle(ctx context.Context, event events.Envel
 		resource = "stack:" + e.StackName
 	case *events.DeployInterrupted:
 		resource = "stack:" + e.StackName
+	case *events.StackDeletion:
+		resource = "stack:" + e.StackName
 	case *events.NodeDisconnected:
 		resource = "node:" + e.NodeID
 	case *events.NodeConnected:

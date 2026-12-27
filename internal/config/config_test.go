@@ -900,6 +900,7 @@ func TestLoadValidatesNotificationTemplates(t *testing.T) {
 		{name: "valid", message: `{{ .Status }} {{ .StackName }} {{ date "2006-01-02" .OccurredAt }}`},
 		{name: "condition and optional value", message: `{{ if .Commit }}{{ .Commit }}{{ else }}ok{{ end }}`},
 		{name: "short orphan revision", event: "StackOrphaned", message: `{{ .StackName }} {{ slice .Revision 0 7 }}`},
+		{name: "short deletion revision", event: "StackDeleted", message: `{{ .RequestID }} {{ slice .Revision 0 7 }}`},
 		{name: "syntax error", message: `{{ if }}`, wantError: "parse template"},
 		{name: "unknown field", message: `{{ .Stack }}`, wantError: `can't evaluate field Stack`},
 		{name: "unknown nested field", message: `{{ (index .Services 0).Digest }}`, wantError: "can't evaluate field Digest"},

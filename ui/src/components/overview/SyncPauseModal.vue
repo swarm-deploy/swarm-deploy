@@ -17,7 +17,7 @@ import AppModal from "../common/AppModal.vue";
 import AppSelect from "../common/AppSelect.vue";
 import AppTable from "../common/AppTable.vue";
 
-const props = defineProps<{ open: boolean; stack: string }>();
+const props = defineProps<{ open: boolean; stack: string; resumeOnly?: boolean }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
 const state = ref<StackSyncPausesResponse | null>(null);
 const duration = ref("1");
@@ -27,7 +27,8 @@ const error = ref("");
 const notice = ref("");
 const hasStackPause = computed(() => Boolean(state.value?.stack_pause));
 const servicePauses = computed(() => state.value?.service_pauses ?? []);
-const canSubmit = computed(() => state.value !== null && !loading.value && !pending.value && !error.value);
+const showStackAction = computed(() => !props.resumeOnly || hasStackPause.value);
+const canSubmit = computed(() => showStackAction.value && state.value !== null && !loading.value && !pending.value && !error.value);
 const durationOptions = syncPauseDurationOptions();
 let loadRequest = 0;
 
@@ -125,7 +126,7 @@ watch(() => [props.open, props.stack] as const, ([open]) => {
           </dl>
           <p class="form-helper" role="note">{{ t('syncPause.resumeStackHint') }}</p>
         </template>
-        <template v-else>
+        <template v-else-if="!resumeOnly">
           <label class="sync-pause-duration-label">{{ t('syncPause.duration') }}</label>
           <AppSelect v-model="duration" :options="durationOptions" :label="t('syncPause.pauseDuration')" />
           <p class="form-helper" role="note">{{ t('syncPause.pauseStackHint') }}</p>
@@ -155,7 +156,7 @@ watch(() => [props.open, props.stack] as const, ([open]) => {
         <p v-if="error" class="sync-pause-error" role="alert">{{ error }}</p>
         <div class="sync-pause-actions">
           <AppButton variant="secondary" type="button" :disabled="pending" @click="emit('close')">{{ t('common.cancel') }}</AppButton>
-          <AppButton type="submit" :disabled="!canSubmit">{{ hasStackPause ? t('syncPause.resumeStack') : t('syncPause.confirmPause') }}</AppButton>
+          <AppButton v-if="showStackAction" type="submit" :disabled="!canSubmit">{{ hasStackPause ? t('syncPause.resumeStack') : t('syncPause.confirmPause') }}</AppButton>
         </div>
       </template>
     </div>

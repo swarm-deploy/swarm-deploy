@@ -17,9 +17,13 @@ import (
 // Version identifies this durable payload schema.
 const Version = 1
 
-type stackOrphanedPayload struct {
-	Stack    string `json:"stack"`
-	Revision string `json:"revision"`
+type stackDeletionPayload struct {
+	RequestID string `json:"request_id"`
+	Stack     string `json:"stack"`
+	Revision  string `json:"revision"`
+	Actor     string `json:"actor,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	URL       string `json:"url,omitempty"`
 }
 
 // Encode copies approved fields only. It never marshals Event, Details, errors,
@@ -37,9 +41,10 @@ func Encode(event events.Event) ([]byte, error) {
 	if payload, pause, err := encodeSyncPauseContract(event); pause {
 		return payload, err
 	}
+	if payload, stack, err := encodeStackContract(event); stack {
+		return payload, err
+	}
 	switch e := event.(type) {
-	case *events.StackOrphaned:
-		return json.Marshal(stackOrphanedPayload{Stack: e.StackName, Revision: e.Revision})
 	case *events.ConfigurationChanged:
 		return encodeConfigurationChanged(e)
 	case *events.ServiceCatalogUpdated:
@@ -91,6 +96,22 @@ func Encode(event events.Event) ([]byte, error) {
 	}
 }
 
+func encodeStackContract(event events.Event) ([]byte, bool, error) {
+	var p stackDeletionPayload
+	switch e := event.(type) {
+	case *events.StackOrphaned:
+		p = stackDeletionPayload{Stack: e.StackName, Revision: e.Revision, RequestID: e.RequestID, URL: e.URL}
+	case *events.StackDeletion:
+		p = stackDeletionPayload{
+			RequestID: e.RequestID, Stack: e.StackName, Revision: e.Revision, Actor: e.Actor, Reason: e.Reason, URL: e.URL,
+		}
+	default:
+		return nil, false, nil
+	}
+	payload, err := json.Marshal(p)
+	return payload, true, err
+}
+
 func encodeSyncPauseContract(event events.Event) ([]byte, bool, error) {
 	switch value := event.(type) {
 	case *events.SyncPaused:
@@ -124,12 +145,22 @@ func Decode(typ events.TypeName, version int, payload []byte) (events.Event, err
 		return event, err
 	}
 	switch typ { //nolint:exhaustive // Failure events are decoded by decodeDeploymentFailure above.
+	case events.TypeNameStackOrphaned:
+		return decodeAs(payload, func(p stackDeletionPayload) events.Event {
+			return &events.StackOrphaned{StackName: p.Stack, Revision: p.Revision, RequestID: p.RequestID, URL: p.URL}
+		})
+	case events.TypeNameStackDeletionConfirmed,
+		events.TypeNameStackDeletionCancelled,
+		events.TypeNameStackUnmanaged,
+		events.TypeNameStackDeleted,
+		events.TypeNameStackDeletionFailed:
+		return decodeAs(payload, func(p stackDeletionPayload) events.Event {
+			kind, _ := events.ParseType(string(typ))
+			return &events.StackDeletion{Kind: kind, RequestID: p.RequestID, StackName: p.Stack, Revision: p.Revision,
+				Actor: p.Actor, Reason: p.Reason, URL: p.URL}
+		})
 	case events.TypeNameSyncPaused, events.TypeNameSyncResumed, events.TypeNameSyncPauseExpired:
 		return decodeSyncPause(typ, payload)
-	case events.TypeNameStackOrphaned:
-		return decodeAs(payload, func(p stackOrphanedPayload) events.Event {
-			return &events.StackOrphaned{StackName: p.Stack, Revision: p.Revision}
-		})
 	case events.TypeNameConfigurationChanged:
 		return decodeConfigurationChanged(payload)
 	case events.TypeNameGitPullFailed:

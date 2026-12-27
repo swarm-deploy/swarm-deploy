@@ -6,14 +6,29 @@ type StackOrphaned struct {
 	StackName string
 	// Revision is the accepted Git commit where the absence was detected.
 	Revision string
+	// RequestID identifies the review opened for this removal, when available.
+	RequestID string
+	// URL opens the read-only review when a public origin is configured.
+	URL string
 }
 
 func (e *StackOrphaned) Type() Type { return TypeStackOrphaned }
 
 func (e *StackOrphaned) Message() string {
-	return "Stack " + e.StackName + " was removed from GitOps at " + e.Revision + ". Swarm resources were kept."
+	msg := "Stack " + e.StackName + " was removed from GitOps at " + e.Revision + ". Swarm resources were kept."
+	if e.URL != "" {
+		msg += " " + e.URL
+	}
+	return msg
 }
 
 func (e *StackOrphaned) Details() map[string]string {
-	return map[string]string{AttributeStackName: e.StackName, "revision": e.Revision}
+	details := map[string]string{AttributeStackName: e.StackName, "revision": e.Revision}
+	if e.RequestID != "" {
+		details["request_id"] = e.RequestID
+	}
+	if e.URL != "" {
+		details["url"] = e.URL
+	}
+	return details
 }

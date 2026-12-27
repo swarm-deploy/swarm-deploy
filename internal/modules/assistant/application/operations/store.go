@@ -32,6 +32,8 @@ type CronStartPlan struct {
 
 // PendingOperation is conversation-scoped transient state for a mutating action.
 type PendingOperation struct {
+	// Decision contains only the reviewed server fingerprint and request identity.
+	Decision usecase.StackDecision
 	// Type is the requested operation.
 	Type OperationType
 	// Stage is the current deterministic workflow stage.
@@ -113,7 +115,7 @@ func (s *pendingOperationStore) claim(conversationID string, expected PendingOpe
 		current.Target != expected.Target || current.Stack != expected.Stack ||
 		current.Service != expected.Service || !current.ExpiresAt.Equal(expected.ExpiresAt) ||
 		current.SelfHealPlan != expected.SelfHealPlan ||
-		current.ImagePinPlan != expected.ImagePinPlan ||
+		current.Decision != expected.Decision || current.ImagePinPlan != expected.ImagePinPlan ||
 		current.CronStartPlan != expected.CronStartPlan ||
 		!equalOptionalUint64(current.Replicas, expected.Replicas) {
 		return false
