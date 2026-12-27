@@ -10,9 +10,13 @@ and [test environment](../testenv/README.md#enable-storage-on-the-dedicated-test
 
 Open **Cluster → Storage** to see available space, read-only filesystems and
 the estimated time until a filesystem fills. Follow a node link to inspect its
-filesystems, inode counts and volumes. Select a volume from either page to see
-its history and consumers. Use the node ID and volume name together. Two nodes
-can have different local volumes with the same name.
+filesystems and volumes. Expand the inode and volume summary for inode counts
+and the volume breakdown. Filter the volume table by mount point or choose
+**Filesystem unknown** to find volumes without a confirmed binding.
+
+Select a volume from either page to see its history and consumers. Use the
+node ID and volume name together. Two nodes can have different local volumes
+with the same name.
 
 ## Check coverage before comparing totals
 
@@ -32,14 +36,15 @@ reflects the host mount. The volume breakdown is an estimate. Missing bindings,
 unknown sizes, stale snapshots or inconsistent totals can prevent a breakdown.
 
 Volume sizes count allocated bytes. A zero is a measured value. An absent size
-means no successful measurement is available. Compare the inventory time with
-the separate measurement time. A timeout or error can leave the last successful
+means no successful measurement is available. Expand **Details** in the volume
+profile to compare snapshot times with the last successful measurement.
+A timeout or error can leave the last successful
 size visible. The total includes only measured volumes. Recreating a volume
 with a different Docker creation time starts a new history.
 
 ## Check attachments and placement
 
-The table filters by node, stack, service and attachment status. Stack and
+The cluster table filters by node, stack, service and attachment status. Stack and
 service must match the same container attachment. A volume can have several
 mount paths. **No attachments** means the last inventory found no local
 container mounts. A service scaled to zero may still reference the volume name.
