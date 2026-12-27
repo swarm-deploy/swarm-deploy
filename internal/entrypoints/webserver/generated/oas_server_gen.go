@@ -46,6 +46,10 @@ type Handler interface {
 	//
 	// GET /api/v1/cluster/events/{id}
 	GetClusterJournalEvent(ctx context.Context, params GetClusterJournalEventParams) (GetClusterJournalEventRes, error)
+	// GetClusterStorageOverview implements getClusterStorageOverview operation.
+	//
+	// GET /api/v1/swarm/storage
+	GetClusterStorageOverview(ctx context.Context) (GetClusterStorageOverviewRes, error)
 	// GetConfig implements getConfig operation.
 	//
 	// GET /api/v1/config
@@ -86,6 +90,10 @@ type Handler interface {
 	//
 	// GET /api/v1/nodes/{id}
 	GetNode(ctx context.Context, params GetNodeParams) (GetNodeRes, error)
+	// GetNodeStorageDetail implements getNodeStorageDetail operation.
+	//
+	// GET /api/v1/swarm/nodes/{node}/storage
+	GetNodeStorageDetail(ctx context.Context, params GetNodeStorageDetailParams) (GetNodeStorageDetailRes, error)
 	// GetNodeTopConsumers implements getNodeTopConsumers operation.
 	//
 	// GET /api/v1/nodes/{nodeId}/top-consumers
@@ -146,6 +154,10 @@ type Handler interface {
 	//
 	// GET /api/v1/swarm/tasks/{taskId}/resource-timeline
 	GetTaskResourceTimeline(ctx context.Context, params GetTaskResourceTimelineParams) (GetTaskResourceTimelineRes, error)
+	// GetVolumeProfile implements getVolumeProfile operation.
+	//
+	// GET /api/v1/swarm/nodes/{node}/storage/volumes/{volume}
+	GetVolumeProfile(ctx context.Context, params GetVolumeProfileParams) (GetVolumeProfileRes, error)
 	// ListAlerts implements listAlerts operation.
 	//
 	// GET /api/v1/alerts
@@ -154,6 +166,10 @@ type Handler interface {
 	//
 	// GET /api/v1/cluster/events
 	ListClusterJournalEvents(ctx context.Context, params ListClusterJournalEventsParams) (ListClusterJournalEventsRes, error)
+	// ListClusterVolumes implements listClusterVolumes operation.
+	//
+	// GET /api/v1/swarm/storage/volumes
+	ListClusterVolumes(ctx context.Context, params ListClusterVolumesParams) (ListClusterVolumesRes, error)
 	// ListCronRunArtifacts implements listCronRunArtifacts operation.
 	//
 	// GET /api/v1/cron/runs/{runID}/artifacts

@@ -164,7 +164,7 @@ var modules = []module{
 		Initialize: func(ctx context.Context, cfg *config.Config, cnt *container) error {
 			mod, err := assistant.InitModule(
 				ctx, cfg, cnt, cnt.AssistantTexts, cnt.ServiceSelfHealChanger, cnt.ServiceImagePinner,
-				cnt.ReleaseManagement.Store, cnt.ResourceProfiles, cnt.Cron.Launcher,
+				cnt.ReleaseManagement.Store, cnt.ResourceProfiles, cnt.StorageProfiles, cnt.Cron.Launcher,
 			)
 			if err != nil {
 				return err
@@ -186,6 +186,9 @@ func deploymentModuleConfig(cfg *config.Config) deployments.ModuleConfig {
 }
 
 func initializeUseCases(_ context.Context, cfg *config.Config, cnt *container) error {
+	if cnt.Cluster.Storage != nil {
+		cnt.StorageProfiles = usecase.NewStorage(cnt.Cluster.Storage, cnt.Swarm.Nodes, cnt.Swarm.Services)
+	}
 	if cnt.Cluster.ResourceProfiles != nil {
 		cnt.ResourceProfiles = usecase.NewResourceProfiles(
 			cnt.Cluster.ResourceProfiles, cnt.Resources.ServiceStore, cnt.Swarm.Services, cnt.Swarm.Nodes,
@@ -323,6 +326,7 @@ func main() {
 		assistantTexts,
 		cnt.TaskLogs,
 		cnt.ResourceProfiles,
+		cnt.StorageProfiles,
 	)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to init web server", slog.Any("err", err))
@@ -525,6 +529,8 @@ type container struct {
 	ServiceImagePinner *usecase.ServiceImagePinner
 	// ResourceProfiles provides optional enriched Node Journal metrics.
 	ResourceProfiles *usecase.ResourceProfiles
+	// StorageProfiles provides optional storage observations and placement recommendations.
+	StorageProfiles *usecase.Storage
 }
 
 // GetStorage returns the shared application database.

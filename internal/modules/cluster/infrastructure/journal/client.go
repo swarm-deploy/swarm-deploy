@@ -24,6 +24,7 @@ type Client struct {
 	connection *grpc.ClientConn
 	reader     nodejournalv1.JournalReadServiceClient
 	profiles   metricsv1.ResourceProfileServiceClient
+	storage    metricsv1.StorageProfileServiceClient
 }
 
 var _ domain.JournalReader = (*Client)(nil)
@@ -38,6 +39,7 @@ func NewClient(endpoint string) (*Client, error) {
 		connection: connection,
 		reader:     nodejournalv1.NewJournalReadServiceClient(connection),
 		profiles:   metricsv1.NewResourceProfileServiceClient(connection),
+		storage:    metricsv1.NewStorageProfileServiceClient(connection),
 	}, nil
 }
 

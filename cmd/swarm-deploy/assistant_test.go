@@ -122,5 +122,5 @@ func initTestAssistant(t *testing.T, dbs *storage.SQLiteDatabases, bus dispatche
 		Event:     &event.Module{Dispatcher: bus},
 		Metrics:   metrics.NewGroup(metrics.CreateGroupParams{Assistant: true}),
 	}
-	return assistant.InitModule(t.Context(), cfg, cnt, localizer, nil, nil, nil, nil, nil)
+	return assistant.InitModule(t.Context(), cfg, cnt, localizer, nil, nil, nil, nil, nil, nil)
 }

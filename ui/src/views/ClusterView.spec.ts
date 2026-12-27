@@ -186,7 +186,7 @@ describe("ClusterView stale worker hint", () => {
     wrapper.unmount();
   });
 
-  it("adds the Events tab only when Node Journal is configured", async () => {
+  it("adds Storage and Events tabs only when Node Journal is configured", async () => {
     vi.mocked(fetchClusterInfo).mockResolvedValue({ journal_enabled: true });
     vi.mocked(fetchNodes).mockResolvedValue({ nodes: [] });
 
@@ -194,7 +194,7 @@ describe("ClusterView stale worker hint", () => {
     await flushPromises();
 
     expect(wrapper.find(".cluster-header h2").text()).toBe("Cluster");
-    expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["Nodes", "Events"]);
+    expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["Nodes", "Storage", "Events"]);
     expect(wrapper.find(".nodes-header").exists()).toBe(false);
     expect(wrapper.find(".node-events-header").exists()).toBe(false);
     wrapper.unmount();

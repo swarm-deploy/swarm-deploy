@@ -18,6 +18,7 @@ import AppPanel from "../components/common/AppPanel.vue";
 import AppStatusBadge from "../components/common/AppStatusBadge.vue";
 import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
+import NodeStoragePanel from "../components/cluster/NodeStoragePanel.vue";
 import AppTabs from "../components/common/AppTabs.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";
@@ -28,7 +29,7 @@ import { journalEventName, journalEventSummary } from "../utils/clusterJournal";
 import { formatBytes, formatDate, formatNanoCPU, formatRelativeTime } from "../utils/format";
 import NodeEventsView from "./NodeEventsView.vue";
 
-type NodeTab = "overview" | "tasks" | "events";
+type NodeTab = "overview" | "tasks" | "events" | "storage";
 interface NodeTaskRow { service: SwarmService; task: ServiceRealtimeTask }
 
 const route = useRoute();
@@ -59,9 +60,10 @@ let taskRequest = 0;
 const tabs = computed(() => [
   { value: "overview", label: t("common.overview"), id: "node-overview-tab", panelId: "node-overview-panel" },
   { value: "tasks", label: t("cluster.nodeDetails.tasks"), id: "node-tasks-tab", panelId: "node-tasks-panel" },
-  ...(journalEnabled.value ? [{ value: "events", label: t("cluster.eventsTab"), id: "node-events-tab", panelId: "node-events-panel" }] : []),
+  ...(journalEnabled.value ? [{ value: "storage", label: t("storage.tab"), id: "node-storage-tab", panelId: "node-storage-panel" }, { value: "events", label: t("cluster.eventsTab"), id: "node-events-tab", panelId: "node-events-panel" }] : []),
 ]);
 const activeTab = computed<NodeTab>(() => {
+  if (route.query.tab === "storage" && journalEnabled.value) return "storage";
   if (route.query.tab === "tasks") return "tasks";
   if (route.query.tab === "events" && journalEnabled.value) return "events";
   return "overview";
@@ -79,8 +81,8 @@ const availableRAM = computed(() => headroom.value ? headroom.value.free_mem_mb 
 const resourceTooltip = computed(() => t(headroom.value ? "cluster.nodeDetails.resourceSource" : "cluster.nodeDetails.resourceFallback"));
 
 function selectTab(tab: string): void {
-  if (tab !== "overview" && tab !== "tasks" && tab !== "events") return;
-  if (tab === "events" && !journalEnabled.value) return;
+  if (tab !== "overview" && tab !== "tasks" && tab !== "events" && tab !== "storage") return;
+  if ((tab === "events" || tab === "storage") && !journalEnabled.value) return;
   const query = { ...route.query };
   if (tab === "overview") delete query.tab;
   else query.tab = tab;
@@ -224,7 +226,7 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
     <AppTableEmpty v-else-if="loadError" role="alert" :message="loadError" />
 
     <template v-else-if="node">
-      <AppTabs :model-value="activeTab" :tabs="tabs" :label="t('cluster.nodeDetails.tabs')" @update:model-value="selectTab" />
+      <AppTabs class="node-tabs" :model-value="activeTab" :tabs="tabs" :label="t('cluster.nodeDetails.tabs')" @update:model-value="selectTab" />
 
       <div v-show="activeTab === 'overview'" id="node-overview-panel" class="node-dossier" role="tabpanel" aria-labelledby="node-overview-tab">
         <div class="node-primary">
@@ -296,6 +298,10 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
         </AppPanel>
       </section>
 
+      <section v-if="activeTab === 'storage'" id="node-storage-panel" role="tabpanel" aria-labelledby="node-storage-tab">
+        <NodeStoragePanel :key="nodeID" :node-id="nodeID" />
+      </section>
+
       <section v-if="journalEnabled && activeTab === 'events'" id="node-events-panel" role="tabpanel" aria-labelledby="node-events-tab">
         <NodeEventsView :nodes="[node]" :node-id="node.id" />
       </section>
@@ -355,5 +361,9 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
 @container service-details-page (max-width: 490px) {
   .node-heading-icon { display: none; }
   :deep(.node-metadata-label) { width: clamp(94px, 35%, 126px); }
+}
+@container service-details-page (max-width: 340px) {
+  .node-tabs { gap: 2px; flex-wrap: wrap; }
+  .node-tabs :deep(.app-tabs-tab) { padding-inline: 5px; }
 }
 </style>

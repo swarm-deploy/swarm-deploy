@@ -1,0 +1,119 @@
+.storage-table {
+  container: storage / inline-size;
+}
+
+.storage-table td,
+.storage-table th {
+  overflow-wrap: anywhere;
+}
+
+.storage-table .storage-link {
+  min-height: 28px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--interactive-primary);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.storage-table .storage-link:hover {
+  transform: none;
+  filter: none;
+}
+
+.storage-table .storage-link:hover,
+.storage-table .storage-link[aria-pressed="true"] span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.storage-table .app-status-badge {
+  max-width: 100%;
+  white-space: normal;
+}
+
+@container storage (max-width: 760px) {
+  .storage-table .app-table,
+  .storage-table tbody {
+    display: block;
+  }
+
+  .storage-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .storage-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .storage-table .app-table tbody tr > td,
+  .storage-table .app-table tbody tr:last-child > td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .storage-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-size: .75rem;
+    color: var(--muted);
+  }
+
+  .storage-table .storage-wide {
+    grid-column: 1 / -1;
+  }
+
+  .storage-table .storage-end {
+    grid-area: 1 / 2;
+    text-align: end;
+  }
+
+  .storage-table .storage-node,
+  .storage-table .storage-device {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .storage-table .storage-device small { font-weight: normal; }
+
+  .storage-table .storage-node small {
+    margin: 0;
+  }
+
+  .storage-table .volume-size,
+  .storage-table .storage-link,
+  .storage-table .storage-node a {
+    font-weight: 600;
+  }
+
+  .storage-table .volume-size { line-height: 28px; }
+
+  .storage-table .volume-node {
+    display: flex;
+    gap: 8px;
+  }
+
+  .storage-table .storage-empty-mounts {
+    display: none;
+  }
+
+  .storage-mounts td {
+    font-size: .82rem;
+  }
+}

@@ -4166,6 +4166,172 @@ func (s *ClusterJournalSeverity) UnmarshalText(data []byte) error {
 	}
 }
 
+// Ref: #/components/schemas/ClusterStorageOverview
+type ClusterStorageOverview struct {
+	TotalDiskBytes             uint64             `json:"total_disk_bytes"`
+	UsedDiskBytes              uint64             `json:"used_disk_bytes"`
+	AvailableDiskBytes         uint64             `json:"available_disk_bytes"`
+	TotalVolumesBytes          uint64             `json:"total_volumes_bytes"`
+	UnusedBytes                uint64             `json:"unused_bytes"`
+	TotalVolumesCount          uint32             `json:"total_volumes_count"`
+	UnusedVolumesCount         uint32             `json:"unused_volumes_count"`
+	Nodes                      []NodeStorageBrief `json:"nodes"`
+	MeasuredVolumesCount       uint32             `json:"measured_volumes_count"`
+	MeasuredUnusedVolumesCount uint32             `json:"measured_unused_volumes_count"`
+	ExpectedNodes              uint32             `json:"expected_nodes"`
+	FreshFilesystemsNodes      uint32             `json:"fresh_filesystems_nodes"`
+	FreshVolumesNodes          uint32             `json:"fresh_volumes_nodes"`
+}
+
+// GetTotalDiskBytes returns the value of TotalDiskBytes.
+func (s *ClusterStorageOverview) GetTotalDiskBytes() uint64 {
+	return s.TotalDiskBytes
+}
+
+// GetUsedDiskBytes returns the value of UsedDiskBytes.
+func (s *ClusterStorageOverview) GetUsedDiskBytes() uint64 {
+	return s.UsedDiskBytes
+}
+
+// GetAvailableDiskBytes returns the value of AvailableDiskBytes.
+func (s *ClusterStorageOverview) GetAvailableDiskBytes() uint64 {
+	return s.AvailableDiskBytes
+}
+
+// GetTotalVolumesBytes returns the value of TotalVolumesBytes.
+func (s *ClusterStorageOverview) GetTotalVolumesBytes() uint64 {
+	return s.TotalVolumesBytes
+}
+
+// GetUnusedBytes returns the value of UnusedBytes.
+func (s *ClusterStorageOverview) GetUnusedBytes() uint64 {
+	return s.UnusedBytes
+}
+
+// GetTotalVolumesCount returns the value of TotalVolumesCount.
+func (s *ClusterStorageOverview) GetTotalVolumesCount() uint32 {
+	return s.TotalVolumesCount
+}
+
+// GetUnusedVolumesCount returns the value of UnusedVolumesCount.
+func (s *ClusterStorageOverview) GetUnusedVolumesCount() uint32 {
+	return s.UnusedVolumesCount
+}
+
+// GetNodes returns the value of Nodes.
+func (s *ClusterStorageOverview) GetNodes() []NodeStorageBrief {
+	return s.Nodes
+}
+
+// GetMeasuredVolumesCount returns the value of MeasuredVolumesCount.
+func (s *ClusterStorageOverview) GetMeasuredVolumesCount() uint32 {
+	return s.MeasuredVolumesCount
+}
+
+// GetMeasuredUnusedVolumesCount returns the value of MeasuredUnusedVolumesCount.
+func (s *ClusterStorageOverview) GetMeasuredUnusedVolumesCount() uint32 {
+	return s.MeasuredUnusedVolumesCount
+}
+
+// GetExpectedNodes returns the value of ExpectedNodes.
+func (s *ClusterStorageOverview) GetExpectedNodes() uint32 {
+	return s.ExpectedNodes
+}
+
+// GetFreshFilesystemsNodes returns the value of FreshFilesystemsNodes.
+func (s *ClusterStorageOverview) GetFreshFilesystemsNodes() uint32 {
+	return s.FreshFilesystemsNodes
+}
+
+// GetFreshVolumesNodes returns the value of FreshVolumesNodes.
+func (s *ClusterStorageOverview) GetFreshVolumesNodes() uint32 {
+	return s.FreshVolumesNodes
+}
+
+// SetTotalDiskBytes sets the value of TotalDiskBytes.
+func (s *ClusterStorageOverview) SetTotalDiskBytes(val uint64) {
+	s.TotalDiskBytes = val
+}
+
+// SetUsedDiskBytes sets the value of UsedDiskBytes.
+func (s *ClusterStorageOverview) SetUsedDiskBytes(val uint64) {
+	s.UsedDiskBytes = val
+}
+
+// SetAvailableDiskBytes sets the value of AvailableDiskBytes.
+func (s *ClusterStorageOverview) SetAvailableDiskBytes(val uint64) {
+	s.AvailableDiskBytes = val
+}
+
+// SetTotalVolumesBytes sets the value of TotalVolumesBytes.
+func (s *ClusterStorageOverview) SetTotalVolumesBytes(val uint64) {
+	s.TotalVolumesBytes = val
+}
+
+// SetUnusedBytes sets the value of UnusedBytes.
+func (s *ClusterStorageOverview) SetUnusedBytes(val uint64) {
+	s.UnusedBytes = val
+}
+
+// SetTotalVolumesCount sets the value of TotalVolumesCount.
+func (s *ClusterStorageOverview) SetTotalVolumesCount(val uint32) {
+	s.TotalVolumesCount = val
+}
+
+// SetUnusedVolumesCount sets the value of UnusedVolumesCount.
+func (s *ClusterStorageOverview) SetUnusedVolumesCount(val uint32) {
+	s.UnusedVolumesCount = val
+}
+
+// SetNodes sets the value of Nodes.
+func (s *ClusterStorageOverview) SetNodes(val []NodeStorageBrief) {
+	s.Nodes = val
+}
+
+// SetMeasuredVolumesCount sets the value of MeasuredVolumesCount.
+func (s *ClusterStorageOverview) SetMeasuredVolumesCount(val uint32) {
+	s.MeasuredVolumesCount = val
+}
+
+// SetMeasuredUnusedVolumesCount sets the value of MeasuredUnusedVolumesCount.
+func (s *ClusterStorageOverview) SetMeasuredUnusedVolumesCount(val uint32) {
+	s.MeasuredUnusedVolumesCount = val
+}
+
+// SetExpectedNodes sets the value of ExpectedNodes.
+func (s *ClusterStorageOverview) SetExpectedNodes(val uint32) {
+	s.ExpectedNodes = val
+}
+
+// SetFreshFilesystemsNodes sets the value of FreshFilesystemsNodes.
+func (s *ClusterStorageOverview) SetFreshFilesystemsNodes(val uint32) {
+	s.FreshFilesystemsNodes = val
+}
+
+// SetFreshVolumesNodes sets the value of FreshVolumesNodes.
+func (s *ClusterStorageOverview) SetFreshVolumesNodes(val uint32) {
+	s.FreshVolumesNodes = val
+}
+
+func (*ClusterStorageOverview) getClusterStorageOverviewRes() {}
+
+// Ref: #/components/schemas/ClusterVolumes
+type ClusterVolumes struct {
+	Volumes []VolumeSummary `json:"volumes"`
+}
+
+// GetVolumes returns the value of Volumes.
+func (s *ClusterVolumes) GetVolumes() []VolumeSummary {
+	return s.Volumes
+}
+
+// SetVolumes sets the value of Volumes.
+func (s *ClusterVolumes) SetVolumes(val []VolumeSummary) {
+	s.Volumes = val
+}
+
+func (*ClusterVolumes) listClusterVolumesRes() {}
+
 // Ref: #/components/schemas/ConfiguredResources
 type ConfiguredResources struct {
 	// CPULimit is the configured limit in cores.
@@ -7394,6 +7560,16 @@ type GetClusterJournalEventNotFound struct{}
 
 func (*GetClusterJournalEventNotFound) getClusterJournalEventRes() {}
 
+// GetClusterStorageOverviewBadRequest is response for GetClusterStorageOverview operation.
+type GetClusterStorageOverviewBadRequest struct{}
+
+func (*GetClusterStorageOverviewBadRequest) getClusterStorageOverviewRes() {}
+
+// GetClusterStorageOverviewServiceUnavailable is response for GetClusterStorageOverview operation.
+type GetClusterStorageOverviewServiceUnavailable struct{}
+
+func (*GetClusterStorageOverviewServiceUnavailable) getClusterStorageOverviewRes() {}
+
 // GetDeploymentInitJobLogsNotFound is response for GetDeploymentInitJobLogs operation.
 type GetDeploymentInitJobLogsNotFound struct{}
 
@@ -7444,6 +7620,16 @@ func (*GetNetworkNotFound) getNetworkRes() {}
 type GetNodeNotFound struct{}
 
 func (*GetNodeNotFound) getNodeRes() {}
+
+// GetNodeStorageDetailBadRequest is response for GetNodeStorageDetail operation.
+type GetNodeStorageDetailBadRequest struct{}
+
+func (*GetNodeStorageDetailBadRequest) getNodeStorageDetailRes() {}
+
+// GetNodeStorageDetailServiceUnavailable is response for GetNodeStorageDetail operation.
+type GetNodeStorageDetailServiceUnavailable struct{}
+
+func (*GetNodeStorageDetailServiceUnavailable) getNodeStorageDetailRes() {}
 
 // GetNodeTopConsumersBadGateway is response for GetNodeTopConsumers operation.
 type GetNodeTopConsumersBadGateway struct{}
@@ -7727,6 +7913,21 @@ func (s *GetTaskResourceTimelineWindow) UnmarshalText(data []byte) error {
 		return errors.Errorf("invalid value: %q", data)
 	}
 }
+
+// GetVolumeProfileBadRequest is response for GetVolumeProfile operation.
+type GetVolumeProfileBadRequest struct{}
+
+func (*GetVolumeProfileBadRequest) getVolumeProfileRes() {}
+
+// GetVolumeProfileNotFound is response for GetVolumeProfile operation.
+type GetVolumeProfileNotFound struct{}
+
+func (*GetVolumeProfileNotFound) getVolumeProfileRes() {}
+
+// GetVolumeProfileServiceUnavailable is response for GetVolumeProfile operation.
+type GetVolumeProfileServiceUnavailable struct{}
+
+func (*GetVolumeProfileServiceUnavailable) getVolumeProfileRes() {}
 
 // Ref: #/components/schemas/GitCommitDetailsResponse
 type GitCommitDetailsResponse struct {
@@ -8238,6 +8439,64 @@ func (*ListClusterJournalEventsBadRequest) listClusterJournalEventsRes() {}
 type ListClusterJournalEventsNotFound struct{}
 
 func (*ListClusterJournalEventsNotFound) listClusterJournalEventsRes() {}
+
+// ListClusterVolumesBadRequest is response for ListClusterVolumes operation.
+type ListClusterVolumesBadRequest struct{}
+
+func (*ListClusterVolumesBadRequest) listClusterVolumesRes() {}
+
+// ListClusterVolumesServiceUnavailable is response for ListClusterVolumes operation.
+type ListClusterVolumesServiceUnavailable struct{}
+
+func (*ListClusterVolumesServiceUnavailable) listClusterVolumesRes() {}
+
+type ListClusterVolumesStatus string
+
+const (
+	ListClusterVolumesStatusINUSE           ListClusterVolumesStatus = "IN_USE"
+	ListClusterVolumesStatusATTACHEDSTOPPED ListClusterVolumesStatus = "ATTACHED_STOPPED"
+	ListClusterVolumesStatusUNUSED          ListClusterVolumesStatus = "UNUSED"
+)
+
+// AllValues returns all ListClusterVolumesStatus values.
+func (ListClusterVolumesStatus) AllValues() []ListClusterVolumesStatus {
+	return []ListClusterVolumesStatus{
+		ListClusterVolumesStatusINUSE,
+		ListClusterVolumesStatusATTACHEDSTOPPED,
+		ListClusterVolumesStatusUNUSED,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ListClusterVolumesStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case ListClusterVolumesStatusINUSE:
+		return []byte(s), nil
+	case ListClusterVolumesStatusATTACHEDSTOPPED:
+		return []byte(s), nil
+	case ListClusterVolumesStatusUNUSED:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ListClusterVolumesStatus) UnmarshalText(data []byte) error {
+	switch ListClusterVolumesStatus(data) {
+	case ListClusterVolumesStatusINUSE:
+		*s = ListClusterVolumesStatusINUSE
+		return nil
+	case ListClusterVolumesStatusATTACHEDSTOPPED:
+		*s = ListClusterVolumesStatusATTACHEDSTOPPED
+		return nil
+	case ListClusterVolumesStatusUNUSED:
+		*s = ListClusterVolumesStatusUNUSED
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 type ListCronRunArtifactsBadRequest CronError
 
@@ -8892,6 +9151,212 @@ func (o NilInt) Or(d int) int {
 	return d
 }
 
+// Ref: #/components/schemas/NodeFilesystemProfile
+type NodeFilesystemProfile struct {
+	Current                    NodeFilesystemSnapshot `json:"current"`
+	UsagePercent               OptFloat64             `json:"usage_percent"`
+	InodeUsagePercent          OptFloat64             `json:"inode_usage_percent"`
+	VolumesBytes               OptUint64              `json:"volumes_bytes"`
+	UnattributedBytes          OptUint64              `json:"unattributed_bytes"`
+	GrowthBytesPerDay7d        OptFloat64             `json:"growth_bytes_per_day_7d"`
+	DaysToFull                 OptFloat64             `json:"days_to_full"`
+	BreakdownUnavailableReason string                 `json:"breakdown_unavailable_reason"`
+}
+
+// GetCurrent returns the value of Current.
+func (s *NodeFilesystemProfile) GetCurrent() NodeFilesystemSnapshot {
+	return s.Current
+}
+
+// GetUsagePercent returns the value of UsagePercent.
+func (s *NodeFilesystemProfile) GetUsagePercent() OptFloat64 {
+	return s.UsagePercent
+}
+
+// GetInodeUsagePercent returns the value of InodeUsagePercent.
+func (s *NodeFilesystemProfile) GetInodeUsagePercent() OptFloat64 {
+	return s.InodeUsagePercent
+}
+
+// GetVolumesBytes returns the value of VolumesBytes.
+func (s *NodeFilesystemProfile) GetVolumesBytes() OptUint64 {
+	return s.VolumesBytes
+}
+
+// GetUnattributedBytes returns the value of UnattributedBytes.
+func (s *NodeFilesystemProfile) GetUnattributedBytes() OptUint64 {
+	return s.UnattributedBytes
+}
+
+// GetGrowthBytesPerDay7d returns the value of GrowthBytesPerDay7d.
+func (s *NodeFilesystemProfile) GetGrowthBytesPerDay7d() OptFloat64 {
+	return s.GrowthBytesPerDay7d
+}
+
+// GetDaysToFull returns the value of DaysToFull.
+func (s *NodeFilesystemProfile) GetDaysToFull() OptFloat64 {
+	return s.DaysToFull
+}
+
+// GetBreakdownUnavailableReason returns the value of BreakdownUnavailableReason.
+func (s *NodeFilesystemProfile) GetBreakdownUnavailableReason() string {
+	return s.BreakdownUnavailableReason
+}
+
+// SetCurrent sets the value of Current.
+func (s *NodeFilesystemProfile) SetCurrent(val NodeFilesystemSnapshot) {
+	s.Current = val
+}
+
+// SetUsagePercent sets the value of UsagePercent.
+func (s *NodeFilesystemProfile) SetUsagePercent(val OptFloat64) {
+	s.UsagePercent = val
+}
+
+// SetInodeUsagePercent sets the value of InodeUsagePercent.
+func (s *NodeFilesystemProfile) SetInodeUsagePercent(val OptFloat64) {
+	s.InodeUsagePercent = val
+}
+
+// SetVolumesBytes sets the value of VolumesBytes.
+func (s *NodeFilesystemProfile) SetVolumesBytes(val OptUint64) {
+	s.VolumesBytes = val
+}
+
+// SetUnattributedBytes sets the value of UnattributedBytes.
+func (s *NodeFilesystemProfile) SetUnattributedBytes(val OptUint64) {
+	s.UnattributedBytes = val
+}
+
+// SetGrowthBytesPerDay7d sets the value of GrowthBytesPerDay7d.
+func (s *NodeFilesystemProfile) SetGrowthBytesPerDay7d(val OptFloat64) {
+	s.GrowthBytesPerDay7d = val
+}
+
+// SetDaysToFull sets the value of DaysToFull.
+func (s *NodeFilesystemProfile) SetDaysToFull(val OptFloat64) {
+	s.DaysToFull = val
+}
+
+// SetBreakdownUnavailableReason sets the value of BreakdownUnavailableReason.
+func (s *NodeFilesystemProfile) SetBreakdownUnavailableReason(val string) {
+	s.BreakdownUnavailableReason = val
+}
+
+// Ref: #/components/schemas/NodeFilesystemSnapshot
+type NodeFilesystemSnapshot struct {
+	Device         string `json:"device"`
+	MountPoint     string `json:"mount_point"`
+	FsType         string `json:"fs_type"`
+	TotalBytes     uint64 `json:"total_bytes"`
+	UsedBytes      uint64 `json:"used_bytes"`
+	AvailableBytes uint64 `json:"available_bytes"`
+	InodesTotal    uint64 `json:"inodes_total"`
+	InodesUsed     uint64 `json:"inodes_used"`
+	InodesFree     uint64 `json:"inodes_free"`
+	ReadOnly       bool   `json:"read_only"`
+}
+
+// GetDevice returns the value of Device.
+func (s *NodeFilesystemSnapshot) GetDevice() string {
+	return s.Device
+}
+
+// GetMountPoint returns the value of MountPoint.
+func (s *NodeFilesystemSnapshot) GetMountPoint() string {
+	return s.MountPoint
+}
+
+// GetFsType returns the value of FsType.
+func (s *NodeFilesystemSnapshot) GetFsType() string {
+	return s.FsType
+}
+
+// GetTotalBytes returns the value of TotalBytes.
+func (s *NodeFilesystemSnapshot) GetTotalBytes() uint64 {
+	return s.TotalBytes
+}
+
+// GetUsedBytes returns the value of UsedBytes.
+func (s *NodeFilesystemSnapshot) GetUsedBytes() uint64 {
+	return s.UsedBytes
+}
+
+// GetAvailableBytes returns the value of AvailableBytes.
+func (s *NodeFilesystemSnapshot) GetAvailableBytes() uint64 {
+	return s.AvailableBytes
+}
+
+// GetInodesTotal returns the value of InodesTotal.
+func (s *NodeFilesystemSnapshot) GetInodesTotal() uint64 {
+	return s.InodesTotal
+}
+
+// GetInodesUsed returns the value of InodesUsed.
+func (s *NodeFilesystemSnapshot) GetInodesUsed() uint64 {
+	return s.InodesUsed
+}
+
+// GetInodesFree returns the value of InodesFree.
+func (s *NodeFilesystemSnapshot) GetInodesFree() uint64 {
+	return s.InodesFree
+}
+
+// GetReadOnly returns the value of ReadOnly.
+func (s *NodeFilesystemSnapshot) GetReadOnly() bool {
+	return s.ReadOnly
+}
+
+// SetDevice sets the value of Device.
+func (s *NodeFilesystemSnapshot) SetDevice(val string) {
+	s.Device = val
+}
+
+// SetMountPoint sets the value of MountPoint.
+func (s *NodeFilesystemSnapshot) SetMountPoint(val string) {
+	s.MountPoint = val
+}
+
+// SetFsType sets the value of FsType.
+func (s *NodeFilesystemSnapshot) SetFsType(val string) {
+	s.FsType = val
+}
+
+// SetTotalBytes sets the value of TotalBytes.
+func (s *NodeFilesystemSnapshot) SetTotalBytes(val uint64) {
+	s.TotalBytes = val
+}
+
+// SetUsedBytes sets the value of UsedBytes.
+func (s *NodeFilesystemSnapshot) SetUsedBytes(val uint64) {
+	s.UsedBytes = val
+}
+
+// SetAvailableBytes sets the value of AvailableBytes.
+func (s *NodeFilesystemSnapshot) SetAvailableBytes(val uint64) {
+	s.AvailableBytes = val
+}
+
+// SetInodesTotal sets the value of InodesTotal.
+func (s *NodeFilesystemSnapshot) SetInodesTotal(val uint64) {
+	s.InodesTotal = val
+}
+
+// SetInodesUsed sets the value of InodesUsed.
+func (s *NodeFilesystemSnapshot) SetInodesUsed(val uint64) {
+	s.InodesUsed = val
+}
+
+// SetInodesFree sets the value of InodesFree.
+func (s *NodeFilesystemSnapshot) SetInodesFree(val uint64) {
+	s.InodesFree = val
+}
+
+// SetReadOnly sets the value of ReadOnly.
+func (s *NodeFilesystemSnapshot) SetReadOnly(val bool) {
+	s.ReadOnly = val
+}
+
 // Ref: #/components/schemas/NodeHeadroom
 type NodeHeadroom struct {
 	// Node CPU capacity in cores.
@@ -9135,6 +9600,204 @@ func (s *NodeLabelUpdateRequest) GetValue() string {
 func (s *NodeLabelUpdateRequest) SetValue(val string) {
 	s.Value = val
 }
+
+// Ref: #/components/schemas/NodeStorageBrief
+type NodeStorageBrief struct {
+	NodeID             string           `json:"node_id"`
+	TotalDiskBytes     uint64           `json:"total_disk_bytes"`
+	AvailableDiskBytes uint64           `json:"available_disk_bytes"`
+	MaxFsUsagePercent  OptFloat64       `json:"max_fs_usage_percent"`
+	MinDaysToFull      OptFloat64       `json:"min_days_to_full"`
+	UnusedBytes        uint64           `json:"unused_bytes"`
+	HasReadOnlyFs      bool             `json:"has_read_only_fs"`
+	FilesystemsState   OptSnapshotState `json:"filesystems_state"`
+	VolumesState       OptSnapshotState `json:"volumes_state"`
+	// Some filesystem capacity was excluded because distinct datasets can share one pool.
+	CapacityIncomplete bool   `json:"capacity_incomplete"`
+	Hostname           string `json:"hostname"`
+	Expected           bool   `json:"expected"`
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *NodeStorageBrief) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetTotalDiskBytes returns the value of TotalDiskBytes.
+func (s *NodeStorageBrief) GetTotalDiskBytes() uint64 {
+	return s.TotalDiskBytes
+}
+
+// GetAvailableDiskBytes returns the value of AvailableDiskBytes.
+func (s *NodeStorageBrief) GetAvailableDiskBytes() uint64 {
+	return s.AvailableDiskBytes
+}
+
+// GetMaxFsUsagePercent returns the value of MaxFsUsagePercent.
+func (s *NodeStorageBrief) GetMaxFsUsagePercent() OptFloat64 {
+	return s.MaxFsUsagePercent
+}
+
+// GetMinDaysToFull returns the value of MinDaysToFull.
+func (s *NodeStorageBrief) GetMinDaysToFull() OptFloat64 {
+	return s.MinDaysToFull
+}
+
+// GetUnusedBytes returns the value of UnusedBytes.
+func (s *NodeStorageBrief) GetUnusedBytes() uint64 {
+	return s.UnusedBytes
+}
+
+// GetHasReadOnlyFs returns the value of HasReadOnlyFs.
+func (s *NodeStorageBrief) GetHasReadOnlyFs() bool {
+	return s.HasReadOnlyFs
+}
+
+// GetFilesystemsState returns the value of FilesystemsState.
+func (s *NodeStorageBrief) GetFilesystemsState() OptSnapshotState {
+	return s.FilesystemsState
+}
+
+// GetVolumesState returns the value of VolumesState.
+func (s *NodeStorageBrief) GetVolumesState() OptSnapshotState {
+	return s.VolumesState
+}
+
+// GetCapacityIncomplete returns the value of CapacityIncomplete.
+func (s *NodeStorageBrief) GetCapacityIncomplete() bool {
+	return s.CapacityIncomplete
+}
+
+// GetHostname returns the value of Hostname.
+func (s *NodeStorageBrief) GetHostname() string {
+	return s.Hostname
+}
+
+// GetExpected returns the value of Expected.
+func (s *NodeStorageBrief) GetExpected() bool {
+	return s.Expected
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *NodeStorageBrief) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetTotalDiskBytes sets the value of TotalDiskBytes.
+func (s *NodeStorageBrief) SetTotalDiskBytes(val uint64) {
+	s.TotalDiskBytes = val
+}
+
+// SetAvailableDiskBytes sets the value of AvailableDiskBytes.
+func (s *NodeStorageBrief) SetAvailableDiskBytes(val uint64) {
+	s.AvailableDiskBytes = val
+}
+
+// SetMaxFsUsagePercent sets the value of MaxFsUsagePercent.
+func (s *NodeStorageBrief) SetMaxFsUsagePercent(val OptFloat64) {
+	s.MaxFsUsagePercent = val
+}
+
+// SetMinDaysToFull sets the value of MinDaysToFull.
+func (s *NodeStorageBrief) SetMinDaysToFull(val OptFloat64) {
+	s.MinDaysToFull = val
+}
+
+// SetUnusedBytes sets the value of UnusedBytes.
+func (s *NodeStorageBrief) SetUnusedBytes(val uint64) {
+	s.UnusedBytes = val
+}
+
+// SetHasReadOnlyFs sets the value of HasReadOnlyFs.
+func (s *NodeStorageBrief) SetHasReadOnlyFs(val bool) {
+	s.HasReadOnlyFs = val
+}
+
+// SetFilesystemsState sets the value of FilesystemsState.
+func (s *NodeStorageBrief) SetFilesystemsState(val OptSnapshotState) {
+	s.FilesystemsState = val
+}
+
+// SetVolumesState sets the value of VolumesState.
+func (s *NodeStorageBrief) SetVolumesState(val OptSnapshotState) {
+	s.VolumesState = val
+}
+
+// SetCapacityIncomplete sets the value of CapacityIncomplete.
+func (s *NodeStorageBrief) SetCapacityIncomplete(val bool) {
+	s.CapacityIncomplete = val
+}
+
+// SetHostname sets the value of Hostname.
+func (s *NodeStorageBrief) SetHostname(val string) {
+	s.Hostname = val
+}
+
+// SetExpected sets the value of Expected.
+func (s *NodeStorageBrief) SetExpected(val bool) {
+	s.Expected = val
+}
+
+// Ref: #/components/schemas/NodeStorageDetail
+type NodeStorageDetail struct {
+	NodeID           string                  `json:"node_id"`
+	Filesystems      []NodeFilesystemProfile `json:"filesystems"`
+	Volumes          []VolumeSummary         `json:"volumes"`
+	FilesystemsState OptSnapshotState        `json:"filesystems_state"`
+	VolumesState     OptSnapshotState        `json:"volumes_state"`
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *NodeStorageDetail) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetFilesystems returns the value of Filesystems.
+func (s *NodeStorageDetail) GetFilesystems() []NodeFilesystemProfile {
+	return s.Filesystems
+}
+
+// GetVolumes returns the value of Volumes.
+func (s *NodeStorageDetail) GetVolumes() []VolumeSummary {
+	return s.Volumes
+}
+
+// GetFilesystemsState returns the value of FilesystemsState.
+func (s *NodeStorageDetail) GetFilesystemsState() OptSnapshotState {
+	return s.FilesystemsState
+}
+
+// GetVolumesState returns the value of VolumesState.
+func (s *NodeStorageDetail) GetVolumesState() OptSnapshotState {
+	return s.VolumesState
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *NodeStorageDetail) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetFilesystems sets the value of Filesystems.
+func (s *NodeStorageDetail) SetFilesystems(val []NodeFilesystemProfile) {
+	s.Filesystems = val
+}
+
+// SetVolumes sets the value of Volumes.
+func (s *NodeStorageDetail) SetVolumes(val []VolumeSummary) {
+	s.Volumes = val
+}
+
+// SetFilesystemsState sets the value of FilesystemsState.
+func (s *NodeStorageDetail) SetFilesystemsState(val OptSnapshotState) {
+	s.FilesystemsState = val
+}
+
+// SetVolumesState sets the value of VolumesState.
+func (s *NodeStorageDetail) SetVolumesState(val OptSnapshotState) {
+	s.VolumesState = val
+}
+
+func (*NodeStorageDetail) getNodeStorageDetailRes() {}
 
 // Ref: #/components/schemas/NodeTopConsumers
 type NodeTopConsumers struct {
@@ -9732,6 +10395,52 @@ func (o OptEventHistoryItemDetails) Or(d EventHistoryItemDetails) EventHistoryIt
 	return d
 }
 
+// NewOptFloat64 returns new OptFloat64 with value set to v.
+func NewOptFloat64(v float64) OptFloat64 {
+	return OptFloat64{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptFloat64 is optional float64.
+type OptFloat64 struct {
+	Value float64
+	Set   bool
+}
+
+// IsSet returns true if OptFloat64 was set.
+func (o OptFloat64) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptFloat64) Reset() {
+	var v float64
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptFloat64) SetTo(v float64) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptFloat64) Get() (v float64, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptFloat64) Or(d float64) float64 {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptGetNodeTopConsumersSortBy returns new OptGetNodeTopConsumersSortBy with value set to v.
 func NewOptGetNodeTopConsumersSortBy(v GetNodeTopConsumersSortBy) OptGetNodeTopConsumersSortBy {
 	return OptGetNodeTopConsumersSortBy{
@@ -10192,6 +10901,52 @@ func (o OptLastWebhookStatus) Or(d LastWebhookStatus) LastWebhookStatus {
 	return d
 }
 
+// NewOptListClusterVolumesStatus returns new OptListClusterVolumesStatus with value set to v.
+func NewOptListClusterVolumesStatus(v ListClusterVolumesStatus) OptListClusterVolumesStatus {
+	return OptListClusterVolumesStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptListClusterVolumesStatus is optional ListClusterVolumesStatus.
+type OptListClusterVolumesStatus struct {
+	Value ListClusterVolumesStatus
+	Set   bool
+}
+
+// IsSet returns true if OptListClusterVolumesStatus was set.
+func (o OptListClusterVolumesStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptListClusterVolumesStatus) Reset() {
+	var v ListClusterVolumesStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptListClusterVolumesStatus) SetTo(v ListClusterVolumesStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptListClusterVolumesStatus) Get() (v ListClusterVolumesStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptListClusterVolumesStatus) Or(d ListClusterVolumesStatus) ListClusterVolumesStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNetworkInfoIpamItemAuxAddresses returns new OptNetworkInfoIpamItemAuxAddresses with value set to v.
 func NewOptNetworkInfoIpamItemAuxAddresses(v NetworkInfoIpamItemAuxAddresses) OptNetworkInfoIpamItemAuxAddresses {
 	return OptNetworkInfoIpamItemAuxAddresses{
@@ -10324,6 +11079,52 @@ func (o OptNetworkInfoOptions) Get() (v NetworkInfoOptions, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNetworkInfoOptions) Or(d NetworkInfoOptions) NetworkInfoOptions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNodeFilesystemProfile returns new OptNodeFilesystemProfile with value set to v.
+func NewOptNodeFilesystemProfile(v NodeFilesystemProfile) OptNodeFilesystemProfile {
+	return OptNodeFilesystemProfile{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNodeFilesystemProfile is optional NodeFilesystemProfile.
+type OptNodeFilesystemProfile struct {
+	Value NodeFilesystemProfile
+	Set   bool
+}
+
+// IsSet returns true if OptNodeFilesystemProfile was set.
+func (o OptNodeFilesystemProfile) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNodeFilesystemProfile) Reset() {
+	var v NodeFilesystemProfile
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptNodeFilesystemProfile) SetTo(v NodeFilesystemProfile) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNodeFilesystemProfile) Get() (v NodeFilesystemProfile, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNodeFilesystemProfile) Or(d NodeFilesystemProfile) NodeFilesystemProfile {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -10744,6 +11545,52 @@ func (o OptServiceSpecLabelsResponse) Or(d ServiceSpecLabelsResponse) ServiceSpe
 	return d
 }
 
+// NewOptSnapshotState returns new OptSnapshotState with value set to v.
+func NewOptSnapshotState(v SnapshotState) OptSnapshotState {
+	return OptSnapshotState{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSnapshotState is optional SnapshotState.
+type OptSnapshotState struct {
+	Value SnapshotState
+	Set   bool
+}
+
+// IsSet returns true if OptSnapshotState was set.
+func (o OptSnapshotState) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSnapshotState) Reset() {
+	var v SnapshotState
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSnapshotState) SetTo(v SnapshotState) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSnapshotState) Get() (v SnapshotState, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSnapshotState) Or(d SnapshotState) SnapshotState {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptString returns new OptString with value set to v.
 func NewOptString(v string) OptString {
 	return OptString{
@@ -10922,6 +11769,98 @@ func (o OptSynchronizedSecretIdentity) Get() (v SynchronizedSecretIdentity, ok b
 
 // Or returns value if set, or given parameter if does not.
 func (o OptSynchronizedSecretIdentity) Or(d SynchronizedSecretIdentity) SynchronizedSecretIdentity {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptUint32 returns new OptUint32 with value set to v.
+func NewOptUint32(v uint32) OptUint32 {
+	return OptUint32{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptUint32 is optional uint32.
+type OptUint32 struct {
+	Value uint32
+	Set   bool
+}
+
+// IsSet returns true if OptUint32 was set.
+func (o OptUint32) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptUint32) Reset() {
+	var v uint32
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptUint32) SetTo(v uint32) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptUint32) Get() (v uint32, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptUint32) Or(d uint32) uint32 {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptUint64 returns new OptUint64 with value set to v.
+func NewOptUint64(v uint64) OptUint64 {
+	return OptUint64{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptUint64 is optional uint64.
+type OptUint64 struct {
+	Value uint64
+	Set   bool
+}
+
+// IsSet returns true if OptUint64 was set.
+func (o OptUint64) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptUint64) Reset() {
+	var v uint64
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptUint64) SetTo(v uint64) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptUint64) Get() (v uint64, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptUint64) Or(d uint64) uint64 {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -13115,6 +14054,32 @@ func (s *ServicesResponse) SetServices(val []ServiceInfo) {
 	s.Services = val
 }
 
+// Ref: #/components/schemas/SnapshotState
+type SnapshotState struct {
+	CollectedAt time.Time `json:"collected_at"`
+	Stale       bool      `json:"stale"`
+}
+
+// GetCollectedAt returns the value of CollectedAt.
+func (s *SnapshotState) GetCollectedAt() time.Time {
+	return s.CollectedAt
+}
+
+// GetStale returns the value of Stale.
+func (s *SnapshotState) GetStale() bool {
+	return s.Stale
+}
+
+// SetCollectedAt sets the value of CollectedAt.
+func (s *SnapshotState) SetCollectedAt(val time.Time) {
+	s.CollectedAt = val
+}
+
+// SetStale sets the value of Stale.
+func (s *SnapshotState) SetStale(val bool) {
+	s.Stale = val
+}
+
 // Ref: #/components/schemas/StackDetailsResponse
 type StackDetailsResponse struct {
 	Name   string                   `json:"name"`
@@ -13466,6 +14431,43 @@ func (*StartCronRunServiceUnavailable) startCronRunRes() {}
 type StartCronRunUnprocessableEntity CronError
 
 func (*StartCronRunUnprocessableEntity) startCronRunRes() {}
+
+// Ref: #/components/schemas/StorageTimelinePoint
+type StorageTimelinePoint struct {
+	Timestamp  time.Time `json:"timestamp"`
+	SizeBytes  uint64    `json:"size_bytes"`
+	InodeCount uint64    `json:"inode_count"`
+}
+
+// GetTimestamp returns the value of Timestamp.
+func (s *StorageTimelinePoint) GetTimestamp() time.Time {
+	return s.Timestamp
+}
+
+// GetSizeBytes returns the value of SizeBytes.
+func (s *StorageTimelinePoint) GetSizeBytes() uint64 {
+	return s.SizeBytes
+}
+
+// GetInodeCount returns the value of InodeCount.
+func (s *StorageTimelinePoint) GetInodeCount() uint64 {
+	return s.InodeCount
+}
+
+// SetTimestamp sets the value of Timestamp.
+func (s *StorageTimelinePoint) SetTimestamp(val time.Time) {
+	s.Timestamp = val
+}
+
+// SetSizeBytes sets the value of SizeBytes.
+func (s *StorageTimelinePoint) SetSizeBytes(val uint64) {
+	s.SizeBytes = val
+}
+
+// SetInodeCount sets the value of InodeCount.
+func (s *StorageTimelinePoint) SetInodeCount(val uint64) {
+	s.InodeCount = val
+}
 
 // Ref: #/components/schemas/SwarmService
 type SwarmService struct {
@@ -14336,6 +15338,606 @@ func (s *UIConfigResponseWebUILogViewerLinkFields) init() UIConfigResponseWebUIL
 type UpdateNodeLabelNoContent struct{}
 
 func (*UpdateNodeLabelNoContent) updateNodeLabelRes() {}
+
+// Ref: #/components/schemas/VolumeAttachment
+type VolumeAttachment struct {
+	ContainerID      string               `json:"container_id"`
+	ContainerName    string               `json:"container_name"`
+	Kind             VolumeAttachmentKind `json:"kind"`
+	StackName        string               `json:"stack_name"`
+	ServiceName      string               `json:"service_name"`
+	Destination      string               `json:"destination"`
+	Rw               bool                 `json:"rw"`
+	ContainerRunning bool                 `json:"container_running"`
+}
+
+// GetContainerID returns the value of ContainerID.
+func (s *VolumeAttachment) GetContainerID() string {
+	return s.ContainerID
+}
+
+// GetContainerName returns the value of ContainerName.
+func (s *VolumeAttachment) GetContainerName() string {
+	return s.ContainerName
+}
+
+// GetKind returns the value of Kind.
+func (s *VolumeAttachment) GetKind() VolumeAttachmentKind {
+	return s.Kind
+}
+
+// GetStackName returns the value of StackName.
+func (s *VolumeAttachment) GetStackName() string {
+	return s.StackName
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *VolumeAttachment) GetServiceName() string {
+	return s.ServiceName
+}
+
+// GetDestination returns the value of Destination.
+func (s *VolumeAttachment) GetDestination() string {
+	return s.Destination
+}
+
+// GetRw returns the value of Rw.
+func (s *VolumeAttachment) GetRw() bool {
+	return s.Rw
+}
+
+// GetContainerRunning returns the value of ContainerRunning.
+func (s *VolumeAttachment) GetContainerRunning() bool {
+	return s.ContainerRunning
+}
+
+// SetContainerID sets the value of ContainerID.
+func (s *VolumeAttachment) SetContainerID(val string) {
+	s.ContainerID = val
+}
+
+// SetContainerName sets the value of ContainerName.
+func (s *VolumeAttachment) SetContainerName(val string) {
+	s.ContainerName = val
+}
+
+// SetKind sets the value of Kind.
+func (s *VolumeAttachment) SetKind(val VolumeAttachmentKind) {
+	s.Kind = val
+}
+
+// SetStackName sets the value of StackName.
+func (s *VolumeAttachment) SetStackName(val string) {
+	s.StackName = val
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *VolumeAttachment) SetServiceName(val string) {
+	s.ServiceName = val
+}
+
+// SetDestination sets the value of Destination.
+func (s *VolumeAttachment) SetDestination(val string) {
+	s.Destination = val
+}
+
+// SetRw sets the value of Rw.
+func (s *VolumeAttachment) SetRw(val bool) {
+	s.Rw = val
+}
+
+// SetContainerRunning sets the value of ContainerRunning.
+func (s *VolumeAttachment) SetContainerRunning(val bool) {
+	s.ContainerRunning = val
+}
+
+type VolumeAttachmentKind string
+
+const (
+	VolumeAttachmentKindSWARMTASK   VolumeAttachmentKind = "SWARM_TASK"
+	VolumeAttachmentKindCOMPOSE     VolumeAttachmentKind = "COMPOSE"
+	VolumeAttachmentKindSTANDALONE  VolumeAttachmentKind = "STANDALONE"
+	VolumeAttachmentKindUNSPECIFIED VolumeAttachmentKind = "UNSPECIFIED"
+)
+
+// AllValues returns all VolumeAttachmentKind values.
+func (VolumeAttachmentKind) AllValues() []VolumeAttachmentKind {
+	return []VolumeAttachmentKind{
+		VolumeAttachmentKindSWARMTASK,
+		VolumeAttachmentKindCOMPOSE,
+		VolumeAttachmentKindSTANDALONE,
+		VolumeAttachmentKindUNSPECIFIED,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s VolumeAttachmentKind) MarshalText() ([]byte, error) {
+	switch s {
+	case VolumeAttachmentKindSWARMTASK:
+		return []byte(s), nil
+	case VolumeAttachmentKindCOMPOSE:
+		return []byte(s), nil
+	case VolumeAttachmentKindSTANDALONE:
+		return []byte(s), nil
+	case VolumeAttachmentKindUNSPECIFIED:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *VolumeAttachmentKind) UnmarshalText(data []byte) error {
+	switch VolumeAttachmentKind(data) {
+	case VolumeAttachmentKindSWARMTASK:
+		*s = VolumeAttachmentKindSWARMTASK
+		return nil
+	case VolumeAttachmentKindCOMPOSE:
+		*s = VolumeAttachmentKindCOMPOSE
+		return nil
+	case VolumeAttachmentKindSTANDALONE:
+		*s = VolumeAttachmentKindSTANDALONE
+		return nil
+	case VolumeAttachmentKindUNSPECIFIED:
+		*s = VolumeAttachmentKindUNSPECIFIED
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/VolumeProfile
+type VolumeProfile struct {
+	Summary          VolumeSummary            `json:"summary"`
+	ParentFilesystem OptNodeFilesystemProfile `json:"parent_filesystem"`
+	Timeline         []StorageTimelinePoint   `json:"timeline"`
+	FilesystemsState OptSnapshotState         `json:"filesystems_state"`
+}
+
+// GetSummary returns the value of Summary.
+func (s *VolumeProfile) GetSummary() VolumeSummary {
+	return s.Summary
+}
+
+// GetParentFilesystem returns the value of ParentFilesystem.
+func (s *VolumeProfile) GetParentFilesystem() OptNodeFilesystemProfile {
+	return s.ParentFilesystem
+}
+
+// GetTimeline returns the value of Timeline.
+func (s *VolumeProfile) GetTimeline() []StorageTimelinePoint {
+	return s.Timeline
+}
+
+// GetFilesystemsState returns the value of FilesystemsState.
+func (s *VolumeProfile) GetFilesystemsState() OptSnapshotState {
+	return s.FilesystemsState
+}
+
+// SetSummary sets the value of Summary.
+func (s *VolumeProfile) SetSummary(val VolumeSummary) {
+	s.Summary = val
+}
+
+// SetParentFilesystem sets the value of ParentFilesystem.
+func (s *VolumeProfile) SetParentFilesystem(val OptNodeFilesystemProfile) {
+	s.ParentFilesystem = val
+}
+
+// SetTimeline sets the value of Timeline.
+func (s *VolumeProfile) SetTimeline(val []StorageTimelinePoint) {
+	s.Timeline = val
+}
+
+// SetFilesystemsState sets the value of FilesystemsState.
+func (s *VolumeProfile) SetFilesystemsState(val OptSnapshotState) {
+	s.FilesystemsState = val
+}
+
+func (*VolumeProfile) getVolumeProfileRes() {}
+
+// Ref: #/components/schemas/VolumeReference
+type VolumeReference struct {
+	ServiceName     string                   `json:"service_name"`
+	StackName       string                   `json:"stack_name"`
+	Placement       VolumeReferencePlacement `json:"placement"`
+	MatchingNodeIds []string                 `json:"matching_node_ids"`
+}
+
+// GetServiceName returns the value of ServiceName.
+func (s *VolumeReference) GetServiceName() string {
+	return s.ServiceName
+}
+
+// GetStackName returns the value of StackName.
+func (s *VolumeReference) GetStackName() string {
+	return s.StackName
+}
+
+// GetPlacement returns the value of Placement.
+func (s *VolumeReference) GetPlacement() VolumeReferencePlacement {
+	return s.Placement
+}
+
+// GetMatchingNodeIds returns the value of MatchingNodeIds.
+func (s *VolumeReference) GetMatchingNodeIds() []string {
+	return s.MatchingNodeIds
+}
+
+// SetServiceName sets the value of ServiceName.
+func (s *VolumeReference) SetServiceName(val string) {
+	s.ServiceName = val
+}
+
+// SetStackName sets the value of StackName.
+func (s *VolumeReference) SetStackName(val string) {
+	s.StackName = val
+}
+
+// SetPlacement sets the value of Placement.
+func (s *VolumeReference) SetPlacement(val VolumeReferencePlacement) {
+	s.Placement = val
+}
+
+// SetMatchingNodeIds sets the value of MatchingNodeIds.
+func (s *VolumeReference) SetMatchingNodeIds(val []string) {
+	s.MatchingNodeIds = val
+}
+
+type VolumeReferencePlacement string
+
+const (
+	VolumeReferencePlacementUnknown  VolumeReferencePlacement = "unknown"
+	VolumeReferencePlacementMultiple VolumeReferencePlacement = "multiple"
+	VolumeReferencePlacementNone     VolumeReferencePlacement = "none"
+	VolumeReferencePlacementMatch    VolumeReferencePlacement = "match"
+	VolumeReferencePlacementMismatch VolumeReferencePlacement = "mismatch"
+)
+
+// AllValues returns all VolumeReferencePlacement values.
+func (VolumeReferencePlacement) AllValues() []VolumeReferencePlacement {
+	return []VolumeReferencePlacement{
+		VolumeReferencePlacementUnknown,
+		VolumeReferencePlacementMultiple,
+		VolumeReferencePlacementNone,
+		VolumeReferencePlacementMatch,
+		VolumeReferencePlacementMismatch,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s VolumeReferencePlacement) MarshalText() ([]byte, error) {
+	switch s {
+	case VolumeReferencePlacementUnknown:
+		return []byte(s), nil
+	case VolumeReferencePlacementMultiple:
+		return []byte(s), nil
+	case VolumeReferencePlacementNone:
+		return []byte(s), nil
+	case VolumeReferencePlacementMatch:
+		return []byte(s), nil
+	case VolumeReferencePlacementMismatch:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *VolumeReferencePlacement) UnmarshalText(data []byte) error {
+	switch VolumeReferencePlacement(data) {
+	case VolumeReferencePlacementUnknown:
+		*s = VolumeReferencePlacementUnknown
+		return nil
+	case VolumeReferencePlacementMultiple:
+		*s = VolumeReferencePlacementMultiple
+		return nil
+	case VolumeReferencePlacementNone:
+		*s = VolumeReferencePlacementNone
+		return nil
+	case VolumeReferencePlacementMatch:
+		*s = VolumeReferencePlacementMatch
+		return nil
+	case VolumeReferencePlacementMismatch:
+		*s = VolumeReferencePlacementMismatch
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/VolumeSummary
+type VolumeSummary struct {
+	NodeID              string                    `json:"node_id"`
+	VolumeName          string                    `json:"volume_name"`
+	Driver              string                    `json:"driver"`
+	FsMountPoint        OptString                 `json:"fs_mount_point"`
+	Status              VolumeSummaryStatus       `json:"status"`
+	SizingStatus        VolumeSummarySizingStatus `json:"sizing_status"`
+	SizeBytes           OptUint64                 `json:"size_bytes"`
+	InodeCount          OptUint64                 `json:"inode_count"`
+	GrowthBytesPerDay7d OptFloat64                `json:"growth_bytes_per_day_7d"`
+	Attachments         []VolumeAttachment        `json:"attachments"`
+	SizedAt             OptDateTime               `json:"sized_at"`
+	VolumesState        OptSnapshotState          `json:"volumes_state"`
+	CreatedAt           OptDateTime               `json:"created_at"`
+	References          []VolumeReference         `json:"references"`
+	ReferencesAvailable bool                      `json:"references_available"`
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *VolumeSummary) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetVolumeName returns the value of VolumeName.
+func (s *VolumeSummary) GetVolumeName() string {
+	return s.VolumeName
+}
+
+// GetDriver returns the value of Driver.
+func (s *VolumeSummary) GetDriver() string {
+	return s.Driver
+}
+
+// GetFsMountPoint returns the value of FsMountPoint.
+func (s *VolumeSummary) GetFsMountPoint() OptString {
+	return s.FsMountPoint
+}
+
+// GetStatus returns the value of Status.
+func (s *VolumeSummary) GetStatus() VolumeSummaryStatus {
+	return s.Status
+}
+
+// GetSizingStatus returns the value of SizingStatus.
+func (s *VolumeSummary) GetSizingStatus() VolumeSummarySizingStatus {
+	return s.SizingStatus
+}
+
+// GetSizeBytes returns the value of SizeBytes.
+func (s *VolumeSummary) GetSizeBytes() OptUint64 {
+	return s.SizeBytes
+}
+
+// GetInodeCount returns the value of InodeCount.
+func (s *VolumeSummary) GetInodeCount() OptUint64 {
+	return s.InodeCount
+}
+
+// GetGrowthBytesPerDay7d returns the value of GrowthBytesPerDay7d.
+func (s *VolumeSummary) GetGrowthBytesPerDay7d() OptFloat64 {
+	return s.GrowthBytesPerDay7d
+}
+
+// GetAttachments returns the value of Attachments.
+func (s *VolumeSummary) GetAttachments() []VolumeAttachment {
+	return s.Attachments
+}
+
+// GetSizedAt returns the value of SizedAt.
+func (s *VolumeSummary) GetSizedAt() OptDateTime {
+	return s.SizedAt
+}
+
+// GetVolumesState returns the value of VolumesState.
+func (s *VolumeSummary) GetVolumesState() OptSnapshotState {
+	return s.VolumesState
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *VolumeSummary) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetReferences returns the value of References.
+func (s *VolumeSummary) GetReferences() []VolumeReference {
+	return s.References
+}
+
+// GetReferencesAvailable returns the value of ReferencesAvailable.
+func (s *VolumeSummary) GetReferencesAvailable() bool {
+	return s.ReferencesAvailable
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *VolumeSummary) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetVolumeName sets the value of VolumeName.
+func (s *VolumeSummary) SetVolumeName(val string) {
+	s.VolumeName = val
+}
+
+// SetDriver sets the value of Driver.
+func (s *VolumeSummary) SetDriver(val string) {
+	s.Driver = val
+}
+
+// SetFsMountPoint sets the value of FsMountPoint.
+func (s *VolumeSummary) SetFsMountPoint(val OptString) {
+	s.FsMountPoint = val
+}
+
+// SetStatus sets the value of Status.
+func (s *VolumeSummary) SetStatus(val VolumeSummaryStatus) {
+	s.Status = val
+}
+
+// SetSizingStatus sets the value of SizingStatus.
+func (s *VolumeSummary) SetSizingStatus(val VolumeSummarySizingStatus) {
+	s.SizingStatus = val
+}
+
+// SetSizeBytes sets the value of SizeBytes.
+func (s *VolumeSummary) SetSizeBytes(val OptUint64) {
+	s.SizeBytes = val
+}
+
+// SetInodeCount sets the value of InodeCount.
+func (s *VolumeSummary) SetInodeCount(val OptUint64) {
+	s.InodeCount = val
+}
+
+// SetGrowthBytesPerDay7d sets the value of GrowthBytesPerDay7d.
+func (s *VolumeSummary) SetGrowthBytesPerDay7d(val OptFloat64) {
+	s.GrowthBytesPerDay7d = val
+}
+
+// SetAttachments sets the value of Attachments.
+func (s *VolumeSummary) SetAttachments(val []VolumeAttachment) {
+	s.Attachments = val
+}
+
+// SetSizedAt sets the value of SizedAt.
+func (s *VolumeSummary) SetSizedAt(val OptDateTime) {
+	s.SizedAt = val
+}
+
+// SetVolumesState sets the value of VolumesState.
+func (s *VolumeSummary) SetVolumesState(val OptSnapshotState) {
+	s.VolumesState = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *VolumeSummary) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetReferences sets the value of References.
+func (s *VolumeSummary) SetReferences(val []VolumeReference) {
+	s.References = val
+}
+
+// SetReferencesAvailable sets the value of ReferencesAvailable.
+func (s *VolumeSummary) SetReferencesAvailable(val bool) {
+	s.ReferencesAvailable = val
+}
+
+type VolumeSummarySizingStatus string
+
+const (
+	VolumeSummarySizingStatusOK          VolumeSummarySizingStatus = "OK"
+	VolumeSummarySizingStatusPENDING     VolumeSummarySizingStatus = "PENDING"
+	VolumeSummarySizingStatusTIMEOUT     VolumeSummarySizingStatus = "TIMEOUT"
+	VolumeSummarySizingStatusNOTFOUND    VolumeSummarySizingStatus = "NOT_FOUND"
+	VolumeSummarySizingStatusERROR       VolumeSummarySizingStatus = "ERROR"
+	VolumeSummarySizingStatusUNSPECIFIED VolumeSummarySizingStatus = "UNSPECIFIED"
+)
+
+// AllValues returns all VolumeSummarySizingStatus values.
+func (VolumeSummarySizingStatus) AllValues() []VolumeSummarySizingStatus {
+	return []VolumeSummarySizingStatus{
+		VolumeSummarySizingStatusOK,
+		VolumeSummarySizingStatusPENDING,
+		VolumeSummarySizingStatusTIMEOUT,
+		VolumeSummarySizingStatusNOTFOUND,
+		VolumeSummarySizingStatusERROR,
+		VolumeSummarySizingStatusUNSPECIFIED,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s VolumeSummarySizingStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case VolumeSummarySizingStatusOK:
+		return []byte(s), nil
+	case VolumeSummarySizingStatusPENDING:
+		return []byte(s), nil
+	case VolumeSummarySizingStatusTIMEOUT:
+		return []byte(s), nil
+	case VolumeSummarySizingStatusNOTFOUND:
+		return []byte(s), nil
+	case VolumeSummarySizingStatusERROR:
+		return []byte(s), nil
+	case VolumeSummarySizingStatusUNSPECIFIED:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *VolumeSummarySizingStatus) UnmarshalText(data []byte) error {
+	switch VolumeSummarySizingStatus(data) {
+	case VolumeSummarySizingStatusOK:
+		*s = VolumeSummarySizingStatusOK
+		return nil
+	case VolumeSummarySizingStatusPENDING:
+		*s = VolumeSummarySizingStatusPENDING
+		return nil
+	case VolumeSummarySizingStatusTIMEOUT:
+		*s = VolumeSummarySizingStatusTIMEOUT
+		return nil
+	case VolumeSummarySizingStatusNOTFOUND:
+		*s = VolumeSummarySizingStatusNOTFOUND
+		return nil
+	case VolumeSummarySizingStatusERROR:
+		*s = VolumeSummarySizingStatusERROR
+		return nil
+	case VolumeSummarySizingStatusUNSPECIFIED:
+		*s = VolumeSummarySizingStatusUNSPECIFIED
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type VolumeSummaryStatus string
+
+const (
+	VolumeSummaryStatusINUSE           VolumeSummaryStatus = "IN_USE"
+	VolumeSummaryStatusATTACHEDSTOPPED VolumeSummaryStatus = "ATTACHED_STOPPED"
+	VolumeSummaryStatusUNUSED          VolumeSummaryStatus = "UNUSED"
+	VolumeSummaryStatusUNSPECIFIED     VolumeSummaryStatus = "UNSPECIFIED"
+)
+
+// AllValues returns all VolumeSummaryStatus values.
+func (VolumeSummaryStatus) AllValues() []VolumeSummaryStatus {
+	return []VolumeSummaryStatus{
+		VolumeSummaryStatusINUSE,
+		VolumeSummaryStatusATTACHEDSTOPPED,
+		VolumeSummaryStatusUNUSED,
+		VolumeSummaryStatusUNSPECIFIED,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s VolumeSummaryStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case VolumeSummaryStatusINUSE:
+		return []byte(s), nil
+	case VolumeSummaryStatusATTACHEDSTOPPED:
+		return []byte(s), nil
+	case VolumeSummaryStatusUNUSED:
+		return []byte(s), nil
+	case VolumeSummaryStatusUNSPECIFIED:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *VolumeSummaryStatus) UnmarshalText(data []byte) error {
+	switch VolumeSummaryStatus(data) {
+	case VolumeSummaryStatusINUSE:
+		*s = VolumeSummaryStatusINUSE
+		return nil
+	case VolumeSummaryStatusATTACHEDSTOPPED:
+		*s = VolumeSummaryStatusATTACHEDSTOPPED
+		return nil
+	case VolumeSummaryStatusUNUSED:
+		*s = VolumeSummaryStatusUNUSED
+		return nil
+	case VolumeSummaryStatusUNSPECIFIED:
+		*s = VolumeSummaryStatusUNSPECIFIED
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // Ref: #/components/schemas/WebRoute
 type WebRoute struct {

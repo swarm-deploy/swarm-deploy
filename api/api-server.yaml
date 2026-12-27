@@ -144,8 +144,40 @@ paths:
     $ref: './resource-profiles.yaml#/paths/~1api~1v1~1swarm~1tasks~1{taskId}~1resource-timeline'
   /api/v1/nodes/{nodeId}/top-consumers:
     $ref: './resource-profiles.yaml#/paths/~1api~1v1~1nodes~1{nodeId}~1top-consumers'
+  /api/v1/swarm/storage:
+    $ref: './storage.yaml#/paths/~1api~1v1~1swarm~1storage'
+  /api/v1/swarm/nodes/{node}/storage:
+    $ref: './storage.yaml#/paths/~1api~1v1~1swarm~1nodes~1{node}~1storage'
+  /api/v1/swarm/storage/volumes:
+    $ref: './storage.yaml#/paths/~1api~1v1~1swarm~1storage~1volumes'
+  /api/v1/swarm/nodes/{node}/storage/volumes/{volume}:
+    $ref: './storage.yaml#/paths/~1api~1v1~1swarm~1nodes~1{node}~1storage~1volumes~1{volume}'
 components:
   schemas:
+    ClusterStorageOverview:
+      $ref: './storage.yaml#/components/schemas/ClusterStorageOverview'
+    NodeStorageDetail:
+      $ref: './storage.yaml#/components/schemas/NodeStorageDetail'
+    ClusterVolumes:
+      $ref: './storage.yaml#/components/schemas/ClusterVolumes'
+    VolumeProfile:
+      $ref: './storage.yaml#/components/schemas/VolumeProfile'
+    NodeStorageBrief:
+      $ref: './storage.yaml#/components/schemas/NodeStorageBrief'
+    NodeFilesystemProfile:
+      $ref: './storage.yaml#/components/schemas/NodeFilesystemProfile'
+    NodeFilesystemSnapshot:
+      $ref: './storage.yaml#/components/schemas/NodeFilesystemSnapshot'
+    VolumeAttachment:
+      $ref: './storage.yaml#/components/schemas/VolumeAttachment'
+    VolumeSummary:
+      $ref: './storage.yaml#/components/schemas/VolumeSummary'
+    StorageTimelinePoint:
+      $ref: './storage.yaml#/components/schemas/StorageTimelinePoint'
+    SnapshotState:
+      $ref: './storage.yaml#/components/schemas/SnapshotState'
+    VolumeReference:
+      $ref: './storage.yaml#/components/schemas/VolumeReference'
     ErrorResponse:
       $ref: './common.yaml#/components/schemas/ErrorResponse'
     ResourceUsage:

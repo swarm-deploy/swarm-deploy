@@ -49,6 +49,10 @@ type GetClusterJournalEventRes interface {
 	getClusterJournalEventRes()
 }
 
+type GetClusterStorageOverviewRes interface {
+	getClusterStorageOverviewRes()
+}
+
 type GetDeploymentInitJobLogsRes interface {
 	getDeploymentInitJobLogsRes()
 }
@@ -63,6 +67,10 @@ type GetNetworkRes interface {
 
 type GetNodeRes interface {
 	getNodeRes()
+}
+
+type GetNodeStorageDetailRes interface {
+	getNodeStorageDetailRes()
 }
 
 type GetNodeTopConsumersRes interface {
@@ -93,6 +101,10 @@ type GetTaskResourceTimelineRes interface {
 	getTaskResourceTimelineRes()
 }
 
+type GetVolumeProfileRes interface {
+	getVolumeProfileRes()
+}
+
 type ListAssistantArtifactsRes interface {
 	listAssistantArtifactsRes()
 }
@@ -103,6 +115,10 @@ type ListAssistantChatsRes interface {
 
 type ListClusterJournalEventsRes interface {
 	listClusterJournalEventsRes()
+}
+
+type ListClusterVolumesRes interface {
+	listClusterVolumesRes()
 }
 
 type ListCronRunArtifactsRes interface {

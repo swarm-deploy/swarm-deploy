@@ -90,6 +90,8 @@ type Dependencies struct {
 	Journal DockerEventReader
 	// Profiles optionally enables resource profile tools when Node Journal metrics are configured.
 	Profiles ResourceProfileQuery
+	// StorageProfiles optionally enables storage inspection tools when Node Journal is configured.
+	StorageProfiles *usecase.Storage
 	// Cron optionally enables read-only Cron Controller inspection tools when cron.endpoint is configured.
 	Cron CronReader
 	// CronLauncher optionally enables manual Cron job launch tools when cron.endpoint is configured.
@@ -194,13 +196,11 @@ func appendOptionalTools(
 	components []routing.Tool, deps Dependencies, allowed map[string]struct{},
 ) []routing.Tool {
 	components = append(components, resourceProfileTools(deps.Profiles)...)
+	if deps.StorageProfiles != nil {
+		components = appendAllowedReadTools(components, storageTools(deps.StorageProfiles), allowed)
+	}
 	if deps.Cron != nil {
-		for _, tool := range newCronTools(deps.Cron) {
-			name := string(tool.Definition().Name)
-			if _, ok := allowed[name]; len(allowed) == 0 || ok {
-				components = append(components, tool)
-			}
-		}
+		components = appendAllowedReadTools(components, newCronTools(deps.Cron), allowed)
 	}
 	if deps.CronLauncher != nil {
 		components = append(components, newCronJobStart(deps.CronLauncher))
@@ -248,6 +248,18 @@ func appendOptionalTools(
 	}
 	if deps.ImagePinner != nil {
 		components = append(components, &serviceImagePin{publish: deps.ImagePinner.Publish})
+	}
+	return components
+}
+
+func appendAllowedReadTools(
+	components, candidates []routing.Tool, allowed map[string]struct{},
+) []routing.Tool {
+	for _, tool := range candidates {
+		name := string(tool.Definition().Name)
+		if _, ok := allowed[name]; len(allowed) == 0 || ok {
+			components = append(components, tool)
+		}
 	}
 	return components
 }
@@ -413,6 +425,10 @@ func toolResultCanBeTraced(toolName string) bool {
 		toolName != string(config.AssistantToolNameReleaseGet) &&
 		toolName != string(config.AssistantToolNameDockerEventList) &&
 		toolName != string(config.AssistantToolNameDockerEventGet) &&
+		toolName != string(config.AssistantToolNameClusterStorageOverviewGet) &&
+		toolName != string(config.AssistantToolNameClusterNodeStorageGet) &&
+		toolName != string(config.AssistantToolNameClusterVolumeProfileGet) &&
+		toolName != string(config.AssistantToolNameClusterUnusedVolumeList) &&
 		toolName != string(config.AssistantToolNameCronJobList) &&
 		toolName != string(config.AssistantToolNameCronRunList) &&
 		toolName != string(config.AssistantToolNameCronRunGet) &&
