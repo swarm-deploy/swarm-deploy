@@ -37,6 +37,16 @@ Review in the following order:
 - Changes to established semantics.
 - Compatibility with existing persisted data and API contracts.
 
+### Responsive tables
+
+- For new or structurally changed tables, apply the
+  [responsive table rules](../../rules/ui.md#responsive-tables).
+  Check the table container for horizontal scrolling even when the page fits.
+- Flag layouts that rely solely on horizontal scrolling at narrow widths.
+  If the PR claims an exception, verify that the data requires it.
+- Verify that users can identify the resource, see its status and reach
+  primary actions without scrolling horizontally.
+
 ### Architecture
 
 - Violations of documented module boundaries.
