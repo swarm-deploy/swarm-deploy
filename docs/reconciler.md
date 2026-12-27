@@ -40,9 +40,11 @@ revision waits. Intermediate commits can therefore be absent from history.
 
 Removing or renaming a stack in Git leaves its Swarm resources in place.
 [Event History](event-history.md) records `StackOrphaned` once for the old
-name when GitOps accepts the change. Restoring the name and removing it
-again produces another event. The first sync with this feature establishes
-a baseline, as does switching the repository, branch or stack file.
+name when GitOps accepts the change. If GitOps cannot record the event,
+the sync fails and the previous configuration stays in effect. Restoring
+the name and removing it again produces another event. The first successful
+configuration reload after upgrade establishes a baseline, as does switching
+the repository, branch or stack file.
 You can [route the event](notifications.md#template-api) to Telegram or a webhook.
 
 ## Service revisions and targeted execution

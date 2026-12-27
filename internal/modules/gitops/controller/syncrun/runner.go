@@ -186,18 +186,16 @@ func (r *Runner) run(ctx context.Context, task Task, gitResult *gitx.PullResult)
 		return
 	}
 	defer r.stacks.Resume()
-	if err = r.configStore.Reload(ctx, r.git.WorkingDir()); err != nil {
+	commitStacks := func(stacks []config.StackSpec) error {
+		return r.acceptStacks(ctx, stacks, gitResult.NewRevision, task.Reason)
+	}
+	if err = r.configStore.ReloadWithStackCommit(ctx, commitStacks, r.git.WorkingDir()); err != nil {
 		r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "configuration reload", err)
 		return
 	}
 	// Cleanup must not recreate operations from the previously accepted configuration.
 	r.invalidateDispatch()
 	stacks := r.configStore.Stacks()
-	if err = r.acceptStacks(ctx, stacks, gitResult.NewRevision, task.Reason); err != nil {
-		r.stacks.Clear(nil)
-		r.finishStageFailure(ctx, task.Reason, startedAt, gitResult.NewRevision, "stack membership", err)
-		return
-	}
 	slog.InfoContext(ctx, "[controller] configuration reloaded",
 		slog.Int("stacks", len(stacks)), slog.Int("networks", len(r.configStore.Networks())))
 
