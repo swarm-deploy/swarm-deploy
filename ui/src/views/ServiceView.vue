@@ -65,7 +65,8 @@ const cronHistoryRoute = computed(() => {
 const replicaCounts = computed(() => liveService.value?.replicas);
 const image = computed(() => serviceInfo.value?.image || spec.value?.image);
 const repository = computed(() => {
-  const href = safeExternalLink(serviceInfo.value?.repository_url, window.location.href);
+  const value = serviceInfo.value?.repository_url?.trim();
+  const href = safeExternalLink(value?.startsWith("//") ? `${window.location.protocol}${value}` : value);
   if (!href) return;
 
   const url = new URL(href);

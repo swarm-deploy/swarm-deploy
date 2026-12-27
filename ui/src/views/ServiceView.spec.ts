@@ -205,7 +205,7 @@ describe("ServiceView", () => {
     ]);
   });
 
-  it.each([undefined, "", " "])("hides the Repository row for %j", async (repositoryURL) => {
+  it.each([undefined, "", " ", "github.com/org/repo", "org/repo", "/org/repo"])("hides the Repository row for %j", async (repositoryURL) => {
     api.fetchServices.mockResolvedValueOnce({ services: [{ name: "api", stack: "infra", repository_url: repositoryURL }] });
     const wrapper = await mountPage();
     const table = wrapper.get('table[aria-label="Service"]');
