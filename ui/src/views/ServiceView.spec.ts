@@ -243,7 +243,7 @@ describe("ServiceView", () => {
     const wrapper = await mountPage();
     const table = wrapper.get('table[aria-label="Service"]');
 
-    expect(table.get('a[href="https://git.example.test/org/repo"]').text()).toBe("org/repo");
+    expect(table.get(`a[href="${window.location.protocol}//git.example.test/org/repo"]`).text()).toBe("org/repo");
     expect(table.get(`a[href="${window.location.origin}/grafana/d/api"]`).text()).toBe("Grafana");
   });
 
