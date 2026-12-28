@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T, Q, M = undefined">
 import { formatNumber, t } from "../../i18n";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import AppButton from "./AppButton.vue";
+import { AppPagination as PaginationControls } from "@swarm-deploy/uikit/source";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
@@ -66,24 +66,17 @@ onBeforeUnmount(() => { requestId++; });
 
 <template>
   <slot :items="items" :loading="loading" :error="error" :error-cause="errorCause" :metadata="metadata" :retry="retry" />
-  <nav
+  <PaginationControls
     v-if="!hideWhenEmpty || items.length > 0 || page > 0 || nextCursor"
     v-bind="$attrs"
-    class="app-pagination"
-    :aria-label="label"
-  >
-    <AppButton variant="secondary" compact :disabled="loading || page === 0" @click="load(page - 1, cursors[page - 1])">{{ t('common.previous') }}</AppButton>
-    <span>{{ t('common.pageNumber', { page: formatNumber(page + 1) }) }}</span>
-    <AppButton variant="secondary" compact :disabled="loading || !nextCursor" @click="load(page + 1, nextCursor)">{{ t('common.next') }}</AppButton>
-  </nav>
+    :label="label"
+    :page-label="t('common.pageNumber', { page: formatNumber(page + 1) })"
+    :previous-label="t('common.previous')"
+    :next-label="t('common.next')"
+    :has-previous="page > 0"
+    :has-next="!!nextCursor"
+    :loading="loading"
+    @previous="load(page - 1, cursors[page - 1])"
+    @next="load(page + 1, nextCursor)"
+  />
 </template>
-
-<style scoped>
-.app-pagination {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-</style>

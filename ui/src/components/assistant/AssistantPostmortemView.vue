@@ -9,7 +9,7 @@ import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { triggerBlobDownload } from "../../utils/download";
 import { formatDate } from "../../utils/format";
 import AppCopyButton from "../common/AppCopyButton.vue";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
+import { AppStatusBadge } from "@swarm-deploy/uikit/source";
 
 const props = defineProps<{ artifactId: string }>();
 const emit = defineEmits<{ back: []; openChat: [chatID: string] }>();
@@ -159,7 +159,7 @@ function downloadMarkdown(report: AssistantPostmortem) {
           <ol class="timeline">
             <li v-for="(entry, index) in postmortem.timeline" :key="index">
               <time v-if="entry.at" :datetime="entry.at">{{ formatDate(entry.at) }}</time>
-              <AppStatusBadge v-if="entry.assumption" variant="warning">{{ t('assistant.postmortemAssumption') }}</AppStatusBadge>
+              <AppStatusBadge compact v-if="entry.assumption" variant="warning">{{ t('assistant.postmortemAssumption') }}</AppStatusBadge>
               <div class="assistant-chat-markdown" v-html="renderAssistantMarkdown(entry.description)" />
             </li>
           </ol>
@@ -168,7 +168,7 @@ function downloadMarkdown(report: AssistantPostmortem) {
           <h3>{{ t('assistant.postmortemActions') }}</h3>
           <ul class="corrective-actions">
             <li v-for="(action, index) in postmortem.corrective_actions" :key="index">
-              <AppStatusBadge :variant="statusVariants[action.status]">
+              <AppStatusBadge compact :variant="statusVariants[action.status]">
                 {{ enumLabel('assistant.postmortemStatus', action.status) }}
               </AppStatusBadge>
               <div class="action-body">

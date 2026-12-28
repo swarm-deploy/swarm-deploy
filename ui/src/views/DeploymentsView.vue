@@ -8,8 +8,7 @@ import type { DeploymentFilterOptions, DeploymentSummary } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppPagination from "../components/common/AppPagination.vue";
-import AppStatusBadge from "../components/common/AppStatusBadge.vue";
-import AppTable from "../components/common/AppTable.vue";
+import { AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { useOverviewStore } from "../stores/overview";
@@ -254,7 +253,7 @@ onMounted(() => {
       <p v-if="loading" role="status">{{ t('deployments.loading') }}</p>
       <p v-else-if="error" role="alert">{{ error }} <AppButton compact @click="retry">{{ t('common.retry') }}</AppButton></p>
       <p v-else-if="!deployments.length">{{ t('deployments.emptyPage') }}</p>
-      <AppTable v-else fixed table-class="deployments-table" wrap-class="deployments-table-wrap">
+      <AppTable compact :label="t('deployments.title')" v-else fixed table-class="deployments-table" class="deployments-table-wrap">
         <template #head><tr><th>{{ t('common.stack') }}</th><th>{{ t('common.status') }}</th><th>{{ t('common.started') }}</th><th>{{ t('common.commit') }}</th></tr></template>
         <template v-for="group in deploymentGroups(deployments)" :key="group.key">
           <tr class="deployment-date-row"><th colspan="4" scope="rowgroup">{{ group.label }}</th></tr>
@@ -269,7 +268,7 @@ onMounted(() => {
           >
             <td class="deployment-stack" :title="deployment.stack">{{ deployment.stack }}</td>
             <td class="deployment-status">
-              <AppStatusBadge
+              <AppStatusBadge compact
                 class="status deployment-status-badge"
                 :class="statusClass(deployment.status)"
                 :variant="statusVariant(deployment.status)"

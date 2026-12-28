@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { AppDrawer, AppModal, AppSearch, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import { useLongPress } from "../composables/useLongPress";
 import { syncPauseDurationOptions } from "../utils/syncPause";
 import { formatNumber, plural, t } from "../i18n";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import AppModal from "../components/common/AppModal.vue";
 import { ApiError } from "../api/client";
 import { fetchSwarmServices, fetchSwarmServiceTasks, fetchSwarmTask, restartSwarmService, scaleSwarmService } from "../api/services";
 import {
@@ -15,11 +15,8 @@ import {
 } from "../api/syncPauses";
 import type { ServiceRealtimeTask, ServiceSyncPauseResponse, SwarmService, SwarmTaskDetails } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
-import AppDrawer from "../components/common/AppDrawer.vue";
 import AppNotice from "../components/common/AppNotice.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import CronErrorNotice from "../components/cron/CronErrorNotice.vue";
 import CronRunsDrawer from "../components/cron/CronRunsDrawer.vue";
 import { useCronRunLaunch } from "../components/cron/useCronRunLaunch";
@@ -684,11 +681,19 @@ onUnmounted(() => {
       {{ t('realtime.staleDataWarning', { error: refreshError }) }}
     </p>
     <div class="realtime-filters" :aria-label="t('realtime.filters')">
-      <label class="realtime-search">
-        <svg class="realtime-filter-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.5 12.5 4 4" /></svg>
-        <span class="sr-only">{{ t('realtime.searchServices') }}</span>
-        <input v-model="searchQuery" type="search" :placeholder="t('realtime.searchPlaceholder')" />
-      </label>
+      <AppSearch
+        v-model="searchQuery"
+        class="realtime-search"
+        :label="t('realtime.searchServices')"
+        :placeholder="t('realtime.searchPlaceholder')"
+      >
+        <template #icon>
+          <svg class="realtime-filter-icon" viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.5" />
+            <path d="m12.5 12.5 4 4" />
+          </svg>
+        </template>
+      </AppSearch>
       <div class="realtime-filter-field">
         <AppSelect
           multiple
@@ -750,7 +755,7 @@ onUnmounted(() => {
         <AppTableEmpty v-else-if="services.length === 0" :message="t('realtime.noServices')" />
         <AppTableEmpty v-else-if="filteredServices.length === 0" :message="t('realtime.noFilterMatches')" />
 
-        <AppTable v-else fixed table-class="realtime-services-table" :aria-label="t('realtime.swarmServices')">
+        <AppTable compact v-else fixed table-class="realtime-services-table" :label="t('realtime.swarmServices')">
           <template #colgroup>
             <col class="realtime-col-service" />
             <col class="realtime-col-stack" />
@@ -913,7 +918,7 @@ onUnmounted(() => {
         </button>
       </RealtimeActionsMenu>
     </Teleport>
-    <AppModal :open="Boolean(restartingService)" labelledby="realtime-restart-title" card-class="realtime-scale-card" :busy="restartPending" :close-disabled="restartPending" @close="restartingService = null">
+    <AppModal :open="Boolean(restartingService)" labelledby="realtime-restart-title" card-class="realtime-scale-card" :busy="restartPending" :close-disabled="restartPending" @close="restartingService = null" :close-label="t('common.closeModal')">
       <template #title><h2 id="realtime-restart-title">{{ restartingService?.mode === 'replicated-job' ? t('realtime.rerunJob') : t('realtime.restartService') }}</h2></template>
       <div class="modal-body">
         <p>{{ t(restartingService?.mode === 'replicated-job' ? 'realtime.confirmRerunJob' : 'realtime.confirmRestart', { service: restartingService?.name || restartingService?.full_name || '' }) }}</p>
@@ -1087,14 +1092,10 @@ onUnmounted(() => {
 .realtime-refresh-option svg { width: 15px; height: 15px; fill: none; stroke: var(--interactive-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .realtime-stale-warning, .realtime-inline-error { margin: 0; border: 1px solid var(--warning-border); border-radius: 7px; background: var(--warning-muted); color: var(--warning); padding: 9px 12px; font-size: .8rem; }
 .realtime-filters { min-width: 0; display: grid; grid-template-columns: minmax(240px, 1fr) 180px 180px 170px; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-card-soft); }
-.realtime-search { position: relative; min-width: 0; }
 .realtime-filter-icon { width: 17px; height: 17px; flex: 0 0 17px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.6; pointer-events: none; }
-.realtime-search .realtime-filter-icon { position: absolute; z-index: 1; left: 11px; top: 50%; transform: translateY(-50%); }
-.realtime-search input { box-sizing: border-box; width: 100%; height: 38px; border: 1px solid var(--border-default); border-radius: 7px; background: var(--surface-input); color: var(--text); font: inherit; font-size: .83rem; }
-.realtime-search input { padding: 7px 10px 7px 36px; }
 .realtime-filter-field { position: relative; min-width: 0; color: var(--muted); }
 .realtime-state-filter :deep(.app-select-menu) { left: auto; right: 0; }
-.realtime-search input:focus-visible, .realtime-page button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
+.realtime-page button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
 .realtime-workspace { min-width: 0; }
 .realtime-services-panel { min-width: 0; }
 .realtime-services-panel :deep(.app-table-wrap) { min-width: 0; }
@@ -1195,9 +1196,5 @@ onUnmounted(() => {
   .realtime-task-grid time { grid-column: 2; grid-row: 2; justify-self: end; }
   .realtime-task-error-cell { grid-column: 1 / -1; grid-row: 3; }
   .realtime-task-message-row > td { padding-left: 42px !important; }
-}
-
-@media (max-width: 460px) {
-  .realtime-search input { font-size: 16px; }
 }
 </style>

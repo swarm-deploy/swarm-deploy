@@ -2,7 +2,7 @@
 import { enumLabel, t } from "../../i18n";
 import { computed } from "vue";
 
-import AppStatusBadge from "../common/AppStatusBadge.vue";
+import { AppStatusBadge } from "@swarm-deploy/uikit/source";
 
 const props = defineProps<{ state: string }>();
 
@@ -19,7 +19,7 @@ const variant = computed(() => {
 </script>
 
 <template>
-  <AppStatusBadge class="task-status-badge" :variant="variant" dot>{{ label }}</AppStatusBadge>
+  <AppStatusBadge compact class="task-status-badge" :variant="variant" dot>{{ label }}</AppStatusBadge>
 </template>
 
 <style scoped>

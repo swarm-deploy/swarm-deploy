@@ -6,8 +6,7 @@ import { useRoute } from "vue-router";
 import { fetchServiceStatus } from "../api/overview";
 import type { ServiceSpecResponse } from "../api/types";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
+import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 
 const route = useRoute();
 const stack = computed(() => String(route.params.stack ?? ""));
@@ -46,7 +45,7 @@ watch([stack, service, configID, () => route.query.target], async ([stackName, s
     </header>
     <AppTableEmpty v-if="loading" :message="t('service.loadingConfig')" />
     <AppTableEmpty v-else-if="error" role="alert">{{ error }}</AppTableEmpty>
-    <AppTable v-else-if="config" summary fixed :aria-label="t('service.configDetails')">
+    <AppTable compact v-else-if="config" summary fixed :label="t('service.configDetails')">
       <tr><th scope="row">{{ t('common.name') }}</th><td>{{ config.config_name }}</td></tr>
       <tr>
         <th scope="row">ID</th>

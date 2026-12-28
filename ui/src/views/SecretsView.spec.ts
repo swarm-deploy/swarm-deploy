@@ -72,8 +72,11 @@ describe("SecretsView sorting", () => {
     });
     await flushPromises();
 
-    expect(wrapper.get<HTMLInputElement>(".secrets-search-input").element.value).toBe("Bravo");
+    const search = wrapper.get<HTMLInputElement>('input[aria-label="Search secrets"]');
+    expect(search.element.value).toBe("Bravo");
     expect(renderedNames(wrapper)).toEqual(["Bravo"]);
+    await search.setValue("");
+    expect(renderedNames(wrapper)).toEqual(["Alpha", "Bravo", "Charlie"]);
   });
 
   it("opens a table row on the canonical secret details route", async () => {

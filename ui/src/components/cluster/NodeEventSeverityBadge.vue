@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { ClusterJournalSeverity } from "../../api/types";
 import { journalSeverityLabel, journalSeverityVariant } from "../../utils/clusterJournal";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
+import { AppStatusBadge } from "@swarm-deploy/uikit/source";
 
 defineProps<{ severity: ClusterJournalSeverity }>();
 </script>
 
 <template>
-  <AppStatusBadge
+  <AppStatusBadge compact
     class="node-event-severity-badge"
     :class="{ 'node-event-critical': severity === 'critical' }"
     :variant="journalSeverityVariant(severity)"

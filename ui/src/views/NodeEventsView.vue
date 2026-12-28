@@ -15,8 +15,7 @@ import NodeEventSeverityBadge from "../components/cluster/NodeEventSeverityBadge
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
 import AppPagination from "../components/common/AppPagination.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
+import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import { t } from "../i18n";
 import {
   formatJournalEventTime,
@@ -271,11 +270,11 @@ onMounted(async () => {
         {{ t('cluster.nodeEvents.loadError', { error: loadingError }) }}
       </AppTableEmpty>
       <AppTableEmpty v-else-if="events.length === 0" :message="t('cluster.nodeEvents.empty')" />
-      <AppTable
+      <AppTable compact :label="t('cluster.eventsTab')"
         v-else
         fixed
         :table-class="nodeId ? 'node-events-table node-events-table--single-node' : 'node-events-table'"
-        wrap-class="node-events-table-wrap"
+        class="node-events-table-wrap"
       >
         <template #head>
           <tr>

@@ -7,10 +7,7 @@ import { fetchSecretByName } from "../api/secrets";
 import type { SecretDetailsResponse } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import AppModal from "../components/common/AppModal.vue";
-import AppPanel from "../components/common/AppPanel.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
+import { AppModal, AppPanel, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { t } from "../i18n";
 import { formatDate } from "../utils/format";
@@ -87,7 +84,7 @@ watch(secretName, async (name, _, onCleanup) => {
 
     <template v-else-if="secret">
       <AppPanel tag="section" class="secret-section secret-metadata" :aria-label="t('secrets.summary')">
-        <AppTable summary fixed :aria-label="t('secrets.summary')">
+        <AppTable compact summary fixed :label="t('secrets.summary')">
           <template #colgroup><colgroup><col class="secret-metadata-label" /><col /></colgroup></template>
           <tr><th scope="row">ID</th><td><code>{{ secret.id }}</code></td></tr>
           <tr><th scope="row">{{ t('common.name') }}</th><td>{{ secret.name }}</td></tr>
@@ -114,7 +111,7 @@ watch(secretName, async (name, _, onCleanup) => {
       <AppPanel tag="section" class="secret-section secret-services" aria-labelledby="secret-services-title">
         <template #header><h3 id="secret-services-title">{{ t('secrets.usedByServices') }}</h3></template>
         <AppTableEmpty v-if="!usedByServices.length" :message="t('secrets.unused')" />
-        <AppTable v-else class="secret-services-table" min-width="520px" :aria-label="t('secrets.usedByServices')">
+        <AppTable compact v-else class="secret-services-table" min-width="520px" :label="t('secrets.usedByServices')">
           <template #head><tr><th scope="col">{{ t('common.service') }}</th><th scope="col">{{ t('common.stack') }}</th><th scope="col">{{ t('secrets.path') }}</th></tr></template>
           <tr v-for="usage in usedByServices" :key="`${usage.stack}/${usage.service}/${usage.target || ''}`">
             <td class="secret-service-name"><RouterLink class="service-inline-link" :to="{ name: 'service-details', params: { stack: usage.stack, service: usage.service } }">{{ usage.service }}</RouterLink></td>
@@ -126,6 +123,7 @@ watch(secretName, async (name, _, onCleanup) => {
     </template>
 
     <AppModal
+      :close-label="t('common.closeModal')"
       :open="labelsModalOpen"
       labelledby="secret-labels-title"
       keep-mounted

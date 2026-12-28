@@ -1,4 +1,3 @@
-import { SwarmUI } from "@swarm-deploy/uikit/source/plugin";
 import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +59,7 @@ async function mountView(path = "/events") {
   });
   await router.push(path);
   await router.isReady();
-  const wrapper = mount(EventsAlertsView, { attachTo: document.body, global: { plugins: [router, SwarmUI] } });
+  const wrapper = mount(EventsAlertsView, { attachTo: document.body, global: { plugins: [router] } });
   await flushPromises();
   return { wrapper, router };
 }

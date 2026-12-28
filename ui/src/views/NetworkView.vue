@@ -7,9 +7,7 @@ import { fetchNetwork } from "../api/cluster";
 import { fetchServices } from "../api/services";
 import type { NetworkInfo, ServiceInfo } from "../api/types";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import AppPanel from "../components/common/AppPanel.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
+import { AppPanel, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { usePageStore } from "../stores/page";
 import { formatDate } from "../utils/format";
@@ -137,7 +135,7 @@ onUnmounted(() => {
       <div class="network-dossier">
         <AppPanel tag="section" class="network-section network-metadata" aria-labelledby="network-metadata-title">
           <template #header><h3 id="network-metadata-title">{{ t('common.network') }}</h3></template>
-          <AppTable summary fixed :aria-label="t('networks.metadata')">
+          <AppTable compact summary fixed :label="t('networks.metadata')">
             <template #colgroup><colgroup><col class="network-metadata-label" /><col /></colgroup></template>
             <tr>
               <th scope="row">ID</th>
@@ -163,7 +161,7 @@ onUnmounted(() => {
             <span v-if="network.ipam_driver && network.ipam_driver !== 'default'" class="meta">{{ network.ipam_driver }}</span>
           </template>
           <AppTableEmpty v-if="!network.ipam?.length" :message="t('networks.noAddressPools')" />
-          <AppTable v-else fixed :aria-label="t('networks.addressing')">
+          <AppTable compact v-else fixed :label="t('networks.addressing')">
             <template #head><tr><th scope="col">{{ t('networks.subnet') }}</th><th scope="col">{{ t('networks.gateway') }}</th><th scope="col">{{ t('networks.ipRange') }}</th></tr></template>
             <tr v-for="(pool, index) in network.ipam" :key="`${pool.subnet}-${index}`">
               <td><code>{{ pool.subnet || t('common.notApplicable') }}</code></td>
@@ -178,7 +176,7 @@ onUnmounted(() => {
         <template #header><h3 id="network-services-title">{{ t('networks.connectedServices') }}</h3></template>
         <p v-if="servicesError" class="meta" role="alert">{{ t('networks.loadCatalogError', { error: servicesError }) }}</p>
         <AppTableEmpty v-if="!connectedServices.length" :message="t('networks.noConnectedServices')" />
-        <AppTable v-else class="network-services-table" min-width="520px" :aria-label="t('networks.connectedServices')">
+        <AppTable compact v-else class="network-services-table" min-width="520px" :label="t('networks.connectedServices')">
           <template #head><tr><th scope="col">{{ t('common.service') }}</th><th scope="col">{{ t('common.stack') }}</th><th scope="col">{{ t('networks.address') }}</th></tr></template>
           <tr v-for="item in connectedServices" :key="item.key">
             <td class="network-service-name"><RouterLink v-if="item.service?.stack" class="service-inline-link" :to="{ name: 'service-details', params: { stack: item.service.stack, service: item.service.name } }">{{ item.name }}</RouterLink><span v-else>{{ item.name }}</span></td>

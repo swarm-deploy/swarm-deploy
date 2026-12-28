@@ -7,7 +7,7 @@ import type { AssistantUsageInterval, AssistantUsageQuery, AssistantUsageRespons
 import { formatNumber, locale, t } from "../../i18n";
 import AppButton from "../common/AppButton.vue";
 import AppStackedBarChart from "../common/AppStackedBarChart.vue";
-import AppTabs from "../common/AppTabs.vue";
+import { AppTabList } from "@swarm-deploy/uikit/source";
 
 const periods = computed(() => ["daily", "weekly", "monthly", "custom"].map((value) => ({
   value, label: t(`assistant.${value}`), id: `usage-${value}`, panelId: "usage-period",
@@ -125,7 +125,7 @@ function bucketLabels(long: boolean) {
 
 <template>
   <section class="assistant-usage" aria-labelledby="assistant-usage-title">
-    <AppTabs v-model="period" :tabs="periods" :label="t('assistant.usagePeriod')" density="compact" />
+    <AppTabList v-model="period" :tabs="periods" :label="t('assistant.usagePeriod')" density="compact" />
     <div id="usage-period" class="assistant-usage-period" role="tabpanel" :aria-labelledby="`usage-${period}`">
       <form v-if="period === 'custom'" class="assistant-usage-dates" @submit.prevent="applyRange">
         <label>

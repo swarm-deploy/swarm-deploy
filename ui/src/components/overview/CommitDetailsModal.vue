@@ -3,8 +3,7 @@ import { t } from "../../i18n";
 import { computed, ref } from "vue";
 
 import { useRouter } from "vue-router";
-import AppModal from "../common/AppModal.vue";
-import AppTable from "../common/AppTable.vue";
+import { AppModal, AppTable } from "@swarm-deploy/uikit/source";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
 import { openNewAssistantChat } from "../../router/assistant";
@@ -78,6 +77,7 @@ async function explainWithAI() {
 
 <template>
   <AppModal
+    :close-label="t('common.closeModal')"
     :open="overviewStore.commitDetailsModalOpen"
     labelledby="commit-details-title"
     header-class="commit-details-modal-header"
@@ -109,7 +109,7 @@ async function explainWithAI() {
       <p v-else-if="overviewStore.commitDetailsError" class="meta">
         {{ t('commit.loadError', { error: overviewStore.commitDetailsError }) }}
       </p>
-      <AppTable v-else summary :aria-label="t('commit.details')">
+      <AppTable compact v-else summary :label="t('commit.details')">
           <tr>
             <th scope="row">{{ t('commit.hash') }}</th>
             <td>{{ currentCommitHash || t('common.notApplicable') }}</td>

@@ -9,8 +9,7 @@ import { decodeBase64Utf8 } from "../../utils/realtime";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AppIdentifierList from "../common/AppIdentifierList.vue";
 import TaskStatusBadge from "./TaskStatusBadge.vue";
-import AppTabs from "../common/AppTabs.vue";
-import AppTableEmpty from "../common/AppTableEmpty.vue";
+import { AppTabList, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import TaskEventsPanel from "./TaskEventsPanel.vue";
 import TaskLogsPanel from "./TaskLogsPanel.vue";
 import TaskResourceTimeline from "./TaskResourceTimeline.vue";
@@ -147,14 +146,14 @@ defineExpose({ focusLogSearch, dismissLogSelect });
 
 <template>
   <div class="realtime-task-details" :class="{ 'realtime-task-details--with-logs': logsTaskId }">
-    <AppTabs v-model="activeTab" class="realtime-task-tabs" :tabs="tabs" :label="t('realtime.taskSections')" density="compact">
+    <AppTabList v-model="activeTab" class="realtime-task-tabs" :tabs="tabs" :label="t('realtime.taskSections')" density="compact">
       <template #tab="{ tab }">
         <span>{{ tab.label }}</span>
         <span v-if="tab.value === 'environment' && !logsTaskId" class="realtime-task-tab-count" :aria-label="plural('realtime.variableCount', task?.environment.length ?? 0)">
           {{ formatNumber(task?.environment.length ?? 0) }}
         </span>
       </template>
-    </AppTabs>
+    </AppTabList>
 
     <TaskLogsPanel v-if="activeTab === 'logs' && logsTaskId" :key="logsTaskId" ref="logsPanel" :task-id="logsTaskId" />
     <div v-else class="realtime-task-content" :key="activeTab">

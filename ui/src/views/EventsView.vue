@@ -1,15 +1,13 @@
 <script setup lang="ts">
+import { AppDrawer, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
 import { enumLabel, locale, plural, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { fetchEventFilters, fetchEvents } from "../api/overview";
 import type { EventCategory, EventFilterOptions, EventFilterService, EventHistoryItem, EventSeverity } from "../api/types";
-import AppDrawer from "../components/common/AppDrawer.vue";
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import AppPagination from "../components/common/AppPagination.vue";
 import SeverityIcon from "../components/common/SeverityIcon.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
@@ -276,13 +274,6 @@ function ariaSort(key: SortKey): "ascending" | "descending" | "none" {
   return sortDirection.value === "asc" ? "ascending" : "descending";
 }
 
-function sortIndicator(key: SortKey): string {
-  if (sortKey.value !== key) {
-    return "↕";
-  }
-  return sortDirection.value === "asc" ? "↑" : "↓";
-}
-
 const PAGE_SIZE = 50;
 
 const pageQuery = computed(() => ({
@@ -505,21 +496,13 @@ onMounted(() => {
 
       <AppTableEmpty v-else-if="events.length === 0" :message="t('events.empty')" />
 
-      <AppTable v-else fixed table-class="events-table" wrap-class="events-table-wrap">
+      <AppTable compact :label="t('events.tab')" v-else fixed table-class="events-table" class="events-table-wrap">
         <template #head>
           <tr>
             <th>{{ t('common.type') }}</th>
-            <th :aria-sort="ariaSort('severity')">
-              <button class="app-table-sort" type="button" @click="changeSort('severity')">
-                {{ t('activity.severity') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator("severity") }}</span>
-              </button>
-            </th>
+            <AppTableSort :direction="ariaSort('severity')" @sort="changeSort('severity')">{{ t('activity.severity') }}</AppTableSort>
             <th>{{ t('common.message') }}</th>
-            <th :aria-sort="ariaSort('time')">
-              <button class="app-table-sort" type="button" @click="changeSort('time')">
-                {{ t('common.time') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator("time") }}</span>
-              </button>
-            </th>
+            <AppTableSort :direction="ariaSort('time')" @sort="changeSort('time')">{{ t('common.time') }}</AppTableSort>
           </tr>
         </template>
         <template v-for="group in eventGroups(events)" :key="group.key">
@@ -557,6 +540,7 @@ onMounted(() => {
     </AppPagination>
 
     <AppDrawer
+      :close-label="t('common.closeModal')"
       :open="detailsOpen"
       labelledby="event-details-title"
       panel-class="event-details-drawer"
@@ -565,7 +549,7 @@ onMounted(() => {
       <template #title><h2 id="event-details-title">{{ t('events.details') }}</h2></template>
       <div class="event-details-body">
         <template v-if="selectedEvent">
-          <AppTable summary fixed :aria-label="t('events.metadata')">
+          <AppTable compact summary fixed :label="t('events.metadata')">
             <tr><th scope="row">{{ t('common.time') }}</th><td>{{ formatDate(selectedEvent.created_at) }}</td></tr>
             <tr><th scope="row">{{ t('common.type') }}</th><td>{{ selectedEvent.type }}</td></tr>
             <tr><th scope="row">{{ t('activity.severity') }}</th><td>{{ eventSeverityLabel(selectedEvent.severity) }}</td></tr>

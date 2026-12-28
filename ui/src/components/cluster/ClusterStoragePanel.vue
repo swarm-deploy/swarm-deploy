@@ -5,11 +5,8 @@ import { enumLabel, t } from "../../i18n";
 import { formatBytes } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
 import AppFilterPanel from "../common/AppFilterPanel.vue";
-import AppPanel from "../common/AppPanel.vue";
+import { AppPanel, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import AppSelect from "../common/AppSelect.vue";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
-import AppTable from "../common/AppTable.vue";
-import AppTableEmpty from "../common/AppTableEmpty.vue";
 import VolumeTable from "./VolumeTable.vue";
 import "./storage.css";
 import { forecast, nodeLink, percent, snapshot } from "./storage";
@@ -92,7 +89,7 @@ watch([overview, filters, retries], ([data], _, cleanup) => {
       </p>
       <p v-if="incomplete" role="status">{{ t('storage.sharedPool') }}</p>
     </AppPanel>
-    <AppTable v-if="nodes.length" wrap-class="storage-table" :aria-label="t('cluster.nodes')">
+    <AppTable compact v-if="nodes.length" class="storage-table" :label="t('cluster.nodes')">
       <template #head>
         <tr>
           <th>{{ t('storage.node') }}</th>
@@ -107,7 +104,7 @@ watch([overview, filters, retries], ([data], _, cleanup) => {
         <td class="storage-wide storage-node">
           <RouterLink class="service-inline-link" v-if="node.expected" :to="nodeLink(node.node_id)">{{ node.hostname || node.node_id }}</RouterLink>
           <template v-else>{{ node.node_id }} · {{ t('storage.departed') }}</template>
-          <small v-if="node.has_read_only_fs"><AppStatusBadge variant="warning">{{ t('storage.ro') }}</AppStatusBadge></small>
+          <small v-if="node.has_read_only_fs"><AppStatusBadge compact variant="warning">{{ t('storage.ro') }}</AppStatusBadge></small>
         </td>
         <td v-if="!node.filesystems_state && !node.volumes_state" class="storage-wide" colspan="5">{{ t('common.noData') }}</td>
         <template v-else>
@@ -132,7 +129,7 @@ watch([overview, filters, retries], ([data], _, cleanup) => {
         </template>
       </tr>
     </AppTable>
-    <AppTableEmpty v-else />
+    <AppTableEmpty v-else :message="t('common.noData')" />
     <section>
       <h3>{{ t('storage.volumes') }}</h3>
       <AppFilterPanel panel-id="storage-filters" :active-count="Object.values(filters).filter(Boolean).length" :columns="4">

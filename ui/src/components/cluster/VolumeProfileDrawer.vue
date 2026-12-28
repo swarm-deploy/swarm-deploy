@@ -4,10 +4,7 @@ import { ApiError } from "../../api/client";
 import { fetchVolumeProfile, type VolumeProfile, type VolumeSummary } from "../../api/storage";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
-import AppDrawer from "../common/AppDrawer.vue";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
-import AppTable from "../common/AppTable.vue";
-import AppTableEmpty from "../common/AppTableEmpty.vue";
+import { AppDrawer, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import VolumeHistory from "./VolumeHistory.vue";
 import { growth, size, snapshot } from "./storage";
 
@@ -29,7 +26,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <AppDrawer open labelledby="volume-title" @close="$emit('close')">
+  <AppDrawer open labelledby="volume-title" @close="$emit('close')" :close-label="t('common.closeModal')">
     <template #title><h2 id="volume-title">{{ volume.volume_name }}</h2></template>
     <AppTableEmpty v-if="errorKey" role="alert" :message="t(errorKey)" />
     <AppTableEmpty v-else-if="!profile" role="status" :message="t('common.loading')" />
@@ -38,7 +35,7 @@ onMounted(async () => {
         <small>{{ t('storage.node') }} · {{ profile.summary.node_id }}</small>
         <div class="volume-head">
           <strong>{{ size(profile.summary) }}</strong>
-          <AppStatusBadge :variant="profile.summary.status === 'IN_USE' ? 'success' : 'neutral'">
+          <AppStatusBadge compact :variant="profile.summary.status === 'IN_USE' ? 'success' : 'neutral'">
             {{ enumLabel('storage.status', profile.summary.status) }}
           </AppStatusBadge>
         </div>
@@ -58,7 +55,7 @@ onMounted(async () => {
         </p>
       </section>
       <h3>{{ t('storage.attachments') }}</h3>
-      <AppTable v-if="profile.summary.attachments.length" wrap-class="storage-table storage-mounts" :aria-label="t('storage.attachments')">
+      <AppTable compact v-if="profile.summary.attachments.length" class="storage-table storage-mounts" :label="t('storage.attachments')">
         <template #head><tr><th>{{ t('common.service') }}</th><th>{{ t('storage.container') }}</th><th>{{ t('storage.path') }}</th></tr></template>
         <tr v-for="mount in profile.summary.attachments" :key="mount.container_id + ':' + mount.destination">
           <td class="storage-wide" :data-label="t('common.service')">{{ mount.service_name || t('common.notApplicable') }}</td>
@@ -69,7 +66,7 @@ onMounted(async () => {
       <p v-else>{{ t('storage.noMounts') }}</p>
       <h3>{{ t('storage.history') }}</h3>
       <VolumeHistory v-if="profile.timeline.length" :points="profile.timeline" />
-      <AppTableEmpty v-else />
+      <AppTableEmpty v-else :message="t('common.noData')" />
       <h3>{{ t('storage.references') }}</h3>
       <p v-if="!profile.summary.references_available">{{ t('storage.specUnavailable') }}</p>
       <p v-else-if="!profile.summary.references.length">{{ t('storage.noReferences') }}</p>

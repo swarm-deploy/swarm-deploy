@@ -4,8 +4,7 @@ import { useRouter } from "vue-router";
 import { enumLabel, formatNumber, plural, t } from "../../i18n";
 
 import AppButton from "../common/AppButton.vue";
-import AppModal from "../common/AppModal.vue";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
+import { AppModal, AppStatusBadge } from "@swarm-deploy/uikit/source";
 import DeploymentIcon from "./DeploymentIcon.vue";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
@@ -101,6 +100,7 @@ async function handleAssistantAction() {
 
 <template>
   <AppModal
+    :close-label="t('common.closeModal')"
     ref="modal"
     :open="overviewStore.alertDetailsModalOpen"
     labelledby="alert-details-title"
@@ -129,7 +129,7 @@ async function handleAssistantAction() {
               <span class="alert-details-kind">{{ alertKindLabel(alert.kind) }}</span>
               <h3>{{ alertTitle(alert) }}</h3>
             </div>
-            <AppStatusBadge :variant="isResolved ? 'success' : 'error'" filled>
+            <AppStatusBadge compact :variant="isResolved ? 'success' : 'error'" filled>
               <DeploymentIcon v-if="isResolved" name="check" />
               {{ alertStatusLabel(alert.status) }}
             </AppStatusBadge>

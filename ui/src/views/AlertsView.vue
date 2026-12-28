@@ -3,11 +3,10 @@ import { formatNumber, locale, plural, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { AppButton, AppSelect, AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
+import { AppButton, AppSelect, AppStatusBadge, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
 import { fetchAlerts } from "../api/overview";
 import type { Alert, AlertStatus } from "../api/types";
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import { alertKindLabel, alertMessage, alertResourceLabel, alertStatusLabel, alertTitle } from "../utils/alertPresentation";
 import { formatDate } from "../utils/format";
 
@@ -212,11 +211,7 @@ onMounted(() => void loadAlerts());
           <th>{{ t('alerts.alert') }}</th>
           <th>{{ t('common.status') }}</th>
           <th>{{ t('alerts.resource') }}</th>
-          <th :aria-sort="newestFirst ? 'descending' : 'ascending'">
-            <button class="app-table-sort" type="button" @click="newestFirst = !newestFirst">
-              {{ t('common.updated') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ newestFirst ? "↓" : "↑" }}</span>
-            </button>
-          </th>
+          <AppTableSort :direction="newestFirst ? 'descending' : 'ascending'" @sort="newestFirst = !newestFirst">{{ t('common.updated') }}</AppTableSort>
           <th>{{ t('alerts.occurrences') }}</th>
         </tr>
       </template>

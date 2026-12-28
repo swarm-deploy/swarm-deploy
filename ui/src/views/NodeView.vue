@@ -12,14 +12,9 @@ import NodeEventSeverityBadge from "../components/cluster/NodeEventSeverityBadge
 import NodeLabels from "../components/cluster/NodeLabels.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import AppDrawer from "../components/common/AppDrawer.vue";
+import { AppDrawer, AppPanel, AppStatusBadge, AppTabList, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import AppInfoPopover from "../components/common/AppInfoPopover.vue";
-import AppPanel from "../components/common/AppPanel.vue";
-import AppStatusBadge from "../components/common/AppStatusBadge.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import NodeStoragePanel from "../components/cluster/NodeStoragePanel.vue";
-import AppTabs from "../components/common/AppTabs.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";
 import TaskStatusBadge from "../components/services/TaskStatusBadge.vue";
@@ -213,9 +208,9 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
         <div class="node-heading-summary">
           <h2>{{ node?.hostname || nodeID }}</h2>
           <template v-if="node">
-            <AppStatusBadge>{{ roleLabel }}</AppStatusBadge>
-            <AppStatusBadge :variant="statusVariant" dot>{{ enumLabel('nodeStates', node.status || 'unknown') }}</AppStatusBadge>
-            <AppStatusBadge v-if="node.availability !== 'active'" variant="warning">{{ enumLabel('nodeStates', node.availability) }}</AppStatusBadge>
+            <AppStatusBadge compact>{{ roleLabel }}</AppStatusBadge>
+            <AppStatusBadge compact :variant="statusVariant" dot>{{ enumLabel('nodeStates', node.status || 'unknown') }}</AppStatusBadge>
+            <AppStatusBadge compact v-if="node.availability !== 'active'" variant="warning">{{ enumLabel('nodeStates', node.availability) }}</AppStatusBadge>
           </template>
         </div>
       </div>
@@ -226,13 +221,13 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
     <AppTableEmpty v-else-if="loadError" role="alert" :message="loadError" />
 
     <template v-else-if="node">
-      <AppTabs class="node-tabs" :model-value="activeTab" :tabs="tabs" :label="t('cluster.nodeDetails.tabs')" @update:model-value="selectTab" />
+      <AppTabList class="node-tabs" :model-value="activeTab" :tabs="tabs" :label="t('cluster.nodeDetails.tabs')" @update:model-value="selectTab" />
 
       <div v-show="activeTab === 'overview'" id="node-overview-panel" class="node-dossier" role="tabpanel" aria-labelledby="node-overview-tab">
         <div class="node-primary">
           <AppPanel tag="section" class="detail-section" aria-labelledby="node-metadata-title">
             <template #header><h3 id="node-metadata-title">{{ t('cluster.nodeDetails.information') }}</h3></template>
-            <AppTable summary fixed :aria-label="t('cluster.nodeDetails.information')">
+            <AppTable compact summary fixed :label="t('cluster.nodeDetails.information')">
               <template #colgroup><colgroup><col class="node-metadata-label" /><col /></colgroup></template>
               <tr><th scope="row">ID</th><td><span class="node-copy-value"><code>{{ node.id }}</code><AppCopyButton :value="node.id" :label="t('cluster.nodeDetails.copyID')" /></span></td></tr>
               <tr><th scope="row">{{ t('cluster.address') }}</th><td>{{ node.addr || t('common.notApplicable') }}</td></tr>
@@ -246,7 +241,7 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
           </AppPanel>
           <AppPanel tag="section" class="detail-section" aria-labelledby="node-resources-title">
             <template #header><h3 id="node-resources-title">{{ t('common.resources') }}</h3></template>
-            <AppTable summary fixed wrap-class="node-resources-table" :aria-label="t('common.resources')">
+            <AppTable compact summary fixed class="node-resources-table" :label="t('common.resources')">
               <tr><th scope="row">CPU</th><td>{{ node.cpu_nano > 0 ? formatNanoCPU(node.cpu_nano) : t('common.notApplicable') }} {{ t('cluster.nodeDetails.total') }}</td></tr>
               <tr><th scope="row">RAM</th><td>{{ node.memory_bytes > 0 ? formatBytes(node.memory_bytes) : t('common.notApplicable') }} {{ t('cluster.nodeDetails.total') }}</td></tr>
               <tr><th scope="row">{{ t('cluster.nodeDetails.availableCPU') }} <AppInfoPopover id="node-available-cpu-tooltip" :label="t('cluster.nodeDetails.availableCPU')" compact>{{ resourceTooltip }}</AppInfoPopover></th><td>{{ headroom || node.cpu_nano > 0 ? formatNanoCPU(availableCPU * 1e9) : t('common.notApplicable') }}</td></tr>
@@ -285,7 +280,7 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
           <AppTableEmpty v-if="tasksLoading" role="status" :message="t('cluster.nodeDetails.loadingTasks')" />
           <p v-if="tasksError" class="meta" role="status">{{ tasksError }}</p>
           <AppTableEmpty v-if="!tasksLoading && !tasks.length" :message="t('cluster.nodeDetails.noTasks')" />
-          <AppTable v-else-if="tasks.length" wrap-class="node-tasks-table" :aria-label="t('cluster.nodeDetails.tasks')">
+          <AppTable compact v-else-if="tasks.length" class="node-tasks-table" :label="t('cluster.nodeDetails.tasks')">
             <template #head>
               <tr>
                 <th>{{ t('common.service') }}</th>
@@ -326,7 +321,7 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
       </section>
     </template>
 
-    <AppDrawer :open="taskDrawerOpen" labelledby="node-task-drawer-title" keep-mounted @close="taskDrawerOpen = false">
+    <AppDrawer :open="taskDrawerOpen" labelledby="node-task-drawer-title" keep-mounted @close="taskDrawerOpen = false" :close-label="t('common.closeModal')">
       <template #title><h2 id="node-task-drawer-title">{{ t('cluster.nodeDetails.taskDetails') }}</h2></template>
       <TaskDetailsPanel :task="selectedTask" :loading="selectedTaskLoading" :error="selectedTaskError" />
     </AppDrawer>

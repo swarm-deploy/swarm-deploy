@@ -3,7 +3,7 @@ import { useRoute, type RouteLocationNormalizedLoaded } from "vue-router";
 
 import type { AssistantMessageContext } from "../api/types";
 import { useOverviewStore } from "../stores/overview";
-import { useTopDialog } from "./useDialog";
+import { useTopDialog } from "@swarm-deploy/uikit/source";
 
 type ContextRoute = Pick<RouteLocationNormalizedLoaded, "name" | "params">;
 type ContextModal = { type: "alert" | "deployment"; id: string };

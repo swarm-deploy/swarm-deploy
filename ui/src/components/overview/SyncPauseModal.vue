@@ -13,9 +13,8 @@ import {
 import type { StackSyncPausesResponse } from "../../api/types";
 import { formatDate } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
-import AppModal from "../common/AppModal.vue";
+import { AppModal, AppTable } from "@swarm-deploy/uikit/source";
 import AppSelect from "../common/AppSelect.vue";
-import AppTable from "../common/AppTable.vue";
 
 const props = defineProps<{ open: boolean; stack: string }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
@@ -105,6 +104,7 @@ watch(() => [props.open, props.stack] as const, ([open]) => {
 
 <template>
   <AppModal
+    :close-label="t('common.closeModal')"
     :open="open"
     labelledby="sync-pause-title"
     card-class="sync-pause-modal-card"
@@ -133,7 +133,7 @@ watch(() => [props.open, props.stack] as const, ([open]) => {
 
         <section v-if="servicePauses.length" aria-labelledby="service-pauses-title">
           <h3 id="service-pauses-title">{{ t('syncPause.directServicePauses') }}</h3>
-          <AppTable fixed :aria-label="t('syncPause.directServicePauses')">
+          <AppTable compact fixed :label="t('syncPause.directServicePauses')">
             <template #head><tr><th>{{ t('common.service') }}</th><th>{{ t('syncPause.pauseUntil') }}</th><th><span class="sr-only">{{ t('common.action') }}</span></th></tr></template>
             <tr v-for="pause in servicePauses" :key="pause.service">
               <td>{{ pause.service }}</td>

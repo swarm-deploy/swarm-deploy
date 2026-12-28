@@ -2,8 +2,7 @@
 import { enumLabel, t } from "../../i18n";
 import { useRouter } from "vue-router";
 import type { ServiceInfo, ServiceSyncStatus } from "../../api/types";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
-import AppTable from "../common/AppTable.vue";
+import { AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
 
 const props = withDefaults(defineProps<{
   services: ServiceInfo[];
@@ -62,7 +61,7 @@ function syncErrorText(syncError: string | undefined): string {
 </script>
 
 <template>
-  <AppTable fixed :table-class="props.variant === 'stack-detail' ? 'services-stack-table services-stack-table--detail' : 'services-stack-table'" :min-width="minWidth" wrap-class="stack-services-table-wrap">
+  <AppTable compact :label="t('common.services')" fixed :table-class="props.variant === 'stack-detail' ? 'services-stack-table services-stack-table--detail' : 'services-stack-table'" :min-width="minWidth" class="stack-services-table-wrap">
     <template #colgroup>
       <colgroup>
         <col class="services-col-name" />
@@ -96,13 +95,13 @@ function syncErrorText(syncError: string | undefined): string {
       <td class="services-cell-name" :title="service.name || undefined">
         <span class="stack-service-name-wrap">
           <strong class="stack-service-name">{{ service.name || t('stack.serviceSyncUnknown') }}</strong>
-          <AppStatusBadge v-if="!service.managed" variant="neutral">{{ t('stack.external') }}</AppStatusBadge>
+          <AppStatusBadge compact v-if="!service.managed" variant="neutral">{{ t('stack.external') }}</AppStatusBadge>
         </span>
       </td>
       <td v-if="variant === 'stack-detail'" class="services-cell-image" :title="service.image">{{ service.image_version || "—" }}</td>
       <td v-else class="services-cell-sync-status">
         <div class="stack-service-sync-status">
-          <AppStatusBadge
+          <AppStatusBadge compact
             class="status"
             :class="syncStatusClass(service.sync_status)"
             :variant="syncStatusVariant(service.sync_status)"
@@ -121,7 +120,7 @@ function syncErrorText(syncError: string | undefined): string {
       <td class="services-cell-type">{{ enumLabel('serviceTypes', service.type, service.type_title || service.type || t('common.notApplicable')) }}</td>
       <td v-if="variant === 'stack-detail'" class="services-cell-sync-status">
         <div class="stack-service-sync-status">
-          <AppStatusBadge
+          <AppStatusBadge compact
             class="status"
             :class="syncStatusClass(service.sync_status)"
             :variant="syncStatusVariant(service.sync_status)"

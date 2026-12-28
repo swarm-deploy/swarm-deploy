@@ -288,7 +288,7 @@ describe("EventsView", () => {
 
   it("renders the five icon-led filters in the expected order", async () => {
     const { wrapper } = await mountView();
-    const controls = wrapper.findAll(".events-filter-bar .app-select > summary");
+    const controls = wrapper.findAll("#events-filter-panel summary");
 
     expect(controls.map((control) => control.attributes("aria-label"))).toEqual([
       "Filter events by type",
@@ -297,8 +297,8 @@ describe("EventsView", () => {
       "Filter events by stack",
       "Filter events by service",
     ]);
-    expect(wrapper.findAll(".events-filter-bar .events-filter-icon")).toHaveLength(5);
-    expect(wrapper.findAll(".events-filter-bar select")).toHaveLength(0);
+    expect(wrapper.findAll("#events-filter-panel .events-filter-icon")).toHaveLength(5);
+    expect(wrapper.findAll("#events-filter-panel select")).toHaveLength(0);
   });
 
   it("closes the type filter when clicking outside", async () => {
@@ -344,7 +344,9 @@ describe("EventsView", () => {
     expect(router.currentRoute.value.query.sort).toBe("severity");
     expect(router.currentRoute.value.query.order).toBe("desc");
 
-    await severityButton!.trigger("click");
+    const refreshedSeverity = wrapper.get('th[aria-sort="descending"] button');
+    expect(refreshedSeverity.text()).toContain("Severity");
+    await refreshedSeverity.trigger("click");
     await flushPromises();
 
     expect(renderedMessages(wrapper)).toEqual(["Newer info", "Manual sync started", "Warning", "Error"]);
@@ -500,7 +502,7 @@ describe("EventsView", () => {
 
   it("uses a compact mobile filter toggle with the active filter count", async () => {
     const { wrapper } = await mountView("/events?severity=warn&stack_name=payments");
-    const toggle = wrapper.find(".events-mobile-filter-toggle");
+    const toggle = wrapper.get('button[aria-controls="events-filter-panel"]');
     expect(toggle.text()).toBe("Filters (2)");
     expect(toggle.attributes("aria-expanded")).toBe("false");
     await toggle.trigger("click");

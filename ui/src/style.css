@@ -1,6 +1,25 @@
 @import "../styles.css";
 
 :root[data-theme] {
+  --sd-shell: var(--shell-chrome-bg);
+  --sd-card: var(--card);
+  --sd-subtle: var(--surface-card-soft);
+  --sd-modal: var(--surface-modal);
+  --sd-backdrop: var(--backdrop);
+  --sd-backdrop-soft: var(--backdrop-soft);
+  --sd-shadow-popover: var(--shadow-popover);
+  --sd-hover-strong: var(--surface-hover-strong);
+  --sd-mobile-navigation-height: var(--mobile-navigation-height);
+  --sd-success: var(--success);
+  --sd-error: var(--error);
+  --sd-warning: var(--warning);
+  --sd-success-border: var(--success-border);
+  --sd-warning-border: var(--warning-border);
+  --sd-error-border: var(--error-border);
+  --sd-neutral-border: var(--border-strong);
+  --sd-info-border: var(--accent-border);
+  --sd-primary: var(--control-primary);
+  --sd-primary-hover: var(--control-primary-hover);
   --sd-bg: var(--workspace-bg);
   --sd-text: var(--text);
   --sd-muted: var(--muted);
@@ -853,10 +872,6 @@ body {
 
   .events-header {
     align-items: stretch;
-  }
-
-  .events-filter-bar {
-    justify-content: stretch;
   }
 
   .mobile-navigation-shell {

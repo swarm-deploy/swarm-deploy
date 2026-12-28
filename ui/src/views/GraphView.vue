@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { fetchGraph } from "../api/graph";
-import AppActionMenu from "../components/common/AppActionMenu.vue";
+import { AppActionMenu, AppPanel, AppTabList } from "@swarm-deploy/uikit/source";
 import AppButton from "../components/common/AppButton.vue";
 import AppNotice from "../components/common/AppNotice.vue";
-import AppPanel from "../components/common/AppPanel.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppTabs from "../components/common/AppTabs.vue";
 import { enumLabel, plural, t } from "../i18n";
 import { copyText } from "../utils/clipboard";
 import { triggerBlobDownload } from "../utils/download";
@@ -162,7 +160,7 @@ onMounted(loadGraph);
 
     <template v-if="selected">
       <div class="graph-tools">
-        <AppTabs v-model="mode" :tabs="tabs" :label="t('graph.mode')" density="compact" />
+        <AppTabList v-model="mode" :tabs="tabs" :label="t('graph.mode')" density="compact" />
         <AppSelect
           class="graph-search"
           :model-value="selectedName"

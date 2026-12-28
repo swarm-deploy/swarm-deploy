@@ -4,8 +4,7 @@ import { fetchCronRunArtifacts, type CronArtifact } from "../../api/cron";
 import { t } from "../../i18n";
 import { formatDate } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
-import AppTable from "../common/AppTable.vue";
-import AppTableEmpty from "../common/AppTableEmpty.vue";
+import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import CronErrorNotice from "./CronErrorNotice.vue";
 
 const props = defineProps<{ runID: string; initialArtifacts: CronArtifact[]; initialCursor: string }>();
@@ -38,7 +37,7 @@ async function loadNextPage() {
 </script>
 
 <template>
-  <AppTable v-if="artifacts.length" :aria-label="t('cron.artifacts')" table-class="cron-table cron-artifacts-table">
+  <AppTable compact v-if="artifacts.length" :label="t('cron.artifacts')" table-class="cron-table cron-artifacts-table">
     <template #head>
       <tr>
         <th class="cron-artifacts-desktop-cell" scope="col">{{ t('common.time') }}</th>

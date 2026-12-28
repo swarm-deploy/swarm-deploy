@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
-import AppStatusBadge from "../components/common/AppStatusBadge.vue";
+import { AppStatusBadge } from "@swarm-deploy/uikit/source";
 import DeploymentDetailsModal from "../components/overview/DeploymentDetailsModal.vue";
 import SecretDetailsView from "./SecretDetailsView.vue";
 import ServiceConfigView from "./ServiceConfigView.vue";

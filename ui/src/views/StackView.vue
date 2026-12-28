@@ -8,10 +8,8 @@ import { fetchAlerts, fetchDeployments, fetchStackResources, fetchStack } from "
 import { ApiError } from "../api/client";
 import { fetchServices } from "../api/services";
 import type { Alert, DeploymentSummary, NetworkInfo, ServiceInfo, StackResourceInfo, StackDetailsResponse } from "../api/types";
-import AppActionMenu from "../components/common/AppActionMenu.vue";
+import { AppActionMenu, AppPanel, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import AppButton from "../components/common/AppButton.vue";
-import AppPanel from "../components/common/AppPanel.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import RecentDeploymentsPanel from "../components/overview/RecentDeploymentsPanel.vue";
 import ServicesTable from "../components/overview/ServicesTable.vue";

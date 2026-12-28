@@ -67,7 +67,7 @@ describe("Deployment Details modal", () => {
       { path: "/stacks/:stack", name: "stack-details", component: { template: "<div />" } },
     ] });
     await router.push("/deployments");
-    config.global.plugins = [router];
+    config.global.plugins.push(router);
     assistantStore.enabled = true;
     assistantStore.pending = false;
     assistantStore.chatMode = "empty";
@@ -77,7 +77,7 @@ describe("Deployment Details modal", () => {
   afterEach(() => {
     document.getElementById("swarm-deploy-runtime-config")?.remove();
     i18n.global.locale.value = "en";
-    config.global.plugins = [];
+    config.global.plugins.pop();
   });
 
   it("closes the modal and restores focus before navigating to the stack", async () => {

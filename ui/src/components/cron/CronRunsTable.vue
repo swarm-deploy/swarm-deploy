@@ -3,9 +3,7 @@ import { ref, watch } from "vue";
 import type { CronRunSummary, CronScheduleGap } from "../../api/cron";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
-import AppTable from "../common/AppTable.vue";
-import AppTableEmpty from "../common/AppTableEmpty.vue";
+import { AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import CronRunArtifacts from "./CronRunArtifacts.vue";
 import { executionDuration, runActor, runStatus, statusVariant } from "./cronPresentation";
 
@@ -43,7 +41,7 @@ function toggleArtifacts(runID: string) {
     </ul>
   </div>
 
-  <AppTable v-if="runs.length" :aria-label="t('cron.runs')" min-width="420px" table-class="cron-table cron-responsive-table">
+  <AppTable compact v-if="runs.length" :label="t('cron.runs')" min-width="420px" table-class="cron-table cron-responsive-table">
     <template #head>
       <tr>
         <th class="cron-desktop-cell" scope="col">{{ t('common.time') }}</th>
@@ -71,7 +69,7 @@ function toggleArtifacts(runID: string) {
         </td>
         <td class="cron-desktop-cell">
           <div class="cron-status-stack">
-            <AppStatusBadge :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge>
+            <AppStatusBadge compact :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge>
             <span v-if="run.reason" class="meta">{{ enumLabel('cron.reasons', run.reason) }}</span>
           </div>
         </td>
@@ -85,7 +83,7 @@ function toggleArtifacts(runID: string) {
               <time :datetime="runTime(run)">{{ formatDate(runTime(run)) }}</time>
             </button>
             <dl class="cron-mobile-details">
-              <div><dt>{{ t('common.status') }}:</dt><dd><AppStatusBadge :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge><template v-if="run.reason"> · {{ enumLabel('cron.reasons', run.reason) }}</template></dd></div>
+              <div><dt>{{ t('common.status') }}:</dt><dd><AppStatusBadge compact :variant="statusVariant(run.status)">{{ runStatus(run.status) }}</AppStatusBadge><template v-if="run.reason"> · {{ enumLabel('cron.reasons', run.reason) }}</template></dd></div>
               <div><dt>{{ t('common.duration') }}:</dt><dd>{{ executionDuration(run.started_at, run.finished_at) }}</dd></div>
             </dl>
           </div>

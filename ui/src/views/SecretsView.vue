@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AppSearch, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
 import { formatDate } from "../utils/format";
 import { formatNumber, locale, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
@@ -8,8 +9,6 @@ import { fetchSecretManagers, fetchSecrets, syncSecretManager } from "../api/sec
 import type { SecretInfo, SecretManagerInfo, SecretManagerSyncResponse } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import CreateSecretModal from "../components/secrets/CreateSecretModal.vue";
 import SecretManagerCard from "../components/secrets/SecretManagerCard.vue";
 
@@ -149,11 +148,6 @@ function ariaSort(key: SortKey): SortDirection | "none" {
   return sortKey.value === key ? sortDirection.value : "none";
 }
 
-function sortIndicator(key: SortKey): string {
-  if (sortKey.value !== key) return "↕";
-  return sortDirection.value === "ascending" ? "↑" : "↓";
-}
-
 function formatMobileDate(raw: string): string {
   return formatDate(raw, { day: "numeric", month: "short" });
 }
@@ -260,12 +254,11 @@ async function handleSecretCreated(message?: string) {
     </div>
 
     <div class="services-header-actions secrets-toolbar-actions">
-      <input
+      <AppSearch
         v-model="searchQuery"
-        type="search"
-        class="secrets-search-input"
+        class="secrets-search"
+        :label="t('secrets.search')"
         :placeholder="t('secrets.searchPlaceholder')"
-        :aria-label="t('secrets.search')"
       />
       <div class="secrets-mobile-sort">
         <span>{{ t('secrets.sort') }}</span>
@@ -279,40 +272,20 @@ async function handleSecretCreated(message?: string) {
 
     <AppTableEmpty v-if="loading && secrets.length === 0" :message="t('common.loading')" />
 
-    <AppTableEmpty v-else-if="loadingError">{{ t('secrets.loadError', { error: loadingError }) }}</AppTableEmpty>
+    <AppTableEmpty v-else-if="loadingError" role="alert">{{ t('secrets.loadError', { error: loadingError }) }}</AppTableEmpty>
 
     <AppTableEmpty v-else-if="secrets.length === 0" :message="t('secrets.empty')" />
 
     <AppTableEmpty v-else-if="filteredSecrets.length === 0" :message="t('secrets.noSearchMatches')" />
 
-    <AppTable v-else class="secrets-table" fixed>
+    <AppTable compact :label="t('common.secrets')" v-else class="secrets-table" fixed>
       <template #head>
           <tr>
-            <th class="secrets-desktop-cell" :aria-sort="ariaSort('name')">
-              <button class="app-table-sort" type="button" @click="changeSort('name')">
-                {{ t('common.name') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator('name') }}</span>
-              </button>
-            </th>
-            <th v-if="showDescriptionColumn" class="secrets-desktop-cell" :aria-sort="ariaSort('description')">
-              <button class="app-table-sort" type="button" @click="changeSort('description')">
-                {{ t('common.description') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator('description') }}</span>
-              </button>
-            </th>
-            <th class="secrets-desktop-cell" :aria-sort="ariaSort('createdAt')">
-              <button class="app-table-sort" type="button" @click="changeSort('createdAt')">
-                {{ t('secrets.dateAdded') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator('createdAt') }}</span>
-              </button>
-            </th>
-            <th class="secrets-desktop-cell" :aria-sort="ariaSort('externalPath')">
-              <button class="app-table-sort" type="button" @click="changeSort('externalPath')">
-                {{ t('secrets.externalPath') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator('externalPath') }}</span>
-              </button>
-            </th>
-            <th class="secrets-desktop-cell" :aria-sort="ariaSort('externalVersionID')">
-              <button class="app-table-sort" type="button" @click="changeSort('externalVersionID')">
-                {{ t('secrets.externalVersionId') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator('externalVersionID') }}</span>
-              </button>
-            </th>
+            <AppTableSort class="secrets-desktop-cell" :direction="ariaSort('name')" @sort="changeSort('name')">{{ t('common.name') }}</AppTableSort>
+            <AppTableSort v-if="showDescriptionColumn" class="secrets-desktop-cell" :direction="ariaSort('description')" @sort="changeSort('description')">{{ t('common.description') }}</AppTableSort>
+            <AppTableSort class="secrets-desktop-cell" :direction="ariaSort('createdAt')" @sort="changeSort('createdAt')">{{ t('secrets.dateAdded') }}</AppTableSort>
+            <AppTableSort class="secrets-desktop-cell" :direction="ariaSort('externalPath')" @sort="changeSort('externalPath')">{{ t('secrets.externalPath') }}</AppTableSort>
+            <AppTableSort class="secrets-desktop-cell" :direction="ariaSort('externalVersionID')" @sort="changeSort('externalVersionID')">{{ t('secrets.externalVersionId') }}</AppTableSort>
             <th class="secrets-mobile-cell">{{ t('common.secret') }}</th>
             <th class="secrets-mobile-cell secrets-mobile-date-heading">{{ t('secrets.dateAddedShort') }}</th>
           </tr>
@@ -362,7 +335,7 @@ async function handleSecretCreated(message?: string) {
 <style scoped>
 .secrets-page { container: secrets / inline-size; min-width: 0; }
 .secrets-toolbar-actions { width: 100%; max-width: none; align-items: center; justify-content: space-between; gap: 10px; }
-.secrets-toolbar-actions .secrets-search-input { flex: 1 1 360px; max-width: 520px; min-width: 0; }
+.secrets-toolbar-actions .secrets-search { flex: 1 1 360px; max-width: 520px; min-width: 0; }
 .secrets-create-button { flex: 0 0 auto; }
 .secrets-mobile-sort, .secrets-create-label-mobile, .secrets-mobile-cell { display: none; }
 .secrets-create-feedback { margin: 0; border: 1px solid var(--success-border); border-radius: 8px; background: var(--success-muted); color: var(--success); padding: 8px 10px; font-size: .82rem; }
@@ -377,10 +350,9 @@ async function handleSecretCreated(message?: string) {
     align-items: end;
   }
 
-  .secrets-toolbar-actions .secrets-search-input {
+  .secrets-toolbar-actions .secrets-search {
     grid-column: 1 / -1;
     max-width: none;
-    font-size: 16px;
   }
 
   .secrets-mobile-sort {
@@ -471,7 +443,7 @@ async function handleSecretCreated(message?: string) {
 
 @container secrets (max-width: 360px) {
   .secrets-toolbar-actions { grid-template-columns: minmax(0, 1fr); }
-  .secrets-toolbar-actions .secrets-search-input { grid-column: 1; }
+  .secrets-toolbar-actions .secrets-search { grid-column: 1; }
   .secrets-mobile-sort { width: 100%; }
   .secrets-create-button { width: 100%; }
 }
