@@ -321,15 +321,15 @@ onMounted(() => void loadAlerts());
     display: grid;
     width: 100%;
     box-sizing: border-box;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) fit-content(6rem);
     grid-template-areas:
-      "summary status"
-      "summary occurrences"
-      "resource updated";
+      "updated summary status"
+      "updated summary occurrences"
+      ". resource resource";
     grid-template-rows: auto 1fr auto;
-    gap: 5px 12px;
+    gap: 4px 12px;
     align-items: start;
-    padding: 12px 0;
+    padding: 12px 10px;
     border-bottom: 1px solid var(--border-subtle);
   }
   .alerts-table .alerts-row > td {
@@ -359,15 +359,16 @@ onMounted(() => void loadAlerts());
   }
   .alerts-updated {
     grid-area: updated;
-    justify-self: end;
+    font-variant-numeric: tabular-nums;
     color: var(--text);
     font-size: 0.84rem;
     font-weight: 500;
   }
-  .alerts-occurrences {
+  .alerts-row .alerts-occurrences {
     grid-area: occurrences;
     color: var(--muted);
     font-size: 0.74rem;
+    white-space: normal;
     text-align: right;
   }
   .alerts-updated-full,
