@@ -1778,11 +1778,12 @@ a.overview-summary-row:focus-visible {
   :is(.alerts-table, .events-table) thead { display: block; }
   :is(.alerts-table, .events-table) thead tr {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     border-bottom: 1px solid var(--border-subtle);
   }
   :is(.alerts-table, .events-table) thead th:not([aria-sort]) { display: none; }
-  .app-table.events-table th[aria-sort] {
+  .app-table.events-table thead th[aria-sort] {
     width: auto;
     padding: 0;
     border: 0;
