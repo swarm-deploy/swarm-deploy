@@ -2004,8 +2004,11 @@ a.overview-summary-row:focus-visible {
 }
 
 .manifest-viewer {
+  min-width: 0;
+}
+
+.manifest-code {
   max-height: 58vh;
-  overflow: auto;
 }
 
 .assistant-chat-body {

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("the stack card Compare action opens the dialog and copies the active manifest", async ({ page }) => {
-  const desired = "services:\n  api:\n    image: api:2\n";
+  const desired = "services:\n  api:\n    image: api:2\n" + "\n".repeat(60) + " ".repeat(160) + "# end\n";
   const live = "services:\n  api:\n    image: api:1\n";
   const responses = {
     stacks: { stacks: [{ name: "infra", compose_file: "infra.yaml", status: { synced: 1, out_of_synced: 0 } }] },
@@ -24,6 +24,12 @@ test("the stack card Compare action opens the dialog and copies the active manif
   await page.getByRole("button", { name: "Compare state" }).click();
   const dialog = page.getByRole("dialog", { name: "Stack state comparison" });
   const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  const initialPosition = await copy.boundingBox();
+  await dialog.getByText("# end", { exact: true }).scrollIntoViewIfNeeded();
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  expect(await copy.boundingBox()).toEqual(initialPosition);
   await copy.click();
   await expect.poll(() => page.evaluate(() => window.copied)).toBe(desired);
   await dialog.getByRole("tab", { name: "Live" }).click();
