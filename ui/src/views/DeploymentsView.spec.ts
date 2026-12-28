@@ -93,7 +93,7 @@ describe("Deployments page", () => {
     const wrapper = mount(DeploymentsView);
     await flushPromises();
 
-    const badges = wrapper.findAll(".deployment-status-badge");
+    const badges = wrapper.findAll(".deployment-status");
     expect(badges.map((badge) => badge.text())).toEqual(["Succeeded", "Failed", "Running", "Interrupted", "Queued"]);
   });
 

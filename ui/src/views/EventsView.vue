@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppDrawer, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
+import { AppDrawer, AppStatusBadge, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
 import { enumLabel, locale, plural, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -150,17 +150,7 @@ function sameStrings(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-function normalizedSeverity(item: EventHistoryItem): EventSeverity {
-  switch (item.severity) {
-    case "warn":
-    case "error":
-    case "alert":
-      return item.severity;
-    case "info":
-    default:
-      return "info";
-  }
-}
+const severityVariant = { info: "info", warn: "warning", error: "error", alert: "error" } as const;
 
 interface EventGroup {
   key: string;
@@ -509,7 +499,7 @@ onMounted(() => {
           <tr class="events-date-row"><th colspan="4" scope="rowgroup">{{ group.label }}</th></tr>
           <template v-for="event in group.events" :key="event.id">
             <tr
-              class="app-table-row--clickable events-row"
+              class="app-table-row--clickable activity-row events-row"
               tabindex="0"
               role="button"
               :aria-label="t('events.openDetailsAt', { time: formatDate(event.created_at) })"
@@ -523,12 +513,12 @@ onMounted(() => {
                 </span>
               </td>
               <td class="events-severity">
-                <span class="event-severity" :class="`event-severity-${normalizedSeverity(event)}`">
+                <AppStatusBadge compact filled :variant="severityVariant[event.severity] ?? 'neutral'" :dot="event.severity === 'alert'">
                   {{ eventSeverityLabel(event.severity) }}
-                </span>
+                </AppStatusBadge>
               </td>
               <td class="events-message">{{ eventMessage(event) }}</td>
-              <td class="events-time">
+              <td class="activity-time events-time">
                 <time class="events-time-full" :datetime="event.created_at">{{ formatDate(event.created_at) }}</time>
                 <time class="events-time-compact" :datetime="event.created_at">{{ formatEventTime(event.created_at) }}</time>
               </td>
@@ -663,10 +653,7 @@ onMounted(() => {
   }
   :deep(.events-row) {
     display: grid;
-    grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
-    gap: 3px 12px;
-    align-items: start;
     padding: 12px 10px;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -703,10 +690,8 @@ onMounted(() => {
     line-height: 1.3;
   }
   .events-time {
-    grid-column: 1;
     grid-row: 1 / span 2;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
     color: var(--text);
     font-size: 0.84rem;
     font-weight: 500;

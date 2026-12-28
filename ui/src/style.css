@@ -38,6 +38,18 @@
   --sd-selected: var(--surface-selected);
 }
 
+/* Each table switches to grid at its own container breakpoint. */
+.activity-row {
+  grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) var(--activity-status-width, auto);
+  gap: 3px 12px;
+  align-items: start;
+}
+
+.activity-row .activity-time {
+  grid-column: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .long-press-target {
   -webkit-touch-callout: none;
   -webkit-user-select: none;

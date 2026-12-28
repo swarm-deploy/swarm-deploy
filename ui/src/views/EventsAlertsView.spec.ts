@@ -1,4 +1,4 @@
-import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -73,26 +73,20 @@ function panel(wrapper: ReturnType<typeof mount>, label: string) {
   return wrapper.get(`[role="tabpanel"][id="${panelId}"]`);
 }
 
-function alertFilter(wrapper: ReturnType<typeof mount>, name: string) {
-  return wrapper.get(`[role="combobox"][aria-label="Filter alerts by ${name}"]`);
-}
-
 async function chooseAlertFilter(wrapper: ReturnType<typeof mount>, name: string, value: string, search?: string) {
-  const control = alertFilter(wrapper, name);
-  await control.trigger("click");
+  const control = filter(wrapper, `alerts by ${name}`);
+  const trigger = control.get("summary");
+  await trigger.trigger("click");
   if (search !== undefined) {
-    const input = document.querySelector<HTMLInputElement>('[role="searchbox"][aria-label="Search resources"]')!;
-    expect(input.value).toBe("");
-    await new DOMWrapper(input).setValue(search);
+    const input = control.get<HTMLInputElement>('input[aria-label="Search resources"]');
+    expect(input.element.value).toBe("");
+    await input.setValue(search);
   }
-  const list = document.getElementById(control.attributes("aria-controls")!);
-  if (!list) throw new Error(`The ${name} filter has no listbox`);
-  const options = Array.from(list.querySelectorAll<HTMLElement>('[role="option"]'));
-  if (search) expect(options.map((option) => option.textContent)).toEqual(["All resources", value]);
-  const option = options.find((item) => item.textContent === value);
-  if (!option) throw new Error(`Missing ${name} option ${value}`);
-  await new DOMWrapper(option).trigger("mousedown");
-  await vi.waitFor(() => expect(control.attributes("aria-expanded")).toBe("false"));
+  const options = control.findAll("button");
+  if (search) expect(options.map((option) => option.text())).toEqual(["All resources", value]);
+  await options.find((option) => option.text() === value)!.trigger("click");
+  expect(control.element.open).toBe(false);
+  expect(document.activeElement).toBe(trigger.element);
 }
 
 function filter(wrapper: ReturnType<typeof mount>, label: string) {
@@ -241,8 +235,8 @@ describe("Events & Alerts", () => {
 
     await tab(wrapper, "Alerts").trigger("click");
     await flushPromises();
-    expect(alertFilter(wrapper, "status").text()).toBe("Resolved");
-    expect(alertFilter(wrapper, "resource").text()).toBe("app/api (service)");
+    expect(filter(wrapper, "alerts by status").get("summary").text()).toBe("Resolved");
+    expect(filter(wrapper, "alerts by resource").get("summary").text()).toBe("app/api (service)");
     expect(fetchAlerts).toHaveBeenCalledTimes(1);
   });
 });

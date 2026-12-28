@@ -283,7 +283,7 @@ describe("EventsView", () => {
       "Error",
     ]);
     expect(wrapper.find(".events-table").text()).toContain("Node disconnected");
-    expect(wrapper.find(".event-severity").text()).toBe("Alert");
+    expect(wrapper.get(".events-severity").text()).toBe("Alert");
   });
 
   it("renders the five icon-led filters in the expected order", async () => {

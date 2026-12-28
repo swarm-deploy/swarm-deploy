@@ -2254,37 +2254,6 @@ a.overview-summary-row:focus-visible {
   gap: 8px;
 }
 
-.event-severity {
-  display: inline-block;
-  min-width: 52px;
-  text-align: center;
-  text-transform: uppercase;
-  font-size: 0.72rem;
-  font-weight: 700;
-  border-radius: 999px;
-  padding: 2px 8px;
-}
-
-.event-severity-info {
-  color: var(--text-on-status);
-  background: var(--status-neutral-bg);
-}
-
-.event-severity-warn {
-  color: var(--text-on-status);
-  background: var(--status-warning-bg);
-}
-
-.event-severity-error {
-  color: var(--text-on-status);
-  background: var(--status-error-bg);
-}
-
-.event-severity-alert {
-  color: var(--text-on-accent);
-  background: var(--status-critical-bg);
-}
-
 .event-details {
   margin: 8px 0 0;
   padding: 0;

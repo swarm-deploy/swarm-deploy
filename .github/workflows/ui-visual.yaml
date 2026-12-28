@@ -1,0 +1,39 @@
+name: UI visual regression
+
+on:
+  pull_request:
+    paths:
+      - 'ui/**'
+      - '.github/workflows/ui-visual.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npx vite build
+      - run: npm run test:visual
+      - name: Save expected, actual and diff images
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-visual-diffs
+          path: ui/test-results/**/*.png
+          retention-days: 7
+          if-no-files-found: ignore

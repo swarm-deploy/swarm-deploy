@@ -16,6 +16,23 @@ npm run build
 
 Commit both package files together. The lockfile records the archive integrity hash.
 
+## Check activity tables and filters
+
+Run the visual tests from `ui/` after installing the dependencies. They compare the
+production build at 360 and 1440 px with the reviewed Chromium snapshots in
+`visual/snapshots/`. The clock, locale and API responses are fixed. No cluster is needed.
+
+```sh
+npx playwright install --with-deps chromium --only-shell
+npm run build
+npm run test:visual
+```
+
+When a comparison fails, inspect the expected, actual and diff images in `test-results/`
+or in the CI artifact `ui-visual-diffs`. Use the same Linux fonts as the Ubuntu CI runner.
+For an intentional change, run `npm run test:visual -- --update-snapshots` and review
+the changed images before committing them. Rebuild after changing application code.
+
 ## Development with the mock API
 
 Install the UI dependencies and start Vite together with the OpenAPI mock server:
