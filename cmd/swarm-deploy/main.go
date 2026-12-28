@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -414,10 +415,7 @@ func main() {
 	)
 	err = runner.Run()
 	if closeErr := cnt.Assistant.Close(); closeErr != nil {
-		slog.ErrorContext(ctx, "failed to close assistant module", slog.Any("err", closeErr))
-		if err == nil {
-			err = closeErr
-		}
+		err = errors.Join(err, fmt.Errorf("close assistant module: %w", closeErr))
 	}
 	err = closeClusterModule(ctx, cnt.Cluster, err)
 	err = closeCronModule(ctx, cnt.Cron, err)

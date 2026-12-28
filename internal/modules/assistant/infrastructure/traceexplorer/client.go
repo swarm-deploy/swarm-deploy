@@ -24,9 +24,6 @@ import (
 
 const (
 	timeout      = 10 * time.Second
-	maxBytes     = 1 << 20
-	maxSpanIDs   = 16
-	maxLimit     = 100
 	defaultLimit = 10
 	maxWindow    = 24 * time.Hour
 )
@@ -68,16 +65,20 @@ func readError(err error) error {
 		return errors.New("invalid trace query or identifier")
 	case codes.ResourceExhausted:
 		return errors.New("trace query or result exceeded a limit")
-	default:
+	case codes.PermissionDenied, codes.Unauthenticated:
+		return errors.New("trace read denied")
+	case codes.Unavailable, codes.Unknown, codes.Internal, codes.DataLoss, codes.Aborted, codes.FailedPrecondition,
+		codes.AlreadyExists, codes.OK, codes.OutOfRange:
 		return errors.New("trace source unavailable. No evidence was obtained")
 	}
+	return errors.New("trace read failed")
 }
 
 func pageLimit(limit *uint32) (uint32, error) {
 	if limit == nil {
 		return defaultLimit, nil
 	}
-	if *limit == 0 || *limit > maxLimit {
+	if *limit == 0 || *limit > domain.MaxTraceResults {
 		return 0, errors.New("limit must be 1..100")
 	}
 	return *limit, nil
@@ -85,7 +86,7 @@ func pageLimit(limit *uint32) (uint32, error) {
 
 func object(fields map[string]any) (jsontext.Value, error) {
 	b, err := json.Marshal(fields)
-	if err != nil || len(b) > maxBytes {
+	if err != nil || len(b) > domain.MaxTraceBytes {
 		return nil, errInvalidResponse
 	}
 	return b, nil
@@ -179,7 +180,7 @@ func (c *Client) Read(ctx context.Context, q domain.TraceRead) (jsontext.Value, 
 	}
 	req := &v1.GetCompressedTraceRequest{TraceId: q.TraceID, Profile: v1.Profile_COMPACT}
 	if q.MaxBytes != nil {
-		if *q.MaxBytes == 0 || *q.MaxBytes > maxBytes {
+		if *q.MaxBytes == 0 || *q.MaxBytes > domain.MaxTraceBytes {
 			return nil, errors.New("invalid max_bytes")
 		}
 		req.MaxBytes = *q.MaxBytes
@@ -203,7 +204,7 @@ func (c *Client) Read(ctx context.Context, q domain.TraceRead) (jsontext.Value, 
 	var header struct {
 		TraceID string `json:"trace_id"`
 	}
-	if len(body) > maxBytes || req.MaxBytes != 0 && len(body) > int(req.MaxBytes) ||
+	if len(body) > domain.MaxTraceBytes || req.MaxBytes != 0 && len(body) > int(req.MaxBytes) ||
 		json.Unmarshal(body, &header) != nil || header.TraceID != q.TraceID {
 		return nil, errInvalidResponse
 	}
@@ -211,7 +212,7 @@ func (c *Client) Read(ctx context.Context, q domain.TraceRead) (jsontext.Value, 
 }
 
 func (c *Client) details(ctx context.Context, q domain.TraceRead) (jsontext.Value, error) {
-	if q.MaxBytes != nil || q.Profile != nil || len(q.SpanIDs) == 0 || len(q.SpanIDs) > maxSpanIDs {
+	if q.MaxBytes != nil || q.Profile != nil || len(q.SpanIDs) == 0 || len(q.SpanIDs) > domain.MaxTraceSpanIDs {
 		return nil, errors.New("supply 1..16 span_ids without profile or max_bytes")
 	}
 	req := &v1.GetSpanDetailsRequest{TraceId: q.TraceID}
@@ -230,7 +231,7 @@ func (c *Client) details(ctx context.Context, q domain.TraceRead) (jsontext.Valu
 		TraceID string           `json:"trace_id"`
 		Spans   []jsontext.Value `json:"spans"`
 	}
-	if len(r.Json) > maxBytes || json.Unmarshal(r.Json, &details) != nil || details.TraceID != q.TraceID {
+	if len(r.Json) > domain.MaxTraceBytes || json.Unmarshal(r.Json, &details) != nil || details.TraceID != q.TraceID {
 		return nil, errInvalidResponse
 	}
 	return object(map[string]any{"trace_id": q.TraceID, "spans": details.Spans,

@@ -22,12 +22,15 @@ type TraceReader interface {
 }
 
 type traceServiceList struct {
+	// Limit bounds service names.
 	Limit *uint32 `json:"limit"`
 }
 
 type traceOperationList struct {
-	ServiceName string  `json:"service_name"`
-	Limit       *uint32 `json:"limit"`
+	// ServiceName is an OTel service.name.
+	ServiceName string `json:"service_name"`
+	// Limit bounds operation names.
+	Limit *uint32 `json:"limit"`
 }
 
 func traceTool[Query any](
@@ -50,7 +53,7 @@ func traceTool[Query any](
 }
 
 func newTraceTools(r TraceReader) []routing.Tool {
-	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
+	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": domain.MaxTraceResults}
 	service := map[string]any{"type": "string", "description": "Exact OTel service.name, independent of Swarm names."}
 	timestamp := map[string]any{"type": "string", "format": "date-time", "description": "UTC RFC3339 timestamp."}
 	attrs := map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}
@@ -84,8 +87,8 @@ func newTraceTools(r TraceReader) []routing.Tool {
 				"profile": map[string]any{
 					"type": "string", "enum": []string{"compact", "summary", "errors"}, "default": "compact",
 				},
-				"max_bytes": map[string]any{"type": "integer", "minimum": 1, "maximum": 1 << 20},
-				"span_ids": map[string]any{"type": "array", "minItems": 1, "maxItems": 16,
+				"max_bytes": map[string]any{"type": "integer", "minimum": 1, "maximum": domain.MaxTraceBytes},
+				"span_ids": map[string]any{"type": "array", "minItems": 1, "maxItems": domain.MaxTraceSpanIDs,
 					"items": map[string]any{"type": "string", "pattern": "^[a-fA-F0-9]{16}$"}},
 			}, r.Read),
 	}

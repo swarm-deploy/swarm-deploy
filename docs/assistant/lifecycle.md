@@ -25,7 +25,7 @@ Other messages enter a single model loop without a separate routing call.
    runs calls in a batch sequentially. Results and recoverable errors inform the next step.
 3. The loop ends with an answer or a backend-generated reply, such as a confirmation prompt.
    For [incident investigations](diagnostics.md), the backend can add a note about missing
-   or incomplete journal and timeline data.
+   or incomplete journal, timeline and [trace data](tools.md#reading-traces).
 
 ## Loading tools
 
@@ -47,7 +47,7 @@ The original results remain available for postmortems. Other tools still accumul
 the request, so the round limit does not cap total input tokens.
 
 Across user messages the model sees up to eight previous messages from both roles, with
-shortened replies and observed platform IDs. Log bodies are excluded from this history.
+shortened replies and observed platform IDs. Log bodies and trace tool results are excluded from this history.
 The assistant can request fresh evidence when needed.
 
 ## Waiting for a reply

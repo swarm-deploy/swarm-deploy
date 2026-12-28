@@ -21,10 +21,12 @@ type globalConfiguration struct {
 }
 
 type integrationSettings struct {
+	// TraceExplorerConfigured reports the presence of the endpoint, without revealing its address.
 	TraceExplorerConfigured bool `json:"traceExplorerConfigured"`
 }
 
 type configOverview struct {
+	// Integrations reports the configured external readers.
 	Integrations      integrationSettings       `json:"integrations"`
 	Cron              cronSettings              `json:"cron"`
 	Cluster           clusterSettings           `json:"cluster"`

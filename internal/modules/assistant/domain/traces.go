@@ -2,6 +2,15 @@ package domain
 
 import "time"
 
+const (
+	// MaxTraceResults bounds a discovery or search result.
+	MaxTraceResults = 100
+	// MaxTraceBytes bounds the JSON sent to the model.
+	MaxTraceBytes = 1 << 20
+	// MaxTraceSpanIDs bounds one detail lookup.
+	MaxTraceSpanIDs = 16
+)
+
 // TraceSearch selects candidate traces by attributes of one matching span.
 type TraceSearch struct {
 	// ServiceName is the exact OTel service.name.

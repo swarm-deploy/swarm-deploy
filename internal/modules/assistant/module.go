@@ -152,16 +152,6 @@ func InitModule(
 		return nil, err
 	}
 
-	var (
-		cronReader   tools.CronReader
-		cronToolExec tools.CronLauncher
-		cronOps      crondomain.Reader
-	)
-	if cronLauncher != nil {
-		cronReader = cronLauncher
-		cronToolExec = cronLauncher
-		cronOps = cronLauncher
-	}
 	ttl := cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value
 	conversationStorage := assistantrepository.NewInMemoryConversationStorage(ttl, chat.MaxConversationTurns)
 	chatRenderer, err := chat.NewMarkdownRenderer(localizer.Text, cfg.Spec.System.Timezone.Location(),
@@ -172,7 +162,7 @@ func InitModule(
 	mod := &Module{State: StateAvailable}
 	toolExecutor, err := mod.initToolExecutor(
 		cfg, cnt, selfHeal, imagePinner, hostingProviders, artifactRepository, postmortemService, releases,
-		profiles, storageProfiles, cronReader, cronToolExec, ragBundle.finder,
+		profiles, storageProfiles, cronLauncher, ragBundle.finder,
 	)
 	if err != nil {
 		return nil, err
@@ -196,7 +186,7 @@ func InitModule(
 		SyncPauses:              gitopsModule.SyncPauses,
 		PrepareSelfHeal:         selfHeal.Prepare,
 		PrepareImagePin:         imagePinner.Prepare,
-		CronJobs:                cronOps,
+		CronJobs:                cronLauncher,
 	}, conversationStorage, resourcesModule.ServiceStore, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 
@@ -307,8 +297,7 @@ func (m *Module) initToolExecutor(
 	releases tools.ReleaseReader,
 	profiles *usecase.ResourceProfiles,
 	storageProfiles *usecase.Storage,
-	cronReader tools.CronReader,
-	cronLauncher tools.CronLauncher,
+	cronLauncher crondomain.Launcher,
 	semanticFinder tools.SemanticServiceFinder,
 ) (*tools.Executor, error) {
 	var traces tools.TraceReader
@@ -362,7 +351,7 @@ func (m *Module) initToolExecutor(
 		Journal:               clusterModule.Journal,
 		Profiles:              optionalResourceProfileReader(profiles),
 		StorageProfiles:       storageProfiles,
-		Cron:                  cronReader,
+		Cron:                  cronLauncher,
 		CronLauncher:          cronLauncher,
 		Releases:              releaseReader,
 		DeploymentTimeline:    aggregationModule.DeploymentTimeline,

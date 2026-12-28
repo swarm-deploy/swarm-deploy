@@ -81,9 +81,9 @@ const (
 
 // IsTraceTool identifies reads whose inputs and results must stay out of telemetry and stored tool history.
 func IsTraceTool(name string) bool {
-	switch AssistantToolName(strings.TrimSpace(name)) {
-	case AssistantToolNameTraceGet, AssistantToolNameTraceSearch,
-		AssistantToolNameTraceServiceList, AssistantToolNameTraceOperationList:
+	switch strings.TrimSpace(name) {
+	case string(AssistantToolNameTraceGet), string(AssistantToolNameTraceSearch),
+		string(AssistantToolNameTraceServiceList), string(AssistantToolNameTraceOperationList):
 		return true
 	}
 	return false
