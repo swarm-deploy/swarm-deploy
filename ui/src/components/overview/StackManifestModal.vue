@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { t } from "../../i18n";
-import yaml from "@speed-highlight/core/languages/yaml.js";
-import { tokenizeWith } from "@speed-highlight/core/tokenize";
 import { computed, ref, watch } from "vue";
 
-import { AppModal, AppTabList } from "@swarm-deploy/uikit/source";
+import { AppCodeBlock, AppModal, AppTabList } from "@swarm-deploy/uikit/source";
 import { useOverviewStore } from "../../stores/overview";
+import AppCopyButton from "../common/AppCopyButton.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";
 
 type ManifestTab = "desired" | "live";
@@ -20,38 +19,14 @@ const tabs = [
 const composeFile = computed(() => overviewStore.stackManifestComposeFile || t("common.notApplicable"));
 const desiredManifest = computed(() => overviewStore.stackManifestDesired);
 const liveManifest = computed(() => overviewStore.stackManifestLive);
-const desiredManifestHtml = computed(() => highlightManifest(desiredManifest.value));
-const liveManifestHtml = computed(() => highlightManifest(liveManifest.value));
 const activeManifest = computed(() => (activeTab.value === "desired" ? desiredManifest.value : liveManifest.value));
-const activeManifestHtml = computed(() =>
-  activeTab.value === "desired" ? desiredManifestHtml.value : liveManifestHtml.value,
-);
+const hasManifest = computed(() => activeManifest.value.trim().length > 0);
 const activeManifestLabel = computed(() =>
   activeTab.value === "desired" ? t("stack.desiredYaml") : t("stack.liveYaml"),
 );
 const activeManifestEmptyMessage = computed(() =>
   activeTab.value === "desired" ? t("stack.desiredEmpty") : t("stack.liveEmpty"),
 );
-
-function escapeHtml(value: string) {
-  return value.replaceAll("&", "&#38;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-
-function highlightManifest(manifest: string) {
-  if (!manifest.trim()) {
-    return "";
-  }
-
-  let highlighted = "";
-  tokenizeWith(manifest, yaml, (text, token) => {
-    const escapedText = escapeHtml(text);
-    highlighted += token ? `<span class="shj-syn-${token}">${escapedText}</span>` : escapedText;
-  });
-
-  const lineCount = manifest.split(/\r\n|\r|\n/).length;
-  const lineNumbers = "<div></div>".repeat(lineCount);
-  return `<div><div class="shj-numbers" aria-hidden="true">${lineNumbers}</div><div>${highlighted}</div></div>`;
-}
 
 function setActiveTab(tab: string) {
   if (tab !== "desired" && tab !== "live") return;
@@ -95,13 +70,16 @@ watch(
         {{ t('stack.manifestError', { error: overviewStore.stackManifestError }) }}
       </p>
       <template v-else>
-        <AppTabList
-          class="manifest-tabs"
-          :model-value="activeTab"
-          :tabs="tabs"
-          :label="t('stack.manifestTabs')"
-          @update:model-value="setActiveTab"
-        />
+        <div class="manifest-toolbar">
+          <AppTabList
+            class="manifest-tabs"
+            :model-value="activeTab"
+            :tabs="tabs"
+            :label="t('stack.manifestTabs')"
+            @update:model-value="setActiveTab"
+          />
+          <AppCopyButton v-if="hasManifest" :value="activeManifest" :label="t('common.copy')" />
+        </div>
 
         <div
           id="stack-manifest-panel"
@@ -109,12 +87,14 @@ watch(
           role="tabpanel"
           :aria-labelledby="`${activeTab}-manifest-tab`"
         >
-          <p v-if="activeManifest.trim().length === 0" class="meta">{{ activeManifestEmptyMessage }}</p>
-          <div
+          <p v-if="!hasManifest" class="meta">{{ activeManifestEmptyMessage }}</p>
+          <AppCodeBlock
             v-else
-            class="manifest-code shj-lang-yaml shj-block"
+            class="manifest-code"
             :aria-label="activeManifestLabel"
-            v-html="activeManifestHtml"
+            :code="activeManifest"
+            language="yaml"
+            line-numbers
           />
         </div>
       </template>
@@ -126,4 +106,6 @@ watch(
 .manifest-source { display: flex; align-items: flex-start; gap: 7px; min-width: 0; color: var(--muted); font-size: .82rem; }
 .manifest-source :deep(svg) { width: 16px; height: 16px; margin-top: 1px; }
 .manifest-source span { min-width: 0; overflow-wrap: anywhere; }
+.manifest-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border-subtle); }
+.manifest-toolbar .manifest-tabs { border-bottom: 0; }
 </style>

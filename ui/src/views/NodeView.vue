@@ -12,8 +12,7 @@ import NodeEventSeverityBadge from "../components/cluster/NodeEventSeverityBadge
 import NodeLabels from "../components/cluster/NodeLabels.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import { AppDrawer, AppPanel, AppStatusBadge, AppTabList, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
-import AppInfoPopover from "../components/common/AppInfoPopover.vue";
+import { AppDrawer, AppInfoPopover, AppPanel, AppStatusBadge, AppTabList, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import NodeStoragePanel from "../components/cluster/NodeStoragePanel.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";
@@ -239,7 +238,7 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
               <tr><th scope="row">{{ t('common.labels') }}</th><td><NodeLabels :node="node" @updated="refreshNode" /></td></tr>
             </AppTable>
           </AppPanel>
-          <AppPanel tag="section" class="detail-section" aria-labelledby="node-resources-title">
+          <AppPanel tag="section" class="detail-section node-resources-panel" aria-labelledby="node-resources-title">
             <template #header><h3 id="node-resources-title">{{ t('common.resources') }}</h3></template>
             <AppTable compact summary fixed class="node-resources-table" :label="t('common.resources')">
               <tr><th scope="row">CPU</th><td>{{ node.cpu_nano > 0 ? formatNanoCPU(node.cpu_nano) : t('common.notApplicable') }} {{ t('cluster.nodeDetails.total') }}</td></tr>
@@ -348,6 +347,7 @@ onUnmounted(() => { request++; taskRequest++; pageStore.setTitle(""); });
 .node-copy-value { display: inline-flex; align-items: center; min-width: 0; gap: 6px; }
 .node-copy-value code { overflow-wrap: anywhere; }
 :deep(.node-metadata-label) { width: 35%; }
+.node-resources-panel,
 :deep(.node-resources-table .app-table-scroll) { overflow: visible; }
 :deep(.node-resources-table tbody th) { position: relative; z-index: 1; }
 .node-preview-list { list-style: none; padding: 0; margin: 0 0 12px; }

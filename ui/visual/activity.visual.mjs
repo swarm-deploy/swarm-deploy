@@ -25,6 +25,8 @@ const responses = {
   "deployments/filters": { stacks: ["infra", stack], services: [] },
   cluster: { journal_enabled: true },
   nodes: { nodes: [] },
+  "nodes/worker-01": { id: "worker-01", hostname: "worker-01", manager_status: "worker", status: "ready", availability: "active", labels: {} },
+  "nodes/worker-01/top-consumers": { headroom: { free_cpu: 1.84, free_mem_mb: 3072 } },
   "stacks/infra": { name: "infra", gitops: { name: "infra", status: { synced: 1, out_of_synced: 1 } } },
   "stacks/infra/resources": { networks: [], secrets: [], configs: [] },
   "stacks/infra/deployments/activity": { buckets: [] },
@@ -57,8 +59,14 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test.describe("Mobile services", () => {
+test.describe("Mobile views", () => {
   test.use({ viewport: { width: 360, height: 800 } });
+
+  test("the last node resource hint is fully visible below the table", async ({ page }) => {
+    await page.goto("/cluster/nodes/worker-01");
+    await page.getByRole("button", { name: "Доступно ОЗУ" }).click();
+    await expect(page.getByRole("tooltip")).toBeInViewport({ ratio: 1 });
+  });
 
   test("stack sync badges line up with image versions", async ({ page }) => {
     await page.goto("/stacks/infra");

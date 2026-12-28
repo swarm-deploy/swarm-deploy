@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { formatNumber, plural, t } from "../../i18n";
-import yaml from "@speed-highlight/core/languages/yaml.js";
-import { tokenizeWith } from "@speed-highlight/core/tokenize";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import AppCopyButton from "../common/AppCopyButton.vue";
 import AppButton from "../common/AppButton.vue";
-import AppInfoPopover from "../common/AppInfoPopover.vue";
-import { AppModal, AppTabList, AppTable } from "@swarm-deploy/uikit/source";
+import { AppCodeBlock, AppInfoPopover, AppModal, AppTabList, AppTable } from "@swarm-deploy/uikit/source";
 import { fetchDeploymentInitJobLogs } from "../../api/overview";
 import type { DeploymentAttempt, DeploymentChange, DeploymentInitJobExecution } from "../../api/types";
 import { canExplainDeployment } from "../../runtimeConfig";
@@ -45,8 +43,6 @@ function defaultTab(status?: string): DetailsTab {
 const activeTab = ref<DetailsTab>(defaultTab(store.deploymentDetailsData?.status));
 const tabSelectionInitialized = ref(Boolean(store.deploymentDetailsData));
 const tabManuallySelected = ref(false);
-const copyLabel = ref(t("deployments.copyYaml"));
-const copiedAttemptID = ref("");
 type InitJobLogState = { open: boolean; loading: boolean; loaded: boolean; logs: string; error: string };
 const initJobLogs = ref<Record<string, InitJobLogState>>({});
 const infoOpen = ref(false);
@@ -271,21 +267,7 @@ const reasonLabels: Record<string, string> = {
 };
 const failureReason = computed(() => detail.value?.diagnostic || reasonLabels[detail.value?.reason ?? ""] || t("deployments.noDetailedDiagnostic"));
 const configuration = computed(() => detail.value?.configuration_yaml ?? "");
-const configurationHtml = computed(() => highlightYaml(configuration.value));
 
-function escapeHtml(value: string): string {
-  return value.replaceAll("&", "&#38;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-function highlightYaml(source: string): string {
-  if (!source.trim()) return "";
-  let highlighted = "";
-  tokenizeWith(source, yaml, (text, token) => {
-    const safe = escapeHtml(text);
-    highlighted += token ? `<span class="shj-syn-${token}">${safe}</span>` : safe;
-  });
-  const lines = "<div></div>".repeat(source.split(/\r\n|\r|\n/).length);
-  return `<div><div class="shj-numbers" aria-hidden="true">${lines}</div><div>${highlighted}</div></div>`;
-}
 function fieldLabel(change: DeploymentChange, section: string): string {
   let field = change.field || "definition";
   if (section !== "General" && field.startsWith(section)) field = field.slice(section.length).replace(/^\./, "");
@@ -350,19 +332,6 @@ function openCommit() {
   const commit = detail.value?.commit;
   if (commit) void store.openCommitDetailsModal(commit);
 }
-async function copyConfiguration() {
-  if (!configuration.value) return;
-  await navigator.clipboard?.writeText(configuration.value);
-  copyLabel.value = t("common.copied");
-  window.setTimeout(() => { copyLabel.value = t("deployments.copyYaml"); }, 1200);
-}
-async function copyAttemptDiagnostic(attempt: DeploymentAttempt) {
-  await navigator.clipboard?.writeText(attemptDiagnostic(attempt));
-  copiedAttemptID.value = attempt.id;
-  window.setTimeout(() => {
-    if (copiedAttemptID.value === attempt.id) copiedAttemptID.value = "";
-  }, 1200);
-}
 async function explainAttempt(attempt: DeploymentAttempt) {
   if (!detail.value || explainDisabled.value) return;
 
@@ -390,7 +359,6 @@ watch(() => store.deploymentDetailsModalOpen, (open, wasOpen) => {
     tabManuallySelected.value = false;
     tabSelectionInitialized.value = Boolean(detail.value);
     activeTab.value = defaultTab(detail.value?.status);
-    copiedAttemptID.value = "";
     initJobLogs.value = {};
     dismissInfo();
   } else if (!open && wasOpen) {
@@ -557,7 +525,7 @@ watch(activeTab, dismissInfo);
                         :title="explanationAvailable ? undefined : t('assistant.explainDeploymentUnavailable')"
                         @click="explainAttempt(attempt)"
                       >{{ t('assistant.explainDeploymentError') }}</AppButton>
-                      <AppButton variant="secondary" compact @click="copyAttemptDiagnostic(attempt)">{{ copiedAttemptID === attempt.id ? t('common.copied') : t('common.copy') }}</AppButton>
+                      <AppCopyButton class="app-button" show-label :value="attemptDiagnostic(attempt)" :label="t('common.copy')" />
                     </div>
                   </div>
                   <pre v-if="attempt.status !== 'succeeded'"><code>{{ attemptDiagnostic(attempt) }}</code></pre>
@@ -673,10 +641,10 @@ watch(activeTab, dismissInfo);
               <h3>{{ t('deployments.snapshot') }}</h3>
               <AppInfoPopover ref="configurationInfo" class="deployment-info" id="deployment-configuration-tooltip" :label="t('deployments.aboutSnapshot')" :handle-escape="false" @open-change="infoOpen = $event">{{ t('deployments.maskedHint') }}</AppInfoPopover>
             </div>
-            <AppButton v-if="configuration" variant="secondary" compact @click="copyConfiguration">{{ copyLabel }}</AppButton>
+            <AppCopyButton v-if="configuration" show-label :value="configuration" :label="t('deployments.copyYaml')" />
           </div>
           <p v-if="!configuration" class="meta">{{ t('deployments.snapshotUnavailable') }}</p>
-          <div v-else class="deployment-yaml manifest-code shj-lang-yaml shj-block" :aria-label="t('deployments.desiredYaml')" v-html="configurationHtml" />
+          <AppCodeBlock v-else class="deployment-yaml" :aria-label="t('deployments.desiredYaml')" :code="configuration" language="yaml" line-numbers />
         </section>
         </template>
       </main>

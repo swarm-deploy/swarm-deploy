@@ -59,10 +59,11 @@ function taskDetails(id: string) {
   };
 }
 
-async function mountView() {
+async function mountView(attachTo?: HTMLElement) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const wrapper = mount(RealtimeView, {
+    attachTo,
     global: { plugins: [pinia], stubs: { Teleport: true, RouterLink: true } },
   });
   await flushPromises();
@@ -471,7 +472,7 @@ describe("Realtime service scaling", () => {
   });
 
   it("shows the GitOps scaling warning only in the Pause Sync tooltip", async () => {
-    const wrapper = await mountView();
+    const wrapper = await mountView(document.body);
     await wrapper.get('[aria-label="Actions for api"]').trigger("click");
     await wrapper.get('[aria-label="Scale api"]').trigger("click");
     await flushPromises();

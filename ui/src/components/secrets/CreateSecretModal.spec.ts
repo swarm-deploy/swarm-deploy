@@ -1,9 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createExternalSecret, createSecret, fetchDSNSuggestions, syncSecretManager } from "../../api/secrets";
 import type { SecretManagerInfo } from "../../api/types";
-import { copyText } from "../../utils/clipboard";
 import CreateSecretModal from "./CreateSecretModal.vue";
 
 vi.mock("../../api/secrets", () => ({
@@ -12,7 +11,13 @@ vi.mock("../../api/secrets", () => ({
   createExternalSecret: vi.fn(),
   syncSecretManager: vi.fn(),
 }));
-vi.mock("../../utils/clipboard", () => ({ copyText: vi.fn() }));
+
+const writeText = vi.fn();
+beforeEach(() => {
+  writeText.mockClear();
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+});
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const vault: SecretManagerInfo = {
   stack: "security",
@@ -164,7 +169,7 @@ describe("CreateSecretModal", () => {
     expect(copyButton.attributes("aria-label")).toBe("Copy Docker Swarm secret name");
     await copyButton.trigger("click");
     await flushPromises();
-    expect(copyText).toHaveBeenCalledWith("actual-swarm-secret-name");
+    expect(writeText).toHaveBeenCalledWith("actual-swarm-secret-name");
     expect(copyButton.attributes("title")).toBe("Copied");
 
     await wrapper.get(".create-secret-result-actions button").trigger("click");

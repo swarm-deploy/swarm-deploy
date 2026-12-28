@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { fetchGraph } from "../api/graph";
-import { AppActionMenu, AppPanel, AppTabList } from "@swarm-deploy/uikit/source";
+import { AppActionMenu, AppNotice, AppPanel, AppTabList, copyText } from "@swarm-deploy/uikit/source";
 import AppButton from "../components/common/AppButton.vue";
-import AppNotice from "../components/common/AppNotice.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import { enumLabel, plural, t } from "../i18n";
-import { copyText } from "../utils/clipboard";
 import { triggerBlobDownload } from "../utils/download";
 import { graphExportFileName, serializeDrawio, serializeMermaid } from "./graphExport";
 import { downloadGraph } from "./graphImage";
@@ -150,7 +148,7 @@ onMounted(loadGraph);
       </div>
     </header>
     <p v-if="exportError" role="alert" class="meta">{{ exportError }}</p>
-    <AppNotice v-if="copied" floating dismissible role="status" @close="dismissCopyNotice">
+    <AppNotice v-if="copied" floating :close-label="t('common.close')" role="status" @close="dismissCopyNotice">
       <strong>{{ t('graph.mermaidCopied') }}</strong>
     </AppNotice>
     <p v-if="loadingError" role="alert" class="meta">{{ t('graph.loadError', { error: loadingError }) }}</p>

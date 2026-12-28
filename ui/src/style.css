@@ -1,6 +1,10 @@
 @import "../styles.css";
 
 :root[data-theme] {
+  --sd-syntax-string: var(--syntax-string);
+  --sd-syntax-number: var(--syntax-number);
+  --sd-syntax-variable: var(--syntax-variable);
+  --sd-syntax-comment: var(--syntax-comment);
   --sd-shell: var(--shell-chrome-bg);
   --sd-card: var(--card);
   --sd-subtle: var(--surface-card-soft);
@@ -48,16 +52,6 @@
 .activity-row .activity-time {
   grid-column: 1;
   font-variant-numeric: tabular-nums;
-}
-
-.long-press-target {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-body .long-press-target.long-press-active {
-  background: var(--surface-hover-strong);
 }
 
 body {
@@ -571,12 +565,7 @@ body {
   width: 200px;
 }
 
-.app-tooltip {
-  position: relative;
-}
-
-.sidebar.collapsed .sidebar-link[data-tooltip]::after,
-.app-tooltip[data-tooltip]::after {
+.sidebar.collapsed .sidebar-link[data-tooltip]::after {
   content: attr(data-tooltip);
   position: absolute;
   z-index: 20;
@@ -595,8 +584,7 @@ body {
   transition: opacity 150ms ease, transform 150ms ease;
 }
 
-.sidebar.collapsed .sidebar-link[data-tooltip]:is(:hover, :focus-visible)::after,
-.app-tooltip[data-tooltip]:is(:hover, :focus-visible)::after {
+.sidebar.collapsed .sidebar-link[data-tooltip]:is(:hover, :focus-visible)::after {
   opacity: 1;
 }
 
@@ -608,22 +596,6 @@ body {
 
 .sidebar.collapsed .sidebar-link:is(:hover, :focus-visible)::after {
   transform: translate(0, -50%);
-}
-
-.app-tooltip::after {
-  top: calc(100% + 4px);
-  left: 50%;
-  transform: translate(-50%, -4px);
-}
-
-.app-tooltip:is(:hover, :focus-visible)::after {
-  transform: translate(-50%, 0);
-}
-
-.app-tooltip.network-managed-tooltip::after {
-  width: min(220px, calc(100vw - 32px));
-  white-space: normal;
-  text-align: left;
 }
 
 .shell-main {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLongPress } from "@swarm-deploy/uikit/source";
 import { deploymentStatus } from "../utils/deployments";
 import { plural, t } from "../i18n";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
@@ -11,7 +12,6 @@ import StackCard from "../components/overview/StackCard.vue";
 import SummaryPanel from "../components/overview/SummaryPanel.vue";
 import SummaryRow from "../components/overview/SummaryRow.vue";
 import SyncPauseModal from "../components/overview/SyncPauseModal.vue";
-import { useLongPress } from "../composables/useLongPress";
 import { useOverviewStore } from "../stores/overview";
 import { alertTitle } from "../utils/alertPresentation";
 import { formatDate, formatRelativeTime, shortCommitHash } from "../utils/format";
