@@ -3,10 +3,23 @@ package tools
 import (
 	"context"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+)
+
+// An explicit null is not an omitted filter. Dropping span_ids, in particular,
+// would turn a selected-span lookup into a broader compressed read.
+var traceRequestOptions = json.JoinOptions(json.RejectUnknownMembers(true),
+	json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, _ any) error {
+		if dec.PeekKind() == 'n' {
+			return errors.New("null trace argument")
+		}
+		return errors.ErrUnsupported
+	})),
 )
 
 // TraceReader returns bounded, model-safe JSON objects. It exposes no raw trace read.

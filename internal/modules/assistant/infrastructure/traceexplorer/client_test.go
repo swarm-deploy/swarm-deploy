@@ -47,7 +47,7 @@ func TestClientProfilesAndSafeFailures(t *testing.T) {
 		case 5:
 			return nil, status.Error(codes.Unavailable, "sensitive")
 		}
-		return &v1.GetCompressedTraceResponse{Json: []byte(fmt.Sprintf(`{"trace_id":"%s","profile":"%s"}`, id, q.Profile.String()))}, nil
+		return &v1.GetCompressedTraceResponse{Json: []byte(fmt.Sprintf(`{"trace_id":"%s","profile":"%s","completeness":"unknown","truncated":false}`, id, q.Profile.String()))}, nil
 	})
 
 	for _, tc := range []struct{ profile, want string }{
@@ -91,4 +91,71 @@ func TestClientForwardsExactFilters(t *testing.T) {
 	assert.Contains(t, string(result), "PARTIAL")
 	assert.Contains(t, string(result), "api_checkout")
 	assert.Contains(t, string(result), "23502")
+}
+
+func TestClientRejectsUncorrelatedDetails(t *testing.T) {
+	const traceID, requested, other = "0123456789abcdef0123456789abcdef", "1111111111111111", "2222222222222222"
+	for _, tc := range []struct {
+		name, spans string
+		missing     []string
+		valid       bool
+	}{
+		{"selected", `[{"span_id":"` + requested + `"}]`, nil, true},
+		{"missing", "[]", []string{requested}, true},
+		{"different span", `[{"span_id":"` + other + `","operation":"private-marker"}]`, nil, false},
+		{"wrong missing id", "[]", []string{other}, false},
+		{"unaccounted", "[]", nil, false},
+		{"both found and missing", `[{"span_id":"` + requested + `"}]`, []string{requested}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := testClient(t, func(_ context.Context, _ any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+				return &v1.GetSpanDetailsResponse{
+					Json: []byte(`{"trace_id":"` + traceID + `","spans":` + tc.spans + `}`), MissingSpanIds: tc.missing,
+				}, nil
+			})
+			body, err := client.Read(t.Context(), domain.TraceRead{TraceID: traceID, SpanIDs: []string{requested}})
+			if tc.valid {
+				require.NoError(t, err)
+				assert.Contains(t, string(body), requested)
+				return
+			}
+			require.ErrorIs(t, err, errInvalidResponse)
+			assert.Empty(t, body)
+		})
+	}
+}
+
+func TestClientRejectsMisleadingCoverage(t *testing.T) {
+	const traceID = "0123456789abcdef0123456789abcdef"
+	client := testClient(t, func(_ context.Context, _ any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+		return &v1.GetCompressedTraceResponse{
+			Json:         []byte(`{"trace_id":"` + traceID + `","completeness":"complete","truncated":false}`),
+			Completeness: v1.Completeness_PARTIAL, Truncated: true,
+		}, nil
+	})
+	body, err := client.Read(t.Context(), domain.TraceRead{TraceID: traceID})
+	require.ErrorIs(t, err, errInvalidResponse)
+	assert.Empty(t, body)
+}
+
+func TestClientRejectsResponsesOverRequestedLimit(t *testing.T) {
+	client := testClient(t, func(_ context.Context, req any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+		switch req.(type) {
+		case *v1.ListServicesRequest:
+			return &v1.ListServicesResponse{Services: []string{"s1", "s2"}}, nil
+		case *v1.ListOperationsRequest:
+			return &v1.ListOperationsResponse{Operations: []string{"op1", "op2"}}, nil
+		case *v1.SearchTracesRequest:
+			return &v1.SearchTracesResponse{Traces: []*v1.TraceSummary{{}, {}}}, nil
+		default:
+			return nil, status.Error(codes.Unimplemented, "unexpected")
+		}
+	})
+	n := uint32(1)
+	_, err := client.Services(t.Context(), &n)
+	assert.ErrorIs(t, err, errInvalidResponse)
+	_, err = client.Operations(t.Context(), "s1", &n)
+	assert.ErrorIs(t, err, errInvalidResponse)
+	_, err = client.Search(t.Context(), domain.TraceSearch{ServiceName: "s1", From: time.Unix(1, 0), To: time.Unix(2, 0), Limit: &n})
+	assert.ErrorIs(t, err, errInvalidResponse)
 }

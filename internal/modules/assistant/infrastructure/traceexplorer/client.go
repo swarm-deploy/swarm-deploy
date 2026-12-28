@@ -104,6 +104,9 @@ func (c *Client) Services(ctx context.Context, limit *uint32) (jsontext.Value, e
 	if err != nil {
 		return nil, readError(err)
 	}
+	if len(r.Services) > int(n) {
+		return nil, errInvalidResponse
+	}
 	return object(map[string]any{"services": r.Services, "completeness": r.Completeness.String()})
 }
 
@@ -121,6 +124,9 @@ func (c *Client) Operations(ctx context.Context, name string, limit *uint32) (js
 	r, err := c.api.ListOperations(ctx, &v1.ListOperationsRequest{ServiceName: name, Limit: n})
 	if err != nil {
 		return nil, readError(err)
+	}
+	if len(r.Operations) > int(n) {
+		return nil, errInvalidResponse
 	}
 	return object(map[string]any{"operations": r.Operations, "completeness": r.Completeness.String()})
 }
@@ -154,6 +160,9 @@ func (c *Client) Search(ctx context.Context, q domain.TraceSearch) (jsontext.Val
 	r, err := c.api.SearchTraces(ctx, req)
 	if err != nil {
 		return nil, readError(err)
+	}
+	if len(r.Traces) > int(n) {
+		return nil, errInvalidResponse
 	}
 	traces := make([]jsontext.Value, 0, len(r.Traces))
 	for _, item := range r.Traces {
@@ -202,10 +211,14 @@ func (c *Client) Read(ctx context.Context, q domain.TraceRead) (jsontext.Value, 
 	}
 	body := jsontext.Value(r.Json)
 	var header struct {
-		TraceID string `json:"trace_id"`
+		TraceID      string `json:"trace_id"`
+		Completeness string `json:"completeness"`
+		Truncated    *bool  `json:"truncated"`
 	}
 	if len(body) > domain.MaxTraceBytes || req.MaxBytes != 0 && len(body) > int(req.MaxBytes) ||
-		json.Unmarshal(body, &header) != nil || header.TraceID != q.TraceID {
+		json.Unmarshal(body, &header) != nil || header.TraceID != q.TraceID ||
+		!strings.EqualFold(header.Completeness, r.Completeness.String()) ||
+		header.Truncated == nil || *header.Truncated != r.Truncated {
 		return nil, errInvalidResponse
 	}
 	return body, nil
@@ -231,9 +244,37 @@ func (c *Client) details(ctx context.Context, q domain.TraceRead) (jsontext.Valu
 		TraceID string           `json:"trace_id"`
 		Spans   []jsontext.Value `json:"spans"`
 	}
-	if len(r.Json) > domain.MaxTraceBytes || json.Unmarshal(r.Json, &details) != nil || details.TraceID != q.TraceID {
+	if len(r.Json) > domain.MaxTraceBytes || json.Unmarshal(r.Json, &details) != nil || details.TraceID != q.TraceID ||
+		!matchesSelection(req.SpanIds, details.Spans, r.MissingSpanIds) {
 		return nil, errInvalidResponse
 	}
 	return object(map[string]any{"trace_id": q.TraceID, "spans": details.Spans,
 		"missing_span_ids": r.MissingSpanIds, "completeness": r.Completeness.String()})
+}
+
+// The reader must account for each requested ID, either as a span or as missing.
+func matchesSelection(ids []string, spans []jsontext.Value, missing []string) bool {
+	if spans == nil || len(spans)+len(missing) != len(ids) {
+		return false
+	}
+	remaining := make(map[string]int, len(ids))
+	for _, id := range ids {
+		remaining[id]++
+	}
+	for _, raw := range spans {
+		var span struct {
+			ID string `json:"span_id"`
+		}
+		if json.Unmarshal(raw, &span) != nil || remaining[span.ID] == 0 {
+			return false
+		}
+		remaining[span.ID]--
+	}
+	for _, id := range missing {
+		if remaining[id] == 0 {
+			return false
+		}
+		remaining[id]--
+	}
+	return true
 }

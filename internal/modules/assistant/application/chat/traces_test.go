@@ -332,3 +332,21 @@ func TestTraceCancellationReachesSource(t *testing.T) {
 		t.Fatal("server did not observe cancellation")
 	}
 }
+
+func TestTraceToolsRejectNullWithoutReading(t *testing.T) {
+	client := localTraceServer(t, func(_ context.Context, req any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+		t.Errorf("invalid input unexpectedly reached %T", req)
+		return nil, status.Error(codes.InvalidArgument, "unexpected")
+	})
+	executor := tools.NewExecutor(tools.Dependencies{Traces: client, Metrics: metrics.NopMCP{}})
+	for _, req := range []routing.Request{
+		{ToolName: "trace_service_list", Payload: `null`},
+		{ToolName: "trace_operation_list", Payload: `{"service_name":"checkout","limit":null}`},
+		{ToolName: "trace_get", Payload: `{"trace_id":"` + traceFailureID + `","span_ids":null}`},
+		{ToolName: "trace_search", Payload: `{"service_name":"checkout","from":"2026-01-01T00:00:00Z","to":"2026-01-01T00:10:00Z","errors_only":null}`},
+		{ToolName: "trace_search", Payload: `{"service_name":"checkout","from":"2026-01-01T00:00:00Z","to":"2026-01-01T00:10:00Z","span_attributes":{"key":null}}`},
+	} {
+		_, err := executor.Execute(t.Context(), req)
+		assert.ErrorContains(t, err, "invalid trace tool arguments")
+	}
+}
