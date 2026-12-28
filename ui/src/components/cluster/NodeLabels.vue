@@ -5,7 +5,7 @@ import { addNodeLabel, deleteNodeLabel, updateNodeLabel } from "../../api/cluste
 import type { NodeInfo } from "../../api/types";
 import { t } from "../../i18n";
 import AppButton from "../common/AppButton.vue";
-import AppModal from "../common/AppModal.vue";
+import { AppModal } from "@swarm-deploy/uikit/source";
 
 interface LabelEntry { key: string; value: string; text: string }
 interface LabelDialogState {
@@ -86,6 +86,7 @@ async function removeLabel(): Promise<void> {
 
   <Teleport v-if="labelDialog" to=".app-root">
     <AppModal
+      :close-label="t('common.closeModal')"
       :open="true"
       labelledby="node-label-title"
       card-class="node-label-dialog"

@@ -6,9 +6,7 @@ import type { StackView } from "../../api/types";
 import { stackSyncStatus } from "../../utils/stackStatus";
 import { formatDate, shortCommitHash } from "../../utils/format";
 import DeploymentIcon from "./DeploymentIcon.vue";
-import AppDrawer from "../common/AppDrawer.vue";
-import AppCard from "../common/AppCard.vue";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
+import { AppCard, AppDrawer, AppStatusBadge } from "@swarm-deploy/uikit/source";
 
 const props = defineProps<{
   stack: StackView;
@@ -63,7 +61,7 @@ function formatLastDeploy(raw: string | undefined): string {
     <header class="overview-stack-card-header">
       <h3 class="overview-stack-card-title" :title="stack.name"><RouterLink class="stack-card-link" :to="{ name: 'stack-details', params: { stack: stack.name } }">{{ stack.name }}</RouterLink></h3>
       <div class="overview-stack-card-summary">
-        <AppStatusBadge
+        <AppStatusBadge compact
           class="overview-stack-status-badge"
           :class="`overview-stack-status-badge--${statusKind}`"
           :variant="statusVariant"
@@ -136,6 +134,7 @@ function formatLastDeploy(raw: string | undefined): string {
 
     <Teleport v-if="actionsOpen" to="body">
       <AppDrawer
+        :close-label="t('common.closeModal')"
         open mobile-viewport-edge opened-by-hold
         labelledby="stack-actions-title" @close="emit('closeActions')"
       >

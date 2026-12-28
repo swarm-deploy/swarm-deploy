@@ -8,8 +8,7 @@ import type { DeploymentFilterOptions, DeploymentSummary } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppPagination from "../components/common/AppPagination.vue";
-import AppStatusBadge from "../components/common/AppStatusBadge.vue";
-import AppTable from "../components/common/AppTable.vue";
+import { AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { useOverviewStore } from "../stores/overview";
@@ -164,15 +163,6 @@ watch(() => [route.query.stack_name, route.query.service_name], ([stackValue, se
   if (!sameValues(selectedStacks.value, stacks)) selectedStacks.value = stacks;
   if (!sameValues(selectedServices.value, services)) selectedServices.value = services;
 });
-function statusClass(status: unknown): string {
-  switch (status) {
-    case "succeeded": return "success";
-    case "failed": return "failed";
-    case "running": return "deployment-status-badge--running";
-    default: return "unknown";
-  }
-}
-
 function statusVariant(status: unknown): "success" | "error" | "info" | "neutral" {
   switch (status) {
     case "succeeded": return "success";
@@ -254,14 +244,14 @@ onMounted(() => {
       <p v-if="loading" role="status">{{ t('deployments.loading') }}</p>
       <p v-else-if="error" role="alert">{{ error }} <AppButton compact @click="retry">{{ t('common.retry') }}</AppButton></p>
       <p v-else-if="!deployments.length">{{ t('deployments.emptyPage') }}</p>
-      <AppTable v-else fixed table-class="deployments-table" wrap-class="deployments-table-wrap">
+      <AppTable compact :label="t('deployments.title')" v-else fixed table-class="deployments-table" class="deployments-table-wrap">
         <template #head><tr><th>{{ t('common.stack') }}</th><th>{{ t('common.status') }}</th><th>{{ t('common.started') }}</th><th>{{ t('common.commit') }}</th></tr></template>
         <template v-for="group in deploymentGroups(deployments)" :key="group.key">
           <tr class="deployment-date-row"><th colspan="4" scope="rowgroup">{{ group.label }}</th></tr>
           <tr
             v-for="deployment in group.deployments"
             :key="deployment.id"
-            class="app-table-row--clickable deployment-row"
+            class="app-table-row--clickable activity-row deployment-row"
             tabindex="0"
             :aria-label="t('deployments.openDetails', { stack: deployment.stack })"
             @click="openDeployment(deployment.id)"
@@ -269,16 +259,11 @@ onMounted(() => {
           >
             <td class="deployment-stack" :title="deployment.stack">{{ deployment.stack }}</td>
             <td class="deployment-status">
-              <AppStatusBadge
-                class="status deployment-status-badge"
-                :class="statusClass(deployment.status)"
-                :variant="statusVariant(deployment.status)"
-                filled
-              >
+              <AppStatusBadge compact filled :variant="statusVariant(deployment.status)">
                 {{ deploymentStatus(deployment.status) }}
               </AppStatusBadge>
             </td>
-            <td class="deployment-started">
+            <td class="activity-time deployment-started">
               <time class="deployment-started-full" :datetime="deployment.started_at">{{ formatDate(deployment.started_at) }}</time>
               <time class="deployment-started-compact" :datetime="deployment.started_at">{{ formatDeploymentTime(deployment.started_at) }}</time>
             </td>
@@ -343,17 +328,11 @@ onMounted(() => {
 }
 
 .deployment-started,
-.deployment-status-badge,
 .deployment-commit-link { white-space: nowrap; }
 
 .deployment-started-compact,
 .deployment-date-row { display: none; }
 
-.deployment-status-badge {
-  display: inline-flex;
-  align-items: center;
-  line-height: 1.2;
-}
 .deployment-commit-link {
   display: inline-block;
   border-radius: 3px;
@@ -391,10 +370,7 @@ onMounted(() => {
   }
   :deep(.deployment-row) {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
-    gap: 3px 12px;
-    align-items: start;
     padding: 12px 10px;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -403,9 +379,7 @@ onMounted(() => {
     padding: 0;
   }
   .deployment-started {
-    grid-column: 1;
     grid-row: 1 / span 2;
-    padding-top: 1px;
     color: var(--text);
     font-size: 0.84rem;
     font-weight: 500;

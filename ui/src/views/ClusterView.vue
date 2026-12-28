@@ -4,10 +4,9 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import ClusterStoragePanel from "../components/cluster/ClusterStoragePanel.vue";
-import AppTabs from "../components/common/AppTabs.vue";
+import { AppCard, AppTabList } from "@swarm-deploy/uikit/source";
 import { fetchClusterInfo, fetchNodes } from "../api/cluster";
 import type { NodeInfo } from "../api/types";
-import AppCard from "../components/common/AppCard.vue";
 import NodeLabels from "../components/cluster/NodeLabels.vue";
 import NodeEventsView from "./NodeEventsView.vue";
 import { formatBytes, formatNanoCPU } from "../utils/format";
@@ -149,7 +148,7 @@ onMounted(() => {
     <header class="cluster-header">
       <h2 class="mobile-title-duplicate">{{ t('navigation.cluster') }}</h2>
     </header>
-    <AppTabs
+    <AppTabList
       v-if="journalEnabled"
       class="cluster-tabs"
       :model-value="activeTab"

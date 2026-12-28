@@ -6,7 +6,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import AppButton from "../common/AppButton.vue";
 import AppInfoPopover from "../common/AppInfoPopover.vue";
-import AppModal from "../common/AppModal.vue";
+import { AppModal, AppTabList, AppTable } from "@swarm-deploy/uikit/source";
 import { fetchDeploymentInitJobLogs } from "../../api/overview";
 import type { DeploymentAttempt, DeploymentChange, DeploymentInitJobExecution } from "../../api/types";
 import { canExplainDeployment } from "../../runtimeConfig";
@@ -15,8 +15,6 @@ import { useOverviewStore } from "../../stores/overview";
 import { openNewAssistantChat } from "../../router/assistant";
 import { deploymentPhase, deploymentStatus } from "../../utils/deployments";
 import { formatDate, formatDecimal, shortCommitHash } from "../../utils/format";
-import AppTable from "../common/AppTable.vue";
-import AppTabs from "../common/AppTabs.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";
 
 type DetailsTab = "attempts" | "changes" | "configuration";
@@ -465,7 +463,7 @@ watch(activeTab, dismissInfo);
           </div>
         </section>
 
-        <AppTabs
+        <AppTabList
           class="deployment-tabs"
           :model-value="activeTab"
           :tabs="tabs"
@@ -481,7 +479,7 @@ watch(activeTab, dismissInfo);
               :class="{ 'deployment-tab-count--active': active }"
             >{{ formatNumber(attemptCount) }}</span>
           </template>
-        </AppTabs>
+        </AppTabList>
 
         <section
           v-if="activeTab === 'attempts'"
@@ -594,12 +592,12 @@ watch(activeTab, dismissInfo);
                   <strong>{{ section.label }}</strong>
                   <span class="deployment-resource-count">{{ formatNumber(section.count) }}</span>
                 </summary>
-                <AppTable
+                <AppTable compact
                   v-if="section.key === 'service' && initialServices.length"
                   fixed
-                  wrap-class="deployment-service-table-wrap"
+                  class="deployment-service-table-wrap"
                   table-class="deployment-service-table"
-                  :aria-label="section.label"
+                  :label="section.label"
                 >
                   <template #head>
                     <tr><th>{{ t('common.name') }}</th><th>{{ t('common.image') }}</th><th>{{ t('common.replicas') }}</th></tr>

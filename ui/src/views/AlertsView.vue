@@ -3,11 +3,11 @@ import { formatNumber, locale, plural, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { AppButton, AppSelect, AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
+import { AppButton, AppStatusBadge, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
 import { fetchAlerts } from "../api/overview";
 import type { Alert, AlertStatus } from "../api/types";
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
+import AppSelect from "../components/common/AppSelect.vue";
 import { alertKindLabel, alertMessage, alertResourceLabel, alertStatusLabel, alertTitle } from "../utils/alertPresentation";
 import { formatDate } from "../utils/format";
 
@@ -176,6 +176,7 @@ onMounted(() => void loadAlerts());
         :label="t('alerts.filterResource')"
         searchable
         :search-label="t('alerts.searchResources')"
+        :search-placeholder="t('alerts.searchResources')"
         :empty-message="t('alerts.noMatchingResources')"
       >
         <template #icon>
@@ -212,11 +213,7 @@ onMounted(() => void loadAlerts());
           <th>{{ t('alerts.alert') }}</th>
           <th>{{ t('common.status') }}</th>
           <th>{{ t('alerts.resource') }}</th>
-          <th :aria-sort="newestFirst ? 'descending' : 'ascending'">
-            <button class="app-table-sort" type="button" @click="newestFirst = !newestFirst">
-              {{ t('common.updated') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ newestFirst ? "↓" : "↑" }}</span>
-            </button>
-          </th>
+          <AppTableSort :direction="newestFirst ? 'descending' : 'ascending'" @sort="newestFirst = !newestFirst">{{ t('common.updated') }}</AppTableSort>
           <th>{{ t('alerts.occurrences') }}</th>
         </tr>
       </template>
@@ -225,7 +222,7 @@ onMounted(() => void loadAlerts());
         <tr
           v-for="alert in group.alerts"
           :key="alert.id"
-          class="app-table-row--clickable alerts-row"
+          class="app-table-row--clickable activity-row alerts-row"
           tabindex="0"
           @click="router.push(alertDetailsLocation(alert.id))"
           @keydown="openAlertFromKeyboard($event, alert.id)"
@@ -235,12 +232,12 @@ onMounted(() => void loadAlerts());
             <span v-if="alert.message && alert.message !== alert.title" class="alerts-message">{{ alertMessage(alert) }}</span>
           </td>
           <td class="alerts-status">
-            <AppStatusBadge :variant="alert.status === 'resolved' ? 'neutral' : 'warning'" dot>
+            <AppStatusBadge compact filled :variant="alert.status === 'resolved' ? 'neutral' : 'warning'" dot>
               {{ alertStatusLabel(alert.status) }}
             </AppStatusBadge>
           </td>
           <td class="alerts-resource">{{ alert.resourceId || t('alerts.unknownResource') }}</td>
-          <td class="alerts-updated">
+          <td class="activity-time alerts-updated">
             <time class="alerts-updated-full" :datetime="updatedAt(alert)">{{ formatDate(updatedAt(alert)) }}</time>
             <time class="alerts-updated-compact" :datetime="updatedAt(alert)">{{ formatAlertTime(updatedAt(alert)) }}</time>
           </td>
@@ -326,15 +323,13 @@ onMounted(() => void loadAlerts());
     display: grid;
     width: 100%;
     box-sizing: border-box;
-    grid-template-columns: minmax(0, 1fr) auto;
+    --activity-status-width: fit-content(6rem);
     grid-template-areas:
-      "summary status"
-      "summary occurrences"
-      "resource updated";
+      "updated summary status"
+      "updated summary occurrences"
+      ". resource resource";
     grid-template-rows: auto 1fr auto;
-    gap: 5px 12px;
-    align-items: start;
-    padding: 12px 0;
+    padding: 12px 10px;
     border-bottom: 1px solid var(--border-subtle);
   }
   .alerts-table .alerts-row > td {
@@ -364,15 +359,15 @@ onMounted(() => void loadAlerts());
   }
   .alerts-updated {
     grid-area: updated;
-    justify-self: end;
     color: var(--text);
     font-size: 0.84rem;
     font-weight: 500;
   }
-  .alerts-occurrences {
+  .alerts-row .alerts-occurrences {
     grid-area: occurrences;
     color: var(--muted);
     font-size: 0.74rem;
+    white-space: normal;
     text-align: right;
   }
   .alerts-updated-full,

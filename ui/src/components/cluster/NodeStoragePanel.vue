@@ -4,11 +4,8 @@ import { fetchStorageNode, type NodeStorage } from "../../api/storage";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatBytes } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
-import AppPanel from "../common/AppPanel.vue";
+import { AppPanel, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import AppSelect from "../common/AppSelect.vue";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
-import AppTable from "../common/AppTable.vue";
-import AppTableEmpty from "../common/AppTableEmpty.vue";
 import VolumeTable from "./VolumeTable.vue";
 import "./storage.css";
 import { forecast, growth, percent, snapshot } from "./storage";
@@ -50,7 +47,7 @@ onMounted(load);
     <AppButton compact variant="secondary" @click="load">{{ t('common.retry') }}</AppButton>
   </AppTableEmpty>
   <AppTableEmpty v-else-if="!detail" role="status" :message="t('common.loading')" />
-  <AppTableEmpty v-else-if="!detail.filesystems_state && !detail.volumes_state" />
+  <AppTableEmpty v-else-if="!detail.filesystems_state && !detail.volumes_state" :message="t('common.noData')" />
   <div v-else class="storage-detail">
     <p v-if="sharedSnapshot" class="shared-snapshot">{{ snapshot(detail.filesystems_state) }}</p>
     <AppPanel tag="section" class="detail-section">
@@ -59,7 +56,7 @@ onMounted(load);
         <p v-if="!sharedSnapshot">{{ snapshot(detail.filesystems_state) }}</p>
       </template>
       <AppTableEmpty v-if="!detail.filesystems.length" :message="detail.filesystems_state ? t('storage.noFilesystems') : t('common.noData')" />
-      <AppTable v-else wrap-class="storage-table" :aria-label="t('storage.filesystems')">
+      <AppTable compact v-else class="storage-table" :label="t('storage.filesystems')">
         <template #head>
           <tr>
             <th>{{ t('storage.filesystem') }}</th>
@@ -76,7 +73,7 @@ onMounted(load);
               <span>{{ fs.current.mount_point }}</span>
             </button>
             <small>{{ fs.current.device }} · {{ fs.current.fs_type }} ·
-              <AppStatusBadge v-if="fs.current.read_only" variant="warning">{{ t('storage.ro') }}</AppStatusBadge>
+              <AppStatusBadge compact v-if="fs.current.read_only" variant="warning">{{ t('storage.ro') }}</AppStatusBadge>
               <template v-else>{{ t('storage.rw') }}</template>
             </small>
           </td>

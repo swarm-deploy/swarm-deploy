@@ -4,9 +4,8 @@ import yaml from "@speed-highlight/core/languages/yaml.js";
 import { tokenizeWith } from "@speed-highlight/core/tokenize";
 import { computed, ref, watch } from "vue";
 
-import AppModal from "../common/AppModal.vue";
+import { AppModal, AppTabList } from "@swarm-deploy/uikit/source";
 import { useOverviewStore } from "../../stores/overview";
-import AppTabs from "../common/AppTabs.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";
 
 type ManifestTab = "desired" | "live";
@@ -75,6 +74,7 @@ watch(
 
 <template>
   <AppModal
+    :close-label="t('common.closeModal')"
     :open="overviewStore.stackManifestModalOpen"
     labelledby="stack-manifest-title"
     keep-mounted
@@ -95,7 +95,7 @@ watch(
         {{ t('stack.manifestError', { error: overviewStore.stackManifestError }) }}
       </p>
       <template v-else>
-        <AppTabs
+        <AppTabList
           class="manifest-tabs"
           :model-value="activeTab"
           :tabs="tabs"

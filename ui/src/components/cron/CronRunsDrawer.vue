@@ -2,9 +2,8 @@
 import { computed, ref } from "vue";
 import { fetchCronRuns, type CronListRunsParams } from "../../api/cron";
 import { t } from "../../i18n";
-import AppDrawer from "../common/AppDrawer.vue";
+import { AppDrawer, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import AppPagination from "../common/AppPagination.vue";
-import AppTableEmpty from "../common/AppTableEmpty.vue";
 import CronErrorNotice from "./CronErrorNotice.vue";
 import CronRunsTable from "./CronRunsTable.vue";
 import "./cron.css";
@@ -29,7 +28,7 @@ async function loadRuns(filters: CronListRunsParams, cursor?: string) {
 </script>
 
 <template>
-  <AppDrawer open labelledby="cron-history-title" mobile-fullscreen @close="emit('close')">
+  <AppDrawer open labelledby="cron-history-title" mobile-fullscreen @close="emit('close')" :close-label="t('common.closeModal')">
     <template #title>
       <div class="cron-history-drawer-title">
         <span>{{ t('cron.historyLink') }}<template v-if="stackName"> · {{ stackName }}</template></span>

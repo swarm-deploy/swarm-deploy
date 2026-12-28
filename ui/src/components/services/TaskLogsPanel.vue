@@ -7,7 +7,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref } from "vue";
 import AppButton from "../common/AppButton.vue";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AppSelect from "../common/AppSelect.vue";
-import AppTabs from "../common/AppTabs.vue";
+import { AppTabList } from "@swarm-deploy/uikit/source";
 import SeverityIcon from "../common/SeverityIcon.vue";
 import { openTaskLogsStream } from "../../api/overview";
 import type { TaskLogCountsEvent, TaskLogEvent, TaskLogLevel } from "../../api/types";
@@ -487,7 +487,7 @@ defineExpose({ focusSearch, dismissLogSelect });
 
             <div v-if="parseLogs && openLog === entry.id" class="task-log-detail-panel">
               <div class="task-log-detail-controls">
-                <AppTabs v-model="detailView" :tabs="detailTabs" :label="t('logs.detailView')" density="compact" />
+                <AppTabList v-model="detailView" :tabs="detailTabs" :label="t('logs.detailView')" density="compact" />
                 <AppButton
                   variant="secondary" compact class="task-log-copy"
                   @click="copyLogValue(detailView === 'raw' ? rawLog(entry) : detailJson, `${detailView}-${entry.id}`)"

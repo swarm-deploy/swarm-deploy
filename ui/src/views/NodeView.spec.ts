@@ -175,8 +175,7 @@ it("shows important event severities and opens the shared details drawer", async
     nodeIDs: ["node-1"], minimumSeverity: "warning", limit: 3,
   }));
   expect(wrapper.get("#node-events-preview-title").text()).toBe("Important events");
-  expect(wrapper.get(".node-preview-event .node-event-severity-badge").text()).toBe("Warning");
-  expect(wrapper.find(".node-preview-event-severity .node-event-severity-badge").exists()).toBe(true);
+  expect(wrapper.get(".node-preview-event .node-preview-event-severity").text()).toBe("Warning");
   expect(wrapper.get(".node-preview-event").text()).toContain("container restart");
   await wrapper.get(".node-preview-event").trigger("click");
   await flushPromises();

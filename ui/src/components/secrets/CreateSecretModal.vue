@@ -5,12 +5,11 @@ import { tokenizeWith } from "@speed-highlight/core/tokenize";
 import { computed, onUnmounted, ref, watch } from "vue";
 
 import AppButton from "../common/AppButton.vue";
-import AppModal from "../common/AppModal.vue";
+import { AppModal, AppTabList } from "@swarm-deploy/uikit/source";
 import { createExternalSecret, createSecret, fetchDSNSuggestions, syncSecretManager } from "../../api/secrets";
 import type { DSNSuggestion, SecretManagerInfo, SynchronizedSecretIdentity } from "../../api/types";
 import { copyText } from "../../utils/clipboard";
 import { safeExternalLink } from "../../utils/externalLink";
-import AppTabs from "../common/AppTabs.vue";
 import PathInput from "./PathInput.vue";
 
 type Destination = "docker" | "cloud";
@@ -384,6 +383,7 @@ onUnmounted(() => {
 
 <template>
   <AppModal
+    :close-label="t('common.closeModal')"
     :open="open"
     labelledby="create-secret-title"
     :card-class="['create-secret-dialog', { 'create-secret-dialog--result': resultVisible, 'create-secret-dialog--dsn': valueMode === 'dsn' && !resultVisible }]"
@@ -396,7 +396,7 @@ onUnmounted(() => {
     </template>
 
     <form v-if="!resultVisible" class="modal-body create-secret-form" @submit.prevent="submit">
-      <AppTabs
+      <AppTabList
         class="create-secret-tabs"
         :model-value="destination"
         :tabs="destinationTabs"

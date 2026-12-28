@@ -7,14 +7,9 @@ import { fetchNetworks } from "../api/cluster";
 import { fetchServiceDeployments, fetchServiceStatus } from "../api/overview";
 import { fetchServices, fetchSwarmServices } from "../api/services";
 import type { NetworkInfo, ServiceDeploymentStatus, ServiceDeploymentResponse, ServiceInfo, ServiceStatusResponse, SwarmService, WebRoute } from "../api/types";
-import AppActionMenu from "../components/common/AppActionMenu.vue";
+import { AppActionMenu, AppModal, AppPanel, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import AppModal from "../components/common/AppModal.vue";
-import AppPanel from "../components/common/AppPanel.vue";
-import AppStatusBadge from "../components/common/AppStatusBadge.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import ServiceResourceProfile from "../components/services/ServiceResourceProfile.vue";
@@ -254,7 +249,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
                 :unavailable="swarmServices !== null"
               />
             </template>
-            <AppTable summary fixed :aria-label="t('common.service')">
+            <AppTable compact summary fixed :label="t('common.service')">
               <template #colgroup><colgroup><col class="service-metadata-label" /><col /></colgroup></template>
               <tr><th scope="row">{{ t('common.type') }}</th><td>{{ enumLabel('serviceTypes', serviceInfo?.type ?? '', serviceInfo?.type_title || serviceInfo?.type || t('common.notApplicable')) }}</td></tr>
               <tr><th scope="row">{{ t('common.description') }}</th><td>{{ serviceInfo?.description || t('common.notApplicable') }}</td></tr>
@@ -298,7 +293,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      <AppStatusBadge filled>{{ link.type }}</AppStatusBadge>
+                      <AppStatusBadge compact filled>{{ link.type }}</AppStatusBadge>
                     </a>
                   </div>
                 </td>
@@ -363,7 +358,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
             <AppTableEmpty v-if="deploymentsLoading" :message="t('service.loadingDeployments')" />
             <AppTableEmpty v-else-if="deploymentsError" role="alert">{{ deploymentsError }}</AppTableEmpty>
             <AppTableEmpty v-else-if="!deployments.length" :message="t('service.noDeployments')" />
-            <AppTable v-else fixed :aria-label="t('service.deploymentHistory')">
+            <AppTable compact v-else fixed :label="t('service.deploymentHistory')">
               <template #head><tr><th scope="col">{{ t('common.version') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('common.date') }}</th><th scope="col"><span class="sr-only">{{ t('common.details') }}</span></th></tr></template>
               <tr v-for="deployment in deployments" :key="deployment.id" class="app-table-row--clickable" @click="overviewStore.openDeploymentDetailsModal(deployment.id)">
                 <td>
@@ -380,7 +375,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
                     @click.stop="selectedImageDigest = deployment.image_digest"
                   >{{ deployment.image_digest.replace(/^sha256:/, '').slice(0, 8) }}…</button>
                 </td>
-                <td><AppStatusBadge :variant="deploymentBadge(deployment.status).variant" filled>{{ deploymentBadge(deployment.status).label }}</AppStatusBadge></td>
+                <td><AppStatusBadge compact :variant="deploymentBadge(deployment.status).variant" filled>{{ deploymentBadge(deployment.status).label }}</AppStatusBadge></td>
                 <td><time :datetime="deployment.created_at">{{ formatDate(deployment.created_at) }}</time></td>
                 <td><button class="service-deployment-open" type="button" :aria-label="t('service.openDeployment', { deployment: deployment.image_version || deployment.id })" @click.stop="overviewStore.openDeploymentDetailsModal(deployment.id)"><span aria-hidden="true">›</span></button></td>
               </tr>
@@ -390,7 +385,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
       </div>
     </template>
 
-    <AppModal :open="selectedImageDigest !== null" labelledby="service-image-digest-title" @close="selectedImageDigest = null">
+    <AppModal :open="selectedImageDigest !== null" labelledby="service-image-digest-title" @close="selectedImageDigest = null" :close-label="t('common.closeModal')">
       <template #title>
         <h2 id="service-image-digest-title">{{ t('service.imageDigest') }}</h2>
       </template>
@@ -401,6 +396,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
     </AppModal>
 
     <AppModal
+      :close-label="t('common.closeModal')"
       :open="labelsModalOpen"
       labelledby="service-labels-title"
       keep-mounted
@@ -611,6 +607,7 @@ watch([stackName, serviceName], ([stack, service], _, onCleanup) => {
 }
 
 .service-labels-show {
+  min-height: 0;
   flex: none;
   padding: 3px 6px;
   font-size: .71rem;

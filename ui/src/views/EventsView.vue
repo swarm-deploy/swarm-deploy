@@ -1,15 +1,13 @@
 <script setup lang="ts">
+import { AppDrawer, AppStatusBadge, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
 import { enumLabel, locale, plural, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { fetchEventFilters, fetchEvents } from "../api/overview";
 import type { EventCategory, EventFilterOptions, EventFilterService, EventHistoryItem, EventSeverity } from "../api/types";
-import AppDrawer from "../components/common/AppDrawer.vue";
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import AppPagination from "../components/common/AppPagination.vue";
 import SeverityIcon from "../components/common/SeverityIcon.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
@@ -152,17 +150,7 @@ function sameStrings(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-function normalizedSeverity(item: EventHistoryItem): EventSeverity {
-  switch (item.severity) {
-    case "warn":
-    case "error":
-    case "alert":
-      return item.severity;
-    case "info":
-    default:
-      return "info";
-  }
-}
+const severityVariant = { info: "info", warn: "warning", error: "error", alert: "error" } as const;
 
 interface EventGroup {
   key: string;
@@ -274,13 +262,6 @@ function ariaSort(key: SortKey): "ascending" | "descending" | "none" {
     return "none";
   }
   return sortDirection.value === "asc" ? "ascending" : "descending";
-}
-
-function sortIndicator(key: SortKey): string {
-  if (sortKey.value !== key) {
-    return "↕";
-  }
-  return sortDirection.value === "asc" ? "↑" : "↓";
 }
 
 const PAGE_SIZE = 50;
@@ -505,28 +486,20 @@ onMounted(() => {
 
       <AppTableEmpty v-else-if="events.length === 0" :message="t('events.empty')" />
 
-      <AppTable v-else fixed table-class="events-table" wrap-class="events-table-wrap">
+      <AppTable compact :label="t('events.tab')" v-else fixed table-class="events-table" class="events-table-wrap">
         <template #head>
           <tr>
             <th>{{ t('common.type') }}</th>
-            <th :aria-sort="ariaSort('severity')">
-              <button class="app-table-sort" type="button" @click="changeSort('severity')">
-                {{ t('activity.severity') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator("severity") }}</span>
-              </button>
-            </th>
+            <AppTableSort :direction="ariaSort('severity')" @sort="changeSort('severity')">{{ t('activity.severity') }}</AppTableSort>
             <th>{{ t('common.message') }}</th>
-            <th :aria-sort="ariaSort('time')">
-              <button class="app-table-sort" type="button" @click="changeSort('time')">
-                {{ t('common.time') }} <span class="app-table-sort-indicator" aria-hidden="true">{{ sortIndicator("time") }}</span>
-              </button>
-            </th>
+            <AppTableSort :direction="ariaSort('time')" @sort="changeSort('time')">{{ t('common.time') }}</AppTableSort>
           </tr>
         </template>
         <template v-for="group in eventGroups(events)" :key="group.key">
           <tr class="events-date-row"><th colspan="4" scope="rowgroup">{{ group.label }}</th></tr>
           <template v-for="event in group.events" :key="event.id">
             <tr
-              class="app-table-row--clickable events-row"
+              class="app-table-row--clickable activity-row events-row"
               tabindex="0"
               role="button"
               :aria-label="t('events.openDetailsAt', { time: formatDate(event.created_at) })"
@@ -540,12 +513,12 @@ onMounted(() => {
                 </span>
               </td>
               <td class="events-severity">
-                <span class="event-severity" :class="`event-severity-${normalizedSeverity(event)}`">
+                <AppStatusBadge compact filled :variant="severityVariant[event.severity] ?? 'neutral'" :dot="event.severity === 'alert'">
                   {{ eventSeverityLabel(event.severity) }}
-                </span>
+                </AppStatusBadge>
               </td>
               <td class="events-message">{{ eventMessage(event) }}</td>
-              <td class="events-time">
+              <td class="activity-time events-time">
                 <time class="events-time-full" :datetime="event.created_at">{{ formatDate(event.created_at) }}</time>
                 <time class="events-time-compact" :datetime="event.created_at">{{ formatEventTime(event.created_at) }}</time>
               </td>
@@ -557,6 +530,7 @@ onMounted(() => {
     </AppPagination>
 
     <AppDrawer
+      :close-label="t('common.closeModal')"
       :open="detailsOpen"
       labelledby="event-details-title"
       panel-class="event-details-drawer"
@@ -565,7 +539,7 @@ onMounted(() => {
       <template #title><h2 id="event-details-title">{{ t('events.details') }}</h2></template>
       <div class="event-details-body">
         <template v-if="selectedEvent">
-          <AppTable summary fixed :aria-label="t('events.metadata')">
+          <AppTable compact summary fixed :label="t('events.metadata')">
             <tr><th scope="row">{{ t('common.time') }}</th><td>{{ formatDate(selectedEvent.created_at) }}</td></tr>
             <tr><th scope="row">{{ t('common.type') }}</th><td>{{ selectedEvent.type }}</td></tr>
             <tr><th scope="row">{{ t('activity.severity') }}</th><td>{{ eventSeverityLabel(selectedEvent.severity) }}</td></tr>
@@ -679,10 +653,7 @@ onMounted(() => {
   }
   :deep(.events-row) {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
-    gap: 4px 12px;
-    align-items: start;
     padding: 12px 10px;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -719,9 +690,8 @@ onMounted(() => {
     line-height: 1.3;
   }
   .events-time {
-    grid-column: 1;
     grid-row: 1 / span 2;
-    padding-top: 1px;
+    white-space: nowrap;
     color: var(--text);
     font-size: 0.84rem;
     font-weight: 500;

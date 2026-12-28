@@ -6,8 +6,7 @@ import type { ClusterJournalEvent, NodeInfo } from "../../api/types";
 import { t } from "../../i18n";
 import { journalEventAttributeLabel, journalEventResource, journalSeverityLabel } from "../../utils/clusterJournal";
 import { formatDate } from "../../utils/format";
-import AppDrawer from "../common/AppDrawer.vue";
-import AppTable from "../common/AppTable.vue";
+import { AppDrawer, AppTable } from "@swarm-deploy/uikit/source";
 
 const props = defineProps<{
   open: boolean;
@@ -52,13 +51,13 @@ onUnmounted(() => { request++; });
 </script>
 
 <template>
-  <AppDrawer :open="open" :labelledby="titleId" panel-class="node-event-details-drawer" keep-mounted @close="emit('close')">
+  <AppDrawer :open="open" :labelledby="titleId" panel-class="node-event-details-drawer" keep-mounted @close="emit('close')" :close-label="t('common.closeModal')">
     <template #title><h2 :id="titleId">{{ t('cluster.nodeEvents.details') }}</h2></template>
     <div class="node-event-details-body">
       <p v-if="loading && !selectedEvent" class="meta">{{ t('cluster.nodeEvents.loadingDetails') }}</p>
       <p v-if="error" class="meta" role="alert">{{ error }}</p>
       <template v-if="selectedEvent">
-        <AppTable summary fixed :aria-label="t('cluster.nodeEvents.details')">
+        <AppTable compact summary fixed :label="t('cluster.nodeEvents.details')">
           <tr><th scope="row">{{ t('cluster.nodeEvents.occurredAt') }}</th><td>{{ formatDate(selectedEvent.occurred_at) }}</td></tr>
           <tr><th scope="row">{{ t('cluster.nodeEvents.receivedAt') }}</th><td>{{ formatDate(selectedEvent.received_at) }}</td></tr>
           <tr><th scope="row">{{ t('cluster.nodeEvents.severity') }}</th><td>{{ journalSeverityLabel(selectedEvent.severity) }}</td></tr>

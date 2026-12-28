@@ -5,8 +5,7 @@ import { computed, ref } from "vue";
 import type { SecretManagerInfo } from "../../api/types";
 import { safeExternalLink } from "../../utils/externalLink";
 import AppButton from "../common/AppButton.vue";
-import AppDrawer from "../common/AppDrawer.vue";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
+import { AppDrawer, AppStatusBadge } from "@swarm-deploy/uikit/source";
 
 type ManagerStatus = "healthy" | "syncing" | "error" | "unavailable";
 
@@ -155,7 +154,7 @@ const syncDisabled = computed(() => (
         <strong>{{ title }}</strong>
         <span :class="{ 'secret-manager-summary--error': statusMessage }">{{ summaryLabel }}</span>
       </span>
-      <AppStatusBadge
+      <AppStatusBadge compact
         class="secret-manager-badge"
         :class="`secret-manager-badge--${status}`"
         :variant="statusVariant"
@@ -171,6 +170,7 @@ const syncDisabled = computed(() => (
     </button>
 
     <AppDrawer
+      :close-label="t('common.closeModal')"
       :open="drawerOpen"
       :labelledby="drawerTitleID"
       panel-class="secret-manager-drawer"
@@ -182,7 +182,7 @@ const syncDisabled = computed(() => (
         </div>
       </template>
       <template #actions>
-        <AppStatusBadge
+        <AppStatusBadge compact
           class="secret-manager-badge"
           :class="`secret-manager-badge--${status}`"
           :variant="statusVariant"

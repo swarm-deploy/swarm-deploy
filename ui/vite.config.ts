@@ -11,6 +11,7 @@ export default defineConfig(({ command, mode }) => ({
   test: {
     server: { deps: { inline: ["@swarm-deploy/uikit"] } },
     environment: "jsdom",
+    setupFiles: ["./src/testSetup.ts"],
   },
   server: mode === "mock"
     ? {

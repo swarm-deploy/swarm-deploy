@@ -15,8 +15,7 @@ import NodeEventSeverityBadge from "../components/cluster/NodeEventSeverityBadge
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
 import AppPagination from "../components/common/AppPagination.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
+import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import { t } from "../i18n";
 import {
   formatJournalEventTime,
@@ -271,11 +270,11 @@ onMounted(async () => {
         {{ t('cluster.nodeEvents.loadError', { error: loadingError }) }}
       </AppTableEmpty>
       <AppTableEmpty v-else-if="events.length === 0" :message="t('cluster.nodeEvents.empty')" />
-      <AppTable
+      <AppTable compact :label="t('cluster.eventsTab')"
         v-else
         fixed
         :table-class="nodeId ? 'node-events-table node-events-table--single-node' : 'node-events-table'"
-        wrap-class="node-events-table-wrap"
+        class="node-events-table-wrap"
       >
         <template #head>
           <tr>
@@ -291,7 +290,7 @@ onMounted(async () => {
         <tr
           v-for="event in events"
           :key="event.id"
-          :class="['app-table-row--clickable', 'node-events-row', { 'node-events-row--single-node': !!nodeId }]"
+          :class="['app-table-row--clickable', 'activity-row', 'node-events-row', { 'node-events-row--single-node': !!nodeId }]"
           tabindex="0"
           role="button"
           :aria-label="t('cluster.nodeEvents.openDetails', { event: journalEventName(event) })"
@@ -299,7 +298,7 @@ onMounted(async () => {
           @keydown.enter="openDetails(event)"
           @keydown.space.prevent="openDetails(event)"
         >
-          <td class="node-event-time">
+          <td class="activity-time node-event-time">
             <time class="node-event-time-full" :datetime="event.occurred_at">{{ formatJournalEventTime(event.occurred_at) }}</time>
             <time class="node-event-time-compact" :datetime="event.occurred_at">{{ formatJournalEventTimeCompact(event.occurred_at) }}</time>
           </td>
@@ -372,10 +371,7 @@ onMounted(async () => {
   :deep(.node-events-table tbody) { display: block; }
   :deep(.node-events-row) {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
     grid-template-rows: repeat(4, auto);
-    gap: 3px 12px;
-    align-items: start;
     padding: 12px 10px;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -387,9 +383,7 @@ onMounted(async () => {
     padding: 0;
   }
   .node-event-time {
-    grid-column: 1;
     grid-row: 1 / span 4;
-    padding-top: 1px;
     color: var(--text);
     font-size: 0.84rem;
     font-weight: 500;

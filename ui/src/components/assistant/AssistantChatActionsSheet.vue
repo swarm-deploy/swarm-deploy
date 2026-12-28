@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
+import { t } from "../../i18n";
 import type { AssistantChatSummary } from "../../api/types";
-import AppDrawer from "../common/AppDrawer.vue";
+import { AppDrawer } from "@swarm-deploy/uikit/source";
 import AssistantChatActions from "./AssistantChatActions.vue";
 import AssistantChatTitleEditor from "./AssistantChatTitleEditor.vue";
 
@@ -46,6 +47,7 @@ defineExpose({ cancelTitleEditing });
 <template>
   <Teleport to="body">
     <AppDrawer
+      :close-label="t('common.closeModal')"
       open
       labelledby="assistant-chat-actions-sheet-title"
       panel-class="assistant-chat-actions-sheet"

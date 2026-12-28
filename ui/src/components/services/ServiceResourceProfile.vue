@@ -10,10 +10,8 @@ import { formatNumber, t } from "../../i18n";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import AppButton from "../common/AppButton.vue";
-import AppPanel from "../common/AppPanel.vue";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
+import { AppPanel, AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
 import AppSelect from "../common/AppSelect.vue";
-import AppTable from "../common/AppTable.vue";
 
 const props = defineProps<{
   service: string;
@@ -154,7 +152,7 @@ async function analyze() {
         <AppSelect v-model="window" :options="windowOptions" :label="t('resourceProfiles.window')" />
       </div>
     </template>
-    <AppTable summary fixed :aria-label="t('service.resources')">
+    <AppTable compact summary fixed :label="t('service.resources')">
       <template #colgroup>
         <colgroup><col class="resource-label-column" /><col /><col /></colgroup>
       </template>
@@ -211,10 +209,10 @@ async function analyze() {
     </p>
     <div v-if="profile" class="resource-footer">
       <div class="resource-signals">
-        <AppStatusBadge v-if="profile.signals.oom_kills_total > 0" variant="error" filled>{{ t('resourceProfiles.oom', { count: profile.signals.oom_kills_total }) }}</AppStatusBadge>
-        <AppStatusBadge v-if="profile.usage.cpu_throttled_ratio > 0.15" variant="warning" filled>{{ t('resourceProfiles.throttled') }}</AppStatusBadge>
-        <AppStatusBadge v-if="profile.signals.mem_trend === 'MONOTONIC_GROWTH' || profile.signals.leaking_containers.length > 0" variant="error" filled>{{ t('resourceProfiles.memoryLeak') }}</AppStatusBadge>
-        <AppStatusBadge v-if="profile.signals.mem_skew_ratio > 2 || profile.signals.cpu_skew_ratio > 2" variant="warning" filled>{{ t('resourceProfiles.replicaSkew') }}</AppStatusBadge>
+        <AppStatusBadge compact v-if="profile.signals.oom_kills_total > 0" variant="error" filled>{{ t('resourceProfiles.oom', { count: profile.signals.oom_kills_total }) }}</AppStatusBadge>
+        <AppStatusBadge compact v-if="profile.usage.cpu_throttled_ratio > 0.15" variant="warning" filled>{{ t('resourceProfiles.throttled') }}</AppStatusBadge>
+        <AppStatusBadge compact v-if="profile.signals.mem_trend === 'MONOTONIC_GROWTH' || profile.signals.leaking_containers.length > 0" variant="error" filled>{{ t('resourceProfiles.memoryLeak') }}</AppStatusBadge>
+        <AppStatusBadge compact v-if="profile.signals.mem_skew_ratio > 2 || profile.signals.cpu_skew_ratio > 2" variant="warning" filled>{{ t('resourceProfiles.replicaSkew') }}</AppStatusBadge>
       </div>
       <AppButton v-if="assistant.enabled && serviceReference?.type === 'service'" class="resource-analyze" variant="secondary" compact :disabled="assistant.pending" @click="analyze">{{ t('resourceProfiles.analyze') }}</AppButton>
     </div>

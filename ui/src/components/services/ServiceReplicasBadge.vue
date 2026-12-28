@@ -3,7 +3,7 @@ import { computed } from "vue";
 
 import type { SwarmServiceReplicas } from "../../api/types";
 import { formatNumber, t } from "../../i18n";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
+import { AppStatusBadge } from "@swarm-deploy/uikit/source";
 
 const props = defineProps<{
   replicas?: SwarmServiceReplicas;
@@ -28,5 +28,5 @@ const variant = computed(() => {
 </script>
 
 <template>
-  <AppStatusBadge :variant="variant" filled>{{ label }}</AppStatusBadge>
+  <AppStatusBadge compact :variant="variant" filled>{{ label }}</AppStatusBadge>
 </template>

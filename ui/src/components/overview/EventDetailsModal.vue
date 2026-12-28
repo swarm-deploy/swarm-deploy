@@ -5,8 +5,7 @@ import { t } from "../../i18n";
 import type { EventHistoryItem } from "../../api/types";
 import { eventCategoryLabel, eventDetailLabel, eventMessage, eventSeverityLabel } from "../../utils/eventPresentation";
 import { formatDate } from "../../utils/format";
-import AppModal from "../common/AppModal.vue";
-import AppTable from "../common/AppTable.vue";
+import { AppModal, AppTable } from "@swarm-deploy/uikit/source";
 
 const props = defineProps<{
   open: boolean;
@@ -22,7 +21,7 @@ const sortedDetails = computed(() =>
 </script>
 
 <template>
-  <AppModal :open="open" labelledby="event-details-title" keep-mounted @close="emit('close')">
+  <AppModal :open="open" labelledby="event-details-title" keep-mounted @close="emit('close')" :close-label="t('common.closeModal')">
     <template #title>
       <h2 id="event-details-title">{{ t('events.details') }}</h2>
     </template>
@@ -31,7 +30,7 @@ const sortedDetails = computed(() =>
       <p v-if="loading" class="meta">{{ t('events.loadingDetails') }}</p>
       <p v-else-if="error" class="meta" role="alert">{{ error }}</p>
       <template v-else-if="event">
-        <AppTable summary :aria-label="t('events.metadata')">
+        <AppTable compact summary :label="t('events.metadata')">
           <tr><th scope="row">{{ t('common.time') }}</th><td>{{ formatDate(event.created_at) }}</td></tr>
           <tr><th scope="row">{{ t('common.type') }}</th><td>{{ event.type }}</td></tr>
           <tr><th scope="row">{{ t('activity.severity') }}</th><td>{{ eventSeverityLabel(event.severity) }}</td></tr>

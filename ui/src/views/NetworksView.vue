@@ -1,12 +1,11 @@
 <script setup lang="ts">
+import { AppSearch, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import { enumLabel, plural, t } from "../i18n";
 import { computed, onMounted, ref } from "vue";
 
 import { fetchNetworks } from "../api/cluster";
 import type { NetworkInfo } from "../api/types";
 import AppSelect from "../components/common/AppSelect.vue";
-import AppTable from "../components/common/AppTable.vue";
-import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 
 const VXLAN_ID_OPTION = "com.docker.network.driver.overlay.vxlanid_list";
@@ -131,18 +130,18 @@ onMounted(() => {
     </header>
 
     <div class="networks-filters" :aria-label="t('networks.filters')">
-      <label class="networks-search">
-        <svg class="networks-filter-icon" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="8.5" cy="8.5" r="5.5" />
-          <path d="m12.5 12.5 4 4" />
-        </svg>
-        <span class="sr-only">{{ t('networks.search') }}</span>
-        <input
-          v-model="searchQuery"
-          type="search"
-          :placeholder="t('networks.searchPlaceholder')"
-        />
-      </label>
+      <AppSearch
+        v-model="searchQuery"
+        :label="t('networks.search')"
+        :placeholder="t('networks.searchPlaceholder')"
+      >
+        <template #icon>
+          <svg class="networks-filter-icon" viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.5" />
+            <path d="m12.5 12.5 4 4" />
+          </svg>
+        </template>
+      </AppSearch>
       <div class="networks-filter-field">
         <AppSelect
           multiple
@@ -174,7 +173,7 @@ onMounted(() => {
 
     <AppTableEmpty v-else-if="filteredNetworks.length === 0" :message="t('networks.noFilterMatches')" />
 
-    <AppTable v-else class="networks-table">
+    <AppTable compact :label="t('common.networks')" v-else class="networks-table">
       <template #head>
           <tr>
             <th class="networks-desktop-cell">{{ t('common.name') }}</th>
@@ -288,11 +287,6 @@ onMounted(() => {
   background: var(--surface-card-soft);
 }
 
-.networks-search {
-  position: relative;
-  min-width: 0;
-}
-
 .networks-filter-field {
   min-width: 0;
   color: var(--muted);
@@ -307,32 +301,6 @@ onMounted(() => {
   stroke: currentColor;
   stroke-width: 1.6;
   pointer-events: none;
-}
-
-.networks-search .networks-filter-icon {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 11px;
-  transform: translateY(-50%);
-}
-
-.networks-search input {
-  box-sizing: border-box;
-  width: 100%;
-  height: 38px;
-  border: 1px solid var(--border-default);
-  border-radius: 7px;
-  background: var(--surface-input);
-  color: var(--text);
-  padding: 7px 10px 7px 36px;
-  font: inherit;
-  font-size: .83rem;
-}
-
-.networks-search input:focus-visible {
-  outline: 2px solid var(--accent-focus);
-  outline-offset: 2px;
 }
 
 .networks-table :deep(td) { overflow-wrap: anywhere; }
@@ -508,12 +476,6 @@ onMounted(() => {
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
-  }
-}
-
-@container networks (max-width: 460px) {
-  .networks-search input {
-    font-size: 16px;
   }
 }
 </style>

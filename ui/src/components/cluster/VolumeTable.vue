@@ -3,9 +3,7 @@ import { ref } from "vue";
 import type { StorageNode, VolumeSummary } from "../../api/storage";
 import { enumLabel, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
-import AppStatusBadge from "../common/AppStatusBadge.vue";
-import AppTable from "../common/AppTable.vue";
-import AppTableEmpty from "../common/AppTableEmpty.vue";
+import { AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import VolumeProfileDrawer from "./VolumeProfileDrawer.vue";
 import { nodeLink, size, snapshot } from "./storage";
 
@@ -15,7 +13,7 @@ const selected = ref<VolumeSummary>();
 
 <template>
   <AppTableEmpty v-if="!volumes.length" :message="t('storage.noVolumes')" />
-  <AppTable v-else wrap-class="storage-table storage-volumes" :aria-label="t('storage.volumes')">
+  <AppTable compact v-else class="storage-table storage-volumes" :label="t('storage.volumes')">
     <template #head>
       <tr>
         <th>{{ t('storage.volume') }}</th>
@@ -35,7 +33,7 @@ const selected = ref<VolumeSummary>();
         <RouterLink class="service-inline-link" :to="nodeLink(volume.node_id)">{{ nodes.find(node => node.node_id === volume.node_id)?.hostname || volume.node_id }}</RouterLink>
       </td>
       <td class="storage-wide">
-        <AppStatusBadge :variant="volume.status === 'IN_USE' ? 'success' : 'neutral'">{{ enumLabel('storage.status', volume.status) }}</AppStatusBadge>
+        <AppStatusBadge compact :variant="volume.status === 'IN_USE' ? 'success' : 'neutral'">{{ enumLabel('storage.status', volume.status) }}</AppStatusBadge>
         <small v-if="volume.volumes_state?.stale || (nodes && !volume.volumes_state)" class="warning">{{ snapshot(volume.volumes_state) }}</small>
         <small v-if="volume.sizing_status !== 'OK'" class="warning">
           {{ enumLabel('storage.sizing', volume.sizing_status) }}

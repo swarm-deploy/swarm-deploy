@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from "vue-router";
-import AppPanel from "../common/AppPanel.vue";
+import { AppPanel } from "@swarm-deploy/uikit/source";
 
 defineProps<{
   title: string;

@@ -11,7 +11,7 @@ import { i18n } from "../../i18n";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
-import AppModal from "../common/AppModal.vue";
+import { AppModal } from "@swarm-deploy/uikit/source";
 import CommitDetailsModal from "../overview/CommitDetailsModal.vue";
 import { useUIStore } from "../../stores/ui";
 import AssistantDrawer from "./AssistantDrawer.vue";
@@ -2652,12 +2652,12 @@ describe("Assistant message attachments", () => {
     const id = "550e8400-e29b-41d4-a716-446655440000";
     overview.deploymentDetailsID = id;
     overview.deploymentDetailsModalOpen = true;
-    const deployment = mount(AppModal, { props: { open: true, labelledby: "deployment-details-title" } });
+    const deployment = mount(AppModal, { props: { open: true, closeLabel: "Close", labelledby: "deployment-details-title" } });
     await flushPromises();
     const chip = ".assistant-chat-form .assistant-context-chip";
     expect(wrapper.get(chip).text()).toContain(id);
     await wrapper.get(chip + " button").trigger("click");
-    const commit = mount(AppModal, { props: { open: true, labelledby: "commit-details-title" } });
+    const commit = mount(AppModal, { props: { open: true, closeLabel: "Close", labelledby: "commit-details-title" } });
     await flushPromises();
     expect(wrapper.find(chip).exists()).toBe(false);
     const send = vi.spyOn(assistantApi, "sendAssistantChat").mockResolvedValue({

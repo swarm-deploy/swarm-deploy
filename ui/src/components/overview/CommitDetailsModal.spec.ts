@@ -35,7 +35,7 @@ describe("Commit Details modal", () => {
   beforeEach(async () => {
     router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: { template: "<div />" } }] });
     await router.push("/?assistant=previous&tab=services#commit");
-    config.global.plugins = [router];
+    config.global.plugins.push(router);
     setActivePinia(createPinia());
     assistantStore.enabled = true;
     assistantStore.pending = false;
@@ -43,7 +43,7 @@ describe("Commit Details modal", () => {
   });
 
   afterEach(() => {
-    config.global.plugins = [];
+    config.global.plugins.pop();
     i18n.global.locale.value = "en";
   });
 

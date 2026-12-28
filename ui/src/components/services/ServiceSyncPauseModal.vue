@@ -6,7 +6,7 @@ import { computed, onMounted, ref } from "vue";
 import { expirationForDuration, getServiceSyncPause, removeServiceSyncPause, setServiceSyncPause } from "../../api/syncPauses";
 import type { ServiceSyncPauseResponse } from "../../api/types";
 import AppButton from "../common/AppButton.vue";
-import AppModal from "../common/AppModal.vue";
+import { AppModal } from "@swarm-deploy/uikit/source";
 import AppSelect from "../common/AppSelect.vue";
 import { formatDate } from "../../utils/format";
 
@@ -51,6 +51,7 @@ async function submit() {
 
 <template>
   <AppModal
+    :close-label="t('common.closeModal')"
     open
     labelledby="service-pause-title"
     card-class="service-pause-modal-card"
