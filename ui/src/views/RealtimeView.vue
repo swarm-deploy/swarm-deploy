@@ -173,8 +173,7 @@ function startHold(service: SwarmService, event: TouchEvent): void {
     // Polling can replace the service or remove the row during the gesture.
     const current = filteredServices.value.find(item => item.id === service.id);
     if (!current || !hasActions(current) || restartPending.value || !row.isConnected) return;
-    actionsTrigger.value = row.querySelector(".realtime-expand-button");
-    actionsTrigger.value?.focus({ preventScroll: true });
+    actionsTrigger.value = null;
     actionsService.value = current;
   }, 500);
   hold = { timer, x, y };
@@ -939,7 +938,7 @@ onUnmounted(() => {
         :revision="cronHistoryRevision" @close="cronHistory = undefined"
       />
       <RealtimeActionsMenu
-        v-if="actionsService && actionsTrigger"
+        v-if="actionsService"
         :key="actionsService.id"
         :mobile="mobileActions"
         :title="actionsService.full_name || actionsService.name"

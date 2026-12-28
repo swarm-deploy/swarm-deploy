@@ -3,11 +3,17 @@ import { onMounted, ref } from "vue";
 import { t } from "../../i18n";
 import AppDrawer from "../common/AppDrawer.vue";
 
-const props = defineProps<{ mobile: boolean; title: string; trigger: HTMLElement }>();
+const props = defineProps<{ mobile: boolean; title: string; trigger: HTMLElement | null }>();
 const emit = defineEmits<{ close: []; focusout: [event: FocusEvent] }>();
+const drawer = ref<InstanceType<typeof AppDrawer> | null>(null);
 const menu = ref<HTMLElement | null>(null);
 
 onMounted(() => {
+  // A long press has no trigger to restore, even if a row control previously had focus.
+  if (!props.trigger) {
+    drawer.value?.forgetReturnFocus();
+    return;
+  }
   if (!menu.value) return;
   const rect = props.trigger.getBoundingClientRect();
   const height = menu.value.getBoundingClientRect().height;
@@ -18,8 +24,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <AppDrawer v-if="mobile" open mobile-viewport-edge labelledby="realtime-actions-title" @close="emit('close')">
-    <template #title><h2 id="realtime-actions-title">{{ title }}</h2></template>
+  <AppDrawer
+    v-if="mobile" ref="drawer" open mobile-viewport-edge
+    labelledby="realtime-actions-title"
+    :initial-focus="trigger ? undefined : '#realtime-actions-title'"
+    @close="emit('close')"
+  >
+    <template #title><h2 id="realtime-actions-title" tabindex="-1">{{ title }}</h2></template>
     <div class="realtime-actions-menu realtime-actions-sheet"><slot /></div>
   </AppDrawer>
   <div
@@ -33,6 +44,6 @@ onMounted(() => {
 
 <style scoped>
 .realtime-actions-popover { position: fixed; z-index: 50; display: grid; min-width: 170px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-elevated); }
-#realtime-actions-title { overflow-wrap: anywhere; }
+#realtime-actions-title { overflow-wrap: anywhere; outline: none; }
 .realtime-actions-sheet { display: grid; padding: 4px 8px max(8px, env(safe-area-inset-bottom)); }
 </style>

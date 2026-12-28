@@ -743,6 +743,36 @@ describe("Realtime mobile service actions", () => {
     }
   });
 
+  it("returns focus to a keyboard trigger only when it opened the sheet", async () => {
+    const wrapper = mount(RealtimeView, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
+    try {
+      await flushPromises();
+      const expand = wrapper.get<HTMLButtonElement>('[aria-label="Expand api"]').element;
+      const trigger = wrapper.get<HTMLButtonElement>('[aria-label="Actions for api"]').element;
+      const dismiss = async () => {
+        document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close modal"]')!.click();
+        await flushPromises();
+      };
+
+      trigger.focus();
+      trigger.click();
+      await flushPromises();
+      await dismiss();
+      expect(document.activeElement).toBe(trigger);
+
+      expand.focus();
+      touch(expand.closest("tr")!, "touchstart");
+      await vi.advanceTimersByTimeAsync(500);
+      touch(expand.closest("tr")!, "touchend");
+      expect(document.activeElement).toBe(document.querySelector('[role="dialog"] h2'));
+      await dismiss();
+      expect(document.activeElement).not.toBe(expand);
+      expect(document.activeElement).not.toBe(trigger);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it("cancels the hold on scrolling or interruption and preserves short taps", async () => {
     const wrapper = mount(RealtimeView, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
     try {
