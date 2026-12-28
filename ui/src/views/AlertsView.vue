@@ -3,13 +3,10 @@ import { formatNumber, locale, plural, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { AppButton, AppSelect, AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
 import { fetchAlerts } from "../api/overview";
 import type { Alert, AlertStatus } from "../api/types";
-import AppButton from "../components/common/AppButton.vue";
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
-import AppSelect from "../components/common/AppSelect.vue";
-import AppStatusBadge from "../components/common/AppStatusBadge.vue";
-import AppTable from "../components/common/AppTable.vue";
 import AppTableEmpty from "../components/common/AppTableEmpty.vue";
 import { alertKindLabel, alertMessage, alertResourceLabel, alertStatusLabel, alertTitle } from "../utils/alertPresentation";
 import { formatDate } from "../utils/format";
@@ -115,7 +112,7 @@ function openAlertFromKeyboard(event: KeyboardEvent, id: string): void {
 function clearStackFilter() {
   const query = { ...route.query };
   delete query.stack_name;
-  void router.replace({ query });
+  void router.replace({ query, hash: route.hash });
 }
 
 async function loadAlerts() {
@@ -179,7 +176,6 @@ onMounted(() => void loadAlerts());
         :label="t('alerts.filterResource')"
         searchable
         :search-label="t('alerts.searchResources')"
-        :search-placeholder="t('alerts.searchResources')"
         :empty-message="t('alerts.noMatchingResources')"
       >
         <template #icon>
@@ -201,7 +197,7 @@ onMounted(() => void loadAlerts());
     <AppTableEmpty v-if="loading" :message="t('alerts.loading')" />
     <AppTableEmpty v-else-if="loadingError" role="alert">{{ t('alerts.loadError', { error: loadingError }) }}</AppTableEmpty>
     <AppTableEmpty v-else-if="visibleAlerts.length === 0" :message="t(activeFilterCount ? 'alerts.emptyFiltered' : 'alerts.empty')" />
-    <AppTable v-else fixed table-class="alerts-table" wrap-class="alerts-table-wrap">
+    <AppTable v-else class="alerts-table" :label="t('alerts.tab')">
       <template #colgroup>
         <colgroup>
           <col />
@@ -267,13 +263,20 @@ onMounted(() => void loadAlerts());
   width: 180px;
 }
 .alerts-status-column {
-  width: 105px;
+  width: 112px;
 }
 .alerts-resource-column {
   width: 23%;
 }
 .alerts-occurrences-column {
-  width: 106px;
+  width: 116px;
+}
+.alerts-table :is(th, td) {
+  padding-inline: 10px;
+}
+.alerts-table thead th {
+  padding-block: 9px;
+  font-size: 0.8rem;
 }
 .alerts-updated,
 .alerts-status,
@@ -303,13 +306,12 @@ onMounted(() => void loadAlerts());
   overflow-wrap: anywhere;
 }
 @container activity (max-width: 720px) {
-  :deep(.alerts-table-wrap .app-table-scroll) { overflow-x: visible; }
-  :deep(.alerts-table) { display: block; min-width: 0; table-layout: auto; }
-  :deep(.alerts-table colgroup) { display: none; }
-  :deep(.alerts-table tbody) { display: block; width: 100%; }
-  :deep(.alerts-date-row) { display: block; }
-  :deep(.alerts-table .alerts-row > td) { width: auto; }
-  :deep(.alerts-table .alerts-date-row > th:first-child) {
+  .alerts-table thead th[aria-sort] { padding: 0; }
+  .alerts-table :deep(table) { display: block; min-width: 0; table-layout: auto; }
+  .alerts-table :deep(colgroup) { display: none; }
+  .alerts-table :deep(tbody) { display: block; width: 100%; }
+  .alerts-date-row { display: block; }
+  .alerts-table .alerts-date-row > th {
     display: block;
     width: 100%;
     border-bottom: 1px solid var(--border-subtle);
@@ -320,24 +322,28 @@ onMounted(() => void loadAlerts());
     letter-spacing: 0;
     text-transform: none;
   }
-  :deep(.alerts-row) {
+  .alerts-row {
     display: grid;
     width: 100%;
     box-sizing: border-box;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
-    grid-template-rows: auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "summary status"
+      "summary occurrences"
+      "resource updated";
+    grid-template-rows: auto 1fr auto;
     gap: 5px 12px;
     align-items: start;
-    padding: 12px 10px;
+    padding: 12px 0;
     border-bottom: 1px solid var(--border-subtle);
   }
-  :deep(.alerts-table .alerts-row > td) {
-    border-bottom: 0;
+  .alerts-table .alerts-row > td {
+    width: auto;
+    border: 0;
     padding: 0;
   }
   .alerts-alert {
-    grid-column: 2;
-    grid-row: 1;
+    grid-area: summary;
     min-width: 0;
   }
   .alerts-title { line-height: 1.25; }
@@ -347,27 +353,24 @@ onMounted(() => void loadAlerts());
     line-height: 1.3;
   }
   .alerts-status {
-    grid-column: 3;
-    grid-row: 1;
+    grid-area: status;
+    justify-self: end;
   }
   .alerts-resource {
-    grid-column: 2;
-    grid-row: 2;
+    grid-area: resource;
     color: var(--muted);
     font-size: 0.78rem;
     line-height: 1.3;
   }
   .alerts-updated {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-    padding-top: 1px;
+    grid-area: updated;
+    justify-self: end;
     color: var(--text);
     font-size: 0.84rem;
     font-weight: 500;
   }
   .alerts-occurrences {
-    grid-column: 3;
-    grid-row: 2;
+    grid-area: occurrences;
     color: var(--muted);
     font-size: 0.74rem;
     text-align: right;

@@ -1,4 +1,5 @@
 import { createApp } from "vue";
+import { SwarmUI } from "@swarm-deploy/uikit/source/plugin";
 import { createPinia } from "pinia";
 
 import App from "./App.vue";
@@ -10,6 +11,7 @@ import "./style.css";
 const app = createApp(App);
 const pinia = createPinia();
 app.use(pinia);
+app.use(SwarmUI);
 void useConfigStore(pinia).load();
 app.use(router);
 app.use(i18n);

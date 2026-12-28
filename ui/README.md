@@ -1,5 +1,21 @@
 # Swarm Deploy UI
 
+## UI Kit
+
+Run `npm ci` in `ui/` to install the pinned [Swarm Deploy UI Kit](https://github.com/swarm-deploy/uikit)
+along with the application dependencies. Vite compiles the Vue sources from the GitHub archive.
+The plugin sets up PrimeVue and the theme once. Import components from `@swarm-deploy/uikit/source` in the views that use them.
+
+To update the dependency, set `UIKIT_COMMIT` to a full commit SHA from the kit repository and run the following in `ui/`.
+
+```sh
+npm install "https://codeload.github.com/swarm-deploy/uikit/tar.gz/$UIKIT_COMMIT"
+npm test
+npm run build
+```
+
+Commit both package files together. The lockfile records the archive integrity hash.
+
 ## Development with the mock API
 
 Install the UI dependencies and start Vite together with the OpenAPI mock server:

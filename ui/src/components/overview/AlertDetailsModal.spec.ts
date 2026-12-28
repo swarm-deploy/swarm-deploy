@@ -60,6 +60,27 @@ describe("Alert details modal", () => {
     vi.useRealTimers();
   });
 
+  it("focuses the title and restores the opener on Escape", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    const store = useOverviewStore();
+    const wrapper = mount(AlertDetailsModal, {
+      attachTo: document.body, global: { plugins: [testRouter()], stubs: { RouterLink: RouterLinkStub } },
+    });
+    try {
+      opener.focus();
+      store.openAlertDetailsModal(alert);
+      await flushPromises();
+      expect(document.activeElement).toBe(wrapper.get('[role="dialog"] h2').element);
+      await wrapper.get("h2").trigger("keydown", { key: "Escape" });
+      expect(store.alertDetailsModalOpen).toBe(false);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      wrapper.unmount();
+      opener.remove();
+    }
+  });
+
   it("shows the open incident and offers an assistant investigation", () => {
     const { wrapper } = mountAlert({ findings: [] });
 

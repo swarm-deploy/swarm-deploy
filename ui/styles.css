@@ -201,7 +201,7 @@ h1 {
   font-weight: 700;
 }
 
-button,
+button:where(:not([data-pc-name])),
 .button-link {
   border: 1px solid rgba(96, 165, 250, 0.28);
   color: var(--text-on-accent);
@@ -213,7 +213,7 @@ button,
   transition: transform 120ms ease, filter 120ms ease, background-color 120ms ease;
 }
 
-button:hover,
+button:where(:not([data-pc-name])):hover,
 .button-link:hover {
   transform: translateY(-1px);
   filter: brightness(1.08);
@@ -1778,11 +1778,12 @@ a.overview-summary-row:focus-visible {
   :is(.alerts-table, .events-table) thead { display: block; }
   :is(.alerts-table, .events-table) thead tr {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     border-bottom: 1px solid var(--border-subtle);
   }
   :is(.alerts-table, .events-table) thead th:not([aria-sort]) { display: none; }
-  .app-table:is(.alerts-table, .events-table) th[aria-sort] {
+  .app-table.events-table thead th[aria-sort] {
     width: auto;
     padding: 0;
     border: 0;
