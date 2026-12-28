@@ -13,7 +13,7 @@ jobs:
     if: github.ref == 'refs/heads/build/uikit-c9d46b2'
     runs-on: ubuntu-latest
     steps:
-      - name: Check out selected branch
+      - name: Check out tested Swarm Deploy commit c9d46b2
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: c9d46b2697229cad399a3d9847c49df705ee0643
