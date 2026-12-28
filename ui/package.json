@@ -14,6 +14,7 @@
   "dependencies": {
     "@dagrejs/dagre": "3.1.5",
     "@speed-highlight/core": "^2.1.0",
+    "@swarm-deploy/uikit": "https://codeload.github.com/swarm-deploy/uikit/tar.gz/79ba4cfcc88cda9c8ad93444733f729c9fa05c71",
     "echarts": "^6.1.0",
     "pinia": "^3.0.4",
     "vue": "^3.5.33",

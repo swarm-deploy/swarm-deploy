@@ -1,6 +1,7 @@
-import { flushPromises, mount } from "@vue/test-utils";
+import { SwarmUI } from "@swarm-deploy/uikit/source/plugin";
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchAlerts, fetchEventFilters, fetchEvents } from "../api/overview";
 import type { Alert } from "../api/types";
@@ -39,6 +40,19 @@ const resolvedAlert: Alert = {
   resolution: { reason: "recovered", message: "Service recovered", eventId: "recovery" },
 };
 
+enableAutoUnmount(afterEach);
+beforeAll(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  }));
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+});
+afterAll(() => vi.unstubAllGlobals());
+
 async function mountView(path = "/events") {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -46,13 +60,40 @@ async function mountView(path = "/events") {
   });
   await router.push(path);
   await router.isReady();
-  const wrapper = mount(EventsAlertsView, { global: { plugins: [router] } });
+  const wrapper = mount(EventsAlertsView, { attachTo: document.body, global: { plugins: [router, SwarmUI] } });
   await flushPromises();
   return { wrapper, router };
 }
 
 function tab(wrapper: ReturnType<typeof mount>, label: string) {
   return wrapper.findAll('[role="tab"]').find((item) => item.text() === label)!;
+}
+
+function panel(wrapper: ReturnType<typeof mount>, label: string) {
+  const panelId = tab(wrapper, label).attributes("aria-controls");
+  return wrapper.get(`[role="tabpanel"][id="${panelId}"]`);
+}
+
+function alertFilter(wrapper: ReturnType<typeof mount>, name: string) {
+  return wrapper.get(`[role="combobox"][aria-label="Filter alerts by ${name}"]`);
+}
+
+async function chooseAlertFilter(wrapper: ReturnType<typeof mount>, name: string, value: string, search?: string) {
+  const control = alertFilter(wrapper, name);
+  await control.trigger("click");
+  if (search !== undefined) {
+    const input = document.querySelector<HTMLInputElement>('[role="searchbox"][aria-label="Search resources"]')!;
+    expect(input.value).toBe("");
+    await new DOMWrapper(input).setValue(search);
+  }
+  const list = document.getElementById(control.attributes("aria-controls")!);
+  if (!list) throw new Error(`The ${name} filter has no listbox`);
+  const options = Array.from(list.querySelectorAll<HTMLElement>('[role="option"]'));
+  if (search) expect(options.map((option) => option.textContent)).toEqual(["All resources", value]);
+  const option = options.find((item) => item.textContent === value);
+  if (!option) throw new Error(`Missing ${name} option ${value}`);
+  await new DOMWrapper(option).trigger("mousedown");
+  await vi.waitFor(() => expect(control.attributes("aria-expanded")).toBe("false"));
 }
 
 function filter(wrapper: ReturnType<typeof mount>, label: string) {
@@ -72,7 +113,6 @@ describe("Events & Alerts", () => {
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({ tab: "alerts", keep: "value" });
     expect(fetchAlerts).toHaveBeenLastCalledWith({});
-    wrapper.unmount();
   });
 
   beforeEach(() => {
@@ -97,7 +137,6 @@ describe("Events & Alerts", () => {
     vi.mocked(fetchAlerts).mockResolvedValue({ alerts: [{ ...activeAlert, message: "Swarm node is not ready" }] });
     const { wrapper } = await mountView();
     expect(wrapper.get(".alerts-message").text()).toBe("Узел Swarm не готов к работе");
-    wrapper.unmount();
   });
 
   it("shows all alerts by default and sorts by the displayed timestamp", async () => {
@@ -106,8 +145,8 @@ describe("Events & Alerts", () => {
     expect(wrapper.find("h2").text()).toBe("Events & Alerts");
     expect(tab(wrapper, "Alerts").attributes("aria-selected")).toBe("true");
     expect(tab(wrapper, "Events").attributes("aria-selected")).toBe("false");
-    expect(wrapper.find("#alerts-panel").isVisible()).toBe(true);
-    expect(wrapper.find("#events-panel").isVisible()).toBe(false);
+    expect(panel(wrapper, "Alerts").isVisible()).toBe(true);
+    expect(panel(wrapper, "Events").isVisible()).toBe(false);
     expect(router.currentRoute.value.query.tab).toBeUndefined();
     expect(fetchAlerts).toHaveBeenCalledWith({});
     expect(wrapper.findAll(".alerts-table thead th").map((column) => column.text()))
@@ -125,14 +164,15 @@ describe("Events & Alerts", () => {
   });
 
   it("switches tabs and synchronizes the URL without dropping other query parameters", async () => {
-    const { wrapper, router } = await mountView("/events?severity=warn");
+    const { wrapper, router } = await mountView("/events?severity=warn&alert_id=active-incident#activity");
 
     await tab(wrapper, "Events").trigger("click");
     await flushPromises();
 
-    expect(router.currentRoute.value.query).toMatchObject({ tab: "events", severity: "warn" });
+    expect(router.currentRoute.value.query).toEqual({ tab: "events", severity: "warn" });
+    expect(router.currentRoute.value.hash).toBe("#activity");
     expect(tab(wrapper, "Events").attributes("aria-selected")).toBe("true");
-    expect(wrapper.find("#events-panel").isVisible()).toBe(true);
+    expect(panel(wrapper, "Events").isVisible()).toBe(true);
     expect(wrapper.find(".events-table").text()).toContain("Worker joined");
 
     await tab(wrapper, "Alerts").trigger("click");
@@ -151,27 +191,17 @@ describe("Events & Alerts", () => {
 
   it("searches resources, combines filters and links to the selected alert", async () => {
     const { wrapper, router } = await mountView("/events?severity=warn");
-    const status = filter(wrapper, "alerts by status");
-    const type = filter(wrapper, "alerts by type");
-    const resource = filter(wrapper, "alerts by resource");
-    const search = resource.get<HTMLInputElement>('[aria-label="Search resources"]');
-
-    await status.findAll("button").find((button) => button.text() === "Active")!.trigger("click");
+    await chooseAlertFilter(wrapper, "status", "Active");
     expect(wrapper.findAll(".alerts-title").map((title) => title.text())).toEqual(["Node disconnected"]);
-    await status.findAll("button").find((button) => button.text() === "Resolved")!.trigger("click");
+    await chooseAlertFilter(wrapper, "status", "Resolved");
     expect(wrapper.findAll(".alerts-title").map((title) => title.text())).toEqual(["Service drift detected"]);
 
-    await type.findAll("button").find((button) => button.text() === "node disconnected")!.trigger("click");
+    await chooseAlertFilter(wrapper, "type", "node disconnected");
     expect(wrapper.text()).toContain("No alerts match the selected filters.");
-    await type.findAll("button").find((button) => button.text() === "service drift")!.trigger("click");
-    resource.element.open = true;
-    await search.setValue("WORKER");
-    expect(resource.findAll("button").map((button) => button.text())).toEqual(["All resources", "worker (node)"]);
-    await resource.findAll("button")[1].trigger("click");
-    expect(resource.attributes("open")).toBeUndefined();
-    expect(search.element.value).toBe("");
+    await chooseAlertFilter(wrapper, "type", "service drift");
+    await chooseAlertFilter(wrapper, "resource", "worker (node)", "WORKER");
     expect(wrapper.text()).toContain("No alerts match the selected filters.");
-    await resource.findAll("button").find((button) => button.text() === "app/api (service)")!.trigger("click");
+    await chooseAlertFilter(wrapper, "resource", "app/api (service)", "");
     expect(wrapper.findAll(".alerts-title").map((title) => title.text())).toEqual(["Service drift detected"]);
 
     const detailsURL = "/events?severity=warn&tab=alerts&alert_id=resolved-incident";
@@ -179,16 +209,13 @@ describe("Events & Alerts", () => {
     await wrapper.get(".alerts-table .alerts-row").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe(detailsURL);
-    wrapper.unmount();
   });
 
   it("preserves filters in both tabs across tab switches", async () => {
     const { wrapper, router } = await mountView();
-    const status = filter(wrapper, "alerts by status");
-    const resource = filter(wrapper, "alerts by resource");
     const severity = filter(wrapper, "events by severity");
-    await status.findAll("button").find((button) => button.text() === "Resolved")!.trigger("click");
-    await resource.findAll("button").find((button) => button.text() === "app/api (service)")!.trigger("click");
+    await chooseAlertFilter(wrapper, "status", "Resolved");
+    await chooseAlertFilter(wrapper, "resource", "app/api (service)");
     await tab(wrapper, "Events").trigger("click");
     await flushPromises();
 
@@ -214,8 +241,9 @@ describe("Events & Alerts", () => {
     expect((typeOption.find("input").element as HTMLInputElement).checked).toBe(true);
 
     await tab(wrapper, "Alerts").trigger("click");
-    expect(status.get("button[aria-pressed=true]").text()).toBe("Resolved");
-    expect(resource.get("summary").text()).toBe("app/api (service)");
-    wrapper.unmount();
+    await flushPromises();
+    expect(alertFilter(wrapper, "status").text()).toBe("Resolved");
+    expect(alertFilter(wrapper, "resource").text()).toBe("app/api (service)");
+    expect(fetchAlerts).toHaveBeenCalledTimes(1);
   });
 });

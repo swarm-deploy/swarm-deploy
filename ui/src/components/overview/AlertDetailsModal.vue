@@ -104,6 +104,7 @@ async function handleAssistantAction() {
     ref="modal"
     :open="overviewStore.alertDetailsModalOpen"
     labelledby="alert-details-title"
+    initial-focus="#alert-details-title"
     card-class="alert-details-card"
     header-class="alert-details-header"
     class="alert-details-modal"
@@ -111,7 +112,7 @@ async function handleAssistantAction() {
     @close="closeAlertDetailsModal"
   >
     <template #title>
-      <h2 id="alert-details-title">{{ t('alerts.details') }}</h2>
+      <h2 id="alert-details-title" tabindex="-1">{{ t('alerts.details') }}</h2>
     </template>
 
     <div v-if="overviewStore.alertDetailsLoading" class="modal-body alert-details-body">
@@ -267,7 +268,7 @@ async function handleAssistantAction() {
   border-color: var(--alert-details-divider);
 }
 
-.alert-details-modal #alert-details-title { font-size: 17px; }
+.alert-details-modal #alert-details-title { font-size: 17px; outline: none; }
 :deep(.alert-details-header .modal-close) { top: 15px; right: 17px; }
 :deep(.alert-details-header .modal-close svg) { width: 24px; height: 24px; }
 

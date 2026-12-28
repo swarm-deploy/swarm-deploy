@@ -7,7 +7,9 @@ const buildTime = process.env.BUILD_TIME?.trim() || "";
 export default defineConfig(({ command, mode }) => ({
   base: command === "build" ? "./" : "/",
   plugins: [vue()],
+  optimizeDeps: { exclude: ["@swarm-deploy/uikit"] },
   test: {
+    server: { deps: { inline: ["@swarm-deploy/uikit"] } },
     environment: "jsdom",
   },
   server: mode === "mock"

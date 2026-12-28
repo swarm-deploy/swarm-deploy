@@ -1,5 +1,23 @@
 @import "../styles.css";
 
+:root[data-theme] {
+  --sd-bg: var(--workspace-bg);
+  --sd-text: var(--text);
+  --sd-muted: var(--muted);
+  --sd-secondary: var(--muted);
+  --sd-line: var(--border-subtle);
+  --sd-accent: var(--accent);
+  --sd-link: var(--accent-strong);
+  --sd-focus: var(--accent-focus);
+  --sd-field: var(--surface-input);
+  --sd-control: var(--surface-control);
+  --sd-raised: var(--surface-elevated);
+  --sd-border: var(--border-default);
+  --sd-border-hover: var(--border-strong);
+  --sd-hover: var(--surface-hover);
+  --sd-selected: var(--surface-selected);
+}
+
 .long-press-target {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
