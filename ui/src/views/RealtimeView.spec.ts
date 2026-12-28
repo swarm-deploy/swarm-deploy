@@ -695,6 +695,107 @@ describe("Realtime service scaling", () => {
   });
 });
 
+describe("Realtime mobile service actions", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    setActivePinia(createPinia());
+    apiMocks.fetchSwarmServices.mockResolvedValue({ services });
+    apiMocks.fetchSwarmServiceTasks.mockResolvedValue({ tasks });
+    apiMocks.restartSwarmService.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  function touch(target: Element, type: string, y = 30) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { touches: type === "touchend" ? [] : [{ clientX: 10, clientY: y }] });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  it("keeps the sheet open on release and confirms restart for the held service only", async () => {
+    const wrapper = mount(RealtimeView, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
+    try {
+      await flushPromises();
+      const worker = wrapper.get('[aria-label="Expand worker"]').element;
+      touch(worker, "touchstart");
+      await vi.advanceTimersByTimeAsync(500);
+      const release = touch(worker, "touchend");
+      if (!release.defaultPrevented) worker.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await flushPromises();
+
+      const sheet = document.querySelector('[role="dialog"]')!;
+      expect(sheet.querySelector("h2")?.textContent).toBe("infra_worker");
+      expect(apiMocks.fetchSwarmServiceTasks).not.toHaveBeenCalled();
+      expect(apiMocks.restartSwarmService).not.toHaveBeenCalled();
+      [...sheet.querySelectorAll("button")].find(button => button.textContent?.trim() === "Restart service")!.click();
+      await flushPromises();
+      expect(apiMocks.restartSwarmService).not.toHaveBeenCalled();
+      await wrapper.findAll('[role="dialog"] button').find(button => button.text() === "Restart")!.trigger("click");
+      expect(apiMocks.restartSwarmService).toHaveBeenCalledExactlyOnceWith("two");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("returns focus to a keyboard trigger only when it opened the sheet", async () => {
+    const wrapper = mount(RealtimeView, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
+    try {
+      await flushPromises();
+      const expand = wrapper.get<HTMLButtonElement>('[aria-label="Expand api"]').element;
+      const trigger = wrapper.get<HTMLButtonElement>('[aria-label="Actions for api"]').element;
+      const dismiss = async () => {
+        document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close modal"]')!.click();
+        await flushPromises();
+      };
+
+      trigger.focus();
+      trigger.click();
+      await flushPromises();
+      await dismiss();
+      expect(document.activeElement).toBe(trigger);
+
+      expand.focus();
+      touch(expand.closest("tr")!, "touchstart");
+      await vi.advanceTimersByTimeAsync(500);
+      touch(expand.closest("tr")!, "touchend");
+      expect(document.activeElement).toBe(document.querySelector('[role="dialog"] h2'));
+      await dismiss();
+      expect(document.activeElement).not.toBe(expand);
+      expect(document.activeElement).not.toBe(trigger);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("cancels the hold on scrolling or interruption and preserves short taps", async () => {
+    const wrapper = mount(RealtimeView, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
+    try {
+      await flushPromises();
+      const row = wrapper.get('[aria-label="Expand api"]').element.closest("tr")!;
+      for (const type of ["touchmove", "touchcancel"]) {
+        touch(row, "touchstart");
+        touch(row, type, 65);
+        await vi.advanceTimersByTimeAsync(550);
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+      }
+      touch(row, "touchstart");
+      await vi.advanceTimersByTimeAsync(100);
+      if (!touch(row, "touchend").defaultPrevented) row.click();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(apiMocks.fetchSwarmServiceTasks).toHaveBeenCalledExactlyOnceWith("one");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+});
+
 describe("Realtime service restart", () => {
   beforeEach(() => {
     window.localStorage.clear();

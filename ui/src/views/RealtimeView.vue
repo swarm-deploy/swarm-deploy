@@ -25,6 +25,7 @@ import { useCronRunLaunch } from "../components/cron/useCronRunLaunch";
 import "../components/cron/cron.css";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
+import RealtimeActionsMenu from "../components/services/RealtimeActionsMenu.vue";
 import ServiceReplicasBadge from "../components/services/ServiceReplicasBadge.vue";
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";
 import TaskStatusBadge from "../components/services/TaskStatusBadge.vue";
@@ -97,9 +98,11 @@ const taskDetailsLoading = ref(false);
 const taskDetailsError = ref("");
 const scalingService = ref<SwarmService | null>(null);
 const actionsService = ref<SwarmService | null>(null);
-const actionsPosition = ref({ top: "0px", right: "0px" });
+const mobileQuery = window.matchMedia("(max-width: 650px) and (pointer: coarse)");
+const mobileActions = ref(mobileQuery.matches);
+const pressingID = ref("");
+let hold: { timer: number; x: number; y: number } | undefined;
 const actionsTrigger = ref<HTMLElement | null>(null);
-const actionsMenu = ref<HTMLElement | null>(null);
 const restartingService = ref<SwarmService | null>(null);
 const restartPending = ref(false);
 const restartError = ref("");
@@ -142,26 +145,64 @@ function closeActions(): void {
   actionsTrigger.value?.focus();
 }
 
+function hasActions(service: SwarmService): boolean {
+  return hasCronActions(service) || service.mode === "replicated" || service.mode === "replicated-job";
+}
+
+function cancelHold(): void {
+  if (!hold) return;
+  window.clearTimeout(hold.timer);
+  hold = undefined;
+  pressingID.value = "";
+}
+
+function updateActionsLayout(): void {
+  cancelHold();
+  actionsService.value = null;
+  mobileActions.value = mobileQuery.matches;
+}
+
+function startHold(service: SwarmService, event: TouchEvent): void {
+  cancelHold();
+  if (!mobileActions.value || event.touches.length !== 1 || restartPending.value || !hasActions(service)) return;
+  const { clientX: x, clientY: y } = event.touches[0];
+  const row = event.currentTarget as HTMLElement;
+  pressingID.value = service.id;
+  const timer = window.setTimeout(() => {
+    cancelHold();
+    // Polling can replace the service or remove the row during the gesture.
+    const current = filteredServices.value.find(item => item.id === service.id);
+    if (!current || !hasActions(current) || restartPending.value || !row.isConnected) return;
+    actionsTrigger.value = null;
+    actionsService.value = current;
+  }, 500);
+  hold = { timer, x, y };
+}
+
+function moveHold(event: TouchEvent): void {
+  if (!hold) return;
+  const touch = event.touches[0];
+  if (event.touches.length !== 1 || Math.hypot(touch.clientX - hold.x, touch.clientY - hold.y) > 10) cancelHold();
+}
+
+function finishHold(event: TouchEvent): void {
+  cancelHold();
+  // Suppress the synthetic click only after the sheet has opened.
+  if (mobileActions.value && actionsService.value && event.cancelable) event.preventDefault();
+}
+
 function handleActionsFocusout(event: FocusEvent): void {
   const nextFocus = event.relatedTarget;
   // A tap can clear focus before the browser dispatches the click.
-  if (!nextFocus || nextFocus === actionsTrigger.value || (nextFocus instanceof Node && actionsMenu.value?.contains(nextFocus))) return;
+  if (mobileActions.value || !nextFocus || nextFocus === actionsTrigger.value ||
+      (nextFocus instanceof Element && nextFocus.closest(".realtime-actions-menu"))) return;
   actionsService.value = null;
 }
 
-async function toggleActions(service: SwarmService, event: MouseEvent): Promise<void> {
+function toggleActions(service: SwarmService, event: MouseEvent): void {
   if (actionsService.value?.id === service.id) { closeActions(); return; }
   actionsTrigger.value = event.currentTarget as HTMLElement;
-  const rect = actionsTrigger.value.getBoundingClientRect();
-  const right = `${Math.min(window.innerWidth - 188, Math.max(8, window.innerWidth - rect.right))}px`;
-  actionsPosition.value = { top: `${rect.bottom + 4}px`, right };
   actionsService.value = service;
-  await nextTick();
-  const menu = actionsMenu.value;
-  if (!menu || actionsService.value?.id !== service.id) return;
-  const menuHeight = menu.getBoundingClientRect().height;
-  actionsPosition.value = { top: `${Math.max(4, Math.min(rect.bottom + 4, window.innerHeight - menuHeight - 4))}px`, right };
-  menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
 }
 
 function openRestart(service: SwarmService): void {
@@ -549,6 +590,7 @@ function stopPolling(): void {
 
 function handleVisibilityChange(): void {
   if (document.hidden) {
+    cancelHold();
     stopPolling();
     return;
   }
@@ -569,7 +611,7 @@ function selectRefreshInterval(interval: RefreshInterval): void {
 }
 
 function handleDocumentClick(event: MouseEvent): void {
-  if (!(event.target as Element | null)?.closest(".realtime-actions-menu, .realtime-actions-button")) actionsService.value = null;
+  if (!mobileActions.value && !(event.target as Element | null)?.closest(".realtime-actions-menu, .realtime-actions-button")) actionsService.value = null;
   if (!(event.target instanceof Node) || refreshMenu.value?.contains(event.target)) return;
   refreshMenu.value?.removeAttribute("open");
 }
@@ -612,6 +654,7 @@ watch([() => route.query.cronHistory, linkedService, linkedStack, services, () =
   }, { immediate: true });
 
 onMounted(() => {
+  mobileQuery.addEventListener?.("change", updateActionsLayout);
   document.addEventListener("visibilitychange", handleVisibilityChange);
   document.addEventListener("click", handleDocumentClick, true);
   void loadServices();
@@ -624,6 +667,8 @@ onUnmounted(() => {
   serviceRequest++;
   detailRequest++;
   stopPolling();
+  cancelHold();
+  mobileQuery.removeEventListener?.("change", updateActionsLayout);
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   document.removeEventListener("click", handleDocumentClick, true);
 });
@@ -758,7 +803,20 @@ onUnmounted(() => {
             <tr><th>{{ t('common.service') }}</th><th>{{ t('common.stack') }}</th><th>{{ t('common.state') }}</th><th>{{ t('common.updated') }}</th><th>{{ t('common.action') }}</th></tr>
           </template>
           <template v-for="service in filteredServices" :key="service.id">
-            <tr class="realtime-service-row" :class="{ 'realtime-service-row--expanded': expandedServiceIDs.has(service.id) }" @click="toggleService(service)">
+            <tr
+              class="realtime-service-row"
+              :class="{
+                'realtime-service-row--expanded': expandedServiceIDs.has(service.id),
+                'realtime-service-row--holdable': mobileActions && hasActions(service),
+                'realtime-service-row--pressing': pressingID === service.id,
+              }"
+              @touchstart.passive="startHold(service, $event)"
+              @touchmove.passive="moveHold"
+              @touchend="finishHold"
+              @touchcancel="cancelHold"
+              @contextmenu="mobileActions && hasActions(service) && $event.preventDefault()"
+              @click="toggleService(service)"
+            >
               <td class="realtime-service-name-cell" :data-label="t('common.service')">
                 <div>
                   <span class="realtime-service-title">
@@ -776,7 +834,15 @@ onUnmounted(() => {
               </td>
               <td class="realtime-updated-cell" :data-label="t('common.updated')"><time :datetime="service.updated_at" :title="formatDate(service.updated_at)">{{ formatRelativeTime(service.updated_at) }}</time></td>
               <td class="realtime-actions-cell" :data-label="t('common.action')" @click.stop>
-                <button v-if="hasCronActions(service) || service.mode === 'replicated' || service.mode === 'replicated-job'" class="realtime-actions-button" type="button" :aria-label="t('realtime.actionsForService', { service: service.name || service.full_name })" :aria-expanded="actionsService?.id === service.id" aria-haspopup="true" :disabled="restartPending" @click.stop="toggleActions(service, $event)" @focusout="handleActionsFocusout">⋯</button>
+                <button
+                  v-if="hasActions(service)" class="realtime-actions-button" type="button"
+                  :aria-label="t('realtime.actionsForService', { service: service.name || service.full_name })"
+                  :aria-expanded="actionsService?.id === service.id"
+                  :aria-haspopup="mobileActions ? 'dialog' : 'true'"
+                  :disabled="restartPending"
+                  @click.stop="toggleActions(service, $event)"
+                  @focusout="handleActionsFocusout"
+                >⋯</button>
               </td>
             </tr>
             <template v-if="expandedServiceIDs.has(service.id)">
@@ -871,7 +937,15 @@ onUnmounted(() => {
         :service-name="cronHistory.service.name" :full-name="cronHistory.service.full_name" :stack-name="cronHistory.service.stack"
         :revision="cronHistoryRevision" @close="cronHistory = undefined"
       />
-      <div v-if="actionsService" ref="actionsMenu" class="realtime-actions-menu" :style="actionsPosition" :aria-label="t('realtime.serviceActions')" @click.stop @keydown.esc.stop.prevent="closeActions" @focusout="handleActionsFocusout">
+      <RealtimeActionsMenu
+        v-if="actionsService"
+        :key="actionsService.id"
+        :mobile="mobileActions"
+        :title="actionsService.full_name || actionsService.name"
+        :trigger="actionsTrigger"
+        @close="closeActions"
+        @focusout="handleActionsFocusout"
+      >
         <template v-if="hasCronActions(actionsService)">
           <button type="button" :disabled="cronLaunching" @click="launchServiceCron(actionsService)">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3 8 5-8 5z" /></svg>{{ t('cron.runNow') }}
@@ -886,7 +960,7 @@ onUnmounted(() => {
         <button v-if="actionsService.mode === 'replicated'" type="button" class="realtime-scale-button" :aria-label="t('realtime.scaleNamedService', { service: actionsService.name || actionsService.full_name })" @click="openScale(actionsService)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h6M8 1v6M5 12h6" /></svg>{{ t('realtime.scaleReplicas') }}
         </button>
-      </div>
+      </RealtimeActionsMenu>
     </Teleport>
     <AppModal :open="Boolean(restartingService)" labelledby="realtime-restart-title" card-class="realtime-scale-card" :busy="restartPending" :close-disabled="restartPending" @close="restartingService = null">
       <template #title><h2 id="realtime-restart-title">{{ restartingService?.mode === 'replicated-job' ? t('realtime.rerunJob') : t('realtime.restartService') }}</h2></template>
@@ -992,8 +1066,8 @@ onUnmounted(() => {
 .realtime-col-actions { width: 92px; }
 .realtime-actions-cell { text-align: center; }
 .realtime-actions-button { width: 28px; height: 26px; padding: 0; background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-size: 20px; line-height: 1; }
-.realtime-actions-menu { position: fixed; z-index: 50; display: grid; min-width: 170px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-elevated); }
 .realtime-actions-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 6px 8px; border: 0; background: transparent; color: var(--text); font-size: .8rem; text-align: left; border-radius: 4px; }
+.realtime-actions-sheet button { min-height: 48px; height: auto; padding: 10px 12px; gap: 12px; font-size: .95rem; }
 .realtime-actions-menu button:disabled { opacity: .65; cursor: not-allowed; }
 .realtime-actions-menu button:hover { background: var(--surface-hover); }
 .realtime-actions-menu button:focus-visible, .realtime-actions-button:focus-visible { outline: 2px solid var(--accent-focus); }
@@ -1080,8 +1154,13 @@ onUnmounted(() => {
 .realtime-col-stack { width: 20%; }
 .realtime-col-state { width: 20%; }
 .realtime-col-updated { width: auto; }
+.realtime-service-row--holdable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .realtime-service-row { cursor: pointer; transition: background-color 120ms ease; }
 .realtime-service-row:hover, .realtime-service-row--expanded { background: var(--surface-hover-soft); }
+.realtime-service-row.realtime-service-row--pressing { background: var(--surface-hover-strong); }
+/* Keep the action trigger available to keyboard and screen reader users. */
+.realtime-service-row--holdable .realtime-actions-button:not(:focus-visible) { position: absolute; clip-path: inset(50%); }
+.realtime-service-row--holdable .realtime-actions-cell:not(:focus-within) { pointer-events: none; }
 .realtime-service-name-cell { min-width: 0; }
 .realtime-service-name-cell > div { min-width: 0; display: grid; gap: 2px; }
 .realtime-service-title { min-width: 0; display: flex; align-items: center; gap: 8px; }
