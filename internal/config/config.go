@@ -79,6 +79,8 @@ type Spec struct {
 	Event EventSpec `yaml:"event"`
 	// Cluster contains cluster observation and integration settings.
 	Cluster ClusterSpec `yaml:"cluster"`
+	// Integrations configures optional external read services.
+	Integrations IntegrationsSpec `yaml:"integrations"`
 	// Cron configures the optional Cron Controller integration.
 	Cron CronSpec `yaml:"cron"`
 	// System contains installation-wide language, calendar timezone, logging, and tracing settings.
@@ -783,7 +785,7 @@ func (c *Config) validate() error {
 	errs = append(errs, c.validateResourceRotation()...)
 	errs = append(errs, c.validateGitAuth()...)
 	errs = append(errs, c.validateWeb()...)
-	errs = append(errs, c.Spec.Cron.normalizeAndValidate())
+	errs = append(errs, c.Spec.Cron.normalizeAndValidate(), c.Spec.Integrations.TraceExplorer.normalizeAndValidate())
 	errs = append(errs, c.validateSecurity()...)
 	errs = append(errs, c.Spec.Notifications.validate()...)
 	errs = append(errs, c.validateAssistant()...)

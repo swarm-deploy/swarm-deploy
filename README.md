@@ -71,6 +71,7 @@ It can work with:
 
 - event history and deployment failures,
 - service specs and recent logs,
+- [distributed traces](./docs/assistant/configuration.md#trace-explorer) linked to log examples,
 - Swarm nodes, networks, plugins, and secrets,
 - service dependency graph and web-route checks,
 - Git history,

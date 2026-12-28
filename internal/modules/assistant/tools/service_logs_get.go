@@ -19,6 +19,7 @@ const (
 
 // GetServiceLogs returns recent log lines from a stack service.
 type GetServiceLogs struct {
+	linkTraces    bool
 	logsInspector swarm.ServiceManager
 }
 
@@ -118,11 +119,11 @@ func (g *GetServiceLogs) Execute(ctx context.Context, request routing.Request) (
 		return routing.Response{}, err
 	}
 
-	return serviceLogsResponse(result, params, parsedRequest.Mode == logModeRaw)
+	return serviceLogsResponse(result, params, parsedRequest.Mode == logModeRaw, g.linkTraces)
 }
 
 func serviceLogsResponse(
-	result swarm.ServiceLogsResult, params getServiceLogsParams, raw bool,
+	result swarm.ServiceLogsResult, params getServiceLogsParams, raw, linkTraces bool,
 ) (routing.Response, error) {
 	logs := result.Lines
 	hasMore := len(logs) > params.Limit
@@ -196,7 +197,7 @@ func serviceLogsResponse(
 	if raw {
 		payload.Logs = logs
 	} else {
-		payload.Summary, pageTruncated = summarizeLogs(parseServiceLogEntries(logs))
+		payload.Summary, pageTruncated = summarizeLogs(parseServiceLogEntries(logs), linkTraces)
 	}
 	if pageTruncated {
 		payload.Truncated = true

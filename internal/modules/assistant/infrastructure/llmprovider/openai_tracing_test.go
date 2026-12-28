@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	openai "github.com/openai/openai-go/v3"
@@ -28,7 +29,7 @@ func TestOpenAITracingOmitsSensitiveResultsOnlyFromTelemetry(t *testing.T) {
 		require.NoError(t, provider.Shutdown(context.Background()))
 	})
 
-	for _, tool := range []string{"release_list", "release_get", "docker_event_list", "docker_event_get", "cron_job_list", "cron_run_list", "cron_run_get", "cron_job_start"} {
+	for _, tool := range []string{"release_list", "release_get", "docker_event_list", "docker_event_get", "cron_job_list", "cron_run_list", "cron_run_get", "cron_job_start", "trace_service_list", "trace_operation_list", "trace_search", "trace_get"} {
 		t.Run(tool, func(t *testing.T) {
 			const releaseBody = "release-body-telemetry-canary"
 			const configResult = "configuration-telemetry-canary"
@@ -83,6 +84,8 @@ func TestOpenAITracingOmitsSensitiveResultsOnlyFromTelemetry(t *testing.T) {
 				attributes += fmt.Sprint(span.Attributes())
 			}
 			switch {
+			case strings.HasPrefix(tool, "trace_"):
+				assert.Contains(t, attributes, "[trace result omitted]")
 			case isDockerEventToolName(tool):
 				assert.Contains(t, attributes, dockerEventResultSize(releaseBody))
 			case isCronToolName(tool):

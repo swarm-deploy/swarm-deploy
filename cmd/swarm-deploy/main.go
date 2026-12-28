@@ -413,6 +413,12 @@ func main() {
 		slog.String("assistant.state", string(cnt.Assistant.State)),
 	)
 	err = runner.Run()
+	if closeErr := cnt.Assistant.Close(); closeErr != nil {
+		slog.ErrorContext(ctx, "failed to close assistant module", slog.Any("err", closeErr))
+		if err == nil {
+			err = closeErr
+		}
+	}
 	err = closeClusterModule(ctx, cnt.Cluster, err)
 	err = closeCronModule(ctx, cnt.Cron, err)
 	if closeErr := databases.Close(); closeErr != nil {

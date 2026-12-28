@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -48,6 +49,8 @@ type Dependencies struct {
 	SwarmPlugins PluginReader
 	// SwarmSecrets reads Docker secret metadata.
 	SwarmSecrets swarm.SecretManager
+	// Traces optionally reads safe distributed trace views via Trace Explorer.
+	Traces TraceReader
 	// TaskLogs reads and parses container task logs.
 	TaskLogs *logparser.Service
 	// GitRepository reads local Git checkout diagnostics, commits, and diffs.
@@ -127,6 +130,10 @@ func NewExecutor(deps Dependencies) *Executor {
 	if deps.Stacks != nil {
 		stacks = deps.Stacks()
 	}
+	_, allowDetails := allowed[string(config.AssistantToolNameTraceGet)]
+	linkTraces := deps.Traces != nil && (len(allowed) == 0 || allowDetails)
+	serviceLogs, taskLogs := NewGetServiceLogs(deps.SwarmServices), NewGetTaskLogs(deps.TaskLogs)
+	serviceLogs.linkTraces, taskLogs.linkTraces = linkTraces, linkTraces
 	toolComponents := []routing.Tool{
 		NewListHistoryEvents(deps.EventHistory),
 		NewAlertList(deps.Alerts),
@@ -142,9 +149,9 @@ func NewExecutor(deps Dependencies) *Executor {
 		NewDockerPluginList(deps.SwarmPlugins),
 		NewDockerSecretList(deps.SwarmSecrets),
 		NewServiceList(deps.Services),
-		NewGetServiceLogs(deps.SwarmServices),
+		serviceLogs,
 		NewListServiceTasks(deps.SwarmServices),
-		NewGetTaskLogs(deps.TaskLogs),
+		taskLogs,
 		NewGetServiceSpec(deps.SwarmServices),
 		NewServiceHealthGet(deps.SwarmServices, deps.Nodes, deps.Alerts, deps.Deployments),
 		NewDNSNameResolve(),
@@ -198,6 +205,9 @@ func appendOptionalTools(
 	components = append(components, resourceProfileTools(deps.Profiles)...)
 	if deps.StorageProfiles != nil {
 		components = appendAllowedReadTools(components, storageTools(deps.StorageProfiles), allowed)
+	}
+	if deps.Traces != nil {
+		components = appendAllowedReadTools(components, newTraceTools(deps.Traces), allowed)
 	}
 	if deps.Cron != nil {
 		components = appendAllowedReadTools(components, newCronTools(deps.Cron), allowed)
@@ -304,6 +314,10 @@ func (e *Executor) ExecuteWithUsage(
 	}
 
 	raw, _ := req.Payload.(string)
+	traceRead := config.IsTraceTool(req.ToolName)
+	if traceRead {
+		raw = ""
+	}
 	ctx, span := e.tracer.Start(ctx, "tool "+req.ToolName, trace.WithAttributes(
 		semconv.GenAIOperationNameExecuteTool,
 		tracing.GenAIToolName.String(req.ToolName),
@@ -333,16 +347,21 @@ func (e *Executor) ExecuteWithUsage(
 
 	decodedPayload, err := decodeToolRequestPayload(req.Payload, e.requests[req.ToolName])
 	if err != nil {
+		if traceRead {
+			err = errors.New("invalid trace tool arguments")
+		}
 		tracing.FailSpan(span, fmt.Errorf("failed to decode payload: %w", err))
 
 		return "", assistantdomain.TokenUsage{}, fmt.Errorf("decode %q request payload: %w", req.ToolName, err)
 	}
 	req.Payload = decodedPayload
 
-	slog.InfoContext(ctx, "[assistant-tool] executing tool",
-		slog.String("tool.name", req.ToolName),
-		slog.Any("request", req.Payload),
-	)
+	if !traceRead {
+		slog.InfoContext(ctx, "[assistant-tool] executing tool",
+			slog.String("tool.name", req.ToolName),
+			slog.Any("request", req.Payload),
+		)
+	}
 
 	result, err := tool.Execute(ctx, req)
 	if err != nil {
@@ -351,7 +370,7 @@ func (e *Executor) ExecuteWithUsage(
 		return "", result.Usage, err
 	}
 
-	encoded, err := json.Marshal(result.Payload, jsonv1.DefaultOptionsV1())
+	encoded, err := encodeToolResult(result.Payload)
 	if err != nil {
 		tracing.FailSpan(span, fmt.Errorf("failed to encode payload: %w", err))
 
@@ -416,8 +435,19 @@ func (e *Executor) executeConfigGet(ctx context.Context, req routing.Request) (e
 	return string(payload), nil
 }
 
+// Keep the exact UTF-8 bytes budgeted by Trace Explorer, including non-ASCII text.
+func encodeToolResult(payload any) ([]byte, error) {
+	if body, ok := payload.(jsontext.Value); ok {
+		if body.Kind() != '{' || !body.IsValid() {
+			return nil, errors.New("invalid JSON result")
+		}
+		return body, nil
+	}
+	return json.Marshal(payload, jsonv1.DefaultOptionsV1())
+}
+
 func toolResultCanBeTraced(toolName string) bool {
-	return toolName != string(config.AssistantToolNameDeployTimelineGet) &&
+	return !config.IsTraceTool(toolName) && toolName != string(config.AssistantToolNameDeployTimelineGet) &&
 		toolName != string(config.AssistantToolNameIncidentContextGet) &&
 		toolName != string(config.AssistantToolNameServiceLogsGet) &&
 		toolName != string(config.AssistantToolNameServiceTaskLogsGet) &&

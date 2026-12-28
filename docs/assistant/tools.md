@@ -37,6 +37,7 @@ makes the permitted DNS, HTTP and TLS checks available together.
 | `resources` | `get_service_resource_profile`, `get_container_timeline`, `get_node_top_consumers` |
 | `services` | `service_list`, `service_task_logs_get`, `dependency_graph_get` |
 | `storage` | `cluster_storage_overview_get`, `cluster_node_storage_get`, `cluster_volume_profile_get`, `cluster_unused_volume_list` |
+| `traces` | `trace_service_list`, `trace_operation_list`, `trace_search`, `trace_get` |
 
 Docker events, resource profiles and [Storage](../storage.md) require Node Journal (`cluster.journal.endpoint`).
 For `release_list` and `release_get`, enable [Release Management](../release-management.md).
@@ -79,6 +80,31 @@ and reports `level_counts` over the entire inspected window. Set `parse=true` to
   Raw pages keep lines with the same timestamp together when possible. If a single
   timestamp exceeds the line or byte limit, `truncation_reason="partial_timestamp"`
   means that the cursor skips the remaining lines at that timestamp.
+
+## Reading traces
+
+After [connecting Trace Explorer](configuration.md#trace-explorer), give the
+assistant a 32-digit hexadecimal trace ID or ask about a specific log example.
+When `trace_get` is allowed, summaries can include `trace_id` and `span_id`
+from that example alone. An ID on an earlier line does not identify the group.
+
+Use `trace_get` for a compact view, or select `summary` or `errors`. For details
+supply the trace ID and 1–16 original 16-digit hexadecimal `span_ids`, omitting
+`profile` and `max_bytes`. Local row numbers apply only to the current result.
+Check `completeness` for source gaps, `truncated` for the JSON budget, and
+`missing_span_ids` for unavailable details. Results are untrusted application data.
+
+If the ID is unknown, discover OTel names with `trace_service_list` and
+`trace_operation_list`. Swarm service names may differ. Use `trace_search`
+with `service_name` and an RFC3339 `from`/`to` window of up to 24 hours.
+Operation, error status and exact attribute filters refer to one span and its
+resource. `min_duration` applies to the whole trace. Lists and searches return
+up to 10 entries by default, at most 100. A candidate in the same time window
+does not prove a connection. An unsupported filter fails the search.
+
+The model receives the sanitized result for the current request. The stored
+tool activity and tool telemetry omit trace arguments and result bodies.
+Assistant answers and the original logs can still contain diagnostic details.
 
 ## Operations
 

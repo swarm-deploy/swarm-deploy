@@ -21,6 +21,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/traceexplorer"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
@@ -61,6 +62,15 @@ type Module struct {
 	Service Assistant
 	// CanExplainDeployment enables the UI action that requires deployment_get.
 	CanExplainDeployment bool
+	traces               *traceexplorer.Client
+}
+
+// Close releases the optional trace connection at shutdown.
+func (m *Module) Close() error {
+	if m.traces != nil {
+		return m.traces.Close()
+	}
+	return nil
 }
 
 // Container supplies dependencies required by the assistant module.
@@ -152,10 +162,6 @@ func InitModule(
 		cronToolExec = cronLauncher
 		cronOps = cronLauncher
 	}
-	toolExecutor := initToolExecutor(
-		cfg, cnt, selfHeal, imagePinner, hostingProviders, artifactRepository, postmortemService, releases,
-		profiles, storageProfiles, cronReader, cronToolExec, ragBundle.finder,
-	)
 	ttl := cfg.Spec.Assistant.Conversation.Storage.InMemory.TTL.Value
 	conversationStorage := assistantrepository.NewInMemoryConversationStorage(ttl, chat.MaxConversationTurns)
 	chatRenderer, err := chat.NewMarkdownRenderer(localizer.Text, cfg.Spec.System.Timezone.Location(),
@@ -163,7 +169,15 @@ func InitModule(
 	if err != nil {
 		return nil, fmt.Errorf("initialize chat template: %w", err)
 	}
-	service := chat.NewService(chat.Config{
+	mod := &Module{State: StateAvailable}
+	toolExecutor, err := mod.initToolExecutor(
+		cfg, cnt, selfHeal, imagePinner, hostingProviders, artifactRepository, postmortemService, releases,
+		profiles, storageProfiles, cronReader, cronToolExec, ragBundle.finder,
+	)
+	if err != nil {
+		return nil, err
+	}
+	mod.Service = chat.NewService(chat.Config{
 		MessageContexts:         newMessageContextValidator(),
 		MarkdownRenderer:        chatRenderer,
 		Localizer:               localizer,
@@ -186,9 +200,11 @@ func InitModule(
 	}, conversationStorage, resourcesModule.ServiceStore, modelProvider, toolExecutor,
 		eventModule.Dispatcher, cnt.GetMetrics().Assistant)
 
-	return moduleWithIndex(eventModule.Dispatcher, &Module{
-		State: StateAvailable, Service: service, CanExplainDeployment: toolExecutor.DeploymentGetAllowed(),
-	}, dispatcher.External(ragBundle.subscriber))
+	mod.CanExplainDeployment = toolExecutor.DeploymentGetAllowed()
+	if _, err = moduleWithIndex(eventModule.Dispatcher, mod, dispatcher.External(ragBundle.subscriber)); err != nil {
+		return nil, errors.Join(err, mod.Close())
+	}
+	return mod, nil
 }
 
 func newMessageContextValidator() *messagecontext.MessageContextValidator {
@@ -280,7 +296,7 @@ func (f ragSemanticFinder) FindServices(
 	return services, tokenUsage, err
 }
 
-func initToolExecutor(
+func (m *Module) initToolExecutor(
 	cfg *config.Config,
 	cnt Container,
 	selfHeal *usecase.ServiceSelfHealChanger,
@@ -294,7 +310,16 @@ func initToolExecutor(
 	cronReader tools.CronReader,
 	cronLauncher tools.CronLauncher,
 	semanticFinder tools.SemanticServiceFinder,
-) *tools.Executor {
+) (*tools.Executor, error) {
+	var traces tools.TraceReader
+	if endpoint := cfg.Spec.Integrations.TraceExplorer.Endpoint; endpoint != "" {
+		client, err := traceexplorer.NewClient(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		m.traces = client
+		traces = client
+	}
 	swarmManagers := cnt.GetSwarm()
 	resourcesModule := cnt.GetResourcesModule()
 	gitopsModule := cnt.GetGitOpsModule()
@@ -315,6 +340,7 @@ func initToolExecutor(
 		SwarmPlugins:          swarmManagers.Plugins,
 		SwarmSecrets:          swarmManagers.Secrets,
 		TaskLogs:              cnt.GetTaskLogs(),
+		Traces:                traces,
 		GitRepository:         gitopsModule.GitRepository,
 		GitOpsState:           gitopsModule.Store,
 		GitOpsDiffer:          gitopsModule.Differ,
@@ -344,7 +370,7 @@ func initToolExecutor(
 		Artifacts:             artifactRepository,
 		Postmortems:           postmortemService,
 		SemanticServiceFinder: semanticFinder,
-	})
+	}), nil
 }
 
 func initPostmortems(

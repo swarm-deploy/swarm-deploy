@@ -20,7 +20,12 @@ type globalConfiguration struct {
 	allowedTools *[]string
 }
 
+type integrationSettings struct {
+	TraceExplorerConfigured bool `json:"traceExplorerConfigured"`
+}
+
 type configOverview struct {
+	Integrations      integrationSettings       `json:"integrations"`
 	Cron              cronSettings              `json:"cron"`
 	Cluster           clusterSettings           `json:"cluster"`
 	GitOps            gitOpsSettings            `json:"gitops"`
@@ -168,9 +173,10 @@ func projectGlobalConfiguration(
 
 	return globalConfiguration{
 		overview: configOverview{
-			Cron:    cronSettings{Enabled: strings.TrimSpace(spec.Cron.Endpoint) != ""},
-			Cluster: clusterSettings{JournalEnabled: strings.TrimSpace(spec.Cluster.Journal.Endpoint) != ""},
-			GitOps:  gitOps,
+			Integrations: integrationSettings{TraceExplorerConfigured: spec.Integrations.TraceExplorer.Endpoint != ""},
+			Cron:         cronSettings{Enabled: strings.TrimSpace(spec.Cron.Endpoint) != ""},
+			Cluster:      clusterSettings{JournalEnabled: strings.TrimSpace(spec.Cluster.Journal.Endpoint) != ""},
+			GitOps:       gitOps,
 			Deployments: deploymentSettings{
 				PollInterval:          configDuration(spec.Deployments.PollInterval.Value),
 				InitJobDefaultTimeout: configDuration(spec.Deployments.InitJobs.MaxDuration.Value),
@@ -204,6 +210,8 @@ func projectGlobalConfiguration(
 
 func (c *globalConfiguration) section(section string) any {
 	switch section {
+	case "integrations":
+		return c.overview.Integrations
 	case "cron":
 		return c.overview.Cron
 	case "cluster":

@@ -98,6 +98,21 @@ python3 testenv/experiment/smoke.py /absolute/path/to/local-secret
 python3 -m unittest discover -s testenv/experiment -p 'test_*.py'
 ```
 
+## Optional trace scenario
+
+Use [scenarios-traces.json](scenarios-traces.json) only on a prepared lab
+with an approved model budget. Enable [Trace Explorer](../../docs/assistant/configuration.md#trace-explorer)
+in the lab configuration before uploading it. Point the endpoint at an
+isolated reader reachable from the inner network and seed the
+[checkout fixture](../README.md#check-trace-explorer-without-an-llm) on that reader.
+With variant C active and the budget gateway running, use the existing runner.
+
+```sh
+python3 testenv/experiment/run.py --variant C --suite testenv/experiment/scenarios-traces.json --ids trace-checkout
+```
+
+Compare the recorded diagnosis and tool calls with the scenario's expected evidence.
+
 ## Reproducible scenarios
 
 ```bash

@@ -63,6 +63,32 @@ Use exact [tool names](tools.md), including the underlying action name for chang
 Categories only work with `tool_load`. Loading a schema cannot expand the allowlist.
 [Read-only chats](operations.md#read-only-chats) also block changes that the installation permits.
 
+## Trace Explorer
+
+To investigate requests, run [Trace Explorer](https://github.com/swarm-deploy/trace-explorer)
+with its v1 gRPC API on the same trusted private network as swarm-deploy.
+Add this top-level section to the assistant configuration and restart swarm-deploy.
+
+```yaml
+integrations:
+  traceExplorer:
+    endpoint: trace-explorer:9090
+```
+
+Use a host and numeric port (1–65535). The connection uses plaintext gRPC.
+Restrict network access to trusted clients because the server also offers raw
+trace reads. The assistant uses only [bounded views](tools.md#reading-traces).
+Its allowlist does not protect direct gRPC or external MCP clients.
+
+Omit the endpoint or leave it empty to disable all four tools. A disabled
+assistant opens no connection. If the service is unreachable, reads fail
+within ten seconds and other tools remain available. Neither MCP nor
+`system.tracing` is required. Export and sampling settings remain independent.
+
+To verify connectivity, ask the assistant to list OTel services. With an explicit
+allowlist, include the desired `trace_*` names individually. To investigate from logs,
+also allow `service_logs_get` or `service_task_logs_get`.
+
 ## Service search and RAG
 
 `target_resolve` checks the [service catalog](../services.md), GitOps stacks and open alerts

@@ -255,3 +255,22 @@ func TestMetaToolsHaveActivityTitlesInBothLocales(t *testing.T) {
 		assert.NotEqual(t, en.TextOr(key, ""), ru.TextOr(key, ""), key)
 	}
 }
+
+func TestTraceEvidenceBounds(t *testing.T) {
+	engine := &Engine{config: Config{Localizer: testEngineTexts(t, "en")}}
+	var coverage traceCoverage
+	assert.Equal(t, "Answer", engine.appendTraceCoverage("Answer", coverage))
+	coverage.observe(`{"completeness":"partial","truncated":true,"span_id":"telemetry-only"}`, nil)
+	coverage.observe(`{"completeness":"UNKNOWN","traces":[]}`, nil)
+	coverage.observe(`{"completeness":"COMPLETE","missing_span_ids":["12345678abcdef01"]}`, nil)
+	coverage.observe("", context.DeadlineExceeded)
+	note := engine.config.Localizer.Format("chat.trace_coverage", map[string]any{
+		"OK": 3, "Errors": 1, "Partial": 2, "Unknown": 1, "Truncated": 1,
+	})
+	assert.Equal(t, "Answer\n\n"+note, engine.appendTraceCoverage("Answer", coverage))
+	turn := domain.Turn{Role: "assistant", ToolCalls: []domain.ToolCall{{
+		Name: "trace_search", Arguments: `{"resource_attributes":{"deployment_id":"external-id"}}`,
+		Result: `{"stack":"external","service":"api","alert_id":"external-alert"}`,
+	}}}
+	assert.Empty(t, SummarizeHistoryObservedEntities([]domain.Turn{turn}, guard.NewInjectionChecker()))
+}

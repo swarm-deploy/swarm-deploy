@@ -216,3 +216,45 @@ func formatCandidateTarget(stack, service, fullName string) string {
 	}
 	return strings.TrimSpace(fullName)
 }
+
+// Keep only transient counters. Applications may use arbitrary strings for
+// service names or exception messages, so no result text enters the footer.
+type traceCoverage struct {
+	reads, failures, partial, unknown, truncated int
+}
+
+func (c *traceCoverage) observe(content string, err error) {
+	if err != nil {
+		c.failures++
+		return
+	}
+	c.reads++
+	var facts struct {
+		Completeness string   `json:"completeness"`
+		Truncated    bool     `json:"truncated"`
+		Missing      []string `json:"missing_span_ids"`
+	}
+	if json.Unmarshal([]byte(content), &facts) != nil {
+		c.unknown++
+		return
+	}
+	if facts.Truncated {
+		c.truncated++
+	}
+	switch {
+	case strings.EqualFold(facts.Completeness, "partial") || len(facts.Missing) > 0:
+		c.partial++
+	case !strings.EqualFold(facts.Completeness, "complete"):
+		c.unknown++
+	}
+}
+
+func (e *Engine) appendTraceCoverage(answer string, c traceCoverage) string {
+	if c.reads+c.failures == 0 {
+		return answer
+	}
+	note := e.config.Localizer.Format("chat.trace_coverage", map[string]any{
+		"OK": c.reads, "Errors": c.failures, "Partial": c.partial, "Unknown": c.unknown, "Truncated": c.truncated,
+	})
+	return strings.TrimSpace(answer) + "\n\n" + note
+}

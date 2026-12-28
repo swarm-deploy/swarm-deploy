@@ -1,0 +1,5 @@
+grpc:
+  address: ":9090"
+datasource:
+  provider: jaeger
+  endpoint: http://jaeger:16686

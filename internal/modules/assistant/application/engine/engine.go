@@ -107,6 +107,7 @@ type executionState struct {
 	securityReportAttempted bool
 	incidentInvestigation   bool
 	successfulInvestigation bool
+	traceCoverage           traceCoverage
 	toolCalls               []assistantdomain.ToolCall
 	persistedReplySequence  *int
 	reportProgress          func(string)
@@ -491,6 +492,10 @@ func (e *Engine) runToolCall(
 	ctx context.Context, state *executionState, toolCall assistantdomain.ModelToolCall, batchSize int,
 ) {
 	record := assistantdomain.ToolCall{Name: toolCall.Name, Arguments: toolCall.Arguments, StartedAt: time.Now().Round(0)}
+	// Trace arguments and results are scoped to this generation. Retain activity only.
+	if config.IsTraceTool(record.Name) {
+		record.Arguments = ""
+	}
 	index := len(state.toolCalls)
 	if state.reportToolCall != nil {
 		state.reportToolCall(index, record, false)
@@ -512,10 +517,13 @@ func (e *Engine) runToolCall(
 		return
 	}
 	success := err == nil
+	if config.IsTraceTool(record.Name) {
+		state.traceCoverage.observe(toolResultMessage, err)
+	}
 	if err != nil {
 		toolResultMessage = toolCallFailure(ctx, toolCall.Name, err)
 		record.Error = toolResultMessage
-	} else {
+	} else if !config.IsTraceTool(record.Name) {
 		record.Result = toolResultMessage
 	}
 	state.toolCalls = append(state.toolCalls, record)
@@ -557,6 +565,7 @@ func (e *Engine) setGeneratedAnswer(state *executionState, content string, toolL
 		state.answer = e.config.Localizer.Text("chat.journal_unavailable_evidence")
 	}
 	state.answer = e.appendEvidenceCoverage(state.answer, state.toolCalls)
+	state.answer = e.appendTraceCoverage(state.answer, state.traceCoverage)
 	if state.operationTurn != nil && state.operationTurn.Selection() == nil {
 		state.operationTurn.SetSelection(readOnlyAmbiguousSelection(state.lastToolResults))
 	}
