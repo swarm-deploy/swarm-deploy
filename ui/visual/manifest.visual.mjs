@@ -27,6 +27,8 @@ test("the stack card Compare action opens the dialog and copies the active manif
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(copy).toBeInViewport({ ratio: 1 });
   const initialPosition = await copy.boundingBox();
+  const panel = await dialog.getByRole("tabpanel").boundingBox();
+  expect(initialPosition.y + initialPosition.height).toBeLessThanOrEqual(panel.y);
   await dialog.getByText("# end", { exact: true }).scrollIntoViewIfNeeded();
   await expect(copy).toBeInViewport({ ratio: 1 });
   expect(await copy.boundingBox()).toEqual(initialPosition);

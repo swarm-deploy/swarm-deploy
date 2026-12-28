@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 
 import { AppCodeBlock, AppModal, AppTabList } from "@swarm-deploy/uikit/source";
 import { useOverviewStore } from "../../stores/overview";
+import AppCopyButton from "../common/AppCopyButton.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";
 
 type ManifestTab = "desired" | "live";
@@ -19,6 +20,7 @@ const composeFile = computed(() => overviewStore.stackManifestComposeFile || t("
 const desiredManifest = computed(() => overviewStore.stackManifestDesired);
 const liveManifest = computed(() => overviewStore.stackManifestLive);
 const activeManifest = computed(() => (activeTab.value === "desired" ? desiredManifest.value : liveManifest.value));
+const hasManifest = computed(() => activeManifest.value.trim().length > 0);
 const activeManifestLabel = computed(() =>
   activeTab.value === "desired" ? t("stack.desiredYaml") : t("stack.liveYaml"),
 );
@@ -68,13 +70,16 @@ watch(
         {{ t('stack.manifestError', { error: overviewStore.stackManifestError }) }}
       </p>
       <template v-else>
-        <AppTabList
-          class="manifest-tabs"
-          :model-value="activeTab"
-          :tabs="tabs"
-          :label="t('stack.manifestTabs')"
-          @update:model-value="setActiveTab"
-        />
+        <div class="manifest-toolbar">
+          <AppTabList
+            class="manifest-tabs"
+            :model-value="activeTab"
+            :tabs="tabs"
+            :label="t('stack.manifestTabs')"
+            @update:model-value="setActiveTab"
+          />
+          <AppCopyButton v-if="hasManifest" :value="activeManifest" :label="t('common.copy')" />
+        </div>
 
         <div
           id="stack-manifest-panel"
@@ -82,7 +87,7 @@ watch(
           role="tabpanel"
           :aria-labelledby="`${activeTab}-manifest-tab`"
         >
-          <p v-if="activeManifest.trim().length === 0" class="meta">{{ activeManifestEmptyMessage }}</p>
+          <p v-if="!hasManifest" class="meta">{{ activeManifestEmptyMessage }}</p>
           <AppCodeBlock
             v-else
             class="manifest-code"
@@ -90,9 +95,6 @@ watch(
             :code="activeManifest"
             language="yaml"
             line-numbers
-            copyable
-            :copy-label="t('common.copy')"
-            :copied-label="t('common.copied')"
           />
         </div>
       </template>
@@ -104,4 +106,6 @@ watch(
 .manifest-source { display: flex; align-items: flex-start; gap: 7px; min-width: 0; color: var(--muted); font-size: .82rem; }
 .manifest-source :deep(svg) { width: 16px; height: 16px; margin-top: 1px; }
 .manifest-source span { min-width: 0; overflow-wrap: anywhere; }
+.manifest-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border-subtle); }
+.manifest-toolbar .manifest-tabs { border-bottom: 0; }
 </style>
