@@ -127,6 +127,7 @@ describe("Overview stack navigation", () => {
       expect(release.defaultPrevented).toBe(true);
       const sheet = document.querySelector('[role="dialog"][aria-labelledby="stack-actions-title"]')!;
       expect(sheet.querySelector("h2")?.textContent).toBe("worker");
+      expect(document.activeElement).toBe(sheet);
       expect(sheet.textContent).toContain("Resume stack sync");
       expect(sheet.textContent).not.toContain("Open commit");
       [...sheet.querySelectorAll("button")].find(button => button.textContent?.trim() === "Compare state")!.click();

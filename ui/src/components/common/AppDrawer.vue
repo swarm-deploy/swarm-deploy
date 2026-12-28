@@ -41,7 +41,7 @@ const { close, closeButton, dialog, forgetReturnFocus, inactive } = useDialog({
   open: () => props.open,
   closeDisabled: () => props.closeDisabled ?? false,
   closeOnEscape: () => props.closeOnEscape,
-  initialFocus: () => props.openedByHold ? ".app-drawer-title h2" : props.initialFocus,
+  initialFocus: () => props.openedByHold ? ".app-drawer-title h2[tabindex]" : props.initialFocus,
   onClose: () => emit("close"),
   onEscape: (event) => emit("escape", event),
 });
@@ -111,7 +111,7 @@ defineExpose({ forgetReturnFocus });
     <section
       ref="dialog"
       class="app-drawer-panel"
-      :class="[panelClass, { 'app-drawer-panel--dragging': dragging }]"
+      :class="[panelClass, { 'app-drawer-panel--dragging': dragging, 'app-drawer-panel--held': openedByHold }]"
       :style="{ transform: `translate3d(0, ${dragOffset}px, 0)` }"
       role="dialog"
       aria-modal="true"
@@ -166,6 +166,10 @@ defineExpose({ forgetReturnFocus });
   -webkit-backdrop-filter: blur(1px);
   backdrop-filter: blur(1px);
   transition: opacity 160ms ease-out;
+}
+
+.app-drawer-panel--held:focus {
+  outline: none;
 }
 
 .app-drawer-panel {
