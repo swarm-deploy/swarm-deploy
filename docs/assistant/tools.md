@@ -102,7 +102,8 @@ If the ID is unknown, discover OTel names with `trace_service_list` and
 `trace_operation_list`. Swarm service names may differ. Use `trace_search`
 with `service_name` and an RFC3339 `from`/`to` window of up to 24 hours.
 Operation, error status and exact attribute filters refer to one span and its
-resource. `min_duration` applies to the whole trace. Lists and searches return
+resource. Keep credentials, raw queries and URLs out of filters. The reader
+rejects these inputs. `min_duration` applies to the whole trace. Lists and searches return
 up to 10 entries by default, at most 100. A candidate in the same time window
 does not prove a connection. An unsupported filter fails the search.
 

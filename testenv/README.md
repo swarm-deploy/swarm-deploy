@@ -79,7 +79,7 @@ built reader. The second checkout is needed only for this optional check.
 
 ```sh
 git clone https://github.com/swarm-deploy/trace-explorer.git ../trace-explorer-test
-git -C ../trace-explorer-test checkout --detach bbab1f6458215e4357451bb92c111950594725b3
+git -C ../trace-explorer-test checkout --detach 6b41482796d313396bda68ef18592fc621319b79
 docker build -t trace-explorer:testenv ../trace-explorer-test
 docker compose -p trace-smoke -f testenv/compose.yaml -f testenv/compose.traces.yaml up -d trace-explorer
 export TRACE_LIVE_GRPC=127.0.0.1:19090
