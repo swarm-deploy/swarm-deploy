@@ -59,7 +59,8 @@ for (const width of [360, 1440]) {
         await page.goto(path);
         const table = page.getByRole("table");
         await expect(table).toBeVisible();
-        await expect(table).toHaveScreenshot(`${name}-${width}.png`);
+        // Chromium builds differ slightly at the edges of high-contrast glyphs.
+        await expect(table).toHaveScreenshot(`${name}-${width}.png`, { maxDiffPixelRatio: 0.001 });
       });
     }
 

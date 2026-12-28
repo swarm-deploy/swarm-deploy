@@ -21,6 +21,8 @@ Commit both package files together. The lockfile records the archive integrity h
 Run the visual tests from `ui/` after installing the dependencies. They compare the
 production build at 360 and 1440 px with the reviewed Chromium snapshots in
 `visual/snapshots/`. The clock, locale and API responses are fixed. No cluster is needed.
+Table comparisons allow up to 0.1% differing pixels for Chromium font rendering.
+Filter menus use the default comparison with no differing pixels allowed.
 
 ```sh
 npx playwright install --with-deps chromium --only-shell
