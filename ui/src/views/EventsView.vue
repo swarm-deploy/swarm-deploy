@@ -663,9 +663,9 @@ onMounted(() => {
   }
   :deep(.events-row) {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
-    gap: 4px 12px;
+    gap: 3px 12px;
     align-items: start;
     padding: 12px 10px;
     border-bottom: 1px solid var(--border-subtle);
@@ -705,7 +705,8 @@ onMounted(() => {
   .events-time {
     grid-column: 1;
     grid-row: 1 / span 2;
-    padding-top: 1px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
     color: var(--text);
     font-size: 0.84rem;
     font-weight: 500;
