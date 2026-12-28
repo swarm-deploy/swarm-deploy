@@ -376,6 +376,7 @@ onUnmounted(() => { request++; });
   .stack-services-panel :deep(.services-stack-table--detail tr:last-child > td) { border: 0; }
   .stack-services-panel :deep(.services-cell-name) { grid-column: 1; grid-row: 1; }
   .stack-services-panel :deep(.services-cell-sync-status) { grid-column: 2; grid-row: 1; text-align: right; }
+  .stack-services-panel :deep(.stack-service-sync-status > .status) { justify-self: end; }
   .stack-services-panel :deep(.services-cell-type) { white-space: normal; overflow-wrap: anywhere; grid-column: 1; grid-row: 2; color: var(--muted); font-size: .78rem; }
   .stack-services-panel :deep(.services-cell-image) { grid-column: 2; grid-row: 2; color: var(--muted); font-size: .78rem; text-align: right; }
   .stack-services-panel :deep(.app-table-empty-cell) { grid-column: 1 / -1; text-align: left; }

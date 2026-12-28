@@ -25,7 +25,17 @@ const responses = {
   "deployments/filters": { stacks: ["infra", stack], services: [] },
   cluster: { journal_enabled: true },
   nodes: { nodes: [] },
-  services: { services: [] },
+  "stacks/infra": { name: "infra", gitops: { name: "infra", status: { synced: 1, out_of_synced: 1 } } },
+  "stacks/infra/resources": { networks: [], secrets: [], configs: [] },
+  "stacks/infra/deployments/activity": { buckets: [] },
+  services: { services: [
+    { name: "gateway", stack: "infra", managed: true, sync_status: "Synced", image_version: "0.9.3" },
+    { name: "worker", stack: "infra", managed: true, sync_status: "OutOfSync", image_version: "2.10.14-alpine" },
+  ] },
+  "swarm/services": { services: [
+    { id: "1", name: "notifications-gateway", stack: "infra", full_name: "infra_notifications-gateway",
+      mode: "replicated", replicas: { running: 1, desired: 1 }, updated_at: time },
+  ] },
   "cluster/events": { events: [
     { id: "1", node_id: "worker-01", occurred_at: time, object_type: "container", action: "die",
       actor_name: "api.1", stack_name: stack, service_name: "api", severity: "critical",
@@ -42,8 +52,44 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/*", async route => {
     if (route.request().resourceType() !== "document") return route.fallback();
     const response = await route.fetch();
-    const config = '<script id="swarm-deploy-runtime-config" type="application/json">{"locale":"ru"}</script>';
+    const config = '<base href="/"><script id="swarm-deploy-runtime-config" type="application/json">{"locale":"ru"}</script>';
     await route.fulfill({ response, body: (await response.text()).replace("<head>", "<head>" + config) });
+  });
+});
+
+test.describe("Mobile services", () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test("stack sync badges line up with image versions", async ({ page }) => {
+    await page.goto("/stacks/infra");
+    const table = page.getByRole("table", { name: "Сервисы" });
+    for (const [status, version] of [["Синхронизирован", "0.9.3"], ["Не синхронизирован", "2.10.14-alpine"]]) {
+      const badge = await table.getByText(status, { exact: true }).boundingBox();
+      const image = await table.getByText(version, { exact: true }).boundingBox();
+      expect(badge.x + badge.width).toBeCloseTo(image.x + image.width, 0);
+    }
+  });
+
+  test("realtime menus span both filters and keep Clear reachable", async ({ page }) => {
+    await page.goto("/realtime");
+    const stacks = page.getByLabel("Фильтр сервисов по стеку", { exact: true });
+    const services = page.getByLabel("Фильтр по сервису", { exact: true });
+    const left = await stacks.boundingBox();
+    const right = await services.boundingBox();
+    for (const trigger of [stacks, services]) {
+      await trigger.click();
+      const clear = page.getByRole("button", { name: "Очистить", exact: true });
+      const menu = page.locator("details[open] > div").filter({ has: clear });
+      const box = await menu.boundingBox();
+      expect(box.x).toBeCloseTo(left.x, 0);
+      expect(box.x + box.width).toBeCloseTo(right.x + right.width, 0);
+      expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const option = menu.getByRole("checkbox");
+      await option.check();
+      await clear.click();
+      await expect(option).not.toBeChecked();
+      await trigger.click();
+    }
   });
 });
 

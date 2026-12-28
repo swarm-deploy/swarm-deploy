@@ -1094,6 +1094,7 @@ onUnmounted(() => {
 .realtime-filters { min-width: 0; display: grid; grid-template-columns: minmax(240px, 1fr) 180px 180px 170px; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-card-soft); }
 .realtime-filter-icon { width: 17px; height: 17px; flex: 0 0 17px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.6; pointer-events: none; }
 .realtime-filter-field { position: relative; min-width: 0; color: var(--muted); }
+.realtime-service-filter :deep(.app-select-menu),
 .realtime-state-filter :deep(.app-select-menu) { left: auto; right: 0; }
 .realtime-page button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
 .realtime-workspace { min-width: 0; }
@@ -1153,6 +1154,11 @@ onUnmounted(() => {
   .realtime-search { grid-column: 1 / -1; }
 }
 
+@container realtime (500px < width <= 880px) {
+  .realtime-filters :deep(.app-select-menu) { min-width: 260px; }
+  .realtime-service-filter :deep(.app-select-menu) { left: 50%; right: auto; transform: translateX(-50%); min-width: 380px; }
+}
+
 @media (max-width: 650px) {
   .realtime-heading { display: none; }
 }
@@ -1162,13 +1168,15 @@ onUnmounted(() => {
   .realtime-refresh-control { align-self: flex-end; }
   .realtime-filters { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
   .realtime-search { grid-column: 1 / -1; }
+  .realtime-filter-field :deep(summary) { padding-inline: 6px; gap: 4px; }
 }
 
 @container realtime (max-width: 500px) {
   .realtime-refresh-control { width: 100%; }
   .realtime-refresh-button { flex: 1 1 auto; justify-content: center; }
   .realtime-refresh-dropdown { flex: 0 0 auto; }
-  .realtime-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 10px; }
+  .realtime-filters { container-type: inline-size; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 10px; }
+  .realtime-filters :deep(.app-select-menu) { width: 100cqi; max-width: 100cqi; }
   .realtime-search { grid-column: 1 / -1; }
   .realtime-state-filter { grid-column: 1 / -1; }
 }
