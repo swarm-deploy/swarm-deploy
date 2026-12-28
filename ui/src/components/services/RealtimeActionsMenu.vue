@@ -5,16 +5,10 @@ import AppDrawer from "../common/AppDrawer.vue";
 
 const props = defineProps<{ mobile: boolean; title: string; trigger: HTMLElement | null }>();
 const emit = defineEmits<{ close: []; focusout: [event: FocusEvent] }>();
-const drawer = ref<InstanceType<typeof AppDrawer> | null>(null);
 const menu = ref<HTMLElement | null>(null);
 
 onMounted(() => {
-  // A long press has no trigger to restore, even if a row control previously had focus.
-  if (!props.trigger) {
-    drawer.value?.forgetReturnFocus();
-    return;
-  }
-  if (!menu.value) return;
+  if (!menu.value || !props.trigger) return;
   const rect = props.trigger.getBoundingClientRect();
   const height = menu.value.getBoundingClientRect().height;
   menu.value.style.right = `${Math.min(window.innerWidth - 188, Math.max(8, window.innerWidth - rect.right))}px`;
@@ -25,13 +19,13 @@ onMounted(() => {
 
 <template>
   <AppDrawer
-    v-if="mobile" ref="drawer" open mobile-viewport-edge
+    v-if="mobile" open mobile-viewport-edge
     labelledby="realtime-actions-title"
-    :initial-focus="trigger ? undefined : '#realtime-actions-title'"
+    :opened-by-hold="!trigger"
     @close="emit('close')"
   >
     <template #title><h2 id="realtime-actions-title" tabindex="-1">{{ title }}</h2></template>
-    <div class="realtime-actions-menu realtime-actions-sheet"><slot /></div>
+    <div class="realtime-actions-menu app-drawer-action-list"><slot /></div>
   </AppDrawer>
   <div
     v-else ref="menu" class="realtime-actions-menu realtime-actions-popover"
@@ -45,5 +39,4 @@ onMounted(() => {
 <style scoped>
 .realtime-actions-popover { position: fixed; z-index: 50; display: grid; min-width: 170px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-elevated); }
 #realtime-actions-title { overflow-wrap: anywhere; outline: none; }
-.realtime-actions-sheet { display: grid; padding: 4px 8px max(8px, env(safe-area-inset-bottom)); }
 </style>

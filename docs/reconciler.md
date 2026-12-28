@@ -72,8 +72,9 @@ object. Enable rotation to deliver new contents.
 Use a pause before making a temporary change in Swarm. **Operations already
 in progress continue.** Check the current deployment first.
 
-1. Choose **Pause** on the stack card in **Overview**. For a
-   single service, open its page and choose **Pause sync**.
+1. In **Overview**, choose **Pause** on the stack card. On a phone, press
+   and hold the card, then choose **Pause sync**. For a single service,
+   open its page and choose **Pause sync**.
 2. Select 1, 2, 4 or 24 hours, or **No expiration**, then confirm.
 3. Check the pause on the stack or service. A paused service keeps running.
    GitOps skips its updates, Init Jobs, drift checks, self-heal, registry

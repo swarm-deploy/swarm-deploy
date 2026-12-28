@@ -108,6 +108,40 @@ describe("Overview stack navigation", () => {
     store.services = [];
   });
 
+  it("opens the held stack's actions without following the card link", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.mocked(fetchDeployments).mockResolvedValue({ deployments: [] });
+    store.stacks = [
+      { name: "api", compose_file: "api.yaml", status: { synced: 1, out_of_synced: 0 }, last_commit: "abc123" },
+      { name: "worker", compose_file: "worker.yaml", status: { synced: 1, out_of_synced: 0 }, stack_pause_active: true },
+    ];
+    const wrapper = mount(OverviewView, { attachTo: document.body, global: { stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
+    try {
+      await flushPromises();
+      const worker = wrapper.findAll("a.stack-card-link").find(link => link.text() === "worker")!;
+      await worker.trigger("touchstart", { touches: [{ clientX: 10, clientY: 20 }] });
+      await vi.advanceTimersByTimeAsync(500);
+      const release = new Event("touchend", { cancelable: true, bubbles: true });
+      worker.element.dispatchEvent(release);
+      expect(release.defaultPrevented).toBe(true);
+      const sheet = document.querySelector('[role="dialog"][aria-labelledby="stack-actions-title"]')!;
+      expect(sheet.querySelector("h2")?.textContent).toBe("worker");
+      expect(document.activeElement).toBe(sheet);
+      expect(sheet.textContent).toContain("Resume stack sync");
+      expect(sheet.textContent).not.toContain("Open commit");
+      [...sheet.querySelectorAll("button")].find(button => button.textContent?.trim() === "Compare state")!.click();
+      await flushPromises();
+      expect(store.openStackManifestModal).toHaveBeenLastCalledWith("worker", "worker.yaml");
+      expect(document.querySelector('[role="dialog"][aria-labelledby="stack-actions-title"]')).toBeNull();
+    } finally {
+      wrapper.unmount();
+      store.stacks = [];
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the resume action for a stack-level sync pause", async () => {
     store.stacks = [{ name: "app", compose_file: "app.yaml", status: { synced: 1, out_of_synced: 0 }, stack_pause_active: true }];
     vi.mocked(fetchDeployments).mockResolvedValue({ deployments: [] });

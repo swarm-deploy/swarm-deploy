@@ -8,6 +8,7 @@ import AssistantChatTitleEditor from "./AssistantChatTitleEditor.vue";
 
 defineProps<{
   chat: AssistantChatSummary;
+  openedByHold: boolean;
   shareSupported: boolean;
   shareFailed: boolean;
   generatingPostmortem?: boolean;
@@ -49,6 +50,7 @@ defineExpose({ cancelTitleEditing });
       labelledby="assistant-chat-actions-sheet-title"
       panel-class="assistant-chat-actions-sheet"
       mobile-viewport-edge
+      :opened-by-hold="openedByHold"
       :show-close="false"
       :close-disabled="renamePending"
       @escape="handleEscape"

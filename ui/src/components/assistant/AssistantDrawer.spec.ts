@@ -2016,6 +2016,37 @@ describe("Assistant chat actions", () => {
     wrapper.unmount();
   });
 
+  it("opens actions for the held chat without navigating or restoring focus to a row", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      matches: query.includes("pointer: coarse"),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList));
+    const { first, second } = chats();
+    vi.spyOn(assistantApi, "listAssistantChats").mockResolvedValue({ chats: [first, second] });
+    const { wrapper, router } = await mountDrawer("/?assistant=chats");
+    try {
+      const row = wrapper.get<HTMLButtonElement>(`button[title="${second.title}"]`);
+      row.element.focus();
+      await row.trigger("touchstart", { touches: [{ clientX: 20, clientY: 30 }] });
+      await vi.advanceTimersByTimeAsync(500);
+      const release = new Event("touchend", { cancelable: true, bubbles: true });
+      if (row.element.dispatchEvent(release)) row.element.click();
+      await flushPromises();
+
+      const sheet = document.querySelector('[role="dialog"]')!;
+      expect(document.activeElement).toBe(sheet.querySelector("h2"));
+      expect(sheet.querySelector("a[download]")?.getAttribute("href")).toBe(`/api/v1/assistant/chats/${second.id}/export.md`);
+      expect(router.currentRoute.value.query.assistant).toBe("chats");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await flushPromises();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).not.toBe(row.element);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it("uses a viewport-edge mobile bottom sheet and closes it through AppDrawer", async () => {
     const listeners = new Set<(event: MediaQueryListEvent) => void>();
     const mobileQuery = {

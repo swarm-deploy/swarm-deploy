@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   keepMounted?: boolean;
   busy?: boolean;
   initialFocus?: string;
+  openedByHold?: boolean;
   mobileViewportEdge?: boolean;
   mobileFullscreen?: boolean;
   showClose?: boolean;
@@ -40,7 +41,7 @@ const { close, closeButton, dialog, forgetReturnFocus, inactive } = useDialog({
   open: () => props.open,
   closeDisabled: () => props.closeDisabled ?? false,
   closeOnEscape: () => props.closeOnEscape,
-  initialFocus: () => props.initialFocus,
+  initialFocus: () => props.openedByHold ? ".app-drawer-title h2[tabindex]" : props.initialFocus,
   onClose: () => emit("close"),
   onEscape: (event) => emit("escape", event),
 });
@@ -87,7 +88,9 @@ function finishDrag(event: PointerEvent): void {
 
 watch(() => props.open, (open) => {
   if (!open) resetDrag();
-});
+  // A touch hold has no button to restore. Avoid refocusing a previous input or row.
+  if (open && props.openedByHold) forgetReturnFocus();
+}, { immediate: true });
 
 defineExpose({ forgetReturnFocus });
 </script>
@@ -108,7 +111,7 @@ defineExpose({ forgetReturnFocus });
     <section
       ref="dialog"
       class="app-drawer-panel"
-      :class="[panelClass, { 'app-drawer-panel--dragging': dragging }]"
+      :class="[panelClass, { 'app-drawer-panel--dragging': dragging, 'app-drawer-panel--held': openedByHold }]"
       :style="{ transform: `translate3d(0, ${dragOffset}px, 0)` }"
       role="dialog"
       aria-modal="true"
@@ -163,6 +166,10 @@ defineExpose({ forgetReturnFocus });
   -webkit-backdrop-filter: blur(1px);
   backdrop-filter: blur(1px);
   transition: opacity 160ms ease-out;
+}
+
+.app-drawer-panel--held:focus {
+  outline: none;
 }
 
 .app-drawer-panel {
@@ -253,6 +260,28 @@ defineExpose({ forgetReturnFocus });
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+.app-drawer-body :deep(.app-drawer-action-list) {
+  display: grid;
+  padding: 4px 8px max(8px, env(safe-area-inset-bottom));
+}
+
+.app-drawer-body :deep(.app-drawer-action-list > button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: .95rem;
+  text-align: left;
+}
+
+.app-drawer-body :deep(.app-drawer-action-list > button:hover) { background: var(--surface-hover); }
+.app-drawer-body :deep(.app-drawer-action-list > button:focus-visible) { outline: 2px solid var(--accent-focus); }
 
 .app-drawer-footer {
   flex: 0 0 auto;

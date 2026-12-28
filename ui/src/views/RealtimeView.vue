@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLongPress } from "../composables/useLongPress";
 import { syncPauseDurationOptions } from "../utils/syncPause";
 import { formatNumber, plural, t } from "../i18n";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
@@ -98,10 +99,6 @@ const taskDetailsLoading = ref(false);
 const taskDetailsError = ref("");
 const scalingService = ref<SwarmService | null>(null);
 const actionsService = ref<SwarmService | null>(null);
-const mobileQuery = window.matchMedia("(max-width: 650px) and (pointer: coarse)");
-const mobileActions = ref(mobileQuery.matches);
-const pressingID = ref("");
-let hold: { timer: number; x: number; y: number } | undefined;
 const actionsTrigger = ref<HTMLElement | null>(null);
 const restartingService = ref<SwarmService | null>(null);
 const restartPending = ref(false);
@@ -149,47 +146,13 @@ function hasActions(service: SwarmService): boolean {
   return hasCronActions(service) || service.mode === "replicated" || service.mode === "replicated-job";
 }
 
-function cancelHold(): void {
-  if (!hold) return;
-  window.clearTimeout(hold.timer);
-  hold = undefined;
-  pressingID.value = "";
-}
-
-function updateActionsLayout(): void {
-  cancelHold();
-  actionsService.value = null;
-  mobileActions.value = mobileQuery.matches;
-}
-
-function startHold(service: SwarmService, event: TouchEvent): void {
-  cancelHold();
-  if (!mobileActions.value || event.touches.length !== 1 || restartPending.value || !hasActions(service)) return;
-  const { clientX: x, clientY: y } = event.touches[0];
-  const row = event.currentTarget as HTMLElement;
-  pressingID.value = service.id;
-  const timer = window.setTimeout(() => {
-    cancelHold();
-    // Polling can replace the service or remove the row during the gesture.
-    const current = filteredServices.value.find(item => item.id === service.id);
-    if (!current || !hasActions(current) || restartPending.value || !row.isConnected) return;
-    actionsTrigger.value = null;
-    actionsService.value = current;
-  }, 500);
-  hold = { timer, x, y };
-}
-
-function moveHold(event: TouchEvent): void {
-  if (!hold) return;
-  const touch = event.touches[0];
-  if (event.touches.length !== 1 || Math.hypot(touch.clientX - hold.x, touch.clientY - hold.y) > 10) cancelHold();
-}
-
-function finishHold(event: TouchEvent): void {
-  cancelHold();
-  // Suppress the synthetic click only after the sheet has opened.
-  if (mobileActions.value && actionsService.value && event.cancelable) event.preventDefault();
-}
+const { enabled: mobileActions, bindLongPress } = useLongPress(id => {
+  const current = filteredServices.value.find(item => item.id === id);
+  if (!current || !hasActions(current) || restartPending.value) return;
+  actionsTrigger.value = null;
+  actionsService.value = current;
+});
+watch(mobileActions, () => { actionsService.value = null; });
 
 function handleActionsFocusout(event: FocusEvent): void {
   const nextFocus = event.relatedTarget;
@@ -590,7 +553,6 @@ function stopPolling(): void {
 
 function handleVisibilityChange(): void {
   if (document.hidden) {
-    cancelHold();
     stopPolling();
     return;
   }
@@ -654,7 +616,6 @@ watch([() => route.query.cronHistory, linkedService, linkedStack, services, () =
   }, { immediate: true });
 
 onMounted(() => {
-  mobileQuery.addEventListener?.("change", updateActionsLayout);
   document.addEventListener("visibilitychange", handleVisibilityChange);
   document.addEventListener("click", handleDocumentClick, true);
   void loadServices();
@@ -667,8 +628,6 @@ onUnmounted(() => {
   serviceRequest++;
   detailRequest++;
   stopPolling();
-  cancelHold();
-  mobileQuery.removeEventListener?.("change", updateActionsLayout);
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   document.removeEventListener("click", handleDocumentClick, true);
 });
@@ -805,16 +764,8 @@ onUnmounted(() => {
           <template v-for="service in filteredServices" :key="service.id">
             <tr
               class="realtime-service-row"
-              :class="{
-                'realtime-service-row--expanded': expandedServiceIDs.has(service.id),
-                'realtime-service-row--holdable': mobileActions && hasActions(service),
-                'realtime-service-row--pressing': pressingID === service.id,
-              }"
-              @touchstart.passive="startHold(service, $event)"
-              @touchmove.passive="moveHold"
-              @touchend="finishHold"
-              @touchcancel="cancelHold"
-              @contextmenu="mobileActions && hasActions(service) && $event.preventDefault()"
+              :class="{ 'realtime-service-row--expanded': expandedServiceIDs.has(service.id) }"
+              v-bind="hasActions(service) && !restartPending ? bindLongPress(service.id) : {}"
               @click="toggleService(service)"
             >
               <td class="realtime-service-name-cell" :data-label="t('common.service')">
@@ -1066,11 +1017,10 @@ onUnmounted(() => {
 .realtime-col-actions { width: 92px; }
 .realtime-actions-cell { text-align: center; }
 .realtime-actions-button { width: 28px; height: 26px; padding: 0; background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-size: 20px; line-height: 1; }
-.realtime-actions-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 6px 8px; border: 0; background: transparent; color: var(--text); font-size: .8rem; text-align: left; border-radius: 4px; }
-.realtime-actions-sheet button { min-height: 48px; height: auto; padding: 10px 12px; gap: 12px; font-size: .95rem; }
+.realtime-actions-popover button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 6px 8px; border: 0; background: transparent; color: var(--text); font-size: .8rem; text-align: left; border-radius: 4px; }
 .realtime-actions-menu button:disabled { opacity: .65; cursor: not-allowed; }
-.realtime-actions-menu button:hover { background: var(--surface-hover); }
-.realtime-actions-menu button:focus-visible, .realtime-actions-button:focus-visible { outline: 2px solid var(--accent-focus); }
+.realtime-actions-popover button:hover { background: var(--surface-hover); }
+.realtime-actions-popover button:focus-visible, .realtime-actions-button:focus-visible { outline: 2px solid var(--accent-focus); }
 .realtime-actions-menu svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 :deep(.realtime-scale-card) { width: min(440px, 94vw); }
@@ -1154,13 +1104,11 @@ onUnmounted(() => {
 .realtime-col-stack { width: 20%; }
 .realtime-col-state { width: 20%; }
 .realtime-col-updated { width: auto; }
-.realtime-service-row--holdable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .realtime-service-row { cursor: pointer; transition: background-color 120ms ease; }
 .realtime-service-row:hover, .realtime-service-row--expanded { background: var(--surface-hover-soft); }
-.realtime-service-row.realtime-service-row--pressing { background: var(--surface-hover-strong); }
 /* Keep the action trigger available to keyboard and screen reader users. */
-.realtime-service-row--holdable .realtime-actions-button:not(:focus-visible) { position: absolute; clip-path: inset(50%); }
-.realtime-service-row--holdable .realtime-actions-cell:not(:focus-within) { pointer-events: none; }
+.long-press-target .realtime-actions-button:not(:focus-visible) { position: absolute; clip-path: inset(50%); }
+.long-press-target .realtime-actions-cell:not(:focus-within) { pointer-events: none; }
 .realtime-service-name-cell { min-width: 0; }
 .realtime-service-name-cell > div { min-width: 0; display: grid; gap: 2px; }
 .realtime-service-title { min-width: 0; display: flex; align-items: center; gap: 8px; }

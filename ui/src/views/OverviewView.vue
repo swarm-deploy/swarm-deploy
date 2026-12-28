@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { deploymentStatus } from "../utils/deployments";
 import { plural, t } from "../i18n";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 
 import { fetchAlerts, fetchDeployments, fetchEvent, fetchRecommendations } from "../api/overview";
 import { ApiError } from "../api/client";
@@ -11,6 +11,7 @@ import StackCard from "../components/overview/StackCard.vue";
 import SummaryPanel from "../components/overview/SummaryPanel.vue";
 import SummaryRow from "../components/overview/SummaryRow.vue";
 import SyncPauseModal from "../components/overview/SyncPauseModal.vue";
+import { useLongPress } from "../composables/useLongPress";
 import { useOverviewStore } from "../stores/overview";
 import { alertTitle } from "../utils/alertPresentation";
 import { formatDate, formatRelativeTime, shortCommitHash } from "../utils/format";
@@ -28,6 +29,12 @@ const eventDetailsLoading = ref(false);
 const eventDetailsError = ref("");
 const eventDetails = ref<EventHistoryItem | null>(null);
 const pauseStack = ref("");
+const actionsStack = ref("");
+const { enabled: touchActions, bindLongPress } = useLongPress(name => { actionsStack.value = name; });
+watch(touchActions, () => { actionsStack.value = ""; });
+watch(() => overviewStore.stacks, stacks => {
+  if (actionsStack.value && !stacks.some(stack => stack.name === actionsStack.value)) actionsStack.value = "";
+});
 const deploymentsLimit = 4;
 const alertEventsLimit = 4;
 const recommendationsLimit = 4;
@@ -421,6 +428,9 @@ onUnmounted(() => {
         v-for="stack in overviewStore.stacks"
         :key="stack.name"
         :stack="stack"
+        v-bind="bindLongPress(stack.name)"
+        :actions-open="actionsStack === stack.name"
+        @close-actions="actionsStack = ''"
         :service-count="serviceCount(stack.name)"
         @compare="openStackManifest"
         @commit="openCommitDetails"

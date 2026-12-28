@@ -1,5 +1,15 @@
 @import "../styles.css";
 
+.long-press-target {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body .long-press-target.long-press-active {
+  background: var(--surface-hover-strong);
+}
+
 body {
   min-height: 100vh;
 }
@@ -1399,6 +1409,11 @@ body {
 
 .assistant-history-title.unread {
   font-weight: 650;
+}
+
+.assistant-history-open.long-press-target ~ .assistant-history-actions-trigger:not(:focus-visible) {
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 .assistant-history-actions-trigger {

@@ -85,7 +85,7 @@ defineExpose({ cancelEditing });
 <template>
   <div class="assistant-chat-title-editor">
     <div class="assistant-chat-title-editor-row">
-      <h2 v-if="!editing" :id="titleId" :title="chat.title">{{ chat.title }}</h2>
+      <h2 v-if="!editing" tabindex="-1" :id="titleId" :title="chat.title">{{ chat.title }}</h2>
       <input
         v-else
         :id="titleId"
@@ -147,6 +147,7 @@ defineExpose({ cancelEditing });
 }
 
 .assistant-chat-title-editor h2 {
+  outline: none;
   min-width: 0;
   flex: 1 1 auto;
   margin: 0;
