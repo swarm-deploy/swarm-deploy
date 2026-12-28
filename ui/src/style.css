@@ -8,6 +8,7 @@
   --sd-line: var(--border-subtle);
   --sd-accent: var(--accent);
   --sd-link: var(--accent-strong);
+  --sd-tab-indicator: var(--interactive-primary);
   --sd-focus: var(--accent-focus);
   --sd-field: var(--surface-input);
   --sd-control: var(--surface-control);
