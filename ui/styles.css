@@ -2008,63 +2008,6 @@ a.overview-summary-row:focus-visible {
   overflow: auto;
 }
 
-.manifest-code {
-  margin: 0;
-  color: var(--text);
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.84rem;
-  line-height: 1.45;
-  tab-size: 2;
-  white-space: pre;
-}
-
-.manifest-code > div {
-  display: flex;
-  min-width: max-content;
-}
-
-.manifest-code > div > :last-child {
-  flex: 1;
-  padding-right: 10px;
-}
-
-.manifest-code .shj-numbers {
-  margin-right: 12px;
-  padding-right: 10px;
-  border-right: 1px solid var(--border-default);
-  color: var(--muted);
-  text-align: right;
-  user-select: none;
-  counter-reset: line;
-}
-
-.manifest-code .shj-numbers div::before {
-  display: block;
-  min-width: 2ch;
-  content: counter(line);
-  counter-increment: line;
-}
-
-.manifest-code .shj-syn-cmnt {
-  color: var(--syntax-comment);
-  font-style: italic;
-}
-
-.manifest-code .shj-syn-str {
-  color: var(--syntax-string);
-}
-
-.manifest-code .shj-syn-num,
-.manifest-code .shj-syn-type,
-.manifest-code .shj-syn-oper,
-.manifest-code .shj-syn-bool {
-  color: var(--syntax-number);
-}
-
-.manifest-code .shj-syn-var {
-  color: var(--syntax-variable);
-}
-
 .assistant-chat-body {
   min-height: 320px;
   max-height: 56vh;
@@ -2804,17 +2747,11 @@ button.app-copy-button.service-image-copy-button {
   border-bottom: 1px dashed currentColor;
 }
 
-.task-log-json {
+.task-logs-panel .task-log-json {
   overflow: auto;
   padding: 12px 16px;
   font: 13px/22px var(--log-mono);
 }
-
-.task-log-json .shj-syn-str { color: var(--syntax-string); }
-.task-log-json .shj-syn-num,
-.task-log-json .shj-syn-bool,
-.task-log-json .shj-syn-type { color: var(--syntax-number); }
-.task-log-json .shj-syn-var { color: var(--syntax-variable); }
 
 @media (max-width: 650px) {
   .task-logs-panel {

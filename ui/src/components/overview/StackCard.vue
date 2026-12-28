@@ -6,7 +6,7 @@ import type { StackView } from "../../api/types";
 import { stackSyncStatus } from "../../utils/stackStatus";
 import { formatDate, shortCommitHash } from "../../utils/format";
 import DeploymentIcon from "./DeploymentIcon.vue";
-import { AppCard, AppDrawer, AppStatusBadge } from "@swarm-deploy/uikit/source";
+import { AppCard, AppDrawer, AppStatusBadge, AppTooltip } from "@swarm-deploy/uikit/source";
 
 const props = defineProps<{
   stack: StackView;
@@ -100,11 +100,11 @@ function formatLastDeploy(raw: string | undefined): string {
     </dl>
 
     <footer class="overview-stack-card-actions">
-      <button
+      <AppTooltip as="button" placement="top"
         type="button"
-        class="overview-stack-card-action app-tooltip"
+        class="overview-stack-card-action"
         :aria-label="t('stack.compareState')"
-        :data-tooltip="t('stack.compareState')"
+        :text="t('stack.compareState')"
         @click.stop="emit('compare', stack.name, stack.compose_file)"
       >
         <svg class="overview-stack-card-action-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -115,12 +115,12 @@ function formatLastDeploy(raw: string | undefined): string {
           <path d="m18.25 18.25 3.25 3.25" />
         </svg>
         <span>{{ t('stack.compareAction') }}</span>
-      </button>
-      <button
+      </AppTooltip>
+      <AppTooltip as="button" placement="top"
         type="button"
-        class="overview-stack-card-action app-tooltip"
+        class="overview-stack-card-action"
         :aria-label="syncActionLabel"
-        :data-tooltip="syncActionLabel"
+        :text="syncActionLabel"
         @click.stop="emit('pause', stack.name)"
       >
         <svg class="overview-stack-card-action-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -129,7 +129,7 @@ function formatLastDeploy(raw: string | undefined): string {
           <path v-else d="M9.5 9v6M14.5 9v6" />
         </svg>
         <span>{{ syncActionText }}</span>
-      </button>
+      </AppTooltip>
     </footer>
 
     <Teleport v-if="actionsOpen" to="body">
@@ -185,24 +185,5 @@ function formatLastDeploy(raw: string | undefined): string {
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.overview-stack-card-action.app-tooltip::after {
-  top: auto;
-  bottom: calc(100% + 6px);
-}
-.overview-stack-card-action.app-tooltip:first-child::after {
-  left: 12px;
-  transform: translateY(4px);
-}
-.overview-stack-card-action.app-tooltip:first-child:is(:hover, :focus-visible)::after {
-  transform: translateY(0);
-}
-.overview-stack-card-action.app-tooltip:last-child::after {
-  right: 12px;
-  left: auto;
-  transform: translateY(4px);
-}
-.overview-stack-card-action.app-tooltip:last-child:is(:hover, :focus-visible)::after {
-  transform: translateY(0);
 }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLongPress } from "@swarm-deploy/uikit/source";
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -6,7 +7,6 @@ import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "..
 import { generateAssistantPostmortem, getAssistantSuggestions } from "../../api/assistant";
 import { ApiError } from "../../api/client";
 import { assistantContextKey, useAssistantContext } from "../../composables/useAssistantContext";
-import { useLongPress } from "../../composables/useLongPress";
 import { useShare } from "../../composables/useShare";
 import { locale, t } from "../../i18n";
 import type { AssistantChatSummary, AssistantSelectionOption, AssistantSuggestion } from "../../api/types";

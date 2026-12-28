@@ -4,13 +4,15 @@ import { nextTick } from "vue";
 import { fetchGraph } from "../api/graph";
 import type { GraphNode } from "../api/types";
 import { i18n } from "../i18n";
-import { copyText } from "../utils/clipboard";
+import { copyText } from "@swarm-deploy/uikit/source";
 import { triggerBlobDownload } from "../utils/download";
 import GraphView from "./GraphView.vue";
 import { buildGraph, focusLayout, mapLayout } from "./serviceGraph";
 
 vi.mock("../api/graph", () => ({ fetchGraph: vi.fn() }));
-vi.mock("../utils/clipboard", () => ({ copyText: vi.fn() }));
+vi.mock(import("@swarm-deploy/uikit/source"), async (importOriginal) => ({
+  ...await importOriginal(), copyText: vi.fn(),
+}));
 vi.mock("../utils/download", () => ({ triggerBlobDownload: vi.fn() }));
 enableAutoUnmount(afterEach);
 

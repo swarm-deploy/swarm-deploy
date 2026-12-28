@@ -1,14 +1,19 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listAssistantArtifacts } from "../../api/assistant";
 import type { AssistantArtifactCatalogItem, AssistantArtifactsResponse } from "../../api/types";
 import { i18n } from "../../i18n";
-import { copyText } from "../../utils/clipboard";
 import AssistantArtifactList from "./AssistantArtifactList.vue";
 
 vi.mock("../../api/assistant", () => ({ listAssistantArtifacts: vi.fn() }));
-vi.mock("../../utils/clipboard", () => ({ copyText: vi.fn().mockResolvedValue(undefined) }));
+
+const writeText = vi.fn();
+beforeEach(() => {
+  writeText.mockClear();
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+});
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const dated = "2026-12-02T09:10:00Z";
 const artifacts: AssistantArtifactCatalogItem[] = [
@@ -31,7 +36,6 @@ function mountList() {
 
 beforeEach(() => {
   vi.mocked(listAssistantArtifacts).mockReset().mockResolvedValue({ artifacts });
-  vi.mocked(copyText).mockClear();
   i18n.global.locale.value = "en";
 });
 
@@ -48,7 +52,7 @@ describe("Assistant artifact list", () => {
     expect(external.attributes("rel")).toContain("noopener");
 
     await wrapper.get('[aria-label="Copy branch name"]').trigger("click");
-    expect(copyText).toHaveBeenCalledExactlyOnceWith("fix/api");
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("fix/api");
     await wrapper.get('[aria-label="Open API outage"]').trigger("click");
     expect(wrapper.emitted("openArtifact")).toEqual([["postmortem-1"]]);
     await wrapper.get(".assistant-artifact-row-meta button").trigger("click");

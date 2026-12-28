@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { AppDrawer, AppModal, AppSearch, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
-import { useLongPress } from "../composables/useLongPress";
+import { AppDrawer, AppInfoPopover, AppModal, AppNotice, AppSearch, AppTable, AppTableEmpty, useLongPress } from "@swarm-deploy/uikit/source";
 import { syncPauseDurationOptions } from "../utils/syncPause";
 import { formatNumber, plural, t } from "../i18n";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
@@ -15,7 +14,6 @@ import {
 } from "../api/syncPauses";
 import type { ServiceRealtimeTask, ServiceSyncPauseResponse, SwarmService, SwarmTaskDetails } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
-import AppNotice from "../components/common/AppNotice.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import CronErrorNotice from "../components/cron/CronErrorNotice.vue";
 import CronRunsDrawer from "../components/cron/CronRunsDrawer.vue";
@@ -205,7 +203,7 @@ const scaleInputElement = ref<HTMLInputElement | null>(null);
 const scalePauseLoading = ref(false);
 const scalePauseManaged = ref(false);
 const scalePauseChecked = ref(false);
-const scalePauseHelp = ref<"hover" | "pinned" | null>(null);
+const scalePauseHelp = ref<InstanceType<typeof AppInfoPopover> | null>(null);
 const scalePauseDuration = ref("1");
 const scalePauseState = ref<ServiceSyncPauseResponse | null>(null);
 const scalePausePersisted = ref(false);
@@ -236,22 +234,8 @@ function pauseUntil(expiresAt: string | null | undefined): string {
   return expiresAt ? formatDate(expiresAt) : t("realtime.noExpiration");
 }
 
-function showScalePauseHelp(event: PointerEvent): void {
-  if (event.pointerType === "mouse" && !scalePauseHelp.value) scalePauseHelp.value = "hover";
-}
-
-function hideScalePauseHelp(event: PointerEvent): void {
-  if (event.pointerType === "mouse" && scalePauseHelp.value === "hover") scalePauseHelp.value = null;
-}
-
-function dismissScalePauseHelp(event: PointerEvent): void {
-  if (!(event.target as Element | null)?.closest(".realtime-scale-pause-help")) scalePauseHelp.value = null;
-}
-
 function onScaleEscape(event: KeyboardEvent): void {
-  if (!scalePauseHelp.value) return;
-  event.preventDefault();
-  scalePauseHelp.value = null;
+  if (scalePauseHelp.value?.close()) event.preventDefault();
 }
 
 async function openScale(service: SwarmService): Promise<void> {
@@ -263,7 +247,6 @@ async function openScale(service: SwarmService): Promise<void> {
   scalePauseLoading.value = Boolean(service.stack && service.name);
   scalePauseManaged.value = false;
   scalePauseChecked.value = false;
-  scalePauseHelp.value = null;
   scalePauseDuration.value = "1";
   scalePauseState.value = null;
   scalePausePersisted.value = false;
@@ -306,7 +289,7 @@ function stepScale(delta: number): void {
 async function submitScale(): Promise<void> {
   if (!scalingService.value || !canScale.value) return;
   const serviceID = scalingService.value.id;
-  scalePauseHelp.value = null;
+  scalePauseHelp.value?.close();
   scalePending.value = true;
   scaleError.value = "";
   try {
@@ -874,7 +857,7 @@ onUnmounted(() => {
     </AppDrawer>
 
     <AppNotice
-      v-if="cronNotice" floating dismissible :role="'runID' in cronNotice ? 'status' : undefined"
+      v-if="cronNotice" floating :close-label="t('common.close')" :role="'runID' in cronNotice ? 'status' : undefined"
       @close="cronNotice = undefined"
     >
       <template v-if="'runID' in cronNotice">
@@ -939,10 +922,8 @@ onUnmounted(() => {
       as="form"
       :busy="scalePending"
       :close-disabled="scalePending"
-      :close-on-escape="!scalePauseHelp"
       :close-label="t('realtime.closeScaling')"
       initial-focus="#realtime-scale-replicas"
-      @pointerdown="dismissScalePauseHelp"
       @escape="onScaleEscape"
       @submit.prevent="submitScale"
       @close="closeScale"
@@ -983,21 +964,18 @@ onUnmounted(() => {
                 <input v-model="scalePauseChecked" type="checkbox" :disabled="scalePending || scalePausePersisted" />
                 <span>{{ t('common.pauseSync') }}</span>
               </label>
-              <div class="realtime-scale-pause-help" @pointerenter="showScalePauseHelp" @pointerleave="hideScalePauseHelp">
-                <button
-                  type="button"
-                  class="realtime-scale-pause-help-button"
-                  :aria-label="t('realtime.aboutPause')"
-                  :aria-expanded="Boolean(scalePauseHelp)"
-                  :aria-describedby="scalePauseHelp ? 'realtime-scale-pause-tooltip' : undefined"
-                  @click="scalePauseHelp = scalePauseHelp === 'pinned' ? null : 'pinned'"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5m0 3h.01" /></svg>
-                </button>
-                <div v-if="scalePauseHelp" id="realtime-scale-pause-tooltip" class="realtime-scale-pause-tooltip" role="tooltip">
-                  {{ t('realtime.scaleMayBeOverwritten') }}
-                </div>
-              </div>
+              <AppInfoPopover
+                ref="scalePauseHelp"
+                id="realtime-scale-pause-tooltip"
+                class="realtime-scale-pause-help"
+                :label="t('realtime.aboutPause')"
+                :handle-escape="false"
+              >
+                <template #icon>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5m0 3h.01" /></svg>
+                </template>
+                {{ t('realtime.scaleMayBeOverwritten') }}
+              </AppInfoPopover>
             </div>
             <div v-if="scalePauseChecked" class="realtime-scale-pause-duration">
               <span>{{ t('realtime.pauseDuration') }}</span>
@@ -1038,26 +1016,14 @@ onUnmounted(() => {
 .realtime-scale-pause-state span { color: var(--muted); }
 .realtime-scale-pause-row { position: relative; display: flex; align-items: center; gap: 8px; }
 .realtime-scale-pause-toggle { display: flex; align-items: center; gap: 8px; font-size: .84rem; }
-.realtime-scale-pause-help { display: flex; }
-.realtime-scale-pause-help-button { display: inline-grid; place-items: center; width: 25px; height: 25px; padding: 2px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: help; }
-.realtime-scale-pause-help-button svg { width: 20px; height: 20px; }
-.realtime-scale-pause-help-button:hover, .realtime-scale-pause-help-button[aria-expanded="true"] { color: var(--text); transform: none; filter: none; }
-.realtime-scale-pause-help-button:focus-visible { outline: 2px solid var(--interactive-primary); outline-offset: 2px; }
-.realtime-scale-pause-tooltip {
-  position: absolute;
-  z-index: 10;
+.realtime-scale-pause-row .realtime-scale-pause-help { position: static; }
+.realtime-scale-pause-row .realtime-scale-pause-help :deep(.app-info-popover-content) {
+  top: auto;
   bottom: 100%;
   left: 0;
   width: min(315px, 100%);
-  padding: 11px 13px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-popover);
-  color: var(--text);
-  font-size: .82rem;
-  line-height: 1.5;
 }
+.realtime-scale-pause-help :deep(.app-info-popover-content::before) { display: none; }
 .realtime-scale-pause-duration { display: grid; gap: 6px; font-size: .8rem; }
 .realtime-scale-input { display: flex; align-items: stretch; min-width: 0; height: 32px; overflow: hidden; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-input); }
 .realtime-scale-input:focus-within { border-color: var(--accent-border); outline: 2px solid var(--accent-focus); outline-offset: 1px; }

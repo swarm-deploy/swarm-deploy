@@ -1,18 +1,23 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import { getAssistantPostmortem } from "../../api/assistant";
 import { ApiError } from "../../api/client";
 import type { AssistantPostmortem } from "../../api/types";
 import { i18n } from "../../i18n";
-import { copyText } from "../../utils/clipboard";
 import { triggerBlobDownload } from "../../utils/download";
 import AssistantPostmortemView from "./AssistantPostmortemView.vue";
 
 vi.mock("../../api/assistant", () => ({ getAssistantPostmortem: vi.fn() }));
-vi.mock("../../utils/clipboard", () => ({ copyText: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../utils/download", () => ({ triggerBlobDownload: vi.fn() }));
+
+const writeText = vi.fn();
+beforeEach(() => {
+  writeText.mockClear();
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+});
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const postmortem: AssistantPostmortem = {
   id: "postmortem-1",
@@ -53,7 +58,6 @@ function mountView() {
 
 beforeEach(() => {
   vi.mocked(getAssistantPostmortem).mockReset().mockResolvedValue(postmortem);
-  vi.mocked(copyText).mockClear();
   vi.mocked(triggerBlobDownload).mockClear();
   i18n.global.locale.value = "en";
 });
@@ -74,7 +78,7 @@ describe("Assistant postmortem view", () => {
     expect(wrapper.text()).not.toContain("alert(1)");
 
     await wrapper.get('[aria-label="Copy postmortem Markdown"]').trigger("click");
-    expect(copyText).toHaveBeenCalledExactlyOnceWith(postmortem.markdown);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(postmortem.markdown);
     await wrapper.get(".assistant-postmortem-source").trigger("click");
     expect(wrapper.emitted("openChat")).toEqual([["chat-1"]]);
     await wrapper.get('[aria-label="Back from artifact"]').trigger("click");

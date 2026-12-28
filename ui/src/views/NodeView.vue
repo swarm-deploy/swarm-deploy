@@ -12,8 +12,7 @@ import NodeEventSeverityBadge from "../components/cluster/NodeEventSeverityBadge
 import NodeLabels from "../components/cluster/NodeLabels.vue";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import { AppDrawer, AppPanel, AppStatusBadge, AppTabList, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
-import AppInfoPopover from "../components/common/AppInfoPopover.vue";
+import { AppDrawer, AppInfoPopover, AppPanel, AppStatusBadge, AppTabList, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
 import NodeStoragePanel from "../components/cluster/NodeStoragePanel.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import TaskDetailsPanel from "../components/services/TaskDetailsPanel.vue";

@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { t } from "../../i18n";
-import json from "@speed-highlight/core/languages/json.js";
-import { tokenizeWith } from "@speed-highlight/core/tokenize";
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
+import AppCopyButton from "../common/AppCopyButton.vue";
 import AppButton from "../common/AppButton.vue";
-import { AppModal, AppTabList } from "@swarm-deploy/uikit/source";
+import { AppCodeBlock, AppModal, AppTabList } from "@swarm-deploy/uikit/source";
 import { createExternalSecret, createSecret, fetchDSNSuggestions, syncSecretManager } from "../../api/secrets";
 import type { DSNSuggestion, SecretManagerInfo, SynchronizedSecretIdentity } from "../../api/types";
-import { copyText } from "../../utils/clipboard";
 import { safeExternalLink } from "../../utils/externalLink";
 import PathInput from "./PathInput.vue";
 
@@ -109,9 +107,7 @@ const normalizedPath = ref("");
 const createdKey = ref("");
 const managerURL = ref("");
 const synchronizedSecret = ref<SynchronizedSecretIdentity>();
-const secretNameCopied = ref(false);
 const jsonHighlight = ref<HTMLElement>();
-let copiedResetTimer: ReturnType<typeof setTimeout> | undefined;
 
 const pending = computed(() => submissionStage.value !== "");
 const resultVisible = computed(() => resultState.value !== "");
@@ -183,15 +179,6 @@ const jsonError = computed(() => {
   }
 });
 
-const highlightedJSON = computed(() => {
-  let highlighted = "";
-  tokenizeWith(value.value, json, (text, token) => {
-    const escaped = text.replaceAll("&", "&#38;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-    highlighted += token ? `<span class="shj-syn-${token}">${escaped}</span>` : escaped;
-  });
-  return highlighted || " ";
-});
-
 const formValid = computed(() => {
   if (value.value === "" || jsonError.value) return false;
   if (destination.value === "docker") return name.value.trim() !== "";
@@ -233,7 +220,6 @@ function resetForm(): void {
   databasePassword.value = "";
   dsnManual.value = false;
   generatedDSN = "";
-  clearCopiedState();
 }
 
 watch(() => props.open, (open) => {
@@ -313,23 +299,6 @@ async function synchronizeCreatedSecret(retry: boolean): Promise<void> {
   }
 }
 
-async function copySynchronizedSecretName(): Promise<void> {
-  if (!synchronizedSecret.value) return;
-  await copyText(synchronizedSecret.value.name);
-  if (copiedResetTimer !== undefined) clearTimeout(copiedResetTimer);
-  secretNameCopied.value = true;
-  copiedResetTimer = setTimeout(() => {
-    secretNameCopied.value = false;
-    copiedResetTimer = undefined;
-  }, 1600);
-}
-
-function clearCopiedState(): void {
-  if (copiedResetTimer !== undefined) clearTimeout(copiedResetTimer);
-  copiedResetTimer = undefined;
-  secretNameCopied.value = false;
-}
-
 async function retrySync(): Promise<void> {
   if (pending.value || resultState.value !== "partial") return;
   await synchronizeCreatedSecret(true);
@@ -375,10 +344,6 @@ async function submit(): Promise<void> {
     }
   }
 }
-
-onUnmounted(() => {
-  clearCopiedState();
-});
 </script>
 
 <template>
@@ -530,14 +495,14 @@ onUnmounted(() => {
             </span>
             <span class="create-secret-dsn-value">
               <input v-model="value" :aria-label="t('secrets.dsnValue')" :type="revealValue ? 'text' : 'password'" spellcheck="false" autocomplete="new-password" :disabled="pending" required @input="dsnManual = true" />
-              <button type="button" class="create-secret-result-copy" :aria-label="t('secrets.copyDsn')" :title="t('secrets.copyDsn')" :disabled="!value || pending" @click="copyText(value)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
-              </button>
+              <AppCopyButton class="create-secret-result-copy" :value="pending || !value ? null : value" :label="t('secrets.copyDsn')" color="var(--muted)" />
             </span>
           </label>
         </div>
         <div v-else class="create-secret-json-editor">
-          <pre ref="jsonHighlight" class="create-secret-json-highlight" aria-hidden="true" v-html="highlightedJSON" />
+          <div ref="jsonHighlight" class="create-secret-json-highlight" aria-hidden="true">
+            <AppCodeBlock :code="value || ' '" language="json" wrap />
+          </div>
           <textarea
             v-model="value"
             class="create-secret-value create-secret-value--json"
@@ -596,17 +561,14 @@ onUnmounted(() => {
           <code>{{ synchronizedSecret?.name || resultExternalPath }}</code>
           <small v-if="resultState === 'success' && !synchronizedSecret">{{ t('secrets.unknownSwarmResource') }}</small>
         </div>
-        <button
+        <AppCopyButton
           v-if="synchronizedSecret"
-          type="button"
           class="create-secret-result-copy"
-          :aria-label="secretNameCopied ? t('secrets.swarmNameCopied') : t('secrets.copySwarmName')"
-          :title="secretNameCopied ? t('common.copied') : t('secrets.copySwarmName')"
-          @click="copySynchronizedSecretName"
-        >
-          <svg v-if="secretNameCopied" class="create-secret-result-copy-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7" /></svg>
-          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
-        </button>
+          :value="synchronizedSecret.name"
+          :label="t('secrets.copySwarmName')"
+          :copied-label="t('secrets.swarmNameCopied')"
+          color="var(--muted)"
+        />
       </div>
 
       <dl class="create-secret-result-details">
@@ -727,9 +689,7 @@ onUnmounted(() => {
 .create-secret-json-highlight { position: absolute; z-index: 0; inset: 0; margin: 0; overflow: hidden; padding: 11px 13px; color: var(--text); font: inherit; font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .82rem; line-height: 1.45; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
 .create-secret-value--json { position: relative; z-index: 1; min-height: 132px; background: transparent; color: transparent; caret-color: var(--text); tab-size: 2; overflow-wrap: anywhere; }
 .create-secret-value--json::selection { background: var(--surface-selected-strong); color: transparent; }
-.create-secret-json-highlight :deep(.shj-syn-str) { color: var(--syntax-string); }
-.create-secret-json-highlight :deep(.shj-syn-num), .create-secret-json-highlight :deep(.shj-syn-bool), .create-secret-json-highlight :deep(.shj-syn-type) { color: var(--syntax-number); }
-.create-secret-json-highlight :deep(.shj-syn-var) { color: var(--syntax-variable); }
+.create-secret-json-highlight :deep(.sd-code-block) { overflow: visible; font: inherit; }
 .create-secret-stage { display: flex; align-items: center; gap: 7px; margin: 0 2px; color: var(--muted); font-size: .78rem; }
 .create-secret-spinner { display: inline-block; width: 14px; height: 14px; flex: 0 0 auto; border: 2px solid var(--border-strong); border-top-color: var(--info); border-radius: 50%; animation: create-secret-spin .75s linear infinite; }
 .create-secret-inline-error { margin: -2px 0 0; color: var(--error); font-size: .78rem; overflow-wrap: anywhere; }
@@ -753,11 +713,6 @@ onUnmounted(() => {
 .create-secret-result-secret span, .create-secret-result-secret small { color: var(--muted); font-size: .72rem; }
 .create-secret-result-secret > div > code { color: var(--text); font-size: .88rem; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 .create-secret-result-secret small code { color: var(--text); font-size: inherit; }
-.create-secret-result-copy { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); padding: 0; transform: none; filter: none; }
-.create-secret-result-copy:hover { background: var(--surface-hover); color: var(--text); transform: none; filter: none; }
-.create-secret-result-copy:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 1px; }
-.create-secret-result-copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.create-secret-result-copy .create-secret-result-copy-check { color: var(--success); stroke-width: 2; }
 .create-secret-result-details { margin: 0; border-bottom: 1px solid var(--border-default); }
 .create-secret-result-details > div { display: grid; grid-template-columns: minmax(190px, 1fr) minmax(0, 1.2fr); align-items: center; gap: 16px; min-height: 52px; border-top: 1px solid var(--border-default); padding: 9px 2px; }
 .create-secret-result-details > div + div { border-top: 1px solid var(--border-default); }

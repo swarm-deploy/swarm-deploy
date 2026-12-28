@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { enumLabel, formatNumber, locale, plural, t } from "../../i18n";
-import json from "@speed-highlight/core/languages/json.js";
-import { tokenizeWith } from "@speed-highlight/core/tokenize";
 import { computed, nextTick, onMounted, onBeforeUnmount, ref } from "vue";
 
 import AppButton from "../common/AppButton.vue";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AppSelect from "../common/AppSelect.vue";
-import { AppTabList } from "@swarm-deploy/uikit/source";
+import { AppCodeBlock, AppTabList, AppTooltip } from "@swarm-deploy/uikit/source";
 import SeverityIcon from "../common/SeverityIcon.vue";
 import { openTaskLogsStream } from "../../api/overview";
 import type { TaskLogCountsEvent, TaskLogEvent, TaskLogLevel } from "../../api/types";
 import { useConfigStore } from "../../stores/config";
-import { copyText } from "../../utils/clipboard";
 
 const props = defineProps<{
   taskId: string;
@@ -44,7 +41,6 @@ const showEarlier = ref(false);
 const openLog = ref<number | null>(null);
 const detailView = ref("fields");
 const searchQuery = ref("");
-const copiedLogKey = ref("");
 const taskLogLevels: TaskLogLevel[] = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"];
 const taskLogLevelFilters: Array<{ id: string; label: string; levels: TaskLogLevel[] }> = [
   { id: "error", label: t("common.error"), levels: ["ERROR", "FATAL"] },
@@ -137,11 +133,6 @@ const detailTabs = computed(() => {
   return tabs;
 });
 const detailJson = computed(() => selectedLog.value ? JSON.stringify(logFields(selectedLog.value), null, 2) : "");
-const jsonTokens = computed(() => {
-  const tokens: Array<{ text: string; kind: string | undefined }> = [];
-  tokenizeWith(detailJson.value, json, (text, kind) => tokens.push({ text, kind }));
-  return tokens;
-});
 
 function closeStream(): void {
   stream?.close();
@@ -182,7 +173,6 @@ function startStream(): void {
   firstVisibleLog.value = 0;
   showEarlier.value = false;
   openLog.value = null;
-  copiedLogKey.value = "";
   error.value = "";
   ended.value = false;
   loading.value = true;
@@ -342,11 +332,6 @@ function toggleDetails(entry: LogEntry): void {
   if (openLog.value !== null) autoScroll.value = false;
 }
 
-async function copyLogValue(value: string, key: string): Promise<void> {
-  await copyText(value);
-  copiedLogKey.value = key;
-}
-
 onMounted(startStream);
 onBeforeUnmount(closeStream);
 
@@ -393,19 +378,19 @@ defineExpose({ focusSearch, dismissLogSelect });
             <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
           </template>
         </AppSelect>
-        <AppButton
+        <AppTooltip :as="AppButton"
           variant="secondary"
-          class="task-logs-mode-button app-tooltip"
+          class="task-logs-mode-button"
           :aria-pressed="parseLogs"
           :aria-label="t('logs.parsedLogs')"
-          :data-tooltip="parseLogs ? t('logs.parsed') : t('common.raw')"
+          :text="parseLogs ? t('logs.parsed') : t('common.raw')"
           @click="toggleLogView"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect v-if="parseLogs" x="3" y="3" width="18" height="18" rx="2" />
             <path :d="parseLogs ? 'M9 3v18M3 9h18' : 'm4 17 6-6-6-6M12 19h8'" />
           </svg>
-        </AppButton>
+        </AppTooltip>
         <button
           type="button"
           class="live-indicator task-logs-live"
@@ -434,19 +419,19 @@ defineExpose({ focusSearch, dismissLogSelect });
         <span v-if="parseLogs">{{ t('logs.level') }}</span>
         <span class="task-log-message-column">
           {{ t('common.message') }}
-          <button
+          <AppTooltip as="button"
             type="button"
-            class="task-log-wrap-button app-tooltip"
+            class="task-log-wrap-button"
             :aria-pressed="wrapLines"
             :aria-label="t('logs.wrap')"
-            :data-tooltip="t('logs.wrap')"
+            :text="t('logs.wrap')"
             @click="wrapLines = !wrapLines"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path v-if="wrapLines" d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-4m2-2-2 2 2 2M3 18h7" />
               <path v-else d="M3 6h18M3 10h18M3 14h18M3 18h18" />
             </svg>
-          </button>
+          </AppTooltip>
         </span>
       </div>
       <div ref="viewer" class="task-logs-viewer" role="region" :aria-label="t('logs.entries')" tabindex="0" @scroll="handleScroll">
@@ -488,13 +473,15 @@ defineExpose({ focusSearch, dismissLogSelect });
             <div v-if="parseLogs && openLog === entry.id" class="task-log-detail-panel">
               <div class="task-log-detail-controls">
                 <AppTabList v-model="detailView" :tabs="detailTabs" :label="t('logs.detailView')" density="compact" />
-                <AppButton
-                  variant="secondary" compact class="task-log-copy"
-                  @click="copyLogValue(detailView === 'raw' ? rawLog(entry) : detailJson, `${detailView}-${entry.id}`)"
+                <AppCopyButton
+                  :key="detailView"
+                  show-label
+                  class="task-log-copy"
+                  :value="detailView === 'raw' ? rawLog(entry) : detailJson"
+                  :label="detailView === 'raw' ? t('logs.copyRaw') : t('logs.copyJson')"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
-                  {{ copiedLogKey === `${detailView}-${entry.id}` ? t('common.copied') : detailView === "raw" ? t('logs.copyRaw') : t('logs.copyJson') }}
-                </AppButton>
+                </AppCopyButton>
               </div>
 
               <div
@@ -521,10 +508,8 @@ defineExpose({ focusSearch, dismissLogSelect });
                     </dd>
                   </div>
                 </dl>
-                <pre v-else-if="detailView === 'json'" class="task-log-json"><code><span
-                  v-for="(token, index) in jsonTokens" :key="index" :class="token.kind && `shj-syn-${token.kind}`"
-                >{{ token.text }}</span></code></pre>
-                <pre v-else class="task-log-json"><code>{{ rawLog(entry) }}</code></pre>
+                <AppCodeBlock v-else-if="detailView === 'json'" class="task-log-json" language="json" :code="detailJson" />
+                <AppCodeBlock v-else class="task-log-json" :code="rawLog(entry)" />
               </div>
             </div>
           </li>

@@ -85,7 +85,7 @@ Tool access is configurable through an allow-list. User input is checked for pro
 The UI and REST API are served by the same web server. The UI includes:
 
 - stack overview and sync state,
-- desired/live stack manifests,
+- desired and live stack manifests with a **Copy** button for the YAML on the selected tab,
 - service catalog and service details,
 - service dependency graph,
 - cluster resources: nodes, networks, and secrets,

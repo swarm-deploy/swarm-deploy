@@ -7,7 +7,7 @@ import { fetchNetwork } from "../api/cluster";
 import { fetchServices } from "../api/services";
 import type { NetworkInfo, ServiceInfo } from "../api/types";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import { AppPanel, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppPanel, AppTable, AppTableEmpty, AppTooltip } from "@swarm-deploy/uikit/source";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { usePageStore } from "../stores/page";
 import { formatDate } from "../utils/format";
@@ -109,13 +109,13 @@ onUnmounted(() => {
         <div class="network-heading-metadata">
           <span>{{ network.driver || t('common.notApplicable') }}</span>
           <span>{{ enumLabel('networkScopes', network.scope, network.scope || t('common.notApplicable')) }}</span>
-          <span
+          <AppTooltip
             v-if="network.managed"
-            class="network-managed app-tooltip network-managed-tooltip"
+            class="network-managed"
             tabindex="0"
             :aria-label="`${t('networks.managed')}: ${t('networks.managedHint')}`"
-            :data-tooltip="t('networks.managedHint')"
-          >{{ t('networks.managed') }} <span aria-hidden="true">ⓘ</span></span>
+            :text="t('networks.managedHint')"
+          >{{ t('networks.managed') }} <span aria-hidden="true">ⓘ</span></AppTooltip>
           <RouterLink
             v-if="network.stack_name"
             class="service-inline-link"
@@ -200,7 +200,6 @@ onUnmounted(() => {
 .network-heading-metadata > * + *::before { content: ""; display: inline-block; width: 1px; height: 12px; margin: 0 10px; vertical-align: -2px; background: var(--border-subtle); }
 .network-managed { display: inline-flex; align-items: center; gap: 3px; border-radius: 4px; color: var(--muted); cursor: help; font-size: .75rem; font-weight: 600; }
 .network-managed:focus { outline: 2px solid var(--interactive-primary); outline-offset: 2px; }
-.network-managed:focus::after { opacity: 1; transform: translate(-50%, 0); }
 .network-dossier { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; }
 .network-addressing { border-inline-start: 1px solid var(--border-subtle); padding-inline-start: 24px; }
 .network-section { min-width: 0; border: 0; background: transparent; box-shadow: none; }

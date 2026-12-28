@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppSearch, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppSearch, AppTable, AppTableEmpty, AppTooltip } from "@swarm-deploy/uikit/source";
 import { enumLabel, plural, t } from "../i18n";
 import { computed, onMounted, ref } from "vue";
 
@@ -183,12 +183,12 @@ onMounted(() => {
             <th class="networks-desktop-cell">{{ t('networks.internal') }}</th>
             <th class="networks-desktop-cell">{{ t('networks.ingress') }}</th>
             <th class="networks-desktop-cell">
-              <span
-                class="networks-managed-label app-tooltip network-managed-tooltip"
+              <AppTooltip
+                class="networks-managed-label"
                 tabindex="0"
                 :aria-label="`${t('networks.managed')}: ${t('networks.managedHint')}`"
-                :data-tooltip="t('networks.managedHint')"
-              >{{ t('networks.managed') }} <span aria-hidden="true">ⓘ</span></span>
+                :text="t('networks.managedHint')"
+              >{{ t('networks.managed') }} <span aria-hidden="true">ⓘ</span></AppTooltip>
             </th>
             <th class="networks-desktop-cell">{{ t('common.labels') }}</th>
             <th v-if="hasOptionsColumn" class="networks-desktop-cell">{{ t('networks.options') }}</th>
@@ -247,12 +247,12 @@ onMounted(() => {
                   <div><dt>{{ t('networks.ingress') }}:</dt><dd>{{ boolText(network.ingress) }}</dd></div>
                   <div>
                     <dt>
-                      <span
-                        class="networks-managed-label app-tooltip network-managed-tooltip"
+                      <AppTooltip
+                        class="networks-managed-label"
                         tabindex="0"
                         :aria-label="`${t('networks.managed')}: ${t('networks.managedHint')}`"
-                        :data-tooltip="t('networks.managedHint')"
-                      >{{ t('networks.managed') }} <span aria-hidden="true">ⓘ</span></span>:
+                        :text="t('networks.managedHint')"
+                      >{{ t('networks.managed') }} <span aria-hidden="true">ⓘ</span></AppTooltip>:
                     </dt>
                     <dd>{{ boolText(network.managed) }}</dd>
                   </div>
@@ -342,11 +342,6 @@ onMounted(() => {
 .networks-managed-label:focus {
   outline: 2px solid var(--interactive-primary);
   outline-offset: 2px;
-}
-
-.networks-managed-label:focus::after {
-  opacity: 1;
-  transform: translate(-50%, 0);
 }
 
 @container networks (max-width: 560px) {
@@ -441,15 +436,6 @@ onMounted(() => {
   .networks-mobile-flags dd {
     margin: 0;
     color: var(--text);
-  }
-
-  .networks-mobile-flags .networks-managed-label::after {
-    left: 0;
-    transform: translate(0, -4px);
-  }
-
-  .networks-mobile-flags .networks-managed-label:is(:hover, :focus)::after {
-    transform: translate(0, 0);
   }
 
   .networks-mobile-details {

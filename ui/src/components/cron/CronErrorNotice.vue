@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { AppNotice } from "@swarm-deploy/uikit/source";
 import { computed } from "vue";
 import { ApiError } from "../../api/client";
 import { enumLabel, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
-import AppNotice from "../common/AppNotice.vue";
 
 const props = defineProps<{
   error: unknown;
