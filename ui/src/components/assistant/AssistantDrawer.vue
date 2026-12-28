@@ -6,6 +6,7 @@ import { assistantArtifactQuery, assistantQuery, openNewAssistantChat } from "..
 import { generateAssistantPostmortem, getAssistantSuggestions } from "../../api/assistant";
 import { ApiError } from "../../api/client";
 import { assistantContextKey, useAssistantContext } from "../../composables/useAssistantContext";
+import { useLongPress } from "../../composables/useLongPress";
 import { useShare } from "../../composables/useShare";
 import { locale, t } from "../../i18n";
 import type { AssistantChatSummary, AssistantSelectionOption, AssistantSuggestion } from "../../api/types";
@@ -135,7 +136,9 @@ const artifactReturnID = ref("");
 let artifactFocusObserver: MutationObserver | undefined;
 let artifactFocusTimer: number | undefined;
 const mobileActionsMedia = window.matchMedia("(max-width: 640px)");
-const mobileActions = ref(mobileActionsMedia.matches);
+const compactActions = ref(mobileActionsMedia.matches);
+const { enabled: touchActions, bindLongPress } = useLongPress(id => openChatActions(id, null));
+const mobileActions = computed(() => compactActions.value || touchActions.value);
 const selectedActionsChat = computed(() => chats.value.find((chat) => chat.id === actionsChatID.value));
 const linkedReplySequence = computed(() => {
   const reply = route.query.reply;
@@ -443,11 +446,12 @@ async function shareReply(message: AssistantMessage) {
 }
 
 function updateMobileActions(event: MediaQueryListEvent): void {
-  mobileActions.value = event.matches;
+  compactActions.value = event.matches;
 }
 
 function closeChatActions(): void {
   const trigger = actionsAnchor.value;
+  actionsAnchor.value = null;
   actionsChatID.value = "";
   actionsTitleEditing.value = false;
   shareErrorChatID.value = "";
@@ -466,11 +470,14 @@ const removeActionsNavigationGuard = router.beforeEach(() => {
 });
 
 function toggleChatActions(chatID: string, event: MouseEvent): void {
-  const trigger = event.currentTarget as HTMLElement;
   if (actionsChatID.value === chatID) {
     closeChatActions();
     return;
   }
+  openChatActions(chatID, event.currentTarget as HTMLElement);
+}
+
+function openChatActions(chatID: string, trigger: HTMLElement | null): void {
   actionsAnchor.value = trigger;
   actionsChatID.value = chatID;
   shareErrorChatID.value = "";
@@ -1026,6 +1033,7 @@ function renderMessageText(role: string, text: string): string {
             <button
               type="button"
               class="assistant-history-open"
+              v-bind="bindLongPress(chat.id)"
               :title="chat.title"
               :aria-label="chat.unread ? t('assistant.unreadChat', { title: chat.title }) : undefined"
               @click="openChat(chat.id)"
@@ -1286,6 +1294,7 @@ function renderMessageText(role: string, text: string): string {
     />
     <AssistantChatActionsSheet
       v-if="selectedActionsChat && mobileActions"
+      :opened-by-hold="!actionsAnchor"
       ref="actionsSheet"
       :chat="selectedActionsChat"
       :share-supported="shareSupported"

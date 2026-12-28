@@ -5,15 +5,19 @@ import { computed } from "vue";
 import type { StackView } from "../../api/types";
 import { stackSyncStatus } from "../../utils/stackStatus";
 import { formatDate, shortCommitHash } from "../../utils/format";
+import DeploymentIcon from "./DeploymentIcon.vue";
+import AppDrawer from "../common/AppDrawer.vue";
 import AppCard from "../common/AppCard.vue";
 import AppStatusBadge from "../common/AppStatusBadge.vue";
 
 const props = defineProps<{
   stack: StackView;
   serviceCount: number;
+  actionsOpen: boolean;
 }>();
 
 const emit = defineEmits<{
+  closeActions: [];
   compare: [stackName: string, composeFile: string | undefined];
   commit: [commitHash: string];
   pause: [stackName: string];
@@ -129,11 +133,35 @@ function formatLastDeploy(raw: string | undefined): string {
         <span>{{ syncActionText }}</span>
       </button>
     </footer>
+
+    <Teleport v-if="actionsOpen" to="body">
+      <AppDrawer
+        open mobile-viewport-edge opened-by-hold
+        labelledby="stack-actions-title" @close="emit('closeActions')"
+      >
+        <template #title><h2 id="stack-actions-title" tabindex="-1">{{ stack.name }}</h2></template>
+        <div class="app-drawer-action-list">
+          <button type="button" @click="emit('closeActions'); emit('compare', stack.name, stack.compose_file)">
+            <DeploymentIcon name="config" />{{ t('stack.compareState') }}
+          </button>
+          <button type="button" @click="emit('closeActions'); emit('pause', stack.name)">
+            <DeploymentIcon name="clock" />{{ syncActionLabel }}
+          </button>
+          <button v-if="stack.last_commit" type="button" @click="emit('closeActions'); emit('commit', stack.last_commit)">
+            <DeploymentIcon name="commit" />{{ t('common.openCommit', { commit: shortCommitHash(stack.last_commit) }) }}
+          </button>
+        </div>
+      </AppDrawer>
+    </Teleport>
   </AppCard>
 </template>
 
 <style scoped>
 .overview-stack-card { position: relative; }
+.overview-stack-card.long-press-target { min-height: auto; padding-bottom: 14px; }
+.long-press-target .stack-card-link { -webkit-touch-callout: none; -webkit-user-drag: none; }
+.long-press-target .overview-stack-card-actions:not(:focus-within) { position: absolute; clip-path: inset(50%); }
+#stack-actions-title { overflow-wrap: anywhere; outline: none; }
 .stack-card-link { color: inherit; text-decoration: none; }
 .stack-card-link::after { content: ""; position: absolute; inset: 0; }
 .stack-card-link:focus-visible { outline: none; }

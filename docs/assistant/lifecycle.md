@@ -101,7 +101,8 @@ chat adds tokens to its original bucket.
 
 ## Downloading a chat
 
-In chat history, open **…** next to a conversation and select **Download Markdown**.
+In chat history, press and hold the conversation on a phone or open **…**
+next to it on desktop. Select **Download Markdown**.
 The file includes saved messages, token totals when available, visible activity, reply
 options and artifact links. It marks a reply that is still in progress. Downloading preserves
 the read status and does not call the model. Internal tool arguments and results are excluded.

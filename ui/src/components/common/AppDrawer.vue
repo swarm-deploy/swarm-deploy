@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   keepMounted?: boolean;
   busy?: boolean;
   initialFocus?: string;
+  openedByHold?: boolean;
   mobileViewportEdge?: boolean;
   mobileFullscreen?: boolean;
   showClose?: boolean;
@@ -40,7 +41,7 @@ const { close, closeButton, dialog, forgetReturnFocus, inactive } = useDialog({
   open: () => props.open,
   closeDisabled: () => props.closeDisabled ?? false,
   closeOnEscape: () => props.closeOnEscape,
-  initialFocus: () => props.initialFocus,
+  initialFocus: () => props.openedByHold ? ".app-drawer-title h2" : props.initialFocus,
   onClose: () => emit("close"),
   onEscape: (event) => emit("escape", event),
 });
@@ -87,7 +88,9 @@ function finishDrag(event: PointerEvent): void {
 
 watch(() => props.open, (open) => {
   if (!open) resetDrag();
-});
+  // A touch hold has no button to restore. Avoid refocusing a previous input or row.
+  if (open && props.openedByHold) forgetReturnFocus();
+}, { immediate: true });
 
 defineExpose({ forgetReturnFocus });
 </script>
@@ -253,6 +256,28 @@ defineExpose({ forgetReturnFocus });
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+.app-drawer-body :deep(.app-drawer-action-list) {
+  display: grid;
+  padding: 4px 8px max(8px, env(safe-area-inset-bottom));
+}
+
+.app-drawer-body :deep(.app-drawer-action-list > button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: .95rem;
+  text-align: left;
+}
+
+.app-drawer-body :deep(.app-drawer-action-list > button:hover) { background: var(--surface-hover); }
+.app-drawer-body :deep(.app-drawer-action-list > button:focus-visible) { outline: 2px solid var(--accent-focus); }
 
 .app-drawer-footer {
   flex: 0 0 auto;
