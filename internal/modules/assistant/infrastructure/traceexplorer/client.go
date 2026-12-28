@@ -128,7 +128,9 @@ func (c *Client) Operations(ctx context.Context, name string, limit *uint32) (js
 	if len(r.Operations) > int(n) {
 		return nil, errInvalidResponse
 	}
-	return object(map[string]any{"operations": r.Operations, "completeness": r.Completeness.String()})
+	return object(map[string]any{
+		"service_name": name, "operations": r.Operations, "completeness": r.Completeness.String(),
+	})
 }
 
 // Search applies exact filters without following candidate IDs.

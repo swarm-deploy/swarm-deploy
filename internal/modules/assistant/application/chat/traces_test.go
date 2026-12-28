@@ -96,6 +96,7 @@ func TestTraceToolsThroughChat(t *testing.T) {
 	found := false
 	for _, span := range recorder.Ended() {
 		assert.NotContains(t, fmt.Sprint(span.Attributes(), span.Events()), traceMarker)
+		assert.NotContains(t, fmt.Sprint(span.Attributes(), span.Events(), span.Status()), "TRACE_SECRET_812")
 		if span.Name() == "tool trace_get" {
 			found = true
 		}
@@ -132,6 +133,7 @@ func runTraceChat(t *testing.T, client *traceexplorer.Client, live bool) {
 			step++
 			for _, msg := range req.Messages {
 				assert.NotContains(t, msg.Content, "TRACE_SECRET_812")
+				assert.NotContains(t, fmt.Sprint(msg.ToolCalls), "TRACE_SECRET_812")
 				assert.NotContains(t, msg.Content, "INSERT INTO orders VALUES")
 			}
 			attached := slices.ContainsFunc(req.Tools, func(tool domain.ModelTool) bool { return tool.Name == "trace_get" })
@@ -141,13 +143,21 @@ func runTraceChat(t *testing.T, client *traceexplorer.Client, live bool) {
 				return call("load", engine.ToolLoadToolName, `{"names":["traces"]}`)
 			case 2:
 				assert.True(t, attached)
-				return domain.CompletionResponse{ToolCalls: []domain.ModelToolCall{
+				calls := []domain.ModelToolCall{
 					{ID: "services", Name: "trace_service_list", Arguments: `{"limit":10}`},
 					{ID: "ops", Name: "trace_operation_list", Arguments: `{"service_name":"checkout"}`},
-				}}, nil
+				}
+				if !live {
+					calls = append(calls, domain.ModelToolCall{ID: "invalid", Name: "trace_search", Arguments: `{"service_name":"checkout","from":"TRACE_SECRET_812","to":"2026-01-01T00:10:00Z"}`})
+				}
+				return domain.CompletionResponse{ToolCalls: calls}, nil
 			case 3:
+				if !live {
+					assert.Contains(t, toolResultContent(t, req, "invalid"), "invalid trace tool arguments")
+				}
 				assert.Contains(t, toolResultContent(t, req, "services"), "checkout")
 				assert.Contains(t, toolResultContent(t, req, "ops"), "POST /orders")
+				assert.Contains(t, toolResultContent(t, req, "ops"), "checkout")
 				now := time.Now().UTC()
 				return call("search", "trace_search", fmt.Sprintf(`{"service_name":"checkout","from":"%s","to":"%s"}`, now.Add(-time.Hour).Format(time.RFC3339), now.Add(time.Minute).Format(time.RFC3339)))
 			case 4:
