@@ -1137,6 +1137,7 @@ onUnmounted(() => {
 .realtime-task-message-row--error > td { color: var(--error); }
 .realtime-task-message-row--warning > td { color: var(--warning); }
 
+:deep(.realtime-task-drawer) { padding-bottom: var(--mobile-navigation-height); }
 .realtime-task-drawer-title { min-width: 0; display: grid; gap: 2px; }
 .realtime-task-drawer-title span { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; }
 .realtime-task-drawer-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
