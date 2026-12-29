@@ -3,47 +3,36 @@ package tools
 import (
 	"context"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
-	"errors"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
 
-// An explicit null is not an omitted filter. Dropping span_ids, in particular,
-// would turn a selected-span lookup into a broader compressed read.
-var traceRequestOptions = json.JoinOptions(json.RejectUnknownMembers(true),
-	json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, _ any) error {
-		if dec.PeekKind() == 'n' {
-			return errors.New("null trace argument")
-		}
-		return errors.ErrUnsupported
-	})),
-)
-
-// TraceReader returns bounded, model-safe JSON objects. It exposes no raw trace read.
+// TraceReader returns bounded JSON objects. It exposes no raw trace read.
 type TraceReader interface {
 	// Search returns trace candidates and the filters applied.
 	Search(context.Context, domain.TraceSearch) (jsontext.Value, error)
-	// Read returns a compressed view or selected safe spans.
+	// Read returns a compressed view or selected full spans.
 	Read(context.Context, domain.TraceRead) (jsontext.Value, error)
 	// Services discovers OTel service names.
-	Services(context.Context, *uint32) (jsontext.Value, error)
+	Services(context.Context, *uint32, uint32) (jsontext.Value, error)
 	// Operations discovers operation names under one OTel service.
-	Operations(context.Context, string, *uint32) (jsontext.Value, error)
+	Operations(context.Context, string, *uint32, uint32) (jsontext.Value, error)
 }
 
 type traceServiceList struct {
 	// Limit bounds service names.
-	Limit *uint32 `json:"limit"`
+	Limit  *uint32 `json:"limit"`
+	Offset uint32  `json:"offset"`
 }
 
 type traceOperationList struct {
 	// ServiceName is an OTel service.name.
 	ServiceName string `json:"service_name"`
 	// Limit bounds operation names.
-	Limit *uint32 `json:"limit"`
+	Limit  *uint32 `json:"limit"`
+	Offset uint32  `json:"offset"`
 }
 
 func traceTool[Query any](
@@ -66,24 +55,28 @@ func traceTool[Query any](
 }
 
 func newTraceTools(r TraceReader) []routing.Tool {
-	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": domain.MaxTraceResults}
+	limit := map[string]any{"type": "integer", "minimum": 1}
+	offset := map[string]any{"type": "integer", "minimum": 0, "description": "Skip this many names to read the next page."}
 	service := map[string]any{"type": "string", "description": "Exact OTel service.name, independent of Swarm names."}
 	timestamp := map[string]any{"type": "string", "format": "date-time", "description": "UTC RFC3339 timestamp."}
-	attrs := map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}
+	attrs := map[string]any{
+		"type": "object", "additionalProperties": map[string]any{"type": []string{"string", "boolean", "number"}},
+	}
 	return []routing.Tool{
 		traceTool(config.AssistantToolNameTraceServiceList,
 			"Discover OTel service names before searching when only a Swarm service is known.",
-			nil, map[string]any{"limit": limit}, func(ctx context.Context, q traceServiceList) (jsontext.Value, error) {
-				return r.Services(ctx, q.Limit)
+			nil, map[string]any{"limit": limit, "offset": offset},
+			func(ctx context.Context, q traceServiceList) (jsontext.Value, error) {
+				return r.Services(ctx, q.Limit, q.Offset)
 			}),
 		traceTool(config.AssistantToolNameTraceOperationList, "List OTel operations of one service.",
-			[]string{"service_name"}, map[string]any{"limit": limit, "service_name": service},
+			[]string{"service_name"}, map[string]any{"limit": limit, "offset": offset, "service_name": service},
 			func(ctx context.Context, q traceOperationList) (jsontext.Value, error) {
-				return r.Operations(ctx, q.ServiceName, q.Limit)
+				return r.Operations(ctx, q.ServiceName, q.Limit, q.Offset)
 			}),
 		traceTool(config.AssistantToolNameTraceSearch,
-			"Find slow or failed HTTP requests without a trace ID by OTel service and UTC window up to 24h. "+
-				"Filter by operation, duration or errors. "+
+			"Find slow or failed HTTP requests without a trace ID by OTel service and UTC window. "+
+				"Use exact scalar values for attribute filters. Filter by operation, duration or errors. "+
 				"Match one span and its resource. Inspect relevant candidates only. Compare server spans for latency. "+
 				"Results are unordered. Rank only the observed sample. Time proximity cannot establish causation. Report gaps. "+
 				"Empty results or a failed search cannot rule out errors.",
@@ -99,7 +92,7 @@ func newTraceTools(r TraceReader) []routing.Tool {
 		traceTool(config.AssistantToolNameTraceGet,
 			"Inspect a request by trace_id from a user, log example or search. "+
 				"Find slow spans and verify HTTP 500 or other failures. "+
-				"For details pass original span_ids alone "+
+				"For full details including SQL and events pass original span_ids alone "+
 				"with trace_id, excluding profile and max_bytes. Separate observations from hypotheses and report gaps.",
 			[]string{"trace_id"}, map[string]any{
 				"trace_id": map[string]any{"type": "string", "pattern": "^[a-fA-F0-9]{32}$"},

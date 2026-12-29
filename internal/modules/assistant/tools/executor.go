@@ -346,6 +346,9 @@ func (e *Executor) ExecuteWithUsage(
 	span.SetAttributes(tracing.GenAIToolDescription.String(tool.Definition().Description))
 
 	decodedPayload, err := decodeToolRequestPayload(req.Payload, e.requests[req.ToolName])
+	if body, isString := req.Payload.(string); traceRead && isString && strings.TrimSpace(body) == "null" {
+		err = errors.New("expected argument object")
+	}
 	if err != nil {
 		if traceRead {
 			err = errors.New("invalid trace tool arguments")
@@ -484,10 +487,6 @@ func decodeToolRequestPayload(payload any, requestShape any) (any, error) {
 	}
 
 	options := json.RejectUnknownMembers(true)
-	switch requestShape.(type) {
-	case traceServiceList, traceOperationList, assistantdomain.TraceSearch, assistantdomain.TraceRead:
-		options = traceRequestOptions
-	}
 	decoded := reflect.New(requestType)
 
 	switch raw := payload.(type) {

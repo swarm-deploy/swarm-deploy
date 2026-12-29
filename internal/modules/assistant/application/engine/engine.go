@@ -492,10 +492,6 @@ func (e *Engine) runToolCall(
 	ctx context.Context, state *executionState, toolCall assistantdomain.ModelToolCall, batchSize int,
 ) {
 	record := assistantdomain.ToolCall{Name: toolCall.Name, Arguments: toolCall.Arguments, StartedAt: time.Now().Round(0)}
-	// Trace arguments and results are scoped to this generation. Retain activity only.
-	if config.IsTraceTool(record.Name) {
-		record.Arguments = ""
-	}
 	index := len(state.toolCalls)
 	if state.reportToolCall != nil {
 		state.reportToolCall(index, record, false)
@@ -523,7 +519,7 @@ func (e *Engine) runToolCall(
 	if err != nil {
 		toolResultMessage = toolCallFailure(ctx, toolCall.Name, err)
 		record.Error = toolResultMessage
-	} else if !config.IsTraceTool(record.Name) {
+	} else {
 		record.Result = toolResultMessage
 	}
 	state.toolCalls = append(state.toolCalls, record)

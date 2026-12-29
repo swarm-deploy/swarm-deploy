@@ -79,7 +79,7 @@ built reader. The second checkout is needed only for this optional check.
 
 ```sh
 git clone https://github.com/swarm-deploy/trace-explorer.git ../trace-explorer-test
-git -C ../trace-explorer-test checkout --detach 6b41482796d313396bda68ef18592fc621319b79
+git -C ../trace-explorer-test checkout --detach 1437b15cc4657e8183eec99c8a426fe00002c3b6
 docker build -t trace-explorer:testenv ../trace-explorer-test
 docker compose -p trace-smoke -f testenv/compose.yaml -f testenv/compose.traces.yaml up -d trace-explorer
 export TRACE_LIVE_GRPC=127.0.0.1:19090
@@ -91,8 +91,9 @@ docker compose -p trace-smoke -f testenv/compose.yaml -f testenv/compose.traces.
 The first test sends two synthetic checkouts to Jaeger via OTLP HTTP. The
 second uses scripted model calls and a synthetic Swarm log. Real tools find
 both candidates through gRPC, follow the HTTP 500 log to the failing trace and
-read only the PostgreSQL span for the NOT NULL violation. The model input must
-contain neither the secret marker nor SQL with values. The reader queries
+read only the PostgreSQL span for the NOT NULL violation. The test checks
+that SQL reaches the model and the tool call persists in chat history. A
+follow-up uses the inspected IDs to read the same span again. The reader queries
 Jaeger on port 16686. Keep gRPC private because it also permits raw reads.
 
 For interactive use, uncomment the `integrations` block in

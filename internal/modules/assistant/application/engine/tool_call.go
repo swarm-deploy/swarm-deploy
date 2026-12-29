@@ -160,12 +160,11 @@ func formatToolCallError(toolName string, runErr error) string {
 	)
 }
 
-// Preserve the call ID without replaying invalid arguments. Trace results carry
-// the selected IDs or applied filters, so raw model arguments are unnecessary.
+// Preserve the call ID without replaying invalid arguments.
 func toolCallsForModelHistory(calls []domain.ModelToolCall) []domain.ModelToolCall {
 	history := slices.Clone(calls)
 	for i, call := range history {
-		if config.IsTraceTool(call.Name) || !jsontext.Value(call.Arguments).IsValid() {
+		if !jsontext.Value(call.Arguments).IsValid() {
 			history[i].Arguments = "{}"
 			continue
 		}

@@ -2,6 +2,7 @@ package traceexplorer
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"testing"
@@ -30,7 +31,7 @@ func testClient(t *testing.T, handler grpc.UnaryServerInterceptor) *Client {
 	return client
 }
 
-func TestClientProfilesAndSafeFailures(t *testing.T) {
+func TestClientProfilesAndSourceDiagnostics(t *testing.T) {
 	const id = "0123456789abcdef0123456789abcdef"
 	client := testClient(t, func(_ context.Context, request any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
 		q := request.(*v1.GetCompressedTraceRequest)
@@ -41,11 +42,11 @@ func TestClientProfilesAndSafeFailures(t *testing.T) {
 		case 2:
 			return &v1.GetCompressedTraceResponse{Json: []byte(`{} `)}, nil
 		case 3:
-			return nil, status.Error(codes.NotFound, "sensitive")
+			return nil, status.Error(codes.NotFound, "trace not found")
 		case 4:
-			return nil, status.Error(codes.ResourceExhausted, "sensitive")
+			return nil, status.Error(codes.ResourceExhausted, "response exceeds 16 MiB")
 		case 5:
-			return nil, status.Error(codes.Unavailable, "sensitive")
+			return nil, status.Error(codes.Unavailable, "invalid response from Tempo")
 		}
 		return &v1.GetCompressedTraceResponse{Json: []byte(fmt.Sprintf(`{"trace_id":"%s","profile":"%s","completeness":"unknown","truncated":false}`, id, q.Profile.String()))}, nil
 	})
@@ -57,12 +58,11 @@ func TestClientProfilesAndSafeFailures(t *testing.T) {
 		require.NoError(t, readErr)
 		assert.Contains(t, string(result), tc.want)
 	}
-	for i, want := range []string{"invalid", "invalid", "not found", "limit", "unavailable"} {
+	for i, want := range []string{"invalid", "invalid", "not found", "response exceeds 16 MiB", "invalid response from Tempo"} {
 		budget := uint32(i + 1)
 		result, readErr := client.Read(t.Context(), domain.TraceRead{TraceID: id, MaxBytes: &budget})
 		require.ErrorContains(t, readErr, want)
 		assert.Empty(t, result)
-		assert.NotContains(t, readErr.Error(), "sensitive")
 	}
 }
 
@@ -73,18 +73,19 @@ func TestClientForwardsExactFilters(t *testing.T) {
 		assert.Equal(t, "POST /orders", q.OperationName)
 		assert.Equal(t, uint32(5), q.Limit)
 		assert.Equal(t, time.Millisecond, q.MinDuration.AsDuration())
-		assert.Equal(t, time.Minute, q.To.AsTime().Sub(q.From.AsTime()))
+		assert.Equal(t, 48*time.Hour, q.To.AsTime().Sub(q.From.AsTime()))
 		assert.Equal(t, map[string]string{"docker.swarm.service.name": "api_checkout"}, q.ResourceAttributes)
-		assert.Equal(t, map[string]string{"error.type": "23502"}, q.SpanAttributes)
+		assert.Equal(t, map[string]string{"error.type": "23502", "http.response.status_code": "500", "retry": "false"}, q.SpanAttributes)
+		assert.Equal(t, map[string]string{"http.response.status_code": "int", "retry": "bool"}, q.SpanAttributeTypes)
 		assert.True(t, q.ErrorsOnly)
 		return &v1.SearchTracesResponse{Completeness: v1.Completeness_PARTIAL}, nil
 	})
 	n := uint32(5)
 	result, err := client.Search(t.Context(), domain.TraceSearch{
-		ServiceName: "checkout", OperationName: "POST /orders", From: time.Unix(60, 0), To: time.Unix(120, 0),
+		ServiceName: "checkout", OperationName: "POST /orders", From: time.Unix(60, 0), To: time.Unix(60, 0).Add(48 * time.Hour),
 		Limit: &n, MinDuration: "1ms", ErrorsOnly: true,
-		SpanAttributes:     map[string]string{"error.type": "23502"},
-		ResourceAttributes: map[string]string{"docker.swarm.service.name": "api_checkout"},
+		SpanAttributes:     map[string]json.RawMessage{"error.type": []byte(`"23502"`), "http.response.status_code": []byte("500"), "retry": []byte("false")},
+		ResourceAttributes: map[string]json.RawMessage{"docker.swarm.service.name": []byte(`"api_checkout"`)},
 	})
 	require.NoError(t, err)
 	assert.Contains(t, string(result), `"traces":[]`)
@@ -152,9 +153,9 @@ func TestClientRejectsResponsesOverRequestedLimit(t *testing.T) {
 		}
 	})
 	n := uint32(1)
-	_, err := client.Services(t.Context(), &n)
+	_, err := client.Services(t.Context(), &n, 0)
 	assert.ErrorIs(t, err, errInvalidResponse)
-	_, err = client.Operations(t.Context(), "s1", &n)
+	_, err = client.Operations(t.Context(), "s1", &n, 0)
 	assert.ErrorIs(t, err, errInvalidResponse)
 	_, err = client.Search(t.Context(), domain.TraceSearch{ServiceName: "s1", From: time.Unix(1, 0), To: time.Unix(2, 0), Limit: &n})
 	assert.ErrorIs(t, err, errInvalidResponse)

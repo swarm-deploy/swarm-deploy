@@ -12,7 +12,7 @@ import (
 
 func TestLoadTraceExplorer(t *testing.T) {
 	for _, tc := range []struct{ endpoint, want string }{
-		{"", ""}, {"  trace-explorer:9090  ", "trace-explorer:9090"}, {"[::1]:9090", "[::1]:9090"},
+		{"", ""}, {"infra_trace-explorer:9090", "infra_trace-explorer:9090"}, {"  trace-explorer:9090  ", "trace-explorer:9090"}, {"[::1]:9090", "[::1]:9090"},
 		{"http://store:123", "-"}, {"x:0", "-"}, {"a:65536", "-"}, {":9090", "-"},
 		{"x.invalid", "-"}, {"user:pass@store:9090", "-"}, {"grpc:///store:9090", "-"},
 	} {

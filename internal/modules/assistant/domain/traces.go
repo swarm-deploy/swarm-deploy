@@ -1,10 +1,11 @@
 package domain
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 const (
-	// MaxTraceResults bounds a discovery or search result.
-	MaxTraceResults = 100
 	// MaxTraceBytes bounds the JSON sent to the model.
 	MaxTraceBytes = 1 << 20
 	// MaxTraceSpanIDs bounds one detail lookup.
@@ -25,10 +26,10 @@ type TraceSearch struct {
 	ErrorsOnly bool `json:"errors_only,omitempty"`
 	// MinDuration filters total trace duration, e.g. 10ms.
 	MinDuration string `json:"min_duration,omitempty"`
-	// ResourceAttributes matches exact resource values.
-	ResourceAttributes map[string]string `json:"resource_attributes,omitempty"`
-	// SpanAttributes matches exact span values.
-	SpanAttributes map[string]string `json:"span_attributes,omitempty"`
+	// ResourceAttributes matches exact scalar resource values.
+	ResourceAttributes map[string]json.RawMessage `json:"resource_attributes,omitempty"`
+	// SpanAttributes matches exact scalar span values.
+	SpanAttributes map[string]json.RawMessage `json:"span_attributes,omitempty"`
 	// Limit bounds candidate count.
 	Limit *uint32 `json:"limit,omitempty"`
 }

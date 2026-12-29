@@ -47,8 +47,10 @@ The original results remain available for postmortems. Other tools still accumul
 the request, so the round limit does not cap total input tokens.
 
 Across user messages the model sees up to eight previous messages from both roles, with
-shortened replies and observed platform IDs. Log bodies and trace tool results are excluded from this history.
-The assistant can request fresh evidence when needed.
+shortened replies and observed platform IDs. The summary distinguishes candidate
+trace IDs from inspected traces and their selected span IDs. Full trace calls
+and results remain in storage. The model can use the IDs to fetch details again
+without replaying log and trace bodies in each follow-up.
 
 ## Waiting for a reply
 

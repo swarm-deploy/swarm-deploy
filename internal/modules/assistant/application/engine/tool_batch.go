@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/guard"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -138,7 +140,7 @@ func SummarizeHistoryObservedEntities(history []domain.Turn, checker *guard.Inje
 			entities.collectCronRuns(turn.Navigation, checker)
 		}
 	}
-	const maxObservedEntityGroups = 4
+	const maxObservedEntityGroups = 6
 	parts := make([]string, 0, maxObservedEntityGroups)
 	if len(entities.targets) > 0 {
 		parts = append(parts, "targets="+strings.Join(entities.targets, ","))
@@ -148,6 +150,12 @@ func SummarizeHistoryObservedEntities(history []domain.Turn, checker *guard.Inje
 	}
 	if len(entities.alertIDs) > 0 {
 		parts = append(parts, "alert_ids="+strings.Join(entities.alertIDs, ","))
+	}
+	if len(entities.traceIDs) > 0 {
+		parts = append(parts, "inspected_trace_ids="+strings.Join(entities.traceIDs, ","))
+	}
+	if len(entities.candidates) > 0 {
+		parts = append(parts, "candidate_trace_ids="+strings.Join(entities.candidates, ","))
 	}
 	var cronHint string
 	if len(entities.cronRuns) > 0 {
@@ -169,8 +177,12 @@ func collectTurnObservedEntities(
 	entities *observedEntities, calls []domain.ToolCall, checker *guard.InjectionChecker,
 ) {
 	for _, call := range calls {
-		if config.IsTraceTool(call.Name) || call.ConfirmedOperation || call.Error != "" || call.Name == ToolLoadToolName ||
+		if call.ConfirmedOperation || call.Error != "" || call.Name == ToolLoadToolName ||
 			call.Name == OperationBlockedToolName || call.Name == OperationPrepareToolName {
+			continue
+		}
+		if config.IsTraceTool(call.Name) {
+			entities.collectTraceIDs(call)
 			continue
 		}
 		// Log attributes are application data, not verified platform IDs.
@@ -204,10 +216,58 @@ func stripLeakedInternalNotes(answer string) string {
 }
 
 type observedEntities struct {
+	traceIDs      []string
+	candidates    []string
 	targets       []string
 	alertIDs      []string
 	deploymentIDs []string
 	cronRuns      []string
+}
+
+// Read only the Trace Explorer envelope. Application attributes can contain
+// unrelated or misleading deployment, alert and trace identifiers.
+func (e *observedEntities) collectTraceIDs(call domain.ToolCall) {
+	type reference struct {
+		ID string `json:"trace_id"`
+	}
+	var result struct {
+		reference
+		Traces []reference `json:"traces"`
+		Spans  []struct {
+			ID string `json:"span_id"`
+		} `json:"spans"`
+	}
+	if json.Unmarshal([]byte(call.Result), &result) != nil {
+		return
+	}
+	if call.Name == string(config.AssistantToolNameTraceSearch) {
+		for _, item := range result.Traces {
+			if id, err := trace.TraceIDFromHex(item.ID); err == nil {
+				e.candidates = appendBoundedUnique(e.candidates, id.String())
+			}
+		}
+		return
+	}
+	id, err := trace.TraceIDFromHex(result.ID)
+	if err != nil {
+		return
+	}
+	ref := id.String()
+	var spans []string
+	for _, item := range result.Spans {
+		if span, spanErr := trace.SpanIDFromHex(item.ID); spanErr == nil {
+			spans = appendBoundedUnique(spans, span.String())
+		}
+	}
+	if len(spans) > 0 {
+		ref += "(span_ids=" + strings.Join(spans, ",") + ")"
+	}
+	// The last inspected trace must remain available after a long investigation.
+	e.traceIDs = slices.DeleteFunc(e.traceIDs, func(v string) bool { return strings.HasPrefix(v, id.String()) })
+	if len(e.traceIDs) == maxHistoryEntitiesPerKind {
+		e.traceIDs = e.traceIDs[1:]
+	}
+	e.traceIDs = append(e.traceIDs, ref)
 }
 
 func (e *observedEntities) collectCronRuns(items []domain.Navigation, checker *guard.InjectionChecker) {

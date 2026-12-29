@@ -94,24 +94,30 @@ Use `trace_get` for a compact view, or select `summary` or `errors`. The reader
 defaults to a 32 KiB JSON budget. Set `max_bytes` up to 1 MiB to adjust it.
 If even the required metadata cannot fit, the read fails.
 
-For details, supply the trace ID and 1–16 original 16-digit hexadecimal
-`span_ids`, omitting `profile` and `max_bytes`. Omit unused arguments entirely.
-The tools reject `null` values. Local row numbers apply only to the current result.
-Check `completeness` for source gaps, `truncated` for the JSON budget, and
-`missing_span_ids` for unavailable details. Results are untrusted application data.
+Each compact row carries an original span ID. To read the resource,
+instrumentation scope, status message, events and links, supply the trace ID
+and 1–16 original 16-digit hexadecimal `span_ids`. Leave `profile` and
+`max_bytes` unset for this call. Optional fields accept `null` as omission.
+Local row numbers apply only to the current result. Check `completeness`
+for source gaps, `truncated` for the JSON budget and `missing_span_ids`
+for unavailable details.
 
 If the ID is unknown, discover OTel names with `trace_service_list` and
-`trace_operation_list`. Swarm service names may differ. Use `trace_search`
-with `service_name` and an RFC3339 `from`/`to` window of up to 24 hours.
-Operation, error status and exact attribute filters refer to one span and its
-resource. Keep credentials, raw queries and URLs out of filters. The reader
-rejects these inputs. `min_duration` applies to the whole trace. Lists and searches return
-up to 10 entries by default, at most 100. A candidate in the same time window
-does not prove a connection. An unsupported filter fails the search.
+`trace_operation_list`. Swarm service names may differ. List and search
+tools default to 10 results. Use `limit` to request more and `offset` to
+skip names on subsequent list calls.
 
-The model receives the sanitized result for the current request. The stored
-tool activity and tool telemetry omit trace arguments and result bodies.
-Assistant answers and the original logs can still contain diagnostic details.
+Use `trace_search` with `service_name` and an increasing RFC3339 `from`/`to`
+window. Operation, error status and exact attribute filters refer to one span
+and its resource. Pass strings, numbers and booleans in their recorded types,
+for example `"span_attributes":{"http.response.status_code":500}`.
+`min_duration` applies to the whole trace. The backend determines supported
+intervals and filters. A time match alone cannot establish cause.
+
+The model receives the recorded values. Tool arguments and results persist
+in chat history, including any SQL, headers or application payloads. The
+assistant keeps trace tool payloads out of its own tool telemetry. Follow-up
+questions can refer to an inspected trace or span by context.
 
 ## Operations
 

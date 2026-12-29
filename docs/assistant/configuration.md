@@ -75,10 +75,12 @@ integrations:
     endpoint: trace-explorer:9090
 ```
 
-Use a host and numeric port (1–65535). The connection uses plaintext gRPC.
+Use a host and numeric port (1–65535). Swarm service names with a stack prefix
+such as `infra_trace-explorer:9090` work too. The connection uses plaintext gRPC.
 Restrict network access to trusted clients because the server also offers raw
 trace reads. The assistant uses only [bounded views](tools.md#reading-traces).
-Its allowlist does not protect direct gRPC or external MCP clients.
+Its allowlist applies only to assistant tools. Recorded values, including SQL
+and HTTP headers, can reach the model and persist in chat history.
 
 Omit the endpoint or leave it empty to disable all four tools. A disabled
 assistant opens no connection. If the service is unreachable, reads fail

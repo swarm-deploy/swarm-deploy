@@ -25,7 +25,6 @@ import (
 const (
 	timeout      = 10 * time.Second
 	defaultLimit = 10
-	maxWindow    = 24 * time.Hour
 )
 
 var errInvalidResponse = errors.New("invalid or oversized Trace Explorer response")
@@ -52,34 +51,21 @@ func NewClient(endpoint string) (*Client, error) {
 func (c *Client) Close() error { return c.conn.Close() }
 
 func readError(err error) error {
-	switch status.Code(err) {
-	case codes.Canceled:
+	if status.Code(err) == codes.Canceled {
 		return context.Canceled
-	case codes.DeadlineExceeded:
-		return context.DeadlineExceeded
-	case codes.NotFound:
-		return errors.New("trace not found")
-	case codes.Unimplemented:
-		return errors.New("trace source does not support this operation or exact filter")
-	case codes.InvalidArgument:
-		return errors.New("invalid trace query or identifier")
-	case codes.ResourceExhausted:
-		return errors.New("trace query or result exceeded a limit")
-	case codes.PermissionDenied, codes.Unauthenticated:
-		return errors.New("trace read denied")
-	case codes.Unavailable, codes.Unknown, codes.Internal, codes.DataLoss, codes.Aborted, codes.FailedPrecondition,
-		codes.AlreadyExists, codes.OK, codes.OutOfRange:
-		return errors.New("trace source unavailable. No evidence was obtained")
 	}
-	return errors.New("trace read failed")
+	if status.Code(err) == codes.DeadlineExceeded {
+		return context.DeadlineExceeded
+	}
+	return fmt.Errorf("trace explorer: %w", err)
 }
 
 func pageLimit(limit *uint32) (uint32, error) {
 	if limit == nil {
 		return defaultLimit, nil
 	}
-	if *limit == 0 || *limit > domain.MaxTraceResults {
-		return 0, errors.New("limit must be 1..100")
+	if *limit == 0 {
+		return 0, errors.New("limit must be positive")
 	}
 	return *limit, nil
 }
@@ -93,14 +79,14 @@ func object(fields map[string]any) (jsontext.Value, error) {
 }
 
 // Services lists bounded OTel service names.
-func (c *Client) Services(ctx context.Context, limit *uint32) (jsontext.Value, error) {
+func (c *Client) Services(ctx context.Context, limit *uint32, offset uint32) (jsontext.Value, error) {
 	n, err := pageLimit(limit)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	r, err := c.api.ListServices(ctx, &v1.ListServicesRequest{Limit: n})
+	r, err := c.api.ListServices(ctx, &v1.ListServicesRequest{Limit: n, Offset: offset})
 	if err != nil {
 		return nil, readError(err)
 	}
@@ -111,7 +97,7 @@ func (c *Client) Services(ctx context.Context, limit *uint32) (jsontext.Value, e
 }
 
 // Operations lists OTel operations for one service.
-func (c *Client) Operations(ctx context.Context, name string, limit *uint32) (jsontext.Value, error) {
+func (c *Client) Operations(ctx context.Context, name string, limit *uint32, offset uint32) (jsontext.Value, error) {
 	n, err := pageLimit(limit)
 	if err != nil {
 		return nil, err
@@ -121,7 +107,7 @@ func (c *Client) Operations(ctx context.Context, name string, limit *uint32) (js
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	r, err := c.api.ListOperations(ctx, &v1.ListOperationsRequest{ServiceName: name, Limit: n})
+	r, err := c.api.ListOperations(ctx, &v1.ListOperationsRequest{ServiceName: name, Limit: n, Offset: offset})
 	if err != nil {
 		return nil, readError(err)
 	}
@@ -142,13 +128,20 @@ func (c *Client) Search(ctx context.Context, q domain.TraceSearch) (jsontext.Val
 	q.Limit = &n
 	q.From, q.To = q.From.UTC(), q.To.UTC()
 	if strings.TrimSpace(q.ServiceName) == "" || q.From.IsZero() || q.To.IsZero() ||
-		!q.To.After(q.From) || q.To.Sub(q.From) > maxWindow {
-		return nil, errors.New("service_name and increasing from/to required (maximum 24h)")
+		!q.To.After(q.From) {
+		return nil, errors.New("service_name and increasing from/to required")
 	}
 	req := &v1.SearchTracesRequest{
 		ServiceName: q.ServiceName, From: timestamppb.New(q.From), To: timestamppb.New(q.To),
-		OperationName: q.OperationName, ErrorsOnly: q.ErrorsOnly, ResourceAttributes: q.ResourceAttributes,
-		SpanAttributes: q.SpanAttributes, Limit: n,
+		OperationName: q.OperationName, ErrorsOnly: q.ErrorsOnly, Limit: n,
+	}
+	req.ResourceAttributes, req.ResourceAttributeTypes, err = v1.AttributeFilters(q.ResourceAttributes)
+	if err != nil {
+		return nil, fmt.Errorf("resource_attributes: %w", err)
+	}
+	req.SpanAttributes, req.SpanAttributeTypes, err = v1.AttributeFilters(q.SpanAttributes)
+	if err != nil {
+		return nil, fmt.Errorf("span_attributes: %w", err)
 	}
 	if q.MinDuration != "" {
 		d, parseErr := time.ParseDuration(q.MinDuration)

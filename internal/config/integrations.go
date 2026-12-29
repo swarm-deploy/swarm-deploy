@@ -20,7 +20,7 @@ type TraceExplorerSpec struct {
 	Endpoint string `yaml:"endpoint"`
 }
 
-var traceHostLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+var traceHostLabel = regexp.MustCompile(`^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?$`)
 
 func (s *TraceExplorerSpec) normalizeAndValidate() error {
 	s.Endpoint = strings.TrimSpace(s.Endpoint)

@@ -270,7 +270,7 @@ func redactPostmortemControllerEvidence(message otelhttp.JSONObject) bool {
 			call, _ := raw.(otelhttp.JSONObject)
 			name, _ := call["name"].(string)
 			result, hasResult := call["result"].(string)
-			if !hasResult {
+			if !hasResult && !config.IsTraceTool(name) {
 				continue
 			}
 			switch {

@@ -128,14 +128,9 @@ func runTraceChat(t *testing.T, client *traceexplorer.Client, live bool) {
 		return domain.CompletionResponse{ToolCalls: []domain.ModelToolCall{{ID: id, Name: name, Arguments: args}}}, nil
 	}
 	step := 0
-	model.EXPECT().Complete(gomock.Any(), gomock.Any()).Times(7).DoAndReturn(
+	model.EXPECT().Complete(gomock.Any(), gomock.Any()).Times(10).DoAndReturn(
 		func(_ context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 			step++
-			for _, msg := range req.Messages {
-				assert.NotContains(t, msg.Content, "TRACE_SECRET_812")
-				assert.NotContains(t, fmt.Sprint(msg.ToolCalls), "TRACE_SECRET_812")
-				assert.NotContains(t, msg.Content, "INSERT INTO orders VALUES")
-			}
 			attached := slices.ContainsFunc(req.Tools, func(tool domain.ModelTool) bool { return tool.Name == "trace_get" })
 			switch step {
 			case 1:
@@ -193,13 +188,33 @@ func runTraceChat(t *testing.T, client *traceexplorer.Client, live bool) {
 					assert.Contains(t, result, "PARTIAL")
 				}
 				return call("details", "trace_get", `{"trace_id":"`+traceFailureID+`","span_ids":["`+traceDatabaseID+`"]}`)
+			case 8:
+				assert.Contains(t, req.Messages[0].Content, traceFailureID)
+				assert.Contains(t, req.Messages[0].Content, traceDatabaseID)
+				assert.NotContains(t, req.Messages[0].Content, traceMarker)
+				return call("reload", engine.ToolLoadToolName, `{"names":["traces"]}`)
+			case 9:
+				assert.True(t, attached)
+				return call("again", "trace_get", `{"trace_id":"`+traceFailureID+`","span_ids":["`+traceDatabaseID+`"]}`)
+			case 10:
+				result := toolResultContent(t, req, "again")
+				assert.Contains(t, result, traceDatabaseID)
+				if live {
+					assert.Contains(t, result, "INSERT INTO orders VALUES")
+				}
+				return domain.CompletionResponse{Content: "Same trace."}, nil
 			default:
+				assert.True(t, slices.ContainsFunc(req.Messages, func(m domain.ModelMessage) bool {
+					return slices.ContainsFunc(m.ToolCalls, func(c domain.ModelToolCall) bool {
+						return c.ID == "details" && strings.Contains(c.Arguments, traceDatabaseID)
+					})
+				}))
 				result := toolResultContent(t, req, "details")
 				assert.Contains(t, result, "NOT NULL")
 				assert.Contains(t, result, traceDatabaseID)
 				assert.NotContains(t, result, `"1111111111111111"`)
 				if live {
-					t.Log(toolResultContent(t, req, "compact"), result)
+					assert.Contains(t, result, "INSERT INTO orders VALUES")
 				}
 				return domain.CompletionResponse{Content: "Investigation complete."}, nil
 			}
@@ -213,14 +228,13 @@ func runTraceChat(t *testing.T, client *traceexplorer.Client, live bool) {
 	stored, found, err := history.ReadChat(t.Context(), reply.ConversationID)
 	require.NoError(t, err)
 	require.True(t, found)
-	for _, turn := range stored.Turns {
-		for _, c := range turn.ToolCalls {
-			if config.IsTraceTool(c.Name) {
-				assert.Empty(t, c.Result)
-				assert.Empty(t, c.Arguments)
-			}
-		}
-	}
+	require.True(t, slices.ContainsFunc(stored.Turns, func(turn domain.Turn) bool {
+		return slices.ContainsFunc(turn.ToolCalls, func(c domain.ToolCall) bool {
+			return c.Name == "trace_get" && strings.Contains(c.Arguments, traceDatabaseID) && strings.Contains(c.Result, "NOT NULL")
+		})
+	}))
+	follow := service.Chat(t.Context(), domain.ChatRequest{ConversationID: reply.ConversationID, Message: "What SQL did that span execute?", ReadOnly: true, WaitTimeoutMS: 30000})
+	require.Equal(t, domain.StatusCompleted, follow.Status, follow.ErrorMessage)
 }
 
 func TestTraceToolBoundaries(t *testing.T) {
@@ -228,7 +242,7 @@ func TestTraceToolBoundaries(t *testing.T) {
 		switch q := req.(type) {
 		case *v1.SearchTracesRequest:
 			if q.ErrorsOnly {
-				return nil, status.Error(codes.Unimplemented, "private backend failure")
+				return nil, status.Error(codes.Unimplemented, "Jaeger duration_min applies to spans, not traces")
 			}
 			return &v1.SearchTracesResponse{Completeness: v1.Completeness_UNKNOWN}, nil
 		default:
@@ -269,8 +283,7 @@ func TestTraceToolBoundaries(t *testing.T) {
 	}
 	search.Payload = `{"service_name":"checkout","from":"2026-01-01T00:00:00Z","to":"2026-01-01T00:10:00Z","errors_only":true}`
 	_, err = executor.Execute(t.Context(), search)
-	require.ErrorContains(t, err, "does not support")
-	assert.NotContains(t, err.Error(), "private")
+	require.ErrorContains(t, err, "Jaeger duration_min applies to spans, not traces")
 }
 
 func TestTraceLoadCannotExpandAllowlist(t *testing.T) {
@@ -343,20 +356,40 @@ func TestTraceCancellationReachesSource(t *testing.T) {
 	}
 }
 
-func TestTraceToolsRejectNullWithoutReading(t *testing.T) {
+func TestTraceToolsAcceptOptionalNulls(t *testing.T) {
 	client := localTraceServer(t, func(_ context.Context, req any, _ *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
-		t.Errorf("invalid input unexpectedly reached %T", req)
-		return nil, status.Error(codes.InvalidArgument, "unexpected")
+		switch q := req.(type) {
+		case *v1.ListOperationsRequest:
+			assert.Equal(t, uint32(101), q.Offset)
+			assert.Equal(t, uint32(10), q.Limit)
+			return &v1.ListOperationsResponse{}, nil
+		case *v1.SearchTracesRequest:
+			assert.False(t, q.ErrorsOnly)
+			assert.Equal(t, "int", q.SpanAttributeTypes["code"])
+			assert.Equal(t, "500", q.SpanAttributes["code"])
+			return &v1.SearchTracesResponse{}, nil
+		case *v1.GetCompressedTraceRequest:
+			assert.Equal(t, v1.Profile_COMPACT, q.Profile)
+			return &v1.GetCompressedTraceResponse{Json: []byte(`{"trace_id":"` + traceFailureID + `","completeness":"UNKNOWN","truncated":false}`)}, nil
+		default:
+			t.Fatalf("unexpected %T", req)
+			return nil, nil
+		}
 	})
 	executor := tools.NewExecutor(tools.Dependencies{Traces: client, Metrics: metrics.NopMCP{}})
 	for _, req := range []routing.Request{
+		{ToolName: "trace_operation_list", Payload: `{"service_name":"checkout","limit":null,"offset":101}`},
+		{ToolName: "trace_get", Payload: `{"trace_id":"` + traceFailureID + `","span_ids":null,"max_bytes":null,"profile":null}`},
+		{ToolName: "trace_search", Payload: `{"service_name":"checkout","from":"2026-01-01T00:00:00Z","to":"2026-01-03T00:10:00Z","errors_only":null,"span_attributes":{"code":500}}`},
+	} {
+		_, err := executor.Execute(t.Context(), req)
+		require.NoError(t, err)
+	}
+	for _, req := range []routing.Request{
 		{ToolName: "trace_service_list", Payload: `null`},
-		{ToolName: "trace_operation_list", Payload: `{"service_name":"checkout","limit":null}`},
-		{ToolName: "trace_get", Payload: `{"trace_id":"` + traceFailureID + `","span_ids":null}`},
-		{ToolName: "trace_search", Payload: `{"service_name":"checkout","from":"2026-01-01T00:00:00Z","to":"2026-01-01T00:10:00Z","errors_only":null}`},
 		{ToolName: "trace_search", Payload: `{"service_name":"checkout","from":"2026-01-01T00:00:00Z","to":"2026-01-01T00:10:00Z","span_attributes":{"key":null}}`},
 	} {
 		_, err := executor.Execute(t.Context(), req)
-		assert.ErrorContains(t, err, "invalid trace tool arguments")
+		require.Error(t, err)
 	}
 }
