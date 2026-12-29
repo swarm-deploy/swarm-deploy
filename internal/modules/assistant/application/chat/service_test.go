@@ -1155,6 +1155,52 @@ func newSQLHistory(t *testing.T) *assistantrepository.ConversationHistoryReposit
 	return assistantrepository.NewConversationHistoryRepository(db)
 }
 
+func TestChatAnchorsTimeOncePerTurnWithoutDateTool(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)))
+		zone, err := time.LoadLocation("Europe/Moscow")
+		require.NoError(t, err)
+		ctrl := gomock.NewController(t)
+		executor := routing.NewMockExecutor(ctrl)
+		executor.EXPECT().Definitions().Return([]routing.ToolDefinition{
+			{Name: config.AssistantToolNameAlertList, Tier: routing.ToolTierCore},
+		}).AnyTimes()
+		executor.EXPECT().Execute(gomock.Any(), gomock.Any()).DoAndReturn(
+			func(context.Context, routing.Request) (string, error) {
+				time.Sleep(2 * time.Second)
+				return `{"alerts":[{"id":"alert-9","resource_id":"prod/api"}]}`, nil
+			})
+		var prompts []string
+		model := domain.NewMockCompleter(ctrl)
+		model.EXPECT().Complete(gomock.Any(), gomock.Any()).Times(3).DoAndReturn(
+			func(_ context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+				prompts = append(prompts, req.Messages[0].Content)
+				if len(prompts) == 1 {
+					return domain.CompletionResponse{ToolCalls: []domain.ModelToolCall{
+						{ID: "alerts", Name: "alert_list", Arguments: "{}"},
+					}}, nil
+				}
+				return domain.CompletionResponse{Content: "Found alert-9."}, nil
+			})
+		service := newTestChatService(Config{
+			Localizer: testAssistantTexts(t, "en"), SystemTimezone: zone, Enabled: true,
+			SystemPrompt: "private project instructions", ConversationInMemoryTTL: time.Hour,
+		}, newTestConversationStorage(), serviceStore(t, nil), model, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+		for _, question := range []string{"Check alerts from the last 15 minutes", "What about today?"} {
+			response := service.Chat(t.Context(), domain.ChatRequest{ConversationID: "chat", Message: question, ReadOnly: true})
+			require.Equal(t, domain.StatusCompleted, response.Status)
+		}
+		require.Len(t, prompts, 3)
+		assert.Contains(t, prompts[0], "2026-12-31T23:59:59Z")
+		assert.Contains(t, prompts[0], "Europe/Moscow")
+		assert.Equal(t, prompts[0], prompts[1])
+		assert.Contains(t, prompts[2], "2027-01-01T00:00:01Z")
+		assert.NotContains(t, prompts[2], "2026-12-31T23:59:59Z")
+		assert.Contains(t, prompts[2], "alert-9")
+		assert.True(t, strings.HasSuffix(prompts[2], engine.CustomPromptSuffix("private project instructions")))
+	})
+}
+
 func TestChatKeepsHistoryWhenCacheExpiresDuringGeneration(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

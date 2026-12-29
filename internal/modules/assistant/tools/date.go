@@ -34,9 +34,7 @@ func (d *Date) Definition() routing.ToolDefinition {
 		Name:     config.AssistantToolNameDate,
 		Category: "platform",
 		Description: fmt.Sprintf(
-			"Returns current time in the configured system.timezone (%s) by default. "+
-				"Call before interpreting relative dates such as today, yesterday, this morning, after midnight, "+
-				"or weekdays. Pass timezone only when the user explicitly requests a different IANA timezone.",
+			"Check the current local time, UTC offset and weekday in system.timezone (%s) or a requested IANA timezone.",
 			d.defaultLocation.String(),
 		),
 		ParametersJSONSchema: map[string]any{

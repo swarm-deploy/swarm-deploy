@@ -30,7 +30,7 @@ const (
 //go:embed prompts/base.md
 var basePrompt string
 
-func buildSystemPrompt(customPrompt, catalogPrompt, replyLanguage string, rounds int, readOnly bool) string {
+func buildSystemPrompt(catalogPrompt, replyLanguage string, rounds int, readOnly bool) string {
 	policy := writableAccessPolicy
 	if readOnly {
 		policy = readOnlyAccessPolicy
@@ -42,7 +42,7 @@ func buildSystemPrompt(customPrompt, catalogPrompt, replyLanguage string, rounds
 	if catalogPrompt = strings.TrimSpace(catalogPrompt); catalogPrompt != "" {
 		prompt = fmt.Sprintf("%s\n\n%s", prompt, catalogPrompt)
 	}
-	return prompt + CustomPromptSuffix(customPrompt)
+	return prompt
 }
 
 // CustomPromptSuffix formats optional project-specific instructions appended to the system prompt.
