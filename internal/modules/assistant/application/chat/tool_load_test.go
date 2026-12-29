@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
@@ -17,6 +18,8 @@ import (
 )
 
 func TestToolLoadingAttachesCoreDirectlyAndLoadsExtendedByNameOrCategory(t *testing.T) {
+	const summary = "List Swarm nodes."
+	longDescription := summary + " " + strings.Repeat("машина ", 30) + "detail."
 	definitions := []routing.ToolDefinition{
 		{
 			Name: config.AssistantToolNameTargetResolve, Tier: routing.ToolTierCore, Category: "services",
@@ -28,7 +31,7 @@ func TestToolLoadingAttachesCoreDirectlyAndLoadsExtendedByNameOrCategory(t *test
 		},
 		{
 			Name: config.AssistantToolNameSwarmNodeList, Category: "cluster",
-			Description: "List Swarm nodes.", ParametersJSONSchema: map[string]any{"type": "object"},
+			Description: longDescription, ParametersJSONSchema: map[string]any{"type": "object"},
 		},
 		{
 			Name: config.AssistantToolNameDockerNetworkList, Category: "cluster",
@@ -90,13 +93,19 @@ func TestToolLoadingAttachesCoreDirectlyAndLoadsExtendedByNameOrCategory(t *test
 	assert.NotContains(t, initialTools, engine.OperationBlockedToolName)
 	assert.NotContains(t, initialTools, "swarm_node_list", "extended tools must not be attached on turn 1 before loading")
 	assert.NotContains(t, initialTools, "git_commit_list")
-	assert.Contains(t, requests[0].Messages[0].Content, "[cluster]")
-	assert.Contains(t, requests[0].Messages[0].Content, "swarm_node_list")
+	catalog := requests[0].Messages[0].Content
+	assert.Regexp(t, `\[cluster\]\n[^-\n][^\n]+\n- `, catalog, "explain the category before listing its tools")
+	assert.Contains(t, catalog, "swarm_node_list: "+summary+"\n")
 	assert.Contains(t, requests[0].Messages[0].Content, "[git]")
 	assert.Contains(t, requests[0].Messages[0].Content, "git_commit_list")
 
 	afterLoadTools := capturedToolNames(requests[1])
 	assert.Contains(t, afterLoadTools, "swarm_node_list")
+	for _, tool := range requests[1].Tools {
+		if tool.Function.Name == "swarm_node_list" {
+			assert.Equal(t, longDescription, tool.Function.Description)
+		}
+	}
 	assert.Contains(t, afterLoadTools, "docker_network_list")
 	assert.Contains(t, afterLoadTools, "git_commit_list")
 	assert.Equal(t, []string{"swarm_node_list"}, tools.calls)
@@ -212,6 +221,7 @@ func TestToolLoadingEnforcesAllowedToolSetAndReadOnlyPolicy(t *testing.T) {
 	assert.NotContains(t, attached, "git_commit_list")
 	assert.Contains(t, requests[0].Messages[0].Content, "swarm_node_list")
 	assert.NotContains(t, requests[0].Messages[0].Content, "git_commit_list", "disallowed extended tool must not appear in catalog")
+	assert.NotContains(t, requests[0].Messages[0].Content, "[git]")
 	assert.True(t, requestContains(requests[1], "unavailable or disallowed"))
 	assert.Empty(t, tools.calls)
 }

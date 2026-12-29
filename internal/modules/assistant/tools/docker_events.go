@@ -132,7 +132,8 @@ func (*DockerEventList) Definition() routing.ToolDefinition {
 		Name:     config.AssistantToolNameDockerEventList,
 		Tier:     routing.ToolTierCore,
 		Category: "events",
-		Description: "Search retained Node Journal events. " +
+		Description: "Search retained Node Journal events for Docker lifecycle and node changes. " +
+			"These events cannot establish HTTP status codes or request latency. " +
 			"For historical incidents use from and to around the alert timestamps. " +
 			"Use window only for time relative to now. " +
 			"The first page also includes an independent bounded error_sample for the same scope. " +

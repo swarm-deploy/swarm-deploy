@@ -48,10 +48,11 @@ func (g *GetServiceLogs) Definition() routing.ToolDefinition {
 	)
 
 	return routing.ToolDefinition{
-		Name:                  config.AssistantToolNameServiceLogsGet,
-		Tier:                  routing.ToolTierCore,
-		Category:              "services",
-		Description:           "Summarizes recent service logs by default. Use raw for individual lines.",
+		Name:     config.AssistantToolNameServiceLogsGet,
+		Tier:     routing.ToolTierCore,
+		Category: "services",
+		Description: "Summarize service logs. Look for HTTP response codes, request durations and trace IDs " +
+			"when logged. Use raw for individual lines.",
 		IncidentInvestigation: true,
 		ParametersJSONSchema: map[string]any{
 			"type": "object",

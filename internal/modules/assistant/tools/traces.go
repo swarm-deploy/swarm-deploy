@@ -82,17 +82,23 @@ func newTraceTools(r TraceReader) []routing.Tool {
 				return r.Operations(ctx, q.ServiceName, q.Limit)
 			}),
 		traceTool(config.AssistantToolNameTraceSearch,
-			"Find candidates without a trace ID in a UTC window up to 24h. Match one span and its resource. "+
-				"Time proximity cannot establish causation. Never fetch all candidates. Report gaps. "+
+			"Find slow or failed HTTP requests without a trace ID by OTel service and UTC window up to 24h. "+
+				"Filter by operation, duration or errors. "+
+				"Match one span and its resource. Inspect relevant candidates only. Compare server spans for latency. "+
+				"Results are unordered. Rank only the observed sample. Time proximity cannot establish causation. Report gaps. "+
 				"Empty results or a failed search cannot rule out errors.",
 			[]string{"service_name", "from", "to"}, map[string]any{
 				"service_name": service, "from": timestamp, "to": timestamp, "limit": limit,
-				"operation_name": map[string]any{"type": "string"}, "errors_only": map[string]any{"type": "boolean"},
+				"operation_name": map[string]any{"type": "string"},
+				"errors_only": map[string]any{
+					"type": "boolean", "description": "OTel ERROR only. Verify the HTTP response code in a span or log.",
+				},
 				"min_duration":        map[string]any{"type": "string", "description": "Minimum trace duration, e.g. 10ms."},
 				"resource_attributes": attrs, "span_attributes": attrs,
 			}, r.Search),
 		traceTool(config.AssistantToolNameTraceGet,
-			"Investigate HTTP 500 or other failures using trace_id from a user or one log example. "+
+			"Inspect a request by trace_id from a user, log example or search. "+
+				"Find slow spans and verify HTTP 500 or other failures. "+
 				"For details pass original span_ids alone "+
 				"with trace_id, excluding profile and max_bytes. Separate observations from hypotheses and report gaps.",
 			[]string{"trace_id"}, map[string]any{
