@@ -18,7 +18,7 @@ import (
 func (h *Handler) ListAssistantChats(ctx context.Context) (generated.ListAssistantChatsRes, error) {
 	chats, err := h.service.ListChats(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.chat_list_failed"), err)
+		return nil, h.internalError("http.chat_list_failed", err)
 	}
 
 	items := make([]generated.AssistantChatSummary, 0, len(chats))
@@ -35,7 +35,7 @@ func (h *Handler) GetAssistantChat(
 ) (generated.GetAssistantChatRes, error) {
 	chat, ok, err := h.service.GetChat(ctx, params.ConversationID)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.chat_read_failed"), err)
+		return nil, h.internalError("http.chat_read_failed", err)
 	}
 	if !ok {
 		return nil, httpresponse.WithCode(
@@ -89,7 +89,7 @@ func (h *Handler) ExportAssistantChatMarkdown(
 		)
 	}
 	if err != nil {
-		return fmt.Errorf("%s: %w", h.localizer.Text("http.chat_read_failed"), err)
+		return h.internalError("http.chat_read_failed", err)
 	}
 	const shortIDLength = 8
 	shortID := unsafeFilenameChars.ReplaceAllString(id[:min(len(id), shortIDLength)], "_")
@@ -109,7 +109,7 @@ func (h *Handler) MarkAssistantChatRead(
 	params generated.MarkAssistantChatReadParams,
 ) (generated.MarkAssistantChatReadRes, error) {
 	if err := h.service.MarkChatRead(ctx, params.ConversationID, request.Sequence); err != nil {
-		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.chat_mark_read_failed"), err)
+		return nil, h.internalError("http.chat_mark_read_failed", err)
 	}
 	return &generated.MarkAssistantChatReadNoContent{}, nil
 }
@@ -146,11 +146,7 @@ func (h *Handler) RenameAssistantChat(
 			slog.String("conversation_id", params.ConversationID),
 			slog.Any("err", err),
 		)
-		return nil, httpresponse.WithCode(
-			http.StatusInternalServerError,
-			"internal_error",
-			h.localizer.Text("http.chat_rename_failed"), err,
-		)
+		return nil, h.internalError("http.chat_rename_failed", err)
 	case !found:
 		return nil, httpresponse.WithCode(
 			http.StatusNotFound,
@@ -191,7 +187,7 @@ func (h *Handler) GetAssistantUsage(
 
 	buckets, err := h.service.GetUsage(ctx, params.From, params.To, assistantdomain.UsageInterval(params.Interval))
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.usage_failed"), err)
+		return nil, h.internalError("http.usage_failed", err)
 	}
 
 	items := make([]generated.AssistantUsageBucket, 0, len(buckets))

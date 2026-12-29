@@ -247,3 +247,16 @@ func TestTaskLogStreamFailureDoesNotAppendAnHTTPError(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), "private stream failure")
 	assert.NotContains(t, rec.Body.String(), "event: eof")
 }
+
+func TestTaskLogsMissingTaskBeforeStream(t *testing.T) {
+	t.Parallel()
+	services := swarm.NewMockServiceManager(gomock.NewController(t))
+	services.EXPECT().TaskLogs(gomock.Any(), "gone", gomock.Any()).Return(nil, nil, swarm.ErrTaskNotFound)
+	h := &handler{taskLogs: logparser.NewService(services)}
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/tasks/gone/logs", nil))
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	assert.JSONEq(t, `{"error_code":"task_not_found","error_message":"task not found"}`, rec.Body.String())
+}

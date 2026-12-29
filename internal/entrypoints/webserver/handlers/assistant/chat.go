@@ -44,7 +44,7 @@ func (h *Handler) AssistantChat(
 	if len(req.Context) > 0 {
 		encoded, err := req.Context.MarshalJSON()
 		if err != nil {
-			return nil, errors.New(h.localizer.Text("http.context_validation_failed"))
+			return nil, h.internalError("http.context_validation_failed", err)
 		}
 		requestSize += len(encoded)
 	}
@@ -78,7 +78,7 @@ func (h *Handler) AssistantChat(
 		}, nil
 	}
 	if response.RequestError != nil {
-		return nil, errors.New(h.localizer.Text("http.context_validation_failed"))
+		return nil, h.internalError("http.context_validation_failed", response.RequestError)
 	}
 	return h.toGeneratedAssistantChatResponse(response), nil
 }

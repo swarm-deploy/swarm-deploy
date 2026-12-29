@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -54,7 +55,10 @@ func (s *Storage) GetClusterStorageOverview(ctx context.Context) (ClusterStorage
 	}
 	nodes, err := s.nodes.List(ctx)
 	if err != nil {
-		return ClusterStorageOverview{}, fmt.Errorf("%w: read Swarm nodes: %v", domain.ErrJournalUnavailable, err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = swarm.NewDockerUnavailableError(err)
+		}
+		return ClusterStorageOverview{}, fmt.Errorf("read Swarm nodes: %w", err)
 	}
 	observed := make(map[string]domain.NodeStorageBrief, len(overview.Nodes))
 	for _, brief := range overview.Nodes {

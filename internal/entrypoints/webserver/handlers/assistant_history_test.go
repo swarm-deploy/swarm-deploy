@@ -14,6 +14,7 @@ import (
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/postmortem"
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -268,4 +269,35 @@ func TestAssistantChatRenameHTTP(t *testing.T) {
 	body := request("/api/v1/assistant/chats/chat/title", `{"title":"Another title"}`, http.StatusInternalServerError)
 	assert.Contains(t, string(body), "Could not rename the assistant chat")
 	assert.NotContains(t, string(body), "sensitive storage error")
+}
+
+func TestAssistantLocalizedReadFailures(t *testing.T) {
+	t.Parallel()
+	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	history := assistantrepository.NewConversationHistoryRepository(db)
+	localizer := newTestAssistantTexts(t, "ru")
+	service := assistantchat.NewService(assistantchat.Config{
+		Localizer: localizer, Enabled: true, ConversationHistory: history,
+		Postmortems: postmortem.NewService(assistantrepository.NewPostmortemRepository(db), history, nil, db, ""),
+	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
+		nil, newTestModelCompleter(t), nil, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	server := newTestAssistantServer(t, service, localizer)
+	require.NoError(t, db.Close())
+
+	for _, tc := range []struct{ path, message string }{
+		{"/chats", "Не удалось загрузить список чатов ассистента"},
+		{"/chats/one", "Не удалось загрузить чат ассистента"},
+		{"/chats/one/export.md", "Не удалось загрузить чат ассистента"},
+		{"/usage?from=2026-01-01&to=2026-02-01&interval=daily", "Не удалось загрузить данные о расходе токенов ассистента"},
+		{"/postmortems/one", "Не удалось загрузить postmortem"},
+		{"/postmortems", "Не удалось выполнить поиск postmortems"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assistant"+tc.path, nil))
+			require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
+			assert.JSONEq(t, `{"error_code":"internal_error","error_message":"`+tc.message+`"}`, rec.Body.String())
+		})
+	}
 }

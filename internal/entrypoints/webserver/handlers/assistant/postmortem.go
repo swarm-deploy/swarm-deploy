@@ -2,7 +2,6 @@ package assistant
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -41,11 +40,7 @@ func (h *Handler) GenerateAssistantPostmortem(
 	case err != nil:
 		slog.ErrorContext(ctx, "[assistant] failed to generate postmortem",
 			slog.String("conversation_id", params.ConversationID), slog.Any("err", err))
-		return nil, httpresponse.WithCode(
-			http.StatusInternalServerError,
-			"internal_error",
-			h.localizer.Text("http.postmortem_generation_failed"), err,
-		)
+		return nil, h.internalError("http.postmortem_generation_failed", err)
 	default:
 		return toGeneratedAssistantPostmortem(result.Postmortem), nil
 	}
@@ -65,7 +60,7 @@ func (h *Handler) GetAssistantPostmortem(
 		)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.postmortem_read_failed"), err)
+		return nil, h.internalError("http.postmortem_read_failed", err)
 	}
 	return toGeneratedAssistantPostmortem(item), nil
 }
@@ -90,7 +85,7 @@ func (h *Handler) SearchAssistantPostmortems(
 		)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.postmortem_search_failed"), err)
+		return nil, h.internalError("http.postmortem_search_failed", err)
 	}
 	result := make([]generated.AssistantPostmortemSummary, 0, len(items))
 	for _, item := range items {

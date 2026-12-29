@@ -2,7 +2,11 @@ package handlers
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,19 +41,28 @@ func TestHandlerCreateSecret(t *testing.T) {
 func TestHandlerCreateSecretValidation(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		request generated.CreateSecretRequest
+	h := &handler{dockerSecrets: swarm.NewMockSecretManager(gomock.NewController(t))}
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name, body, code string
 	}{
-		{name: "empty name", request: generated.CreateSecretRequest{Value: "value"}},
-		{name: "invalid name", request: generated.CreateSecretRequest{Name: "invalid name", Value: "value"}},
-		{name: "empty value", request: generated.CreateSecretRequest{Name: "valid-name"}},
-	}
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			_, err := (&handler{}).CreateSecret(context.Background(), &testCase.request)
-			require.Error(t, err)
-			assertHTTPStatusError(t, err, 400)
+		{"empty name", `{"name":"","value":"private"}`, "invalid_argument"},
+		{"long name", `{"name":"` + strings.Repeat("x", 65) + `","value":"private"}`, "invalid_argument"},
+		{"invalid name", `{"name":"invalid name","value":"private"}`, "invalid_secret_name"},
+		{"empty value", `{"name":"valid-name","value":""}`, "invalid_argument"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/secrets", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusBadRequest, rec.Code)
+			var failure generated.ErrorResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
+			assert.Equal(t, tc.code, failure.ErrorCode)
+			assert.NotEmpty(t, failure.ErrorMessage)
+			assert.NotContains(t, rec.Body.String(), "private")
 		})
 	}
 }

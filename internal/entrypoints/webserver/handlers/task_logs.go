@@ -51,9 +51,6 @@ func (h *handler) GetTaskLogs(
 		if errors.Is(err, swarm.ErrTaskNotFound) {
 			return withStatusError(http.StatusNotFound, "task_not_found", "task not found", err)
 		}
-		if errors.Is(err, swarm.ErrServiceNotFound) {
-			return withStatusError(http.StatusNotFound, "service_not_found", "service not found", err)
-		}
 		return err
 	}
 

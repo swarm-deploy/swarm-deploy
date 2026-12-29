@@ -34,7 +34,7 @@ the service now has zero replicas.
 | 409 | `service_update_conflict`, `node_update_conflict` | Read the latest state before deciding whether to repeat the update. |
 | 409 | `service_zero_replicas` | Check the desired replica count before restarting. |
 | 409, 500 | `service_restart_restore_failed` | Check live replicas as described above. |
-| 400 | `invalid_secret_name`, `invalid_secret_value` | Check the secret name and supply a nonempty value. |
+| 400 | `invalid_secret_name` | Start the Docker secret name with a letter or digit. Use only letters, digits, dots, dashes and underscores. |
 | 404 | `secret_manager_not_found` | Refresh the available secret managers. |
 | 409 | `network_ambiguous` | Use a unique network ID. |
 | 409 | `secret_manager_not_controllable`, `secret_manager_conflict` | Check the manager capabilities and existing operations. |
@@ -42,8 +42,13 @@ the service now has zero replicas.
 | 413, 415 | `request_too_large`, `unsupported_media_type` | Reduce the request size or correct the Content-Type header. |
 | 500 | `internal_error` | Check server logs and verify the outcome of any mutation. |
 | 502 | `secret_manager_error` | Verify whether the provider created the secret before trying again. |
+| 503 | `node_journal_disabled` | Configure Node Journal before requesting storage observations. |
 | 502, 503 | `node_journal_unavailable` | Check Node Journal connectivity and availability. |
 | 503, 504 | `docker_unavailable`, `secret_manager_unavailable`, `secret_manager_timeout` | Check the dependency and verify the outcome before repeating a mutation. |
+
+When creating a Docker secret, an empty value or a name outside the 1–64 character
+limit returns `invalid_argument`. A name of valid length with invalid characters
+returns `invalid_secret_name`.
 
 Assistant requests retain their specific codes, including `invalid_context`,
 `duplicate_context`, `chat_not_found`, `chat_busy`, `request_not_cancellable`,

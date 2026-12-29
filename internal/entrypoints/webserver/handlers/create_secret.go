@@ -21,10 +21,7 @@ func (h *handler) CreateSecret(
 ) (generated.CreateSecretRes, error) {
 	if !dockerSecretNamePattern.MatchString(req.Name) {
 		return nil, withStatusError(http.StatusBadRequest, "invalid_secret_name",
-			"secret name must be 1-64 characters and contain only letters, numbers, dots, dashes, or underscores", nil)
-	}
-	if req.Value == "" {
-		return nil, withStatusError(http.StatusBadRequest, "invalid_secret_value", "secret value is required", nil)
+			"secret name must start with a letter or digit and use only letters, digits, dots, dashes or underscores", nil)
 	}
 
 	labels := map[string]string(nil)

@@ -14,6 +14,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 )
 
+func (h *Handler) internalError(key string, err error) error {
+	return httpresponse.WithCode(http.StatusInternalServerError, "internal_error", h.localizer.Text(key), err)
+}
+
 // LocalizedHTTPErrorHandler localizes assistant request decoding failures.
 func LocalizedHTTPErrorHandler(localizer *texts.Localizer, fallback generated.ErrorHandler) generated.ErrorHandler {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {

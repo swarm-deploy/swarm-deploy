@@ -299,7 +299,7 @@ func (UnimplementedHandler) GetStackManifestos(ctx context.Context, params GetSt
 // Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 // com.docker.stack.namespace label. Unlabelled external resources are excluded.
 // Returns metadata only, never secret values or config payloads. Invalid names
-// return 400; catalog/resource read failures return 500 with error_code and error_message.
+// return 400. Docker unavailability returns 503 (docker_unavailable). Other read failures return 500.
 //
 // GET /api/v1/stacks/{stack}/resources
 func (UnimplementedHandler) GetStackResources(ctx context.Context, params GetStackResourcesParams) (r GetStackResourcesRes, _ error) {

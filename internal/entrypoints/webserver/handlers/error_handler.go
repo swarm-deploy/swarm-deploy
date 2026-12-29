@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/ogen-go/ogen/ogenerrors"
@@ -20,16 +21,16 @@ func withStatusError(status int, code faults.Code, message string, cause error) 
 }
 
 // NewError converts operation failures to the shared OpenAPI default response.
-func (*handler) NewError(_ context.Context, err error) *generated.APIErrorStatusCode {
-	return classifyError(err).APIError()
+func (*handler) NewError(ctx context.Context, err error) *generated.APIErrorStatusCode {
+	return classifyError(ctx, err).APIError()
 }
 
 // HandleHTTPError handles failures outside the operation, including ogen request decoding.
-func HandleHTTPError(_ context.Context, w http.ResponseWriter, _ *http.Request, err error) {
-	httpresponse.WriteError(w, classifyError(err))
+func HandleHTTPError(ctx context.Context, w http.ResponseWriter, _ *http.Request, err error) {
+	httpresponse.WriteError(w, classifyError(ctx, err))
 }
 
-func classifyError(err error) *statusError {
+func classifyError(ctx context.Context, err error) *statusError {
 	var failure *statusError
 	if errors.As(err, &failure) {
 		return failure
@@ -53,7 +54,12 @@ func classifyError(err error) *statusError {
 	case http.StatusNotImplemented:
 		code = "not_implemented"
 	default:
-		return internalError(err, http.StatusText(http.StatusInternalServerError))
+		// ogen records only the encoded response. Keep the original diagnostic
+		// for unmapped failures, without logging explicitly handled errors twice.
+		failure = internalError(err, http.StatusText(http.StatusInternalServerError))
+		slog.ErrorContext(ctx, "unexpected HTTP operation failure",
+			"status", failure.StatusCode(), "err", faults.SafeDiagnostic(err))
+		return failure
 	}
 	return httpresponse.WithCode(status, code, http.StatusText(status), err)
 }

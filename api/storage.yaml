@@ -18,7 +18,7 @@ paths:
               schema:
                 $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
-          description: Storage observations are unavailable.
+          description: Node Journal is disabled (node_journal_disabled) or unavailable (node_journal_unavailable), or Docker is unavailable (docker_unavailable).
           content:
             application/json:
               schema:
@@ -49,7 +49,7 @@ paths:
               schema:
                 $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
-          description: Storage observations are unavailable.
+          description: Node Journal is disabled (node_journal_disabled) or unavailable (node_journal_unavailable).
           content:
             application/json:
               schema:
@@ -101,7 +101,7 @@ paths:
               schema:
                 $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
-          description: Storage observations are unavailable.
+          description: Node Journal is disabled (node_journal_disabled) or unavailable (node_journal_unavailable).
           content:
             application/json:
               schema:
@@ -152,7 +152,7 @@ paths:
               schema:
                 $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
-          description: Storage observations are unavailable.
+          description: Node Journal is disabled (node_journal_disabled) or unavailable (node_journal_unavailable).
           content:
             application/json:
               schema:
