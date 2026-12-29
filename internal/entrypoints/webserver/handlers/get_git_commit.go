@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 
@@ -16,13 +15,13 @@ func (h *handler) GetGitCommit(
 ) (*generated.GitCommitDetailsResponse, error) {
 	commitHash := strings.TrimSpace(params.Commit)
 	if commitHash == "" {
-		return nil, withStatusError(http.StatusBadRequest, errors.New("commit hash is required"))
+		return nil, withStatusError(http.StatusBadRequest, "invalid_argument", "commit hash is required", nil)
 	}
 
 	commit, err := h.git.Show(ctx, commitHash)
 	if err != nil {
 		if gitx.IsCommitNotFound(err) {
-			return nil, withStatusError(http.StatusNotFound, errors.New("commit not found"))
+			return nil, withStatusError(http.StatusNotFound, "commit_not_found", "commit not found", err)
 		}
 
 		return nil, err

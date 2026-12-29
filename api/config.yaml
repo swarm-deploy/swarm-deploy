@@ -3,6 +3,8 @@ paths:
     get:
       operationId: getConfig
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Public web UI configuration.
           content:

@@ -11,7 +11,7 @@ import (
 type Authenticator interface {
 	// Authenticate checks whether request credentials are valid.
 	Authenticate(r *http.Request) (security.User, bool)
-	// Challenge writes an unauthorized response with auth challenge headers.
+	// Challenge sets the authentication headers before the middleware writes the response.
 	Challenge(w http.ResponseWriter)
 }
 

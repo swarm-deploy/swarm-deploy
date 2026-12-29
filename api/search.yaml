@@ -10,6 +10,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Search results for services, secrets, and stacks.
           content:

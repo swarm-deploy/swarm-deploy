@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
@@ -37,6 +38,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"github.com/swarm-deploy/swarm-deploy/ui"
 	"go.uber.org/mock/gomock"
+	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/net/html"
 )
 
@@ -553,4 +555,65 @@ func TestUnavailableAssistantRequiresAuthentication(t *testing.T) {
 	app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assistant/chats", nil))
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "assistant_storage_unavailable")
+}
+
+func TestAPITransportErrors(t *testing.T) {
+	app := newTestApplication(t, config.WebSpec{Address: ":0", BasePath: "/swarm"}, config.LanguageEnglish)
+	const path = "/swarm/api/v1/config"
+	const chat = "/swarm/api/v1/assistant/chat"
+	for _, tc := range []struct {
+		name, method, url, contentType, body string
+		status                               int
+		code                                 string
+	}{
+		{"unknown path", "GET", "/swarm/api/private-value", "", "", 404, "not_found"},
+		{"wrong method", "DELETE", path, "", "", 405, "method_not_allowed"},
+		{"options", "OPTIONS", path, "", "", 204, ""},
+		{"malformed JSON", "POST", chat, "application/json", `{"message":private-value}`, 400, "invalid_argument"},
+		{"unsupported media", "POST", chat, "text/plain", "private-value", 415, "unsupported_media_type"},
+		{"too large", "POST", chat, "application/json", `{"message":"` + strings.Repeat("x", apiRequestBodyMaxBytes) + `"}`, 413, "request_too_large"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.url, strings.NewReader(tc.body))
+			if tc.contentType != "" {
+				req.Header.Set("Content-Type", tc.contentType)
+			}
+			app.server.Handler.ServeHTTP(rec, req)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			if tc.status == http.StatusNoContent {
+				assert.Empty(t, rec.Body.String())
+				return
+			}
+			if tc.status == http.StatusMethodNotAllowed {
+				assert.Contains(t, rec.Header().Get("Allow"), "GET")
+			}
+			assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+			var body generated.ErrorResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			assert.Equal(t, tc.code, body.ErrorCode)
+			assert.NotEmpty(t, body.ErrorMessage)
+			assert.NotContains(t, rec.Body.String(), "private-value")
+		})
+	}
+}
+
+func TestBasicChallengeUnderBasePath(t *testing.T) {
+	web := config.WebSpec{Address: ":0", BasePath: "/swarm"}
+	hash, err := bcrypt.GenerateFromPassword([]byte("test"), bcrypt.MinCost)
+	require.NoError(t, err)
+	web.Security.Authentication.Basic.HTPasswdFile.Path = "test.htpasswd"
+	web.Security.Authentication.Basic.HTPasswdFile.Content = append([]byte("user:"), hash...)
+	app := newTestApplication(t, web, config.LanguageEnglish)
+	for _, path := range []string{"/swarm/api/v1/config", "/swarm/ui/"} {
+		rec := httptest.NewRecorder()
+		app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, http.StatusUnauthorized, rec.Code)
+		assert.Equal(t, `Basic realm="swarm-deploy", charset="UTF-8"`, rec.Header().Get("WWW-Authenticate"))
+		if path == "/swarm/ui/" {
+			assert.Equal(t, "Unauthorized\n", rec.Body.String())
+		} else {
+			assert.JSONEq(t, `{"error_code":"unauthorized","error_message":"Unauthorized"}`, rec.Body.String())
+		}
+	}
 }

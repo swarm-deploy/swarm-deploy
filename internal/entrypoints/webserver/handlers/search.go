@@ -2,8 +2,6 @@ package handlers
 
 import (
 	"context"
-	"fmt"
-	"net/http"
 	"strings"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
@@ -33,7 +31,7 @@ func (h *handler) Search(
 	if h.secrets != nil {
 		secrets, readErr := h.secrets.List(ctx)
 		if readErr != nil {
-			return nil, withStatusError(http.StatusInternalServerError, fmt.Errorf("list secrets: %w", readErr))
+			return nil, internalError(readErr, "unable to list secrets")
 		}
 		results = append(results, searchSecretsByName(secrets, query)...)
 	}

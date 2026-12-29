@@ -25,18 +25,7 @@ func (h *handler) RestartSwarmService(ctx context.Context, params generated.Rest
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to restart service", "service_id", params.ServiceID, "err", err)
-		status, message := http.StatusInternalServerError, "unable to restart service"
-		switch {
-		case errors.Is(err, swarm.ErrServiceNotFound):
-			status, message = http.StatusNotFound, "service not found"
-		case errors.Is(err, swarm.ErrServiceModeUnsupported):
-			status, message = http.StatusBadRequest, "only replicated services and replicated jobs can be restarted"
-		case errors.Is(err, swarm.ErrServiceZeroReplicas):
-			status, message = http.StatusConflict, "cannot restart a service with zero configured replicas"
-		case errors.Is(err, swarm.ErrServiceUpdateConflict), errors.Is(err, swarm.ErrServiceConflict):
-			status, message = http.StatusConflict, "service changed while restarting; refresh and retry"
-		}
-		return withStatusError(status, errors.New(message))
+		return restartError(err)
 	}
 	stack := service.Spec.Labels["com.docker.stack.namespace"]
 	name := service.Spec.Name
@@ -48,4 +37,31 @@ func (h *handler) RestartSwarmService(ctx context.Context, params generated.Rest
 			"service_id", params.ServiceID, "err", err)
 	}
 	return nil
+}
+
+func restartError(err error) error {
+	conflict := errors.Is(err, swarm.ErrServiceUpdateConflict) || errors.Is(err, swarm.ErrServiceConflict)
+	switch {
+	case errors.Is(err, swarm.ErrServiceReplicaRestore):
+		// The scale-down already succeeded, even if the second update reports a version conflict.
+		status := http.StatusInternalServerError
+		if conflict {
+			status = http.StatusConflict
+		}
+		return withStatusError(status, "service_restart_restore_failed",
+			"failed to restore replicas after scaling to zero, check the service replica count", err)
+	case errors.Is(err, swarm.ErrServiceNotFound):
+		return withStatusError(http.StatusNotFound, "service_not_found", "service not found", err)
+	case errors.Is(err, swarm.ErrServiceModeUnsupported):
+		return withStatusError(http.StatusBadRequest, "service_mode_unsupported",
+			"only replicated services and replicated jobs can be restarted", err)
+	case errors.Is(err, swarm.ErrServiceZeroReplicas):
+		return withStatusError(http.StatusConflict, "service_zero_replicas",
+			"cannot restart a service with zero configured replicas", err)
+	case conflict:
+		return withStatusError(http.StatusConflict, "service_update_conflict",
+			"service changed while restarting; refresh and retry", err)
+	default:
+		return internalError(err, "unable to restart service")
+	}
 }

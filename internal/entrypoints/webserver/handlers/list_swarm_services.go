@@ -2,9 +2,7 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"log/slog"
-	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
@@ -21,7 +19,7 @@ func (h *handler) ListSwarmServices(
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to list swarm services", slog.Any("err", err))
 
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to list swarm services"))
+		return nil, internalError(err, "unable to list swarm services")
 	}
 
 	mapped := make([]generated.SwarmService, 0, len(services))

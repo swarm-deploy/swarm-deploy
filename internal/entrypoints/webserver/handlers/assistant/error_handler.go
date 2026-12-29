@@ -2,7 +2,6 @@ package assistant
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"regexp"
@@ -11,6 +10,7 @@ import (
 	"github.com/ogen-go/ogen/ogenerrors"
 	"github.com/ogen-go/ogen/validate"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 )
 
@@ -22,12 +22,8 @@ func LocalizedHTTPErrorHandler(localizer *texts.Localizer, fallback generated.Er
 			if path := assistantContextDecodePath(decode.Err); path != "" {
 				// Ogen records this error after the handler returns.
 				decode.Err = errors.New("invalid assistant message context")
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusBadRequest)
-				_ = json.MarshalWrite(w, generated.ErrorResponse{
-					ErrorCode:    "invalid_context",
-					ErrorMessage: localizer.Format("http.invalid_context", map[string]any{"Path": path}),
-				})
+				httpresponse.WriteError(w, httpresponse.WithCode(http.StatusBadRequest, "invalid_context",
+					localizer.Format("http.invalid_context", map[string]any{"Path": path}), decode))
 				return
 			}
 		}

@@ -94,14 +94,16 @@ func TestStorageHTTPUnavailableAndInvalidQueries(t *testing.T) {
 	reader.EXPECT().GetClusterStorageOverview(gomock.Any()).Return(domain.ClusterStorageOverview{}, domain.ErrJournalUnavailable)
 	reader.EXPECT().GetVolumeProfile(gomock.Any(), "a", "data", uint32(90)).Return(domain.VolumeProfile{}, domain.ErrVolumeNotFound)
 	for _, tc := range []struct {
-		url  string
-		code int
+		url     string
+		code    int
+		failure string
 	}{
-		{"/api/v1/swarm/storage", 503},
-		{"/api/v1/swarm/nodes/a/storage/volumes/data?lookback_days=90", 404},
+		{"/api/v1/swarm/storage", 503, "node_journal_unavailable"},
+		{"/api/v1/swarm/nodes/a/storage/volumes/data?lookback_days=90", 404, "volume_not_found"},
 	} {
 		rec := httptest.NewRecorder()
 		server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
+		assert.Contains(t, rec.Body.String(), `"error_code":"`+tc.failure+`"`)
 		assert.Equal(t, tc.code, rec.Code, tc.url+": "+rec.Body.String())
 	}
 }

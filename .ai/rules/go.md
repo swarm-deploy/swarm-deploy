@@ -45,6 +45,13 @@ Prioritize SRP and cohesive responsibility boundaries; apply dependency inversio
 - Refactoring must preserve existing architectural boundaries unless explicitly approved.
 - Before completing a Go implementation, review changed components for responsibility mixing, unnecessary abstractions, redundant interfaces, dependency direction violations, and behavioral contract changes. Simplify where possible without changing established architecture or expanding task scope.
 
+## HTTP error handling
+
+- Keep HTTP status and public error mappings in the webserver. Match known domain errors with `errors.Is` or `errors.As` and use `httpresponse.WithCode` with a stable `faults.Code`, explicit public message and original cause.
+- Keep `faults.Coded` for diagnostic classification. Preserve the cause chain. Never expose an arbitrary `err.Error()`, `FaultSummary()` or nested fault code, or derive retry advice from `Temporary()`.
+- Map the outcome of the operation first when several causes match. A partially completed mutation can require different recovery from a rejected request.
+- Let the common error handler handle unknown failures. After committing a stream or download, stop on failure and log it without appending a JSON error.
+
 ## Docker API Boundary
 
 - **All new Docker Engine / Docker Swarm API operations MUST go through `internal/swarm`.** Other packages must use the managers exposed by `internal/swarm`; they must not call Docker SDK client methods directly or introduce parallel Docker API clients/adapters.

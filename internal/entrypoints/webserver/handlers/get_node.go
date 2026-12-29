@@ -16,7 +16,7 @@ func (h *handler) GetNode(ctx context.Context, params generated.GetNodeParams) (
 		return nil, fmt.Errorf("read node %q: %w", params.ID, err)
 	}
 	if !found {
-		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("node %q not found", params.ID))
+		return nil, withStatusError(http.StatusNotFound, "node_not_found", "node not found", nil)
 	}
 	mapped := toGeneratedNodes([]clusterdomain.Node{node})[0]
 	return &mapped, nil

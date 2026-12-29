@@ -3,6 +3,8 @@ paths:
     get:
       operationId: getClusterInfo
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Cluster UI capabilities.
           content:
@@ -79,6 +81,8 @@ paths:
             type: string
             maxLength: 2048
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: One Node Journal event page.
           content:
@@ -87,10 +91,22 @@ paths:
                 $ref: '#/components/schemas/ClusterJournalEventsResponse'
         '400':
           description: The event filters or cursor are invalid.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Node Journal integration is disabled.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '502':
           description: The configured Node Journal is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/cluster/events/{id}:
     get:
       operationId: getClusterJournalEvent
@@ -104,6 +120,8 @@ paths:
             maxLength: 36
             pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: One complete Node Journal event.
           content:
@@ -112,8 +130,16 @@ paths:
                 $ref: '#/components/schemas/ClusterJournalEvent'
         '404':
           description: Node Journal is disabled or the event is no longer retained.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '502':
           description: The configured Node Journal is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
 components:
   schemas:
     ClusterInfo:

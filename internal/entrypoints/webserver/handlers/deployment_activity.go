@@ -22,7 +22,7 @@ func (h *handler) GetStackDeploymentActivity(
 	params generated.GetStackDeploymentActivityParams,
 ) (*generated.DeploymentActivityResponse, error) {
 	if _, found := h.resolveStackComposeFile(params.Stack); !found {
-		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("stack %s not found", params.Stack))
+		return nil, withStatusError(http.StatusNotFound, "stack_not_found", "stack not found", nil)
 	}
 	interval := params.Interval.Or(generated.DeploymentActivityIntervalWeekly)
 	storeInterval := deploymentstore.ActivityInterval(interval)

@@ -17,7 +17,7 @@ func (h *handler) AddNodeLabel(
 ) (generated.AddNodeLabelRes, error) {
 	key := strings.TrimSpace(req.Key)
 	if key == "" {
-		return nil, withStatusError(http.StatusBadRequest, errors.New("label key is required"))
+		return nil, withStatusError(http.StatusBadRequest, "invalid_argument", "label key is required", nil)
 	}
 
 	if err := h.setNodeLabel(ctx, swarm.NodeLabelUpdateRequest{
@@ -37,7 +37,7 @@ func (h *handler) UpdateNodeLabel(
 ) (generated.UpdateNodeLabelRes, error) {
 	key := strings.TrimSpace(params.Key)
 	if key == "" {
-		return nil, withStatusError(http.StatusBadRequest, errors.New("label key is required"))
+		return nil, withStatusError(http.StatusBadRequest, "invalid_argument", "label key is required", nil)
 	}
 
 	if err := h.setNodeLabel(ctx, swarm.NodeLabelUpdateRequest{
@@ -53,7 +53,7 @@ func (h *handler) UpdateNodeLabel(
 func (h *handler) DeleteNodeLabel(ctx context.Context, params generated.DeleteNodeLabelParams) error {
 	key := strings.TrimSpace(params.Key)
 	if key == "" {
-		return withStatusError(http.StatusBadRequest, errors.New("label key is required"))
+		return withStatusError(http.StatusBadRequest, "invalid_argument", "label key is required", nil)
 	}
 
 	if err := h.nodeManager.DeleteLabel(ctx, params.ID, key); err != nil {
@@ -65,7 +65,7 @@ func (h *handler) DeleteNodeLabel(ctx context.Context, params generated.DeleteNo
 
 func (h *handler) setNodeLabel(ctx context.Context, req swarm.NodeLabelUpdateRequest) error {
 	if strings.TrimSpace(req.NodeID) == "" {
-		return withStatusError(http.StatusBadRequest, errors.New("node id is required"))
+		return withStatusError(http.StatusBadRequest, "invalid_argument", "node id is required", nil)
 	}
 
 	if err := h.nodeManager.SetLabel(ctx, req); err != nil {
@@ -78,10 +78,11 @@ func (h *handler) setNodeLabel(ctx context.Context, req swarm.NodeLabelUpdateReq
 func nodeLabelError(err error) error {
 	switch {
 	case errors.Is(err, swarm.ErrNodeNotFound):
-		return withStatusError(http.StatusNotFound, errors.New("node not found"))
+		return withStatusError(http.StatusNotFound, "node_not_found", "node not found", err)
 	case errors.Is(err, swarm.ErrNodeUpdateConflict):
-		return withStatusError(http.StatusConflict, errors.New("node changed while updating labels; refresh and retry"))
+		return withStatusError(http.StatusConflict, "node_update_conflict",
+			"node changed while updating labels; refresh and retry", err)
 	default:
-		return withStatusError(http.StatusInternalServerError, errors.New("unable to update node labels"))
+		return internalError(err, "unable to update node labels")
 	}
 }

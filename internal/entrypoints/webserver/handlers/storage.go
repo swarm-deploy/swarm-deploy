@@ -111,9 +111,9 @@ func (h *handler) GetVolumeProfile(
 func storageHTTPError(err error) error {
 	switch {
 	case errors.Is(err, domain.ErrVolumeNotFound):
-		return withStatusError(http.StatusNotFound, err)
+		return withStatusError(http.StatusNotFound, "volume_not_found", "volume not found", err)
 	case errors.Is(err, domain.ErrJournalUnavailable), errors.Is(err, context.DeadlineExceeded):
-		return withStatusError(http.StatusServiceUnavailable, err)
+		return withStatusError(http.StatusServiceUnavailable, "node_journal_unavailable", "Node Journal is unavailable", err)
 	default:
 		return clusterJournalHTTPError(err)
 	}

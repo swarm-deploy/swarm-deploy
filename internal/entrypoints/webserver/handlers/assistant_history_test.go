@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json/v2"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -157,8 +158,10 @@ func TestExportAssistantChatMarkdownHTTP(t *testing.T) {
 	assert.True(t, saved.Unread)
 	missing := download("absent")
 	assert.Equal(t, http.StatusNotFound, missing.Code)
-	assert.Equal(t, "application/json", missing.Header().Get("Content-Type"))
-	assert.JSONEq(t, `{"error_message":"Assistant chat \"absent\" not found."}`, missing.Body.String())
+	mediaType, _, err := mime.ParseMediaType(missing.Header().Get("Content-Type"))
+	require.NoError(t, err)
+	assert.Equal(t, "application/json", mediaType)
+	assert.JSONEq(t, `{"error_code":"chat_not_found","error_message":"Assistant chat \"absent\" not found."}`, missing.Body.String())
 }
 
 func TestAssistantChatReadOmitsLegacyMessageCreatedAt(t *testing.T) {

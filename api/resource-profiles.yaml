@@ -20,6 +20,8 @@ paths:
           - 7d
           default: 24h
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Historical resource usage and current placement headroom for a full Swarm service
             name.
@@ -29,10 +31,22 @@ paths:
                 $ref: '#/components/schemas/EnrichedResourceProfile'
         '400':
           description: Invalid resource query.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Node Journal is disabled, the service is missing or no timeline is retained.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '502':
           description: Resource profile service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/swarm/tasks/{taskId}/resource-timeline:
     get:
       operationId: getTaskResourceTimeline
@@ -54,6 +68,8 @@ paths:
           - 7d
           default: 24h
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Retained five-minute resource timeline for a Swarm task.
           content:
@@ -62,10 +78,22 @@ paths:
                 $ref: '#/components/schemas/ContainerTimeline'
         '400':
           description: Invalid resource query.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Node Journal is disabled, the service is missing or no timeline is retained.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '502':
           description: Resource profile service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/nodes/{nodeId}/top-consumers:
     get:
       operationId: getNodeTopConsumers
@@ -106,6 +134,8 @@ paths:
           - oom_kills
           default: mem_max
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Ranked node consumers, including Swarm, Compose and standalone containers.
           content:
@@ -114,10 +144,22 @@ paths:
                 $ref: '#/components/schemas/NodeTopConsumers'
         '400':
           description: Invalid resource query.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Node Journal is disabled, the service is missing or no timeline is retained.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '502':
           description: Resource profile service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
 components:
   schemas:
     ResourceUsage:

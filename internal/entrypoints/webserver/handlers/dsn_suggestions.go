@@ -2,9 +2,7 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"log/slog"
-	"net/http"
 	"strconv"
 	"strings"
 	"unicode"
@@ -30,7 +28,7 @@ func (h *handler) ListDSNSuggestions(ctx context.Context) (*generated.DSNSuggest
 	services, err := h.services.ReadAll(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to list DSN suggestions", slog.Any("err", err))
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to list database services"))
+		return nil, internalError(err, "unable to list database services")
 	}
 	suggestions := make([]generated.DSNSuggestion, 0, len(services))
 	for _, service := range services {

@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,4 +50,30 @@ func TestSyncPauseResponsesValidateAndDoNotDoubleCount(t *testing.T) {
 	source, ok := service.EffectiveSource.Get()
 	require.True(t, ok)
 	assert.Equal(t, generated.EffectiveSyncPauseSourceBoth, source)
+}
+
+func TestSyncPauseErrorsThroughGeneratedClient(t *testing.T) {
+	pauses := syncpause.NewService(testutil.OpenSQLite(t), modelstore.NewMemoryStore(), pauseStackProvider{}, &dispatcher.NopDispatcher{})
+	h := &handler{syncPauses: pauses}
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+	api := httptest.NewServer(server)
+	t.Cleanup(api.Close)
+	client, err := generated.NewClient(api.URL)
+	require.NoError(t, err)
+
+	// The explicit 404 is a response variant. A default response is returned as an error.
+	stack, err := client.GetStackSyncPauses(t.Context(), generated.GetStackSyncPausesParams{Stack: "unknown"})
+	require.NoError(t, err)
+	failure, ok := stack.(*generated.ErrorResponse)
+	require.True(t, ok)
+	assert.Equal(t, "stack_not_managed", failure.ErrorCode)
+	assert.NotEmpty(t, failure.ErrorMessage)
+
+	_, err = client.GetServiceSyncPause(t.Context(), generated.GetServiceSyncPauseParams{Stack: "app", Service: "unknown"})
+	var apiErr *generated.APIErrorStatusCode
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusNotFound, apiErr.StatusCode)
+	assert.Equal(t, "service_not_managed", apiErr.Response.ErrorCode)
+	assert.NotEmpty(t, apiErr.Response.ErrorMessage)
 }

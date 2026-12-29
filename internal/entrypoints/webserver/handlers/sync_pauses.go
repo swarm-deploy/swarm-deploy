@@ -15,11 +15,8 @@ func (h *handler) GetStackSyncPauses(
 	ctx context.Context, params generated.GetStackSyncPausesParams,
 ) (generated.GetStackSyncPausesRes, error) {
 	state, err := h.syncPauses.GetStack(ctx, params.Stack)
-	if errors.Is(err, syncpause.ErrStackNotManaged) {
-		return &generated.GetStackSyncPausesNotFound{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return nil, pauseHTTPError(err)
 	}
 	result := toGeneratedStackSyncPauses(state)
 	return &result, nil
@@ -158,10 +155,13 @@ func pauseHTTPError(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, syncpause.ErrStackNotManaged), errors.Is(err, syncpause.ErrServiceNotManaged):
-		return withStatusError(http.StatusNotFound, err)
+	case errors.Is(err, syncpause.ErrStackNotManaged):
+		return withStatusError(http.StatusNotFound, "stack_not_managed", "stack is not managed by GitOps", err)
+	case errors.Is(err, syncpause.ErrServiceNotManaged):
+		return withStatusError(http.StatusNotFound, "service_not_managed", "service is not managed by GitOps", err)
 	case errors.Is(err, syncpause.ErrExpirationNotFuture):
-		return withStatusError(http.StatusBadRequest, err)
+		return withStatusError(http.StatusBadRequest, "invalid_pause_expiration",
+			"pause expiration must be in the future", err)
 	default:
 		return err
 	}

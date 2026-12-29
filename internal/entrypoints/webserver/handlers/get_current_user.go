@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 
@@ -13,12 +12,12 @@ import (
 func (h *handler) GetCurrentUser(ctx context.Context) (*generated.CurrentUserResponse, error) {
 	user, ok := security.UserFromContext(ctx)
 	if !ok {
-		return nil, withStatusError(http.StatusUnauthorized, errors.New("user is not authenticated"))
+		return nil, withStatusError(http.StatusUnauthorized, "unauthorized", "user is not authenticated", nil)
 	}
 
 	name := strings.TrimSpace(user.Name)
 	if name == "" {
-		return nil, withStatusError(http.StatusUnauthorized, errors.New("user name is empty"))
+		return nil, withStatusError(http.StatusUnauthorized, "unauthorized", "user name is empty", nil)
 	}
 
 	return &generated.CurrentUserResponse{

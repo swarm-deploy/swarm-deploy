@@ -1,5 +1,11 @@
 components:
   responses:
+    APIError:
+      description: Request failed. Use error_code for programmatic handling.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     RequestTooLarge:
       description: The request exceeds the 1 MiB HTTP body limit or a smaller operation-specific limit.
       content:
@@ -22,7 +28,13 @@ components:
       properties:
         error_code:
           type: string
-          description: Stable machine-readable error code.
+          description: Stable machine-readable error code. Clients must tolerate unknown codes.
         error_message:
           type: string
-          description: Human-readable error message.
+          description: Human-readable message that may be localized or change between releases.
+        reason:
+          type: string
+          description: Optional Cron Controller reason.
+        blocking_run_id:
+          type: string
+          description: Optional ID of the Cron run blocking the operation.

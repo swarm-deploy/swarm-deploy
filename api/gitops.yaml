@@ -3,6 +3,8 @@ paths:
     get:
       operationId: listStacks
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: List of tracked stacks
           content:
@@ -19,10 +21,12 @@ paths:
         Exact page identity for a configured GitOps stack or a stack referenced by
         persisted catalog services. GitOps fields are null for catalog-only stacks.
         Contains no services. Empty names are invalid (400). Read failures return
-        500 with error_message, never a false 404.
+        500 with error_code and error_message, never a false 404.
       parameters:
         - $ref: '#/components/parameters/StackName'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Stack identity with optional configured GitOps projection.
           content:
@@ -31,6 +35,10 @@ paths:
                 $ref: '#/components/schemas/StackDetailsResponse'
         '404':
           description: Neither a configured GitOps stack nor a persisted catalog stack.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/stacks/{stack}/resources:
     get:
       operationId: getStackResources
@@ -38,7 +46,7 @@ paths:
         Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
         com.docker.stack.namespace label. Unlabelled external resources are excluded.
         Returns metadata only, never secret values or config payloads. Invalid names
-        return 400; catalog/resource read failures return 500 with error_message.
+        return 400; catalog/resource read failures return 500 with error_code and error_message.
       parameters:
         - in: path
           name: stack
@@ -47,6 +55,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Complete metadata lists of stack-owned resources; empty arrays mean zero resources.
           content:
@@ -55,12 +65,18 @@ paths:
                 $ref: '#/components/schemas/StackResourcesResponse'
         '404':
           description: Neither a configured GitOps stack nor a persisted catalog stack.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/stacks/{stack}/sync-pauses:
     get:
       operationId: getStackSyncPauses
       parameters:
         - $ref: '#/components/parameters/StackName'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Active direct pauses and the calculated effectively paused service count.
           content:
@@ -69,6 +85,10 @@ paths:
                 $ref: '#/components/schemas/StackSyncPausesResponse'
         '404':
           description: Stack is not managed by GitOps.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/stacks/{stack}/sync-pause:
     put:
       operationId: putStackSyncPause
@@ -81,6 +101,8 @@ paths:
             schema:
               $ref: '#/components/schemas/SyncPauseRequest'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '413':
           $ref: './common.yaml#/components/responses/RequestTooLarge'
         '200':
@@ -94,6 +116,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/StackName'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '204':
           description: Direct stack pause removed; service pauses are unchanged.
   /api/v1/stacks/{stack}/services/{service}/sync-pause:
@@ -103,6 +127,8 @@ paths:
         - $ref: '#/components/parameters/StackName'
         - $ref: '#/components/parameters/ServiceName'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Direct and effective service pause state.
           content:
@@ -121,6 +147,8 @@ paths:
             schema:
               $ref: '#/components/schemas/SyncPauseRequest'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '413':
           $ref: './common.yaml#/components/responses/RequestTooLarge'
         '200':
@@ -135,6 +163,8 @@ paths:
         - $ref: '#/components/parameters/StackName'
         - $ref: '#/components/parameters/ServiceName'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '204':
           description: Direct service pause removed; a stack pause may remain effective.
   /api/v1/stacks/{stack}/manifestos:
@@ -147,6 +177,8 @@ paths:
           schema:
             type: string
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Desired and live manifests for a stack.
           content:
@@ -163,6 +195,8 @@ paths:
           schema:
             type: string
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Git commit details by hash.
           content:
@@ -173,6 +207,8 @@ paths:
     post:
       operationId: triggerSync
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '202':
           description: Sync trigger accepted
           content:

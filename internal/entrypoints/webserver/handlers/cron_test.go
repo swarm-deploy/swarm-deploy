@@ -83,12 +83,13 @@ func TestCronUnavailableAndBusinessErrors(t *testing.T) {
 		t.Run(tt.code, func(t *testing.T) {
 			client := cronmock.NewMockClient(gomock.NewController(t))
 			client.EXPECT().StartServiceRun(gomock.Any(), "svc", "", "key").Return("",
-				&domain.OperationError{Kind: tt.kind, Message: "reason message", Reason: "REASON", BlockingRunID: "run-2"})
+				&domain.OperationError{Kind: tt.kind, Message: "private diagnostic", Reason: "REASON", BlockingRunID: "run-2"})
 			api := cronAPI(t, &handler{cron: client, cronEnabled: true})
 			rec := httptest.NewRecorder()
 			api.ServeHTTP(rec, cronRequest(http.MethodPost, cronStartPath, "key"))
 			assert.Equal(t, tt.want, rec.Code)
 			assert.Contains(t, rec.Body.String(), `"error_code":"`+tt.code+`"`)
+			assert.NotContains(t, rec.Body.String(), "private diagnostic")
 			assert.Contains(t, rec.Body.String(), `"reason":"REASON"`)
 			assert.Contains(t, rec.Body.String(), `"blocking_run_id":"run-2"`)
 			configResponse, err := (&handler{cronEnabled: true}).GetConfig(t.Context())

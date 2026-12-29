@@ -19,6 +19,8 @@ paths:
         schema:
           type: string
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Manual and scheduled runs, each with its first page of artifacts, for the selected service.
           content:
@@ -52,6 +54,8 @@ paths:
         schema:
           type: string
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: A page of projected run artifacts.
           content:
@@ -87,6 +91,8 @@ paths:
           type: string
           minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '202':
           description: The controller accepted the manual run.
           content:
@@ -257,19 +263,7 @@ components:
           additionalProperties:
             type: string
     CronError:
-      type: object
-      required:
-      - error_code
-      - error_message
-      properties:
-        error_code:
-          type: string
-        error_message:
-          type: string
-        reason:
-          type: string
-        blocking_run_id:
-          type: string
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
     CronStartRunResult:
       type: object
       required: [run_id]

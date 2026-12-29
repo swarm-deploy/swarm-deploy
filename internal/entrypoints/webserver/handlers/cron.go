@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cron/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 )
 
 func (h *handler) ListCronRuns(
@@ -44,47 +46,36 @@ func (h *handler) ListCronRunArtifacts(
 	return &response, nil
 }
 
-type cronHTTPError struct {
-	status int
-	body   generated.CronError
+func cronFailure(status int, code faults.Code, message string) *generated.APIErrorStatusCode {
+	return httpresponse.WithCode(status, code, message, nil).APIError()
 }
 
-func (e *cronHTTPError) Error() string { return e.body.ErrorCode }
-
-func cronFailure(status int, code, message string) *cronHTTPError {
-	return &cronHTTPError{status: status, body: generated.CronError{ErrorCode: code, ErrorMessage: message}}
-}
-
-func cronDisabled() *cronHTTPError {
+func cronDisabled() *generated.APIErrorStatusCode {
 	return cronFailure(http.StatusNotFound, "cron_disabled", "Cron Controller integration is disabled")
 }
 
-func cronBadRequest(message string) *cronHTTPError {
+func cronBadRequest(message string) *generated.APIErrorStatusCode {
 	return cronFailure(http.StatusBadRequest, "invalid_argument", message)
 }
 
-func cronOperationError(err error) *cronHTTPError {
-	var response *cronHTTPError
+func cronOperationError(err error) *generated.APIErrorStatusCode {
+	var response *generated.APIErrorStatusCode
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		response = cronFailure(http.StatusNotFound, "not_found", err.Error())
+		response = cronFailure(http.StatusNotFound, "not_found", domain.ErrNotFound.Error())
 	case errors.Is(err, domain.ErrInvalidArgument):
-		response = cronBadRequest(err.Error())
+		response = cronBadRequest(domain.ErrInvalidArgument.Error())
 	case errors.Is(err, domain.ErrConflict):
-		response = cronFailure(http.StatusConflict, "conflict", err.Error())
+		response = cronFailure(http.StatusConflict, "conflict", domain.ErrConflict.Error())
 	case errors.Is(err, domain.ErrUnprocessable):
-		response = cronFailure(http.StatusUnprocessableEntity, "unprocessable_entity", err.Error())
+		response = cronFailure(http.StatusUnprocessableEntity, "unprocessable_entity", domain.ErrUnprocessable.Error())
 	default:
 		response = cronFailure(http.StatusServiceUnavailable, "cron_unavailable", domain.ErrUnavailable.Error())
 	}
 	var detail *domain.OperationError
 	if errors.As(err, &detail) {
-		if detail.Reason != "" {
-			response.body.Reason.SetTo(detail.Reason)
-		}
-		if detail.BlockingRunID != "" {
-			response.body.BlockingRunID.SetTo(detail.BlockingRunID)
-		}
+		response.Response.Reason = httpresponse.OptString(detail.Reason)
+		response.Response.BlockingRunID = httpresponse.OptString(detail.BlockingRunID)
 	}
 	return response
 }

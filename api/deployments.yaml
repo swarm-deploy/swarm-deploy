@@ -3,6 +3,8 @@ paths:
     get:
       operationId: getDeploymentFilters
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Stack names with deployment history and services targeted by at least one attempt.
           content:
@@ -42,6 +44,8 @@ paths:
           schema:
             type: string
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Lightweight desired-state deployments in newest-first order.
           content:
@@ -58,6 +62,8 @@ paths:
           schema:
             type: string
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: One desired-state deployment, its attempts and secret-safe structured changes.
           content:
@@ -85,6 +91,8 @@ paths:
             type: integer
             minimum: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Original bounded Docker output for one Init Job execution.
           content:
@@ -95,6 +103,10 @@ paths:
                 format: binary
         '404':
           description: Deployment relationship, execution, or collected logs not found.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/stacks/{stack}/deployments/activity:
     get:
       operationId: getStackDeploymentActivity
@@ -113,6 +125,8 @@ paths:
           schema:
             $ref: '#/components/schemas/DeploymentActivityInterval'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Chronological, zero-filled deployment activity buckets.
           content:

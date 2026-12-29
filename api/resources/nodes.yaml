@@ -3,6 +3,8 @@ paths:
     get:
       operationId: listNodes
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Current Docker Swarm nodes snapshot.
           content:
@@ -20,6 +22,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: One node from the latest observed Swarm snapshot.
           content:
@@ -28,6 +32,10 @@ paths:
                 $ref: '#/components/schemas/NodeInfo'
         '404':
           description: Node not found in the latest observed snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '../common.yaml#/components/schemas/ErrorResponse'
   /api/v1/nodes/{id}/labels:
     post:
       operationId: addNodeLabel
@@ -44,6 +52,8 @@ paths:
             schema:
               $ref: '#/components/schemas/NodeLabelCreateRequest'
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '413':
           $ref: '../common.yaml#/components/responses/RequestTooLarge'
         '204':
@@ -69,6 +79,8 @@ paths:
             schema:
               $ref: '#/components/schemas/NodeLabelUpdateRequest'
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '413':
           $ref: '../common.yaml#/components/responses/RequestTooLarge'
         '204':
@@ -87,6 +99,8 @@ paths:
           schema:
             type: string
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '204':
           description: Node label removed.
 components:

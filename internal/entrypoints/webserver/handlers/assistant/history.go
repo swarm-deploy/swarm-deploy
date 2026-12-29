@@ -38,9 +38,10 @@ func (h *Handler) GetAssistantChat(
 		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.chat_read_failed"), err)
 	}
 	if !ok {
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusNotFound,
-			errors.New(h.localizer.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID})),
+			"chat_not_found",
+			h.localizer.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID}), err,
 		)
 	}
 
@@ -82,7 +83,10 @@ func (h *Handler) ExportAssistantChatMarkdown(
 	document, err := h.service.ExportChatMarkdown(ctx, id)
 	if errors.Is(err, assistantdomain.ErrChatNotFound) {
 		message := h.localizer.Format("http.chat_not_found", map[string]any{"ID": id})
-		return httpresponse.WithStatus(http.StatusNotFound, errors.New(message))
+		return httpresponse.WithCode(
+			http.StatusNotFound, "chat_not_found",
+			message, err,
+		)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", h.localizer.Text("http.chat_read_failed"), err)
@@ -94,7 +98,7 @@ func (h *Handler) ExportAssistantChatMarkdown(
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.Header().Set("Cache-Control", "private, no-store")
 	if _, err = io.WriteString(w, document); err != nil {
-		return fmt.Errorf("write chat markdown: %w", err)
+		slog.WarnContext(ctx, "write chat markdown", "err", err)
 	}
 	return nil
 }
@@ -118,19 +122,22 @@ func (h *Handler) RenameAssistantChat(
 	title, found, err := h.service.RenameChat(ctx, params.ConversationID, request.Title)
 	switch {
 	case errors.Is(err, assistantdomain.ErrConversationIDRequired):
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusBadRequest,
-			errors.New(h.localizer.Text("http.chat_id_required")),
+			"invalid_argument",
+			h.localizer.Text("http.chat_id_required"), err,
 		)
 	case errors.Is(err, assistantdomain.ErrChatTitleRequired):
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusBadRequest,
-			errors.New(h.localizer.Text("http.chat_title_required")),
+			"invalid_argument",
+			h.localizer.Text("http.chat_title_required"), err,
 		)
 	case errors.Is(err, assistantdomain.ErrChatTitleTooLong):
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusBadRequest,
-			errors.New(h.localizer.Text("http.chat_title_too_long")),
+			"invalid_argument",
+			h.localizer.Text("http.chat_title_too_long"), err,
 		)
 	case err != nil:
 		slog.ErrorContext(
@@ -139,14 +146,16 @@ func (h *Handler) RenameAssistantChat(
 			slog.String("conversation_id", params.ConversationID),
 			slog.Any("err", err),
 		)
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusInternalServerError,
-			errors.New(h.localizer.Text("http.chat_rename_failed")),
+			"internal_error",
+			h.localizer.Text("http.chat_rename_failed"), err,
 		)
 	case !found:
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusNotFound,
-			errors.New(h.localizer.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID})),
+			"chat_not_found",
+			h.localizer.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID}), err,
 		)
 	default:
 		return &generated.AssistantChatTitleResponse{Title: title}, nil
@@ -174,7 +183,10 @@ func (h *Handler) GetAssistantUsage(
 	params generated.GetAssistantUsageParams,
 ) (generated.GetAssistantUsageRes, error) {
 	if !params.From.Before(params.To) {
-		return nil, httpresponse.WithStatus(http.StatusBadRequest, errors.New(h.localizer.Text("http.usage_invalid_range")))
+		return nil, httpresponse.WithCode(
+			http.StatusBadRequest, "invalid_time_range",
+			h.localizer.Text("http.usage_invalid_range"), nil,
+		)
 	}
 
 	buckets, err := h.service.GetUsage(ctx, params.From, params.To, assistantdomain.UsageInterval(params.Interval))

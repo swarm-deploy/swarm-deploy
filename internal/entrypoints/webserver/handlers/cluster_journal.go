@@ -23,7 +23,7 @@ func (h *handler) ListClusterJournalEvents(
 	params generated.ListClusterJournalEventsParams,
 ) (generated.ListClusterJournalEventsRes, error) {
 	if h.journal == nil {
-		return nil, withStatusError(http.StatusNotFound, errors.New("node journal is not configured"))
+		return nil, withStatusError(http.StatusNotFound, "node_journal_disabled", "node journal is not configured", nil)
 	}
 	page, err := h.journal.SearchEvents(ctx, clusterdomain.JournalQuery{
 		From:            params.From,
@@ -52,7 +52,7 @@ func (h *handler) GetClusterJournalEvent(
 	params generated.GetClusterJournalEventParams,
 ) (generated.GetClusterJournalEventRes, error) {
 	if h.journal == nil {
-		return nil, withStatusError(http.StatusNotFound, errors.New("node journal is not configured"))
+		return nil, withStatusError(http.StatusNotFound, "node_journal_disabled", "node journal is not configured", nil)
 	}
 	event, err := h.journal.GetEvent(ctx, params.ID)
 	if err != nil {
@@ -65,11 +65,11 @@ func (h *handler) GetClusterJournalEvent(
 func clusterJournalHTTPError(err error) error {
 	switch {
 	case errors.Is(err, clusterdomain.ErrJournalEventNotFound):
-		return withStatusError(http.StatusNotFound, err)
+		return withStatusError(http.StatusNotFound, "journal_event_not_found", "journal event not found", err)
 	case errors.Is(err, clusterdomain.ErrJournalQueryInvalid):
-		return withStatusError(http.StatusBadRequest, err)
+		return withStatusError(http.StatusBadRequest, "invalid_argument", "invalid journal query", err)
 	case errors.Is(err, clusterdomain.ErrJournalUnavailable), errors.Is(err, context.DeadlineExceeded):
-		return withStatusError(http.StatusBadGateway, err)
+		return withStatusError(http.StatusBadGateway, "node_journal_unavailable", "Node Journal is unavailable", err)
 	default:
 		return fmt.Errorf("read node journal: %w", err)
 	}

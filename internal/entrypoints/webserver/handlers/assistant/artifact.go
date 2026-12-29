@@ -18,7 +18,7 @@ func (h *Handler) ListAssistantArtifacts(
 		Limit: int(params.Limit.Or(0)), Cursor: params.Cursor.Or(""),
 	})
 	if errors.Is(err, assistantdomain.ErrInvalidArtifactCursor) {
-		return nil, httpresponse.WithStatus(http.StatusBadRequest, err)
+		return nil, httpresponse.WithCode(http.StatusBadRequest, "invalid_cursor", "invalid artifact cursor", err)
 	}
 	if err != nil {
 		return nil, err

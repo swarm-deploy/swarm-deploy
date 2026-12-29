@@ -9074,6 +9074,82 @@ func (s *AssistantUsageResponse) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes CancelAssistantChatConflict as json.
+func (s *CancelAssistantChatConflict) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CancelAssistantChatConflict from json.
+func (s *CancelAssistantChatConflict) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CancelAssistantChatConflict to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CancelAssistantChatConflict(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CancelAssistantChatConflict) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CancelAssistantChatConflict) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CancelAssistantChatNotFound as json.
+func (s *CancelAssistantChatNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CancelAssistantChatNotFound from json.
+func (s *CancelAssistantChatNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CancelAssistantChatNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CancelAssistantChatNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CancelAssistantChatNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CancelAssistantChatNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode implements json.Marshaler.
 func (s *CancelAssistantChatReq) Encode(e *jx.Encoder) {
 	e.ObjStart()
@@ -11616,153 +11692,6 @@ func (s CronArtifactFields) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *CronArtifactFields) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode implements json.Marshaler.
-func (s *CronError) Encode(e *jx.Encoder) {
-	e.ObjStart()
-	s.encodeFields(e)
-	e.ObjEnd()
-}
-
-// encodeFields encodes fields.
-func (s *CronError) encodeFields(e *jx.Encoder) {
-	{
-		e.FieldStart("error_code")
-		e.Str(s.ErrorCode)
-	}
-	{
-		e.FieldStart("error_message")
-		e.Str(s.ErrorMessage)
-	}
-	{
-		if s.Reason.Set {
-			e.FieldStart("reason")
-			s.Reason.Encode(e)
-		}
-	}
-	{
-		if s.BlockingRunID.Set {
-			e.FieldStart("blocking_run_id")
-			s.BlockingRunID.Encode(e)
-		}
-	}
-}
-
-var jsonFieldsNameOfCronError = [4]string{
-	0: "error_code",
-	1: "error_message",
-	2: "reason",
-	3: "blocking_run_id",
-}
-
-// Decode decodes CronError from json.
-func (s *CronError) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode CronError to nil")
-	}
-	var requiredBitSet [1]uint8
-
-	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
-		switch string(k) {
-		case "error_code":
-			requiredBitSet[0] |= 1 << 0
-			if err := func() error {
-				v, err := d.Str()
-				s.ErrorCode = string(v)
-				if err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"error_code\"")
-			}
-		case "error_message":
-			requiredBitSet[0] |= 1 << 1
-			if err := func() error {
-				v, err := d.Str()
-				s.ErrorMessage = string(v)
-				if err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"error_message\"")
-			}
-		case "reason":
-			if err := func() error {
-				s.Reason.Reset()
-				if err := s.Reason.Decode(d); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"reason\"")
-			}
-		case "blocking_run_id":
-			if err := func() error {
-				s.BlockingRunID.Reset()
-				if err := s.BlockingRunID.Decode(d); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"blocking_run_id\"")
-			}
-		default:
-			return d.Skip()
-		}
-		return nil
-	}); err != nil {
-		return errors.Wrap(err, "decode CronError")
-	}
-	// Validate required fields.
-	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
-		0b00000011,
-	} {
-		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
-			// Mask only required fields and check equality to mask using XOR.
-			//
-			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
-			// Bits of fields which would be set are actually bits of missed fields.
-			missed := bits.OnesCount8(result)
-			for bitN := 0; bitN < missed; bitN++ {
-				bitIdx := bits.TrailingZeros8(result)
-				fieldIdx := i*8 + bitIdx
-				var name string
-				if fieldIdx < len(jsonFieldsNameOfCronError) {
-					name = jsonFieldsNameOfCronError[fieldIdx]
-				} else {
-					name = strconv.Itoa(fieldIdx)
-				}
-				failures = append(failures, validate.FieldError{
-					Name:  name,
-					Error: validate.ErrFieldRequired,
-				})
-				// Reset bit.
-				result &^= 1 << bitIdx
-			}
-		}
-	}
-	if len(failures) > 0 {
-		return &validate.Error{Fields: failures}
-	}
-
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *CronError) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *CronError) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -16819,11 +16748,25 @@ func (s *ErrorResponse) encodeFields(e *jx.Encoder) {
 		e.FieldStart("error_message")
 		e.Str(s.ErrorMessage)
 	}
+	{
+		if s.Reason.Set {
+			e.FieldStart("reason")
+			s.Reason.Encode(e)
+		}
+	}
+	{
+		if s.BlockingRunID.Set {
+			e.FieldStart("blocking_run_id")
+			s.BlockingRunID.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfErrorResponse = [2]string{
+var jsonFieldsNameOfErrorResponse = [4]string{
 	0: "error_code",
 	1: "error_message",
+	2: "reason",
+	3: "blocking_run_id",
 }
 
 // Decode decodes ErrorResponse from json.
@@ -16858,6 +16801,26 @@ func (s *ErrorResponse) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"error_message\"")
+			}
+		case "reason":
+			if err := func() error {
+				s.Reason.Reset()
+				if err := s.Reason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason\"")
+			}
+		case "blocking_run_id":
+			if err := func() error {
+				s.BlockingRunID.Reset()
+				if err := s.BlockingRunID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"blocking_run_id\"")
 			}
 		default:
 			return d.Skip()
@@ -17618,6 +17581,766 @@ func (s EventSeverity) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *EventSeverity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ExportAssistantChatMarkdownNotFound as json.
+func (s *ExportAssistantChatMarkdownNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ExportAssistantChatMarkdownNotFound from json.
+func (s *ExportAssistantChatMarkdownNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ExportAssistantChatMarkdownNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ExportAssistantChatMarkdownNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ExportAssistantChatMarkdownNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ExportAssistantChatMarkdownNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ExportAssistantChatMarkdownServiceUnavailable as json.
+func (s *ExportAssistantChatMarkdownServiceUnavailable) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ExportAssistantChatMarkdownServiceUnavailable from json.
+func (s *ExportAssistantChatMarkdownServiceUnavailable) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ExportAssistantChatMarkdownServiceUnavailable to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ExportAssistantChatMarkdownServiceUnavailable(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ExportAssistantChatMarkdownServiceUnavailable) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ExportAssistantChatMarkdownServiceUnavailable) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetClusterJournalEventBadGateway as json.
+func (s *GetClusterJournalEventBadGateway) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetClusterJournalEventBadGateway from json.
+func (s *GetClusterJournalEventBadGateway) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetClusterJournalEventBadGateway to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetClusterJournalEventBadGateway(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetClusterJournalEventBadGateway) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetClusterJournalEventBadGateway) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetClusterJournalEventNotFound as json.
+func (s *GetClusterJournalEventNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetClusterJournalEventNotFound from json.
+func (s *GetClusterJournalEventNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetClusterJournalEventNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetClusterJournalEventNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetClusterJournalEventNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetClusterJournalEventNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetClusterStorageOverviewBadRequest as json.
+func (s *GetClusterStorageOverviewBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetClusterStorageOverviewBadRequest from json.
+func (s *GetClusterStorageOverviewBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetClusterStorageOverviewBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetClusterStorageOverviewBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetClusterStorageOverviewBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetClusterStorageOverviewBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetClusterStorageOverviewServiceUnavailable as json.
+func (s *GetClusterStorageOverviewServiceUnavailable) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetClusterStorageOverviewServiceUnavailable from json.
+func (s *GetClusterStorageOverviewServiceUnavailable) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetClusterStorageOverviewServiceUnavailable to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetClusterStorageOverviewServiceUnavailable(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetClusterStorageOverviewServiceUnavailable) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetClusterStorageOverviewServiceUnavailable) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetNodeStorageDetailBadRequest as json.
+func (s *GetNodeStorageDetailBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetNodeStorageDetailBadRequest from json.
+func (s *GetNodeStorageDetailBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetNodeStorageDetailBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetNodeStorageDetailBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetNodeStorageDetailBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetNodeStorageDetailBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetNodeStorageDetailServiceUnavailable as json.
+func (s *GetNodeStorageDetailServiceUnavailable) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetNodeStorageDetailServiceUnavailable from json.
+func (s *GetNodeStorageDetailServiceUnavailable) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetNodeStorageDetailServiceUnavailable to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetNodeStorageDetailServiceUnavailable(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetNodeStorageDetailServiceUnavailable) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetNodeStorageDetailServiceUnavailable) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetNodeTopConsumersBadGateway as json.
+func (s *GetNodeTopConsumersBadGateway) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetNodeTopConsumersBadGateway from json.
+func (s *GetNodeTopConsumersBadGateway) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetNodeTopConsumersBadGateway to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetNodeTopConsumersBadGateway(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetNodeTopConsumersBadGateway) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetNodeTopConsumersBadGateway) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetNodeTopConsumersBadRequest as json.
+func (s *GetNodeTopConsumersBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetNodeTopConsumersBadRequest from json.
+func (s *GetNodeTopConsumersBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetNodeTopConsumersBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetNodeTopConsumersBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetNodeTopConsumersBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetNodeTopConsumersBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetNodeTopConsumersNotFound as json.
+func (s *GetNodeTopConsumersNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetNodeTopConsumersNotFound from json.
+func (s *GetNodeTopConsumersNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetNodeTopConsumersNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetNodeTopConsumersNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetNodeTopConsumersNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetNodeTopConsumersNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetServiceResourceProfileBadGateway as json.
+func (s *GetServiceResourceProfileBadGateway) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetServiceResourceProfileBadGateway from json.
+func (s *GetServiceResourceProfileBadGateway) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetServiceResourceProfileBadGateway to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetServiceResourceProfileBadGateway(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetServiceResourceProfileBadGateway) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetServiceResourceProfileBadGateway) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetServiceResourceProfileBadRequest as json.
+func (s *GetServiceResourceProfileBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetServiceResourceProfileBadRequest from json.
+func (s *GetServiceResourceProfileBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetServiceResourceProfileBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetServiceResourceProfileBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetServiceResourceProfileBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetServiceResourceProfileBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetServiceResourceProfileNotFound as json.
+func (s *GetServiceResourceProfileNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetServiceResourceProfileNotFound from json.
+func (s *GetServiceResourceProfileNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetServiceResourceProfileNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetServiceResourceProfileNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetServiceResourceProfileNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetServiceResourceProfileNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetTaskResourceTimelineBadGateway as json.
+func (s *GetTaskResourceTimelineBadGateway) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetTaskResourceTimelineBadGateway from json.
+func (s *GetTaskResourceTimelineBadGateway) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetTaskResourceTimelineBadGateway to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetTaskResourceTimelineBadGateway(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetTaskResourceTimelineBadGateway) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetTaskResourceTimelineBadGateway) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetTaskResourceTimelineBadRequest as json.
+func (s *GetTaskResourceTimelineBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetTaskResourceTimelineBadRequest from json.
+func (s *GetTaskResourceTimelineBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetTaskResourceTimelineBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetTaskResourceTimelineBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetTaskResourceTimelineBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetTaskResourceTimelineBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetTaskResourceTimelineNotFound as json.
+func (s *GetTaskResourceTimelineNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetTaskResourceTimelineNotFound from json.
+func (s *GetTaskResourceTimelineNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetTaskResourceTimelineNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetTaskResourceTimelineNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetTaskResourceTimelineNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetTaskResourceTimelineNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetVolumeProfileBadRequest as json.
+func (s *GetVolumeProfileBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetVolumeProfileBadRequest from json.
+func (s *GetVolumeProfileBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetVolumeProfileBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetVolumeProfileBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetVolumeProfileBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetVolumeProfileBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetVolumeProfileNotFound as json.
+func (s *GetVolumeProfileNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetVolumeProfileNotFound from json.
+func (s *GetVolumeProfileNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetVolumeProfileNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetVolumeProfileNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetVolumeProfileNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetVolumeProfileNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GetVolumeProfileServiceUnavailable as json.
+func (s *GetVolumeProfileServiceUnavailable) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes GetVolumeProfileServiceUnavailable from json.
+func (s *GetVolumeProfileServiceUnavailable) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GetVolumeProfileServiceUnavailable to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = GetVolumeProfileServiceUnavailable(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *GetVolumeProfileServiceUnavailable) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GetVolumeProfileServiceUnavailable) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -18742,9 +19465,199 @@ func (s *LeakingContainer) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ListClusterJournalEventsBadGateway as json.
+func (s *ListClusterJournalEventsBadGateway) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ListClusterJournalEventsBadGateway from json.
+func (s *ListClusterJournalEventsBadGateway) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ListClusterJournalEventsBadGateway to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ListClusterJournalEventsBadGateway(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ListClusterJournalEventsBadGateway) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ListClusterJournalEventsBadGateway) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ListClusterJournalEventsBadRequest as json.
+func (s *ListClusterJournalEventsBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ListClusterJournalEventsBadRequest from json.
+func (s *ListClusterJournalEventsBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ListClusterJournalEventsBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ListClusterJournalEventsBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ListClusterJournalEventsBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ListClusterJournalEventsBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ListClusterJournalEventsNotFound as json.
+func (s *ListClusterJournalEventsNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ListClusterJournalEventsNotFound from json.
+func (s *ListClusterJournalEventsNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ListClusterJournalEventsNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ListClusterJournalEventsNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ListClusterJournalEventsNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ListClusterJournalEventsNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ListClusterVolumesBadRequest as json.
+func (s *ListClusterVolumesBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ListClusterVolumesBadRequest from json.
+func (s *ListClusterVolumesBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ListClusterVolumesBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ListClusterVolumesBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ListClusterVolumesBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ListClusterVolumesBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ListClusterVolumesServiceUnavailable as json.
+func (s *ListClusterVolumesServiceUnavailable) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ListClusterVolumesServiceUnavailable from json.
+func (s *ListClusterVolumesServiceUnavailable) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ListClusterVolumesServiceUnavailable to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ListClusterVolumesServiceUnavailable(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ListClusterVolumesServiceUnavailable) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ListClusterVolumesServiceUnavailable) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ListCronRunArtifactsBadRequest as json.
 func (s *ListCronRunArtifactsBadRequest) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -18754,7 +19667,7 @@ func (s *ListCronRunArtifactsBadRequest) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunArtifactsBadRequest to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -18782,7 +19695,7 @@ func (s *ListCronRunArtifactsBadRequest) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunArtifactsConflict as json.
 func (s *ListCronRunArtifactsConflict) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -18792,7 +19705,7 @@ func (s *ListCronRunArtifactsConflict) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunArtifactsConflict to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -18820,7 +19733,7 @@ func (s *ListCronRunArtifactsConflict) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunArtifactsForbidden as json.
 func (s *ListCronRunArtifactsForbidden) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -18830,7 +19743,7 @@ func (s *ListCronRunArtifactsForbidden) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunArtifactsForbidden to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -18858,7 +19771,7 @@ func (s *ListCronRunArtifactsForbidden) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunArtifactsNotFound as json.
 func (s *ListCronRunArtifactsNotFound) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -18868,7 +19781,7 @@ func (s *ListCronRunArtifactsNotFound) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunArtifactsNotFound to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -18896,7 +19809,7 @@ func (s *ListCronRunArtifactsNotFound) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunArtifactsServiceUnavailable as json.
 func (s *ListCronRunArtifactsServiceUnavailable) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -18906,7 +19819,7 @@ func (s *ListCronRunArtifactsServiceUnavailable) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunArtifactsServiceUnavailable to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -18934,7 +19847,7 @@ func (s *ListCronRunArtifactsServiceUnavailable) UnmarshalJSON(data []byte) erro
 
 // Encode encodes ListCronRunArtifactsUnprocessableEntity as json.
 func (s *ListCronRunArtifactsUnprocessableEntity) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -18944,7 +19857,7 @@ func (s *ListCronRunArtifactsUnprocessableEntity) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunArtifactsUnprocessableEntity to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -18972,7 +19885,7 @@ func (s *ListCronRunArtifactsUnprocessableEntity) UnmarshalJSON(data []byte) err
 
 // Encode encodes ListCronRunsBadRequest as json.
 func (s *ListCronRunsBadRequest) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -18982,7 +19895,7 @@ func (s *ListCronRunsBadRequest) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunsBadRequest to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -19010,7 +19923,7 @@ func (s *ListCronRunsBadRequest) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunsConflict as json.
 func (s *ListCronRunsConflict) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -19020,7 +19933,7 @@ func (s *ListCronRunsConflict) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunsConflict to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -19048,7 +19961,7 @@ func (s *ListCronRunsConflict) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunsForbidden as json.
 func (s *ListCronRunsForbidden) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -19058,7 +19971,7 @@ func (s *ListCronRunsForbidden) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunsForbidden to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -19086,7 +19999,7 @@ func (s *ListCronRunsForbidden) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunsNotFound as json.
 func (s *ListCronRunsNotFound) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -19096,7 +20009,7 @@ func (s *ListCronRunsNotFound) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunsNotFound to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -19124,7 +20037,7 @@ func (s *ListCronRunsNotFound) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunsServiceUnavailable as json.
 func (s *ListCronRunsServiceUnavailable) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -19134,7 +20047,7 @@ func (s *ListCronRunsServiceUnavailable) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunsServiceUnavailable to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -19162,7 +20075,7 @@ func (s *ListCronRunsServiceUnavailable) UnmarshalJSON(data []byte) error {
 
 // Encode encodes ListCronRunsUnprocessableEntity as json.
 func (s *ListCronRunsUnprocessableEntity) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -19172,7 +20085,7 @@ func (s *ListCronRunsUnprocessableEntity) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ListCronRunsUnprocessableEntity to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -24483,6 +25396,120 @@ func (s *RecommendationsResponse) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *RecommendationsResponse) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes RenameAssistantChatBadRequest as json.
+func (s *RenameAssistantChatBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes RenameAssistantChatBadRequest from json.
+func (s *RenameAssistantChatBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode RenameAssistantChatBadRequest to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = RenameAssistantChatBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *RenameAssistantChatBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *RenameAssistantChatBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes RenameAssistantChatInternalServerError as json.
+func (s *RenameAssistantChatInternalServerError) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes RenameAssistantChatInternalServerError from json.
+func (s *RenameAssistantChatInternalServerError) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode RenameAssistantChatInternalServerError to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = RenameAssistantChatInternalServerError(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *RenameAssistantChatInternalServerError) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *RenameAssistantChatInternalServerError) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes RenameAssistantChatNotFound as json.
+func (s *RenameAssistantChatNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*ErrorResponse)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes RenameAssistantChatNotFound from json.
+func (s *RenameAssistantChatNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode RenameAssistantChatNotFound to nil")
+	}
+	var unwrapped ErrorResponse
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = RenameAssistantChatNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *RenameAssistantChatNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *RenameAssistantChatNotFound) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -30736,7 +31763,7 @@ func (s *StacksResponse) UnmarshalJSON(data []byte) error {
 
 // Encode encodes StartCronRunBadRequest as json.
 func (s *StartCronRunBadRequest) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -30746,7 +31773,7 @@ func (s *StartCronRunBadRequest) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode StartCronRunBadRequest to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -30774,7 +31801,7 @@ func (s *StartCronRunBadRequest) UnmarshalJSON(data []byte) error {
 
 // Encode encodes StartCronRunConflict as json.
 func (s *StartCronRunConflict) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -30784,7 +31811,7 @@ func (s *StartCronRunConflict) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode StartCronRunConflict to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -30812,7 +31839,7 @@ func (s *StartCronRunConflict) UnmarshalJSON(data []byte) error {
 
 // Encode encodes StartCronRunForbidden as json.
 func (s *StartCronRunForbidden) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -30822,7 +31849,7 @@ func (s *StartCronRunForbidden) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode StartCronRunForbidden to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -30850,7 +31877,7 @@ func (s *StartCronRunForbidden) UnmarshalJSON(data []byte) error {
 
 // Encode encodes StartCronRunNotFound as json.
 func (s *StartCronRunNotFound) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -30860,7 +31887,7 @@ func (s *StartCronRunNotFound) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode StartCronRunNotFound to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -30888,7 +31915,7 @@ func (s *StartCronRunNotFound) UnmarshalJSON(data []byte) error {
 
 // Encode encodes StartCronRunServiceUnavailable as json.
 func (s *StartCronRunServiceUnavailable) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -30898,7 +31925,7 @@ func (s *StartCronRunServiceUnavailable) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode StartCronRunServiceUnavailable to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err
@@ -30926,7 +31953,7 @@ func (s *StartCronRunServiceUnavailable) UnmarshalJSON(data []byte) error {
 
 // Encode encodes StartCronRunUnprocessableEntity as json.
 func (s *StartCronRunUnprocessableEntity) Encode(e *jx.Encoder) {
-	unwrapped := (*CronError)(s)
+	unwrapped := (*ErrorResponse)(s)
 
 	unwrapped.Encode(e)
 }
@@ -30936,7 +31963,7 @@ func (s *StartCronRunUnprocessableEntity) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode StartCronRunUnprocessableEntity to nil")
 	}
-	var unwrapped CronError
+	var unwrapped ErrorResponse
 	if err := func() error {
 		if err := unwrapped.Decode(d); err != nil {
 			return err

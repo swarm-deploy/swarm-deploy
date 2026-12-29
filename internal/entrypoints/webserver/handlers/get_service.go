@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -32,8 +31,5 @@ func (h *handler) GetService(
 		return toGeneratedServiceStatusFromInfo(info, resolvedSecrets), nil
 	}
 
-	return nil, withStatusError(
-		http.StatusNotFound,
-		fmt.Errorf("service %s/%s not found", params.Stack, params.Service),
-	)
+	return nil, withStatusError(http.StatusNotFound, "service_not_found", "service not found", nil)
 }

@@ -25,6 +25,7 @@ func TestRestartSwarmServiceHTTP(t *testing.T) {
 		inspectError error
 		eventError   error
 		status       int
+		code         string
 		message      string
 		standalone   bool
 		job          bool
@@ -32,15 +33,17 @@ func TestRestartSwarmServiceHTTP(t *testing.T) {
 		{name: "success", status: 204},
 		{name: "standalone", status: 204, standalone: true},
 		{name: "replicated job", status: 204, job: true},
-		{name: "replicated job conflict", restartError: swarm.ErrServiceConflict, status: 409, message: "service changed while restarting; refresh and retry", job: true},
+		{name: "replicated job conflict", code: "service_update_conflict", restartError: swarm.ErrServiceConflict, status: 409, message: "service changed while restarting; refresh and retry", job: true},
 		{name: "publication failure", status: 204, eventError: errors.New("outbox unavailable")},
-		{name: "global", restartError: swarm.ErrServiceModeUnsupported, status: 400, message: "only replicated services and replicated jobs can be restarted"},
-		{name: "missing", inspectError: fmt.Errorf("%w: private Docker diagnostic", swarm.ErrServiceNotFound), status: 404, message: "service not found"},
-		{name: "zero replicas", restartError: swarm.ErrServiceZeroReplicas, status: 409, message: "cannot restart a service with zero configured replicas"},
-		{name: "version conflict", restartError: fmt.Errorf("%w: private Docker diagnostic", swarm.ErrServiceUpdateConflict), status: 409, message: "service changed while restarting; refresh and retry"},
-		{name: "docker failure", restartError: errors.New("private Docker diagnostic"), status: 500, message: "unable to restart service"},
-		{name: "restoration failure", restartError: fmt.Errorf("restore service replicas to 3: %w", swarm.ErrServiceUpdateConflict), status: 409, message: "service changed while restarting; refresh and retry"},
-		{name: "inspect failure", inspectError: errors.New("private Docker diagnostic"), status: 500, message: "unable to restart service"},
+		{name: "global", code: "service_mode_unsupported", restartError: swarm.ErrServiceModeUnsupported, status: 400, message: "only replicated services and replicated jobs can be restarted"},
+		{name: "missing", code: "service_not_found", inspectError: fmt.Errorf("%w: private Docker diagnostic", swarm.ErrServiceNotFound), status: 404, message: "service not found"},
+		{name: "zero replicas", code: "service_zero_replicas", restartError: swarm.ErrServiceZeroReplicas, status: 409, message: "cannot restart a service with zero configured replicas"},
+		{name: "version conflict", code: "service_update_conflict", restartError: fmt.Errorf("%w: private Docker diagnostic", swarm.ErrServiceUpdateConflict), status: 409, message: "service changed while restarting; refresh and retry"},
+		{name: "docker failure", code: "internal_error", restartError: errors.New("private Docker diagnostic"), status: 500, message: "unable to restart service"},
+		{name: "restoration failure", code: "service_restart_restore_failed", restartError: fmt.Errorf("%w to 3: %w", swarm.ErrServiceReplicaRestore, swarm.ErrServiceUpdateConflict), status: 409,
+			message: "failed to restore replicas after scaling to zero, check the service replica count"},
+		{name: "docker unavailable", code: "docker_unavailable", inspectError: swarm.NewDockerUnavailableError(errors.New("private Docker diagnostic")), status: 503, message: "Docker API is unavailable"},
+		{name: "inspect failure", code: "internal_error", inspectError: errors.New("private Docker diagnostic"), status: 500, message: "unable to restart service"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -75,7 +78,7 @@ func TestRestartSwarmServiceHTTP(t *testing.T) {
 			if tc.status == 204 {
 				assert.Empty(t, recorder.Body.String())
 			} else {
-				assert.JSONEq(t, fmt.Sprintf(`{"error_message":%q}`, tc.message), recorder.Body.String())
+				assert.JSONEq(t, fmt.Sprintf(`{"error_code":%q,"error_message":%q}`, tc.code, tc.message), recorder.Body.String())
 			}
 		})
 	}
