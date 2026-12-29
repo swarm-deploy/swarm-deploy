@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T, Q, M = undefined">
 import { formatNumber, t } from "../../i18n";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import { AppPagination as PaginationControls } from "@swarm-deploy/uikit/source";
+import { AppPagination as PaginationControls } from "@swarm-deploy/uikit";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{

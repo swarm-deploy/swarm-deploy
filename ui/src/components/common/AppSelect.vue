@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string | number, Multiple extends boolean = false">
 import { formatNumber, locale, t } from "../../i18n";
 import { computed, ref } from "vue";
-import { AppMultiSelect, type AppSelectOption } from "@swarm-deploy/uikit/source";
+import { AppMultiSelect, type AppSelectOption } from "@swarm-deploy/uikit";
 
 type ModelValue = Multiple extends true ? T[] : T;
 

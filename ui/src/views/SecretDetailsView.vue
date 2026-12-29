@@ -7,7 +7,7 @@ import { fetchSecretByName } from "../api/secrets";
 import type { SecretDetailsResponse } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import { AppModal, AppPanel, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppModal, AppPanel, AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { t } from "../i18n";
 import { formatDate } from "../utils/format";

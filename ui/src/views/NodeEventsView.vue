@@ -15,7 +15,7 @@ import NodeEventSeverityBadge from "../components/cluster/NodeEventSeverityBadge
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
 import AppPagination from "../components/common/AppPagination.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import { t } from "../i18n";
 import {
   formatJournalEventTime,

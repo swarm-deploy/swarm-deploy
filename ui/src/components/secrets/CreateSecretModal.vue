@@ -4,7 +4,7 @@ import { computed, ref, watch } from "vue";
 
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AppButton from "../common/AppButton.vue";
-import { AppCodeBlock, AppModal, AppTabList } from "@swarm-deploy/uikit/source";
+import { AppCodeBlock, AppModal, AppTabList } from "@swarm-deploy/uikit";
 import { createExternalSecret, createSecret, fetchDSNSuggestions, syncSecretManager } from "../../api/secrets";
 import type { DSNSuggestion, SecretManagerInfo, SynchronizedSecretIdentity } from "../../api/types";
 import { safeExternalLink } from "../../utils/externalLink";

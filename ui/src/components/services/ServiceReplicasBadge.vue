@@ -3,7 +3,7 @@ import { computed } from "vue";
 
 import type { SwarmServiceReplicas } from "../../api/types";
 import { formatNumber, t } from "../../i18n";
-import { AppStatusBadge } from "@swarm-deploy/uikit/source";
+import { AppStatusBadge } from "@swarm-deploy/uikit";
 
 const props = defineProps<{
   replicas?: SwarmServiceReplicas;

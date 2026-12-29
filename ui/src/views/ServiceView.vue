@@ -7,7 +7,7 @@ import { fetchNetworks } from "../api/cluster";
 import { fetchServiceDeployments, fetchServiceStatus } from "../api/overview";
 import { fetchServices, fetchSwarmServices } from "../api/services";
 import type { NetworkInfo, ServiceDeploymentStatus, ServiceDeploymentResponse, ServiceInfo, ServiceStatusResponse, SwarmService, WebRoute } from "../api/types";
-import { AppActionMenu, AppModal, AppPanel, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppActionMenu, AppModal, AppPanel, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import AppButton from "../components/common/AppButton.vue";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";

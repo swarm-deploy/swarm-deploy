@@ -4,7 +4,7 @@ import { fetchCronRunArtifacts, type CronArtifact } from "../../api/cron";
 import { t } from "../../i18n";
 import { formatDate } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
-import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import CronErrorNotice from "./CronErrorNotice.vue";
 
 const props = defineProps<{ runID: string; initialArtifacts: CronArtifact[]; initialCursor: string }>();

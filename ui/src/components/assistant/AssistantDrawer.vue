@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useLongPress } from "@swarm-deploy/uikit/source";
+import { useLongPress } from "@swarm-deploy/uikit";
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 

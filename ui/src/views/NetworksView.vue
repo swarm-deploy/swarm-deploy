@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppSearch, AppTable, AppTableEmpty, AppTooltip } from "@swarm-deploy/uikit/source";
+import { AppSearch, AppTable, AppTableEmpty, AppTooltip } from "@swarm-deploy/uikit";
 import { enumLabel, plural, t } from "../i18n";
 import { computed, onMounted, ref } from "vue";
 

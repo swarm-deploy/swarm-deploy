@@ -5,7 +5,7 @@ import { addNodeLabel, deleteNodeLabel, updateNodeLabel } from "../../api/cluste
 import type { NodeInfo } from "../../api/types";
 import { t } from "../../i18n";
 import AppButton from "../common/AppButton.vue";
-import { AppModal } from "@swarm-deploy/uikit/source";
+import { AppModal } from "@swarm-deploy/uikit";
 
 interface LabelEntry { key: string; value: string; text: string }
 interface LabelDialogState {

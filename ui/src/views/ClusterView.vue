@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import ClusterStoragePanel from "../components/cluster/ClusterStoragePanel.vue";
-import { AppCard, AppTabList } from "@swarm-deploy/uikit/source";
+import { AppCard, AppTabList } from "@swarm-deploy/uikit";
 import { fetchClusterInfo, fetchNodes } from "../api/cluster";
 import type { NodeInfo } from "../api/types";
 import NodeLabels from "../components/cluster/NodeLabels.vue";

@@ -4,7 +4,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AppButton from "../common/AppButton.vue";
-import { AppCodeBlock, AppInfoPopover, AppModal, AppTabList, AppTable } from "@swarm-deploy/uikit/source";
+import { AppCodeBlock, AppInfoPopover, AppModal, AppTabList, AppTable } from "@swarm-deploy/uikit";
 import { fetchDeploymentInitJobLogs } from "../../api/overview";
 import type { DeploymentAttempt, DeploymentChange, DeploymentInitJobExecution } from "../../api/types";
 import { canExplainDeployment } from "../../runtimeConfig";

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useLongPress } from "@swarm-deploy/uikit/source";
+import { useLongPress } from "@swarm-deploy/uikit";
 import { deploymentStatus } from "../utils/deployments";
 import { plural, t } from "../i18n";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";

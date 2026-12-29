@@ -3,7 +3,7 @@ import { ref } from "vue";
 import type { StorageNode, VolumeSummary } from "../../api/storage";
 import { enumLabel, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
-import { AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import VolumeProfileDrawer from "./VolumeProfileDrawer.vue";
 import { nodeLink, size, snapshot } from "./storage";
 

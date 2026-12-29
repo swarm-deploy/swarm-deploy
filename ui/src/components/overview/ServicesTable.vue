@@ -2,7 +2,7 @@
 import { enumLabel, t } from "../../i18n";
 import { useRouter } from "vue-router";
 import type { ServiceInfo, ServiceSyncStatus } from "../../api/types";
-import { AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
+import { AppStatusBadge, AppTable } from "@swarm-deploy/uikit";
 
 const props = withDefaults(defineProps<{
   services: ServiceInfo[];

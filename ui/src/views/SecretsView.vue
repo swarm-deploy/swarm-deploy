@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppSearch, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
+import { AppSearch, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit";
 import { formatDate } from "../utils/format";
 import { formatNumber, locale, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";

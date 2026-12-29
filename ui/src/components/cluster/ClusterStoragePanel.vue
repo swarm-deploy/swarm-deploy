@@ -5,7 +5,7 @@ import { enumLabel, t } from "../../i18n";
 import { formatBytes } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
 import AppFilterPanel from "../common/AppFilterPanel.vue";
-import { AppPanel, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppPanel, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import AppSelect from "../common/AppSelect.vue";
 import VolumeTable from "./VolumeTable.vue";
 import "./storage.css";

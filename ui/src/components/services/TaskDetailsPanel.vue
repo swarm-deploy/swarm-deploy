@@ -9,7 +9,7 @@ import { decodeBase64Utf8 } from "../../utils/realtime";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AppIdentifierList from "../common/AppIdentifierList.vue";
 import TaskStatusBadge from "./TaskStatusBadge.vue";
-import { AppTabList, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppTabList, AppTableEmpty } from "@swarm-deploy/uikit";
 import TaskEventsPanel from "./TaskEventsPanel.vue";
 import TaskLogsPanel from "./TaskLogsPanel.vue";
 import TaskResourceTimeline from "./TaskResourceTimeline.vue";

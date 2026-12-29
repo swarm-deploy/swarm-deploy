@@ -10,7 +10,7 @@ import { formatNumber, t } from "../../i18n";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import AppButton from "../common/AppButton.vue";
-import { AppPanel, AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
+import { AppPanel, AppStatusBadge, AppTable } from "@swarm-deploy/uikit";
 import AppSelect from "../common/AppSelect.vue";
 
 const props = defineProps<{

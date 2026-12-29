@@ -2,7 +2,7 @@
 import { t } from "../../i18n";
 import { computed, ref, watch } from "vue";
 
-import { AppCodeBlock, AppModal, AppTabList } from "@swarm-deploy/uikit/source";
+import { AppCodeBlock, AppModal, AppTabList } from "@swarm-deploy/uikit";
 import { useOverviewStore } from "../../stores/overview";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import DeploymentIcon from "./DeploymentIcon.vue";

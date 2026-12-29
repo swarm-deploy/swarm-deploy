@@ -11,7 +11,7 @@ import { i18n } from "../../i18n";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
-import { AppModal } from "@swarm-deploy/uikit/source";
+import { AppModal } from "@swarm-deploy/uikit";
 import CommitDetailsModal from "../overview/CommitDetailsModal.vue";
 import { useUIStore } from "../../stores/ui";
 import AssistantDrawer from "./AssistantDrawer.vue";

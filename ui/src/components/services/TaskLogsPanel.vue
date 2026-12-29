@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref } from "vue";
 import AppButton from "../common/AppButton.vue";
 import AppCopyButton from "../common/AppCopyButton.vue";
 import AppSelect from "../common/AppSelect.vue";
-import { AppCodeBlock, AppTabList, AppTooltip } from "@swarm-deploy/uikit/source";
+import { AppCodeBlock, AppTabList, AppTooltip } from "@swarm-deploy/uikit";
 import SeverityIcon from "../common/SeverityIcon.vue";
 import { openTaskLogsStream } from "../../api/overview";
 import type { TaskLogCountsEvent, TaskLogEvent, TaskLogLevel } from "../../api/types";

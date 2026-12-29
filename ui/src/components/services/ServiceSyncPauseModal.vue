@@ -6,7 +6,7 @@ import { computed, onMounted, ref } from "vue";
 import { expirationForDuration, getServiceSyncPause, removeServiceSyncPause, setServiceSyncPause } from "../../api/syncPauses";
 import type { ServiceSyncPauseResponse } from "../../api/types";
 import AppButton from "../common/AppButton.vue";
-import { AppModal } from "@swarm-deploy/uikit/source";
+import { AppModal } from "@swarm-deploy/uikit";
 import AppSelect from "../common/AppSelect.vue";
 import { formatDate } from "../../utils/format";
 
