@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { AppTabs } from "@swarm-deploy/uikit/source";
+import { AppTabList } from "@swarm-deploy/uikit/source";
 import EventsView from "./EventsView.vue";
 import AlertsView from "./AlertsView.vue";
 
@@ -12,8 +12,8 @@ type EventsAlertsTab = "alerts" | "events";
 const route = useRoute();
 const router = useRouter();
 const tabs = computed(() => [
-  { value: "alerts", label: t("alerts.tab") },
-  { value: "events", label: t("events.tab") },
+  { value: "alerts", label: t("alerts.tab"), id: "alerts-tab", panelId: "alerts-panel" },
+  { value: "events", label: t("events.tab"), id: "events-tab", panelId: "events-panel" },
 ]);
 const activeTab = computed<EventsAlertsTab>(() => route.query.tab === "events" ? "events" : "alerts");
 
@@ -33,18 +33,14 @@ function selectTab(tab: string): void {
     <header class="events-alerts-header">
       <h2 class="mobile-title-duplicate">{{ t('navigation.eventsAlerts') }}</h2>
     </header>
-    <AppTabs
-      keep-mounted
+    <AppTabList
       :model-value="activeTab"
       :tabs="tabs"
       :label="t('events.tabs')"
       @update:model-value="selectTab"
-    >
-      <template #default="{ tab }">
-        <AlertsView v-if="tab.value === 'alerts'" />
-        <EventsView v-else />
-      </template>
-    </AppTabs>
+    />
+    <AlertsView v-show="activeTab === 'alerts'" id="alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0" />
+    <EventsView v-show="activeTab === 'events'" id="events-panel" role="tabpanel" aria-labelledby="events-tab" tabindex="0" />
   </div>
 </template>
 
