@@ -141,7 +141,7 @@ type Invoker interface {
 	// Exact page identity for a configured GitOps stack or a stack referenced by
 	// persisted catalog services. GitOps fields are null for catalog-only stacks.
 	// Contains no services. Empty names are invalid (400). Read failures return
-	// 500 with error_message, never a false 404.
+	// 500 with error_code and error_message, never a false 404.
 	//
 	// GET /api/v1/stacks/{stack}
 	GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error)
@@ -160,7 +160,7 @@ type Invoker interface {
 	// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 	// com.docker.stack.namespace label. Unlabelled external resources are excluded.
 	// Returns metadata only, never secret values or config payloads. Invalid names
-	// return 400; catalog/resource read failures return 500 with error_message.
+	// return 400. Docker unavailability returns 503 (docker_unavailable). Other read failures return 500.
 	//
 	// GET /api/v1/stacks/{stack}/resources
 	GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error)
@@ -244,7 +244,7 @@ type Invoker interface {
 	//
 	// Returns the existing service projection, optionally scoped to an exact persisted
 	// stack name. No matches return an empty services array. Empty stack filters
-	// return 400; catalog/runtime read failures return 500 with error_message.
+	// return 400; catalog/runtime read failures return 500 with error_code and error_message.
 	//
 	// GET /api/v1/services
 	ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error)
@@ -273,10 +273,10 @@ type Invoker interface {
 	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
 	// incrementing ForceUpdate. 204 means Docker accepted the operation, not that tasks are Running or
 	// Complete. Unsupported global and global-job modes return 400, missing services 404, zero
-	// configured replicas for regular services or concurrent changes 409, and internal/Docker failures
-	// 500. Failure after scaling to zero may leave regular service replicas at zero; refresh live state
-	// before retrying. Errors use error_message and hide Docker diagnostics. Event publication failure
-	// after the operation does not change success.
+	// configured replicas for regular services or concurrent changes 409, Docker unavailability 503 and
+	// other failures 500. On service_restart_restore_failed (409 or 500), scaling to zero succeeded.
+	// Check the live replica count before taking another action. Event publication failure after the
+	// operation does not change success.
 	//
 	// POST /api/v1/swarm/services/{serviceID}/restart
 	RestartSwarmService(ctx context.Context, params RestartSwarmServiceParams) error
@@ -284,7 +284,7 @@ type Invoker interface {
 	//
 	// Updates live replicated services, including standalone services, without waiting for tasks or
 	// GitOps operations. Invalid input or unsupported modes return 400, missing services return 404,
-	// concurrent updates return 409, and Docker errors return 500.
+	// concurrent updates return 409, Docker unavailability returns 503 and other failures return 500.
 	//
 	// PUT /api/v1/swarm/services/{serviceID}/replicas
 	ScaleSwarmService(ctx context.Context, request *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) (ScaleSwarmServiceRes, error)
@@ -3654,7 +3654,7 @@ func (c *Client) sendGetServiceSyncPause(ctx context.Context, params GetServiceS
 // Exact page identity for a configured GitOps stack or a stack referenced by
 // persisted catalog services. GitOps fields are null for catalog-only stacks.
 // Contains no services. Empty names are invalid (400). Read failures return
-// 500 with error_message, never a false 404.
+// 500 with error_code and error_message, never a false 404.
 //
 // GET /api/v1/stacks/{stack}
 func (c *Client) GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error) {
@@ -3954,7 +3954,7 @@ func (c *Client) sendGetStackManifestos(ctx context.Context, params GetStackMani
 // Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 // com.docker.stack.namespace label. Unlabelled external resources are excluded.
 // Returns metadata only, never secret values or config payloads. Invalid names
-// return 400; catalog/resource read failures return 500 with error_message.
+// return 400. Docker unavailability returns 503 (docker_unavailable). Other read failures return 500.
 //
 // GET /api/v1/stacks/{stack}/resources
 func (c *Client) GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error) {
@@ -6737,7 +6737,7 @@ func (c *Client) sendListServiceDeployments(ctx context.Context, params ListServ
 //
 // Returns the existing service projection, optionally scoped to an exact persisted
 // stack name. No matches return an empty services array. Empty stack filters
-// return 400; catalog/runtime read failures return 500 with error_message.
+// return 400; catalog/runtime read failures return 500 with error_code and error_message.
 //
 // GET /api/v1/services
 func (c *Client) ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error) {
@@ -7495,10 +7495,10 @@ func (c *Client) sendRenameAssistantChat(ctx context.Context, request *Assistant
 // Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
 // incrementing ForceUpdate. 204 means Docker accepted the operation, not that tasks are Running or
 // Complete. Unsupported global and global-job modes return 400, missing services 404, zero
-// configured replicas for regular services or concurrent changes 409, and internal/Docker failures
-// 500. Failure after scaling to zero may leave regular service replicas at zero; refresh live state
-// before retrying. Errors use error_message and hide Docker diagnostics. Event publication failure
-// after the operation does not change success.
+// configured replicas for regular services or concurrent changes 409, Docker unavailability 503 and
+// other failures 500. On service_restart_restore_failed (409 or 500), scaling to zero succeeded.
+// Check the live replica count before taking another action. Event publication failure after the
+// operation does not change success.
 //
 // POST /api/v1/swarm/services/{serviceID}/restart
 func (c *Client) RestartSwarmService(ctx context.Context, params RestartSwarmServiceParams) error {
@@ -7593,7 +7593,7 @@ func (c *Client) sendRestartSwarmService(ctx context.Context, params RestartSwar
 //
 // Updates live replicated services, including standalone services, without waiting for tasks or
 // GitOps operations. Invalid input or unsupported modes return 400, missing services return 404,
-// concurrent updates return 409, and Docker errors return 500.
+// concurrent updates return 409, Docker unavailability returns 503 and other failures return 500.
 //
 // PUT /api/v1/swarm/services/{serviceID}/replicas
 func (c *Client) ScaleSwarmService(ctx context.Context, request *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) (ScaleSwarmServiceRes, error) {

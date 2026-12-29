@@ -20,13 +20,8 @@ func (h *handler) CreateSecret(
 	req *generated.CreateSecretRequest,
 ) (generated.CreateSecretRes, error) {
 	if !dockerSecretNamePattern.MatchString(req.Name) {
-		return nil, withStatusError(
-			http.StatusBadRequest,
-			errors.New("secret name must be 1-64 characters and contain only letters, numbers, dots, dashes, or underscores"),
-		)
-	}
-	if req.Value == "" {
-		return nil, withStatusError(http.StatusBadRequest, errors.New("secret value is required"))
+		return nil, withStatusError(http.StatusBadRequest, "invalid_secret_name",
+			"secret name must start with a letter or digit and use only letters, digits, dots, dashes or underscores", nil)
 	}
 
 	labels := map[string]string(nil)
@@ -40,10 +35,11 @@ func (h *handler) CreateSecret(
 	})
 	if err != nil {
 		if errors.Is(err, swarm.ErrSecretAlreadyExists) {
-			return nil, withStatusError(http.StatusConflict, errors.New("a Docker secret with this name already exists"))
+			return nil, withStatusError(http.StatusConflict, "secret_already_exists",
+				"a Docker secret with this name already exists", err)
 		}
 
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to create Docker secret"))
+		return nil, internalError(err, "unable to create Docker secret")
 	}
 
 	return &generated.CreateSecretResponse{ID: id, Name: req.Name}, nil

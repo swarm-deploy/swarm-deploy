@@ -7,13 +7,14 @@ import (
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"github.com/swarm-deploy/swarm-deploy/internal/usecase"
 )
 
 // GetClusterStorageOverview returns the observed totals and independent coverage counts.
 func (h *handler) GetClusterStorageOverview(ctx context.Context) (generated.GetClusterStorageOverviewRes, error) {
 	if h.storageProfiles == nil {
-		return nil, storageHTTPError(domain.ErrJournalUnavailable)
+		return nil, storageDisabledError()
 	}
 	p, err := h.storageProfiles.GetClusterStorageOverview(ctx)
 	if err != nil {
@@ -50,7 +51,7 @@ func (h *handler) GetNodeStorageDetail(
 	ctx context.Context, params generated.GetNodeStorageDetailParams,
 ) (generated.GetNodeStorageDetailRes, error) {
 	if h.storageProfiles == nil {
-		return nil, storageHTTPError(domain.ErrJournalUnavailable)
+		return nil, storageDisabledError()
 	}
 	p, err := h.storageProfiles.GetNodeStorageDetail(ctx, params.Node)
 	if err != nil {
@@ -72,7 +73,7 @@ func (h *handler) ListClusterVolumes(
 	ctx context.Context, params generated.ListClusterVolumesParams,
 ) (generated.ListClusterVolumesRes, error) {
 	if h.storageProfiles == nil {
-		return nil, storageHTTPError(domain.ErrJournalUnavailable)
+		return nil, storageDisabledError()
 	}
 	p, err := h.storageProfiles.ListClusterVolumes(ctx, domain.VolumeQuery{
 		NodeID: params.NodeID.Value, StackName: params.StackName.Value, ServiceName: params.ServiceName.Value,
@@ -89,7 +90,7 @@ func (h *handler) GetVolumeProfile(
 	ctx context.Context, params generated.GetVolumeProfileParams,
 ) (generated.GetVolumeProfileRes, error) {
 	if h.storageProfiles == nil {
-		return nil, storageHTTPError(domain.ErrJournalUnavailable)
+		return nil, storageDisabledError()
 	}
 	p, err := h.storageProfiles.GetVolumeProfile(ctx, params.Node, params.Volume, params.LookbackDays.Value)
 	if err != nil {
@@ -108,14 +109,24 @@ func (h *handler) GetVolumeProfile(
 	return result, nil
 }
 
+func storageDisabledError() error {
+	return withStatusError(http.StatusServiceUnavailable, "node_journal_disabled", "node journal is not configured", nil)
+}
+
 func storageHTTPError(err error) error {
+	var docker *swarm.DockerUnavailableError
 	switch {
+	case errors.As(err, &docker):
+		// A Docker timeout also matches context.DeadlineExceeded below.
+		return err
 	case errors.Is(err, domain.ErrVolumeNotFound):
-		return withStatusError(http.StatusNotFound, err)
+		return withStatusError(http.StatusNotFound, "volume_not_found", "volume not found", err)
 	case errors.Is(err, domain.ErrJournalUnavailable), errors.Is(err, context.DeadlineExceeded):
-		return withStatusError(http.StatusServiceUnavailable, err)
-	default:
+		return withStatusError(http.StatusServiceUnavailable, "node_journal_unavailable", "Node Journal is unavailable", err)
+	case errors.Is(err, domain.ErrJournalQueryInvalid), errors.Is(err, domain.ErrJournalEventNotFound):
 		return clusterJournalHTTPError(err)
+	default:
+		return err
 	}
 }
 

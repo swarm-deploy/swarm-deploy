@@ -214,6 +214,10 @@ func TestManagersNormalizeNotFound(t *testing.T) {
 		{"inspect service", ErrServiceNotFound, func() error { _, err := s.Services.Inspect(t.Context(), "id"); return err }},
 		{"remove service", ErrServiceNotFound, func() error { return s.Services.Remove(t.Context(), "id") }},
 		{"get task", ErrTaskNotFound, func() error { _, err := s.Services.GetTask(t.Context(), "id"); return err }},
+		{"task logs", ErrTaskNotFound, func() error {
+			_, _, err := s.Services.TaskLogs(t.Context(), "id", TaskLogsOptions{})
+			return err
+		}},
 		{"get network", ErrNetworkNotFound, func() error { _, err := s.Networks.Get(t.Context(), "id"); return err }},
 		{"get image", ErrImageNotFound, func() error { _, err := s.Images.Get(t.Context(), "id"); return err }},
 		{"update node", ErrNodeNotFound, func() error { return s.Nodes.DeleteLabel(t.Context(), "id", "zone") }},

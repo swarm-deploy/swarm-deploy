@@ -18,6 +18,7 @@ import (
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers"
 	assistanthttp "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/handlers/assistant"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/middlewares"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
 	alertdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
@@ -136,20 +137,16 @@ func injectRuntimeConfig(indexBytes []byte, runtime uiRuntimeConfig) []byte {
 
 // Keep the guard inside authentication and base-path routing, including raw Markdown exports.
 func withUnavailableAssistant(next *generated.Server, localizer *texts.Localizer) http.Handler {
-	response := generated.ErrorResponse{
-		ErrorCode:    "assistant_storage_unavailable",
-		ErrorMessage: localizer.Text("http.storage_unavailable"),
-	}
+	failure := httpresponse.WithCode(http.StatusServiceUnavailable, "assistant_storage_unavailable",
+		localizer.Text("http.storage_unavailable"), nil)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route, ok := next.FindPath(r.Method, r.URL)
 		if !ok || route.OperationGroup() != "Assistant" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_ = json.MarshalWrite(w, &response)
+		httpresponse.WriteError(w, failure)
 	})
 }
 
@@ -271,6 +268,8 @@ func NewApplication(
 	)
 
 	apiHandler, err := generated.NewServer(h, h,
+		generated.WithNotFound(handlers.HandleNotFound),
+		generated.WithMethodNotAllowed(handlers.HandleMethodNotAllowed),
 		generated.WithErrorHandler(assistanthttp.LocalizedHTTPErrorHandler(assistantTexts, handlers.HandleHTTPError)))
 	if err != nil {
 		return nil, fmt.Errorf("build ogen api server: %w", err)
@@ -300,7 +299,7 @@ func NewApplication(
 		handler = middlewares.Trace(handler)
 	}
 
-	handler = middlewares.Recovery(handler)
+	handler = middlewares.Recovery(handler, webConfig.BasePath)
 
 	return &Application{
 		server: &http.Server{

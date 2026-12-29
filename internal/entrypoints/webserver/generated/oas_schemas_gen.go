@@ -3,6 +3,7 @@
 package api
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -10,6 +11,36 @@ import (
 	"github.com/go-faster/errors"
 	"github.com/go-faster/jx"
 )
+
+func (s *APIErrorStatusCode) Error() string {
+	return fmt.Sprintf("code %d: %+v", s.StatusCode, s.Response)
+}
+
+// APIErrorStatusCode wraps ErrorResponse with StatusCode.
+type APIErrorStatusCode struct {
+	StatusCode int
+	Response   ErrorResponse
+}
+
+// GetStatusCode returns the value of StatusCode.
+func (s *APIErrorStatusCode) GetStatusCode() int {
+	return s.StatusCode
+}
+
+// GetResponse returns the value of Response.
+func (s *APIErrorStatusCode) GetResponse() ErrorResponse {
+	return s.Response
+}
+
+// SetStatusCode sets the value of StatusCode.
+func (s *APIErrorStatusCode) SetStatusCode(val int) {
+	s.StatusCode = val
+}
+
+// SetResponse sets the value of Response.
+func (s *APIErrorStatusCode) SetResponse(val ErrorResponse) {
+	s.Response = val
+}
 
 // AddNodeLabelNoContent is response for AddNodeLabel operation.
 type AddNodeLabelNoContent struct{}
@@ -3759,8 +3790,7 @@ func (s *AssistantUsageResponse) SetBuckets(val []AssistantUsageBucket) {
 
 func (*AssistantUsageResponse) getAssistantUsageRes() {}
 
-// CancelAssistantChatConflict is response for CancelAssistantChat operation.
-type CancelAssistantChatConflict struct{}
+type CancelAssistantChatConflict ErrorResponse
 
 func (*CancelAssistantChatConflict) cancelAssistantChatRes() {}
 
@@ -3769,8 +3799,7 @@ type CancelAssistantChatNoContent struct{}
 
 func (*CancelAssistantChatNoContent) cancelAssistantChatRes() {}
 
-// CancelAssistantChatNotFound is response for CancelAssistantChat operation.
-type CancelAssistantChatNotFound struct{}
+type CancelAssistantChatNotFound ErrorResponse
 
 func (*CancelAssistantChatNotFound) cancelAssistantChatRes() {}
 
@@ -4703,54 +4732,6 @@ func (s *CronArtifactFields) init() CronArtifactFields {
 		*s = m
 	}
 	return m
-}
-
-// Ref: #/components/schemas/CronError
-type CronError struct {
-	ErrorCode     string    `json:"error_code"`
-	ErrorMessage  string    `json:"error_message"`
-	Reason        OptString `json:"reason"`
-	BlockingRunID OptString `json:"blocking_run_id"`
-}
-
-// GetErrorCode returns the value of ErrorCode.
-func (s *CronError) GetErrorCode() string {
-	return s.ErrorCode
-}
-
-// GetErrorMessage returns the value of ErrorMessage.
-func (s *CronError) GetErrorMessage() string {
-	return s.ErrorMessage
-}
-
-// GetReason returns the value of Reason.
-func (s *CronError) GetReason() OptString {
-	return s.Reason
-}
-
-// GetBlockingRunID returns the value of BlockingRunID.
-func (s *CronError) GetBlockingRunID() OptString {
-	return s.BlockingRunID
-}
-
-// SetErrorCode sets the value of ErrorCode.
-func (s *CronError) SetErrorCode(val string) {
-	s.ErrorCode = val
-}
-
-// SetErrorMessage sets the value of ErrorMessage.
-func (s *CronError) SetErrorMessage(val string) {
-	s.ErrorMessage = val
-}
-
-// SetReason sets the value of Reason.
-func (s *CronError) SetReason(val OptString) {
-	s.Reason = val
-}
-
-// SetBlockingRunID sets the value of BlockingRunID.
-func (s *CronError) SetBlockingRunID(val OptString) {
-	s.BlockingRunID = val
 }
 
 // Ref: #/components/schemas/CronListArtifactsResult
@@ -7167,10 +7148,14 @@ func (s *EnvironmentVariable) SetEncoded(val bool) {
 
 // Ref: #/components/schemas/ErrorResponse
 type ErrorResponse struct {
-	// Stable machine-readable error code.
+	// Stable machine-readable error code. Clients must tolerate unknown codes.
 	ErrorCode string `json:"error_code"`
-	// Human-readable error message.
+	// Human-readable message that may be localized or change between releases.
 	ErrorMessage string `json:"error_message"`
+	// Optional Cron Controller reason.
+	Reason OptString `json:"reason"`
+	// Optional ID of the Cron run blocking the operation.
+	BlockingRunID OptString `json:"blocking_run_id"`
 }
 
 // GetErrorCode returns the value of ErrorCode.
@@ -7183,6 +7168,16 @@ func (s *ErrorResponse) GetErrorMessage() string {
 	return s.ErrorMessage
 }
 
+// GetReason returns the value of Reason.
+func (s *ErrorResponse) GetReason() OptString {
+	return s.Reason
+}
+
+// GetBlockingRunID returns the value of BlockingRunID.
+func (s *ErrorResponse) GetBlockingRunID() OptString {
+	return s.BlockingRunID
+}
+
 // SetErrorCode sets the value of ErrorCode.
 func (s *ErrorResponse) SetErrorCode(val string) {
 	s.ErrorCode = val
@@ -7193,15 +7188,31 @@ func (s *ErrorResponse) SetErrorMessage(val string) {
 	s.ErrorMessage = val
 }
 
+// SetReason sets the value of Reason.
+func (s *ErrorResponse) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetBlockingRunID sets the value of BlockingRunID.
+func (s *ErrorResponse) SetBlockingRunID(val OptString) {
+	s.BlockingRunID = val
+}
+
 func (*ErrorResponse) addNodeLabelRes()                {}
 func (*ErrorResponse) createExternalSecretRes()        {}
 func (*ErrorResponse) createSecretRes()                {}
-func (*ErrorResponse) exportAssistantChatMarkdownRes() {}
 func (*ErrorResponse) generateAssistantPostmortemRes() {}
 func (*ErrorResponse) getAssistantChatRes()            {}
 func (*ErrorResponse) getAssistantPostmortemRes()      {}
 func (*ErrorResponse) getAssistantSuggestionsRes()     {}
 func (*ErrorResponse) getAssistantUsageRes()           {}
+func (*ErrorResponse) getDeploymentInitJobLogsRes()    {}
+func (*ErrorResponse) getEventRes()                    {}
+func (*ErrorResponse) getNetworkRes()                  {}
+func (*ErrorResponse) getNodeRes()                     {}
+func (*ErrorResponse) getStackRes()                    {}
+func (*ErrorResponse) getStackResourcesRes()           {}
+func (*ErrorResponse) getStackSyncPausesRes()          {}
 func (*ErrorResponse) listAssistantArtifactsRes()      {}
 func (*ErrorResponse) listAssistantChatsRes()          {}
 func (*ErrorResponse) putServiceSyncPauseRes()         {}
@@ -7488,8 +7499,7 @@ func (s *EventSeverity) UnmarshalText(data []byte) error {
 	}
 }
 
-// ExportAssistantChatMarkdownNotFound is response for ExportAssistantChatMarkdown operation.
-type ExportAssistantChatMarkdownNotFound struct{}
+type ExportAssistantChatMarkdownNotFound ErrorResponse
 
 func (*ExportAssistantChatMarkdownNotFound) exportAssistantChatMarkdownRes() {}
 
@@ -7550,30 +7560,25 @@ func (s *ExportAssistantChatMarkdownOKRawTextMarkdown) SetResponse(val *http.Res
 
 func (*ExportAssistantChatMarkdownOKRawTextMarkdown) exportAssistantChatMarkdownRes() {}
 
-// GetClusterJournalEventBadGateway is response for GetClusterJournalEvent operation.
-type GetClusterJournalEventBadGateway struct{}
+type ExportAssistantChatMarkdownServiceUnavailable ErrorResponse
+
+func (*ExportAssistantChatMarkdownServiceUnavailable) exportAssistantChatMarkdownRes() {}
+
+type GetClusterJournalEventBadGateway ErrorResponse
 
 func (*GetClusterJournalEventBadGateway) getClusterJournalEventRes() {}
 
-// GetClusterJournalEventNotFound is response for GetClusterJournalEvent operation.
-type GetClusterJournalEventNotFound struct{}
+type GetClusterJournalEventNotFound ErrorResponse
 
 func (*GetClusterJournalEventNotFound) getClusterJournalEventRes() {}
 
-// GetClusterStorageOverviewBadRequest is response for GetClusterStorageOverview operation.
-type GetClusterStorageOverviewBadRequest struct{}
+type GetClusterStorageOverviewBadRequest ErrorResponse
 
 func (*GetClusterStorageOverviewBadRequest) getClusterStorageOverviewRes() {}
 
-// GetClusterStorageOverviewServiceUnavailable is response for GetClusterStorageOverview operation.
-type GetClusterStorageOverviewServiceUnavailable struct{}
+type GetClusterStorageOverviewServiceUnavailable ErrorResponse
 
 func (*GetClusterStorageOverviewServiceUnavailable) getClusterStorageOverviewRes() {}
-
-// GetDeploymentInitJobLogsNotFound is response for GetDeploymentInitJobLogs operation.
-type GetDeploymentInitJobLogsNotFound struct{}
-
-func (*GetDeploymentInitJobLogsNotFound) getDeploymentInitJobLogsRes() {}
 
 type GetDeploymentInitJobLogsOK struct {
 	Data io.Reader
@@ -7606,43 +7611,23 @@ func (s *GetDeploymentInitJobLogsOKRawApplicationOctetStream) SetResponse(val *h
 
 func (*GetDeploymentInitJobLogsOKRawApplicationOctetStream) getDeploymentInitJobLogsRes() {}
 
-// GetEventNotFound is response for GetEvent operation.
-type GetEventNotFound struct{}
-
-func (*GetEventNotFound) getEventRes() {}
-
-// GetNetworkNotFound is response for GetNetwork operation.
-type GetNetworkNotFound struct{}
-
-func (*GetNetworkNotFound) getNetworkRes() {}
-
-// GetNodeNotFound is response for GetNode operation.
-type GetNodeNotFound struct{}
-
-func (*GetNodeNotFound) getNodeRes() {}
-
-// GetNodeStorageDetailBadRequest is response for GetNodeStorageDetail operation.
-type GetNodeStorageDetailBadRequest struct{}
+type GetNodeStorageDetailBadRequest ErrorResponse
 
 func (*GetNodeStorageDetailBadRequest) getNodeStorageDetailRes() {}
 
-// GetNodeStorageDetailServiceUnavailable is response for GetNodeStorageDetail operation.
-type GetNodeStorageDetailServiceUnavailable struct{}
+type GetNodeStorageDetailServiceUnavailable ErrorResponse
 
 func (*GetNodeStorageDetailServiceUnavailable) getNodeStorageDetailRes() {}
 
-// GetNodeTopConsumersBadGateway is response for GetNodeTopConsumers operation.
-type GetNodeTopConsumersBadGateway struct{}
+type GetNodeTopConsumersBadGateway ErrorResponse
 
 func (*GetNodeTopConsumersBadGateway) getNodeTopConsumersRes() {}
 
-// GetNodeTopConsumersBadRequest is response for GetNodeTopConsumers operation.
-type GetNodeTopConsumersBadRequest struct{}
+type GetNodeTopConsumersBadRequest ErrorResponse
 
 func (*GetNodeTopConsumersBadRequest) getNodeTopConsumersRes() {}
 
-// GetNodeTopConsumersNotFound is response for GetNodeTopConsumers operation.
-type GetNodeTopConsumersNotFound struct{}
+type GetNodeTopConsumersNotFound ErrorResponse
 
 func (*GetNodeTopConsumersNotFound) getNodeTopConsumersRes() {}
 
@@ -7742,18 +7727,15 @@ func (s *GetNodeTopConsumersWindow) UnmarshalText(data []byte) error {
 	}
 }
 
-// GetServiceResourceProfileBadGateway is response for GetServiceResourceProfile operation.
-type GetServiceResourceProfileBadGateway struct{}
+type GetServiceResourceProfileBadGateway ErrorResponse
 
 func (*GetServiceResourceProfileBadGateway) getServiceResourceProfileRes() {}
 
-// GetServiceResourceProfileBadRequest is response for GetServiceResourceProfile operation.
-type GetServiceResourceProfileBadRequest struct{}
+type GetServiceResourceProfileBadRequest ErrorResponse
 
 func (*GetServiceResourceProfileBadRequest) getServiceResourceProfileRes() {}
 
-// GetServiceResourceProfileNotFound is response for GetServiceResourceProfile operation.
-type GetServiceResourceProfileNotFound struct{}
+type GetServiceResourceProfileNotFound ErrorResponse
 
 func (*GetServiceResourceProfileNotFound) getServiceResourceProfileRes() {}
 
@@ -7805,21 +7787,6 @@ func (s *GetServiceResourceProfileWindow) UnmarshalText(data []byte) error {
 	}
 }
 
-// GetStackNotFound is response for GetStack operation.
-type GetStackNotFound struct{}
-
-func (*GetStackNotFound) getStackRes() {}
-
-// GetStackResourcesNotFound is response for GetStackResources operation.
-type GetStackResourcesNotFound struct{}
-
-func (*GetStackResourcesNotFound) getStackResourcesRes() {}
-
-// GetStackSyncPausesNotFound is response for GetStackSyncPauses operation.
-type GetStackSyncPausesNotFound struct{}
-
-func (*GetStackSyncPausesNotFound) getStackSyncPausesRes() {}
-
 type GetTaskLogsOK struct {
 	Data io.Reader
 }
@@ -7851,18 +7818,15 @@ func (s *GetTaskLogsOKRawTextEventStream) SetResponse(val *http.Response) {
 
 func (*GetTaskLogsOKRawTextEventStream) getTaskLogsRes() {}
 
-// GetTaskResourceTimelineBadGateway is response for GetTaskResourceTimeline operation.
-type GetTaskResourceTimelineBadGateway struct{}
+type GetTaskResourceTimelineBadGateway ErrorResponse
 
 func (*GetTaskResourceTimelineBadGateway) getTaskResourceTimelineRes() {}
 
-// GetTaskResourceTimelineBadRequest is response for GetTaskResourceTimeline operation.
-type GetTaskResourceTimelineBadRequest struct{}
+type GetTaskResourceTimelineBadRequest ErrorResponse
 
 func (*GetTaskResourceTimelineBadRequest) getTaskResourceTimelineRes() {}
 
-// GetTaskResourceTimelineNotFound is response for GetTaskResourceTimeline operation.
-type GetTaskResourceTimelineNotFound struct{}
+type GetTaskResourceTimelineNotFound ErrorResponse
 
 func (*GetTaskResourceTimelineNotFound) getTaskResourceTimelineRes() {}
 
@@ -7914,18 +7878,15 @@ func (s *GetTaskResourceTimelineWindow) UnmarshalText(data []byte) error {
 	}
 }
 
-// GetVolumeProfileBadRequest is response for GetVolumeProfile operation.
-type GetVolumeProfileBadRequest struct{}
+type GetVolumeProfileBadRequest ErrorResponse
 
 func (*GetVolumeProfileBadRequest) getVolumeProfileRes() {}
 
-// GetVolumeProfileNotFound is response for GetVolumeProfile operation.
-type GetVolumeProfileNotFound struct{}
+type GetVolumeProfileNotFound ErrorResponse
 
 func (*GetVolumeProfileNotFound) getVolumeProfileRes() {}
 
-// GetVolumeProfileServiceUnavailable is response for GetVolumeProfile operation.
-type GetVolumeProfileServiceUnavailable struct{}
+type GetVolumeProfileServiceUnavailable ErrorResponse
 
 func (*GetVolumeProfileServiceUnavailable) getVolumeProfileRes() {}
 
@@ -8425,28 +8386,23 @@ func (s *LeakingContainer) SetRSquared(val float64) {
 	s.RSquared = val
 }
 
-// ListClusterJournalEventsBadGateway is response for ListClusterJournalEvents operation.
-type ListClusterJournalEventsBadGateway struct{}
+type ListClusterJournalEventsBadGateway ErrorResponse
 
 func (*ListClusterJournalEventsBadGateway) listClusterJournalEventsRes() {}
 
-// ListClusterJournalEventsBadRequest is response for ListClusterJournalEvents operation.
-type ListClusterJournalEventsBadRequest struct{}
+type ListClusterJournalEventsBadRequest ErrorResponse
 
 func (*ListClusterJournalEventsBadRequest) listClusterJournalEventsRes() {}
 
-// ListClusterJournalEventsNotFound is response for ListClusterJournalEvents operation.
-type ListClusterJournalEventsNotFound struct{}
+type ListClusterJournalEventsNotFound ErrorResponse
 
 func (*ListClusterJournalEventsNotFound) listClusterJournalEventsRes() {}
 
-// ListClusterVolumesBadRequest is response for ListClusterVolumes operation.
-type ListClusterVolumesBadRequest struct{}
+type ListClusterVolumesBadRequest ErrorResponse
 
 func (*ListClusterVolumesBadRequest) listClusterVolumesRes() {}
 
-// ListClusterVolumesServiceUnavailable is response for ListClusterVolumes operation.
-type ListClusterVolumesServiceUnavailable struct{}
+type ListClusterVolumesServiceUnavailable ErrorResponse
 
 func (*ListClusterVolumesServiceUnavailable) listClusterVolumesRes() {}
 
@@ -8498,51 +8454,51 @@ func (s *ListClusterVolumesStatus) UnmarshalText(data []byte) error {
 	}
 }
 
-type ListCronRunArtifactsBadRequest CronError
+type ListCronRunArtifactsBadRequest ErrorResponse
 
 func (*ListCronRunArtifactsBadRequest) listCronRunArtifactsRes() {}
 
-type ListCronRunArtifactsConflict CronError
+type ListCronRunArtifactsConflict ErrorResponse
 
 func (*ListCronRunArtifactsConflict) listCronRunArtifactsRes() {}
 
-type ListCronRunArtifactsForbidden CronError
+type ListCronRunArtifactsForbidden ErrorResponse
 
 func (*ListCronRunArtifactsForbidden) listCronRunArtifactsRes() {}
 
-type ListCronRunArtifactsNotFound CronError
+type ListCronRunArtifactsNotFound ErrorResponse
 
 func (*ListCronRunArtifactsNotFound) listCronRunArtifactsRes() {}
 
-type ListCronRunArtifactsServiceUnavailable CronError
+type ListCronRunArtifactsServiceUnavailable ErrorResponse
 
 func (*ListCronRunArtifactsServiceUnavailable) listCronRunArtifactsRes() {}
 
-type ListCronRunArtifactsUnprocessableEntity CronError
+type ListCronRunArtifactsUnprocessableEntity ErrorResponse
 
 func (*ListCronRunArtifactsUnprocessableEntity) listCronRunArtifactsRes() {}
 
-type ListCronRunsBadRequest CronError
+type ListCronRunsBadRequest ErrorResponse
 
 func (*ListCronRunsBadRequest) listCronRunsRes() {}
 
-type ListCronRunsConflict CronError
+type ListCronRunsConflict ErrorResponse
 
 func (*ListCronRunsConflict) listCronRunsRes() {}
 
-type ListCronRunsForbidden CronError
+type ListCronRunsForbidden ErrorResponse
 
 func (*ListCronRunsForbidden) listCronRunsRes() {}
 
-type ListCronRunsNotFound CronError
+type ListCronRunsNotFound ErrorResponse
 
 func (*ListCronRunsNotFound) listCronRunsRes() {}
 
-type ListCronRunsServiceUnavailable CronError
+type ListCronRunsServiceUnavailable ErrorResponse
 
 func (*ListCronRunsServiceUnavailable) listCronRunsRes() {}
 
-type ListCronRunsUnprocessableEntity CronError
+type ListCronRunsUnprocessableEntity ErrorResponse
 
 func (*ListCronRunsUnprocessableEntity) listCronRunsRes() {}
 
@@ -12105,18 +12061,15 @@ func (s *RecommendationsResponse) SetRecommendations(val []Recommendation) {
 	s.Recommendations = val
 }
 
-// RenameAssistantChatBadRequest is response for RenameAssistantChat operation.
-type RenameAssistantChatBadRequest struct{}
+type RenameAssistantChatBadRequest ErrorResponse
 
 func (*RenameAssistantChatBadRequest) renameAssistantChatRes() {}
 
-// RenameAssistantChatInternalServerError is response for RenameAssistantChat operation.
-type RenameAssistantChatInternalServerError struct{}
+type RenameAssistantChatInternalServerError ErrorResponse
 
 func (*RenameAssistantChatInternalServerError) renameAssistantChatRes() {}
 
-// RenameAssistantChatNotFound is response for RenameAssistantChat operation.
-type RenameAssistantChatNotFound struct{}
+type RenameAssistantChatNotFound ErrorResponse
 
 func (*RenameAssistantChatNotFound) renameAssistantChatRes() {}
 
@@ -14408,27 +14361,27 @@ func (s *StacksResponse) SetSync(val SyncInfo) {
 	s.Sync = val
 }
 
-type StartCronRunBadRequest CronError
+type StartCronRunBadRequest ErrorResponse
 
 func (*StartCronRunBadRequest) startCronRunRes() {}
 
-type StartCronRunConflict CronError
+type StartCronRunConflict ErrorResponse
 
 func (*StartCronRunConflict) startCronRunRes() {}
 
-type StartCronRunForbidden CronError
+type StartCronRunForbidden ErrorResponse
 
 func (*StartCronRunForbidden) startCronRunRes() {}
 
-type StartCronRunNotFound CronError
+type StartCronRunNotFound ErrorResponse
 
 func (*StartCronRunNotFound) startCronRunRes() {}
 
-type StartCronRunServiceUnavailable CronError
+type StartCronRunServiceUnavailable ErrorResponse
 
 func (*StartCronRunServiceUnavailable) startCronRunRes() {}
 
-type StartCronRunUnprocessableEntity CronError
+type StartCronRunUnprocessableEntity ErrorResponse
 
 func (*StartCronRunUnprocessableEntity) startCronRunRes() {}
 

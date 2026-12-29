@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -21,7 +20,7 @@ func (h *handler) GetSwarmTask(
 ) (*generated.SwarmTaskDetailsHeaders, error) {
 	task, err := h.serviceInspector.GetTask(ctx, params.TaskID)
 	if errors.Is(err, swarm.ErrTaskNotFound) {
-		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("task %s not found", params.TaskID))
+		return nil, withStatusError(http.StatusNotFound, "task_not_found", "task not found", err)
 	}
 	if err != nil {
 		slog.ErrorContext(
@@ -31,7 +30,7 @@ func (h *handler) GetSwarmTask(
 			slog.Any("err", err),
 		)
 
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to get swarm task"))
+		return nil, internalError(err, "unable to get swarm task")
 	}
 
 	return &generated.SwarmTaskDetailsHeaders{

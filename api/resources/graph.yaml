@@ -3,6 +3,8 @@ paths:
     get:
       operationId: getGraph
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Service dependency graph built from collected service metadata.
           content:

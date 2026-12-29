@@ -648,7 +648,7 @@ func (m *serviceManager) TaskLogs(
 	reader, err := m.dockerClient.TaskLogs(ctx, taskID, buildDockerTaskLogsOptions(options))
 	if err != nil {
 		if isNotFoundErr(err) {
-			return nil, nil, fmt.Errorf("%w: %w", ErrServiceNotFound, err)
+			return nil, nil, fmt.Errorf("%w: %w", ErrTaskNotFound, err)
 		}
 
 		return nil, nil, fmt.Errorf("read logs for task %s: %w", taskID, classifyDockerError(err))

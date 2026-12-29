@@ -119,7 +119,7 @@ type Handler interface {
 	// Exact page identity for a configured GitOps stack or a stack referenced by
 	// persisted catalog services. GitOps fields are null for catalog-only stacks.
 	// Contains no services. Empty names are invalid (400). Read failures return
-	// 500 with error_message, never a false 404.
+	// 500 with error_code and error_message, never a false 404.
 	//
 	// GET /api/v1/stacks/{stack}
 	GetStack(ctx context.Context, params GetStackParams) (GetStackRes, error)
@@ -138,7 +138,7 @@ type Handler interface {
 	// Current Docker resources for a configured GitOps or persisted catalog stack, selected by the exact
 	// com.docker.stack.namespace label. Unlabelled external resources are excluded.
 	// Returns metadata only, never secret values or config payloads. Invalid names
-	// return 400; catalog/resource read failures return 500 with error_message.
+	// return 400. Docker unavailability returns 503 (docker_unavailable). Other read failures return 500.
 	//
 	// GET /api/v1/stacks/{stack}/resources
 	GetStackResources(ctx context.Context, params GetStackResourcesParams) (GetStackResourcesRes, error)
@@ -218,7 +218,7 @@ type Handler interface {
 	//
 	// Returns the existing service projection, optionally scoped to an exact persisted
 	// stack name. No matches return an empty services array. Empty stack filters
-	// return 400; catalog/runtime read failures return 500 with error_message.
+	// return 400; catalog/runtime read failures return 500 with error_code and error_message.
 	//
 	// GET /api/v1/services
 	ListServices(ctx context.Context, params ListServicesParams) (*ServicesResponse, error)
@@ -247,10 +247,10 @@ type Handler interface {
 	// Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
 	// incrementing ForceUpdate. 204 means Docker accepted the operation, not that tasks are Running or
 	// Complete. Unsupported global and global-job modes return 400, missing services 404, zero
-	// configured replicas for regular services or concurrent changes 409, and internal/Docker failures
-	// 500. Failure after scaling to zero may leave regular service replicas at zero; refresh live state
-	// before retrying. Errors use error_message and hide Docker diagnostics. Event publication failure
-	// after the operation does not change success.
+	// configured replicas for regular services or concurrent changes 409, Docker unavailability 503 and
+	// other failures 500. On service_restart_restore_failed (409 or 500), scaling to zero succeeded.
+	// Check the live replica count before taking another action. Event publication failure after the
+	// operation does not change success.
 	//
 	// POST /api/v1/swarm/services/{serviceID}/restart
 	RestartSwarmService(ctx context.Context, params RestartSwarmServiceParams) error
@@ -258,7 +258,7 @@ type Handler interface {
 	//
 	// Updates live replicated services, including standalone services, without waiting for tasks or
 	// GitOps operations. Invalid input or unsupported modes return 400, missing services return 404,
-	// concurrent updates return 409, and Docker errors return 500.
+	// concurrent updates return 409, Docker unavailability returns 503 and other failures return 500.
 	//
 	// PUT /api/v1/swarm/services/{serviceID}/replicas
 	ScaleSwarmService(ctx context.Context, req *ScaleSwarmServiceRequest, params ScaleSwarmServiceParams) (ScaleSwarmServiceRes, error)
@@ -282,6 +282,10 @@ type Handler interface {
 	//
 	// PUT /api/v1/nodes/{id}/labels/{key}
 	UpdateNodeLabel(ctx context.Context, req *NodeLabelUpdateRequest, params UpdateNodeLabelParams) (UpdateNodeLabelRes, error)
+	// NewError creates *APIErrorStatusCode from error returned by handler.
+	//
+	// Used for common default response.
+	NewError(ctx context.Context, err error) *APIErrorStatusCode
 }
 
 // RawHandler handles raw response operations described by OpenAPI v3 specification.

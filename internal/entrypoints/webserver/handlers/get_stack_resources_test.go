@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -136,8 +139,32 @@ func TestGetStackResourcesCatalogOnly(t *testing.T) {
 
 func TestGetStackResourcesCatalogReadFailure(t *testing.T) {
 	services := servicestore.NewMockStore(gomock.NewController(t))
-	services.EXPECT().StackExists(gomock.Any(), "app").Return(false, assert.AnError)
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	services.EXPECT().StackExists(gomock.Any(), "app").Return(false, errors.New("catalog read failed: password=private"))
 	h := &handler{stackProvider: newConfigWithStacks(t, nil), services: services}
 	response := stackRequest(t, h, "/api/v1/stacks/app/resources")
 	assert.Equal(t, http.StatusInternalServerError, response.Code, response.Body.String())
+	assert.JSONEq(t, `{"error_code":"internal_error","error_message":"Internal Server Error"}`, response.Body.String())
+	assert.Equal(t, 1, strings.Count(logs.String(), "catalog read failed"))
+	assert.NotContains(t, logs.String(), "private")
+}
+
+func TestGetStackResourcesDockerUnavailable(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	networks := resourcenetwork.NewMockRepository(ctrl)
+	secrets := swarm.NewMockSecretManager(ctrl)
+	networks.EXPECT().ReadAll(gomock.Any(), resourcenetwork.Filter{Stacks: []string{"app"}}).Return(nil, nil)
+	secrets.EXPECT().List(gomock.Any(), swarm.ListSecretsFilter{StackName: "app"}).
+		Return(nil, swarm.NewDockerUnavailableError(errors.New("private diagnostic")))
+	h := &handler{
+		stackProvider: newConfigWithStacks(t, []config.StackSpec{{Name: "app", ComposeFile: "app.yaml"}}),
+		networks:      networks, dockerSecrets: secrets,
+	}
+	response := stackRequest(t, h, "/api/v1/stacks/app/resources")
+	require.Equal(t, http.StatusServiceUnavailable, response.Code)
+	assert.JSONEq(t, `{"error_code":"docker_unavailable","error_message":"Docker API is unavailable"}`, response.Body.String())
 }

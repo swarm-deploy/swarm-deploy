@@ -17,7 +17,8 @@ func (h *handler) GetServiceResourceProfile(
 	ctx context.Context, params generated.GetServiceResourceProfileParams,
 ) (generated.GetServiceResourceProfileRes, error) {
 	if h.profiles == nil {
-		return nil, withStatusError(http.StatusNotFound, errResourceProfilesDisabled)
+		return nil, withStatusError(http.StatusNotFound, "node_journal_disabled",
+			"node journal is not configured", errResourceProfilesDisabled)
 	}
 	window, err := domain.ParseResourceWindow(string(params.Window.Or("24h")))
 	if err != nil {
@@ -69,7 +70,8 @@ func (h *handler) GetTaskResourceTimeline(
 	ctx context.Context, params generated.GetTaskResourceTimelineParams,
 ) (generated.GetTaskResourceTimelineRes, error) {
 	if h.profiles == nil {
-		return nil, withStatusError(http.StatusNotFound, errResourceProfilesDisabled)
+		return nil, withStatusError(http.StatusNotFound, "node_journal_disabled",
+			"node journal is not configured", errResourceProfilesDisabled)
 	}
 	window, err := domain.ParseResourceWindow(string(params.Window.Or("24h")))
 	if err != nil {
@@ -97,7 +99,8 @@ func (h *handler) GetNodeTopConsumers(
 	ctx context.Context, params generated.GetNodeTopConsumersParams,
 ) (generated.GetNodeTopConsumersRes, error) {
 	if h.profiles == nil {
-		return nil, withStatusError(http.StatusNotFound, errResourceProfilesDisabled)
+		return nil, withStatusError(http.StatusNotFound, "node_journal_disabled",
+			"node journal is not configured", errResourceProfilesDisabled)
 	}
 	window, err := domain.ParseResourceWindow(string(params.Window.Or("1h")))
 	if err != nil {
@@ -124,8 +127,11 @@ func (h *handler) GetNodeTopConsumers(
 }
 
 func resourceProfileHTTPError(err error) error {
-	if errors.Is(err, domain.ErrResourceProfileNotFound) || errors.Is(err, swarm.ErrServiceNotFound) {
-		return withStatusError(http.StatusNotFound, err)
+	if errors.Is(err, swarm.ErrServiceNotFound) {
+		return withStatusError(http.StatusNotFound, "service_not_found", "service not found", err)
+	}
+	if errors.Is(err, domain.ErrResourceProfileNotFound) {
+		return withStatusError(http.StatusNotFound, "resource_profile_not_found", "resource profile not found", err)
 	}
 	return clusterJournalHTTPError(err)
 }

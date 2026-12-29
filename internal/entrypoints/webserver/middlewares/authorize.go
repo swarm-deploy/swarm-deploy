@@ -3,11 +3,14 @@ package middlewares
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/authenticator"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/security"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 )
 
 const (
@@ -36,7 +39,8 @@ func Authorize(
 			if !hasActiveAuthSession(req) {
 				if err := eventDispatcher.Publish(req.Context(), &events.UserAuthenticated{Username: user.Name}); err != nil {
 					slog.ErrorContext(req.Context(), "persist authentication event", "err", err)
-					http.Error(w, "event persistence unavailable", http.StatusServiceUnavailable)
+					writeFailure(w, req, cookiePath, http.StatusServiceUnavailable,
+						"service_unavailable", "event persistence unavailable")
 					return
 				}
 				setActiveAuthSession(w, cookiePath)
@@ -48,6 +52,7 @@ func Authorize(
 
 		slog.InfoContext(req.Context(), "[security] request rejected")
 		auth.Challenge(w)
+		writeFailure(w, req, cookiePath, http.StatusUnauthorized, "unauthorized", http.StatusText(http.StatusUnauthorized))
 	})
 }
 
@@ -68,4 +73,14 @@ func setActiveAuthSession(w http.ResponseWriter, cookiePath string) {
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	})
+}
+
+func writeFailure(
+	w http.ResponseWriter, r *http.Request, basePath string, status int, code faults.Code, message string,
+) {
+	if strings.HasPrefix(r.URL.Path, strings.TrimSuffix(basePath, "/")+"/api/") {
+		httpresponse.WriteError(w, httpresponse.WithCode(status, code, message, nil))
+		return
+	}
+	http.Error(w, message, status)
 }

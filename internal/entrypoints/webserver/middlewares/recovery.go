@@ -7,8 +7,9 @@ import (
 	"strings"
 )
 
-func Recovery(next http.Handler) http.Handler {
+func Recovery(next http.Handler, basePath string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writer := &lRespWriter{ResponseWriter: w}
 		defer func() {
 			if err := recover(); err != nil {
 				slog.ErrorContext(r.Context(),
@@ -17,11 +18,13 @@ func Recovery(next http.Handler) http.Handler {
 					slog.Any("stack", stacktrace()),
 				)
 
-				w.WriteHeader(http.StatusInternalServerError)
+				if writer.statusCode == 0 {
+					writeFailure(w, r, basePath, http.StatusInternalServerError, "internal_error", "Internal Server Error")
+				}
 			}
 		}()
 
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(writer, r)
 	})
 }
 

@@ -17,6 +17,8 @@ paths:
             minimum: 1
             maximum: 100
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Stored recommendations from the recommendations subsystem.
           content:

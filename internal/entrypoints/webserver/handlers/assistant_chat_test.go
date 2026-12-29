@@ -184,12 +184,12 @@ func TestCancelAssistantChatHTTPStopsToolBatch(t *testing.T) {
 	const stop = "chats/c/cancel"
 	const request = `{"request_id":"r"}`
 	post(stop, "{}", http.StatusBadRequest)
-	post("chats/other/cancel", request, http.StatusNotFound)
+	assert.Contains(t,post("chats/other/cancel", request, http.StatusNotFound),`"error_code":"chat_not_found"`)
 	post(stop, request, http.StatusNoContent)
 	post(stop, request, http.StatusNoContent)
 	result := post("chat", request, http.StatusOK)
 	assert.Contains(t, result, `"status":"cancelled"`)
 	assert.Contains(t, result, `"cancellable":false`)
 	post("chat", `{"conversation_id":"c","request_id":"next","message":"hi"}`, http.StatusOK)
-	post(stop, `{"request_id":"next"}`, http.StatusConflict)
+	assert.Contains(t,post(stop, `{"request_id":"next"}`, http.StatusConflict),`"error_code":"request_not_cancellable"`)
 }

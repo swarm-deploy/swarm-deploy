@@ -127,7 +127,8 @@ func TestAuthorizeDoesNotExposeDeploymentEndpointsWithoutAuthentication(t *testi
 
 			assert.False(t, nextCalled)
 			assert.True(t, auth.challenged)
-			assert.Empty(t, recorder.Body.String())
+			assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+			assert.JSONEq(t, `{"error_code":"unauthorized","error_message":"Unauthorized"}`, recorder.Body.String())
 		})
 	}
 }

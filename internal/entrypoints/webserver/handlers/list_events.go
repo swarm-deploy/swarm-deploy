@@ -18,7 +18,7 @@ const defaultEventPageSize int32 = 50
 func (h *handler) GetEvent(ctx context.Context, params generated.GetEventParams) (generated.GetEventRes, error) {
 	entry, err := h.history.Get(ctx, params.ID)
 	if errors.Is(err, history.ErrNotFound) {
-		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("event %q not found", params.ID))
+		return nil, withStatusError(http.StatusNotFound, "event_not_found", "event not found", err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get event: %w", err)
@@ -99,8 +99,14 @@ func (h *handler) ListEvents(
 		Cursor:       params.Cursor.Or(""),
 		Sort:         history.SortOrder(params.Sort.Or("time") + "_" + params.Order.Or("desc")),
 	})
+	if errors.Is(err, history.ErrInvalidCursor) {
+		return nil, withStatusError(http.StatusBadRequest, "invalid_cursor", "invalid event cursor", err)
+	}
+	if errors.Is(err, history.ErrInvalidSort) {
+		return nil, withStatusError(http.StatusBadRequest, "invalid_argument", "invalid event sort", err)
+	}
 	if err != nil {
-		return nil, withStatusError(http.StatusBadRequest, err)
+		return nil, err
 	}
 	response := &generated.EventHistoryResponse{Events: toGeneratedEvents(page.Entries)}
 	if page.NextCursor != "" {

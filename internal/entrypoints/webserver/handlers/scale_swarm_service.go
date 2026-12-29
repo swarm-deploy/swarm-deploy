@@ -18,7 +18,7 @@ func (h *handler) ScaleSwarmService(
 	params generated.ScaleSwarmServiceParams,
 ) (generated.ScaleSwarmServiceRes, error) {
 	if req.Replicas < 0 {
-		return nil, withStatusError(http.StatusBadRequest, errors.New("replicas must be a non-negative integer"))
+		return nil, withStatusError(http.StatusBadRequest, "invalid_argument", "replicas must be a non-negative integer", nil)
 	}
 
 	replicas := uint64(req.Replicas)
@@ -26,14 +26,16 @@ func (h *handler) ScaleSwarmService(
 	if err != nil {
 		switch {
 		case errors.Is(err, swarm.ErrServiceNotFound):
-			return nil, withStatusError(http.StatusNotFound, err)
+			return nil, withStatusError(http.StatusNotFound, "service_not_found", "service not found", err)
 		case errors.Is(err, swarm.ErrServiceModeUnsupported):
-			return nil, withStatusError(http.StatusBadRequest, err)
+			return nil, withStatusError(http.StatusBadRequest, "service_mode_unsupported",
+				"only replicated services can be scaled", err)
 		case errors.Is(err, swarm.ErrServiceUpdateConflict):
-			return nil, withStatusError(http.StatusConflict, err)
+			return nil, withStatusError(http.StatusConflict, "service_update_conflict",
+				"service changed while updating replicas; refresh and retry", err)
 		default:
 			slog.ErrorContext(ctx, "[webserver] failed to scale service", "service_id", params.ServiceID, "err", err)
-			return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to scale service"))
+			return nil, internalError(err, "unable to scale service")
 		}
 	}
 

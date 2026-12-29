@@ -4,6 +4,8 @@ paths:
     get:
       operationId: getAssistantSuggestions
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -29,6 +31,8 @@ paths:
                 - type: service
                   params: {stack: wheremy-beer, service: web-gateway}
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '413':
           $ref: './common.yaml#/components/responses/RequestTooLarge'
         '400':
@@ -50,6 +54,8 @@ paths:
     get:
       operationId: listAssistantChats
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -70,6 +76,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -90,6 +98,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -107,6 +117,10 @@ paths:
                 format: binary
         '404':
           description: The assistant chat does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/assistant/chats/{conversationID}/title:
     x-ogen-operation-group: Assistant
     put:
@@ -125,6 +139,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AssistantChatTitleRequest'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '413':
           $ref: './common.yaml#/components/responses/RequestTooLarge'
         '503':
@@ -137,10 +153,22 @@ paths:
                 $ref: '#/components/schemas/AssistantChatTitleResponse'
         '400':
           description: The title is empty after trimming or exceeds 60 Unicode code points.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: The assistant chat does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '500':
           description: The assistant chat title could not be updated.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/assistant/chats/{conversationID}/cancel:
     x-ogen-operation-group: Assistant
     post:
@@ -165,14 +193,24 @@ paths:
                   type: string
                   minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '413':
           $ref: './common.yaml#/components/responses/RequestTooLarge'
         '204':
           description: Cancellation requested or already accepted. Continue polling until the request finishes.
         '404':
           description: No matching request in this chat.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '409':
           description: The request has finished or can no longer be cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
   /api/v1/assistant/chats/{conversationID}/read:
@@ -193,6 +231,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AssistantChatReadRequest'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '413':
           $ref: './common.yaml#/components/responses/RequestTooLarge'
         '503':
@@ -211,6 +251,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -238,6 +280,8 @@ paths:
             maximum: 100
             default: 20
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -283,6 +327,8 @@ paths:
             maximum: 50
             default: 20
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -303,6 +349,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':
@@ -338,6 +386,8 @@ paths:
           schema:
             $ref: '#/components/schemas/AssistantUsageInterval'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '503':
           $ref: './common.yaml#/components/responses/ServiceUnavailable'
         '200':

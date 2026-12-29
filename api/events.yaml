@@ -75,6 +75,8 @@ paths:
           schema:
             type: string
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Latest events from local history
           content:
@@ -85,6 +87,8 @@ paths:
     get:
       operationId: getEventFilters
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Stack and service filter options from retained event history
           content:
@@ -104,6 +108,8 @@ paths:
             maxLength: 36
             pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: One retained event-history item.
           content:
@@ -112,6 +118,10 @@ paths:
                 $ref: '#/components/schemas/EventHistoryItem'
         '404':
           description: Event is unknown or has been removed by history retention.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/alerts:
     get:
       operationId: listAlerts
@@ -137,6 +147,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Persisted alerts matching the requested lifecycle state.
           content:
@@ -153,6 +165,8 @@ paths:
           schema:
             type: string
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: Alert incident details.
           content:

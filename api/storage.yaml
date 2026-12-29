@@ -3,6 +3,8 @@ paths:
     get:
       operationId: getClusterStorageOverview
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: ClusterStorageOverview from Node Journal.
           content:
@@ -11,8 +13,16 @@ paths:
                 $ref: '#/components/schemas/ClusterStorageOverview'
         '400':
           description: Invalid storage query.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
-          description: Storage observations are unavailable.
+          description: Node Journal is disabled (node_journal_disabled) or unavailable (node_journal_unavailable), or Docker is unavailable (docker_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/swarm/nodes/{node}/storage:
     get:
       operationId: getNodeStorageDetail
@@ -24,6 +34,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: NodeStorageDetail from Node Journal.
           content:
@@ -32,8 +44,16 @@ paths:
                 $ref: '#/components/schemas/NodeStorageDetail'
         '400':
           description: Invalid storage query.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
-          description: Storage observations are unavailable.
+          description: Node Journal is disabled (node_journal_disabled) or unavailable (node_journal_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/swarm/storage/volumes:
     get:
       operationId: listClusterVolumes
@@ -66,6 +86,8 @@ paths:
             format: uint32
             minimum: 1
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: ClusterVolumes from Node Journal.
           content:
@@ -74,8 +96,16 @@ paths:
                 $ref: '#/components/schemas/ClusterVolumes'
         '400':
           description: Invalid storage query.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
-          description: Storage observations are unavailable.
+          description: Node Journal is disabled (node_journal_disabled) or unavailable (node_journal_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
   /api/v1/swarm/nodes/{node}/storage/volumes/{volume}:
     get:
       operationId: getVolumeProfile
@@ -101,6 +131,8 @@ paths:
             maximum: 90
             default: 7
       responses:
+        default:
+          $ref: './common.yaml#/components/responses/APIError'
         '200':
           description: VolumeProfile from Node Journal.
           content:
@@ -109,10 +141,22 @@ paths:
                 $ref: '#/components/schemas/VolumeProfile'
         '400':
           description: Invalid storage query.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Volume not found on this node.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '503':
-          description: Storage observations are unavailable.
+          description: Node Journal is disabled (node_journal_disabled) or unavailable (node_journal_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
 components:
   schemas:
     ClusterStorageOverview:

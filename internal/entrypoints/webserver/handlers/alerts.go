@@ -33,7 +33,7 @@ func (h *handler) ListAlerts(
 func (h *handler) GetAlert(ctx context.Context, params generated.GetAlertParams) (*generated.Alert, error) {
 	alert, err := h.alerts.Get(ctx, params.ID)
 	if errors.Is(err, alertdomain.ErrAlertNotFound) {
-		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("alert %q not found", params.ID))
+		return nil, withStatusError(http.StatusNotFound, "alert_not_found", "alert not found", err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get alert: %w", err)

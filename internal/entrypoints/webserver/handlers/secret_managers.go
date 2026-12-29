@@ -88,23 +88,16 @@ func externalSecretCreateResponse(result secretmanager.CreateResult) *generated.
 
 func externalSecretCreateError(err error) error {
 	switch {
-	case errors.Is(err, secretmanager.ErrNotFound):
-		return withStatusError(http.StatusNotFound, err)
-	case errors.Is(err, secretmanager.ErrNotControllable):
-		return withStatusError(http.StatusConflict, err)
 	case errors.Is(err, secretmanager.ErrInvalidCreateRequest),
 		errors.Is(err, secretmanager.ErrUnsupportedProvider),
 		status.Code(err) == codes.InvalidArgument,
 		status.Code(err) == codes.FailedPrecondition:
-		return withStatusError(http.StatusBadRequest, err)
-	case status.Code(err) == codes.AlreadyExists, status.Code(err) == codes.Aborted:
-		return withStatusError(http.StatusConflict, err)
-	case status.Code(err) == codes.DeadlineExceeded:
-		return withStatusError(http.StatusGatewayTimeout, err)
-	case errors.Is(err, secretmanager.ErrUnavailable), status.Code(err) == codes.Unavailable:
-		return withStatusError(http.StatusServiceUnavailable, err)
+		return withStatusError(http.StatusBadRequest, "invalid_argument", "invalid external secret request", err)
+	case status.Code(err) == codes.AlreadyExists:
+		return withStatusError(http.StatusConflict, "secret_already_exists", "secret already exists", err)
 	default:
-		return withStatusError(http.StatusBadGateway, err)
+		return secretManagerError(err, withStatusError(http.StatusBadGateway, "secret_manager_error",
+			"external secret creation failed", err))
 	}
 }
 
@@ -193,14 +186,28 @@ func resolveSynchronizedSecret(
 }
 
 func secretManagerSyncError(err error) error {
+	return secretManagerError(err, secretManagerUnavailable(err))
+}
+
+func secretManagerUnavailable(err error) error {
+	return withStatusError(http.StatusServiceUnavailable, "secret_manager_unavailable",
+		"secret manager is unavailable", err)
+}
+
+func secretManagerError(err, fallback error) error {
 	switch {
 	case errors.Is(err, secretmanager.ErrNotFound):
-		return withStatusError(http.StatusNotFound, err)
-	case errors.Is(err, secretmanager.ErrNotControllable), status.Code(err) == codes.Aborted:
-		return withStatusError(http.StatusConflict, err)
+		return withStatusError(http.StatusNotFound, "secret_manager_not_found", "secret manager not found", err)
+	case errors.Is(err, secretmanager.ErrNotControllable):
+		return withStatusError(http.StatusConflict, "secret_manager_not_controllable",
+			"secret manager does not support this operation", err)
+	case status.Code(err) == codes.Aborted:
+		return withStatusError(http.StatusConflict, "secret_manager_conflict", "conflicting secret manager operation", err)
 	case status.Code(err) == codes.DeadlineExceeded:
-		return withStatusError(http.StatusGatewayTimeout, err)
+		return withStatusError(http.StatusGatewayTimeout, "secret_manager_timeout", "secret manager request timed out", err)
+	case errors.Is(err, secretmanager.ErrUnavailable), status.Code(err) == codes.Unavailable:
+		return secretManagerUnavailable(err)
 	default:
-		return withStatusError(http.StatusServiceUnavailable, err)
+		return fallback
 	}
 }

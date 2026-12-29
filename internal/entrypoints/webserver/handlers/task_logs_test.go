@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -221,4 +222,41 @@ func TestGetTaskLogsOgenServerRejectsInvalidQuery(t *testing.T) {
 	apiHandler.ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestTaskLogStreamFailureDoesNotAppendAnHTTPError(t *testing.T) {
+	t.Parallel()
+	services := swarm.NewMockServiceManager(gomock.NewController(t))
+	h := &handler{taskLogs: logparser.NewService(services)}
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+	entries := make(chan swarm.LogEntry, 1)
+	entries <- swarm.LogEntry{Stream: "stdout", Message: "first entry"}
+	close(entries)
+	failures := make(chan error, 1)
+	failures <- errors.New("private stream failure")
+	close(failures)
+	services.EXPECT().TaskLogs(gomock.Any(), "task-1", swarm.TaskLogsOptions{Follow: true, Limit: 200}).
+		Return((<-chan swarm.LogEntry)(entries), (<-chan error)(failures), nil)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/tasks/task-1/logs", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "text/event-stream", rec.Header().Get("Content-Type"))
+	assert.Contains(t, rec.Body.String(), "first entry")
+	assert.NotContains(t, rec.Body.String(), "error_code")
+	assert.NotContains(t, rec.Body.String(), "private stream failure")
+	assert.NotContains(t, rec.Body.String(), "event: eof")
+}
+
+func TestTaskLogsMissingTaskBeforeStream(t *testing.T) {
+	t.Parallel()
+	services := swarm.NewMockServiceManager(gomock.NewController(t))
+	services.EXPECT().TaskLogs(gomock.Any(), "gone", gomock.Any()).Return(nil, nil, swarm.ErrTaskNotFound)
+	h := &handler{taskLogs: logparser.NewService(services)}
+	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	require.NoError(t, err)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/tasks/gone/logs", nil))
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	assert.JSONEq(t, `{"error_code":"task_not_found","error_message":"task not found"}`, rec.Body.String())
 }

@@ -51,12 +51,13 @@ func TestAssistantPostmortemsHTTP(t *testing.T) {
 		status       int
 		contains     string
 		omits        string
+		code         string
 	}{
-		{http.MethodGet, "/postmortems/postmortem-1", http.StatusOK, `"markdown":"# API outage"`, ""},
-		{http.MethodGet, "/postmortems?stack=prod&service=api", http.StatusOK, `"id":"postmortem-1"`, `"markdown"`},
-		{http.MethodGet, "/postmortems/absent", http.StatusNotFound, `Postmortem \"absent\" not found.`, ""},
-		{http.MethodPost, "/chats/absent/postmortem", http.StatusNotFound, `Assistant chat \"absent\" not found.`, ""},
-		{http.MethodPost, "/chats/incident/postmortem", http.StatusConflict, "A postmortem can only be generated", ""},
+		{http.MethodGet, "/postmortems/postmortem-1", http.StatusOK, `"markdown":"# API outage"`, "", ""},
+		{http.MethodGet, "/postmortems?stack=prod&service=api", http.StatusOK, `"id":"postmortem-1"`, `"markdown"`, ""},
+		{http.MethodGet, "/postmortems/absent", http.StatusNotFound, `Postmortem \"absent\" not found.`, "", "postmortem_not_found"},
+		{http.MethodPost, "/chats/absent/postmortem", http.StatusNotFound, `Assistant chat \"absent\" not found.`, "", "chat_not_found"},
+		{http.MethodPost, "/chats/incident/postmortem", http.StatusConflict, "A postmortem can only be generated", "", "incident_investigation_required"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -66,6 +67,9 @@ func TestAssistantPostmortemsHTTP(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "application/json", mediaType)
 			assert.Contains(t, rec.Body.String(), tc.contains)
+			if tc.code != "" {
+				assert.Contains(t, rec.Body.String(), `"error_code":"`+tc.code+`"`)
+			}
 			if tc.omits != "" {
 				assert.NotContains(t, rec.Body.String(), tc.omits)
 			}

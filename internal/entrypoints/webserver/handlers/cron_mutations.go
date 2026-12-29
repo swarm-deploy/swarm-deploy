@@ -31,7 +31,7 @@ func (h *handler) StartCronRun(
 	if err != nil {
 		failure := cronOperationError(err)
 		slog.WarnContext(ctx, "cron mutation rejected", "operation", "start", "source", "web",
-			"status", failure.status, "error_code", failure.body.ErrorCode)
+			"status", failure.StatusCode, "error_code", failure.Response.ErrorCode)
 		return nil, failure
 	}
 	return &generated.CronStartRunResult{RunID: runID}, nil

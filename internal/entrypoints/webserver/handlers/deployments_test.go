@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -106,16 +107,24 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 	assert.Equal(t, "private, no-store", recorder.Header().Get("Cache-Control"))
 	assert.Equal(t, []byte("raw <script>credential=secret</script>\x00"), recorder.Body.Bytes())
 
-	for _, params := range []generated.GetDeploymentInitJobLogsParams{
-		{ID: "other-deployment", AttemptID: attempt.ID, Ordinal: 1},
-		{ID: attempt.DeploymentID, AttemptID: "other-attempt", Ordinal: 1},
-		{ID: attempt.DeploymentID, AttemptID: attempt.ID, Ordinal: 99},
-		{ID: attempt.DeploymentID, AttemptID: attempt.ID, Ordinal: 2},
+	for _, tc := range []struct {
+		deployment, attempt string
+		ordinal             int
+		code                string
+	}{
+		{"other-deployment", attempt.ID, 1, "deployment_not_found"},
+		{attempt.DeploymentID, "other-attempt", 1, "deployment_not_found"},
+		{attempt.DeploymentID, attempt.ID, 99, "deployment_not_found"},
+		{attempt.DeploymentID, attempt.ID, 2, "deployment_logs_unavailable"},
 	} {
-		err = h.GetDeploymentInitJobLogs(ctx, params, httptest.NewRecorder())
-		var responseErr *statusError
-		require.ErrorAs(t, err, &responseErr)
-		assert.Equal(t, http.StatusNotFound, responseErr.StatusCode())
+		path := fmt.Sprintf("/api/v1/deployments/%s/attempts/%s/init-jobs/%d/logs", tc.deployment, tc.attempt, tc.ordinal)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+		var failure generated.ErrorResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
+		assert.Equal(t, tc.code, failure.ErrorCode)
+		assert.NotEmpty(t, failure.ErrorMessage)
 	}
 	require.True(t, detail.Diagnostic.IsSet())
 	assert.Contains(t, detail.Diagnostic.Value, "image not found")

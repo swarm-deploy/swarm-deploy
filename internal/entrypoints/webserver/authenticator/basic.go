@@ -46,7 +46,6 @@ func (s *basicAuthenticator) Authenticate(r *http.Request) (security.User, bool)
 
 func (s *basicAuthenticator) Challenge(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", basicAuthChallengeHeader)
-	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 }
 
 func newBcryptHTPasswdFile(authFile specw.File) (*htpasswd.File, error) {

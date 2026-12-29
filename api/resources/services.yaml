@@ -5,7 +5,7 @@ paths:
       description: |
         Returns the existing service projection, optionally scoped to an exact persisted
         stack name. No matches return an empty services array. Empty stack filters
-        return 400; catalog/runtime read failures return 500 with error_message.
+        return 400; catalog/runtime read failures return 500 with error_code and error_message.
       parameters:
         - in: query
           name: stack
@@ -15,6 +15,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Service catalog discovered at startup and updated after successful deploys
           content:
@@ -39,6 +41,8 @@ paths:
           schema:
             type: string
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Service status and compact runtime spec
           content:
@@ -60,6 +64,8 @@ paths:
               type: string
               minLength: 1
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Live services read directly from Docker Swarm
           content:
@@ -73,9 +79,9 @@ paths:
         Restarts a live replicated service by scaling N to 0 to N, or reruns a replicated job by
         incrementing ForceUpdate. 204 means Docker accepted the operation, not that tasks are Running
         or Complete. Unsupported global and global-job modes return 400, missing services 404, zero
-        configured replicas for regular services or concurrent changes 409, and internal/Docker
-        failures 500. Failure after scaling to zero may leave regular service replicas at zero;
-        refresh live state before retrying. Errors use error_message and hide Docker diagnostics.
+        configured replicas for regular services or concurrent changes 409, Docker unavailability
+        503 and other failures 500. On service_restart_restore_failed (409 or 500), scaling to
+        zero succeeded. Check the live replica count before taking another action.
         Event publication failure after the operation does not change success.
       parameters:
         - in: path
@@ -85,6 +91,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '204':
           description: Docker accepted the service restart or replicated job rerun. No response body.
   /api/v1/swarm/services/{serviceID}/replicas:
@@ -93,7 +101,8 @@ paths:
       description: >-
         Updates live replicated services, including standalone services, without waiting for tasks
         or GitOps operations. Invalid input or unsupported modes return
-        400, missing services return 404, concurrent updates return 409, and Docker errors return 500.
+        400, missing services return 404, concurrent updates return 409,
+        Docker unavailability returns 503 and other failures return 500.
       parameters:
         - in: path
           name: serviceID
@@ -108,6 +117,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ScaleSwarmServiceRequest'
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '413':
           $ref: '../common.yaml#/components/responses/RequestTooLarge'
         '204':
@@ -123,6 +134,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Service realtime tasks status
           content:
@@ -140,6 +153,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Inspected Docker Swarm task runtime details
           headers:
@@ -209,6 +224,8 @@ paths:
             format: date-time
           description: Optional inclusive upper Docker log timestamp bound.
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Task logs stream encoded as Server-Sent Events.
           content:
@@ -240,6 +257,8 @@ paths:
             maximum: 100
             default: 5
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Latest deployments for a stack service
           content:

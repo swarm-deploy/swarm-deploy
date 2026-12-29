@@ -98,7 +98,7 @@ func TestHandlerGetStackManifestos_StackNotFound(t *testing.T) {
 	var statusErr *statusError
 	require.True(t, errors.As(err, &statusErr))
 	assert.Equal(t, 404, statusErr.StatusCode())
-	assert.Equal(t, "stack billing not found", statusErr.Error())
+	assert.Equal(t, "stack_not_found", statusErr.APIError().Response.ErrorCode)
 }
 
 func TestHandlerGetStackManifestos_GitReadError(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 // An empty configuration denotes an existing catalog-only stack.
 func (h *handler) resolveStackIdentity(ctx context.Context, name string) (config.StackSpec, error) {
 	if name == "" {
-		return config.StackSpec{}, withStatusError(http.StatusBadRequest, fmt.Errorf("stack name is required"))
+		return config.StackSpec{}, withStatusError(http.StatusBadRequest, "invalid_argument", "stack name is required", nil)
 	}
 	for _, stack := range h.stackProvider.Stacks() {
 		if stack.Name == name {
@@ -25,7 +25,7 @@ func (h *handler) resolveStackIdentity(ctx context.Context, name string) (config
 		return config.StackSpec{}, fmt.Errorf("check catalog stack: %w", err)
 	}
 	if !exists {
-		return config.StackSpec{}, withStatusError(http.StatusNotFound, fmt.Errorf("stack %s not found", name))
+		return config.StackSpec{}, withStatusError(http.StatusNotFound, "stack_not_found", "stack not found", nil)
 	}
 	return config.StackSpec{}, nil
 }

@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -37,10 +36,7 @@ func (h *handler) ListSwarmServiceTasks(
 	}
 
 	if errors.Is(err, swarm.ErrServiceNotFound) {
-		return nil, withStatusError(
-			http.StatusNotFound,
-			fmt.Errorf("service %s not found", params.ServiceIDOrName),
-		)
+		return nil, withStatusError(http.StatusNotFound, "service_not_found", "service not found", err)
 	}
 
 	slog.ErrorContext(
@@ -49,7 +45,7 @@ func (h *handler) ListSwarmServiceTasks(
 		slog.String("service", params.ServiceIDOrName),
 		slog.Any("err", err),
 	)
-	return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to get service realtime"))
+	return nil, internalError(err, "unable to get service realtime")
 }
 
 func filterServiceRealtimeTasks(tasks []swarm.ServiceTask, cutoff time.Time) []swarm.ServiceTask {

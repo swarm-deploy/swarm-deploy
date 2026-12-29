@@ -3,8 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -24,13 +22,13 @@ func (h *handler) GetStackManifestos(
 ) (*generated.StackManifestosResponse, error) {
 	composeFile, found := h.resolveStackComposeFile(params.Stack)
 	if !found {
-		return nil, withStatusError(http.StatusNotFound, fmt.Errorf("stack %s not found", params.Stack))
+		return nil, withStatusError(http.StatusNotFound, "stack_not_found", "stack not found", nil)
 	}
 
 	revision, err := h.git.Head(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to resolve desired stack revision", "stack", params.Stack, "err", err)
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to get stack desired manifest"))
+		return nil, internalError(err, "unable to get stack desired manifest")
 	}
 
 	desiredManifest, err := h.git.ReadFile(ctx, revision, composeFile)
@@ -42,7 +40,7 @@ func (h *handler) GetStackManifestos(
 			slog.String("compose_file", composeFile),
 			slog.Any("err", err),
 		)
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to get stack desired manifest"))
+		return nil, internalError(err, "unable to get stack desired manifest")
 	}
 
 	desiredCompose, err := compose.Parse(desiredManifest)
@@ -54,7 +52,7 @@ func (h *handler) GetStackManifestos(
 			slog.String("compose_file", composeFile),
 			slog.Any("err", err),
 		)
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to get stack desired manifest"))
+		return nil, internalError(err, "unable to get stack desired manifest")
 	}
 
 	services, err := h.serviceInspector.ListServices(ctx, swarm.ListServicesFilter{Stack: params.Stack})
@@ -66,7 +64,7 @@ func (h *handler) GetStackManifestos(
 			slog.String("compose_file", composeFile),
 			slog.Any("err", err),
 		)
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to list stack services"))
+		return nil, internalError(err, "unable to list stack services")
 	}
 
 	sortStackServicesByDesiredState(services, desiredCompose.Services)
@@ -83,7 +81,7 @@ func (h *handler) GetStackManifestos(
 			slog.Any("err", err),
 		)
 
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to get stack live manifest"))
+		return nil, internalError(err, "unable to get stack live manifest")
 	}
 
 	liveManifest := bytes.NewBuffer(nil)
@@ -100,7 +98,7 @@ func (h *handler) GetStackManifestos(
 			slog.Any("err", err),
 		)
 
-		return nil, withStatusError(http.StatusInternalServerError, errors.New("unable to get stack live manifest"))
+		return nil, internalError(err, "unable to get stack live manifest")
 	}
 
 	return &generated.StackManifestosResponse{

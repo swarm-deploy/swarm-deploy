@@ -2,8 +2,6 @@ package assistant
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -11,6 +9,7 @@ import (
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/httpresponse"
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 )
 
 // GenerateAssistantPostmortem creates or regenerates a postmortem from an investigated chat.
@@ -20,26 +19,28 @@ func (h *Handler) GenerateAssistantPostmortem(
 	result, err := h.service.GeneratePostmortem(ctx, params.ConversationID)
 	switch {
 	case assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeChatNotFound):
-		return nil, httpresponse.WithStatus(http.StatusNotFound, errors.New(h.localizer.Format(
-			"http.chat_not_found", map[string]any{"ID": params.ConversationID},
-		)))
+		return nil, httpresponse.WithCode(
+			http.StatusNotFound, faults.Code(assistantdomain.PostmortemErrorCodeChatNotFound),
+			h.localizer.Format(
+				"http.chat_not_found", map[string]any{"ID": params.ConversationID},
+			), err,
+		)
 	case assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeInvestigationRequired):
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusConflict,
-			errors.New(h.localizer.Text("http.postmortem_investigation_required")),
+			faults.Code(assistantdomain.PostmortemErrorCodeInvestigationRequired),
+			h.localizer.Text("http.postmortem_investigation_required"), err,
 		)
 	case assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeChatBusy):
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusConflict,
-			errors.New(h.localizer.Text("http.postmortem_chat_busy")),
+			faults.Code(assistantdomain.PostmortemErrorCodeChatBusy),
+			h.localizer.Text("http.postmortem_chat_busy"), err,
 		)
 	case err != nil:
 		slog.ErrorContext(ctx, "[assistant] failed to generate postmortem",
 			slog.String("conversation_id", params.ConversationID), slog.Any("err", err))
-		return nil, httpresponse.WithStatus(
-			http.StatusInternalServerError,
-			errors.New(h.localizer.Text("http.postmortem_generation_failed")),
-		)
+		return nil, h.internalError("http.postmortem_generation_failed", err)
 	default:
 		return toGeneratedAssistantPostmortem(result.Postmortem), nil
 	}
@@ -51,12 +52,15 @@ func (h *Handler) GetAssistantPostmortem(
 ) (generated.GetAssistantPostmortemRes, error) {
 	item, err := h.service.GetPostmortem(ctx, params.PostmortemID)
 	if assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodePostmortemNotFound) {
-		return nil, httpresponse.WithStatus(http.StatusNotFound, errors.New(h.localizer.Format(
-			"http.postmortem_not_found", map[string]any{"ID": params.PostmortemID},
-		)))
+		return nil, httpresponse.WithCode(
+			http.StatusNotFound, faults.Code(assistantdomain.PostmortemErrorCodePostmortemNotFound),
+			h.localizer.Format(
+				"http.postmortem_not_found", map[string]any{"ID": params.PostmortemID},
+			), err,
+		)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.postmortem_read_failed"), err)
+		return nil, h.internalError("http.postmortem_read_failed", err)
 	}
 	return toGeneratedAssistantPostmortem(item), nil
 }
@@ -75,10 +79,13 @@ func (h *Handler) SearchAssistantPostmortems(
 		From: from, To: to, Limit: limit,
 	})
 	if assistantdomain.IsPostmortemDomainError(err, assistantdomain.PostmortemErrorCodeInvalidTimeRange) {
-		return nil, httpresponse.WithStatus(http.StatusBadRequest, errors.New(h.localizer.Text("http.usage_invalid_range")))
+		return nil, httpresponse.WithCode(
+			http.StatusBadRequest, faults.Code(assistantdomain.PostmortemErrorCodeInvalidTimeRange),
+			h.localizer.Text("http.usage_invalid_range"), err,
+		)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", h.localizer.Text("http.postmortem_search_failed"), err)
+		return nil, h.internalError("http.postmortem_search_failed", err)
 	}
 	result := make([]generated.AssistantPostmortemSummary, 0, len(items))
 	for _, item := range items {

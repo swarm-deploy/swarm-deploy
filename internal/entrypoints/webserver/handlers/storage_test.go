@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -86,22 +88,59 @@ func TestStorageHTTPUnavailableAndInvalidQueries(t *testing.T) {
 		rec := httptest.NewRecorder()
 		server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
 		assert.Equal(t, tc.code, rec.Code, tc.url+": "+rec.Body.String())
+		if tc.code == http.StatusServiceUnavailable {
+			assert.Contains(t, rec.Body.String(), `"error_code":"node_journal_disabled"`)
+		}
 	}
 
 	ctrl := gomock.NewController(t)
 	reader := journalmock.NewMockStorageReader(ctrl)
 	h.storageProfiles = usecase.NewStorage(reader, swarm.NewMockNodeManager(ctrl), swarm.NewMockServiceManager(ctrl))
 	reader.EXPECT().GetClusterStorageOverview(gomock.Any()).Return(domain.ClusterStorageOverview{}, domain.ErrJournalUnavailable)
+	reader.EXPECT().GetNodeStorageDetail(gomock.Any(), "a").Return(domain.NodeStorageDetail{}, context.DeadlineExceeded)
 	reader.EXPECT().GetVolumeProfile(gomock.Any(), "a", "data", uint32(90)).Return(domain.VolumeProfile{}, domain.ErrVolumeNotFound)
 	for _, tc := range []struct {
-		url  string
-		code int
+		url     string
+		code    int
+		failure string
 	}{
-		{"/api/v1/swarm/storage", 503},
-		{"/api/v1/swarm/nodes/a/storage/volumes/data?lookback_days=90", 404},
+		{"/api/v1/swarm/storage", 503, "node_journal_unavailable"},
+		{"/api/v1/swarm/nodes/a/storage", 503, "node_journal_unavailable"},
+		{"/api/v1/swarm/nodes/a/storage/volumes/data?lookback_days=90", 404, "volume_not_found"},
 	} {
 		rec := httptest.NewRecorder()
 		server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
+		assert.Contains(t, rec.Body.String(), `"error_code":"`+tc.failure+`"`)
 		assert.Equal(t, tc.code, rec.Code, tc.url+": "+rec.Body.String())
+	}
+}
+
+func TestStorageOverviewDockerFailureAfterJournalRead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"unavailable", swarm.NewDockerUnavailableError(errors.New("private diagnostic")), 503, "docker_unavailable"},
+		{"timeout", context.DeadlineExceeded, 503, "docker_unavailable"},
+		{"unexpected", errors.New("private diagnostic"), 500, "internal_error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			reader := journalmock.NewMockStorageReader(ctrl)
+			nodes := swarm.NewMockNodeManager(ctrl)
+			reader.EXPECT().GetClusterStorageOverview(gomock.Any()).Return(domain.ClusterStorageOverview{}, nil)
+			nodes.EXPECT().List(gomock.Any()).Return(nil, tc.err)
+			h := &handler{storageProfiles: usecase.NewStorage(reader, nodes, swarm.NewMockServiceManager(ctrl))}
+			server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+			require.NoError(t, err)
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/swarm/storage", nil))
+			require.Equal(t, tc.status, rec.Code)
+			assert.Contains(t, rec.Body.String(), `"error_code":"`+tc.code+`"`)
+			assert.NotContains(t, rec.Body.String(), "private diagnostic")
+		})
 	}
 }

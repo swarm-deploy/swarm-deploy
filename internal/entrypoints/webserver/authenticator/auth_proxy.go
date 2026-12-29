@@ -55,6 +55,4 @@ func (a *authProxyAuthenticator) trustsProxy(remoteAddr string) bool {
 	return false
 }
 
-func (*authProxyAuthenticator) Challenge(w http.ResponseWriter) {
-	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
-}
+func (*authProxyAuthenticator) Challenge(http.ResponseWriter) {}

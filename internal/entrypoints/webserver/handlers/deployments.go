@@ -3,7 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -41,7 +41,7 @@ func (h *handler) ListDeployments(
 		Limit: int(params.Limit.Or(0)), Cursor: params.Cursor.Or(""),
 	})
 	if errors.Is(err, deploymentstore.ErrInvalidCursor) {
-		return nil, withStatusError(http.StatusBadRequest, err)
+		return nil, withStatusError(http.StatusBadRequest, "invalid_cursor", "invalid deployment cursor", err)
 	}
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func (h *handler) GetDeployment(
 ) (*generated.Deployment, error) {
 	item, err := h.deployments.Get(ctx, params.ID)
 	if errors.Is(err, deploymentstore.ErrNotFound) {
-		return nil, withStatusError(http.StatusNotFound, err)
+		return nil, withStatusError(http.StatusNotFound, "deployment_not_found", "deployment not found", err)
 	}
 	if err != nil {
 		return nil, err
@@ -97,8 +97,11 @@ func (h *handler) GetDeploymentInitJobLogs(
 	w http.ResponseWriter,
 ) error {
 	logs, err := h.deployments.InitJobLogs(ctx, params.ID, params.AttemptID, params.Ordinal)
-	if errors.Is(err, deploymentstore.ErrNotFound) || errors.Is(err, deploymentstore.ErrLogsUnavailable) {
-		return withStatusError(http.StatusNotFound, err)
+	if errors.Is(err, deploymentstore.ErrNotFound) {
+		return withStatusError(http.StatusNotFound, "deployment_not_found", "deployment not found", err)
+	}
+	if errors.Is(err, deploymentstore.ErrLogsUnavailable) {
+		return withStatusError(http.StatusNotFound, "deployment_logs_unavailable", "deployment logs unavailable", err)
 	}
 	if err != nil {
 		return err
@@ -108,7 +111,7 @@ func (h *handler) GetDeploymentInitJobLogs(
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	if _, err = w.Write(logs); err != nil {
-		return fmt.Errorf("write init job logs: %w", err)
+		slog.WarnContext(ctx, "write init job logs", "err", err)
 	}
 	return nil
 }

@@ -92,6 +92,8 @@ The UI and REST API are served by the same web server. The UI includes:
 - event and deployment information,
 - optional AI assistant.
 
+API clients can use [HTTP error codes](./docs/api-errors.md) to handle rejected requests and check the outcome of interrupted operations.
+
 For frontend development without a running backend, use the
 [OpenAPI mock workflow](./ui/README.md#development-with-the-mock-api).
 

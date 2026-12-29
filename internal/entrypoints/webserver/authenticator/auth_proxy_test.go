@@ -40,12 +40,12 @@ func TestAuthProxyAuthenticatorRequiresLoginHeaderConfiguration(t *testing.T) {
 	assert.Nil(t, auth)
 }
 
-func TestAuthProxyAuthenticatorChallengesWithUnauthorized(t *testing.T) {
+func TestAuthProxyAuthenticatorDoesNotPromptForBasicCredentials(t *testing.T) {
 	auth, err := newAuthProxyAuthenticator(config.AuthProxyAuthenticationSpec{LoginHeader: "X-User-Name"})
 	require.NoError(t, err)
 	rec := httptest.NewRecorder()
 
 	auth.Challenge(rec)
 
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Empty(t, rec.Header().Get("WWW-Authenticate"))
 }

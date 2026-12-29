@@ -24,9 +24,11 @@ func (h *Handler) CancelAssistantChat(
 	err := h.service.CancelChat(params.ConversationID, req.RequestID)
 	switch {
 	case errors.Is(err, assistantdomain.ErrChatNotFound):
-		return &generated.CancelAssistantChatNotFound{}, nil
+		return nil, httpresponse.WithCode(http.StatusNotFound, "chat_not_found",
+			h.localizer.Format("http.chat_not_found", map[string]any{"ID": params.ConversationID}), err)
 	case errors.Is(err, assistantdomain.ErrNotCancellable):
-		return &generated.CancelAssistantChatConflict{}, nil
+		return nil, httpresponse.WithCode(http.StatusConflict, "request_not_cancellable",
+			h.localizer.Text("http.request_not_cancellable"), err)
 	case err != nil:
 		return nil, err
 	default:
@@ -42,14 +44,15 @@ func (h *Handler) AssistantChat(
 	if len(req.Context) > 0 {
 		encoded, err := req.Context.MarshalJSON()
 		if err != nil {
-			return nil, errors.New(h.localizer.Text("http.context_validation_failed"))
+			return nil, h.internalError("http.context_validation_failed", err)
 		}
 		requestSize += len(encoded)
 	}
 	if requestSize > assistantChatRequestMaxBytes {
-		return nil, httpresponse.WithStatus(
+		return nil, httpresponse.WithCode(
 			http.StatusRequestEntityTooLarge,
-			errors.New(h.localizer.Text("http.request_too_large")),
+			"request_too_large",
+			h.localizer.Text("http.request_too_large"), nil,
 		)
 	}
 
@@ -75,7 +78,7 @@ func (h *Handler) AssistantChat(
 		}, nil
 	}
 	if response.RequestError != nil {
-		return nil, errors.New(h.localizer.Text("http.context_validation_failed"))
+		return nil, h.internalError("http.context_validation_failed", response.RequestError)
 	}
 	return h.toGeneratedAssistantChatResponse(response), nil
 }

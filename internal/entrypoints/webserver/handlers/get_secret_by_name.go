@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -19,10 +18,10 @@ func (h *handler) GetSecretByName(
 	secret, err := h.secrets.GetByName(ctx, params.Name)
 	if err != nil {
 		if errors.Is(err, modelstore.ErrSecretNotFound) {
-			return nil, withStatusError(http.StatusNotFound, fmt.Errorf("secret %q not found", params.Name))
+			return nil, withStatusError(http.StatusNotFound, "secret_not_found", "secret not found", err)
 		}
 
-		return nil, withStatusError(http.StatusInternalServerError, fmt.Errorf("get secret: %w", err))
+		return nil, internalError(err, "unable to get secret")
 	}
 	usedBy, err := h.secretRelations.ServicesUsingSecret(ctx, secret)
 	if err != nil {

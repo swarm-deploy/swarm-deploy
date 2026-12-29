@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -42,17 +43,15 @@ func (h *handler) GetTaskLogs(
 ) error {
 	query, err := parseTaskLogsQuery(params)
 	if err != nil {
-		return withStatusError(http.StatusBadRequest, err)
+		return withStatusError(http.StatusBadRequest, "invalid_argument", "invalid task log filters or time range", err)
 	}
 
 	entries, errs, err := h.taskLogs.Stream(ctx, params.TaskID, query)
 	if err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, swarm.ErrServiceNotFound) {
-			status = http.StatusNotFound
+		if errors.Is(err, swarm.ErrTaskNotFound) {
+			return withStatusError(http.StatusNotFound, "task_not_found", "task not found", err)
 		}
-
-		return withStatusError(status, err)
+		return err
 	}
 
 	flusher := http.NewResponseController(w)
@@ -60,11 +59,14 @@ func (h *handler) GetTaskLogs(
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	if err = flusher.Flush(); err != nil {
-		return fmt.Errorf("flush log stream headers: %w", err)
+	// Once SSE has started ogen cannot send a JSON error without corrupting the stream.
+	if err = flusher.Flush(); err == nil {
+		err = streamTaskLogEvents(ctx, w, flusher, entries, errs, query.Parse)
 	}
-
-	return streamTaskLogEvents(ctx, w, flusher, entries, errs, query.Parse)
+	if err != nil {
+		slog.WarnContext(ctx, "stream task logs", "err", err)
+	}
+	return nil
 }
 
 func parseTaskLogsQuery(params generated.GetTaskLogsParams) (logparser.Query, error) {

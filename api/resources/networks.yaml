@@ -12,6 +12,8 @@ paths:
               type: string
               minLength: 1
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Current Docker networks snapshot.
           content:
@@ -30,6 +32,8 @@ paths:
             type: string
             minLength: 1
       responses:
+        default:
+          $ref: '../common.yaml#/components/responses/APIError'
         '200':
           description: Current Docker network details.
           content:
@@ -38,6 +42,10 @@ paths:
                 $ref: '#/components/schemas/NetworkInfo'
         '404':
           description: Network not found.
+          content:
+            application/json:
+              schema:
+                $ref: '../common.yaml#/components/schemas/ErrorResponse'
 components:
   schemas:
     NetworksResponse:
