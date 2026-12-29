@@ -71,6 +71,39 @@ edit the API URL and models in [swarm-deploy.assistant.yaml](swarm-deploy.assist
 Ask the assistant which services are running in `testenv-whoami`. Run
 `make -C testenv up` again to switch back to the GitOps-only configuration.
 
+### Check Trace Explorer without an LLM
+
+Use a fresh local project with free loopback ports 16686, 4318 and 19090.
+Run from the swarm-deploy root. This starts only Jaeger 2.23.0 and the locally
+built reader. The second checkout is needed only for this optional check.
+
+```sh
+git clone https://github.com/swarm-deploy/trace-explorer.git ../trace-explorer-test
+git -C ../trace-explorer-test checkout --detach 1437b15cc4657e8183eec99c8a426fe00002c3b6
+docker build -t trace-explorer:testenv ../trace-explorer-test
+docker compose -p trace-smoke -f testenv/compose.yaml -f testenv/compose.traces.yaml up -d trace-explorer
+export TRACE_LIVE_GRPC=127.0.0.1:19090
+TRACE_LIVE_OTLP=http://127.0.0.1:4318 go -C ../trace-explorer-test test ./cmd/trace-explorer -run '^TestJaegerLive$' -count=1 -v
+go test ./internal/modules/assistant/application/chat -run '^TestTraceExplorerLive$' -count=1 -v
+docker compose -p trace-smoke -f testenv/compose.yaml -f testenv/compose.traces.yaml down
+```
+
+The first test sends two synthetic checkouts to Jaeger via OTLP HTTP. The
+second uses scripted model calls and a synthetic Swarm log. Real tools find
+both candidates through gRPC, follow the HTTP 500 log to the failing trace and
+read only the PostgreSQL span for the NOT NULL violation. The test checks
+that SQL reaches the model and the tool call persists in chat history. A
+follow-up uses the inspected IDs to read the same span again. The reader queries
+Jaeger on port 16686. Keep gRPC private because it also permits raw reads.
+
+For interactive use, uncomment the `integrations` block in
+[swarm-deploy.assistant.yaml](swarm-deploy.assistant.yaml), configure the
+assistant token as above and run from `testenv/` on a dedicated Swarm manager.
+
+```sh
+make up ASSISTANT=1 COMPOSE='docker --host unix:///var/run/docker.sock compose --project-name swarm-deploy-testenv -f compose.yaml -f compose.journal.yaml -f compose.assistant.yaml -f compose.traces.yaml'
+```
+
 ### Inspect traces
 
 To use Jaeger from a local Codex agent, add this to its MCP configuration:

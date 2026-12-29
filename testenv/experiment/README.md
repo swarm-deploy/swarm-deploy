@@ -98,6 +98,46 @@ python3 testenv/experiment/smoke.py /absolute/path/to/local-secret
 python3 -m unittest discover -s testenv/experiment -p 'test_*.py'
 ```
 
+## Optional trace scenario
+
+Use [scenarios-traces.json](scenarios-traces.json) only on a prepared lab
+with an approved model budget. Enable [Trace Explorer](../../docs/assistant/configuration.md#trace-explorer)
+in the lab configuration before uploading it. Point the endpoint at an
+isolated reader reachable from the inner network and seed the
+[checkout fixture](../README.md#check-trace-explorer-without-an-llm) on that reader.
+With variant C active and the budget gateway running, use the existing runner.
+
+```sh
+python3 testenv/experiment/run.py --variant C --suite testenv/experiment/scenarios-traces.json --ids trace-checkout
+```
+
+Compare the recorded diagnosis and tool calls with the scenario's expected evidence.
+
+## Diagnostics without tool hints
+
+Run [five diagnostic questions and one inventory control](scenarios-diagnostics.json)
+in separate read-only chats on a prepared lab with a model budget. For trace
+investigations, connect Trace Explorer to the lab's own Jaeger instance. Repeat
+with the integration disabled to check how the assistant reports missing evidence.
+The checkout fixture above is optional for this suite.
+
+```sh
+python3 testenv/experiment/run.py --variant C --suite testenv/experiment/scenarios-diagnostics.json --ids all
+```
+
+The runner makes a fresh `GET /api/v1/stacks` for the individual request and
+the inventory control. Only the request time in Moscow enters the first of
+these questions. Compare `turns[].input` with `stack_request.started` (Unix
+seconds) and the server spans in Jaeger. `client_ms` includes the client wait.
+The inventory counts stay in the local result for review.
+
+The outage question uses 17:03 Moscow time today. Run it after that time or
+adjust the time in a local suite copy to match a known controller update.
+The suite creates no outage or HTTP 500. Check the first source, actual UTC
+interval, evidence and final answer separately against each `expected` field.
+Use local gateway records to inspect search arguments omitted from telemetry.
+Record missing data separately from a wrong source or time range.
+
 ## Reproducible scenarios
 
 ```bash

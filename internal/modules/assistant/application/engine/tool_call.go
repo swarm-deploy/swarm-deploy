@@ -160,7 +160,7 @@ func formatToolCallError(toolName string, runErr error) string {
 	)
 }
 
-// Preserve the call ID needed to send an error result, without echoing invalid arguments.
+// Preserve the call ID without replaying invalid arguments.
 func toolCallsForModelHistory(calls []domain.ModelToolCall) []domain.ModelToolCall {
 	history := slices.Clone(calls)
 	for i, call := range history {

@@ -162,6 +162,11 @@ func redactToolCalls(message otelhttp.JSONObject, omittedResults map[string]stri
 		name, _ := function["name"].(string)
 		var replacement string
 		switch strings.TrimSpace(name) {
+		case string(config.AssistantToolNameTraceGet), string(config.AssistantToolNameTraceSearch),
+			string(config.AssistantToolNameTraceServiceList), string(config.AssistantToolNameTraceOperationList):
+			function["arguments"] = "{}"
+			changed = true
+			replacement = "[trace result omitted]"
 		case string(config.AssistantToolNameSwarmDeployConfigGet):
 			function["arguments"] = "{}"
 			changed = true
@@ -265,12 +270,15 @@ func redactPostmortemControllerEvidence(message otelhttp.JSONObject) bool {
 			call, _ := raw.(otelhttp.JSONObject)
 			name, _ := call["name"].(string)
 			result, hasResult := call["result"].(string)
-			if !hasResult {
+			if !hasResult && !config.IsTraceTool(name) {
 				continue
 			}
 			switch {
 			case isDockerEventToolName(name):
 				call["result"] = dockerEventResultSize(result)
+			case config.IsTraceTool(name):
+				call["result"] = "[trace result omitted]"
+				delete(call, "arguments")
 			case isCronToolName(name):
 				call["result"] = cronResultSize(result)
 			default:

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -413,6 +414,9 @@ func main() {
 		slog.String("assistant.state", string(cnt.Assistant.State)),
 	)
 	err = runner.Run()
+	if closeErr := cnt.Assistant.Close(); closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("close assistant module: %w", closeErr))
+	}
 	err = closeClusterModule(ctx, cnt.Cluster, err)
 	err = closeCronModule(ctx, cnt.Cron, err)
 	if closeErr := databases.Close(); closeErr != nil {

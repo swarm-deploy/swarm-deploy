@@ -17,6 +17,12 @@ database:
   assistant:
     dsn: .swarm-deploy/assistant.sqlite
 
+# Enable only with compose.traces.yaml (see README).
+# In a Swarm overlay network the endpoint can also be infra_trace-explorer:9090.
+# integrations:
+#   traceExplorer:
+#     endpoint: trace-explorer:9090
+
 assistant:
   enabled: true
   model:

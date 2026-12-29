@@ -36,6 +36,24 @@ const (
 
 var errToolSchemaNotLoaded = errors.New("tool schema is not loaded")
 
+// Describe the diagnostic question without advertising individual tools that
+// the installation may have disabled. Only permitted categories are rendered.
+var categoryDescriptions = map[string]string{
+	"cluster":     "Swarm nodes, networks, plugins and secret metadata.",
+	"cron":        "Scheduled jobs, missed runs and execution history.",
+	"deployments": "Release history and GitOps sync pauses.",
+	"events":      "Platform event history and Docker lifecycle details.",
+	"git":         "Repository access, revisions and configuration changes.",
+	"incidents":   "Alert details, investigation artifacts and recommendations.",
+	"network":     "Current DNS, TLS and HTTP reachability from swarm-deploy.",
+	"platform":    "Installation settings, time, internal metrics and notification delivery.",
+	"registry":    "Available image versions and upstream releases.",
+	"resources":   "CPU and memory pressure, usage history and sizing.",
+	"services":    "Service inventory, dependencies and individual task logs.",
+	"storage":     "Disk capacity, filesystems and local volumes.",
+	"traces":      "Investigate slow HTTP requests, API latency, timeouts, HTTP 5xx and time spent inside a request.",
+}
+
 // loadedToolCache retains extended tools loaded earlier in a conversation so follow-up turns
 // do not repeat tool_load roundtrips.
 type loadedToolCache struct {
@@ -221,19 +239,36 @@ func buildExtendedToolCatalog(extended []routing.ToolDefinition) string {
 	catalog.WriteString("Loading does not consume a tool-execution round.\n")
 	for _, cat := range categories {
 		fmt.Fprintf(&catalog, "\n[%s]\n", cat)
+		if description := categoryDescriptions[cat]; description != "" {
+			catalog.WriteString(description + "\n")
+		}
 		defs := byCategory[cat]
 		slices.SortFunc(defs, func(a, b routing.ToolDefinition) int {
 			return strings.Compare(string(a.Name), string(b.Name))
 		})
 		for _, def := range defs {
-			desc := []rune(strings.Join(strings.Fields(def.Description), " "))
-			if len(desc) > catalogDescriptionLimit {
-				desc = desc[:catalogDescriptionLimit]
-			}
-			fmt.Fprintf(&catalog, "- %s: %s\n", def.Name, string(desc))
+			fmt.Fprintf(&catalog, "- %s: %s\n", def.Name, catalogDescription(def.Description))
 		}
 	}
 	return strings.TrimSpace(catalog.String())
+}
+
+// Prefer complete sentences. Keep the full instructions in the loaded schema.
+func catalogDescription(description string) string {
+	text := strings.Join(strings.Fields(description), " ")
+	runes := []rune(text)
+	if len(runes) <= catalogDescriptionLimit {
+		return text
+	}
+	prefix := string(runes[:catalogDescriptionLimit+1])
+	if end := strings.LastIndex(prefix, ". "); end >= 0 {
+		return prefix[:end+1]
+	}
+	prefix = string(runes[:catalogDescriptionLimit-1])
+	if end := strings.LastIndexByte(prefix, ' '); end > 0 {
+		prefix = prefix[:end]
+	}
+	return prefix + "…"
 }
 
 func toolLoadDefinition() routing.ToolDefinition {

@@ -10,6 +10,11 @@ import (
 type AssistantToolName string
 
 const (
+	AssistantToolNameTraceGet           AssistantToolName = "trace_get"
+	AssistantToolNameTraceSearch        AssistantToolName = "trace_search"
+	AssistantToolNameTraceServiceList   AssistantToolName = "trace_service_list"
+	AssistantToolNameTraceOperationList AssistantToolName = "trace_operation_list"
+
 	AssistantToolNameCronJobList  AssistantToolName = "cron_job_list"
 	AssistantToolNameCronRunList  AssistantToolName = "cron_run_list"
 	AssistantToolNameCronRunGet   AssistantToolName = "cron_run_get"
@@ -73,6 +78,16 @@ const (
 	AssistantToolNameTargetResolve                      AssistantToolName = "target_resolve"
 	AssistantToolNameIncidentContextGet                 AssistantToolName = "incident_context_get"
 )
+
+// IsTraceTool identifies reads whose inputs and results must stay out of telemetry and stored tool history.
+func IsTraceTool(name string) bool {
+	switch strings.TrimSpace(name) {
+	case string(AssistantToolNameTraceGet), string(AssistantToolNameTraceSearch),
+		string(AssistantToolNameTraceServiceList), string(AssistantToolNameTraceOperationList):
+		return true
+	}
+	return false
+}
 
 // NormalizeAssistantToolAllowlist returns the configured tool names. An empty set permits every tool.
 func NormalizeAssistantToolAllowlist(names []string) map[string]struct{} {

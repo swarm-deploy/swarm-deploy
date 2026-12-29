@@ -19,6 +19,7 @@ const (
 
 // GetServiceLogs returns recent log lines from a stack service.
 type GetServiceLogs struct {
+	linkTraces    bool
 	logsInspector swarm.ServiceManager
 }
 
@@ -47,10 +48,11 @@ func (g *GetServiceLogs) Definition() routing.ToolDefinition {
 	)
 
 	return routing.ToolDefinition{
-		Name:                  config.AssistantToolNameServiceLogsGet,
-		Tier:                  routing.ToolTierCore,
-		Category:              "services",
-		Description:           "Summarizes recent service logs by default. Use raw for individual lines.",
+		Name:     config.AssistantToolNameServiceLogsGet,
+		Tier:     routing.ToolTierCore,
+		Category: "services",
+		Description: "Summarize service logs. Look for HTTP response codes, request durations and trace IDs " +
+			"when logged. Use raw for individual lines.",
 		IncidentInvestigation: true,
 		ParametersJSONSchema: map[string]any{
 			"type": "object",
@@ -118,11 +120,11 @@ func (g *GetServiceLogs) Execute(ctx context.Context, request routing.Request) (
 		return routing.Response{}, err
 	}
 
-	return serviceLogsResponse(result, params, parsedRequest.Mode == logModeRaw)
+	return serviceLogsResponse(result, params, parsedRequest.Mode == logModeRaw, g.linkTraces)
 }
 
 func serviceLogsResponse(
-	result swarm.ServiceLogsResult, params getServiceLogsParams, raw bool,
+	result swarm.ServiceLogsResult, params getServiceLogsParams, raw, linkTraces bool,
 ) (routing.Response, error) {
 	logs := result.Lines
 	hasMore := len(logs) > params.Limit
@@ -196,7 +198,7 @@ func serviceLogsResponse(
 	if raw {
 		payload.Logs = logs
 	} else {
-		payload.Summary, pageTruncated = summarizeLogs(parseServiceLogEntries(logs))
+		payload.Summary, pageTruncated = summarizeLogs(parseServiceLogEntries(logs), linkTraces)
 	}
 	if pageTruncated {
 		payload.Truncated = true

@@ -175,3 +175,21 @@ func TestTaskLogsSummaryGroupsFilteredEntries(t *testing.T) {
 	assert.Equal(t, "stderr", payload.Summary.Groups[0].Stream)
 	assert.Contains(t, payload.Summary.Groups[0].Example, "request_id=b")
 }
+
+func TestTaskSummaryExtractsOnlyStructuredTraceIDs(t *testing.T) {
+	source := swarm.NewMockServiceManager(gomock.NewController(t))
+	tool := NewGetTaskLogs(logparser.NewService(source))
+	tool.linkTraces = true
+	entries := make(chan swarm.LogEntry, 1)
+	errs := make(chan error)
+	entries <- swarm.LogEntry{Message: `level=error msg="request failed" TRACE.ID=ABCDEF1234567890ABCDEF1234567890 span-id=12345678ABCDEF01`, Timestamp: time.Unix(1, 0)}
+	close(entries)
+	close(errs)
+	source.EXPECT().TaskLogs(gomock.Any(), "task-1", gomock.Any()).Return((<-chan swarm.LogEntry)(entries), (<-chan error)(errs), nil)
+	response, err := tool.Execute(t.Context(), routing.Request{Payload: getTaskLogsRequest{TaskID: "task-1"}})
+	require.NoError(t, err)
+	body, err := json.Marshal(response.Payload)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), `"trace_id":"abcdef1234567890abcdef1234567890"`)
+	assert.Contains(t, string(body), `"span_id":"12345678abcdef01"`)
+}

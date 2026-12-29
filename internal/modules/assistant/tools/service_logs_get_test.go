@@ -419,7 +419,7 @@ func TestServiceLogsRawTimestampBoundary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			params := getServiceLogsParams{Limit: tc.limit}
-			response, err := serviceLogsResponse(swarm.ServiceLogsResult{Lines: tc.lines}, params, true)
+			response, err := serviceLogsResponse(swarm.ServiceLogsResult{Lines: tc.lines}, params, true, false)
 			require.NoError(t, err)
 			data, err := json.Marshal(response.Payload)
 			require.NoError(t, err)

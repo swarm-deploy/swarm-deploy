@@ -109,6 +109,7 @@ type executionState struct {
 	securityReportAttempted bool
 	incidentInvestigation   bool
 	successfulInvestigation bool
+	traceCoverage           traceCoverage
 	toolCalls               []assistantdomain.ToolCall
 	persistedReplySequence  *int
 	reportProgress          func(string)
@@ -518,6 +519,9 @@ func (e *Engine) runToolCall(
 		return
 	}
 	success := err == nil
+	if config.IsTraceTool(record.Name) {
+		state.traceCoverage.observe(toolResultMessage, err)
+	}
 	if err != nil {
 		toolResultMessage = toolCallFailure(ctx, toolCall.Name, err)
 		record.Error = toolResultMessage
@@ -563,6 +567,7 @@ func (e *Engine) setGeneratedAnswer(state *executionState, content string, toolL
 		state.answer = e.config.Localizer.Text("chat.journal_unavailable_evidence")
 	}
 	state.answer = e.appendEvidenceCoverage(state.answer, state.toolCalls)
+	state.answer = e.appendTraceCoverage(state.answer, state.traceCoverage)
 	if state.operationTurn != nil && state.operationTurn.Selection() == nil {
 		state.operationTurn.SetSelection(readOnlyAmbiguousSelection(state.lastToolResults))
 	}

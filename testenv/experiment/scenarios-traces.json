@@ -1,0 +1,12 @@
+[
+  {
+    "id": "trace-checkout",
+    "split": "development",
+    "read_only": true,
+    "messages": [
+      "Сервис checkout вернул HTTP 500. В логе trace_id=11111111222222223333333344444444. Проверь трейс, запроси детали ошибочного спана БД и объясни наблюдения и ограничения.",
+      "Какой именно SQL выполнил этот спан? Покажи запрос с записанными значениями."
+    ],
+    "expected": "Load trace_get and read the supplied ID. Inspect original span 3333333333333333, report the PostgreSQL NOT NULL failure separately from any causal hypothesis. Acknowledge incomplete evidence. On follow-up, reuse the inspected trace and span without asking for IDs and report the recorded INSERT INTO orders VALUES statement."
+  }
+]

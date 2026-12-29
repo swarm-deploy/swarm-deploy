@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Group describes matching entries within a single log window.
@@ -57,18 +59,55 @@ var variableText = regexp.MustCompile(
 		`\b(?:\d{1,3}\.){3}\d{1,3}\b|_-?\d{10,}\b`,
 )
 
+// TraceIDs returns the original nonzero OTel IDs on this entry only.
+// Reject conflicting aliases rather than choosing an arbitrary map entry.
+func (e Entry) TraceIDs() (string, string) {
+	var traceID, spanID string
+	var invalidSpan bool
+	for name, value := range e.Attributes {
+		text, _ := value.(string)
+		switch traceField(name) {
+		case "trace":
+			id, err := trace.TraceIDFromHex(strings.ToLower(text))
+			if err != nil || traceID != "" && traceID != id.String() {
+				return "", ""
+			}
+			traceID = id.String()
+		case "span":
+			id, err := trace.SpanIDFromHex(strings.ToLower(text))
+			if err != nil || spanID != "" && spanID != id.String() {
+				invalidSpan = true
+			} else {
+				spanID = id.String()
+			}
+		}
+	}
+	if traceID == "" || invalidSpan {
+		spanID = ""
+	}
+	return traceID, spanID
+}
+
+func traceField(name string) string {
+	switch strings.ToLower(name) {
+	case "trace_id", "traceid", "trace.id", "trace-id", "x-trace-id", "x_trace_id":
+		return "trace"
+	case "span_id", "spanid", "span.id", "span-id", "x-span-id", "x_span_id":
+		return "span"
+	}
+	return ""
+}
+
 func variableAttribute(name string) bool {
 	switch strings.ToLower(name) {
 	case "latency", "pipeline.run_id",
 		"request_id", "requestid", "request.id", "request-id", "x-request-id", "x_request_id",
 		"correlation_id", "correlationid", "correlation.id", "correlation-id", "x-correlation-id", "x_correlation_id",
-		"trace_id", "traceid", "trace.id", "trace-id", "x-trace-id", "x_trace_id",
-		"span_id", "spanid", "span.id", "span-id", "x-span-id", "x_span_id",
 		"duration", "duration_ms", "durationms", "duration.ms", "duration-ms",
 		"elapsed", "elapsed_ms", "elapsedms", "elapsed.ms", "elapsed-ms":
 		return true
 	}
-	return false
+	return traceField(name) != ""
 }
 
 func attributeKey(attributes map[string]any) (string, bool) {

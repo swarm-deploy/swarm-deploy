@@ -26,7 +26,8 @@ const (
 
 // GetTaskLogs returns bounded raw or structured logs for a Docker Swarm task.
 type GetTaskLogs struct {
-	logs *logparser.Service
+	linkTraces bool
+	logs       *logparser.Service
 }
 
 type getTaskLogsRequest struct {
@@ -135,7 +136,7 @@ func (g *GetTaskLogs) Execute(ctx context.Context, request routing.Request) (rou
 		entries, truncated = boundTaskLogEntries(result.Entries)
 		count = len(entries)
 	} else {
-		summary, truncated = summarizeLogs(result.Entries)
+		summary, truncated = summarizeLogs(result.Entries, g.linkTraces)
 	}
 	counts := result.Counts
 	if !params.Parse {

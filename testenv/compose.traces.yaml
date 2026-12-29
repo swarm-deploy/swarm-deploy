@@ -1,0 +1,15 @@
+services:
+  jaeger:
+    ports:
+      - "127.0.0.1:4318:4318"
+
+  trace-explorer:
+    image: trace-explorer:testenv
+    pull_policy: never
+    command: ["--config", "/etc/trace-explorer.yaml"]
+    depends_on:
+      - jaeger
+    volumes:
+      - ./trace-explorer.yaml:/etc/trace-explorer.yaml:ro
+    ports:
+      - "127.0.0.1:19090:9090"

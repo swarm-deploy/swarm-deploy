@@ -43,7 +43,7 @@ func LogResultForHistory(content string) string {
 		} else {
 			parseRawTaskEntries(entries)
 		}
-		page.Summary, _ = summarizeLogs(entries)
+		page.Summary, _ = summarizeLogs(entries, false)
 	}
 	page.Compacted = true
 	page.Logs, page.Entries = nil, nil

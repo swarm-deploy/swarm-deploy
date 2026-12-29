@@ -25,7 +25,7 @@ func TestLogSummaryBoundsEncodedGroups(t *testing.T) {
 			Timestamp: time.Unix(int64(i), 0), Message: fmt.Sprintf("ready %d %s", i, strings.Repeat("<&", 20)),
 		}))
 	}
-	summary, truncated := summarizeLogs(entries)
+	summary, truncated := summarizeLogs(entries, false)
 	assert.True(t, truncated)
 	assert.Equal(t, 201, summary.TotalGroups)
 	require.NotEmpty(t, summary.Groups)
@@ -51,7 +51,7 @@ func TestLogSummaryPrioritizesRareFailureSignals(t *testing.T) {
 					Timestamp: time.Unix(int64(i), 0), Message: fmt.Sprintf("ready %d", i),
 				}))
 			}
-			summary, truncated := summarizeLogs(entries)
+			summary, truncated := summarizeLogs(entries, false)
 			require.True(t, truncated)
 			require.NotEmpty(t, summary.Groups)
 			assert.Equal(t, message, summary.Groups[0].Example)
@@ -66,7 +66,7 @@ func TestLogSummaryTruncatesOnlyExample(t *testing.T) {
 	summary, truncated := summarizeLogs([]logparser.Entry{
 		parser.Parse(logparser.RawEntry{Message: prefix + " failed"}),
 		parser.Parse(logparser.RawEntry{Message: prefix + " recovered"}),
-	})
+	}, false)
 	require.Len(t, summary.Groups, 2)
 	assert.True(t, truncated)
 	assert.True(t, utf8.ValidString(summary.Groups[0].Example))
@@ -75,7 +75,7 @@ func TestLogSummaryTruncatesOnlyExample(t *testing.T) {
 
 func TestLogSummaryEmptyWindow(t *testing.T) {
 	t.Parallel()
-	summary, truncated := summarizeLogs(nil)
+	summary, truncated := summarizeLogs(nil, false)
 	assert.False(t, truncated)
 	assert.Empty(t, summary.Groups)
 	assert.Zero(t, summary.TotalGroups)
@@ -95,7 +95,7 @@ func TestLogSummaryFallsBackToDockerTime(t *testing.T) {
 		`2026-04-18T12:00:01Z {"ts":1760000000000000000,"level":"error","msg":"socket closed"}`,
 		`2026-04-18T12:00:02Z {"level":"warn","msg":"retry"}`,
 	})
-	summary, truncated := summarizeLogs(entries)
+	summary, truncated := summarizeLogs(entries, false)
 	require.False(t, truncated)
 	require.Len(t, summary.Groups, 2)
 	assert.Equal(t, "2026-04-18T12:00:01Z", summary.Groups[0].LastSeen.Format(time.RFC3339))
@@ -104,7 +104,7 @@ func TestLogSummaryFallsBackToDockerTime(t *testing.T) {
 
 	// An unencodable sample must not suppress the remaining groups.
 	entries[0].Timestamp = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
-	summary, truncated = summarizeLogs(entries)
+	summary, truncated = summarizeLogs(entries, false)
 	require.True(t, truncated)
 	assert.Equal(t, 2, summary.TotalGroups)
 	require.Len(t, summary.Groups, 1)
@@ -125,7 +125,7 @@ func TestLogSummaryIgnoresFalseErrorFlags(t *testing.T) {
 			for range 20 {
 				lines = append(lines, "2026-04-18T12:00:02Z "+probe)
 			}
-			summary, truncated := summarizeLogs(parseServiceLogEntries(lines))
+			summary, truncated := summarizeLogs(parseServiceLogEntries(lines), false)
 			require.False(t, truncated)
 			require.Len(t, summary.Groups, 2)
 			assert.Contains(t, summary.Groups[0].Example, "status=503")
@@ -155,7 +155,7 @@ func TestSwarmHTTPLogSummary(t *testing.T) {
 		)
 	}
 
-	summary, truncated := summarizeLogs(parseServiceLogEntries(lines))
+	summary, truncated := summarizeLogs(parseServiceLogEntries(lines), false)
 	require.False(t, truncated)
 	require.Len(t, summary.Groups, 3)
 	assert.Equal(t, 1, summary.Groups[0].Count)
@@ -178,7 +178,7 @@ func TestSwarmDeploymentErrorSummary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			lines := []string{tc.message, "2026/12/15 23:40:42 INFO ready"}
-			summary, truncated := summarizeLogs(parseServiceLogEntries(lines))
+			summary, truncated := summarizeLogs(parseServiceLogEntries(lines), false)
 			require.True(t, truncated)
 			require.Len(t, summary.Groups, 2)
 			assert.Equal(t, logparser.LevelError, summary.Groups[0].Level)
@@ -204,5 +204,39 @@ func assertLogSignal(t *testing.T, lines []string, summary *logSummary, signal s
 		compact := LogResultForHistory(string(data))
 		assert.LessOrEqual(t, len(compact), maxLogHistoryBytes)
 		assert.Contains(t, compact, signal)
+	}
+}
+
+func TestLogTraceBelongsToChosenExample(t *testing.T) {
+	const span = "ABCDEF0123456789"
+	var lines []string
+	for i := 1; i <= 20; i++ {
+		lines = append(lines, fmt.Sprintf(`2026-04-18T12:00:%02dZ {"level":"error","msg":"%s","status":500,"traceId":"%032X","X-Span-ID":"%s"}`, i, strings.Repeat("x", 500), i, span))
+	}
+	entries := parseServiceLogEntries(lines)
+	summary, _ := summarizeLogs(entries, true)
+	require.Len(t, summary.Groups, 1)
+	group := summary.Groups[0]
+	assert.Equal(t, 20, group.Count)
+	assert.Equal(t, "00000000000000000000000000000014", group.TraceID)
+	assert.Equal(t, strings.ToLower(span), group.SpanID)
+	assert.NotContains(t, group.Example, span)
+	assert.Equal(t, entries[0].Timestamp, group.FirstSeen)
+	assert.Equal(t, entries[19].Timestamp, group.LastSeen)
+
+	disabled, _ := summarizeLogs(entries, false)
+	assert.Empty(t, disabled.Groups[0].TraceID)
+	for _, id := range []any{nil, "00000000000000000000000000000000", "wrong", 42} {
+		attrs := entries[19].Attributes
+		delete(attrs, "traceId")
+		if id != nil {
+			attrs["trace.id"] = id
+		}
+		attrs["request_id"], attrs["correlation_id"] = group.TraceID, group.TraceID
+		summary, _ = summarizeLogs(entries, true)
+		require.Len(t, summary.Groups, 1)
+		assert.Empty(t, summary.Groups[0].TraceID)
+		assert.Empty(t, summary.Groups[0].SpanID)
+		delete(attrs, "trace.id")
 	}
 }

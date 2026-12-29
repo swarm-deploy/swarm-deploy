@@ -16,7 +16,7 @@ const configGetToolName = string(config.AssistantToolNameSwarmDeployConfigGet)
 
 var configSections = []string{
 	"gitops", "deployments", "releaseManagement", "event", "system", "notifications", "web", "healthServer",
-	"assistant", "hostings", "cluster", "cron",
+	"assistant", "hostings", "cluster", "cron", "integrations",
 }
 
 var errConfigGetArguments = errors.New("expected a JSON object with only an optional supported section")
@@ -46,6 +46,7 @@ func (*swarmDeployConfigGet) Definition() routing.ToolDefinition {
 			"section=deployments for execution pollInterval and initJobDefaultTimeout; " +
 			"section=notifications for channels and routes; section=assistant for model and tool allowlist. " +
 			"Use section=cluster for journalEnabled and section=cron for Cron integration enablement. " +
+			"Use section=integrations to check Trace Explorer configuration. " +
 			"Returns configured behavior only; does not inspect stack or service overrides or runtime health.",
 		ParametersJSONSchema: map[string]any{
 			"type":                 "object",

@@ -20,7 +20,8 @@ The first model request includes the permitted tools for common tasks.
 
 ## Extended tools
 
-The model can load a whole category or a single tool. For example, loading `network`
+The catalog groups permitted tools by the questions they can answer. The model
+can load a whole category or a single tool. For example, loading `network`
 makes the permitted DNS, HTTP and TLS checks available together.
 
 | Category | Tools |
@@ -37,6 +38,7 @@ makes the permitted DNS, HTTP and TLS checks available together.
 | `resources` | `get_service_resource_profile`, `get_container_timeline`, `get_node_top_consumers` |
 | `services` | `service_list`, `service_task_logs_get`, `dependency_graph_get` |
 | `storage` | `cluster_storage_overview_get`, `cluster_node_storage_get`, `cluster_volume_profile_get`, `cluster_unused_volume_list` |
+| `traces` | `trace_service_list`, `trace_operation_list`, `trace_search`, `trace_get` |
 
 Docker events, resource profiles and [Storage](../storage.md) require Node Journal (`cluster.journal.endpoint`).
 For `release_list` and `release_get`, enable [Release Management](../release-management.md).
@@ -79,6 +81,43 @@ and reports `level_counts` over the entire inspected window. Set `parse=true` to
   Raw pages keep lines with the same timestamp together when possible. If a single
   timestamp exceeds the line or byte limit, `truncation_reason="partial_timestamp"`
   means that the cursor skips the remaining lines at that timestamp.
+
+## Reading traces
+
+After [connecting Trace Explorer](configuration.md#trace-explorer), ask about
+[slow requests or HTTP errors](diagnostics.md#an-api-request-was-slow-or-returned-http-500),
+give the assistant a 32-digit hexadecimal trace ID or ask about a specific log example.
+When `trace_get` is allowed, summaries can include `trace_id` and `span_id`
+from that example alone. An ID on an earlier line does not identify the group.
+
+Use `trace_get` for a compact view, or select `summary` or `errors`. The reader
+defaults to a 32 KiB JSON budget. Set `max_bytes` up to 1 MiB to adjust it.
+If even the required metadata cannot fit, the read fails.
+
+Each compact row carries an original span ID. To read the resource,
+instrumentation scope, status message, events and links, supply the trace ID
+and 1–16 original 16-digit hexadecimal `span_ids`. Leave `profile` and
+`max_bytes` unset for this call. Optional fields accept `null` as omission.
+Local row numbers apply only to the current result. Check `completeness`
+for source gaps, `truncated` for the JSON budget and `missing_span_ids`
+for unavailable details.
+
+If the ID is unknown, discover OTel names with `trace_service_list` and
+`trace_operation_list`. Swarm service names may differ. List and search
+tools default to 10 results. Use `limit` to request more and `offset` to
+skip names on subsequent list calls.
+
+Use `trace_search` with `service_name` and an increasing RFC3339 `from`/`to`
+window. Operation, error status and exact attribute filters refer to one span
+and its resource. Pass strings, numbers and booleans in their recorded types,
+for example `"span_attributes":{"http.response.status_code":500}`.
+`min_duration` applies to the whole trace. The backend determines supported
+intervals and filters. A time match alone cannot establish cause.
+
+The model receives the recorded values. Tool arguments and results persist
+in chat history, including any SQL, headers or application payloads. The
+assistant keeps trace tool payloads out of its own tool telemetry. Follow-up
+questions can refer to an inspected trace or span by context.
 
 ## Operations
 

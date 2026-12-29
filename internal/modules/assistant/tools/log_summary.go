@@ -58,11 +58,15 @@ type logExample struct {
 	FirstSeen time.Time `json:"first_seen"`
 	// LastSeen is the observation represented by Example.
 	LastSeen time.Time `json:"last_seen"`
+	// TraceID identifies only the selected example.
+	TraceID string `json:"trace_id,omitempty"`
+	// SpanID identifies the corresponding span when present.
+	SpanID string `json:"span_id,omitempty"`
 	// Example contains a recent log line or its diagnostic fields.
 	Example string `json:"example"`
 }
 
-func summarizeLogs(entries []logparser.Entry) (*logSummary, bool) {
+func summarizeLogs(entries []logparser.Entry, linkTraces bool) (*logSummary, bool) {
 	groups := logparser.GroupEntries(entries)
 	slices.SortStableFunc(groups, compareLogGroups)
 	summary := &logSummary{TotalGroups: len(groups), Groups: []logExample{}}
@@ -71,9 +75,13 @@ func summarizeLogs(entries []logparser.Entry) (*logSummary, bool) {
 	truncated := false
 	for _, group := range groups {
 		entry := group.Example
+		var traceID, spanID string
+		if linkTraces {
+			traceID, spanID = entry.TraceIDs()
+		}
 		sample, shortened := formatLogExample(entry)
 		example := logExample{
-			Level: entry.Level, Stream: entry.Stream, Count: group.Count,
+			TraceID: traceID, SpanID: spanID, Level: entry.Level, Stream: entry.Stream, Count: group.Count,
 			FirstSeen: group.FirstSeen, LastSeen: entry.Timestamp, Example: sample,
 		}
 		encoded, err := json.Marshal(example, jsonv1.DefaultOptionsV1())
