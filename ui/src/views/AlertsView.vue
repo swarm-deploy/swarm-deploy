@@ -3,7 +3,7 @@ import { formatNumber, locale, plural, t } from "../i18n";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { AppButton, AppStatusBadge, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit/source";
+import { AppButton, AppStatusBadge, AppTable, AppTableEmpty, AppTableSort } from "@swarm-deploy/uikit";
 import { fetchAlerts } from "../api/overview";
 import type { Alert, AlertStatus } from "../api/types";
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";

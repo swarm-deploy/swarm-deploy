@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { AppTabList } from "@swarm-deploy/uikit/source";
+import { AppTabList } from "@swarm-deploy/uikit";
 import EventsView from "./EventsView.vue";
 import AlertsView from "./AlertsView.vue";
 

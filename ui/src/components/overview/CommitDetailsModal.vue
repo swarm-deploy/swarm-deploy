@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { computed, ref } from "vue";
 
 import { useRouter } from "vue-router";
-import { AppModal, AppTable } from "@swarm-deploy/uikit/source";
+import { AppModal, AppTable } from "@swarm-deploy/uikit";
 import { useAssistantStore } from "../../stores/assistant";
 import { useOverviewStore } from "../../stores/overview";
 import { openNewAssistantChat } from "../../router/assistant";

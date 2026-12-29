@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppFilterPanel } from "@swarm-deploy/uikit/source";
+import { AppFilterPanel } from "@swarm-deploy/uikit";
 import { formatNumber, t } from "../../i18n";
 
 defineProps<{

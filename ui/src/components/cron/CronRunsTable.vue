@@ -3,7 +3,7 @@ import { ref, watch } from "vue";
 import type { CronRunSummary, CronScheduleGap } from "../../api/cron";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
-import { AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import CronRunArtifacts from "./CronRunArtifacts.vue";
 import { executionDuration, runActor, runStatus, statusVariant } from "./cronPresentation";
 

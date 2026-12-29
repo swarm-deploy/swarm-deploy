@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { t } from "../../i18n";
-import { AppDrawer } from "@swarm-deploy/uikit/source";
+import { AppDrawer } from "@swarm-deploy/uikit";
 
 const props = defineProps<{ mobile: boolean; title: string; trigger: HTMLElement | null }>();
 const emit = defineEmits<{ close: []; focusout: [event: FocusEvent] }>();

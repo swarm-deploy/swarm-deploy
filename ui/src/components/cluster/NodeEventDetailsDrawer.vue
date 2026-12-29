@@ -6,7 +6,7 @@ import type { ClusterJournalEvent, NodeInfo } from "../../api/types";
 import { t } from "../../i18n";
 import { journalEventAttributeLabel, journalEventResource, journalSeverityLabel } from "../../utils/clusterJournal";
 import { formatDate } from "../../utils/format";
-import { AppDrawer, AppTable } from "@swarm-deploy/uikit/source";
+import { AppDrawer, AppTable } from "@swarm-deploy/uikit";
 
 const props = defineProps<{
   open: boolean;

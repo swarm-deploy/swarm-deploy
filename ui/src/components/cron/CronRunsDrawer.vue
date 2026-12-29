@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { fetchCronRuns, type CronListRunsParams } from "../../api/cron";
 import { t } from "../../i18n";
-import { AppDrawer, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppDrawer, AppTableEmpty } from "@swarm-deploy/uikit";
 import AppPagination from "../common/AppPagination.vue";
 import CronErrorNotice from "./CronErrorNotice.vue";
 import CronRunsTable from "./CronRunsTable.vue";

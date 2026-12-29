@@ -3,7 +3,7 @@ import { ref } from "vue";
 
 import { t } from "../../i18n";
 import type { AssistantChatSummary } from "../../api/types";
-import { AppDrawer } from "@swarm-deploy/uikit/source";
+import { AppDrawer } from "@swarm-deploy/uikit";
 import AssistantChatActions from "./AssistantChatActions.vue";
 import AssistantChatTitleEditor from "./AssistantChatTitleEditor.vue";
 

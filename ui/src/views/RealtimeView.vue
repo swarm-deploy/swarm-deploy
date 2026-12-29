@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppDrawer, AppInfoPopover, AppModal, AppNotice, AppSearch, AppTable, AppTableEmpty, useLongPress } from "@swarm-deploy/uikit/source";
+import { AppDrawer, AppInfoPopover, AppModal, AppNotice, AppSearch, AppTable, AppTableEmpty, useLongPress } from "@swarm-deploy/uikit";
 import { syncPauseDurationOptions } from "../utils/syncPause";
 import { formatNumber, plural, t } from "../i18n";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";

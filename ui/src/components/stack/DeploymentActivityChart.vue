@@ -9,7 +9,7 @@ import type {
   DeploymentActivityResponse,
 } from "../../api/types";
 import AppButton from "../common/AppButton.vue";
-import { AppPanel } from "@swarm-deploy/uikit/source";
+import { AppPanel } from "@swarm-deploy/uikit";
 import AppStackedBarChart from "../common/AppStackedBarChart.vue";
 
 const props = defineProps<{ stack: string }>();

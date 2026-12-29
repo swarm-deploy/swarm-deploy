@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 import type { EventHistoryItem } from "../../api/types";
 import { eventCategoryLabel, eventDetailLabel, eventMessage, eventSeverityLabel } from "../../utils/eventPresentation";
 import { formatDate } from "../../utils/format";
-import { AppModal, AppTable } from "@swarm-deploy/uikit/source";
+import { AppModal, AppTable } from "@swarm-deploy/uikit";
 
 const props = defineProps<{
   open: boolean;

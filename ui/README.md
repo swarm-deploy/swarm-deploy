@@ -2,16 +2,18 @@
 
 ## UI Kit
 
-Run `npm ci` in `ui/` to install the pinned [Swarm Deploy UI Kit](https://github.com/swarm-deploy/uikit)
-along with the application dependencies. Vite compiles the Vue sources from the GitHub archive.
-The plugin sets up PrimeVue and the theme once. Import components from `@swarm-deploy/uikit/source` in the views that use them.
+Run `npm ci` in `ui/` to install the built package from [Swarm Deploy UI Kit releases](https://github.com/swarm-deploy/uikit/releases).
+Import components from `@swarm-deploy/uikit`. The app entry point registers `SwarmUI` once
+and loads `@swarm-deploy/uikit/style.css` before the application styles.
 
-To update the dependency, set `UIKIT_COMMIT` to a full commit SHA from the kit repository and run the following in `ui/`.
+To upgrade, set `UIKIT_VERSION` to the release version without the `v` prefix and run these commands in `ui/`.
 
 ```sh
-npm install "https://codeload.github.com/swarm-deploy/uikit/tar.gz/$UIKIT_COMMIT"
+UIKIT_VERSION=0.1.0
+npm install "https://github.com/swarm-deploy/uikit/releases/download/v${UIKIT_VERSION}/swarm-deploy-uikit-${UIKIT_VERSION}.tgz"
 npm test
 npm run build
+npm run test:visual
 ```
 
 Commit both package files together. The lockfile records the archive integrity hash.

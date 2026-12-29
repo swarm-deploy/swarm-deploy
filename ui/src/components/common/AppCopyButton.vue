@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppCopyButton as KitCopyButton } from "@swarm-deploy/uikit/source";
+import { AppCopyButton as KitCopyButton } from "@swarm-deploy/uikit";
 import { t } from "../../i18n";
 
 defineProps<{ value: string | null; label: string; copiedLabel?: string }>();

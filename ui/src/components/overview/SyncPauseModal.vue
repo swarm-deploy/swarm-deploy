@@ -13,7 +13,7 @@ import {
 import type { StackSyncPausesResponse } from "../../api/types";
 import { formatDate } from "../../utils/format";
 import AppButton from "../common/AppButton.vue";
-import { AppModal, AppTable } from "@swarm-deploy/uikit/source";
+import { AppModal, AppTable } from "@swarm-deploy/uikit";
 import AppSelect from "../common/AppSelect.vue";
 
 const props = defineProps<{ open: boolean; stack: string }>();

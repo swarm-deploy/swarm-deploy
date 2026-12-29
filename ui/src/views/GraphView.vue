@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { fetchGraph } from "../api/graph";
-import { AppActionMenu, AppNotice, AppPanel, AppTabList, copyText } from "@swarm-deploy/uikit/source";
+import { AppActionMenu, AppNotice, AppPanel, AppTabList, copyText } from "@swarm-deploy/uikit";
 import AppButton from "../components/common/AppButton.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import { enumLabel, plural, t } from "../i18n";

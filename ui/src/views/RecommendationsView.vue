@@ -7,7 +7,7 @@ import { fetchRecommendations } from "../api/overview";
 import type { Recommendation, RecommendationSeverity } from "../api/types";
 import AppFilterPanel from "../components/common/AppFilterPanel.vue";
 import AppSelect from "../components/common/AppSelect.vue";
-import { AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import SeverityIcon from "../components/common/SeverityIcon.vue";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import { recommendationAdvice, recommendationSeverityLabel } from "../utils/recommendationPresentation";

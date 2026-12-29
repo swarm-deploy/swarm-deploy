@@ -8,7 +8,7 @@ import type { DeploymentFilterOptions, DeploymentSummary } from "../api/types";
 import AppButton from "../components/common/AppButton.vue";
 import AppSelect from "../components/common/AppSelect.vue";
 import AppPagination from "../components/common/AppPagination.vue";
-import { AppStatusBadge, AppTable } from "@swarm-deploy/uikit/source";
+import { AppStatusBadge, AppTable } from "@swarm-deploy/uikit";
 import SidebarIcon from "../components/layout/SidebarIcon.vue";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { useOverviewStore } from "../stores/overview";

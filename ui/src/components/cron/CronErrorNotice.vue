@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppNotice } from "@swarm-deploy/uikit/source";
+import { AppNotice } from "@swarm-deploy/uikit";
 import { computed } from "vue";
 import { ApiError } from "../../api/client";
 import { enumLabel, t } from "../../i18n";

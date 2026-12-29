@@ -1,5 +1,6 @@
 import { createApp } from "vue";
-import { SwarmUI } from "@swarm-deploy/uikit/source/plugin";
+import { SwarmUI } from "@swarm-deploy/uikit/plugin";
+import "@swarm-deploy/uikit/style.css";
 import { createPinia } from "pinia";
 
 import App from "./App.vue";

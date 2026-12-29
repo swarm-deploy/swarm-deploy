@@ -6,7 +6,7 @@ import type { StackView } from "../../api/types";
 import { stackSyncStatus } from "../../utils/stackStatus";
 import { formatDate, shortCommitHash } from "../../utils/format";
 import DeploymentIcon from "./DeploymentIcon.vue";
-import { AppCard, AppDrawer, AppStatusBadge, AppTooltip } from "@swarm-deploy/uikit/source";
+import { AppCard, AppDrawer, AppStatusBadge, AppTooltip } from "@swarm-deploy/uikit";
 
 const props = defineProps<{
   stack: StackView;

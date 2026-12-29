@@ -7,7 +7,7 @@ apply: by file patterns
 
 # Reuse first
 
-- Check `@swarm-deploy/uikit/source` and `ui/src/components/` before creating a component. Prefer the kit on migrated screens and keep direct PrimeVue imports inside the kit.
+- Check `@swarm-deploy/uikit` and `ui/src/components/` before creating a component. Prefer the kit on migrated screens and keep direct PrimeVue imports inside the kit.
 - Use `AppCard`, `AppPanel`, and `AppStatusBadge` for their established presentation patterns. Keep using `AppTable`, `AppTableEmpty`, and `AppPagination`; do not introduce parallel implementations.
 - Add a common component only for clear duplication with at least two meaningful usages. Prefer slots and composition over large prop-driven APIs.
 - Never duplicate an existing UI pattern without a clear reason.

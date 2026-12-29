@@ -2,7 +2,7 @@
 import { enumLabel, t } from "../../i18n";
 import { computed } from "vue";
 
-import { AppStatusBadge } from "@swarm-deploy/uikit/source";
+import { AppStatusBadge } from "@swarm-deploy/uikit";
 
 const props = defineProps<{ state: string }>();
 

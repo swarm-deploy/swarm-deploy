@@ -9,7 +9,7 @@ import { renderAssistantMarkdown } from "../../utils/assistantMarkdown";
 import { triggerBlobDownload } from "../../utils/download";
 import { formatDate } from "../../utils/format";
 import AppCopyButton from "../common/AppCopyButton.vue";
-import { AppStatusBadge } from "@swarm-deploy/uikit/source";
+import { AppStatusBadge } from "@swarm-deploy/uikit";
 
 const props = defineProps<{ artifactId: string }>();
 const emit = defineEmits<{ back: []; openChat: [chatID: string] }>();

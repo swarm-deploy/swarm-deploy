@@ -4,7 +4,7 @@ import { useRouter } from "vue-router";
 import { enumLabel, formatNumber, plural, t } from "../../i18n";
 
 import AppButton from "../common/AppButton.vue";
-import { AppModal, AppStatusBadge } from "@swarm-deploy/uikit/source";
+import { AppModal, AppStatusBadge } from "@swarm-deploy/uikit";
 import DeploymentIcon from "./DeploymentIcon.vue";
 import { openNewAssistantChat } from "../../router/assistant";
 import { useAssistantStore } from "../../stores/assistant";

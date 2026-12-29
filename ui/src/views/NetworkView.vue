@@ -7,7 +7,7 @@ import { fetchNetwork } from "../api/cluster";
 import { fetchServices } from "../api/services";
 import type { NetworkInfo, ServiceInfo } from "../api/types";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import { AppPanel, AppTable, AppTableEmpty, AppTooltip } from "@swarm-deploy/uikit/source";
+import { AppPanel, AppTable, AppTableEmpty, AppTooltip } from "@swarm-deploy/uikit";
 import DeploymentIcon from "../components/overview/DeploymentIcon.vue";
 import { usePageStore } from "../stores/page";
 import { formatDate } from "../utils/format";

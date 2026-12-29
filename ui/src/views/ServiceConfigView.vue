@@ -6,7 +6,7 @@ import { useRoute } from "vue-router";
 import { fetchServiceStatus } from "../api/overview";
 import type { ServiceSpecResponse } from "../api/types";
 import AppCopyButton from "../components/common/AppCopyButton.vue";
-import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 
 const route = useRoute();
 const stack = computed(() => String(route.params.stack ?? ""));

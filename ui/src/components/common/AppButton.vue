@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { resolveComponent } from "vue";
-import { AppButton as KitButton } from "@swarm-deploy/uikit/source";
+import { AppButton as KitButton } from "@swarm-deploy/uikit";
 import type { RouteLocationRaw } from "vue-router";
 
 withDefaults(

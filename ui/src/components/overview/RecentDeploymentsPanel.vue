@@ -2,7 +2,7 @@
 import { deploymentStatus, deploymentPhase } from "../../utils/deployments";
 import { t } from "../../i18n";
 import type { RouteLocationRaw } from "vue-router";
-import { AppPanel } from "@swarm-deploy/uikit/source";
+import { AppPanel } from "@swarm-deploy/uikit";
 
 import { useOverviewStore } from "../../stores/overview";
 import { formatDate, shortCommitHash } from "../../utils/format";

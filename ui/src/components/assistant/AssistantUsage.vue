@@ -7,7 +7,7 @@ import type { AssistantUsageInterval, AssistantUsageQuery, AssistantUsageRespons
 import { formatNumber, locale, t } from "../../i18n";
 import AppButton from "../common/AppButton.vue";
 import AppStackedBarChart from "../common/AppStackedBarChart.vue";
-import { AppTabList } from "@swarm-deploy/uikit/source";
+import { AppTabList } from "@swarm-deploy/uikit";
 
 const periods = computed(() => ["daily", "weekly", "monthly", "custom"].map((value) => ({
   value, label: t(`assistant.${value}`), id: `usage-${value}`, panelId: "usage-period",

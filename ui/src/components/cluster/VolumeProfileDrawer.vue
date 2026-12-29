@@ -4,7 +4,7 @@ import { ApiError } from "../../api/client";
 import { fetchVolumeProfile, type VolumeProfile, type VolumeSummary } from "../../api/storage";
 import { enumLabel, formatNumber, t } from "../../i18n";
 import { formatDate } from "../../utils/format";
-import { AppDrawer, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppDrawer, AppStatusBadge, AppTable, AppTableEmpty } from "@swarm-deploy/uikit";
 import VolumeHistory from "./VolumeHistory.vue";
 import { growth, size, snapshot } from "./storage";
 

@@ -12,7 +12,7 @@ import {
   journalSeverityVariant,
 } from "../../utils/clusterJournal";
 import AppPagination from "../common/AppPagination.vue";
-import { AppTableEmpty } from "@swarm-deploy/uikit/source";
+import { AppTableEmpty } from "@swarm-deploy/uikit";
 
 const props = defineProps<{ task: SwarmTaskDetails }>();
 

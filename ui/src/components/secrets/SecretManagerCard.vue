@@ -5,7 +5,7 @@ import { computed, ref } from "vue";
 import type { SecretManagerInfo } from "../../api/types";
 import { safeExternalLink } from "../../utils/externalLink";
 import AppButton from "../common/AppButton.vue";
-import { AppDrawer, AppStatusBadge } from "@swarm-deploy/uikit/source";
+import { AppDrawer, AppStatusBadge } from "@swarm-deploy/uikit";
 
 type ManagerStatus = "healthy" | "syncing" | "error" | "unavailable";
 
