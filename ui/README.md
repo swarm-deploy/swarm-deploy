@@ -9,7 +9,7 @@ and loads `@swarm-deploy/uikit/style.css` before the application styles.
 To upgrade, set `UIKIT_VERSION` to the release version without the `v` prefix and run these commands in `ui/`.
 
 ```sh
-UIKIT_VERSION=0.1.0
+UIKIT_VERSION=0.1.1
 npm install "https://github.com/swarm-deploy/uikit/releases/download/v${UIKIT_VERSION}/swarm-deploy-uikit-${UIKIT_VERSION}.tgz"
 npm test
 npm run build
