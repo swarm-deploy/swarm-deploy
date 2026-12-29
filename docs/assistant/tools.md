@@ -20,7 +20,8 @@ The first model request includes the permitted tools for common tasks.
 
 ## Extended tools
 
-The model can load a whole category or a single tool. For example, loading `network`
+The catalog groups permitted tools by the questions they can answer. The model
+can load a whole category or a single tool. For example, loading `network`
 makes the permitted DNS, HTTP and TLS checks available together.
 
 | Category | Tools |
@@ -83,8 +84,9 @@ and reports `level_counts` over the entire inspected window. Set `parse=true` to
 
 ## Reading traces
 
-After [connecting Trace Explorer](configuration.md#trace-explorer), give the
-assistant a 32-digit hexadecimal trace ID or ask about a specific log example.
+After [connecting Trace Explorer](configuration.md#trace-explorer), ask about
+[slow requests or HTTP errors](diagnostics.md#an-api-request-was-slow-or-returned-http-500),
+give the assistant a 32-digit hexadecimal trace ID or ask about a specific log example.
 When `trace_get` is allowed, summaries can include `trace_id` and `span_id`
 from that example alone. An ID on an earlier line does not identify the group.
 

@@ -1,4 +1,5 @@
 """Exercise the runner lifecycle with real budget leases and no external I/O."""
+import datetime
 import json
 import tempfile
 import unittest
@@ -138,6 +139,32 @@ class RunTests(unittest.TestCase):
         path.write_text(json.dumps({"messages": [
             {"role": "user", "content": "exit-1"}, {"role": "tool", "content": '{"id":"exit-2"}'}]}))
         self.assertEqual(run.observed_bot_exits([{"request_file": path.name}], ["exit-1", "exit-2"]), ["exit-2"])
+
+    def test_diagnostics_use_live_moscow_time_and_keep_stack_counts_out_of_chat(self):
+        def respond_stacks(path, data=None):
+            if path == "/api/v1/stacks":
+                return {"stacks": [{"status": {"synced": 3, "out_of_synced": 1}},
+                                   {"status": {"synced": 4, "out_of_synced": 0}}]}
+            return self.respond(path, data)
+
+        self.request.side_effect = respond_stacks
+        suite = json.loads(Path(__file__).with_name("scenarios-diagnostics.json").read_text())
+        at = datetime.datetime(2026, 12, 31, 21, 0, 1, tzinfo=datetime.timezone.utc)
+        with patch.object(run.time, "time", return_value=at.timestamp()):
+            results = {case["id"]: run.run(case, "C", "smoke") for case in suite}
+        chats = [call.args[1] for call in self.request.call_args_list if call.args[0] == "/api/v1/assistant/chat"]
+        self.assertEqual(len(chats), 6)
+        for chat in chats:
+            self.assertTrue(chat["read_only"])
+            self.assertEqual(set(chat), {"message", "wait_timeout_ms", "read_only"})
+        probe = results["diagnostics-stack-request"]
+        self.assertIn("1 января в 00:00:01", probe["turns"][0]["input"])
+        self.assertEqual(probe["stack_request"]["started"], at.timestamp())
+        control = results["diagnostics-stack-inventory"]
+        self.assertEqual(control["turns"][0]["input"], control["scenario"]["messages"][0])
+        self.assertEqual(control["stack_request"]["stacks"], 2)
+        self.assertEqual(control["stack_request"]["synced_services"], 7)
+        self.assertEqual(control["stack_request"]["out_of_sync_services"], 1)
 
     def test_verify_cron_run_captures_before_and_after_runs(self):
         def respond_cron(path, data=None):

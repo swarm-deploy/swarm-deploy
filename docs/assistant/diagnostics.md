@@ -18,6 +18,20 @@ Use the failing task's logs to investigate a specific exit. Service logs combine
 multiple tasks and can be truncated. Missing observations or an unavailable source leave
 the diagnosis incomplete.
 
+## An API request was slow or returned HTTP 500
+
+> Which requests to the API took the longest in the last 15 minutes?
+
+With [Trace Explorer](tools.md#reading-traces) enabled, include the service,
+time range and route if known. The assistant can search without a trace ID.
+If you have one, include it to identify the exact request. Compare server spans
+within the observed sample. A server span covers only part of the client wait.
+
+Check the HTTP response code in a span or request log. An OpenTelemetry error
+can have another cause. Docker events can show a container restart, but they
+cannot establish HTTP status or latency. If the service went offline, also
+check task state and deployments near the outage.
+
 ## A deployment failed
 
 > Did the init job fail, or did the rollout stall after it finished?

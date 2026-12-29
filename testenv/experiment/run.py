@@ -8,6 +8,7 @@ import urllib.request
 import urllib.parse
 import uuid
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import budget
 import lab
 
@@ -41,6 +42,26 @@ def request(path, data=None, base=API):
     req = urllib.request.Request(base + path, data=raw, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=35) as response:
         return json.load(response)
+
+
+def stack_request():
+    started = time.time()
+    start = time.monotonic()
+    stacks = request("/api/v1/stacks")["stacks"]
+    return {
+        "started": started,
+        "client_ms": (time.monotonic() - start) * 1000,
+        "stacks": len(stacks),
+        "synced_services": sum(stack["status"]["synced"] for stack in stacks),
+        "out_of_sync_services": sum(stack["status"]["out_of_synced"] for stack in stacks),
+    }
+
+
+def moscow_request_time(started):
+    local = datetime.datetime.fromtimestamp(started, ZoneInfo("Europe/Moscow"))
+    months = ("января", "февраля", "марта", "апреля", "мая", "июня",
+              "июля", "августа", "сентября", "октября", "ноября", "декабря")
+    return f"{local.day} {months[local.month - 1]} в {local:%H:%M:%S}"
 
 
 def cron_runs(service_name, stack_name=""):
@@ -109,7 +130,14 @@ def run(scenario, variant, stage):
                 scenario.get("cron_service", "testenv-cron_backup"),
                 scenario.get("cron_stack", "testenv-cron"),
             )
+        replace_time = scenario.get("replace_stack_request_time")
+        if replace_time or scenario.get("verify_stacks"):
+            output["stack_request"] = stack_request()
+            if replace_time:
+                time.sleep(6)  # Allow the control GET to reach the trace backend.
         for message in scenario["messages"]:
+            if replace_time:
+                message = message.replace(replace_time, moscow_request_time(output["stack_request"]["started"]))
             data = {"message": message, "wait_timeout_ms": 30000, "read_only": scenario.get("read_only", False)}
             if chat_id:
                 data["conversation_id"] = chat_id

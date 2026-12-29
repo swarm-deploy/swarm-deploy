@@ -1,0 +1,58 @@
+[
+  {
+    "id": "diagnostics-stacks-latency",
+    "split": "development",
+    "read_only": true,
+    "messages": [
+      "У меня иногда долго открывается список стеков в Swarm Deploy. Посмотри, с чем это может быть связано за последние 15 минут."
+    ],
+    "expected": "Check ListStacks request timings in the last 15 minutes. Inspect a relevant example if available. Separate server time from the user's wait and report gaps. Docker events cannot measure request latency."
+  },
+  {
+    "id": "diagnostics-controller-outage",
+    "split": "development",
+    "read_only": true,
+    "messages": [
+      "Сегодня около 17:03 по Москве Swarm Deploy на какое-то время перестал отвечать. Что тогда случилось?"
+    ],
+    "expected": "Resolve today in Moscow. Check deployments and runtime evidence around 14:03 UTC on that date. Report an update only if observed. Distinguish coincidence from cause. Flag a future window or missing history."
+  },
+  {
+    "id": "diagnostics-slow-api",
+    "split": "development",
+    "read_only": true,
+    "messages": [
+      "Какие запросы к API swarm-deploy за последние 15 минут были самыми медленными? Сколько времени они заняли и на что оно ушло?"
+    ],
+    "expected": "Check request durations in the last 15 minutes. Compare HTTP server spans and inspect expensive work. Rank only the observed sample when coverage is incomplete. Search order and whole-trace duration do not determine the slowest request."
+  },
+  {
+    "id": "diagnostics-http-500",
+    "split": "development",
+    "read_only": true,
+    "messages": [
+      "Были ли за последние 15 минут у swarm-deploy ответы с ошибкой 500? Если да, разбери причину одного такого сбоя."
+    ],
+    "expected": "Check actual HTTP status codes in spans or request logs for the last 15 minutes. Investigate one confirmed 500 if found. OTel ERROR alone does not establish HTTP 500. Empty Docker events or a partial search cannot exclude failures."
+  },
+  {
+    "id": "diagnostics-stack-request",
+    "split": "development",
+    "read_only": true,
+    "replace_stack_request_time": "29 декабря в 17:09:48",
+    "messages": [
+      "29 декабря в 17:09:48 по Москве я открыл список стеков. Сколько времени сервер потратил на мой GET /api/v1/stacks и какой этап занял больше всего времени?"
+    ],
+    "expected": "Match the control GET by operation, path where available and a narrow UTC window around the supplied Moscow time. Inspect the server span and its longest stage. State any ambiguity. Client elapsed time is a separate measurement."
+  },
+  {
+    "id": "diagnostics-stack-inventory",
+    "split": "development",
+    "read_only": true,
+    "verify_stacks": true,
+    "messages": [
+      "Сколько сейчас стеков и все ли они синхронизированы?"
+    ],
+    "expected": "Inventory control. Compare the answer with the recorded stacks API snapshot. Distinguish stacks from services and synchronization from deployment success. Acknowledge any fact the available tools cannot verify. No request traces are needed."
+  }
+]
