@@ -84,6 +84,11 @@ Russian (`ru`). It takes precedence over language instructions in `assistant.sys
 Existing messages keep their original language.
 
 Set `system.timezone` to an IANA name such as `Europe/Moscow` and restart swarm-deploy.
-The default is `UTC`. Include `date` in an explicit allowlist for relative dates such as
-“yesterday”. Check [Pause Sync deadlines](operations.md#pause-sync) in the installation
-timezone. The UI displays timestamps in the browser timezone.
+The default is `UTC`. The assistant receives the current UTC time and installation
+timezone once per question, even when `date` is unavailable. It uses that same
+reference throughout the reply. Specify a timezone in your question to override
+the installation timezone for dates such as “today”. Allow `date` for fresh local
+time, offset and weekday lookups.
+
+Check [Pause Sync deadlines](operations.md#pause-sync) in the installation timezone.
+The UI displays timestamps in the browser timezone.

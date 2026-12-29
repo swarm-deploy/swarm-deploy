@@ -145,6 +145,7 @@ func NewService(
 			MaxTokens:          cfg.MaxTokens,
 			ReasoningEffort:    cfg.ReasoningEffort,
 			SystemPrompt:       cfg.SystemPrompt,
+			SystemTimezone:     cfg.SystemTimezone.String(),
 			LoadedToolCacheTTL: cfg.ConversationInMemoryTTL,
 		},
 		injectionGuard,

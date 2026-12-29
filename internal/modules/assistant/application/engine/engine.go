@@ -57,6 +57,8 @@ type Config struct {
 	ReasoningEffort string
 	// SystemPrompt appends optional project-specific instructions.
 	SystemPrompt string
+	// SystemTimezone names the installation's calendar timezone.
+	SystemTimezone string
 	// LoadedToolCacheTTL controls how long per-conversation loaded extended tools remain cached.
 	LoadedToolCacheTTL time.Duration
 }
@@ -249,7 +251,7 @@ func (e *Engine) executeLoop(ctx context.Context, state *executionState) error {
 func (e *Engine) prepareMessages(state *executionState) {
 	messages := make([]assistantdomain.ModelMessage, 0, len(state.history)+prepareMessagesExtraCapacity)
 	systemPrompt := buildSystemPrompt(
-		e.config.SystemPrompt, state.toolCatalog,
+		state.toolCatalog,
 		e.config.Localizer.Text("prompt.reply_language"), MaxToolIterations, state.readOnly,
 	)
 	// Active pending replies are handled before entering this loop. Reaching
@@ -264,6 +266,10 @@ func (e *Engine) prepareMessages(state *executionState) {
 	if refs := SummarizeHistoryObservedEntities(recentHistory, e.guard); refs != "" {
 		systemPrompt = strings.TrimSpace(systemPrompt) + "\n\n" + refs
 	}
+	// All model requests in this turn share one instant. Keep the project
+	// instructions last so the telemetry extractor can strip the exact suffix.
+	systemPrompt += "\n\nCurrent time (UTC): " + time.Now().UTC().Format(time.RFC3339) +
+		"\nInstallation timezone: " + e.config.SystemTimezone + CustomPromptSuffix(e.config.SystemPrompt)
 	messages = append(messages, assistantdomain.ModelMessage{
 		Role:    "system",
 		Content: systemPrompt,
