@@ -30,8 +30,13 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 	require.NoError(t, registry.Register(group))
 	require.NoError(t, dispatcher.SubscribeMany(bus, projectionEventTypes(), "event-history", hist))
 	require.NoError(t, dispatcher.SubscribeMany(bus, projectionEventTypes(), "event-metrics", eventmetrics.NewSubscriber(group.Events)))
+	emptyValue := ""
 	for _, event := range []events.Event{
 		&events.NodeJoined{NodeID: "n1"}, &events.NodeDisconnected{NodeID: "n2"},
+		&events.NodeLabelsChangeRequested{
+			NodeID: "n1", Action: events.NodeLabelActionSet, Key: "region", Value: &emptyValue, Username: "alice",
+		},
+		&events.NodeLabelsChangeRequested{NodeID: "n1", Action: events.NodeLabelActionRemove, Key: "region"},
 		&events.ServicePruned{StackName: "stack", ServiceName: "old"}, &events.ConfigurationChanged{},
 		&events.ServiceRemovedFromDesired{StackName: "stack", ServiceName: "desired-old"},
 	} {
@@ -47,10 +52,23 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 	entries, err := hist.Read(t.Context())
 	require.NoError(t, err)
 	var historyTypes []events.TypeName
+	var nodeLabelDetails []map[string]string
 	for _, entry := range entries {
 		historyTypes = append(historyTypes, entry.Type.Name())
+		if entry.Type.Name() == events.TypeNameNodeLabelsChangeRequested {
+			assert.Equal(t, events.SeverityInfo, entry.Severity)
+			assert.Equal(t, events.CategorySecurity, entry.Category)
+			nodeLabelDetails = append(nodeLabelDetails, entry.Details)
+		}
 	}
-	assert.ElementsMatch(t, []events.TypeName{events.TypeNameNodeJoined, events.TypeNameServicePruned}, historyTypes)
+	assert.ElementsMatch(t, []events.TypeName{
+		events.TypeNameNodeJoined, events.TypeNameServicePruned,
+		events.TypeNameNodeLabelsChangeRequested, events.TypeNameNodeLabelsChangeRequested,
+	}, historyTypes)
+	assert.ElementsMatch(t, []map[string]string{
+		{"node_id": "n1", "action": "set", "key": "region", "value": "", "username": "alice"},
+		{"node_id": "n1", "action": "remove", "key": "region"},
+	}, nodeLabelDetails)
 	families, err := registry.Gather()
 	require.NoError(t, err)
 	counts := make(map[string]float64)
@@ -61,7 +79,9 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 			}
 		}
 	}
-	assert.Equal(t, map[string]float64{"NodeJoined": 1, "NodeDisconnected": 1, "ServicePruned": 1}, counts)
+	assert.Equal(t, map[string]float64{
+		"NodeJoined": 1, "NodeDisconnected": 1, "ServicePruned": 1, "NodeLabelsChangeRequested": 2,
+	}, counts)
 }
 
 func TestMessengerHealthAndLegacyNotificationFailureAreNotProjected(t *testing.T) {

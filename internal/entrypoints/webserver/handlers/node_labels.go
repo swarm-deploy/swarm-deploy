@@ -3,10 +3,12 @@ package handlers
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -15,15 +17,8 @@ func (h *handler) AddNodeLabel(
 	req *generated.NodeLabelCreateRequest,
 	params generated.AddNodeLabelParams,
 ) (generated.AddNodeLabelRes, error) {
-	key := strings.TrimSpace(req.Key)
-	if key == "" {
-		return nil, withStatusError(http.StatusBadRequest, "invalid_argument", "label key is required", nil)
-	}
-
-	if err := h.setNodeLabel(ctx, swarm.NodeLabelUpdateRequest{
-		NodeID: params.ID,
-		Key:    key,
-		Value:  req.Value,
+	if err := h.changeNodeLabel(ctx, events.NodeLabelsChangeRequested{
+		NodeID: params.ID, Action: events.NodeLabelActionSet, Key: req.Key, Value: &req.Value,
 	}); err != nil {
 		return nil, err
 	}
@@ -35,15 +30,8 @@ func (h *handler) UpdateNodeLabel(
 	req *generated.NodeLabelUpdateRequest,
 	params generated.UpdateNodeLabelParams,
 ) (generated.UpdateNodeLabelRes, error) {
-	key := strings.TrimSpace(params.Key)
-	if key == "" {
-		return nil, withStatusError(http.StatusBadRequest, "invalid_argument", "label key is required", nil)
-	}
-
-	if err := h.setNodeLabel(ctx, swarm.NodeLabelUpdateRequest{
-		NodeID: params.ID,
-		Key:    key,
-		Value:  req.Value,
+	if err := h.changeNodeLabel(ctx, events.NodeLabelsChangeRequested{
+		NodeID: params.ID, Action: events.NodeLabelActionSet, Key: params.Key, Value: &req.Value,
 	}); err != nil {
 		return nil, err
 	}
@@ -51,27 +39,35 @@ func (h *handler) UpdateNodeLabel(
 }
 
 func (h *handler) DeleteNodeLabel(ctx context.Context, params generated.DeleteNodeLabelParams) error {
-	key := strings.TrimSpace(params.Key)
-	if key == "" {
-		return withStatusError(http.StatusBadRequest, "invalid_argument", "label key is required", nil)
-	}
-
-	if err := h.nodeManager.DeleteLabel(ctx, params.ID, key); err != nil {
-		return nodeLabelError(err)
-	}
-
-	return nil
+	return h.changeNodeLabel(ctx, events.NodeLabelsChangeRequested{
+		NodeID: params.ID, Action: events.NodeLabelActionRemove, Key: params.Key,
+	})
 }
 
-func (h *handler) setNodeLabel(ctx context.Context, req swarm.NodeLabelUpdateRequest) error {
-	if strings.TrimSpace(req.NodeID) == "" {
+func (h *handler) changeNodeLabel(ctx context.Context, request events.NodeLabelsChangeRequested) error {
+	request.Key = strings.TrimSpace(request.Key)
+	if request.Key == "" {
+		return withStatusError(http.StatusBadRequest, "invalid_argument", "label key is required", nil)
+	}
+	if request.NodeID = strings.TrimSpace(request.NodeID); request.NodeID == "" {
 		return withStatusError(http.StatusBadRequest, "invalid_argument", "node id is required", nil)
 	}
 
-	if err := h.nodeManager.SetLabel(ctx, req); err != nil {
-		return nodeLabelError(err)
+	if err := h.eventDispatcher.Publish(ctx, &request); err != nil {
+		slog.ErrorContext(ctx, "persist node label change request", "node_id", request.NodeID, "err", err)
 	}
 
+	var err error
+	if request.Action == events.NodeLabelActionRemove {
+		err = h.nodeManager.DeleteLabel(ctx, request.NodeID, request.Key)
+	} else {
+		err = h.nodeManager.SetLabel(ctx, swarm.NodeLabelUpdateRequest{
+			NodeID: request.NodeID, Key: request.Key, Value: *request.Value,
+		})
+	}
+	if err != nil {
+		return nodeLabelError(err)
+	}
 	return nil
 }
 

@@ -6,6 +6,7 @@ export const eventFilterTypes = [
   "NodeJoined",
   "NodeConnected",
   "NodeDisconnected",
+  "NodeLabelsChangeRequested",
   "ServiceMissed",
   "ServiceReplicasIncreased",
   "ServiceReplicasDecreased",

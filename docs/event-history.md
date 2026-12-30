@@ -38,6 +38,7 @@ for `SyncPaused`, `SyncResumed` and `SyncPauseExpired`. For these three events,
 | `SyncResumed`                      | `info`   | `sync`     | Direct pause removed manually | `scope`, `stack_name`, `service_name` (if applicable), `username` (if present) |
 | `SyncPauseExpired`                 | `info`   | `sync`     | Expired pause removed during sync | `scope`, `stack_name`, `service_name` (if applicable), `expires_at` |
 | `NodeJoined`                       | `info`   | `swarm`    | New node joined the swarm           | `node_id`, `node_name` (if present), `role` (if present)      |
+| `NodeLabelsChangeRequested` | `info` | `security` | A validated request to set or remove a node label | `node_id`, `action` (`set` or `remove`), `key`, `value` (for `set`), `username` (if known) |
 | `NodeConnected`                    | `info`   | `swarm`    | Swarm node became ready             | `node_id`, `node_name` (if present), `status`                 |
 | `ServiceMissed`                    | `alert`  | `sync`     | Desired service is absent in swarm state | `stack_name`, `service_name`, `commit`                  |
 | `ServiceDrifted`                   | `warn`   | `sync`     | Existing service differs from desired state | `stack_name`, `service_name`, `commit`, `reason`       |
@@ -47,6 +48,12 @@ for `SyncPaused`, `SyncResumed` and `SyncPauseExpired`. For these three events,
 | `ServiceRestarted`                 | `info`   | `sync`     | Service restarted                   | `stack_name`, `service_name`, `username` (if present)        |
 | `UserAuthenticated`                | `info`   | `security` | User passed web authentication      | `username`                                                   |
 | `AssistantPromptInjectionDetected` | `warn`   | `security` | Assistant prompt injection detected | `detector`, `username` (if present) |
+
+Filter by `NodeLabelsChangeRequested` to see label changes requested through
+swarm-deploy. It records additions and updates as `set` and deletions as
+`remove`. The event is published before contacting Docker, so it can also
+appear when the requested Docker operation fails. A `set` request can carry
+an empty `value`.
 
 Two additional event types support notifications but have no history entries.
 `NodeDisconnected` feeds the node alert. `ServiceCatalogUpdated` signals a

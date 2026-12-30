@@ -22,8 +22,18 @@ type stackOrphanedPayload struct {
 	Revision string `json:"revision"`
 }
 
+type nodeLabelsChangeRequestedPayload struct {
+	NodeID   string                 `json:"node_id"`
+	Action   events.NodeLabelAction `json:"action"`
+	Key      string                 `json:"key"`
+	Value    *string                `json:"value,omitzero"`
+	Username string                 `json:"username,omitempty"`
+}
+
 // Encode copies approved fields only. It never marshals Event, Details, errors,
 // logs, prompts, environment or Compose definitions.
+//
+//nolint:funlen // Keep the durable event routing and unsupported-type check together.
 func Encode(event events.Event) ([]byte, error) {
 	if event == nil || (reflect.ValueOf(event).Kind() == reflect.Pointer && reflect.ValueOf(event).IsNil()) {
 		return nil, errors.New("cannot encode a nil event")
@@ -56,6 +66,10 @@ func Encode(event events.Event) ([]byte, error) {
 	case *events.DeployInterrupted:
 		return encodeDeploymentFailure(e.StackName, e.Commit, e.DeploymentID, e.AttemptID, e.Reason, e.Stage,
 			e.Error, e.Services)
+	case *events.NodeLabelsChangeRequested:
+		return json.Marshal(nodeLabelsChangeRequestedPayload{
+			NodeID: e.NodeID, Action: e.Action, Key: e.Key, Value: e.Value, Username: e.Username,
+		})
 	case *events.NodeJoined:
 		return json.Marshal(nodePayload{ID: e.NodeID, Name: e.NodeName, Role: e.Role})
 	case *events.NodeConnected:
@@ -151,6 +165,12 @@ func Decode(typ events.TypeName, version int, payload []byte) (events.Event, err
 	case events.TypeNameDeploySuccess:
 		return decodeAs(payload, func(p deployPayload) events.Event {
 			return &events.DeploySuccess{DeployEvent: p.deployment()}
+		})
+	case events.TypeNameNodeLabelsChangeRequested:
+		return decodeAs(payload, func(p nodeLabelsChangeRequestedPayload) events.Event {
+			return &events.NodeLabelsChangeRequested{
+				NodeID: p.NodeID, Action: p.Action, Key: p.Key, Value: p.Value, Username: p.Username,
+			}
 		})
 	case events.TypeNameNodeJoined:
 		return decodeAs(payload, func(p nodePayload) events.Event {

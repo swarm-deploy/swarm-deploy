@@ -97,12 +97,19 @@ Each event exposes the fields listed in its row. `OccurredAt` is in UTC.
 | Event types | Payload fields |
 | --- | --- |
 | `DeploySuccess` | `ID`, `DeploymentID`, `AttemptID`, `Type`, `Status`, `StackName`, `Services` (`Name`, `Image`), `Releases` (`ServiceName`, `Author`, `Body`), `Commit`, `OccurredAt` |
+| `NodeLabelsChangeRequested` | `ID`, `Type`, `NodeID`, `Action`, `Key`, `Value`, `Username`, `Message`, `OccurredAt` |
 | `NodeJoined`, `NodeConnected`, `NodeDisconnected` | `ID`, `Type`, `NodeID`, `NodeName`, `Role`, `Status`, `Message`, `OccurredAt` |
 | `ServiceMissed`, `ServiceDrifted`, `ServiceDriftFixed`, `ServicePruned`, `ServiceReplicasIncreased`, `ServiceReplicasDecreased`, `ServiceRestarted` | `ID`, `Type`, `StackName`, `ServiceName`, `Commit`, `Reason`, `Username`, `PreviousReplicas`, `CurrentReplicas`, `Message`, `OccurredAt` |
 | `StackOrphaned` | `ID`, `Type`, `StackName`, `Revision`, `Message`, `OccurredAt` |
 | `ServiceCatalogUpdated` (empty `StackName` means full catalog), `SyncManualStarted`, `WebhookReceived`, `NetworkCreated` | `ID`, `Type`, `StackName`, `Username`, `Queued`, `NetworkName`, `NetworkID`, `Driver`, `Message`, `OccurredAt` |
 | `UserAuthenticated` | `ID`, `Type`, `Username`, `Message`, `OccurredAt` |
 | `AssistantPromptInjectionDetected` | `ID`, `Type`, `Detector`, `Username`, `Message`, `OccurredAt` |
+
+To receive node label change requests, configure
+`notifications.events.NodeLabelsChangeRequested`. In custom templates, check
+`{{ if eq .Action "set" }}` before using `.Value`. The webhook payload omits
+`value` for `remove` and `username` when the actor is unknown. See
+[Event History](event-history.md) for when the request is recorded.
 
 Shared template fields map to these JSON and Event History names.
 
