@@ -52,7 +52,7 @@ func NewInitJobRunner(
 	timeout time.Duration,
 	metrics Metrics,
 ) *InitJobRunner {
-	runner := &InitJobRunner{
+	return &InitJobRunner{
 		swarmService: swarmService,
 		authManager:  registry.NewAuthManager(),
 		metrics:      metrics,
@@ -61,10 +61,6 @@ func NewInitJobRunner(
 		deleteTasks:  make(chan initJobDeleteTask, initJobDeleteTasksBuffer),
 		deleteWake:   make(chan struct{}, 1),
 	}
-
-	go runner.runDeleteWorker()
-
-	return runner
 }
 
 // Run executes a single init job, waits until completion and collects bounded Docker output.

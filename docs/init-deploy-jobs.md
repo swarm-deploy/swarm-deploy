@@ -60,6 +60,11 @@ a 15-minute deadline with deployment preparation, rollout, verification
 and pruning. Increasing the job timeout cannot extend that deadline.
 `deployments.pollInterval` defaults to `2s`.
 
+During graceful shutdown, swarm-deploy allows up to 30 seconds from the
+stop signal to remove temporary job services, including those from jobs
+that finish during shutdown. If cleanup times out, check Docker Swarm for
+remaining job services. The cleanup queue is held in memory.
+
 ## Inspect a failure
 
 Open the deployment, find the failed attempt and choose **View logs** for

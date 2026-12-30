@@ -47,6 +47,9 @@ type serviceWaitExecutor interface {
 
 // Deployer coordinates deployment execution components through two explicit pipelines.
 type Deployer struct {
+	// RunInitJobCleanup runs the cleanup worker for this deployer's Init Jobs.
+	RunInitJobCleanup func(ctx context.Context, producersDone <-chan struct{})
+
 	resources      *resourceReconciler
 	secretResolver *SecretResolver
 	initJobRunner  initJobExecutor
@@ -68,17 +71,14 @@ func NewDeployer(
 	swarmService *swarm.Swarm,
 	initJobMetrics InitJobMetrics,
 	secretResolver *SecretResolver,
-) StackDeployer {
+) *Deployer {
+	jobs := initjob.NewInitJobRunner(swarmService, initJobPoll, initJobTimeout, initJobMetrics)
 	d := &Deployer{
-		secretResolver: secretResolver,
-		services:       swarmService.Services,
-		resources:      newResourceReconciler(swarmService),
-		initJobRunner: initjob.NewInitJobRunner(
-			swarmService,
-			initJobPoll,
-			initJobTimeout,
-			initJobMetrics,
-		),
+		secretResolver:    secretResolver,
+		services:          swarmService.Services,
+		resources:         newResourceReconciler(swarmService),
+		initJobRunner:     jobs,
+		RunInitJobCleanup: jobs.RunCleanup,
 		serviceWaiter: waiterpkg.NewServiceWaiter(
 			swarmService.Services,
 			swarmService.Nodes,

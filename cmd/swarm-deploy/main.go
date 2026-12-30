@@ -338,6 +338,7 @@ func main() {
 
 	entrypoints := []entrypoint.Entrypoint{
 		serviceBootstrapEntrypoint(cnt.Resources.ServiceBootstrapper),
+		initJobCleanupEntrypoint(cnt.Deployments.RunInitJobCleanup, syncControllerDone),
 		{
 			Name: "sync-controller",
 			Run: func(ctx context.Context) error {
@@ -428,6 +429,37 @@ func main() {
 	}
 
 	shutdownTracing(tracerProvider)
+}
+
+func initJobCleanupEntrypoint(
+	run func(context.Context, <-chan struct{}), syncControllerDone <-chan struct{},
+) entrypoint.Entrypoint {
+	return entrypoint.Entrypoint{
+		Name: "init-job-cleanup",
+		Run: func(ctx context.Context) error {
+			// Final deployments can still enqueue deletions while GitOps shuts down.
+			workerCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+			defer cancel()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				run(workerCtx, syncControllerDone)
+			}()
+			select {
+			case <-done:
+				return nil
+			case <-ctx.Done():
+			}
+			select {
+			case <-done:
+			case <-time.After(shutdownTimeout):
+				cancel()
+				<-done
+				slog.WarnContext(ctx, "[initjob] cleanup shutdown timed out")
+			}
+			return nil
+		},
+	}
 }
 
 // serviceBootstrapEntrypoint runs once after consumers register, in the runner's lifecycle goroutine.

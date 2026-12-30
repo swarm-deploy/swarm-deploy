@@ -59,6 +59,13 @@ conversion rules. Only stack execution runs Init Jobs. The
 [compatibility tests](../../tools/compatibility/README.md) document
 deliberate differences from Docker CLI.
 
+The Init Job cleanup worker runs under the application entrypoint. A
+cancelled attempt can still leave a temporary service to remove. Keep the
+worker accepting deletions until the sync controller has joined all stack
+workers, then drain both queued and overflow deletions. The shutdown
+budget starts when the application receives the stop signal, so waiting
+for the controller consumes part of that budget.
+
 ## Preserve evidence across retries
 
 Deployments records the attempt and target revisions before changing Swarm.
