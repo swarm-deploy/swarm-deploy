@@ -16,6 +16,7 @@ linters:
     - errcheck
     - errname
     - exhaustive
+    - fatcontext
     - forbidigo
     - funlen
     - gocheckcompilerdirectives
@@ -38,6 +39,7 @@ linters:
     - nakedret
     - nestif
     - nilerr
+    - nilnesserr
     - nilnil
     - noctx
     - nolintlint
@@ -47,6 +49,7 @@ linters:
     - reassign
     - revive
     - rowserrcheck
+    - sloglint
     - sqlclosecheck
     - staticcheck
     - testableexamples
@@ -77,7 +80,7 @@ linters:
     exhaustive:
       check:
         - switch
-        - map
+        - mapliteral
     exhaustruct:
       exclude:
         - ^net/http.Client$
@@ -163,6 +166,8 @@ linters:
     rowserrcheck:
       packages:
         - github.com/jmoiron/sqlx
+    sloglint:
+      context: all
   exclusions:
     generated: lax
     presets:

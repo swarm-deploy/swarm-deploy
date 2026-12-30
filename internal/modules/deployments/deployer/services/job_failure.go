@@ -31,6 +31,21 @@ func JobTaskFailure(
 			(policy.Window != nil && *policy.Window > 0)) {
 		return swarm.ServiceTask{}, false
 	}
+	latest, attempts := currentJobTasks(spec, status, tasks)
+	var failed swarm.ServiceTask
+	for key, task := range latest {
+		if terminalJobTask(task) &&
+			(policy.Condition == dockerswarm.RestartPolicyConditionNone || attempts[key] > *policy.MaxAttempts) &&
+			(failed.ID == "" || task.UpdatedAt.After(failed.UpdatedAt)) {
+			failed = task
+		}
+	}
+	return failed, failed.ID != ""
+}
+
+func currentJobTasks(
+	spec dockerswarm.ServiceSpec, status *dockerswarm.JobStatus, tasks []swarm.ServiceTask,
+) (map[string]swarm.ServiceTask, map[string]uint64) {
 	latest := make(map[string]swarm.ServiceTask)
 	attempts := make(map[string]uint64)
 	for _, task := range tasks {
@@ -46,15 +61,7 @@ func JobTaskFailure(
 			latest[key] = task
 		}
 	}
-	var failed swarm.ServiceTask
-	for key, task := range latest {
-		if terminalJobTask(task) &&
-			(policy.Condition == dockerswarm.RestartPolicyConditionNone || attempts[key] > *policy.MaxAttempts) &&
-			(failed.ID == "" || task.UpdatedAt.After(failed.UpdatedAt)) {
-			failed = task
-		}
-	}
-	return failed, failed.ID != ""
+	return latest, attempts
 }
 
 func jobTaskKey(spec dockerswarm.ServiceSpec, status *dockerswarm.JobStatus, task swarm.ServiceTask) (string, bool) {

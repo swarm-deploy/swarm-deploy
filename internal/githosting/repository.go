@@ -84,8 +84,10 @@ func (repo RepositoryReference) BranchURL(branch string) string {
 	if repo.origin.Host == "" || repo.Name == "" {
 		return ""
 	}
+	treePath := "tree"
 	if strings.EqualFold(repo.origin.Hostname(), "gitlab.com") {
-		return repo.origin.JoinPath(repo.Owner, repo.Name, "-", "tree", branch).String()
+		treePath = "-/tree"
 	}
-	return repo.origin.JoinPath(repo.Owner, repo.Name, "tree", branch).String()
+	// #nosec G125 -- The path comes from the configured Git remote and the branch name is generated.
+	return repo.origin.JoinPath(repo.Owner, repo.Name, treePath, branch).String()
 }
