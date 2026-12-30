@@ -7,12 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/codec"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	eventmetrics "github.com/swarm-deploy/swarm-deploy/internal/modules/event/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
+	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -72,5 +74,33 @@ func TestMessengerHealthAndLegacyNotificationFailureAreNotProjected(t *testing.T
 	} {
 		assert.NotContains(t, projectionEventTypes(), eventType)
 		assert.False(t, eventType.Valid())
+	}
+}
+
+func TestSyncPauseAuthorSurvivesDelivery(t *testing.T) {
+	ctx := security.ContextWithUser(t.Context(), security.User{Name: "operator"})
+	stack := events.SyncPauseEvent{Scope: "stack", StackName: "app"}
+	service := events.SyncPauseEvent{Scope: "service", StackName: "app", ServiceName: "api"}
+	for _, tc := range []struct {
+		event events.Event
+		want  map[string]string
+	}{
+		{&events.SyncPaused{SyncPauseEvent: service}, map[string]string{
+			"scope": "service", "stack_name": "app", "service_name": "api", "username": "operator",
+		}},
+		{&events.SyncResumed{SyncPauseEvent: stack}, map[string]string{
+			"scope": "stack", "stack_name": "app", "username": "operator",
+		}},
+		{&events.SyncPauseExpired{SyncPauseEvent: stack}, map[string]string{
+			"scope": "stack", "stack_name": "app",
+		}},
+	} {
+		t.Run(tc.event.Type().String(), func(t *testing.T) {
+			payload, err := codec.Encode(security.EnrichEvent()(ctx, tc.event))
+			require.NoError(t, err)
+			delivered, err := codec.Decode(tc.event.Type().Name(), codec.Version, payload)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, delivered.Details())
+		})
 	}
 }

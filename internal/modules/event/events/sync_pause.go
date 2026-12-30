@@ -17,13 +17,16 @@ type SyncPauseEvent struct {
 	ExpiresAt *time.Time
 }
 
-func (e SyncPauseEvent) details() map[string]string {
+func (e SyncPauseEvent) details(username string) map[string]string {
 	details := map[string]string{AttributeStackName: e.StackName, "scope": e.Scope}
 	if e.ServiceName != "" {
 		details[AttributeServiceName] = e.ServiceName
 	}
 	if e.ExpiresAt != nil {
 		details["expires_at"] = e.ExpiresAt.UTC().Format(time.RFC3339Nano)
+	}
+	if username != "" {
+		details[AttributeUsername] = username
 	}
 	return details
 }
@@ -36,7 +39,11 @@ func (e SyncPauseEvent) target() string {
 }
 
 // SyncPaused reports creation or expiration change of a direct pause.
-type SyncPaused struct{ SyncPauseEvent }
+type SyncPaused struct {
+	SyncPauseEvent
+	// Username identifies the user who created or updated the pause, when available.
+	Username string
+}
 
 // Type returns the durable event type.
 func (*SyncPaused) Type() Type { return TypeSyncPaused }
@@ -45,10 +52,19 @@ func (*SyncPaused) Type() Type { return TypeSyncPaused }
 func (e *SyncPaused) Message() string { return fmt.Sprintf("Sync paused for %s", e.target()) }
 
 // Details returns target and expiration metadata.
-func (e *SyncPaused) Details() map[string]string { return e.details() }
+func (e *SyncPaused) Details() map[string]string { return e.details(e.Username) }
+
+// WithUsername returns a copy attributed to the initiating user.
+func (e *SyncPaused) WithUsername(username string) Event {
+	return &SyncPaused{SyncPauseEvent: e.SyncPauseEvent, Username: username}
+}
 
 // SyncResumed reports explicit removal of a direct pause.
-type SyncResumed struct{ SyncPauseEvent }
+type SyncResumed struct {
+	SyncPauseEvent
+	// Username identifies the user who removed the pause, when available.
+	Username string
+}
 
 // Type returns the durable event type.
 func (*SyncResumed) Type() Type { return TypeSyncResumed }
@@ -57,7 +73,12 @@ func (*SyncResumed) Type() Type { return TypeSyncResumed }
 func (e *SyncResumed) Message() string { return fmt.Sprintf("Sync resumed for %s", e.target()) }
 
 // Details returns target metadata.
-func (e *SyncResumed) Details() map[string]string { return e.details() }
+func (e *SyncResumed) Details() map[string]string { return e.details(e.Username) }
+
+// WithUsername returns a copy attributed to the initiating user.
+func (e *SyncResumed) WithUsername(username string) Event {
+	return &SyncResumed{SyncPauseEvent: e.SyncPauseEvent, Username: username}
+}
 
 // SyncPauseExpired reports natural expiration removed during an ordinary sync.
 type SyncPauseExpired struct{ SyncPauseEvent }
@@ -71,4 +92,4 @@ func (e *SyncPauseExpired) Message() string {
 }
 
 // Details returns target and original expiration metadata.
-func (e *SyncPauseExpired) Details() map[string]string { return e.details() }
+func (e *SyncPauseExpired) Details() map[string]string { return e.details("") }

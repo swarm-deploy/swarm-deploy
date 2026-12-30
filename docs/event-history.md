@@ -34,8 +34,8 @@ for `SyncPaused`, `SyncResumed` and `SyncPauseExpired`. For these three events,
 | `NetworkCreated`                   | `info`   | `sync`     | Managed network was created          | `network_name`, `network_id`, `driver`                       |
 | `WebhookReceived`                  | `info`   | `sync`     | Authenticated webhook received and reconciliation scheduling attempted | `queued` (`true` or `false`)                     |
 | `SyncManualStarted`                | `info`   | `sync`     | Manual sync run started             | `username` (if present)                                      |
-| `SyncPaused`                       | `info`   | `sync`     | Pause created or expiration changed | `scope`, `stack_name`, `service_name` (if applicable), `expires_at` (if set) |
-| `SyncResumed`                      | `info`   | `sync`     | Direct pause removed manually | `scope`, `stack_name`, `service_name` (if applicable) |
+| `SyncPaused`                       | `info`   | `sync`     | Pause created or expiration changed | `scope`, `stack_name`, `service_name` (if applicable), `expires_at` (if set), `username` (if present) |
+| `SyncResumed`                      | `info`   | `sync`     | Direct pause removed manually | `scope`, `stack_name`, `service_name` (if applicable), `username` (if present) |
 | `SyncPauseExpired`                 | `info`   | `sync`     | Expired pause removed during sync | `scope`, `stack_name`, `service_name` (if applicable), `expires_at` |
 | `NodeJoined`                       | `info`   | `swarm`    | New node joined the swarm           | `node_id`, `node_name` (if present), `role` (if present)      |
 | `NodeConnected`                    | `info`   | `swarm`    | Swarm node became ready             | `node_id`, `node_name` (if present), `status`                 |
