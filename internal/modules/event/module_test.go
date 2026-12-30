@@ -32,6 +32,7 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 	require.NoError(t, dispatcher.SubscribeMany(bus, projectionEventTypes(), "event-metrics", eventmetrics.NewSubscriber(group.Events)))
 	emptyValue := ""
 	for _, event := range []events.Event{
+		&events.SecretCreated{SecretID: "s1", SecretName: "db-password", Username: "alice"},
 		&events.NodeJoined{NodeID: "n1"}, &events.NodeDisconnected{NodeID: "n2"},
 		&events.NodeLabelsChangeRequested{
 			NodeID: "n1", Action: events.NodeLabelActionSet, Key: "region", Value: &emptyValue, Username: "alice",
@@ -55,6 +56,11 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 	var nodeLabelDetails []map[string]string
 	for _, entry := range entries {
 		historyTypes = append(historyTypes, entry.Type.Name())
+		if entry.Type.Name() == events.TypeNameSecretCreated {
+			assert.Equal(t, events.SeverityInfo, entry.Severity)
+			assert.Equal(t, events.CategorySecurity, entry.Category)
+			assert.Equal(t, map[string]string{"secret_id": "s1", "secret_name": "db-password", "username": "alice"}, entry.Details)
+		}
 		if entry.Type.Name() == events.TypeNameNodeLabelsChangeRequested {
 			assert.Equal(t, events.SeverityInfo, entry.Severity)
 			assert.Equal(t, events.CategorySecurity, entry.Category)
@@ -62,7 +68,7 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 		}
 	}
 	assert.ElementsMatch(t, []events.TypeName{
-		events.TypeNameNodeJoined, events.TypeNameServicePruned,
+		events.TypeNameNodeJoined, events.TypeNameServicePruned, events.TypeNameSecretCreated,
 		events.TypeNameNodeLabelsChangeRequested, events.TypeNameNodeLabelsChangeRequested,
 	}, historyTypes)
 	assert.ElementsMatch(t, []map[string]string{
@@ -80,7 +86,7 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 		}
 	}
 	assert.Equal(t, map[string]float64{
-		"NodeJoined": 1, "NodeDisconnected": 1, "ServicePruned": 1, "NodeLabelsChangeRequested": 2,
+		"SecretCreated": 1, "NodeJoined": 1, "NodeDisconnected": 1, "ServicePruned": 1, "NodeLabelsChangeRequested": 2,
 	}, counts)
 }
 

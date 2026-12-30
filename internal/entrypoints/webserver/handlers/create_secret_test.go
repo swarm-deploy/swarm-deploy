@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/security"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"go.uber.org/mock/gomock"
 )
@@ -26,9 +30,14 @@ func TestHandlerCreateSecret(t *testing.T) {
 		Data:   []byte("exact\nsecret\nvalue"),
 		Labels: map[string]string{"description": "Database password"},
 	}).Return("secret-id", nil)
-	h := &handler{dockerSecrets: manager}
+	publisher := dispatcher.NewMockDispatcher(ctrl)
+	publisher.EXPECT().Publish(gomock.Any(), &events.SecretCreated{
+		SecretID: "secret-id", SecretName: "my-app-db-password", Username: "alice",
+	}).Return(nil)
+	h := &handler{dockerSecrets: manager, eventDispatcher: dispatcher.NewEnrichableDispatcher(security.EnrichEvent(), publisher)}
+	ctx := security.ContextWithUser(t.Context(), security.User{Name: "alice"})
 
-	response, err := h.CreateSecret(context.Background(), &generated.CreateSecretRequest{
+	response, err := h.CreateSecret(ctx, &generated.CreateSecretRequest{
 		Name:        "my-app-db-password",
 		Value:       "exact\nsecret\nvalue",
 		Description: generated.NewOptString("Database password"),
@@ -38,10 +47,26 @@ func TestHandlerCreateSecret(t *testing.T) {
 	assert.Equal(t, &generated.CreateSecretResponse{ID: "secret-id", Name: "my-app-db-password"}, response)
 }
 
+func TestCreateSecretPreservesSuccessOnPublicationFailure(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	manager := swarm.NewMockSecretManager(ctrl)
+	manager.EXPECT().Create(gomock.Any(), gomock.Any()).Return("id-1", nil)
+	publisher := dispatcher.NewMockDispatcher(ctrl)
+	publisher.EXPECT().Publish(gomock.Any(), &events.SecretCreated{SecretID: "id-1", SecretName: "db"}).
+		Return(errors.New("outbox unavailable"))
+	h := &handler{dockerSecrets: manager, eventDispatcher: publisher}
+
+	response, err := h.CreateSecret(t.Context(), &generated.CreateSecretRequest{Name: "db", Value: "private"})
+	require.NoError(t, err)
+	assert.Equal(t, &generated.CreateSecretResponse{ID: "id-1", Name: "db"}, response)
+}
+
 func TestHandlerCreateSecretValidation(t *testing.T) {
 	t.Parallel()
 
-	h := &handler{dockerSecrets: swarm.NewMockSecretManager(gomock.NewController(t))}
+	ctrl := gomock.NewController(t)
+	h := &handler{dockerSecrets: swarm.NewMockSecretManager(ctrl), eventDispatcher: dispatcher.NewMockDispatcher(ctrl)}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)
 	for _, tc := range []struct {
@@ -73,7 +98,7 @@ func TestHandlerCreateSecretDuplicate(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	manager := swarm.NewMockSecretManager(ctrl)
 	manager.EXPECT().Create(gomock.Any(), gomock.Any()).Return("", fmt.Errorf("create secret: %w", swarm.ErrSecretAlreadyExists))
-	h := &handler{dockerSecrets: manager}
+	h := &handler{dockerSecrets: manager, eventDispatcher: dispatcher.NewMockDispatcher(ctrl)}
 
 	_, err := h.CreateSecret(context.Background(), &generated.CreateSecretRequest{Name: "duplicate", Value: "value"})
 

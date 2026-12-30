@@ -257,11 +257,28 @@ describe("EventsView", () => {
     wrapper.unmount();
   });
 
+  it("filters secret creation events and shows the secret identity and creator", async () => {
+    i18n.global.locale.value = "ru";
+    vi.mocked(fetchEvents).mockResolvedValueOnce({ events: [{
+      ...events[0], type: "SecretCreated", category: "security",
+      details: { secret_id: "secret-42", secret_name: "db-password", username: "alice" },
+    }] });
+    const { wrapper } = await mountView("/events?types=SecretCreated");
+
+    expect(fetchEvents).toHaveBeenCalledWith(expect.objectContaining({ types: ["SecretCreated"] }));
+    expect(renderedMessages(wrapper)[0]).toContain("db-password");
+    await wrapper.get('tbody tr[role="button"]').trigger("click");
+    const drawer = wrapper.get('[role="dialog"]');
+    expect(drawer.text()).toContain("secret-42");
+    expect(drawer.text()).toContain("alice");
+    wrapper.unmount();
+  });
+
   it("shows concise descriptions for all event type filter options", async () => {
     const { wrapper } = await mountView();
     const options = wrapper.findAll(".events-type-filter .app-select-option");
 
-    expect(options).toHaveLength(17);
+    expect(options).toHaveLength(18);
     expect(options.map((option) => option.find(".app-select-option-label").text())).toEqual([
       "DeploySuccess",
       "SendNotificationFailed",
@@ -271,6 +288,7 @@ describe("EventsView", () => {
       "NodeConnected",
       "NodeDisconnected",
       "NodeLabelsChangeRequested",
+      "SecretCreated",
       "ServiceMissed",
       "ServiceReplicasIncreased",
       "ServiceReplicasDecreased",

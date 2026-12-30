@@ -56,6 +56,7 @@ func TestEventTypeIdentifiersUsePascalCase(t *testing.T) {
 		TypeNameServiceRestarted:                 true,
 		TypeNameServicePruned:                    true,
 		TypeNameNetworkCreated:                   true,
+		TypeNameSecretCreated:                    true,
 		TypeNameUserAuthenticated:                true,
 		TypeNameAssistantPromptInjectionDetected: true,
 	}, seen)

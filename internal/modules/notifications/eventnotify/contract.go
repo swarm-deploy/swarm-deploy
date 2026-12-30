@@ -21,7 +21,7 @@ func StandardTemplate(eventType events.TypeName) (string, bool) {
 	case events.TypeNameServiceCatalogUpdated, events.TypeNameSyncManualStarted, events.TypeNameWebhookReceived,
 		events.TypeNameStackOrphaned, events.TypeNameNetworkCreated:
 		return DefaultTemplate(), true
-	case events.TypeNameUserAuthenticated:
+	case events.TypeNameSecretCreated, events.TypeNameUserAuthenticated:
 		return DefaultTemplate(), true
 	case events.TypeNameAssistantPromptInjectionDetected:
 		return DefaultTemplate(), true
@@ -67,6 +67,9 @@ func ReferencePayloads(eventType events.TypeName) ([]any, bool) {
 	case events.TypeNameServiceCatalogUpdated, events.TypeNameSyncManualStarted, events.TypeNameWebhookReceived,
 		events.TypeNameStackOrphaned, events.TypeNameNetworkCreated:
 		return []any{ReconciliationReferencePayload(string(eventType))}, true
+	case events.TypeNameSecretCreated:
+		event := &events.SecretCreated{SecretID: "secret-1", SecretName: "db-password", Username: "operator"}
+		return []any{secretCreatedPayload("event-secret-created", time.Unix(0, 0).UTC(), event)}, true
 	case events.TypeNameUserAuthenticated:
 		return []any{SecurityReferencePayload()}, true
 	case events.TypeNameAssistantPromptInjectionDetected:

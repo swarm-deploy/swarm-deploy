@@ -78,6 +78,6 @@ func projectionEventTypes() []events.TypeName {
 		events.TypeNameServiceDrifted, events.TypeNameServiceDriftFixed,
 		events.TypeNameServiceReplicasIncreased, events.TypeNameServiceReplicasDecreased,
 		events.TypeNameServiceRestarted, events.TypeNameServicePruned, events.TypeNameNetworkCreated,
-		events.TypeNameUserAuthenticated, events.TypeNameAssistantPromptInjectionDetected,
+		events.TypeNameSecretCreated, events.TypeNameUserAuthenticated, events.TypeNameAssistantPromptInjectionDetected,
 	}
 }

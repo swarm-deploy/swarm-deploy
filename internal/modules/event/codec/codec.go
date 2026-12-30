@@ -22,6 +22,12 @@ type stackOrphanedPayload struct {
 	Revision string `json:"revision"`
 }
 
+type secretCreatedPayload struct {
+	SecretID   string `json:"secret_id"`
+	SecretName string `json:"secret_name"`
+	Username   string `json:"username,omitempty"`
+}
+
 type nodeLabelsChangeRequestedPayload struct {
 	NodeID   string                 `json:"node_id"`
 	Action   events.NodeLabelAction `json:"action"`
@@ -88,6 +94,8 @@ func Encode(event events.Event) ([]byte, error) {
 		})
 	case *events.ServiceRestarted:
 		return json.Marshal(servicePayload{Stack: e.StackName, Name: e.ServiceName, Username: e.Username})
+	case *events.SecretCreated:
+		return json.Marshal(secretCreatedPayload{SecretID: e.SecretID, SecretName: e.SecretName, Username: e.Username})
 	case *events.NetworkCreated:
 		return json.Marshal(networkPayload{ID: e.NetworkID, Name: e.NetworkName, Driver: e.Driver})
 	case *events.SyncManualStarted:
@@ -201,6 +209,10 @@ func Decode(typ events.TypeName, version int, payload []byte) (events.Event, err
 	case events.TypeNameServiceRestarted:
 		return decodeAs(payload, func(p servicePayload) events.Event {
 			return &events.ServiceRestarted{StackName: p.Stack, ServiceName: p.Name, Username: p.Username}
+		})
+	case events.TypeNameSecretCreated:
+		return decodeAs(payload, func(p secretCreatedPayload) events.Event {
+			return &events.SecretCreated{SecretID: p.SecretID, SecretName: p.SecretName, Username: p.Username}
 		})
 	case events.TypeNameNetworkCreated:
 		return decodeAs(payload, func(p networkPayload) events.Event {

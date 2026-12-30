@@ -9,6 +9,8 @@ const (
 	AttributeUsername     = "username"
 	AttributeNodeID       = "node_id"
 	AttributeNodeName     = "node_name"
+	AttributeSecretID     = "secret_id"
+	AttributeSecretName   = "secret_name"
 	AttributeNetworkID    = "network_id"
 	AttributeNetworkName  = "network_name"
 	AttributeStatus       = "status"

@@ -91,6 +91,14 @@ request and before invoking the Swarm node manager. The recorded request
 survives a rejected Docker update. If Outbox publication fails, the handler
 logs the error and still calls the Swarm node manager.
 
+## Standalone Docker secret creation
+
+The HTTP handler publishes `SecretCreated` only after Docker returns the new
+secret ID. Docker creation and Outbox publication cannot commit atomically.
+A crash between them or a failed publication can leave a secret without an
+event. The handler logs publication errors and returns the successful Docker
+result so clients do not retry an already completed creation.
+
 ## Example of independent consumers
 
 Deployments commits a successful attempt, its applied baseline and

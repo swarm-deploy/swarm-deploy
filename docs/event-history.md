@@ -15,6 +15,7 @@ Use the following attribute names when [querying events](#query-event-history).
 | `username` | User who initiated the action |
 | `node_id`, `node_name` | Swarm node identifier and hostname |
 | `network_id`, `network_name` | Swarm network identifier and name |
+| `secret_id`, `secret_name` | Swarm secret identifier and name |
 | `status` | Event-specific lifecycle status |
 
 The obsolete `stack`, `service`, `triggered_by`, and `diagnostic` detail keys are
@@ -46,6 +47,7 @@ for `SyncPaused`, `SyncResumed` and `SyncPauseExpired`. For these three events,
 | `ServiceReplicasIncreased`         | `info`   | `sync`     | Service replicas count increased    | `stack_name`, `service_name`, `previous_replicas`, `current_replicas`, `username` (if present) |
 | `ServiceReplicasDecreased`         | `info`   | `sync`     | Service replicas count decreased    | `stack_name`, `service_name`, `previous_replicas`, `current_replicas`, `username` (if present) |
 | `ServiceRestarted`                 | `info`   | `sync`     | Service restarted                   | `stack_name`, `service_name`, `username` (if present)        |
+| `SecretCreated` | `info` | `security` | Standalone Docker secret created through swarm-deploy | `secret_id`, `secret_name`, `username` (if known) |
 | `UserAuthenticated`                | `info`   | `security` | User passed web authentication      | `username`                                                   |
 | `AssistantPromptInjectionDetected` | `warn`   | `security` | Assistant prompt injection detected | `detector`, `username` (if present) |
 
@@ -54,6 +56,11 @@ swarm-deploy. It records additions and updates as `set` and deletions as
 `remove`. The event is published before contacting Docker, so it can also
 appear when the requested Docker operation fails. A `set` request can carry
 an empty `value`.
+
+`SecretCreated` records successful calls to `POST /api/v1/secrets`, including
+requests from the UI. It excludes deployments, external Secret Managers and
+direct Docker CLI or Engine API calls. The event never contains the secret
+value or description.
 
 Two additional event types support notifications but have no history entries.
 `NodeDisconnected` feeds the node alert. `ServiceCatalogUpdated` signals a
