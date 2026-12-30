@@ -10,6 +10,7 @@ import (
 )
 
 type syncPausePayload struct {
+	Username  string     `json:"username,omitempty"`
 	Scope     string     `json:"scope"`
 	Stack     string     `json:"stack"`
 	Service   string     `json:"service,omitempty"`
@@ -17,12 +18,12 @@ type syncPausePayload struct {
 	HasExpiry bool       `json:"has_expiry"`
 }
 
-func encodeSyncPause(event events.SyncPauseEvent) ([]byte, error) {
+func encodeSyncPause(event events.SyncPauseEvent, username string) ([]byte, error) {
 	if err := validateSyncPause(event); err != nil {
 		return nil, err
 	}
 	payload := syncPausePayload{
-		Scope: event.Scope, Stack: event.StackName, Service: event.ServiceName,
+		Username: username, Scope: event.Scope, Stack: event.StackName, Service: event.ServiceName,
 		ExpiresAt: event.ExpiresAt, HasExpiry: event.ExpiresAt != nil,
 	}
 	return json.Marshal(payload)
@@ -44,9 +45,9 @@ func decodeSyncPause(typ events.TypeName, payload []byte) (events.Event, error) 
 	}
 	switch typ { //nolint:exhaustive // Caller routes only the three Pause Sync event types here.
 	case events.TypeNameSyncPaused:
-		return &events.SyncPaused{SyncPauseEvent: contract}, nil
+		return &events.SyncPaused{SyncPauseEvent: contract, Username: value.Username}, nil
 	case events.TypeNameSyncResumed:
-		return &events.SyncResumed{SyncPauseEvent: contract}, nil
+		return &events.SyncResumed{SyncPauseEvent: contract, Username: value.Username}, nil
 	case events.TypeNameSyncPauseExpired:
 		return &events.SyncPauseExpired{SyncPauseEvent: contract}, nil
 	default:

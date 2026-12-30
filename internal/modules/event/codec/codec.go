@@ -94,13 +94,13 @@ func Encode(event events.Event) ([]byte, error) {
 func encodeSyncPauseContract(event events.Event) ([]byte, bool, error) {
 	switch value := event.(type) {
 	case *events.SyncPaused:
-		payload, err := encodeSyncPause(value.SyncPauseEvent)
+		payload, err := encodeSyncPause(value.SyncPauseEvent, value.Username)
 		return payload, true, err
 	case *events.SyncResumed:
-		payload, err := encodeSyncPause(value.SyncPauseEvent)
+		payload, err := encodeSyncPause(value.SyncPauseEvent, value.Username)
 		return payload, true, err
 	case *events.SyncPauseExpired:
-		payload, err := encodeSyncPause(value.SyncPauseEvent)
+		payload, err := encodeSyncPause(value.SyncPauseEvent, "")
 		return payload, true, err
 	default:
 		return nil, false, nil
