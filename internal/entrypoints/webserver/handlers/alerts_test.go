@@ -2,10 +2,7 @@ package handlers
 
 import (
 	"context"
-	"encoding/json/v2"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -105,29 +102,25 @@ func TestAlertsAPIStackFilter(t *testing.T) {
 		}))
 	}
 	h := &handler{alerts: store}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-	for _, testCase := range []struct {
-		query string
-		ids   []string
+	for _, tc := range []struct {
+		name   string
+		params generated.ListAlertsParams
+		ids    []string
 	}{
-		{query: "?stack=app&status=open&limit=1", ids: []string{"0"}},
-		{query: "?stack=other&status=open", ids: []string{"1"}},
-		{query: "?stack=unknown", ids: []string{}},
-		{query: "?stack=app&status=resolved", ids: []string{}},
-		{query: "?status=open", ids: []string{"2", "1", "0"}},
+		{"limited", generated.ListAlertsParams{Stack: generated.NewOptString("app"), Status: generated.NewOptAlertStatus("open"), Limit: generated.NewOptInt32(1)}, []string{"0"}},
+		{"other", generated.ListAlertsParams{Stack: generated.NewOptString("other"), Status: generated.NewOptAlertStatus("open")}, []string{"1"}},
+		{"unknown", generated.ListAlertsParams{Stack: generated.NewOptString("unknown")}, []string{}},
+		{"resolved", generated.ListAlertsParams{Stack: generated.NewOptString("app"), Status: generated.NewOptAlertStatus("resolved")}, []string{}},
+		{"all open", generated.ListAlertsParams{Status: generated.NewOptAlertStatus("open")}, []string{"2", "1", "0"}},
 	} {
-		t.Run(testCase.query, func(t *testing.T) {
-			recorder := httptest.NewRecorder()
-			server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/alerts"+testCase.query, nil))
-			require.Equal(t, http.StatusOK, recorder.Code)
-			var response generated.AlertsResponse
-			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+		t.Run(tc.name, func(t *testing.T) {
+			response, err := h.ListAlerts(ctx, tc.params)
+			require.NoError(t, err)
 			ids := make([]string, 0, len(response.Alerts))
 			for _, alert := range response.Alerts {
 				ids = append(ids, alert.ID)
 			}
-			assert.Equal(t, testCase.ids, ids)
+			assert.Equal(t, tc.ids, ids)
 		})
 	}
 }

@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,18 +21,16 @@ import (
 
 func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 	var chatCalls atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 		switch chatCalls.Add(1) {
 		case 1:
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("alert-call", "alert_get")})
+			return chatResponse("", []domain.ModelToolCall{modelFunctionToolCall("alert-call", "alert_get")})
 		case 2:
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
+			return chatResponse("", []domain.ModelToolCall{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
 		default:
-			t.Fatal("postmortem terminal tool must not require another model completion")
+			return domain.CompletionResponse{}, errors.New("postmortem terminal tool must not require another model completion")
 		}
-	}))
-	defer server.Close()
+	})
 
 	db := testutil.OpenSQLite(t)
 	history := assistantrepository.NewConversationHistoryRepository(db)
@@ -90,7 +86,7 @@ func TestPostmortemToolPersistsOneArtifactReply(t *testing.T) {
 	)
 
 	assistantService := newRoutingTestServiceWithHistory(
-		t, server.URL, serviceStore(t, nil), toolExecutor,
+		t, model, serviceStore(t, nil), toolExecutor,
 		[]string{"alert_get", "postmortem_generate"}, history,
 	)
 	response := assistantService.Chat(t.Context(), domain.ChatRequest{
@@ -175,16 +171,14 @@ func TestGetChatDuringPostmortemCommit(t *testing.T) {
 
 func TestPostmortemToolFailureDoesNotFallBackToModelGeneration(t *testing.T) {
 	var chatCalls atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 		switch chatCalls.Add(1) {
 		case 1:
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
+			return chatResponse("", []domain.ModelToolCall{modelFunctionToolCall("postmortem-call", "postmortem_generate")})
 		default:
-			t.Fatal("failed postmortem tool must not fall back to model generation")
+			return domain.CompletionResponse{}, errors.New("failed postmortem tool must not fall back to model generation")
 		}
-	}))
-	defer server.Close()
+	})
 
 	toolExecutor := routing.NewMockExecutor(gomock.NewController(t))
 	definition := routing.ToolDefinition{
@@ -199,7 +193,7 @@ func TestPostmortemToolFailureDoesNotFallBackToModelGeneration(t *testing.T) {
 	)
 
 	assistantService := newRoutingTestService(
-		t, server.URL, serviceStore(t, nil), toolExecutor, []string{"postmortem_generate"},
+		t, model, serviceStore(t, nil), toolExecutor, []string{"postmortem_generate"},
 	)
 	response := assistantService.Chat(t.Context(), domain.ChatRequest{Message: "Create a postmortem"})
 

@@ -6,8 +6,6 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -221,7 +219,7 @@ func TestAssistantSuggestionsSkipInvalidReferences(t *testing.T) {
 	assert.Equal(t, []string{"cluster-state", "today-deployments"}, suggestionIDs(response.Suggestions))
 }
 
-func TestAssistantSuggestionsDynamicFailuresRemainHTTP200(t *testing.T) {
+func TestAssistantSuggestionsDynamicFailuresStillReturnSuggestions(t *testing.T) {
 	testCases := []struct {
 		name                  string
 		deploymentUnavailable bool
@@ -339,16 +337,13 @@ func requestAssistantSuggestions(
 	h := &handler{AssistantHandler: assistanthttp.New(
 		nil, newTestAssistantTexts(t, locale), weblinks.Router{}, deployments, alerts,
 	)}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	result, err := h.GetAssistantSuggestions(t.Context())
 	require.NoError(t, err)
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/assistant/suggestions", nil)
-	server.ServeHTTP(recorder, request)
-	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-	var response generated.AssistantSuggestionsResponse
-	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	response := result.(*generated.AssistantSuggestionsResponse)
 	require.NoError(t, response.Validate())
-	return response, recorder.Body.Bytes()
+	encoded, err := json.Marshal(response)
+	require.NoError(t, err)
+	return *response, encoded
 }
 
 func suggestionIDs(suggestions []generated.AssistantSuggestion) []string {

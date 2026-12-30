@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/pwa"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster"
@@ -86,96 +87,10 @@ func newTestApplicationWithAssistant(
 	return app
 }
 
-func TestGetUIConfig(t *testing.T) {
-	testCases := []struct {
-		name       string
-		linkFields map[string]string
-		wantJSON   string
-	}{
-		{
-			name:       "configured links",
-			linkFields: map[string]string{"trace-id": "http://tracer.example/{value}"},
-			wantJSON:   `{"web":{"ui":{"cronEnabled":false,"logViewer":{"linkFields":{"trace-id":"http://tracer.example/{value}"}}}}}`,
-		},
-		{
-			name:     "empty links",
-			wantJSON: `{"web":{"ui":{"cronEnabled":false,"logViewer":{"linkFields":{}}}}}`,
-		},
-	}
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			app := newTestApplication(t, config.WebSpec{
-				Address:  ":0",
-				BasePath: "/swarm-deploy",
-				UI:       config.WebUISpec{LogViewer: config.LogViewerSpec{LinkFields: tc.linkFields}},
-			}, config.LanguageEnglish)
-			rec := httptest.NewRecorder()
-			app.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/swarm-deploy/api/v1/config", nil))
-
-			require.Equal(t, http.StatusOK, rec.Code)
-			assert.JSONEq(t, tc.wantJSON, rec.Body.String())
-		})
-	}
-}
-
-func TestUIRoutes(t *testing.T) {
-	app := newTestApplication(t, config.WebSpec{Address: ":0", BasePath: "/"}, config.LanguageEnglish)
-
-	testCases := []struct {
-		name           string
-		path           string
-		wantCode       int
-		wantLocation   string
-		locationAssert bool
-	}{
-		{
-			name:     "root serves spa index",
-			path:     "/",
-			wantCode: 200,
-		},
-		{
-			name:     "overview route uses spa fallback",
-			path:     "/overview",
-			wantCode: 200,
-		},
-		{
-			name:     "secrets route uses spa fallback",
-			path:     "/secrets",
-			wantCode: 200,
-		},
-		{
-			name:           "ui root redirects to overview",
-			path:           "/ui",
-			wantCode:       301,
-			wantLocation:   "/overview",
-			locationAssert: true,
-		},
-		{
-			name:           "ui prefix redirects to overview",
-			path:           "/ui/legacy",
-			wantCode:       301,
-			wantLocation:   "/overview",
-			locationAssert: true,
-		},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, testCase.path, nil)
-			app.server.Handler.ServeHTTP(rec, req)
-
-			assert.Equal(t, testCase.wantCode, rec.Code, "status mismatch")
-			if testCase.locationAssert {
-				assert.Equal(t, testCase.wantLocation, rec.Header().Get("Location"), "redirect mismatch")
-			}
-		})
-	}
-}
-
-func TestBuildRouterSupportsBasePath(t *testing.T) {
+func TestBasePathAndSPAFallbackMiddleware(t *testing.T) {
 	testCases := []struct {
 		name               string
+		method             string
 		basePath           string
 		requestPath        string
 		wantCode           int
@@ -183,6 +98,12 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 		wantBody           string
 		wantAPIRequestPath string
 	}{
+		{name: "root", basePath: "/", requestPath: "/", wantCode: http.StatusOK, wantBody: "<html"},
+		{name: "overview fallback", basePath: "/", requestPath: "/overview", wantCode: http.StatusOK, wantBody: "<html"},
+		{name: "secrets fallback", basePath: "/", requestPath: "/secrets", wantCode: http.StatusOK, wantBody: "<html"},
+		{name: "reject non-read fallback", method: http.MethodPost, basePath: "/", requestPath: "/overview", wantCode: http.StatusNotFound},
+		{name: "legacy UI root", basePath: "/", requestPath: "/ui", wantCode: http.StatusMovedPermanently, wantLocation: "/overview"},
+		{name: "legacy UI prefix", basePath: "/", requestPath: "/ui/legacy", wantCode: http.StatusMovedPermanently, wantLocation: "/overview"},
 		{
 			name:        "root deep link",
 			basePath:    "/",
@@ -248,7 +169,7 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 			handler := buildRouter(uiRuntimeConfig{BasePath: testCase.basePath, Locale: "en"}, config.WebPWASpec{}, apiHandler, uiFS)
 
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, testCase.requestPath, nil)
+			req := httptest.NewRequest(testCase.method, testCase.requestPath, nil)
 			handler.ServeHTTP(rec, req)
 
 			assert.Equal(t, testCase.wantCode, rec.Code, "status mismatch")
@@ -264,23 +185,10 @@ func TestBuildRouterSupportsBasePath(t *testing.T) {
 func TestDeploymentExplanationCapability(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		runtime := uiRuntimeConfig{BasePath: "/", Locale: "en", CanExplainDeployment: enabled}
-		handler := buildRouter(runtime, config.WebPWASpec{}, http.NotFoundHandler(), ui.FS)
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/deployments", nil))
-		require.Equal(t, http.StatusOK, rec.Code)
-		assert.Contains(t, rec.Body.String(), `"canExplainDeployment":`+strconv.FormatBool(enabled))
+		index, err := fs.ReadFile(ui.FS, indexHtml)
+		require.NoError(t, err)
+		assert.Contains(t, string(injectRuntimeConfig(index, runtime)), `"canExplainDeployment":`+strconv.FormatBool(enabled))
 	}
-}
-
-func TestBuildSPAFallbackRejectsNonReadRequests(t *testing.T) {
-	uiFS := fstest.MapFS{
-		"index.html": &fstest.MapFile{Data: []byte("<html><head></head><body>app</body></html>")},
-	}
-	handler := buildSPAFallbackHandler(fs.FS(uiFS), uiRuntimeConfig{BasePath: "/", Locale: "en"}, config.WebPWASpec{})
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/overview", nil))
-
-	assert.Equal(t, http.StatusNotFound, rec.Code, "non-read SPA request must not serve index")
 }
 
 func TestEmbeddedUIWithBasePath(t *testing.T) {
@@ -295,18 +203,13 @@ func TestEmbeddedUIWithBasePath(t *testing.T) {
 		{name: "nested", basePath: "/infrastructure/swarm", prefix: "/infrastructure/swarm", language: config.LanguageRussian, locale: "ru"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			app := newTestApplication(t, config.WebSpec{Address: ":0", BasePath: testCase.basePath}, testCase.language)
-			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, testCase.prefix+"/services/my-stack/my-service", nil)
-			req.Header.Set("Accept-Language", "en-US,en;q=0.9")
-			app.server.Handler.ServeHTTP(rec, req)
-
-			require.Equal(t, http.StatusOK, rec.Code)
-			assert.Contains(t, rec.Header().Get("Content-Type"), "text/html")
-			assert.Contains(t, rec.Body.String(), `<base href="`+testCase.prefix+`/">`)
-			assert.Contains(t, rec.Body.String(), `"basePath":"`+testCase.basePath+`"`)
-			assert.Contains(t, rec.Body.String(), `"locale":"`+testCase.locale+`"`)
-			assert.Contains(t, rec.Body.String(), `<html lang="`+testCase.locale+`">`)
+			index, err := fs.ReadFile(ui.FS, indexHtml)
+			require.NoError(t, err)
+			page := string(injectRuntimeConfig(index, uiRuntimeConfig{BasePath: testCase.basePath, Locale: string(testCase.language)}))
+			assert.Contains(t, page, `<base href="`+testCase.prefix+`/">`)
+			assert.Contains(t, page, `"basePath":"`+testCase.basePath+`"`)
+			assert.Contains(t, page, `"locale":"`+testCase.locale+`"`)
+			assert.Contains(t, page, `<html lang="`+testCase.locale+`">`)
 		})
 	}
 }
@@ -363,16 +266,15 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const origin = "https://swarm.example"
-			handler := buildRouter(uiRuntimeConfig{BasePath: tc.basePath, Locale: tc.locale}, tc.pwa, http.NotFoundHandler(), uiFS)
-			page := httptest.NewRequest(http.MethodGet, origin+tc.prefix+"/services/app/api", nil)
-			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, page)
-			require.Equal(t, http.StatusOK, rec.Code)
-
-			doc, err := html.Parse(rec.Body)
+			page, err := url.Parse(origin + tc.prefix + "/services/app/api")
+			require.NoError(t, err)
+			index, err := fs.ReadFile(uiFS, indexHtml)
+			require.NoError(t, err)
+			runtime := uiRuntimeConfig{BasePath: tc.basePath, Locale: tc.locale}
+			doc, err := html.Parse(bytes.NewReader(injectRuntimeConfig(index, runtime)))
 			require.NoError(t, err)
 			head := findPWAElement(t, doc, "head", "")
-			base := resolvePWAURL(t, page.URL, pwaAttr(findPWAElement(t, head, "base", ""), "href"))
+			base := resolvePWAURL(t, page, pwaAttr(findPWAElement(t, head, "base", ""), "href"))
 			manifestLink := findPWAElement(t, head, "link", "manifest")
 			manifestURL := resolvePWAURL(t, base, pwaAttr(manifestLink, "href"))
 			appleLink := findPWAElement(t, head, "link", "apple-touch-icon")
@@ -381,12 +283,8 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 			assert.Equal(t, origin+tc.prefix+"/manifest.webmanifest", manifestURL.String())
 			assert.Equal(t, origin+tc.prefix+"/icons/apple-touch-icon.png", appleURL.String())
 
-			rec = httptest.NewRecorder()
-			manifestRequest := httptest.NewRequest(http.MethodGet, manifestURL.String(), nil)
-			manifestRequest.Header.Set("Accept-Language", "fr")
-			handler.ServeHTTP(rec, manifestRequest)
-			require.Equal(t, http.StatusOK, rec.Code)
-			assert.Equal(t, "application/manifest+json", rec.Header().Get("Content-Type"))
+			data, err := pwa.Prepare(uiFS, tc.locale, tc.pwa)
+			require.NoError(t, err)
 			var manifest struct {
 				Name      string `json:"name"`
 				ShortName string `json:"short_name"`
@@ -406,7 +304,7 @@ func TestPWAURLsFromServicePage(t *testing.T) {
 					} `json:"icons"`
 				} `json:"shortcuts"`
 			}
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &manifest))
+			require.NoError(t, json.Unmarshal(data, &manifest))
 			assert.Equal(t, tc.wantName, manifest.Name)
 			assert.Equal(t, tc.wantShortName, manifest.ShortName)
 			assert.Equal(t, origin+tc.prefix+"/", resolvePWAURL(t, manifestURL, manifest.StartURL).String())
@@ -569,6 +467,29 @@ func TestAPITransportErrors(t *testing.T) {
 		{"unknown path", "GET", "/swarm/api/private-value", "", "", 404, "not_found"},
 		{"wrong method", "DELETE", path, "", "", 405, "method_not_allowed"},
 		{"options", "OPTIONS", path, "", "", 204, ""},
+		{"malformed event ID", "GET", "/swarm/api/v1/events/not-a-uuid", "", "", 400, "invalid_argument"},
+		{"empty stack", "GET", "/swarm/api/v1/services?stack=", "", "", 400, "invalid_argument"},
+		{"deployment interval", "GET", "/swarm/api/v1/stacks/app/deployments/activity?interval=monthly", "", "", 400, "invalid_argument"},
+		{"usage period missing", "GET", "/swarm/api/v1/assistant/usage", "", "", 400, "invalid_argument"},
+		{"invalid usage date", "GET", "/swarm/api/v1/assistant/usage?from=2026-02-30&to=2026-03-07&interval=weekly", "", "", 400, "invalid_argument"},
+		{"usage interval", "GET", "/swarm/api/v1/assistant/usage?from=2026-02-01&to=2026-03-07&interval=yearly", "", "", 400, "invalid_argument"},
+		{"volume status", "GET", "/swarm/api/v1/swarm/storage/volumes?status=bad", "", "", 400, "invalid_argument"},
+		{"volume limit", "GET", "/swarm/api/v1/swarm/storage/volumes?limit=0", "", "", 400, "invalid_argument"},
+		{"volume lookback", "GET", "/swarm/api/v1/swarm/nodes/a/storage/volumes/data?lookback_days=91", "", "", 400, "invalid_argument"},
+		{"profile window", "GET", "/swarm/api/v1/swarm/services/api/resource-profile?window=2h", "", "", 400, "invalid_argument"},
+		{"consumer sort", "GET", "/swarm/api/v1/nodes/node-1/top-consumers?sortBy=bad", "", "", 400, "invalid_argument"},
+		{"consumer limit", "GET", "/swarm/api/v1/nodes/node-1/top-consumers?limit=0", "", "", 400, "invalid_argument"},
+		{"missing sequence", "PUT", "/swarm/api/v1/assistant/chats/chat/read", "application/json", `{}`, 400, "invalid_argument"},
+		{"negative sequence", "PUT", "/swarm/api/v1/assistant/chats/chat/read", "application/json", `{"sequence":-1}`, 400, "invalid_argument"},
+		{"missing title", "PUT", "/swarm/api/v1/assistant/chats/chat/title", "application/json", `{}`, 400, "invalid_argument"},
+		{"missing turn", "POST", "/swarm/api/v1/assistant/chats/c/cancel", "application/json", `{}`, 400, "invalid_argument"},
+		{"missing label value", "PUT", "/swarm/api/v1/nodes/node-1/labels/region", "application/json", `{}`, 400, "invalid_argument"},
+		{"replicas fraction", "PUT", "/swarm/api/v1/swarm/services/service-id/replicas", "application/json", `{"replicas":1.5}`, 400, "invalid_argument"},
+		{"replicas string", "PUT", "/swarm/api/v1/swarm/services/service-id/replicas", "application/json", `{"replicas":"2"}`, 400, "invalid_argument"},
+		{"replicas null", "PUT", "/swarm/api/v1/swarm/services/service-id/replicas", "application/json", `{"replicas":null}`, 400, "invalid_argument"},
+		{"replicas missing", "PUT", "/swarm/api/v1/swarm/services/service-id/replicas", "application/json", `{}`, 400, "invalid_argument"},
+		{"replicas overflow", "PUT", "/swarm/api/v1/swarm/services/service-id/replicas", "application/json", `{"replicas":9223372036854775808}`, 400, "invalid_argument"},
+		{"replicas invalid json", "PUT", "/swarm/api/v1/swarm/services/service-id/replicas", "application/json", `{`, 400, "invalid_argument"},
 		{"malformed JSON", "POST", chat, "application/json", `{"message":private-value}`, 400, "invalid_argument"},
 		{"unsupported media", "POST", chat, "text/plain", "private-value", 415, "unsupported_media_type"},
 		{"too large", "POST", chat, "application/json", `{"message":"` + strings.Repeat("x", apiRequestBodyMaxBytes) + `"}`, 413, "request_too_large"},
@@ -594,6 +515,7 @@ func TestAPITransportErrors(t *testing.T) {
 			assert.Equal(t, tc.code, body.ErrorCode)
 			assert.NotEmpty(t, body.ErrorMessage)
 			assert.NotContains(t, rec.Body.String(), "private-value")
+			assert.NotContains(t, rec.Body.String(), "SELECT")
 		})
 	}
 }

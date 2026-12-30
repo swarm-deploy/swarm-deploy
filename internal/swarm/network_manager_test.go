@@ -130,7 +130,7 @@ func TestNetworkGetPreservesRequestedScope(t *testing.T) {
 		{name: "ordinary Swarm network keeps exact identity", network: "demo_backend", wantID: "overlay-id"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "/v1.48/networks/"+tc.network, r.URL.Path)
 				assert.Equal(t, tc.scope, r.URL.Query().Get("scope"))
 				network := dockernetwork.Inspect{ID: "overlay-id", Name: tc.network, Scope: "swarm", Driver: "overlay"}
@@ -143,7 +143,7 @@ func TestNetworkGetPreservesRequestedScope(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				assert.NoError(t, json.MarshalWrite(w, network))
 			}))
-			defer server.Close()
+
 			docker := newTestDockerClient(t, server)
 			t.Cleanup(func() { assert.NoError(t, docker.Close()) })
 			manager := newNetworkManager(docker)

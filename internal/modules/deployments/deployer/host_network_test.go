@@ -1,16 +1,12 @@
 package deployer
 
 import (
-	"encoding/json/v2"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
 
 	dockernetwork "github.com/docker/docker/api/types/network"
 	dockerswarm "github.com/docker/docker/api/types/swarm"
-	"github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
@@ -32,21 +28,13 @@ func TestHostNetworkExternalReplicasConvergesAndRepeatedDeployIsIdempotent(t *te
 		t.Run(name, func(t *testing.T) {
 			// Engine exposes a local host network by default, but resolves service
 			// attachments to the separate predefined network in the Swarm store.
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				assert.Equal(t, "/v1.48/networks/host", r.URL.Path)
-				network := dockernetwork.Inspect{ID: "local-host-id", Name: "host", Scope: "local", Driver: "host"}
-				if r.URL.Query().Get("scope") == "swarm" {
-					network.ID, network.Scope = "swarm-host-id", "swarm"
-				}
-				w.Header().Set("Content-Type", "application/json")
-				assert.NoError(t, json.MarshalWrite(w, network))
-			}))
-			defer server.Close()
-			docker, err := client.NewClientWithOpts(client.WithHost(server.URL), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"))
-			require.NoError(t, err)
-			t.Cleanup(func() { assert.NoError(t, docker.Close()) })
-			networkManager := swarm.NewSwarm(docker).Networks
 			ctrl := gomock.NewController(t)
+			networkManager := swarm.NewMockNetworkManager(ctrl)
+			networkManager.EXPECT().Get(gomock.Any(), "host", dockernetwork.InspectOptions{Scope: "swarm"}).
+				Return(swarm.Network{
+					ID: "swarm-host-id", Name: "host", Scope: "swarm", Driver: "host",
+				}, nil).MinTimes(1)
+			networkManager.EXPECT().Get(gomock.Any(), "host").Return(swarm.Network{ID: "local-host-id", Name: "host", Scope: "local", Driver: "host"}, nil).AnyTimes()
 			manager := swarm.NewMockServiceManager(ctrl)
 			var accepted dockerswarm.Service
 			manager.EXPECT().Inspect(gomock.Any(), "demo_job").DoAndReturn(func(_ any, _ string) (dockerswarm.Service, error) {

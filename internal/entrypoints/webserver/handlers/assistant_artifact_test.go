@@ -3,8 +3,6 @@ package handlers
 import (
 	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +19,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
-func TestAssistantArtifactsHTTPReturnsCompactUniversalCatalog(t *testing.T) {
+func TestAssistantArtifactsReturnCompactUniversalCatalog(t *testing.T) {
 	ctx := t.Context()
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
 	require.NoError(t, err)
@@ -54,24 +52,20 @@ func TestAssistantArtifactsHTTPReturnsCompactUniversalCatalog(t *testing.T) {
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	server := newTestAssistantServer(t, service, newTestAssistantTexts(t, "en"))
+	h := newTestAssistantHandler(service, newTestAssistantTexts(t, "en"))
 
-	request := func(path string) *httptest.ResponseRecorder {
-		t.Helper()
-		response := httptest.NewRecorder()
-		server.ServeHTTP(response, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
-		return response
-	}
-	response := request("/api/v1/assistant/artifacts?limit=10")
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-	assert.NotContains(t, response.Body.String(), "payload")
-	assert.NotContains(t, response.Body.String(), "search_text")
-	assert.NotContains(t, response.Body.String(), "private raw chat history")
-	assert.NotContains(t, response.Body.String(), "private search text")
-	assert.NotContains(t, response.Body.String(), "evidence")
+	response, err := h.ListAssistantArtifacts(ctx, generated.ListAssistantArtifactsParams{Limit: generated.NewOptInt32(10)})
+	require.NoError(t, err)
+	encoded, err := json.Marshal(response)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "payload")
+	assert.NotContains(t, string(encoded), "search_text")
+	assert.NotContains(t, string(encoded), "private raw chat history")
+	assert.NotContains(t, string(encoded), "private search text")
+	assert.NotContains(t, string(encoded), "evidence")
 
 	var body generated.AssistantArtifactsResponse
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+	require.NoError(t, json.Unmarshal(encoded, &body))
 	require.Len(t, body.Artifacts, 4)
 	assert.ElementsMatch(t, []string{"postmortem", "pull_request", "git_branch", "future_type"}, []string{
 		body.Artifacts[0].Type, body.Artifacts[1].Type, body.Artifacts[2].Type, body.Artifacts[3].Type,
@@ -82,6 +76,6 @@ func TestAssistantArtifactsHTTPReturnsCompactUniversalCatalog(t *testing.T) {
 		assert.Equal(t, "compact summary", item.Summary)
 	}
 
-	invalid := request("/api/v1/assistant/artifacts?cursor=" + strings.Repeat("x", 5))
-	assert.Equal(t, http.StatusBadRequest, invalid.Code, invalid.Body.String())
+	_, err = h.ListAssistantArtifacts(ctx, generated.ListAssistantArtifactsParams{Cursor: generated.NewOptString("xxxxx")})
+	assertHTTPStatusError(t, err, http.StatusBadRequest)
 }

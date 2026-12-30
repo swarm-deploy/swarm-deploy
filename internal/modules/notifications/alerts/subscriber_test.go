@@ -1,12 +1,13 @@
 package alerts
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"html"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -25,8 +26,10 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/actions"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/notifiers"
+	notificationtemplate "github.com/swarm-deploy/swarm-deploy/internal/modules/notifications/template"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/weblinks"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
+	"go.uber.org/mock/gomock"
 )
 
 func alertSpec() config.NotificationSpec {
@@ -60,7 +63,7 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 
 	var reject atomic.Bool
 	reject.Store(true)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	telegramAPI(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if reject.Load() {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"ok":false,"error_code":401,"description":"Unauthorized"}`))
@@ -68,11 +71,11 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":42}}`))
 	}))
-	t.Cleanup(server.Close)
+
 	recipients := spec.AlertRecipients("sync_failed")
 	subscriber := &Subscriber{
 		store: NewStore(db), outbox: outbox.New(db), db: db, spec: spec, recipient: recipients[0],
-		publisher: bus, now: time.Now, apiBaseURL: server.URL,
+		publisher: bus, now: time.Now, newNotifier: notifiers.NewTelegramNotifier,
 	}
 	alert := events.AlertSnapshot{ID: "sync", Kind: "sync_failed", Title: "Sync failed"}
 	require.ErrorContains(t, subscriber.Handle(ctx, events.Envelope{Event: &events.AlertOpened{
@@ -123,7 +126,7 @@ func TestAlertTelegramActions(t *testing.T) {
 				} `json:"reply_markup"`
 			}
 			requests := make(chan request, 3)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			telegramAPI(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body := request{Path: r.URL.Path}
 				if assert.NoError(t, json.UnmarshalRead(r.Body, &body)) {
 					requests <- body
@@ -135,7 +138,7 @@ func TestAlertTelegramActions(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":71}}`))
 			}))
-			t.Cleanup(server.Close)
+
 			db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, db.Close()) })
@@ -150,7 +153,7 @@ func TestAlertTelegramActions(t *testing.T) {
 			subscriber := &Subscriber{
 				store: NewStore(db), outbox: outbox.New(db), db: db,
 				spec: spec, recipient: recipients[0], publisher: &eventbus.NopDispatcher{},
-				now: time.Now, apiBaseURL: server.URL, actionBuilder: actionBuilder,
+				now: time.Now, newNotifier: notifiers.NewTelegramNotifier, actionBuilder: actionBuilder,
 			}
 			alert := events.AlertSnapshot{ID: "alert/1", Kind: "sync_failed", Title: "Sync failed"}
 			require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{Event: &events.AlertOpened{
@@ -187,6 +190,54 @@ func TestAlertTelegramActions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func telegramAPI(t *testing.T, handler http.Handler) {
+	t.Helper()
+	server := httptest.NewTestServer(t, handler)
+	// The Telegram client uses the default transport when no proxy is configured.
+	previous := http.DefaultTransport
+	http.DefaultTransport = server.Client().Transport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+}
+
+func mockDelivery(t *testing.T, deliver func(string, notifiers.TelegramOptions, notifiers.Message) (notifiers.Receipt, error)) telegramFactory {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	return func(_, _, chatID string, _ interface {
+		Publish(context.Context, events.Event) error
+	}, options notifiers.TelegramOptions) (notifiers.Notifier, error) {
+		n := notifiers.NewMockNotifier(ctrl)
+		n.EXPECT().Notify(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, msg notifiers.Message) (notifiers.Receipt, error) {
+			return deliver(chatID, options, msg)
+		})
+		return n, nil
+	}
+}
+
+type renderedAlert struct {
+	Text      string
+	ParseMode string
+}
+
+func captureAlerts(t *testing.T, received *[]renderedAlert) telegramFactory {
+	t.Helper()
+	return mockDelivery(t, func(_ string, options notifiers.TelegramOptions, msg notifiers.Message) (notifiers.Receipt, error) {
+		tmpl, err := notificationtemplate.New(options.Message)
+		require.NoError(t, err)
+		text, err := tmpl.Render(msg.Payload)
+		require.NoError(t, err)
+		*received = append(*received, renderedAlert{Text: text, ParseMode: options.ParseMode})
+		return notifiers.Receipt{MessageID: 42, Action: msg.Action}, nil
+	})
+}
+
+func countDeliveries(t *testing.T, sends *int) telegramFactory {
+	t.Helper()
+	return mockDelivery(t, func(_ string, _ notifiers.TelegramOptions, msg notifiers.Message) (notifiers.Receipt, error) {
+		*sends++
+		return notifiers.Receipt{MessageID: 42, Action: msg.Action}, nil
+	})
 }
 
 func TestSyncFailedAlertRendering(t *testing.T) {
@@ -251,19 +302,12 @@ func TestSyncFailedAlertRendering(t *testing.T) {
 					Opened: config.AlertMessageSpec{Message: test.customMessage},
 				}}}
 			}
-			var request struct {
-				Text      string `json:"text"`
-				ParseMode string `json:"parse_mode"`
-			}
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				require.NoError(t, json.UnmarshalRead(r.Body, &request))
-				_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":42}}`))
-			}))
-			defer server.Close()
+			var received []renderedAlert
+			factory := captureAlerts(t, &received)
 			recipient := spec.AlertRecipients("sync_failed")[0]
 			subscriber := &Subscriber{
 				store: NewStore(db), outbox: outbox.New(db), db: db,
-				spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+				spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 			}
 			alert := events.AlertSnapshot{
 				ID: "failed", Kind: "sync_failed", Title: test.title, ResourceID: "infra<&",
@@ -272,8 +316,9 @@ func TestSyncFailedAlertRendering(t *testing.T) {
 			require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{Event: &events.AlertOpened{
 				Alert: alert, Recipients: []events.AlertRecipient{recipient},
 			}}))
-			assert.Equal(t, test.wantText, request.Text)
-			assert.Equal(t, test.wantParseMode, request.ParseMode)
+			require.Len(t, received, 1)
+			assert.Equal(t, test.wantText, received[0].Text)
+			assert.Equal(t, test.wantParseMode, received[0].ParseMode)
 		})
 	}
 }
@@ -283,19 +328,12 @@ func TestSyncFailedDefaultAlertTruncatesLongError(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 	spec := alertSpec()
-	var request struct {
-		Text      string `json:"text"`
-		ParseMode string `json:"parse_mode"`
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.NoError(t, json.UnmarshalRead(r.Body, &request))
-		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":42}}`))
-	}))
-	defer server.Close()
+	var received []renderedAlert
+	factory := captureAlerts(t, &received)
 	recipient := spec.AlertRecipients("sync_failed")[0]
 	subscriber := &Subscriber{
 		store: NewStore(db), outbox: outbox.New(db), db: db,
-		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 	}
 	alert := events.AlertSnapshot{
 		ID: "long-failure", Kind: "sync_failed", Title: "Synchronization outcome unknown", ResourceID: "infra-monitoring",
@@ -304,22 +342,23 @@ func TestSyncFailedDefaultAlertTruncatesLongError(t *testing.T) {
 	require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{Event: &events.AlertOpened{
 		Alert: alert, Recipients: []events.AlertRecipient{recipient},
 	}}))
+	require.Len(t, received, 1)
 	visible := html.UnescapeString(strings.NewReplacer(
 		"<b>", "", "</b>", "", "<code>", "", "</code>", "", "<pre>", "", "</pre>", "",
-	).Replace(request.Text))
+	).Replace(received[0].Text))
 	assert.LessOrEqual(t, telegramTextLength(visible), telegramMessageLimit)
-	assert.Contains(t, request.Text, "<b>🚨 Synchronization outcome unknown</b>")
-	assert.Contains(t, request.Text, "[error truncated]")
-	assert.Equal(t, "HTML", request.ParseMode)
+	assert.Contains(t, received[0].Text, "<b>🚨 Synchronization outcome unknown</b>")
+	assert.Contains(t, received[0].Text, "[error truncated]")
+	assert.Equal(t, "HTML", received[0].ParseMode)
 }
 
-func subscribeTestRecipients(t *testing.T, bus *eventbus.OutboxDispatcher, db storage.Database, spec config.NotificationSpec, url string) []events.AlertRecipient {
+func subscribeTestRecipients(t *testing.T, bus *eventbus.OutboxDispatcher, db storage.Database, spec config.NotificationSpec, factory telegramFactory) []events.AlertRecipient {
 	t.Helper()
 	recipients := spec.AlertRecipients("node_disconnected")
 	for _, recipient := range recipients {
 		subscriber := eventbus.External(&Subscriber{
 			store: NewStore(db), outbox: outbox.New(db), db: db,
-			spec: spec, recipient: recipient, publisher: bus, now: time.Now, apiBaseURL: url,
+			spec: spec, recipient: recipient, publisher: bus, now: time.Now, newNotifier: factory,
 		})
 		require.NoError(t, bus.Subscribe(events.TypeNameAlertOpened, SubscriptionID(recipient), subscriber))
 		require.NoError(t, bus.Subscribe(events.TypeNameAlertResolved, SubscriptionID(recipient), subscriber))
@@ -422,35 +461,22 @@ func TestAlertIndependentDeliveryOrderingAndRestart(t *testing.T) {
 	failInfra.Store(true)
 	counts := map[string]int{}
 	var infraReplies []int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			ChatID string `json:"chat_id"`
-			Reply  *struct {
-				MessageID int64 `json:"message_id"`
-			} `json:"reply_parameters"`
+	factory := mockDelivery(t, func(chatID string, _ notifiers.TelegramOptions, msg notifiers.Message) (notifiers.Receipt, error) {
+		if chatID == "-101" && failInfra.Load() {
+			return notifiers.Receipt{}, errors.New("unavailable")
 		}
-		if err := json.UnmarshalRead(r.Body, &body); err != nil {
-			t.Errorf("decode Telegram request: %v", err)
-			return
+		counts[chatID]++
+		if chatID == "-101" && msg.Action == notifiers.ActionReply {
+			infraReplies = append(infraReplies, msg.TargetMessageID)
 		}
-		if body.ChatID == "-101" && failInfra.Load() {
-			w.WriteHeader(503)
-			_, _ = w.Write([]byte(`{"ok":false,"description":"unavailable"}`))
-			return
-		}
-		counts[body.ChatID]++
-		if body.ChatID == "-101" && body.Reply != nil {
-			infraReplies = append(infraReplies, body.Reply.MessageID)
-		}
-		id := 100 + counts[body.ChatID]
-		if body.ChatID == "-101" {
+		id := 100 + counts[chatID]
+		if chatID == "-101" {
 			id += 100
 		}
-		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":` + strconv.Itoa(id) + `}}`))
-	}))
-	defer server.Close()
+		return notifiers.Receipt{MessageID: int64(id), Action: msg.Action}, nil
+	})
 	bus := eventbus.NewOutboxDispatcher(outbox.New(db))
-	recipients := subscribeTestRecipients(t, bus, db, spec, server.URL)
+	recipients := subscribeTestRecipients(t, bus, db, spec, factory)
 	alert := events.AlertSnapshot{ID: "cycle-1", Kind: "node_disconnected", Title: "Node disconnected", ResourceID: "node-1", OpenedAt: time.Now().UTC()}
 	require.NoError(t, bus.Publish(t.Context(), &events.AlertOpened{Alert: alert, Recipients: recipients}))
 	resolved := time.Now().UTC()
@@ -475,7 +501,7 @@ func TestAlertIndependentDeliveryOrderingAndRestart(t *testing.T) {
 	defer db.Close()
 	repository := outbox.New(db)
 	bus = eventbus.NewOutboxDispatcher(repository)
-	subscribeTestRecipients(t, bus, db, spec, server.URL)
+	subscribeTestRecipients(t, bus, db, spec, factory)
 	failInfra.Store(false)
 	infraOpenEventID := deliveryEventID(
 		t, repository, events.TypeNameAlertOpened, SubscriptionID(recipients[1]),
@@ -681,15 +707,11 @@ func TestEarlyResolutionUsesRetainedOpeningRecipients(t *testing.T) {
 				resolvedRecipients = append(resolvedRecipients, recipients[index])
 			}
 			sends := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				sends++
-				_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":42}}`))
-			}))
-			t.Cleanup(server.Close)
+			factory := countDeliveries(t, &sends)
 			subscriber := &Subscriber{
 				store: NewStore(db), outbox: repository, db: db,
 				spec: spec, recipient: recipients[testCase.subscriberRecipient],
-				publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+				publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 			}
 			require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{Event: &events.AlertResolved{
 				Alert: alert, Recipients: resolvedRecipients,
@@ -706,15 +728,11 @@ func TestAlertReceiptSurvivesReplayBeforeAcknowledgement(t *testing.T) {
 	spec := alertSpec()
 	recipient := spec.AlertRecipients("node_disconnected")[0]
 	sends := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		sends++
-		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":42}}`))
-	}))
-	defer server.Close()
+	factory := countDeliveries(t, &sends)
 	bus := eventbus.NewOutboxDispatcher(outbox.New(db))
 	subscriber := &Subscriber{
 		store: NewStore(db), outbox: outbox.New(db), db: db,
-		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 	}
 	require.NoError(t, bus.Subscribe(events.TypeNameAlertOpened, SubscriptionID(recipient), eventbus.External(subscriber)))
 	alert := events.AlertSnapshot{ID: "crash-cycle", Kind: "node_disconnected", Title: "Node disconnected", OpenedAt: time.Now().UTC()}
@@ -746,22 +764,14 @@ func TestAlertResolutionUsesOriginalPhysicalChatAfterRouteChange(t *testing.T) {
 		Chats: config.NotificationChatNames{"default"},
 	}}}
 	var chatID string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			ChatID string `json:"chat_id"`
-		}
-		if err := json.UnmarshalRead(r.Body, &body); err != nil {
-			t.Errorf("decode Telegram request: %v", err)
-			return
-		}
-		chatID = body.ChatID
-		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":78}}`))
-	}))
-	defer server.Close()
+	factory := mockDelivery(t, func(id string, _ notifiers.TelegramOptions, msg notifiers.Message) (notifiers.Receipt, error) {
+		chatID = id
+		return notifiers.Receipt{MessageID: 78, Action: msg.Action}, nil
+	})
 	repository := outbox.New(db)
 	subscriber := &Subscriber{
 		store: store, outbox: repository, db: db,
-		spec: newSpec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+		spec: newSpec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 	}
 	resolved := time.Now().UTC()
 	err = subscriber.Handle(t.Context(), events.Envelope{Event: &events.AlertResolved{Alert: events.AlertSnapshot{
@@ -785,7 +795,7 @@ func TestAlertResolutionUsesOriginalPhysicalChatAfterRouteChange(t *testing.T) {
 	defaultRecipient := newSpec.AlertRecipients("node_disconnected")[0]
 	defaultSubscriber := &Subscriber{
 		store: store, outbox: repository, db: db,
-		spec: newSpec, recipient: defaultRecipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+		spec: newSpec, recipient: defaultRecipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 	}
 	require.NoError(t, defaultSubscriber.Handle(t.Context(), events.Envelope{Event: &events.AlertResolved{
 		Alert: events.AlertSnapshot{ID: "never-opened", Kind: "node_disconnected", Title: "Node disconnected",
@@ -800,7 +810,7 @@ func TestAlertResolutionUsesOriginalPhysicalChatAfterRouteChange(t *testing.T) {
 	newSpec.Messengers.Telegram.BotToken.Content = nil
 	missing := &Subscriber{
 		store: store, outbox: repository, db: db,
-		spec: newSpec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+		spec: newSpec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 	}
 	alert := events.AlertSnapshot{ID: "missing-credentials", Kind: "node_disconnected", Title: "Node disconnected"}
 	require.ErrorContains(t, missing.Handle(t.Context(), events.Envelope{Event: &events.AlertOpened{
@@ -816,17 +826,13 @@ func TestResolvedAlertDoesNotSendOpeningOnManualReplay(t *testing.T) {
 	spec := alertSpec()
 	recipient := spec.AlertRecipients("node_disconnected")[0]
 	var sends int
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		sends++
-		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":42}}`))
-	}))
-	defer server.Close()
+	factory := countDeliveries(t, &sends)
 
 	repository := outbox.New(db)
 	bus := eventbus.NewOutboxDispatcher(repository)
 	subscriber := &Subscriber{
 		store: NewStore(db), outbox: repository, db: db,
-		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+		spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 	}
 	id := SubscriptionID(recipient)
 	require.NoError(t, bus.Subscribe(events.TypeNameAlertOpened, id, eventbus.External(subscriber)))
@@ -907,22 +913,12 @@ func TestGitAlertDefaultTelegramHTMLAndCustomTemplates(t *testing.T) {
 			spec.Alerts["GitRepositoryUnavailable"] = config.NotificationAlertRoutes{
 				Telegram: []config.TelegramAlertChannel{route},
 			}
-			type request struct {
-				Text      string `json:"text"`
-				ParseMode string `json:"parse_mode"`
-			}
-			var received []request
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var req request
-				require.NoError(t, json.UnmarshalRead(r.Body, &req))
-				received = append(received, req)
-				_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":42}}`))
-			}))
-			defer server.Close()
+			var received []renderedAlert
+			factory := captureAlerts(t, &received)
 			recipient := spec.AlertRecipients("git_repository_unavailable")[0]
 			subscriber := &Subscriber{
 				store: NewStore(db), outbox: outbox.New(db), db: db,
-				spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, apiBaseURL: server.URL,
+				spec: spec, recipient: recipient, publisher: &eventbus.NopDispatcher{}, now: time.Now, newNotifier: factory,
 			}
 			alert := events.AlertSnapshot{
 				ID: "git-html", Kind: "git_repository_unavailable", Title: "Git repository unavailable",

@@ -2,14 +2,14 @@ package handlers
 
 import (
 	"context"
-	"mime"
+	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/postmortem"
@@ -19,7 +19,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
-func TestAssistantPostmortemsHTTP(t *testing.T) {
+func TestAssistantPostmortems(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	ctx := t.Context()
 	history := assistantrepository.NewConversationHistoryRepository(db)
@@ -44,35 +44,34 @@ func TestAssistantPostmortemsHTTP(t *testing.T) {
 		Postmortems: postmortem.NewService(repository, history, nil, db, ""),
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		nil, newTestModelCompleter(t), nil, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
-	server := newTestAssistantServer(t, service, localizer)
+	h := newTestAssistantHandler(service, localizer)
 
+	detail, err := h.GetAssistantPostmortem(t.Context(), generated.GetAssistantPostmortemParams{PostmortemID: "postmortem-1"})
+	require.NoError(t, err)
+	assert.Equal(t, "# API outage", detail.(*generated.AssistantPostmortem).Markdown)
+	list, err := h.SearchAssistantPostmortems(t.Context(), generated.SearchAssistantPostmortemsParams{Stack: generated.NewOptString("prod"), Service: generated.NewOptString("api")})
+	require.NoError(t, err)
+	encoded, err := json.Marshal(list)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"id":"postmortem-1"`)
+	assert.NotContains(t, string(encoded), `"markdown"`)
+	_, err = h.GetAssistantPostmortem(t.Context(), generated.GetAssistantPostmortemParams{PostmortemID: "absent"})
+	assertHTTPStatusError(t, err, http.StatusNotFound)
+	failure := h.NewError(t.Context(), err).Response
+	assert.Equal(t, "postmortem_not_found", failure.ErrorCode)
+	assert.Contains(t, failure.ErrorMessage, `Postmortem "absent" not found.`)
 	for _, tc := range []struct {
-		method, path string
-		status       int
-		contains     string
-		omits        string
-		code         string
+		id            string
+		status        int
+		code, message string
 	}{
-		{http.MethodGet, "/postmortems/postmortem-1", http.StatusOK, `"markdown":"# API outage"`, "", ""},
-		{http.MethodGet, "/postmortems?stack=prod&service=api", http.StatusOK, `"id":"postmortem-1"`, `"markdown"`, ""},
-		{http.MethodGet, "/postmortems/absent", http.StatusNotFound, `Postmortem \"absent\" not found.`, "", "postmortem_not_found"},
-		{http.MethodPost, "/chats/absent/postmortem", http.StatusNotFound, `Assistant chat \"absent\" not found.`, "", "chat_not_found"},
-		{http.MethodPost, "/chats/incident/postmortem", http.StatusConflict, "A postmortem can only be generated", "", "incident_investigation_required"},
+		{"absent", http.StatusNotFound, "chat_not_found", `Assistant chat "absent" not found.`},
+		{"incident", http.StatusConflict, "incident_investigation_required", "A postmortem can only be generated"},
 	} {
-		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			server.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), tc.method, "/api/v1/assistant"+tc.path, nil))
-			require.Equal(t, tc.status, rec.Code, rec.Body.String())
-			mediaType, _, err := mime.ParseMediaType(rec.Header().Get("Content-Type"))
-			require.NoError(t, err)
-			assert.Equal(t, "application/json", mediaType)
-			assert.Contains(t, rec.Body.String(), tc.contains)
-			if tc.code != "" {
-				assert.Contains(t, rec.Body.String(), `"error_code":"`+tc.code+`"`)
-			}
-			if tc.omits != "" {
-				assert.NotContains(t, rec.Body.String(), tc.omits)
-			}
-		})
+		_, err = h.GenerateAssistantPostmortem(t.Context(), generated.GenerateAssistantPostmortemParams{ConversationID: tc.id})
+		assertHTTPStatusError(t, err, tc.status)
+		failure = h.NewError(t.Context(), err).Response
+		assert.Equal(t, tc.code, failure.ErrorCode)
+		assert.Contains(t, failure.ErrorMessage, tc.message)
 	}
 }

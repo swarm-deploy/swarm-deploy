@@ -2,9 +2,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json/v2"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -21,20 +18,11 @@ import (
 
 func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModels(t *testing.T) {
 	var requests int
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 		requests++
-		w.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": map[string]any{
-				"content": "",
-				"tool_calls": []map[string]any{
-					modelToolCall("op-1", engine.OperationPrepareToolName, `{"type":"service_restart_trigger","target":"core/api"}`),
-				},
-			}}},
-			"usage": map[string]any{"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
-		}))
-	}))
-	defer server.Close()
+
+		return chatResponse("", []domain.ModelToolCall{modelToolCall("op-1", engine.OperationPrepareToolName, `{"type":"service_restart_trigger","target":"core/api"}`)})
+	})
 
 	tools := &fakeTools{
 		definitions:   assistantTestToolDefinitions(),
@@ -46,7 +34,7 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 		Enabled:        true, ModelName: "test-model", MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
 	}, newTestConversationStorage(), serviceStore(t, []servicedomain.Info{{Stack: "core", Name: "api"}}),
-		newTestModelProvider(server.URL, "", ""), tools,
+		model, tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
 	first := assistantService.Chat(context.Background(), domain.ChatRequest{Message: "Перезапусти core/api"})
@@ -96,23 +84,11 @@ func TestPendingOperationFullRestartSkipsMainGenerationAndConfirmationSkipsModel
 
 func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testing.T) {
 	var requests int
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 		requests++
-		w.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{
-				"message": map[string]any{
-					"content": "",
-					"tool_calls": []map[string]any{
-						modelToolCall("op-1", engine.OperationPrepareToolName, `{"type":"service_replicas_set","target":"prod/api"}`),
-					},
-				},
-				"finish_reason": "stop",
-			}},
-			"usage": map[string]any{"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
-		}))
-	}))
-	defer server.Close()
+
+		return chatResponse("", []domain.ModelToolCall{modelToolCall("op-1", engine.OperationPrepareToolName, `{"type":"service_replicas_set","target":"prod/api"}`)})
+	})
 
 	tools := &fakeTools{
 		definitions:   assistantTestToolDefinitions(),
@@ -124,7 +100,7 @@ func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testin
 		Enabled:        true, ModelName: "test-model", MaxTokens: 64,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: newSQLHistory(t),
 	}, newTestConversationStorage(), serviceStore(t, []servicedomain.Info{{Stack: "prod", Name: "api"}}),
-		newTestModelProvider(server.URL, "", ""), tools,
+		model, tools,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
 	first := assistantService.Chat(t.Context(), domain.ChatRequest{Message: "Измени количество реплик у prod/api"})
@@ -159,18 +135,9 @@ func TestPendingOperationCollectsMissingReplicaCountBeforeConfirmation(t *testin
 }
 
 func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": map[string]any{
-				"content": "",
-				"tool_calls": []map[string]any{
-					modelToolCall("op-1", engine.OperationPrepareToolName, `{"type":"service_restart_trigger","target":"prometheus"}`),
-				},
-			}}},
-		}))
-	}))
-	defer server.Close()
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+		return chatResponse("", []domain.ModelToolCall{modelToolCall("op-1", engine.OperationPrepareToolName, `{"type":"service_restart_trigger","target":"prometheus"}`)})
+	})
 
 	history := newSQLHistory(t)
 	assistantService := newTestChatService(Config{
@@ -180,7 +147,7 @@ func TestPendingOperationReturnsAndPersistsAmbiguousServiceSelection(t *testing.
 	}, newTestConversationStorage(), serviceStore(t, []servicedomain.Info{
 		{Stack: "infra-monitoring", Name: "infra-prometheus"},
 		{Stack: "infra-monitoring", Name: "infra-prometheus-pushgateway"},
-	}), newTestModelProvider(server.URL, "", ""),
+	}), model,
 		&fakeTools{definitions: assistantTestToolDefinitions()}, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
 	response := assistantService.Chat(t.Context(), domain.ChatRequest{Message: "Restart prometheus"})

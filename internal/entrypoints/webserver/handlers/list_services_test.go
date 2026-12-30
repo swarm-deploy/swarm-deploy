@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/model"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/modelstore"
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
@@ -21,9 +22,9 @@ func TestListServicesUsesScopedRepositoryRead(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			services := servicestore.NewMockStore(ctrl)
 			items := []servicedomain.Info{{Stack: "app", Name: "api", Image: "nginx:1"}}
-			path := "/api/v1/services"
+			var params generated.ListServicesParams
 			if filtered {
-				path += "?stack=app"
+				params.Stack = generated.NewOptString("app")
 				services.EXPECT().ReadByStack(gomock.Any(), "app").Return(items, nil)
 			} else {
 				items = append(items, servicedomain.Info{Stack: "app-extra", Name: "other"})
@@ -34,12 +35,14 @@ func TestListServicesUsesScopedRepositoryRead(t *testing.T) {
 				runtime.Stacks["app"] = model.Stack{LastCommit: "abc123"}
 			}))
 			h := &handler{services: services, stateStore: state}
-			response := stackRequest(t, h, path)
-			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-			expected := toGeneratedServiceInfos(items, model.Runtime{Stacks: map[string]model.Stack{"app": {LastCommit: "abc123"}}})
-			payload, err := json.Marshal(map[string]any{"services": expected})
+			response, err := h.ListServices(t.Context(), params)
 			require.NoError(t, err)
-			assert.JSONEq(t, string(payload), response.Body.String())
+			require.Len(t, response.Services, len(items))
+			for i, item := range items {
+				assert.Equal(t, item.Stack, response.Services[i].Stack)
+				assert.Equal(t, item.Name, response.Services[i].Name)
+			}
+			assert.Equal(t, "nginx:1", response.Services[0].Image)
 		})
 	}
 }
@@ -50,19 +53,15 @@ func TestListServicesExactFilterAndEmptyResults(t *testing.T) {
 		require.NoError(t, services.ReplaceStack(t.Context(), name, []servicedomain.Info{{Name: "web"}}))
 	}
 	h := &handler{services: services, stateStore: modelstore.NewMemoryStore()}
-	response := stackRequest(t, h, "/api/v1/services?stack=app")
-	require.Equal(t, http.StatusOK, response.Code)
-	var result struct {
-		Services []servicedomain.Info `json:"services"`
-	}
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+	result, err := h.ListServices(t.Context(), generated.ListServicesParams{Stack: generated.NewOptString("app")})
+	require.NoError(t, err)
 	require.Len(t, result.Services, 1)
 	assert.Equal(t, "app", result.Services[0].Stack)
-	response = stackRequest(t, h, "/api/v1/services?stack=missing")
-	assert.Equal(t, http.StatusOK, response.Code)
-	assert.JSONEq(t, `{"services":[]}`, response.Body.String())
-	response = stackRequest(t, h, "/api/v1/services?stack=")
-	assert.Equal(t, http.StatusBadRequest, response.Code)
+	result, err = h.ListServices(t.Context(), generated.ListServicesParams{Stack: generated.NewOptString("missing")})
+	require.NoError(t, err)
+	encoded, err := json.Marshal(result)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"services":[]}`, string(encoded))
 }
 
 func TestListServicesReadFailures(t *testing.T) {
@@ -70,12 +69,12 @@ func TestListServicesReadFailures(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			services := servicestore.NewMockStore(gomock.NewController(t))
 			h := &handler{services: services, stateStore: modelstore.NewMemoryStore()}
-			path := "/api/v1/services"
+			var params generated.ListServicesParams
 			switch stage {
 			case "all":
 				services.EXPECT().ReadAll(gomock.Any()).Return(nil, assert.AnError)
 			case "scoped":
-				path += "?stack=app"
+				params.Stack = generated.NewOptString("app")
 				services.EXPECT().ReadByStack(gomock.Any(), "app").Return(nil, assert.AnError)
 			case "runtime":
 				db := testutil.OpenSQLite(t)
@@ -83,8 +82,9 @@ func TestListServicesReadFailures(t *testing.T) {
 				require.NoError(t, err)
 				h.stateStore = modelstore.NewSQLStore(db)
 			}
-			response := stackRequest(t, h, path)
-			assert.Equal(t, http.StatusInternalServerError, response.Code, response.Body.String())
+			_, err := h.ListServices(t.Context(), params)
+			require.Error(t, err)
+			assert.Equal(t, http.StatusInternalServerError, h.NewError(t.Context(), err).StatusCode)
 		})
 	}
 }

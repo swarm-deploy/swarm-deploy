@@ -81,6 +81,9 @@ Prioritize SRP and cohesive responsibility boundaries; apply dependency inversio
 - Follow [the shared testing rules](testing.md). Use table-driven tests for cases that share setup and assertions. Keep a single scenario direct.
 - Use `github.com/stretchr/testify/require` for preconditions and `github.com/stretchr/testify/assert` for independent checks. Prefer `ErrorIs` or `ErrorAs` for typed failures.
 - Use `testing/synctest` for timers, retries and deadlines when possible. Synchronize concurrent work explicitly.
+- Call handlers and application services directly with typed inputs. Use generated mocks for dependencies. Avoid round trips through generated HTTP clients and routers to test business logic.
+- Limit `net/http/httptest` to middleware, centralized HTTP error handling, SSE and nontrivial external HTTP contracts (for example, provider-specific requests, streaming or retries).
+- Keep all `httptest` usage in memory. Use `NewRequest` or `NewRequestWithContext` with `NewRecorder`, or `NewTestServer(t, handler)` with its `Client()` or transport. Never use `NewServer`, `NewTLSServer`, `NewUnstartedServer`, `Start` or `StartTLS`. Do not replace these with a socket listener in HTTP unit tests.
 
 ## Mocking
 - Do not write handwritten fakes, stubs, or mocks when the task requires mocking dependencies.

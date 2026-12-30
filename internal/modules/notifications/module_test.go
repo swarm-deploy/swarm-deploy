@@ -23,7 +23,7 @@ import (
 func TestInitModuleDeliversPendingWebhookAfterRestart(t *testing.T) {
 	ctx := t.Context()
 	received := make(chan eventnotify.NodePayload, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var message struct{ Payload eventnotify.NodePayload }
 		assert.Equal(t, http.MethodPost, r.Method)
 		if assert.NoError(t, json.UnmarshalRead(r.Body, &message)) {
@@ -31,10 +31,13 @@ func TestInitModuleDeliversPendingWebhookAfterRestart(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	t.Cleanup(server.Close)
 
+	// Exercise restart delivery through the webhook client constructed by InitModule.
+	previous := http.DefaultTransport
+	http.DefaultTransport = server.Client().Transport
+	t.Cleanup(func() { http.DefaultTransport = previous })
 	var endpoint specw.URL
-	require.NoError(t, endpoint.UnmarshalString(server.URL))
+	require.NoError(t, endpoint.UnmarshalString("https://webhook.invalid"))
 	spec := config.NotificationSpec{
 		Events: map[events.TypeName]config.NotificationEventRoutes{
 			events.TypeNameNodeJoined: {
@@ -49,7 +52,7 @@ func TestInitModuleDeliversPendingWebhookAfterRestart(t *testing.T) {
 	db, err := storage.OpenSQLite(ctx, dir)
 	require.NoError(t, err)
 	// This is the subscription ID used before Notifications had its own initializer.
-	subscriptionID := fmt.Sprintf("notification:custom:hooks:%x", sha256.Sum256([]byte("POST "+server.URL)))
+	subscriptionID := fmt.Sprintf("notification:custom:hooks:%x", sha256.Sum256([]byte("POST https://webhook.invalid")))
 	err = outbox.New(db).Publish(ctx, &events.NodeJoined{NodeID: "node-1"}, []string{subscriptionID}, time.Now())
 	require.NoError(t, db.Close())
 	require.NoError(t, err)

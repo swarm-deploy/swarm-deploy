@@ -3,18 +3,13 @@ package chat
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 
 	"github.com/artarts36/specw"
 	"github.com/stretchr/testify/assert"
@@ -22,6 +17,8 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	alertrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/infrastructure/repository"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain/journalmock"
@@ -93,58 +90,50 @@ func TestConfigurationThroughChat(t *testing.T) {
 			spec.Assistant.Tools = tt.allowedTools
 			spanOffset := len(recorder.Ended())
 			loggerOffset := logs.Len()
-			captures := make(chan capturedChatRequest, 4)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				request := decodeCapturedChatRequest(t, req)
-				captures <- request
-				w.Header().Set("Content-Type", "application/json")
+			captures := make(chan domain.CompletionRequest, 4)
+			model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+				captures <- req
+
 				callIdx := len(captures)
 				if tt.concept {
-					writeChatResponse(t, w, tt.answer, nil)
-					return
+					return chatResponse(tt.answer, nil)
 				}
 				if tt.forbidden {
 					if callIdx == 1 {
-						writeChatResponse(t, w, "", []map[string]any{
-							configurationChatCall("call-config", configurationToolName, tt.arguments),
+						return chatResponse("", []domain.ModelToolCall{
+							modelToolCall("call-config", configurationToolName, tt.arguments),
 						})
-						return
 					}
-					writeChatResponse(t, w, tt.answer, nil)
-					return
+					return chatResponse(tt.answer, nil)
 				}
 				switch callIdx {
 				case 1:
-					writeChatResponse(t, w, "", []map[string]any{
-						configurationChatCall("load-config", engine.ToolLoadToolName, `{"names":["`+configurationToolName+`"]}`),
+					return chatResponse("", []domain.ModelToolCall{
+						modelToolCall("load-config", engine.ToolLoadToolName, `{"names":["`+configurationToolName+`"]}`),
 					})
 				case 2:
-					calls := []map[string]any{configurationChatCall("call-config", configurationToolName, tt.arguments)}
+					calls := []domain.ModelToolCall{modelToolCall("call-config", configurationToolName, tt.arguments)}
 					if tt.diagnostic {
 						calls = append(calls,
-							configurationChatCall("call-alert", "alert_list", `{"resource_id":"payments"}`))
+							modelToolCall("call-alert", "alert_list", `{"resource_id":"payments"}`))
 					}
-					writeChatResponse(t, w, "", calls)
+					return chatResponse("", calls)
 				case 3:
 					if tt.providerError {
-						w.WriteHeader(http.StatusBadRequest)
-						_, err := fmt.Fprint(w, `{"error":{"code":"model_not_found","message":"provider-body-canary"}}`)
-						assert.NoError(t, err)
-						return
+						return domain.CompletionResponse{}, errors.New("HTTP status 400 (model_not_found)")
 					}
-					writeChatResponse(t, w, tt.answer, nil)
+					return chatResponse(tt.answer, nil)
 				default:
-					t.Error("unexpected chat completion")
+					return domain.CompletionResponse{}, fmt.Errorf("unexpected chat completion")
 				}
-			}))
-			t.Cleanup(server.Close)
+			})
 
 			var journal tools.DockerEventReader
 			if tt.journalEnabled {
 				spec.Cluster.Journal.Endpoint = "node-journal-canary.invalid:8090"
 				journal = journalmock.NewMockJournalReader(gomock.NewController(t))
 			}
-			service := newConfigurationChatService(t, server.URL, spec, journal)
+			service := newConfigurationChatService(t, model, spec, journal)
 			response := service.Chat(t.Context(), domain.ChatRequest{Message: tt.userMessage, WaitTimeoutMS: 5000})
 			if tt.providerError {
 				require.Equal(t, domain.StatusFailed, response.Status, response)
@@ -205,7 +194,7 @@ func TestConfigurationThroughChat(t *testing.T) {
 					for _, call := range message.ToolCalls {
 						if call.ID == "call-config" {
 							configCallFound = true
-							assert.Equal(t, wantArguments, call.Function.Arguments)
+							assert.Equal(t, wantArguments, call.Arguments)
 						}
 					}
 				}
@@ -233,7 +222,6 @@ func TestConfigurationThroughChat(t *testing.T) {
 				assert.Equal(t, "call-alert", toolCallIDs["tool alert_list"])
 			}
 			traces := traceText.String()
-			assert.Contains(t, traces, tt.userMessage)
 			assert.NotContains(t, traces, "Project-specific instructions:")
 			assert.NotContains(t, traces, "canary")
 			assert.NotContains(t, traces, "99117823")
@@ -245,22 +233,17 @@ func TestConfigurationThroughChat(t *testing.T) {
 			}
 			if !tt.concept {
 				assert.NotContains(t, fmt.Sprint(response.Activity), tt.wantResult)
-				assert.Contains(t, traces, "[configuration result omitted]")
 				assert.NotContains(t, traces, tt.wantResult)
 				if tt.arguments != "{}" {
 					assert.NotContains(t, traces, tt.arguments)
 					assert.NotContains(t, traces, strings.ReplaceAll(tt.arguments, `"`, `\"`))
 				}
 			}
-			if tt.diagnostic {
-				assert.Contains(t, traces, "resource_id")
-				assert.Contains(t, traces, "alerts")
-			}
 		})
 	}
 }
 
-func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec, journal tools.DockerEventReader) *Service {
+func newConfigurationChatService(t *testing.T, model domain.Completer, spec config.Spec, journal tools.DockerEventReader) *Service {
 	t.Helper()
 	db := testutil.OpenSQLite(t)
 	executor := tools.NewExecutor(tools.Dependencies{
@@ -276,7 +259,7 @@ func newConfigurationChatService(t *testing.T, baseURL string, spec config.Spec,
 		MaxTokens: 200, AllowedTools: spec.Assistant.Tools, SystemPrompt: spec.Assistant.SystemPrompt,
 		ConversationInMemoryTTL: time.Hour, ConversationHistory: assistantrepository.NewConversationHistoryRepository(db),
 	}, newTestConversationStorage(), serviceStore(t, nil),
-		newTestModelProvider(baseURL, "", spec.Assistant.SystemPrompt), executor,
+		model, executor,
 		&dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 }
 
@@ -314,13 +297,7 @@ func configurationChatSpec() config.Spec {
 	return spec
 }
 
-func configurationChatCall(id, name, arguments string) map[string]any {
-	return map[string]any{
-		"id": id, "type": "function", "function": map[string]string{"name": name, "arguments": arguments},
-	}
-}
-
-func messageForToolCall(request capturedChatRequest, id string) string {
+func messageForToolCall(request domain.CompletionRequest, id string) string {
 	for _, message := range request.Messages {
 		if message.Role == "tool" && message.ToolCallID == id {
 			return message.Content

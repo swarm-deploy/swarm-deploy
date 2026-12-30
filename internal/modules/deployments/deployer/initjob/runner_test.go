@@ -1,21 +1,15 @@
 package initjob
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
-	"encoding/json/v2"
+	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/artarts36/specw"
 	"github.com/docker/docker/api/types/swarm"
-	"github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
@@ -175,13 +169,13 @@ func TestBuildInitServiceSpecMountsConfigsLikeService(t *testing.T) {
 }
 
 func TestInitJobRunnerCollectsLogsWithoutChangingOutcomeAndCleansUp(t *testing.T) {
-	largeOutput := append(bytes.Repeat([]byte("x"), initJobLogLimit), []byte("last")...)
 	for _, testCase := range []struct {
 		name          string
 		taskState     swarm.TaskState
 		taskError     string
 		logs          []byte
 		logsFailure   bool
+		logsTruncated bool
 		wantStatus    InitJobStatus
 		wantError     bool
 		wantAvailable bool
@@ -198,21 +192,19 @@ func TestInitJobRunnerCollectsLogsWithoutChangingOutcomeAndCleansUp(t *testing.T
 			wantStatus: InitJobSucceeded, wantAvailable: false},
 		{name: "logs unavailable after failure", taskState: swarm.TaskStateFailed, taskError: "exit code 2", logsFailure: true,
 			wantStatus: InitJobFailed, wantError: true, wantAvailable: false},
-		{name: "last 64 KiB retained", taskState: swarm.TaskStateComplete, logs: largeOutput,
+		{name: "truncation reported by manager", taskState: swarm.TaskStateComplete, logs: []byte("last"), logsTruncated: true,
 			wantStatus: InitJobSucceeded, wantAvailable: true, wantTruncated: true,
-			wantLogs: largeOutput[len(largeOutput)-initJobLogLimit:]},
+			wantLogs: []byte("last")},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			deleted := make(chan struct{}, 1)
-			server := newInitJobDockerServer(t, testCase.taskState, testCase.taskError, testCase.logs,
-				testCase.logsFailure, deleted)
-			defer server.Close()
-			dockerClient, err := client.NewClientWithOpts(
-				client.WithHost(server.URL), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"),
-			)
-			require.NoError(t, err)
-			runner := newTestInitJobRunner(t, time.Millisecond, time.Second, dockerClient)
-
+			manager := initJobManager(t, swarmclient.TaskState(testCase.taskState), testCase.taskError, deleted)
+			var logErr error
+			if testCase.logsFailure {
+				logErr = errors.New("logs unavailable")
+			}
+			manager.EXPECT().LogTail(gomock.Any(), "service-id", initJobLogLimit).Return(testCase.logs, testCase.logsTruncated, logErr)
+			runner := newTestInitJobRunner(t, time.Millisecond, time.Second, manager)
 			execution, runErr := runner.Run(t.Context(), InitJobSpec{
 				StackName: "app", ServiceName: "api",
 				Job: compose.InitJob{Name: "migrate", Image: "example/migrate:1"},
@@ -239,15 +231,9 @@ func TestInitJobRunnerCollectsLogsAfterStageTimeoutWithinParentDeadline(t *testi
 	for _, override := range []bool{false, true} {
 		t.Run(fmt.Sprint(override), func(t *testing.T) {
 			deleted := make(chan struct{}, 1)
-			server := newInitJobDockerServer(t, swarm.TaskStateRunning, "", []byte("still running\n"), false, deleted)
-			defer server.Close()
-			dockerClient, err := client.NewClientWithOpts(
-				client.WithHost(server.URL), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"),
-			)
-			require.NoError(t, err)
-			// Leave enough time for service creation even on a loaded test runner; the
-			// always-running task still guarantees that the job reaches its timeout.
-			runner := newTestInitJobRunner(t, 10*time.Millisecond, 100*time.Millisecond, dockerClient)
+			manager := initJobManager(t, swarmclient.TaskStateRunning, "", deleted)
+			manager.EXPECT().LogTail(gomock.Any(), "service-id", initJobLogLimit).Return([]byte("still running\n"), false, nil)
+			runner := newTestInitJobRunner(t, 10*time.Millisecond, 100*time.Millisecond, manager)
 			job := compose.InitJob{Name: "migrate", Image: "example/migrate:1"}
 			if override {
 				runner.timeout = time.Hour
@@ -273,27 +259,17 @@ func TestInitJobRunnerCollectsLogsAfterStageTimeoutWithinParentDeadline(t *testi
 
 func TestInitJobLogStreamCancellationPreventsSuccess(t *testing.T) {
 	started := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("Content-Type", "application/vnd.docker.raw-stream")
-		w.WriteHeader(http.StatusOK)
-		w.(http.Flusher).Flush()
-		close(started)
-		<-req.Context().Done()
-	}))
-	defer server.Close()
-	defer server.CloseClientConnections()
-	dockerClient, err := client.NewClientWithOpts(
-		client.WithHost(server.URL), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"),
-	)
-	require.NoError(t, err)
-	defer dockerClient.Close()
 	manager := swarmclient.NewMockServiceManager(gomock.NewController(t))
 	manager.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any()).Return("job-id", nil)
 	manager.EXPECT().ListTasks(gomock.Any(), "job-id").Return([]swarmclient.ServiceTask{{
 		CurrentState: swarmclient.TaskStateComplete,
 	}}, nil)
 	manager.EXPECT().LogTail(gomock.Any(), "job-id", initJobLogLimit).
-		DoAndReturn(swarmclient.NewSwarm(dockerClient).Services.LogTail)
+		DoAndReturn(func(ctx context.Context, _ string, _ int) ([]byte, bool, error) {
+			close(started)
+			<-ctx.Done()
+			return nil, false, ctx.Err()
+		})
 	runner := &InitJobRunner{
 		swarmService: &swarmclient.Swarm{Services: manager}, authManager: &registry.NopAuthManager{},
 		metrics: &metrics.NopDeploys{}, pollInterval: time.Millisecond, timeout: time.Minute,
@@ -313,7 +289,7 @@ func TestInitJobLogStreamCancellationPreventsSuccess(t *testing.T) {
 	<-started
 	cancel()
 	select {
-	case err = <-done:
+	case err := <-done:
 		require.ErrorIs(t, err, context.Canceled)
 		assert.Equal(t, Interrupted, result.Status)
 	case <-time.After(time.Second):
@@ -321,9 +297,9 @@ func TestInitJobLogStreamCancellationPreventsSuccess(t *testing.T) {
 	}
 }
 
-func newTestInitJobRunner(t *testing.T, pollInterval, timeout time.Duration, dockerClient *client.Client) *InitJobRunner {
+func newTestInitJobRunner(t *testing.T, pollInterval, timeout time.Duration, manager swarmclient.ServiceManager) *InitJobRunner {
 	runner := &InitJobRunner{
-		swarmService: swarmclient.NewSwarm(dockerClient),
+		swarmService: &swarmclient.Swarm{Services: manager},
 		authManager:  &registry.NopAuthManager{}, metrics: &metrics.NopDeploys{},
 		pollInterval: pollInterval, timeout: timeout,
 		deleteTasks: make(chan initJobDeleteTask, initJobDeleteTasksBuffer),
@@ -337,49 +313,11 @@ func newTestInitJobRunner(t *testing.T, pollInterval, timeout time.Duration, doc
 	return runner
 }
 
-func newInitJobDockerServer(
-	t *testing.T,
-	state swarm.TaskState,
-	taskError string,
-	logs []byte,
-	logsFailure bool,
-	deleted chan<- struct{},
-) *httptest.Server {
+func initJobManager(t *testing.T, state swarmclient.TaskState, taskError string, deleted chan<- struct{}) *swarmclient.MockServiceManager {
 	t.Helper()
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		switch {
-		case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/services/create"):
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"ID":"service-id"}`))
-		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/tasks"):
-			w.Header().Set("Content-Type", "application/json")
-			err := json.MarshalWrite(w, []swarm.Task{{
-				ID: "task-id", Meta: swarm.Meta{UpdatedAt: time.Now()}, Status: swarm.TaskStatus{State: state, Err: taskError},
-			}})
-			require.NoError(t, err)
-		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/services/service-id/logs"):
-			if logsFailure {
-				http.Error(w, "logs unavailable", http.StatusInternalServerError)
-				return
-			}
-			w.Header().Set("Content-Type", "application/vnd.docker.raw-stream")
-			_, _ = w.Write(dockerLogFrame(logs))
-		case req.Method == http.MethodDelete && strings.HasSuffix(req.URL.Path, "/services/service-id"):
-			select {
-			case deleted <- struct{}{}:
-			default:
-			}
-			w.WriteHeader(http.StatusOK)
-		default:
-			http.Error(w, fmt.Sprintf("unexpected Docker request: %s %s", req.Method, req.URL.Path), http.StatusNotFound)
-		}
-	}))
-}
-
-func dockerLogFrame(payload []byte) []byte {
-	frame := make([]byte, 8+len(payload))
-	frame[0] = 1
-	binary.BigEndian.PutUint32(frame[4:8], uint32(len(payload)))
-	copy(frame[8:], payload)
-	return frame
+	manager := swarmclient.NewMockServiceManager(gomock.NewController(t))
+	manager.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any()).Return("service-id", nil)
+	manager.EXPECT().ListTasks(gomock.Any(), "service-id").Return([]swarmclient.ServiceTask{{CurrentState: state, Error: taskError}}, nil).MinTimes(1)
+	manager.EXPECT().Remove(gomock.Any(), "service-id").DoAndReturn(func(context.Context, string) error { deleted <- struct{}{}; return nil })
+	return manager
 }

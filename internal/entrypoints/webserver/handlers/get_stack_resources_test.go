@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -52,24 +51,22 @@ func TestGetStackResourcesMetadata(t *testing.T) {
 				stackProvider: newConfigWithStacks(t, []config.StackSpec{{Name: "app", ComposeFile: "app.yaml"}}),
 				networks:      networks, dockerSecrets: secrets, dockerConfigs: configs,
 			}
-			server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+			response, err := h.GetStackResources(t.Context(), generated.GetStackResourcesParams{Stack: "app"})
 			require.NoError(t, err)
-			recorder := httptest.NewRecorder()
-			server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/stacks/app/resources", nil))
-			require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-			var result generated.StackResourcesResponse
-			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
+			result := response.(*generated.StackResourcesResponse)
+			encoded, err := json.Marshal(result)
+			require.NoError(t, err)
 			if empty {
-				assert.JSONEq(t, `{"networks":[],"secrets":[],"configs":[]}`, recorder.Body.String())
+				assert.JSONEq(t, `{"networks":[],"secrets":[],"configs":[]}`, string(encoded))
 			} else {
 				require.Len(t, result.Networks, 1)
 				assert.Equal(t, "app", result.Networks[0].StackName.Value)
 				assert.Equal(t, []generated.StackResourceInfo{{ID: "sec", Name: "app_password"}}, result.Secrets)
 				assert.Equal(t, []generated.StackResourceInfo{{ID: "cfg-a", Name: "a-config"}, {ID: "cfg-z", Name: "z-config"}}, result.Configs)
 			}
-			assert.NotContains(t, recorder.Body.String(), "DO_NOT_LEAK")
-			assert.NotContains(t, recorder.Body.String(), `"data"`)
-			assert.NotContains(t, recorder.Body.String(), "app_external")
+			assert.NotContains(t, string(encoded), "DO_NOT_LEAK")
+			assert.NotContains(t, string(encoded), `"data"`)
+			assert.NotContains(t, string(encoded), "app_external")
 		})
 	}
 }
@@ -130,11 +127,13 @@ func TestGetStackResourcesCatalogOnly(t *testing.T) {
 	secrets.EXPECT().List(gomock.Any(), swarm.ListSecretsFilter{StackName: "legacy"}).Return(nil, nil)
 	configs.EXPECT().List(gomock.Any(), swarm.ListConfigsFilter{StackName: "legacy"}).Return(nil, nil)
 	h := &handler{stackProvider: newConfigWithStacks(t, nil), services: services, networks: networks, dockerSecrets: secrets, dockerConfigs: configs}
-	response := stackRequest(t, h, "/api/v1/stacks/legacy/resources")
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-	assert.JSONEq(t, `{"networks":[],"secrets":[],"configs":[]}`, response.Body.String())
-	response = stackRequest(t, h, "/api/v1/stacks/leg/resources")
-	assert.Equal(t, http.StatusNotFound, response.Code, response.Body.String())
+	response, err := h.GetStackResources(t.Context(), generated.GetStackResourcesParams{Stack: "legacy"})
+	require.NoError(t, err)
+	encoded, err := json.Marshal(response)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"networks":[],"secrets":[],"configs":[]}`, string(encoded))
+	_, err = h.GetStackResources(t.Context(), generated.GetStackResourcesParams{Stack: "leg"})
+	assertHTTPStatusError(t, err, http.StatusNotFound)
 }
 
 func TestGetStackResourcesCatalogReadFailure(t *testing.T) {
@@ -145,9 +144,11 @@ func TestGetStackResourcesCatalogReadFailure(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	services.EXPECT().StackExists(gomock.Any(), "app").Return(false, errors.New("catalog read failed: password=private"))
 	h := &handler{stackProvider: newConfigWithStacks(t, nil), services: services}
-	response := stackRequest(t, h, "/api/v1/stacks/app/resources")
-	assert.Equal(t, http.StatusInternalServerError, response.Code, response.Body.String())
-	assert.JSONEq(t, `{"error_code":"internal_error","error_message":"Internal Server Error"}`, response.Body.String())
+	_, err := h.GetStackResources(t.Context(), generated.GetStackResourcesParams{Stack: "app"})
+	require.Error(t, err)
+	failure := h.NewError(t.Context(), err)
+	assert.Equal(t, 500, failure.StatusCode)
+	assert.Equal(t, generated.ErrorResponse{ErrorCode: "internal_error", ErrorMessage: "Internal Server Error"}, failure.Response)
 	assert.Equal(t, 1, strings.Count(logs.String(), "catalog read failed"))
 	assert.NotContains(t, logs.String(), "private")
 }
@@ -164,7 +165,9 @@ func TestGetStackResourcesDockerUnavailable(t *testing.T) {
 		stackProvider: newConfigWithStacks(t, []config.StackSpec{{Name: "app", ComposeFile: "app.yaml"}}),
 		networks:      networks, dockerSecrets: secrets,
 	}
-	response := stackRequest(t, h, "/api/v1/stacks/app/resources")
-	require.Equal(t, http.StatusServiceUnavailable, response.Code)
-	assert.JSONEq(t, `{"error_code":"docker_unavailable","error_message":"Docker API is unavailable"}`, response.Body.String())
+	_, err := h.GetStackResources(t.Context(), generated.GetStackResourcesParams{Stack: "app"})
+	require.Error(t, err)
+	failure := h.NewError(t.Context(), err)
+	assert.Equal(t, 503, failure.StatusCode)
+	assert.Equal(t, generated.ErrorResponse{ErrorCode: "docker_unavailable", ErrorMessage: "Docker API is unavailable"}, failure.Response)
 }

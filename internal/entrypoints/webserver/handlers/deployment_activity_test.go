@@ -1,9 +1,7 @@
 package handlers
 
 import (
-	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -15,18 +13,17 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 )
 
-func TestGetStackDeploymentActivityHTTP(t *testing.T) {
+func TestGetStackDeploymentActivity(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
 		name        string
-		path        string
+		params      generated.GetStackDeploymentActivityParams
 		status      int
 		bucketCount int
 	}{
-		{name: "weekly default", path: "/api/v1/stacks/app/deployments/activity", status: http.StatusOK, bucketCount: 8},
-		{name: "daily", path: "/api/v1/stacks/app/deployments/activity?interval=daily", status: http.StatusOK, bucketCount: 30},
-		{name: "invalid interval", path: "/api/v1/stacks/app/deployments/activity?interval=monthly", status: http.StatusBadRequest},
-		{name: "unknown stack", path: "/api/v1/stacks/unknown/deployments/activity", status: http.StatusNotFound},
+		{name: "weekly default", params: generated.GetStackDeploymentActivityParams{Stack: "app"}, status: http.StatusOK, bucketCount: 8},
+		{name: "daily", params: generated.GetStackDeploymentActivityParams{Stack: "app", Interval: generated.NewOptDeploymentActivityInterval("daily")}, status: http.StatusOK, bucketCount: 30},
+		{name: "unknown stack", params: generated.GetStackDeploymentActivityParams{Stack: "unknown"}, status: http.StatusNotFound},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -34,16 +31,12 @@ func TestGetStackDeploymentActivityHTTP(t *testing.T) {
 				stackProvider: newConfigWithStacks(t, []config.StackSpec{{Name: "app", ComposeFile: "app.yaml"}}),
 				deployments:   deploymentstore.NewStore(testutil.OpenSQLite(t)),
 			}
-			server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-			require.NoError(t, err)
-			recorder := httptest.NewRecorder()
-			server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, testCase.path, nil))
-			require.Equal(t, testCase.status, recorder.Code, recorder.Body.String())
+			response, err := h.GetStackDeploymentActivity(t.Context(), testCase.params)
 			if testCase.status != http.StatusOK {
+				assertHTTPStatusError(t, err, testCase.status)
 				return
 			}
-			var response generated.DeploymentActivityResponse
-			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+			require.NoError(t, err)
 			assert.Len(t, response.Buckets, testCase.bucketCount)
 			for i := 1; i < len(response.Buckets); i++ {
 				assert.True(t, response.Buckets[i-1].Start.Before(response.Buckets[i].Start))

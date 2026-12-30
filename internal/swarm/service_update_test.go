@@ -69,7 +69,7 @@ func TestServiceManagerUpdateMapsSequenceConflict(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			updates := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				updates++
 				assert.Equal(t, http.MethodPost, req.Method)
 				assert.Equal(t, "/v1.48/services/service-id/update", req.URL.Path)
@@ -78,7 +78,7 @@ func TestServiceManagerUpdateMapsSequenceConflict(t *testing.T) {
 				w.WriteHeader(tc.status)
 				_, _ = fmt.Fprintf(w, `{"message":%q}`, tc.message)
 			}))
-			t.Cleanup(server.Close)
+
 			manager := newServiceManager(newTestDockerClient(t, server))
 			err := manager.Update(t.Context(), "service-id", dockerswarm.Version{Index: 7}, dockerswarm.ServiceSpec{
 				Annotations: dockerswarm.Annotations{Name: "demo_api"},

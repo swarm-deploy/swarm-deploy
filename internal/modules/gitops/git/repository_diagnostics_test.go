@@ -50,17 +50,16 @@ func TestGoGitRepositoryClassifiesMissingRemoteBranch(t *testing.T) {
 }
 
 func TestGoGitRepositoryClassifiesTLSProtocolAlert(t *testing.T) {
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusOK)
 	}))
 	// Force a real TLS alert before certificate verification: the default client
 	// requires TLS 1.2 or newer and cannot negotiate with this server.
 	server.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11}
-	server.StartTLS()
-	defer server.Close()
+	installGitClient(t, "https", server.Client())
 
 	_, err := NewGoGitRepository(t.Context(), config.GitSpec{
-		Repository: server.URL + "/repo.git", Branch: "main",
+		Repository: "https://git.invalid/repo.git", Branch: "main",
 	}, filepath.Join(t.TempDir(), "clone"))
 	require.Error(t, err)
 	category, diagnostic := PullFailure(err)

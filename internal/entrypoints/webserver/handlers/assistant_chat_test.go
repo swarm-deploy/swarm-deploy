@@ -38,6 +38,7 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 			messagecontext.LimitRule{}, messagecontext.ReferencesRule{}, messagecontext.DuplicatesRule{}),
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		nil, newTestModelCompleter(t), nil, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+	h := newTestAssistantHandler(service, localizer)
 	server := newTestAssistantServer(t, service, localizer)
 
 	const uuid = "550e8400-e29b-41d4-a716-446655440000"
@@ -75,15 +76,16 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 		{name: "page and commit", field: contextField(valid[8:]...), want: valid[8:]},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := record(http.MethodPost, path, `{"message":"hi"`+tc.field+`}`)
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			var chat generated.AssistantChatResponse
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &chat))
+			ctx := security.ContextWithUser(t.Context(), security.User{Name: "alice"})
+			var req generated.AssistantChatRequest
+			require.NoError(t, req.UnmarshalJSON([]byte(`{"message":"hi"`+tc.field+`}`)))
+			result, err := h.AssistantChat(ctx, &req)
+			require.NoError(t, err)
+			chat := result.(*generated.AssistantChatResponse)
 			require.Equal(t, generated.AssistantChatResponseStatusCompleted, chat.Status)
-			rec = record(http.MethodGet, "/api/v1/assistant/chats/"+chat.ConversationID, "")
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			var stored generated.AssistantChatHistory
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &stored))
+			response, err := h.GetAssistantChat(ctx, generated.GetAssistantChatParams{ConversationID: chat.ConversationID})
+			require.NoError(t, err)
+			stored := response.(*generated.AssistantChatHistory)
 			persisted, found, err := history.ReadChatMetadata(t.Context(), chat.ConversationID)
 			require.NoError(t, err)
 			require.True(t, found)
@@ -97,7 +99,9 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 				assert.JSONEq(t, tc.want[i], string(wire))
 			}
 			if len(tc.want) == 0 {
-				assert.NotContains(t, rec.Body.String(), `"context"`)
+				encoded, err := json.Marshal(stored)
+				require.NoError(t, err)
+				assert.NotContains(t, string(encoded), `"context"`)
 			}
 		})
 	}
@@ -138,13 +142,13 @@ func TestAssistantMessageContextHTTP(t *testing.T) {
 	rec := record(http.MethodPost, path, `{"message":"`+strings.Repeat("x", 64*1024)+`"`+
 		contextField(serviceRef)+`}`)
 	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
-    var failure generated.ErrorResponse
-    require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
-    assert.Equal(t, "request_too_large", failure.ErrorCode)
-    assert.Equal(t, localizer.Text("http.request_too_large"), failure.ErrorMessage)
+	var failure generated.ErrorResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
+	assert.Equal(t, "request_too_large", failure.ErrorCode)
+	assert.Equal(t, localizer.Text("http.request_too_large"), failure.ErrorMessage)
 }
 
-func TestCancelAssistantChatHTTPStopsToolBatch(t *testing.T) {
+func TestCancelAssistantChatStopsToolBatch(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	model := domain.NewMockCompleter(ctrl)
 	executor := routing.NewMockExecutor(ctrl)
@@ -165,31 +169,41 @@ func TestCancelAssistantChatHTTPStopsToolBatch(t *testing.T) {
 		MessageContexts: messagecontext.NewMessageContextValidator(otel.Tracer("cancel-test"))},
 		assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		nil, model, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
-	server := newTestAssistantServer(t, service, loc)
-	post := func(path, body string, want int) string {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/assistant/"+path, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, req)
-		require.Equal(t, want, rec.Code, rec.Body.String())
-		return rec.Body.String()
-	}
-	first := post("chat", `{"conversation_id":"c","request_id":"r","message":"Check date","wait_timeout_ms":1}`, http.StatusOK)
-	assert.Contains(t, first, `"cancellable":true`)
+	h := newTestAssistantHandler(service, loc)
+	first, err := h.AssistantChat(t.Context(), &generated.AssistantChatRequest{
+		ConversationID: generated.NewOptString("c"),
+		RequestID:      generated.NewOptString("r"),
+		Message:        generated.NewOptString("Check date"),
+		WaitTimeoutMs:  generated.NewOptInt32(1),
+	})
+	require.NoError(t, err)
+	assert.True(t, first.(*generated.AssistantChatResponse).Cancellable)
 	select {
 	case <-started:
 	case <-time.After(3 * time.Second):
 		t.Fatal("tool did not start")
 	}
-	const stop = "chats/c/cancel"
-	const request = `{"request_id":"r"}`
-	post(stop, "{}", http.StatusBadRequest)
-	assert.Contains(t,post("chats/other/cancel", request, http.StatusNotFound),`"error_code":"chat_not_found"`)
-	post(stop, request, http.StatusNoContent)
-	post(stop, request, http.StatusNoContent)
-	result := post("chat", request, http.StatusOK)
-	assert.Contains(t, result, `"status":"cancelled"`)
-	assert.Contains(t, result, `"cancellable":false`)
-	post("chat", `{"conversation_id":"c","request_id":"next","message":"hi"}`, http.StatusOK)
-	assert.Contains(t,post(stop, `{"request_id":"next"}`, http.StatusConflict),`"error_code":"request_not_cancellable"`)
+	stop := func(id, request string) error {
+		_, err := h.CancelAssistantChat(t.Context(), &generated.CancelAssistantChatReq{RequestID: request}, generated.CancelAssistantChatParams{ConversationID: id})
+		return err
+	}
+	err = stop("other", "r")
+	assertHTTPStatusError(t, err, http.StatusNotFound)
+	assert.Equal(t, "chat_not_found", h.NewError(t.Context(), err).Response.ErrorCode)
+	require.NoError(t, stop("c", "r"))
+	require.NoError(t, stop("c", "r"))
+	result, err := h.AssistantChat(t.Context(), &generated.AssistantChatRequest{RequestID: generated.NewOptString("r")})
+	require.NoError(t, err)
+	reply := result.(*generated.AssistantChatResponse)
+	assert.Equal(t, generated.AssistantChatResponseStatusCancelled, reply.Status)
+	assert.False(t, reply.Cancellable)
+	_, err = h.AssistantChat(t.Context(), &generated.AssistantChatRequest{
+		ConversationID: generated.NewOptString("c"),
+		RequestID:      generated.NewOptString("next"),
+		Message:        generated.NewOptString("hi"),
+	})
+	require.NoError(t, err)
+	err = stop("c", "next")
+	assertHTTPStatusError(t, err, http.StatusConflict)
+	assert.Equal(t, "request_not_cancellable", h.NewError(t.Context(), err).Response.ErrorCode)
 }

@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -19,15 +18,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
-
-func stackRequest(t *testing.T, h *handler, path string) *httptest.ResponseRecorder {
-	t.Helper()
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-	recorder := httptest.NewRecorder()
-	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
-	return recorder
-}
 
 func TestGetStackIdentity(t *testing.T) {
 	for _, tc := range []struct {
@@ -67,13 +57,16 @@ func TestGetStackIdentity(t *testing.T) {
 			}))
 			h := &handler{stackProvider: cfg, stateStore: state, services: services,
 				syncPauses: syncpause.NewService(db, state, cfg, nil)}
-			response := stackRequest(t, h, "/api/v1/stacks/app")
-			require.Equal(t, tc.wantStatus, response.Code, response.Body.String())
+			response, err := h.GetStack(t.Context(), generated.GetStackParams{Stack: "app"})
 			if tc.wantStatus != http.StatusOK {
+				assertHTTPStatusError(t, err, tc.wantStatus)
 				return
 			}
+			require.NoError(t, err)
+			encoded, err := json.Marshal(response)
+			require.NoError(t, err)
 			var result map[string]any
-			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+			require.NoError(t, json.Unmarshal(encoded, &result))
 			require.Len(t, result, 2)
 			assert.Equal(t, "app", result["name"])
 			assert.NotContains(t, result, "services")
@@ -82,12 +75,14 @@ func TestGetStackIdentity(t *testing.T) {
 			} else {
 				require.NotNil(t, result["gitops"])
 				// The global list keeps its original contract and identical mapping semantics.
-				list := stackRequest(t, h, "/api/v1/stacks")
-				require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+				list, err := h.ListStacks(t.Context())
+				require.NoError(t, err)
+				encoded, err = json.Marshal(list)
+				require.NoError(t, err)
 				var global struct {
 					Stacks []map[string]any `json:"stacks"`
 				}
-				require.NoError(t, json.Unmarshal(list.Body.Bytes(), &global))
+				require.NoError(t, json.Unmarshal(encoded, &global))
 				require.Len(t, global.Stacks, 1)
 				assert.Equal(t, "app", global.Stacks[0]["name"])
 				delete(global.Stacks[0], "name")
@@ -121,9 +116,11 @@ func TestGetStackReadFailures(t *testing.T) {
 					h.syncPauses = syncpause.NewService(db, state, cfg, nil)
 				}
 			}
-			response := stackRequest(t, h, "/api/v1/stacks/app")
-			assert.Equal(t, http.StatusInternalServerError, response.Code, response.Body.String())
-			assert.Contains(t, response.Body.String(), "error_message")
+			_, err := h.GetStack(t.Context(), generated.GetStackParams{Stack: "app"})
+			require.Error(t, err)
+			failure := h.NewError(t.Context(), err)
+			assert.Equal(t, http.StatusInternalServerError, failure.StatusCode)
+			assert.NotEmpty(t, failure.Response.ErrorMessage)
 		})
 	}
 }

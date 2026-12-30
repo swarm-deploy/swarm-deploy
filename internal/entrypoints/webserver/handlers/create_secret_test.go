@@ -2,11 +2,9 @@ package handlers
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -67,27 +65,24 @@ func TestHandlerCreateSecretValidation(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	h := &handler{dockerSecrets: swarm.NewMockSecretManager(ctrl), eventDispatcher: dispatcher.NewMockDispatcher(ctrl)}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-	for _, tc := range []struct {
-		name, body, code string
-	}{
-		{"empty name", `{"name":"","value":"private"}`, "invalid_argument"},
-		{"long name", `{"name":"` + strings.Repeat("x", 65) + `","value":"private"}`, "invalid_argument"},
-		{"invalid name", `{"name":"invalid name","value":"private"}`, "invalid_secret_name"},
-		{"empty value", `{"name":"valid-name","value":""}`, "invalid_argument"},
+	for _, tc := range []struct{ name, secret, value, code string }{
+		{"empty name", "", "private", "invalid_argument"},
+		{"long name", strings.Repeat("x", 65), "private", "invalid_argument"},
+		{"invalid name", "invalid name", "private", "invalid_secret_name"},
+		{"empty value", "valid-name", "", "invalid_argument"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/api/v1/secrets", strings.NewReader(tc.body))
-			req.Header.Set("Content-Type", "application/json")
-			rec := httptest.NewRecorder()
-			server.ServeHTTP(rec, req)
-			require.Equal(t, http.StatusBadRequest, rec.Code)
-			var failure generated.ErrorResponse
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
+			req := &generated.CreateSecretRequest{Name: tc.secret, Value: tc.value}
+			if tc.code == "invalid_argument" {
+				require.Error(t, req.Validate())
+				return
+			}
+			_, err := h.CreateSecret(t.Context(), req)
+			assertHTTPStatusError(t, err, http.StatusBadRequest)
+			failure := h.NewError(t.Context(), err).Response
 			assert.Equal(t, tc.code, failure.ErrorCode)
 			assert.NotEmpty(t, failure.ErrorMessage)
-			assert.NotContains(t, rec.Body.String(), "private")
+			assert.NotContains(t, failure.ErrorMessage, "private")
 		})
 	}
 }

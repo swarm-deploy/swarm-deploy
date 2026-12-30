@@ -156,7 +156,7 @@ func TestManagersClassifyDockerErrors(t *testing.T) {
 			{"unsupported", http.StatusNotImplemented, cerrdefs.ErrNotImplemented, false},
 		} {
 			t.Run(operation.name+"/"+failure.name, func(t *testing.T) {
-				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
 					if r.Method == operation.method && r.URL.Path == "/v1.48"+operation.path {
 						w.WriteHeader(failure.status)
@@ -171,7 +171,7 @@ func TestManagersClassifyDockerErrors(t *testing.T) {
 							"Mode": map[string]any{"Replicated": map[string]any{"Replicas": 1}}},
 					}))
 				}))
-				t.Cleanup(server.Close)
+
 				err := operation.run(t.Context(), newSwarm(newTestDockerClient(t, server)))
 				require.Error(t, err)
 				assert.ErrorContains(t, err, "Docker API failure")
@@ -199,12 +199,12 @@ func TestImageNotFoundIsCoded(t *testing.T) {
 }
 
 func TestManagersNormalizeNotFound(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"message":"resource missing"}`))
 	}))
-	t.Cleanup(server.Close)
+
 	s := newSwarm(newTestDockerClient(t, server))
 	for _, tc := range []struct {
 		name string
@@ -232,13 +232,13 @@ func TestManagersNormalizeNotFound(t *testing.T) {
 }
 
 func TestSecretManagerCreateConflict(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/v1.48/secrets/create", req.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		_, _ = w.Write([]byte(`{"message":"secret app already exists"}`))
 	}))
-	t.Cleanup(server.Close)
+
 	_, err := newSecretManager(newTestDockerClient(t, server)).Create(t.Context(), CreateSecretRequest{Name: "app"})
 	assert.ErrorIs(t, err, ErrSecretAlreadyExists)
 	assert.ErrorIs(t, err, cerrdefs.ErrConflict)
@@ -261,7 +261,7 @@ func TestNodeManagerUpdateConflicts(t *testing.T) {
 		for _, operation := range []string{"set", "delete"} {
 			t.Run(operation+"/"+tc.name, func(t *testing.T) {
 				updates := 0
-				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
 					if r.Method == http.MethodGet {
 						_, _ = w.Write([]byte(`{"ID":"id","Version":{"Index":7},"Spec":{"Labels":{"keep":"value"}}}`))
@@ -276,7 +276,7 @@ func TestNodeManagerUpdateConflicts(t *testing.T) {
 					w.WriteHeader(tc.status)
 					require.NoError(t, json.MarshalWrite(w, map[string]string{"message": tc.message}))
 				}))
-				t.Cleanup(server.Close)
+
 				m := newNodeManager(newTestDockerClient(t, server))
 				var err error
 				if operation == "set" {

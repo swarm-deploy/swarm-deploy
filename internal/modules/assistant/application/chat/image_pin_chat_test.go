@@ -1,17 +1,13 @@
 package chat
 
 import (
-	"encoding/json/v2"
-	"net/http"
-	"net/http/httptest"
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	gogit "github.com/go-git/go-git/v5"
@@ -21,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
@@ -37,16 +34,11 @@ import (
 func TestPinRunningImageThroughChat(t *testing.T) {
 	const digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 		requests.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		assert.NoError(t, json.MarshalWrite(w, map[string]any{
-			"choices": []map[string]any{{"message": map[string]any{
-				"tool_calls": []map[string]any{modelToolCall("op-pin", engine.OperationPrepareToolName, `{"type":"service_image_pin","stack":"prod","service":"api"}`)},
-			}}},
-		}))
-	}))
-	defer server.Close()
+
+		return chatResponse("", []domain.ModelToolCall{modelToolCall("op-pin", engine.OperationPrepareToolName, `{"type":"service_image_pin","stack":"prod","service":"api"}`)})
+	})
 
 	dir := t.TempDir()
 	repo, err := gogit.PlainInit(dir, false)
@@ -107,7 +99,7 @@ func TestPinRunningImageThroughChat(t *testing.T) {
 		ConversationHistory:     assistantrepository.NewConversationHistoryRepository(db),
 		PrepareImagePin:         pinner.Prepare,
 	}, newTestConversationStorage(), catalog,
-		newTestModelProvider(server.URL, "", ""), executor, eventDispatcher, metrics.NopAssistant{})
+		model, executor, eventDispatcher, metrics.NopAssistant{})
 
 	first := service.Chat(t.Context(), domain.ChatRequest{Message: "Закрепи в Git образ, который сейчас запущен у prod/api"})
 	require.Equal(t, domain.StatusCompleted, first.Status, first.Answer)

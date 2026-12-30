@@ -3,12 +3,12 @@ package handlers
 import (
 	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	assistantchat "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
 	assistantdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -19,7 +19,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
-func TestAssistantUsageHTTP(t *testing.T) {
+func TestAssistantUsage(t *testing.T) {
 	ctx := t.Context()
 	db, err := storage.OpenSQLite(ctx, t.TempDir())
 	require.NoError(t, err)
@@ -37,30 +37,29 @@ func TestAssistantUsageHTTP(t *testing.T) {
 	}, assistantrepository.NewInMemoryConversationStorage(time.Hour, assistantchat.MaxConversationTurns),
 		servicestore.NewSQLStore(db), completer, nil,
 		dispatcher.NewOutboxDispatcher(outbox.New(db)), &metrics.NopAssistant{})
-	server := newTestAssistantServer(t, service, newTestAssistantTexts(t, "en"))
+	h := newTestAssistantHandler(service, newTestAssistantTexts(t, "en"))
 
-	recent := "from=" + now.AddDate(0, 0, -1).Format(time.DateOnly) + "&to=" + now.AddDate(0, 0, 2).Format(time.DateOnly)
-	tests := []struct {
-		name   string
-		query  string
-		status int
+	for _, tc := range []struct {
+		name     string
+		from, to time.Time
+		interval generated.AssistantUsageInterval
 	}{
-		{"recorded usage", recent + "&interval=daily", http.StatusOK},
-		{"no usage", "from=2020-01-01&to=2020-02-01&interval=monthly", http.StatusOK},
-		{"missing interval", recent, http.StatusBadRequest},
-		{"unknown interval", recent + "&interval=yearly", http.StatusBadRequest},
-		{"malformed date", "from=2026-02-30&to=2026-03-07&interval=weekly", http.StatusBadRequest},
-		{"inverted dates", "from=2026-04-01&to=2026-03-01&interval=weekly", http.StatusBadRequest},
-		{"equal dates", "from=2026-04-01&to=2026-04-01&interval=weekly", http.StatusBadRequest},
-	}
-	for _, tc := range tests {
+		{"recorded usage", now.AddDate(0, 0, -1), now.AddDate(0, 0, 2), "daily"},
+		{"no usage", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2020, 2, 1, 0, 0, 0, 0, time.UTC), "monthly"},
+		{"inverted dates", now, now.AddDate(0, 0, -1), "weekly"},
+		{"equal dates", now, now, "weekly"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/assistant/usage?"+tc.query, nil)
-			response := httptest.NewRecorder()
-			server.ServeHTTP(response, request)
-			require.Equal(t, tc.status, response.Code, response.Body.String())
+			response, err := h.GetAssistantUsage(t.Context(), generated.GetAssistantUsageParams{From: tc.from, To: tc.to, Interval: tc.interval})
+			if tc.name == "inverted dates" || tc.name == "equal dates" {
+				assertHTTPStatusError(t, err, http.StatusBadRequest)
+				return
+			}
+			require.NoError(t, err)
+			encoded, err := json.Marshal(response)
+			require.NoError(t, err)
 			if tc.name == "no usage" {
-				assert.JSONEq(t, `{"buckets":[]}`, response.Body.String())
+				assert.JSONEq(t, `{"buckets":[]}`, string(encoded))
 			}
 			if tc.name == "recorded usage" {
 				var payload struct {
@@ -71,7 +70,7 @@ func TestAssistantUsageHTTP(t *testing.T) {
 						Total  int64  `json:"total_tokens"`
 					} `json:"buckets"`
 				}
-				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &payload))
+				require.NoError(t, json.Unmarshal(encoded, &payload))
 				require.NotEmpty(t, payload.Buckets)
 				var total assistantdomain.TokenUsage
 				for _, bucket := range payload.Buckets {

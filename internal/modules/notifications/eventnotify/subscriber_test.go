@@ -2,10 +2,7 @@ package eventnotify
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -97,7 +94,7 @@ func TestSubscriberEnrichesFromDesiredSnapshotWithoutReleaseProjection(t *testin
 	require.NoError(t, err)
 }
 
-func TestSubscriberSendsStructuredReleasesToWebhookWithoutMutatingSnapshot(t *testing.T) {
+func TestSubscriberPreparesStructuredReleasesWithoutMutatingSnapshot(t *testing.T) {
 	db := testutil.OpenSQLite(t)
 	prefix := "A" + strings.Repeat("界", 509) + "Z"
 	body := prefix + " {{ .NotATemplate }}"
@@ -126,17 +123,12 @@ func TestSubscriberSendsStructuredReleasesToWebhookWithoutMutatingSnapshot(t *te
 	store := deploymentstore.NewStore(db)
 	require.NoError(t, store.CreateDeployment(t.Context(), deployment, prepared, attempt))
 
-	received := make(chan DeploymentPayload, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		var message struct {
-			Payload DeploymentPayload `json:"Payload"`
-		}
-		require.NoError(t, json.UnmarshalRead(request.Body, &message))
-		received <- message.Payload
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	t.Cleanup(server.Close)
-	notifier := notifiers.NewCustomWebhookNotifier("releases", server.URL, http.MethodPost, nil)
+	var payload DeploymentPayload
+	notifier := notifiers.NewMockNotifier(gomock.NewController(t))
+	notifier.EXPECT().Notify(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, message notifiers.Message) (notifiers.Receipt, error) {
+		payload = message.Payload.(DeploymentPayload)
+		return notifiers.Receipt{}, nil
+	})
 	event := &events.DeploySuccess{DeployEvent: events.DeployEvent{
 		DeploymentID: deployment.ID, AttemptID: attempt.ID, StackName: "prod", Commit: "commit",
 		Services: []compose.Service{{Name: "api", Image: "example/api:1"}},
@@ -145,7 +137,6 @@ func TestSubscriberSendsStructuredReleasesToWebhookWithoutMutatingSnapshot(t *te
 		t.Context(), events.Envelope{ID: "source", Event: event},
 	))
 
-	payload := <-received
 	require.Len(t, payload.Releases, 1)
 	assert.Equal(t, "api", payload.Releases[0].ServiceName)
 	assert.Equal(t, prefix+"…", payload.Releases[0].Body)

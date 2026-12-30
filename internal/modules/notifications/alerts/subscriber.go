@@ -101,7 +101,7 @@ func Register(
 		handler := dispatcher.External(&Subscriber{
 			store: store, outbox: outboxRepository, db: db,
 			spec: spec, recipient: recipient, publisher: bus, now: time.Now,
-			actionBuilder: actionBuilder,
+			actionBuilder: actionBuilder, newNotifier: notifiers.NewTelegramNotifier,
 		})
 		id := SubscriptionID(recipient)
 		if err = bus.Subscribe(events.TypeNameAlertOpened, id, handler); err != nil {
@@ -138,6 +138,10 @@ func pruneCompleted(
 	})
 }
 
+type telegramFactory func(name, token, chatID string, publisher interface {
+	Publish(context.Context, events.Event) error
+}, options notifiers.TelegramOptions) (notifiers.Notifier, error)
+
 // Subscriber delivers both lifecycle phases for one physical Telegram recipient.
 type Subscriber struct {
 	store         *Store
@@ -147,7 +151,7 @@ type Subscriber struct {
 	recipient     events.AlertRecipient
 	publisher     dispatcher.Dispatcher
 	now           func() time.Time
-	apiBaseURL    string
+	newNotifier   telegramFactory
 	actionBuilder actions.Builder
 }
 
@@ -331,14 +335,13 @@ func (s *Subscriber) notifier(kind, chatName string, options notifiers.TelegramO
 	options.ChatThreadID = s.recipient.ThreadID
 	options.Retries = telegram.Retries
 	options.SOCKS5Address = telegram.Proxy.SOCKS5.Address.Value
-	options.APIBaseURL = s.apiBaseURL
 	publisher := s.publisher
 	if kind == string(alertdomain.AlertKindMessengerUnavailable) ||
 		kind == string(alertdomain.AlertKindMessengerMisconfigured) {
 		// Messenger health alerts cannot create or resolve other messenger health alerts.
 		publisher = &dispatcher.NopDispatcher{}
 	}
-	return notifiers.NewTelegramNotifier(
+	return s.newNotifier(
 		chatName, string(telegram.BotToken.Content), s.recipient.ChatID, publisher, options,
 	)
 }

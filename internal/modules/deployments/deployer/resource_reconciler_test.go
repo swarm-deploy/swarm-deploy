@@ -1,18 +1,13 @@
 package deployer
 
 import (
+	"bytes"
 	"context"
-	"encoding/json/v2"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	dockerswarm "github.com/docker/docker/api/types/swarm"
-	"github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
@@ -22,9 +17,8 @@ import (
 
 func TestDeployStackReconcilesResourcesBeforeInitJobs(t *testing.T) {
 	tests := []struct {
-		name          string
-		listPath      string
-		createPath    string
+		name string
+
 		resourceID    string
 		resourceName  string
 		fileName      string
@@ -36,9 +30,8 @@ func TestDeployStackReconcilesResourcesBeforeInitJobs(t *testing.T) {
 		resolved      func(InitJobSpec) ResolvedResource
 	}{
 		{
-			name:         "config",
-			listPath:     "/configs",
-			createPath:   "/configs/create",
+			name: "config",
+
 			resourceID:   "config-id",
 			resourceName: "demo_app-config",
 			fileName:     "config.yaml",
@@ -52,9 +45,8 @@ func TestDeployStackReconcilesResourcesBeforeInitJobs(t *testing.T) {
 			},
 		},
 		{
-			name:         "secret",
-			listPath:     "/secrets",
-			createPath:   "/secrets/create",
+			name: "secret",
+
 			resourceID:   "secret-id",
 			resourceName: "demo_db-password",
 			fileName:     "password.txt",
@@ -77,33 +69,30 @@ func TestDeployStackReconcilesResourcesBeforeInitJobs(t *testing.T) {
 			events := make([]string, 0, 3)
 			createdName := ""
 			var createdData []byte
-			var handlerErr error
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				path := dockerAPIPath(req.URL.Path)
-				switch {
-				case req.Method == http.MethodGet && path == tt.listPath:
-					_ = json.MarshalWrite(w, []any{})
-				case req.Method == http.MethodPost && path == tt.createPath:
-					events = append(events, tt.name+"-create")
-					var spec struct {
-						Name string
-						Data []byte
-					}
-					handlerErr = json.UnmarshalRead(req.Body, &spec)
-					createdName = spec.Name
-					createdData = spec.Data
-					_ = json.MarshalWrite(w, map[string]string{"ID": tt.resourceID})
-				default:
-					http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
-				}
-			}))
-			t.Cleanup(server.Close)
+			ctrl := gomock.NewController(t)
+			configs := swarm.NewMockConfigManager(ctrl)
+			secrets := swarm.NewMockSecretManager(ctrl)
+			managers := &swarm.Swarm{Configs: configs, Secrets: secrets}
 
-			dockerClient := newDockerTestClient(t, server)
+			if tt.name == "config" {
+				configs.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
+				configs.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req swarm.CreateConfigRequest) (string, error) {
+					events = append(events, "config-create")
+					createdName, createdData = req.Name, bytes.Clone(req.Data)
+					return tt.resourceID, nil
+				})
+			} else {
+				secrets.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
+				secrets.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req swarm.CreateSecretRequest) (string, error) {
+					events = append(events, "secret-create")
+					createdName, createdData = req.Name, bytes.Clone(req.Data)
+					return tt.resourceID, nil
+				})
+			}
 			initJobs := &fakeInitJobExecutor{events: &events}
 
 			deployer := &Deployer{secretResolver: newTestSecretResolver(),
-				resources:     newResourceReconciler(swarm.NewSwarm(dockerClient)),
+				resources:     newResourceReconciler(managers),
 				initJobRunner: initJobs,
 				serviceWaiter: newSuccessfulServiceWaiter(t),
 			}
@@ -127,7 +116,7 @@ func TestDeployStackReconcilesResourcesBeforeInitJobs(t *testing.T) {
 				Desired:           desired, TargetServices: desired.Services.Names(),
 			})
 			require.NoError(t, err, "deploy stack")
-			require.NoError(t, handlerErr, "decode create request")
+
 			assert.Equal(t, tt.resourceName, createdName)
 			assert.Equal(t, []byte(tt.fileContent), createdData)
 			require.Len(t, initJobs.calls, 1, "expected one init job")
@@ -138,25 +127,10 @@ func TestDeployStackReconcilesResourcesBeforeInitJobs(t *testing.T) {
 }
 
 func TestResourceReconcilerReusesExistingResource(t *testing.T) {
-	createCalls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		path := dockerAPIPath(req.URL.Path)
-		switch {
-		case req.Method == http.MethodGet && path == "/configs":
-			_ = json.MarshalWrite(w, []dockerswarm.Config{{
-				ID:   "existing-id",
-				Spec: dockerswarm.ConfigSpec{Annotations: dockerswarm.Annotations{Name: "demo_app-config"}},
-			}})
-		case req.Method == http.MethodPost && path == "/configs/create":
-			createCalls++
-			http.Error(w, `{"message":"must not create"}`, http.StatusInternalServerError)
-		default:
-			http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
-		}
-	}))
-	t.Cleanup(server.Close)
-
-	resolved, err := newResourceReconciler(swarm.NewSwarm(newDockerTestClient(t, server))).Reconcile(
+	configs := swarm.NewMockConfigManager(gomock.NewController(t))
+	managers := &swarm.Swarm{Configs: configs}
+	configs.EXPECT().List(gomock.Any(), gomock.Any()).Return([]swarm.Config{{ID: "existing-id", Name: "demo_app-config"}}, nil)
+	resolved, err := newResourceReconciler(managers).Reconcile(
 		context.Background(),
 		"demo",
 		compose.Configs{"app-config": {Alias: "app-config", File: "unused.yaml"}},
@@ -165,7 +139,6 @@ func TestResourceReconcilerReusesExistingResource(t *testing.T) {
 	)
 	require.NoError(t, err, "reconcile resources")
 
-	assert.Zero(t, createCalls, "existing config must not be created again")
 	assert.Equal(t, ResolvedResource{ID: "existing-id", Name: "demo_app-config"}, resolved.configs["app-config"])
 }
 
@@ -174,29 +147,14 @@ func TestResourceReconcilerUsesRotatedNameOnce(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("v2"), 0o600), "write config")
 
 	const rotatedName = "demo-app-config-abc123"
-	created := false
-	createCalls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		path := dockerAPIPath(req.URL.Path)
-		switch {
-		case req.Method == http.MethodGet && path == "/configs" && !created:
-			_ = json.MarshalWrite(w, []any{})
-		case req.Method == http.MethodGet && path == "/configs":
-			_ = json.MarshalWrite(w, []dockerswarm.Config{{
-				ID:   "rotated-id",
-				Spec: dockerswarm.ConfigSpec{Annotations: dockerswarm.Annotations{Name: rotatedName}},
-			}})
-		case req.Method == http.MethodPost && path == "/configs/create":
-			createCalls++
-			created = true
-			_ = json.MarshalWrite(w, map[string]string{"ID": "rotated-id"})
-		default:
-			http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
-		}
-	}))
-	t.Cleanup(server.Close)
-
-	reconciler := newResourceReconciler(swarm.NewSwarm(newDockerTestClient(t, server)))
+	configs := swarm.NewMockConfigManager(gomock.NewController(t))
+	managers := &swarm.Swarm{Configs: configs}
+	gomock.InOrder(
+		configs.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil),
+		configs.EXPECT().Create(gomock.Any(), gomock.Any()).Return("rotated-id", nil),
+		configs.EXPECT().List(gomock.Any(), gomock.Any()).Return([]swarm.Config{{ID: "rotated-id", Name: rotatedName}}, nil),
+	)
+	reconciler := newResourceReconciler(managers)
 	objects := compose.Configs{
 		"app-config": {Alias: "app-config", Name: rotatedName, File: "config.yaml", Data: []byte("v2")},
 	}
@@ -206,7 +164,6 @@ func TestResourceReconcilerUsesRotatedNameOnce(t *testing.T) {
 	second, err := reconciler.Reconcile(context.Background(), "demo", objects, nil, nil)
 	require.NoError(t, err, "second reconcile")
 
-	assert.Equal(t, 1, createCalls, "rotated resource must be created once")
 	assert.Equal(t, ResolvedResource{ID: "rotated-id", Name: rotatedName}, first.configs["app-config"])
 	assert.Equal(t, first.configs["app-config"], second.configs["app-config"], "all consumers must reuse one rotated resource")
 }
@@ -215,27 +172,16 @@ func TestDeployStackInitJobFailureDoesNotDeleteResources(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("new"), 0o600), "write config")
 
-	deleteCalls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		path := dockerAPIPath(req.URL.Path)
-		switch {
-		case req.Method == http.MethodGet && path == "/configs":
-			_ = json.MarshalWrite(w, []any{})
-		case req.Method == http.MethodPost && path == "/configs/create":
-			_ = json.MarshalWrite(w, map[string]string{"ID": "new-id"})
-		case req.Method == http.MethodDelete:
-			deleteCalls++
-		default:
-			http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
-		}
-	}))
-	t.Cleanup(server.Close)
-
+	configs := swarm.NewMockConfigManager(gomock.NewController(t))
+	managers := &swarm.Swarm{Configs: configs}
+	configs.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
+	configs.EXPECT().Create(gomock.Any(), gomock.Any()).Return("new-id", nil)
+	// No Remove expectation. Failed Init Jobs must leave existing resources intact.
 	initErr := errors.New("migration failed")
 	initJobs := &fakeInitJobExecutor{errAt: 1, err: initErr}
 
 	deployer := &Deployer{secretResolver: newTestSecretResolver(),
-		resources:     newResourceReconciler(swarm.NewSwarm(newDockerTestClient(t, server))),
+		resources:     newResourceReconciler(managers),
 		initJobRunner: initJobs,
 		serviceWaiter: newSuccessfulServiceWaiter(t),
 	}
@@ -259,38 +205,20 @@ func TestDeployStackInitJobFailureDoesNotDeleteResources(t *testing.T) {
 		Desired:           desired, TargetServices: desired.Services.Names(),
 	})
 	require.ErrorIs(t, err, initErr, "init job failure must be preserved")
-	assert.Zero(t, deleteCalls, "old resources must not be pruned when init job fails")
+
 }
 
 func TestResourceReconcilerListsMultipleResourcesInBulk(t *testing.T) {
-	configListCalls := 0
-	secretListCalls := 0
-	inspectCalls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		path := dockerAPIPath(req.URL.Path)
-		switch {
-		case req.Method == http.MethodGet && path == "/configs":
-			configListCalls++
-			_ = json.MarshalWrite(w, []dockerswarm.Config{
-				{ID: "config-a-id", Spec: dockerswarm.ConfigSpec{Annotations: dockerswarm.Annotations{Name: "demo_config-a"}}},
-				{ID: "config-b-id", Spec: dockerswarm.ConfigSpec{Annotations: dockerswarm.Annotations{Name: "demo_config-b"}}},
-			})
-		case req.Method == http.MethodGet && path == "/secrets":
-			secretListCalls++
-			_ = json.MarshalWrite(w, []dockerswarm.Secret{
-				{ID: "secret-a-id", Spec: dockerswarm.SecretSpec{Annotations: dockerswarm.Annotations{Name: "demo_secret-a", Labels: map[string]string{"com.docker.stack.namespace": "demo"}}}},
-				{ID: "secret-b-id", Spec: dockerswarm.SecretSpec{Annotations: dockerswarm.Annotations{Name: "demo_secret-b", Labels: map[string]string{"com.docker.stack.namespace": "demo"}}}},
-			})
-		case req.Method == http.MethodGet:
-			inspectCalls++
-			http.Error(w, `{"message":"inspect must not be called"}`, http.StatusInternalServerError)
-		default:
-			http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
-		}
-	}))
-	t.Cleanup(server.Close)
-
-	resolved, err := newResourceReconciler(swarm.NewSwarm(newDockerTestClient(t, server))).Reconcile(
+	ctrl := gomock.NewController(t)
+	configs := swarm.NewMockConfigManager(ctrl)
+	secrets := swarm.NewMockSecretManager(ctrl)
+	managers := &swarm.Swarm{Configs: configs, Secrets: secrets}
+	configs.EXPECT().List(gomock.Any(), gomock.Any()).Return([]swarm.Config{{ID: "config-a-id", Name: "demo_config-a"}, {ID: "config-b-id", Name: "demo_config-b"}}, nil)
+	secrets.EXPECT().List(gomock.Any(), gomock.Any()).Return([]swarm.Secret{
+		{ID: "secret-a-id", Name: "demo_secret-a", Labels: map[string]string{"com.docker.stack.namespace": "demo"}},
+		{ID: "secret-b-id", Name: "demo_secret-b", Labels: map[string]string{"com.docker.stack.namespace": "demo"}},
+	}, nil)
+	resolved, err := newResourceReconciler(managers).Reconcile(
 		context.Background(),
 		"demo",
 		compose.Configs{
@@ -305,9 +233,6 @@ func TestResourceReconcilerListsMultipleResourcesInBulk(t *testing.T) {
 	)
 	require.NoError(t, err, "reconcile resources")
 
-	assert.Equal(t, 1, configListCalls, "configs must be loaded in one request")
-	assert.Equal(t, 1, secretListCalls, "secrets must be loaded in one request")
-	assert.Zero(t, inspectCalls, "individual resource inspect must not be used")
 	assert.Equal(t, "config-a-id", resolved.configs["config-a"].ID)
 	assert.Equal(t, "config-b-id", resolved.configs["config-b"].ID)
 	assert.Equal(t, "secret-a-id", resolved.secrets["secret-a"].ID)
@@ -318,31 +243,24 @@ func TestResourceReconcilerPreservesComposeResourceOptions(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.txt"), []byte("config-data"), 0o600), "write config")
 
-	var createdConfig dockerswarm.ConfigSpec
-	var createdSecret dockerswarm.SecretSpec
-	var handlerErr error
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		path := dockerAPIPath(req.URL.Path)
-		switch {
-		case req.Method == http.MethodGet && (path == "/configs" || path == "/secrets"):
-			_ = json.MarshalWrite(w, []any{})
-		case req.Method == http.MethodPost && path == "/configs/create":
-			if decodeErr := json.UnmarshalRead(req.Body, &createdConfig); handlerErr == nil {
-				handlerErr = decodeErr
-			}
-			_ = json.MarshalWrite(w, map[string]string{"ID": "config-id"})
-		case req.Method == http.MethodPost && path == "/secrets/create":
-			if decodeErr := json.UnmarshalRead(req.Body, &createdSecret); handlerErr == nil {
-				handlerErr = decodeErr
-			}
-			_ = json.MarshalWrite(w, map[string]string{"ID": "secret-id"})
-		default:
-			http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
-		}
-	}))
-	t.Cleanup(server.Close)
+	ctrl := gomock.NewController(t)
+	configs := swarm.NewMockConfigManager(ctrl)
+	secrets := swarm.NewMockSecretManager(ctrl)
+	managers := &swarm.Swarm{Configs: configs, Secrets: secrets}
 
-	_, err := newResourceReconciler(swarm.NewSwarm(newDockerTestClient(t, server))).Reconcile(
+	var createdConfig swarm.CreateConfigRequest
+	var createdSecret swarm.CreateSecretRequest
+	configs.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
+	secrets.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
+	configs.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req swarm.CreateConfigRequest) (string, error) {
+		createdConfig = req
+		return "config-id", nil
+	})
+	secrets.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req swarm.CreateSecretRequest) (string, error) {
+		createdSecret = req
+		return "secret-id", nil
+	})
+	_, err := newResourceReconciler(managers).Reconcile(
 		context.Background(),
 		"demo",
 		compose.Configs{
@@ -366,41 +284,40 @@ func TestResourceReconcilerPreservesComposeResourceOptions(t *testing.T) {
 		nil,
 	)
 	require.NoError(t, err, "reconcile resources")
-	require.NoError(t, handlerErr, "decode create spec")
 
 	assert.Equal(t, "demo_app-config", createdConfig.Name)
 	assert.Equal(t, []byte("config-data"), createdConfig.Data)
 	assert.Equal(t, map[string]string{"purpose": "init", "com.docker.stack.namespace": "demo"}, createdConfig.Labels)
-	require.NotNil(t, createdConfig.Templating, "config template driver must be preserved")
-	assert.Equal(t, "golang", createdConfig.Templating.Name)
+
+	assert.Equal(t, "golang", createdConfig.TemplateDriver)
 
 	assert.Equal(t, "demo_app-secret", createdSecret.Name)
 	assert.Empty(t, createdSecret.Data, "driver-backed secrets must not contain file data")
 	assert.Equal(t, map[string]string{"sensitivity": "high", "com.docker.stack.namespace": "demo"}, createdSecret.Labels)
-	require.NotNil(t, createdSecret.Driver, "secret driver must be preserved")
-	assert.Equal(t, "vault", createdSecret.Driver.Name)
-	assert.Equal(t, map[string]string{"key": "apps/demo"}, createdSecret.Driver.Options)
-	require.NotNil(t, createdSecret.Templating, "secret template driver must be preserved")
-	assert.Equal(t, "golang", createdSecret.Templating.Name)
+
+	assert.Equal(t, "vault", createdSecret.Driver)
+	assert.Equal(t, map[string]string{"key": "apps/demo"}, createdSecret.DriverOptions)
+
+	assert.Equal(t, "golang", createdSecret.TemplateDriver)
 }
 
 func TestResourceReconcilerDoesNotCreateMissingExternalResource(t *testing.T) {
 	tests := []struct {
-		name       string
-		listPath   string
+		name string
+
 		configs    compose.Configs
 		secrets    compose.Secrets
 		errorMatch string
 	}{
 		{
-			name:       "config",
-			listPath:   "/configs",
+			name: "config",
+
 			configs:    compose.Configs{"external-config": {Alias: "external-config", External: true}},
 			errorMatch: "external config external-config does not exist",
 		},
 		{
-			name:       "secret",
-			listPath:   "/secrets",
+			name: "secret",
+
 			secrets:    compose.Secrets{"external-secret": {Alias: "external-secret", External: true}},
 			errorMatch: "external secret external-secret does not exist",
 		},
@@ -408,22 +325,17 @@ func TestResourceReconcilerDoesNotCreateMissingExternalResource(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			createCalls := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				path := dockerAPIPath(req.URL.Path)
-				switch {
-				case req.Method == http.MethodGet && path == tt.listPath:
-					_ = json.MarshalWrite(w, []any{})
-				case req.Method == http.MethodPost:
-					createCalls++
-					http.Error(w, `{"message":"external resource must not be created"}`, http.StatusInternalServerError)
-				default:
-					http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
-				}
-			}))
-			t.Cleanup(server.Close)
+			ctrl := gomock.NewController(t)
+			configs := swarm.NewMockConfigManager(ctrl)
+			secrets := swarm.NewMockSecretManager(ctrl)
+			managers := &swarm.Swarm{Configs: configs, Secrets: secrets}
 
-			_, err := newResourceReconciler(swarm.NewSwarm(newDockerTestClient(t, server))).Reconcile(
+			if tt.name == "config" {
+				configs.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
+			} else {
+				secrets.EXPECT().List(gomock.Any(), gomock.Any()).Return(nil, nil)
+			}
+			_, err := newResourceReconciler(managers).Reconcile(
 				context.Background(),
 				"demo",
 				tt.configs,
@@ -431,32 +343,7 @@ func TestResourceReconcilerDoesNotCreateMissingExternalResource(t *testing.T) {
 				nil,
 			)
 			require.ErrorContains(t, err, tt.errorMatch)
-			assert.Zero(t, createCalls, "external resources must never be created")
+
 		})
 	}
-}
-
-func newDockerTestClient(t *testing.T, server *httptest.Server) *client.Client {
-	t.Helper()
-
-	dockerClient, err := client.NewClientWithOpts(
-		client.WithHost(server.URL),
-		client.WithHTTPClient(server.Client()),
-		client.WithVersion("1.41"),
-	)
-	require.NoError(t, err, "create Docker client")
-	t.Cleanup(func() {
-		require.NoError(t, dockerClient.Close(), "close Docker client")
-	})
-
-	return dockerClient
-}
-
-func dockerAPIPath(path string) string {
-	parts := strings.SplitN(strings.TrimPrefix(path, "/"), "/", 2)
-	if len(parts) == 2 && strings.HasPrefix(parts[0], "v") {
-		return "/" + parts[1]
-	}
-
-	return path
 }

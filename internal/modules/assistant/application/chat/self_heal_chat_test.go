@@ -1,17 +1,13 @@
 package chat
 
 import (
-	"encoding/json/v2"
-	"net/http"
-	"net/http/httptest"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -20,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
@@ -70,21 +67,16 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 				requests.Add(1)
-				w.Header().Set("Content-Type", "application/json")
+
 				if len(tc.allow) > 0 && requests.Load() == 2 {
-					writeChatResponse(t, w, "This operation is forbidden by `assistant.tools`.", nil)
-					return
+					return chatResponse("This operation is forbidden by `assistant.tools`.", nil)
 				}
-				assert.NoError(t, json.MarshalWrite(w, map[string]any{
-					"choices": []map[string]any{{"message": map[string]any{
-						"tool_calls": []map[string]any{modelToolCall("op-sh", engine.OperationPrepareToolName, `{"type":"service_self_heal_disable","stack":"jobs","service":"backup"}`)},
-					}}},
-				}))
-			}))
-			defer server.Close()
-			service, repo, commit := newSelfHealChat(t, server.URL, tc.language, tc.allow)
+				return chatResponse("", []domain.ModelToolCall{modelToolCall("op-sh", engine.OperationPrepareToolName, `{"type":"service_self_heal_disable","stack":"jobs","service":"backup"}`)})
+			})
+
+			service, repo, commit := newSelfHealChat(t, model, tc.language, tc.allow)
 			base := commit(tc.initial)
 			assertNoProposal := func() {
 				t.Helper()
@@ -163,7 +155,7 @@ func TestDisableSelfHealThroughChat(t *testing.T) {
 }
 
 func newSelfHealChat(
-	t *testing.T, baseURL, language string, allowed []string,
+	t *testing.T, model domain.Completer, language string, allowed []string,
 ) (*Service, *gogit.Repository, func(string) plumbing.Hash) {
 	t.Helper()
 	dir := t.TempDir()
@@ -218,6 +210,6 @@ func newSelfHealChat(
 		ConversationHistory: assistantrepository.NewConversationHistoryRepository(db),
 		PrepareSelfHeal:     selfHeal.Prepare,
 	}, newTestConversationStorage(), catalog,
-		newTestModelProvider(baseURL, "", ""), executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
+		model, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 	return service, repo, commit
 }

@@ -54,7 +54,7 @@ func TestServiceManagerScaling(t *testing.T) {
 				EndpointSpec:   &dockerswarm.EndpointSpec{Mode: dockerswarm.ResolutionModeVIP},
 			}
 			updates := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch req.Method {
 				case http.MethodGet:
@@ -76,7 +76,7 @@ func TestServiceManagerScaling(t *testing.T) {
 					t.Errorf("unexpected method: %s", req.Method)
 				}
 			}))
-			t.Cleanup(server.Close)
+
 			manager := newServiceManager(newTestDockerClient(t, server))
 			if tc.byReference {
 				require.NoError(t, manager.Scale(t.Context(), NewServiceReference(stack, "api"), tc.target))
@@ -109,12 +109,12 @@ func TestServiceManagerScaleUnsupportedModes(t *testing.T) {
 		modeName, _ := resolveServiceDeployMode(mode)
 		t.Run(modeName, func(t *testing.T) {
 			t.Parallel()
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				assert.Equal(t, http.MethodGet, req.Method)
 				w.Header().Set("Content-Type", "application/json")
 				require.NoError(t, json.MarshalWrite(w, dockerswarm.Service{Spec: dockerswarm.ServiceSpec{Mode: mode}}, jsonv1.DefaultOptionsV1()))
 			}))
-			t.Cleanup(server.Close)
+
 			_, err := newServiceManager(newTestDockerClient(t, server)).ScaleByID(t.Context(), "id", 2)
 			require.ErrorIs(t, err, ErrServiceModeUnsupported)
 		})
@@ -140,7 +140,7 @@ func TestServiceManagerScaleDockerErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			updates := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				status := tc.inspectStatus
 				if req.Method == http.MethodPost {
@@ -156,7 +156,7 @@ func TestServiceManagerScaleDockerErrors(t *testing.T) {
 				require.NoError(t, json.MarshalWrite(w, dockerswarm.Service{ID: "id",
 					Spec: dockerswarm.ServiceSpec{Mode: dockerswarm.ServiceMode{Replicated: &dockerswarm.ReplicatedService{Replicas: &previous}}}}))
 			}))
-			t.Cleanup(server.Close)
+
 			_, err := newServiceManager(newTestDockerClient(t, server)).ScaleByID(t.Context(), "id", 2)
 			require.Error(t, err)
 			if tc.want != nil {

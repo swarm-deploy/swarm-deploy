@@ -1,13 +1,12 @@
 package handlers
 
 import (
+	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
@@ -63,13 +62,12 @@ func TestListDSNSuggestions(t *testing.T) {
 			// No Docker calls are expected; suggestions must work from catalog data alone.
 			inspector := swarm.NewMockServiceManager(gomock.NewController(t))
 			h := &handler{services: services, serviceInspector: inspector}
-			server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+			response, err := h.ListDSNSuggestions(t.Context())
 			require.NoError(t, err)
-			recorder := httptest.NewRecorder()
-			server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/secrets/suggestions/dsn", nil))
-			require.Equal(t, http.StatusOK, recorder.Code)
-			assert.JSONEq(t, tc.want, recorder.Body.String())
-			assert.NotContains(t, recorder.Body.String(), "must-not-leak")
+			encoded, err := json.Marshal(response)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.want, string(encoded))
+			assert.NotContains(t, string(encoded), "must-not-leak")
 		})
 	}
 }

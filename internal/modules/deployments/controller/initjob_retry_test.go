@@ -1,13 +1,10 @@
 package controller
 
 import (
-	"io"
-	"net/http"
-	"net/http/httptest"
+	"errors"
 	"testing"
 	"time"
 
-	"github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
@@ -16,58 +13,27 @@ import (
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"go.uber.org/mock/gomock"
 )
 
 func TestInitJobCreationFailureRetryEligibilityPersistsAcrossRestart(t *testing.T) {
 	for _, tc := range []struct {
-		name                                   string
-		status                                 int
-		retryable                              bool
-		dropConnection, closeServer, tlsServer bool
+		name      string
+		retryable bool
 	}{
-		{name: "unavailable", status: http.StatusServiceUnavailable, retryable: true},
-		{name: "invalid", status: http.StatusBadRequest},
-		{name: "server error", status: http.StatusInternalServerError},
-		{name: "dropped connection", dropConnection: true, retryable: true},
-		{name: "connection refused", closeServer: true, retryable: true},
-		{name: "invalid TLS", tlsServer: true},
+		{"unavailable", true},
+		{"invalid", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("DOCKER_AUTH_CONFIG", "")
 			t.Setenv("DOCKER_CONFIG", t.TempDir())
-			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				assert.Equal(t, http.MethodPost, r.Method)
-				assert.Equal(t, "/v1.48/services/create", r.URL.Path)
-				if tc.dropConnection {
-					_, readErr := io.Copy(io.Discard, r.Body)
-					require.NoError(t, readErr)
-					conn, _, hijackErr := http.NewResponseController(w).Hijack()
-					require.NoError(t, hijackErr)
-					require.NoError(t, conn.Close())
-					return
-				}
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(tc.status)
-				_, _ = w.Write([]byte(`{"message":"Docker API failure"}`))
-			}))
-			scheme := "http"
-			if tc.tlsServer {
-				server.StartTLS()
-				scheme = "https"
-			} else {
-				server.Start()
+			cause := errors.New("Docker API failure")
+			if tc.retryable {
+				cause = swarm.NewDockerUnavailableError(cause)
 			}
-			t.Cleanup(server.Close)
-			dockerClient, err := client.NewClientWithOpts(
-				client.WithHost(server.URL), client.WithScheme(scheme), client.WithVersion("1.48"),
-			)
-			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, dockerClient.Close()) })
-			if tc.closeServer {
-				server.Close()
-			}
-			runner := initjob.NewInitJobRunner(swarm.NewSwarm(dockerClient),
-				time.Millisecond, time.Second, &metrics.NopDeploys{})
+			manager := swarm.NewMockServiceManager(gomock.NewController(t))
+			manager.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any()).Return("", cause)
+			runner := initjob.NewInitJobRunner(&swarm.Swarm{Services: manager}, time.Millisecond, time.Second, &metrics.NopDeploys{})
 			_, creationErr := runner.Run(t.Context(), initjob.Spec{StackName: "app", ServiceName: "api",
 				Job: compose.InitJob{Name: "migrate", Image: "busybox:1.36"}})
 			require.Error(t, creationErr)

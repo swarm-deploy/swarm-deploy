@@ -184,7 +184,7 @@ func TestTelegramLifecycleOperations(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var paths []string
 			var bodies []map[string]any
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				paths = append(paths, strings.TrimPrefix(r.URL.Path, "/bot123:token"))
 				var body map[string]any
 				require.NoError(t, json.UnmarshalRead(r.Body, &body))
@@ -196,11 +196,12 @@ func TestTelegramLifecycleOperations(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":71}}`))
 			}))
-			defer server.Close()
+
 			notifier, err := newTelegramNotifier("test", "123:token", "-100", &dispatcher.NopDispatcher{}, TelegramOptions{
-				Message: "{{ .Title }}", Retries: 1, APIBaseURL: server.URL, ChatThreadID: 7,
+				Message: "{{ .Title }}", Retries: 1, APIBaseURL: "https://telegram.invalid", ChatThreadID: 7,
 			})
 			require.NoError(t, err)
+			notifier.client = server.Client()
 			receipt, err := notifier.Notify(t.Context(), tt.message)
 			if tt.wantErr {
 				require.Error(t, err)
@@ -227,18 +228,19 @@ func TestTelegramLifecycleOperations(t *testing.T) {
 
 func TestTelegramSendsActions(t *testing.T) {
 	requests := make(chan map[string]jsontext.Value, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]jsontext.Value
 		if assert.NoError(t, json.UnmarshalRead(r.Body, &body)) {
 			requests <- body
 		}
 		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":71}}`))
 	}))
-	t.Cleanup(server.Close)
+
 	notifier, err := newTelegramNotifier("ops", "123:token", "-100", &dispatcher.NopDispatcher{}, TelegramOptions{
-		Message: "{{ .StackName }} deployed", Retries: 1, APIBaseURL: server.URL,
+		Message: "{{ .StackName }} deployed", Retries: 1, APIBaseURL: "https://telegram.invalid",
 	})
 	require.NoError(t, err)
+	notifier.client = server.Client()
 	payload := map[string]string{"StackName": "web"}
 	_, err = notifier.Notify(t.Context(), Message{Payload: payload, Actions: []notificationactions.Action{
 		{Text: "Open deployment", URL: "https://example.com/deployments?deployment_id=dep-1"},
@@ -300,13 +302,14 @@ func disableTelegramRetryDelay(notifier *TelegramNotifier) {
 }
 
 func TestTelegramStructuredDiagnostics(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		_, _ = w.Write([]byte(`{"ok":false,"error_code":429,"description":"token=do-not-log","parameters":{"retry_after":17}}`))
 	}))
-	defer server.Close()
-	notifier, err := newTelegramNotifier("ops", "123:token", "-100", &dispatcher.NopDispatcher{}, TelegramOptions{Message: "{{ .Title }}", Retries: 1, APIBaseURL: server.URL})
+
+	notifier, err := newTelegramNotifier("ops", "123:token", "-100", &dispatcher.NopDispatcher{}, TelegramOptions{Message: "{{ .Title }}", Retries: 1, APIBaseURL: "https://telegram.invalid"})
 	require.NoError(t, err)
+	notifier.client = server.Client()
 	_, err = notifier.Notify(t.Context(), Message{Payload: map[string]string{"Title": "test"}})
 	require.Error(t, err)
 	var apiErr *telegramAPIError

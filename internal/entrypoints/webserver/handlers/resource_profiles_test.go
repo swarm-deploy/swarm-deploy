@@ -1,8 +1,7 @@
 package handlers
 
 import (
-	"net/http"
-	"net/http/httptest"
+	"encoding/json/v2"
 	"testing"
 	"time"
 
@@ -17,7 +16,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestResourceProfileHTTPEndpoints(t *testing.T) {
+func TestResourceProfileResponses(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	reader := journalmock.NewMockResourceProfileReader(ctrl)
 	services := swarm.NewMockServiceManager(ctrl)
@@ -47,59 +46,51 @@ func TestResourceProfileHTTPEndpoints(t *testing.T) {
 		Containers: []domain.TopConsumer{{Container: domain.ContainerMetadata{Kind: "standalone", WorkloadName: "noisy"}, OOMKills: 3}},
 	}, nil)
 	h := &handler{profiles: usecase.NewResourceProfiles(reader, nil, services, nodes)}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	profile, err := h.GetServiceResourceProfile(t.Context(), generated.GetServiceResourceProfileParams{Service: "api"})
 	require.NoError(t, err)
-	for _, tc := range []struct {
-		url  string
-		want []string
-	}{
-		{"/api/v1/swarm/services/api/resource-profile", []string{`"cpu_limit":1`, `"mem_limit_mb":512`, `"cpu_reservation":0.25`, `"mem_reservation_mb":128`, `"replicas":2`, `"cpu_p95":0.5`, `"mem_trend":"MONOTONIC_GROWTH"`, `"eligible_nodes_count":1`, `"min_free_mem_mb":256`}},
-		{"/api/v1/swarm/tasks/task-1/resource-timeline?window=7d", []string{`"kind":"swarm_task"`, `"task_id":"task-1"`, `"oom_kills":1`, `"mem_max_mb":512`}},
-		{"/api/v1/nodes/node-1/top-consumers?limit=3&sortBy=oom_kills", []string{`"kind":"standalone"`, `"workload_name":"noisy"`, `"oom_kills":3`}},
+	body, err := json.Marshal(profile)
+	require.NoError(t, err)
+	for _, want := range []string{
+		`"cpu_limit":1`, `"mem_limit_mb":512`,
+		`"cpu_reservation":0.25`, `"mem_reservation_mb":128`, `"replicas":2`, `"cpu_p95":0.5`,
+		`"mem_trend":"MONOTONIC_GROWTH"`, `"eligible_nodes_count":1`, `"min_free_mem_mb":256`,
 	} {
-		t.Run(tc.url, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			for _, want := range tc.want {
-				assert.Contains(t, rec.Body.String(), want)
-			}
-		})
+		assert.Contains(t, string(body), want)
+	}
+	timeline, err := h.GetTaskResourceTimeline(t.Context(), generated.GetTaskResourceTimelineParams{TaskId: "task-1", Window: generated.NewOptGetTaskResourceTimelineWindow("7d")})
+	require.NoError(t, err)
+	body, err = json.Marshal(timeline)
+	require.NoError(t, err)
+	for _, want := range []string{`"kind":"swarm_task"`, `"task_id":"task-1"`, `"oom_kills":1`, `"mem_max_mb":512`} {
+		assert.Contains(t, string(body), want)
+	}
+	consumers, err := h.GetNodeTopConsumers(t.Context(), generated.GetNodeTopConsumersParams{
+		NodeId: "node-1",
+		Limit:  generated.NewOptInt32(3),
+		SortBy: generated.NewOptGetNodeTopConsumersSortBy("oom_kills"),
+	})
+	require.NoError(t, err)
+	body, err = json.Marshal(consumers)
+	require.NoError(t, err)
+	for _, want := range []string{`"kind":"standalone"`, `"workload_name":"noisy"`, `"oom_kills":3`} {
+		assert.Contains(t, string(body), want)
 	}
 }
-
-func TestResourceProfileHTTPDisabledAndErrors(t *testing.T) {
+func TestResourceProfileDisabledAndErrors(t *testing.T) {
 	h := &handler{}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-	for _, tc := range []struct {
-		url    string
-		status int
-	}{
-		{"/api/v1/swarm/services/api/resource-profile", 404},
-		{"/api/v1/swarm/tasks/task-1/resource-timeline", 404},
-		{"/api/v1/nodes/node-1/top-consumers", 404},
-		{"/api/v1/swarm/services/api/resource-profile?window=2h", 400},
-		{"/api/v1/nodes/node-1/top-consumers?sortBy=bad", 400},
-		{"/api/v1/nodes/node-1/top-consumers?limit=0", 400},
-	} {
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
-		assert.Equal(t, tc.status, rec.Code, tc.url+": "+rec.Body.String())
-	}
+	_, err := h.GetServiceResourceProfile(t.Context(), generated.GetServiceResourceProfileParams{Service: "api"})
+	assertHTTPStatusError(t, err, 404)
+	_, err = h.GetTaskResourceTimeline(t.Context(), generated.GetTaskResourceTimelineParams{TaskId: "task-1"})
+	assertHTTPStatusError(t, err, 404)
+	_, err = h.GetNodeTopConsumers(t.Context(), generated.GetNodeTopConsumersParams{NodeId: "node-1"})
+	assertHTTPStatusError(t, err, 404)
 	reader := journalmock.NewMockResourceProfileReader(gomock.NewController(t))
 	h.profiles = usecase.NewResourceProfiles(reader, nil, nil, nil)
 	reader.EXPECT().GetContainerTimeline(gomock.Any(), "missing", "", 24*time.Hour).Return(domain.ContainerTimeline{}, domain.ErrResourceProfileNotFound)
 	reader.EXPECT().GetNodeTopConsumers(gomock.Any(), "node-1", time.Hour, 10, domain.ConsumerSortMemory).Return(domain.NodeTopConsumers{}, domain.ErrJournalUnavailable)
-	for _, tc := range []struct {
-		url    string
-		status int
-	}{
-		{"/api/v1/swarm/tasks/missing/resource-timeline", 404},
-		{"/api/v1/nodes/node-1/top-consumers", 502},
-	} {
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
-		assert.Equal(t, tc.status, rec.Code, rec.Body.String())
-	}
+
+	_, err = h.GetTaskResourceTimeline(t.Context(), generated.GetTaskResourceTimelineParams{TaskId: "missing"})
+	assertHTTPStatusError(t, err, 404)
+	_, err = h.GetNodeTopConsumers(t.Context(), generated.GetNodeTopConsumersParams{NodeId: "node-1"})
+	assertHTTPStatusError(t, err, 502)
 }

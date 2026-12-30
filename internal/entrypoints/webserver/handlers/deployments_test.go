@@ -1,12 +1,12 @@
+//go:generate go run -mod=mod go.uber.org/mock/mockgen -destination=mock_response_writer_test.go -package=handlers net/http ResponseWriter
+
 package handlers
 
 import (
 	"context"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -20,6 +20,7 @@ import (
 	eventbus "github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
+	"go.uber.org/mock/gomock"
 )
 
 func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
@@ -97,16 +98,15 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 	}
 	assert.NotContains(t, string(encoded), "credential=secret", "raw logs must not be included in deployment details")
 
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-	recorder := httptest.NewRecorder()
-	requestPath := "/api/v1/deployments/" + attempt.DeploymentID + "/attempts/" + attempt.ID + "/init-jobs/1/logs"
-	server.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodGet, requestPath, nil))
-	assert.Equal(t, http.StatusOK, recorder.Code)
-	assert.Equal(t, "application/octet-stream", recorder.Header().Get("Content-Type"))
-	assert.Equal(t, "private, no-store", recorder.Header().Get("Cache-Control"))
-	assert.Equal(t, []byte("raw <script>credential=secret</script>\x00"), recorder.Body.Bytes())
-
+	headers := make(http.Header)
+	writer := NewMockResponseWriter(gomock.NewController(t))
+	writer.EXPECT().Header().Return(headers).AnyTimes()
+	writer.EXPECT().WriteHeader(http.StatusOK)
+	logs := []byte("raw <script>credential=secret</script>\x00")
+	writer.EXPECT().Write(logs).Return(len(logs), nil)
+	require.NoError(t, h.GetDeploymentInitJobLogs(ctx, generated.GetDeploymentInitJobLogsParams{ID: attempt.DeploymentID, AttemptID: attempt.ID, Ordinal: 1}, writer))
+	assert.Equal(t, "application/octet-stream", headers.Get("Content-Type"))
+	assert.Equal(t, "private, no-store", headers.Get("Cache-Control"))
 	for _, tc := range []struct {
 		deployment, attempt string
 		ordinal             int
@@ -117,12 +117,9 @@ func TestDeploymentAPIReadsAttemptsWithoutHistory(t *testing.T) {
 		{attempt.DeploymentID, attempt.ID, 99, "deployment_not_found"},
 		{attempt.DeploymentID, attempt.ID, 2, "deployment_logs_unavailable"},
 	} {
-		path := fmt.Sprintf("/api/v1/deployments/%s/attempts/%s/init-jobs/%d/logs", tc.deployment, tc.attempt, tc.ordinal)
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
-		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-		var failure generated.ErrorResponse
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
+		err := h.GetDeploymentInitJobLogs(ctx, generated.GetDeploymentInitJobLogsParams{ID: tc.deployment, AttemptID: tc.attempt, Ordinal: tc.ordinal}, writer)
+		assertHTTPStatusError(t, err, http.StatusNotFound)
+		failure := h.NewError(ctx, err).Response
 		assert.Equal(t, tc.code, failure.ErrorCode)
 		assert.NotEmpty(t, failure.ErrorMessage)
 	}

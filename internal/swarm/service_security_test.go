@@ -43,7 +43,7 @@ func TestServiceSecurityAPIVersion(t *testing.T) {
 				TaskTemplate: dockerswarm.TaskSpec{ContainerSpec: &dockerswarm.ContainerSpec{Image: "alpine", Privileges: tc.privileges}},
 			}
 			var writes atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case r.URL.Path == "/_ping":
@@ -60,8 +60,8 @@ func TestServiceSecurityAPIVersion(t *testing.T) {
 					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 				}
 			}))
-			t.Cleanup(server.Close)
-			opts := []client.Opt{client.WithHost(server.URL), client.WithHTTPClient(server.Client()), client.WithAPIVersionNegotiation()}
+
+			opts := []client.Opt{client.WithHost("http://docker.invalid"), client.WithHTTPClient(server.Client()), client.WithAPIVersionNegotiation()}
 			if tc.pinned {
 				opts = append(opts, client.WithVersion(tc.version))
 			}

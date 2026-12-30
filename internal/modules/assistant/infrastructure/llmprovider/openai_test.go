@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	openai "github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
@@ -23,7 +24,8 @@ func TestCompleteReasoningEffort(t *testing.T) {
 	for _, effort := range []string{"", "none", "minimal", "low", "medium", "high", "xhigh", "max"} {
 		t.Run("effort="+effort, func(t *testing.T) {
 			requests := make(chan map[string]any, 1)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "org-test", r.Header.Get("OpenAI-Organization"))
 				assert.Equal(t, "/chat/completions", r.URL.Path)
 				var request map[string]any
 				assert.NoError(t, json.UnmarshalRead(r.Body, &request))
@@ -32,9 +34,8 @@ func TestCompleteReasoningEffort(t *testing.T) {
 				_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
 				assert.NoError(t, err)
 			}))
-			defer server.Close()
 
-			client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+			client := newTestOpenAI(server)
 			_, err := client.Complete(t.Context(), domain.CompletionRequest{
 				Model: "test-model", ReasoningEffort: effort,
 				Messages: []domain.ModelMessage{{Role: "user", Content: "test"}},
@@ -54,7 +55,7 @@ func TestCompleteReasoningEffort(t *testing.T) {
 
 func TestCompleteSendsStrictJSONSchemaOutput(t *testing.T) {
 	requests := make(chan []byte, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestBody, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
 		requests <- requestBody
@@ -62,10 +63,9 @@ func TestCompleteSendsStrictJSONSchemaOutput(t *testing.T) {
 		_, err = fmt.Fprint(w, `{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}`)
 		assert.NoError(t, err)
 	}))
-	defer server.Close()
 
 	schema := jsonv1.RawMessage(`{"type":"object","properties":{"route":{"type":"string"},"capabilities":{"type":"array"},"operation":{"type":"object"},"scoped_request":{"type":"string"}},"required":["route","capabilities","operation","scoped_request"],"additionalProperties":false}`)
-	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	client := newTestOpenAI(server)
 	_, err := client.Complete(t.Context(), domain.CompletionRequest{
 		Model:    "test-model",
 		Messages: []domain.ModelMessage{{Role: "user", Content: "test"}},
@@ -99,7 +99,7 @@ func TestCompleteSendsStrictJSONSchemaOutput(t *testing.T) {
 
 func TestCompleteOmitsResponseFormatWithoutSchema(t *testing.T) {
 	requests := make(chan map[string]any, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request map[string]any
 		require.NoError(t, json.UnmarshalRead(r.Body, &request))
 		requests <- request
@@ -107,9 +107,8 @@ func TestCompleteOmitsResponseFormatWithoutSchema(t *testing.T) {
 		_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
 		assert.NoError(t, err)
 	}))
-	defer server.Close()
 
-	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	client := newTestOpenAI(server)
 	_, err := client.Complete(t.Context(), domain.CompletionRequest{
 		Model: "test-model", Messages: []domain.ModelMessage{{Role: "user", Content: "test"}},
 	})
@@ -118,14 +117,13 @@ func TestCompleteOmitsResponseFormatWithoutSchema(t *testing.T) {
 }
 
 func TestCompletePreservesRefusalAndFinishReason(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, err := fmt.Fprint(w, `{"choices":[{"message":{"content":"","refusal":"cannot comply"},"finish_reason":"content_filter"}],"usage":{"prompt_tokens":9,"completion_tokens":2,"total_tokens":11}}`)
 		assert.NoError(t, err)
 	}))
-	defer server.Close()
 
-	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	client := newTestOpenAI(server)
 	response, err := client.Complete(t.Context(), domain.CompletionRequest{Model: "test-model"})
 	require.NoError(t, err)
 	assert.Equal(t, "cannot comply", response.Refusal)
@@ -163,7 +161,7 @@ func TestToOpenAIMessageSupportsAllRoles(t *testing.T) {
 
 func TestCompleteDoesNotRetryWithoutUnsupportedJSONSchema(t *testing.T) {
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		var request map[string]any
 		require.NoError(t, json.UnmarshalRead(r.Body, &request))
@@ -173,9 +171,8 @@ func TestCompleteDoesNotRetryWithoutUnsupportedJSONSchema(t *testing.T) {
 		_, err := fmt.Fprint(w, `{"error":{"message":"response_format json_schema is unsupported and private details","type":"invalid_request_error","param":"response_format","code":"unsupported_value"}}`)
 		assert.NoError(t, err)
 	}))
-	defer server.Close()
 
-	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	client := newTestOpenAI(server)
 	_, err := client.Complete(t.Context(), domain.CompletionRequest{
 		Model: "test-model",
 		StructuredOutput: &domain.StructuredOutput{
@@ -229,16 +226,15 @@ func requireJSONObjectKeys(t *testing.T, objectJSON []byte) []string {
 }
 
 func TestEmbedOmitsProviderErrorContentAndPreservesUsage(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/embeddings", r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_, err := fmt.Fprint(w, `{"error":{"message":"private-query-and-service-metadata","type":"invalid_request_error","code":"private-provider-code"},"usage":{"prompt_tokens":7,"total_tokens":7}}`)
 		assert.NoError(t, err)
 	}))
-	defer server.Close()
 
-	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	client := newTestOpenAI(server)
 	vectors, usage, err := client.Embed(context.Background(), "embedding-model", []string{"private-query"})
 	require.EqualError(t, err, "embeddings request failed with HTTP status 400")
 	require.Nil(t, vectors)
@@ -247,15 +243,14 @@ func TestEmbedOmitsProviderErrorContentAndPreservesUsage(t *testing.T) {
 }
 
 func TestEmbedPreservesInputOrder(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/embeddings", r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		_, err := fmt.Fprint(w, `{"data":[{"index":1,"embedding":[0,1]},{"index":0,"embedding":[1,0]}],"usage":{"prompt_tokens":4,"total_tokens":4}}`)
 		assert.NoError(t, err)
 	}))
-	defer server.Close()
 
-	client := NewOpenAI(server.URL, "synthetic-api-key", "", "")
+	client := newTestOpenAI(server)
 	vectors, usage, err := client.Embed(t.Context(), "embedding-model", []string{"first", "second"})
 	require.NoError(t, err)
 	assert.Equal(t, [][]float64{{1, 0}, {0, 1}}, vectors)
@@ -339,4 +334,10 @@ func TestUnsupportedValueForAnotherParameterIsNotJSONSchemaCompatibilityError(t 
 	}
 	require.EqualError(t, safeChatCompletionError(err, true),
 		"chat completion request failed with HTTP status 400 (unsupported_value)")
+}
+
+func newTestOpenAI(server *httptest.Server) *OpenAI {
+	provider := NewOpenAI("http://model.invalid", "synthetic-api-key", "org-test", "")
+	provider.client = openai.NewClient(append(provider.client.Options, option.WithHTTPClient(server.Client()))...)
+	return provider
 }

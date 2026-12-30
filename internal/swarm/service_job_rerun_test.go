@@ -33,7 +33,7 @@ func TestServiceManagerRerunJob(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			service := dockerswarm.Service{
-				ID: "service-id",
+				ID:   "service-id",
 				Meta: dockerswarm.Meta{Version: dockerswarm.Version{Index: 42}},
 				Spec: dockerswarm.ServiceSpec{
 					Annotations:  dockerswarm.Annotations{Name: "infra_report"},
@@ -42,7 +42,7 @@ func TestServiceManagerRerunJob(t *testing.T) {
 				},
 			}
 			updates := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if r.Method == http.MethodGet {
 					assert.Equal(t, "/v1.48/services/service-id", r.URL.Path)
@@ -68,7 +68,6 @@ func TestServiceManagerRerunJob(t *testing.T) {
 				assert.Equal(t, uint64(8), spec.TaskTemplate.ForceUpdate)
 				_, _ = w.Write([]byte(`{}`))
 			}))
-			t.Cleanup(server.Close)
 
 			manager := newServiceManager(newTestDockerClient(t, server))
 			err := manager.RerunJob(t.Context(), NewServiceIDReference("service-id"))

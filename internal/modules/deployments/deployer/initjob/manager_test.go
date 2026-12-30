@@ -2,15 +2,13 @@ package initjob
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	dockerregistry "github.com/docker/docker/api/types/registry"
 	dockerswarm "github.com/docker/docker/api/types/swarm"
-	"github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
@@ -31,17 +29,7 @@ func TestInitJobRunnerUsesServiceManagerWithCompleteSpecAndOptions(t *testing.T)
 			}
 			manager := swarm.NewMockServiceManager(gomock.NewController(t))
 			// Log collection also goes through the manager and must use the created service ID.
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				assert.Equal(t, http.MethodGet, r.Method)
-				assert.Equal(t, "/v1.48/services/created-id/logs", r.URL.Path)
-				assert.Equal(t, "all", r.URL.Query().Get("tail"))
-				_, _ = w.Write(dockerLogFrame([]byte("done\n")))
-			}))
-			t.Cleanup(server.Close)
-			dockerClient, err := client.NewClientWithOpts(client.WithHost(server.URL), client.WithVersion("1.48"))
-			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, dockerClient.Close()) })
-			manager.EXPECT().LogTail(gomock.Any(), "created-id", initJobLogLimit).DoAndReturn(swarm.NewSwarm(dockerClient).Services.LogTail)
+			manager.EXPECT().LogTail(gomock.Any(), "created-id", initJobLogLimit).Return([]byte("done\n"), false, nil)
 			runner := &InitJobRunner{
 				swarmService: &swarm.Swarm{Services: manager},
 				authManager:  registry.NewAuthManager(), metrics: &metrics.NopDeploys{},
@@ -233,26 +221,20 @@ func TestInitJobRunnerNetworkResolutionFailureStopsCreation(t *testing.T) {
 		{name: "canceled", canceled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			requests := make(chan string, 2)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				assert.Equal(t, http.MethodGet, r.Method)
-				requests <- r.URL.Path
-				w.Header().Set("Content-Type", "application/json")
-				if tc.firstMissing && r.URL.Path == "/v1.48/networks/default" {
-					w.WriteHeader(http.StatusNotFound)
-				} else {
-					w.WriteHeader(http.StatusServiceUnavailable)
-				}
-				_, _ = w.Write([]byte(`{"message":"network inspection failed"}`))
-			}))
-			t.Cleanup(server.Close)
-			cli, err := client.NewClientWithOpts(client.WithHost(server.URL), client.WithVersion("1.48"))
-			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, cli.Close()) })
+			networks := swarm.NewMockNetworkManager(gomock.NewController(t))
+			failure := swarm.NewDockerUnavailableError(errors.New("network inspection failed"))
+			if tc.canceled {
+				networks.EXPECT().Get(gomock.Any(), "default").Return(swarm.Network{}, context.Canceled).AnyTimes()
+			} else if tc.firstMissing {
+				gomock.InOrder(networks.EXPECT().Get(gomock.Any(), "default").Return(swarm.Network{}, swarm.ErrNetworkNotFound),
+					networks.EXPECT().Get(gomock.Any(), "app_default").Return(swarm.Network{}, failure))
+			} else {
+				networks.EXPECT().Get(gomock.Any(), "default").Return(swarm.Network{}, failure)
+			}
 			services := swarm.NewMockServiceManager(gomock.NewController(t))
 			// No Create expectation: network failures must stop Run before a write.
 			runner := &InitJobRunner{
-				swarmService: &swarm.Swarm{Services: services, Networks: swarm.NewSwarm(cli).Networks},
+				swarmService: &swarm.Swarm{Services: services, Networks: networks},
 				metrics:      &metrics.NopDeploys{}, timeout: time.Second,
 			}
 			ctx, cancel := context.WithCancel(t.Context())
@@ -260,26 +242,18 @@ func TestInitJobRunnerNetworkResolutionFailureStopsCreation(t *testing.T) {
 			if tc.canceled {
 				cancel()
 			}
-			_, err = runner.Run(ctx, Spec{StackName: "app", DefaultNetwork: []string{"default"},
+			_, err := runner.Run(ctx, Spec{StackName: "app", DefaultNetwork: []string{"default"},
 				Job: compose.InitJob{Name: "migrate", Image: "busybox:1.36"}})
 			require.Error(t, err)
 			var unavailable *swarm.DockerUnavailableError
 			if tc.canceled {
 				assert.ErrorIs(t, err, context.Canceled)
 				assert.NotErrorAs(t, err, &unavailable)
-				assert.Empty(t, requests)
+
 			} else {
 				require.ErrorAs(t, err, &unavailable)
 				assert.True(t, unavailable.Temporary())
 				assert.ErrorContains(t, err, "network inspection failed")
-				wantRequests := []string{"/v1.48/networks/default"}
-				if tc.firstMissing {
-					wantRequests = append(wantRequests, "/v1.48/networks/app_default")
-				}
-				require.Len(t, requests, len(wantRequests))
-				for _, want := range wantRequests {
-					assert.Equal(t, want, <-requests)
-				}
 			}
 			assert.ErrorContains(t, err, "resolve init job network ")
 		})

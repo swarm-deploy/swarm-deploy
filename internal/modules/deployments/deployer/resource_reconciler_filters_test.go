@@ -2,51 +2,36 @@ package deployer
 
 import (
 	"context"
-	"encoding/json/v2"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
-	"github.com/docker/docker/api/types/filters"
-	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/compose"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"go.uber.org/mock/gomock"
 )
 
 func TestResourceReconcilerFiltersBulkListsByResourceName(t *testing.T) {
 	var configNames []string
 	var secretNames []string
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		path := dockerAPIPath(req.URL.Path)
-		args, err := filters.FromJSON(req.URL.Query().Get("filters"))
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-
-		switch {
-		case req.Method == http.MethodGet && path == "/configs":
-			configNames = args.Get("name")
-			_ = json.MarshalWrite(w, []dockerswarm.Config{
-				{ID: "config-id", Spec: dockerswarm.ConfigSpec{Annotations: dockerswarm.Annotations{Name: "demo_app-config"}}},
-				{ID: "external-config-id", Spec: dockerswarm.ConfigSpec{Annotations: dockerswarm.Annotations{Name: "shared-config"}}},
-			})
-		case req.Method == http.MethodGet && path == "/secrets":
-			secretNames = args.Get("name")
-			_ = json.MarshalWrite(w, []dockerswarm.Secret{
-				{ID: "secret-id", Spec: dockerswarm.SecretSpec{Annotations: dockerswarm.Annotations{Name: "demo_db-password", Labels: map[string]string{"com.docker.stack.namespace": "demo"}}}},
-				{ID: "rotated-secret-id", Spec: dockerswarm.SecretSpec{Annotations: dockerswarm.Annotations{Name: "demo-api-token-abc123", Labels: map[string]string{"com.docker.stack.namespace": "demo"}}}},
-			})
-		default:
-			http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
-		}
-	}))
-	t.Cleanup(server.Close)
-
-	_, err := newResourceReconciler(swarm.NewSwarm(newDockerTestClient(t, server))).Reconcile(
+	ctrl := gomock.NewController(t)
+	configs := swarm.NewMockConfigManager(ctrl)
+	secrets := swarm.NewMockSecretManager(ctrl)
+	managers := &swarm.Swarm{Configs: configs, Secrets: secrets}
+	configs.EXPECT().List(gomock.Any(), gomock.Any()).
+		Do(func(_ context.Context, filter swarm.ListConfigsFilter) { configNames = filter.Names }).
+		Return([]swarm.Config{
+			{ID: "config-id", Name: "demo_app-config"},
+			{ID: "external-config-id", Name: "shared-config"},
+		}, nil)
+	secrets.EXPECT().List(gomock.Any(), gomock.Any()).
+		Do(func(_ context.Context, filter swarm.ListSecretsFilter) { secretNames = filter.Names }).
+		Return([]swarm.Secret{
+			{ID: "secret-id", Name: "demo_db-password", Labels: map[string]string{"com.docker.stack.namespace": "demo"}},
+			{ID: "rotated-secret-id", Name: "demo-api-token-abc123", Labels: map[string]string{"com.docker.stack.namespace": "demo"}},
+		}, nil)
+	_, err := newResourceReconciler(managers).Reconcile(
 		context.Background(),
 		"demo",
 		compose.Configs{

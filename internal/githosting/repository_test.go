@@ -36,7 +36,7 @@ func TestResolvePushRepository(t *testing.T) {
 
 func TestOpenPullRequestUsesPublishedBranchAndConfiguredBase(t *testing.T) {
 	const link = "https://github.com/team/app/pull/1"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "Bearer write-token", req.Header.Get("Authorization"))
 		assert.Equal(t, "/repos/team/app/pulls", req.URL.Path)
@@ -47,9 +47,8 @@ func TestOpenPullRequestUsesPublishedBranchAndConfiguredBase(t *testing.T) {
 		_, err = io.WriteString(w, `{"html_url":"`+link+`","number":42}`)
 		assert.NoError(t, err)
 	}))
-	defer server.Close()
 
-	client, err := github.NewClient(github.WithURLs(&server.URL, nil), github.WithAuthToken("write-token"))
+	client, err := github.NewClient(github.WithHTTPClient(server.Client()), github.WithAuthToken("write-token"))
 	require.NoError(t, err)
 	repo, provider, err := ResolvePushRepository("git@github.com:team/app.git", "write-token")
 	require.NoError(t, err)

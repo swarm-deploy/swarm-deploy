@@ -1,17 +1,15 @@
 package chat
 
 import (
-	"net/http"
-	"net/http/httptest"
+	"context"
 	"testing"
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/config"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/guard"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"go.uber.org/mock/gomock"
@@ -31,17 +29,16 @@ func TestAssistantSendsInstallationLanguageToProviderForExistingChat(t *testing.
 			_, err := history.SaveTurns(t.Context(), "existing", domain.SaveOptions{}, domain.TokenUsage{}, oldQuestion, oldReply)
 			require.NoError(t, err)
 
-			var requests []capturedChatRequest
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				requests = append(requests, decodeCapturedChatRequest(t, req))
-				w.Header().Set("Content-Type", "application/json")
-				writeChatResponse(t, w, tc.answer, nil)
-			}))
-			t.Cleanup(server.Close)
+			var requests []domain.CompletionRequest
+			model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+				requests = append(requests, req)
+
+				return chatResponse(tc.answer, nil)
+			})
 
 			tools := routing.NewMockExecutor(gomock.NewController(t))
 			tools.EXPECT().Definitions().Return([]routing.ToolDefinition{}).AnyTimes()
-			service := newRoutingTestServiceWithLocale(t, server.URL, serviceStore(t, nil), tools, nil, history, tc.locale)
+			service := newRoutingTestServiceWithLocale(t, model, serviceStore(t, nil), tools, nil, history, tc.locale)
 			response := service.Chat(t.Context(), domain.ChatRequest{ConversationID: "existing", Message: tc.question})
 			require.Equal(t, domain.StatusCompleted, response.Status, response.ErrorMessage)
 			assert.Equal(t, tc.answer, response.Answer)
@@ -72,12 +69,9 @@ func TestAssistantLocalGreetingAndValidationUseInstallationLanguage(t *testing.T
 		{"ru", "hello", "Привет! Чем помочь со swarm-deploy?", "Для нового запроса к ассистенту нужно сообщение."},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				t.Error("greeting called the provider")
-				w.WriteHeader(http.StatusInternalServerError)
-			}))
-			t.Cleanup(server.Close)
-			service := newRoutingTestServiceWithLocale(t, server.URL, serviceStore(t, nil), nil, nil, nil, tc.locale)
+			model := domain.NewMockCompleter(gomock.NewController(t))
+
+			service := newRoutingTestServiceWithLocale(t, model, serviceStore(t, nil), nil, nil, nil, tc.locale)
 			reply := service.Chat(t.Context(), domain.ChatRequest{Message: tc.greeting})
 			assert.Equal(t, domain.StatusCompleted, reply.Status)
 			assert.Equal(t, tc.reply, reply.Answer)
