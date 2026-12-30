@@ -69,6 +69,24 @@ type NodePayload struct {
 	OccurredAt time.Time `json:"occurred_at"`
 }
 
+// SecretCreatedPayload contains the secret identity and optional creator for notifications.
+type SecretCreatedPayload struct {
+	// ID identifies the source event.
+	ID string `json:"id"`
+	// Type is the configured notification event type.
+	Type string `json:"type"`
+	// SecretID is the Docker Swarm secret identifier.
+	SecretID string `json:"secret_id"`
+	// SecretName is the name of the created secret.
+	SecretName string `json:"secret_name"`
+	// Username identifies the authenticated user when available.
+	Username string `json:"username,omitempty"`
+	// Message is the human-readable event summary.
+	Message string `json:"message"`
+	// OccurredAt is the event publication time in UTC.
+	OccurredAt time.Time `json:"occurred_at"`
+}
+
 // NodeLabelsChangePayload is the public notification template data for node label changes.
 type NodeLabelsChangePayload struct {
 	// ID identifies the source event delivery.

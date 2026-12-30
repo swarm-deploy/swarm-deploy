@@ -102,6 +102,7 @@ Each event exposes the fields listed in its row. `OccurredAt` is in UTC.
 | `ServiceMissed`, `ServiceDrifted`, `ServiceDriftFixed`, `ServicePruned`, `ServiceReplicasIncreased`, `ServiceReplicasDecreased`, `ServiceRestarted` | `ID`, `Type`, `StackName`, `ServiceName`, `Commit`, `Reason`, `Username`, `PreviousReplicas`, `CurrentReplicas`, `Message`, `OccurredAt` |
 | `StackOrphaned` | `ID`, `Type`, `StackName`, `Revision`, `Message`, `OccurredAt` |
 | `ServiceCatalogUpdated` (empty `StackName` means full catalog), `SyncManualStarted`, `WebhookReceived`, `NetworkCreated` | `ID`, `Type`, `StackName`, `Username`, `Queued`, `NetworkName`, `NetworkID`, `Driver`, `Message`, `OccurredAt` |
+| `SecretCreated` | `ID`, `Type`, `SecretID`, `SecretName`, `Username`, `Message`, `OccurredAt` |
 | `UserAuthenticated` | `ID`, `Type`, `Username`, `Message`, `OccurredAt` |
 | `AssistantPromptInjectionDetected` | `ID`, `Type`, `Detector`, `Username`, `Message`, `OccurredAt` |
 
@@ -110,6 +111,11 @@ To receive node label change requests, configure
 `{{ if eq .Action "set" }}` before using `.Value`. The webhook payload omits
 `value` for `remove` and `username` when the actor is unknown. See
 [Event History](event-history.md) for when the request is recorded.
+
+Configure `notifications.events.SecretCreated` for standalone Docker secrets
+created through swarm-deploy. To include the creator when known, use
+`{{ .SecretName }}{{ if .Username }} by {{ .Username }}{{ end }}`.
+The webhook omits `username` when the creator is unknown.
 
 Shared template fields map to these JSON and Event History names.
 
@@ -124,6 +130,7 @@ Shared template fields map to these JSON and Event History names.
 | `.Username` | `username` |
 | `.NodeID`, `.NodeName` | `node_id`, `node_name` |
 | `.NetworkID`, `.NetworkName` | `network_id`, `network_name` |
+| `.SecretID`, `.SecretName` | `secret_id`, `secret_name` |
 | `.Status` | `status` |
 
 The former `.TriggeredBy` template field and `triggered_by` JSON field have been

@@ -58,6 +58,7 @@ const (
 	TypeNameServiceRestarted                 TypeName = "ServiceRestarted"
 	TypeNameServicePruned                    TypeName = "ServicePruned"
 	TypeNameNetworkCreated                   TypeName = "NetworkCreated"
+	TypeNameSecretCreated                    TypeName = "SecretCreated"
 	TypeNameUserAuthenticated                TypeName = "UserAuthenticated"
 	TypeNameAssistantPromptInjectionDetected TypeName = "AssistantPromptInjectionDetected"
 	// TypeNameServiceRemovedFromDesired is an internal accepted desired-state transition.
@@ -265,6 +266,9 @@ var (
 	TypeNodeLabelsChangeRequested = Type{
 		name: TypeNameNodeLabelsChangeRequested, isPublic: true, severity: SeverityInfo, category: CategorySecurity,
 	}
+	TypeSecretCreated = Type{
+		name: TypeNameSecretCreated, isPublic: true, severity: SeverityInfo, category: CategorySecurity,
+	}
 	TypeUserAuthenticated = Type{
 		name:     TypeNameUserAuthenticated,
 		isPublic: true,
@@ -316,6 +320,7 @@ var (
 		TypeServiceRestarted,
 		TypeServicePruned,
 		TypeNetworkCreated,
+		TypeSecretCreated,
 		TypeUserAuthenticated,
 		TypeAssistantPromptInjectionDetected,
 	}

@@ -7,6 +7,7 @@ export const eventFilterTypes = [
   "NodeConnected",
   "NodeDisconnected",
   "NodeLabelsChangeRequested",
+  "SecretCreated",
   "ServiceMissed",
   "ServiceReplicasIncreased",
   "ServiceReplicasDecreased",

@@ -3,12 +3,14 @@ package handlers
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
 
 	secretlabels "github.com/swarm-deploy/cloud-secrets/pkg/secret-labels"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -40,6 +42,10 @@ func (h *handler) CreateSecret(
 		}
 
 		return nil, internalError(err, "unable to create Docker secret")
+	}
+
+	if err = h.eventDispatcher.Publish(ctx, &events.SecretCreated{SecretID: id, SecretName: req.Name}); err != nil {
+		slog.ErrorContext(ctx, "persist secret creation event", "secret_id", id, "err", err)
 	}
 
 	return &generated.CreateSecretResponse{ID: id, Name: req.Name}, nil

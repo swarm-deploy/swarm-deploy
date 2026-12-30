@@ -229,3 +229,35 @@ func TestNodeLabelsChangeNotification(t *testing.T) {
 		})
 	}
 }
+
+func TestSecretCreatedNotification(t *testing.T) {
+	const custom = `{{ .SecretName }} ({{ .SecretID }}){{ if .Username }} by {{ .Username }}{{ end }}`
+	references, ok := ReferencePayloads(events.TypeNameSecretCreated)
+	require.True(t, ok)
+	for _, reference := range references {
+		require.NoError(t, notificationtemplate.Validate(custom, reference))
+	}
+	renderer, err := notificationtemplate.New(custom)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		user, want, usernameJSON string
+	}{
+		{"alice", "db-password (s1) by alice", `,"username":"alice"`},
+		{"", "db-password (s1)", ""},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			payload, err := notificationPayload(events.Envelope{
+				ID: "id", OccurredAt: time.Unix(0, 0),
+				Event: &events.SecretCreated{SecretID: "s1", SecretName: "db-password", Username: tc.user},
+			})
+			require.NoError(t, err)
+			data, err := json.Marshal(payload)
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"id":"id","type":"SecretCreated","secret_id":"s1","secret_name":"db-password",
+				"message":"Secret db-password created","occurred_at":"1970-01-01T00:00:00Z"`+tc.usernameJSON+`}`, string(data))
+			message, err := renderer.Render(payload)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, message)
+		})
+	}
+}
