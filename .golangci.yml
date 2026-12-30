@@ -62,12 +62,56 @@ linters:
   settings:
     depguard:
       rules:
-        converter:
+        docker-client:
           files:
-            - "**/internal/modules/deployments/deployer/converter/*.go"
+            - "$all"
+            - "!**/internal/swarm/{**/,}*.go"
+            - "!**/cmd/swarm-deploy/main.go"
           deny:
             - pkg: "github.com/docker/docker/client$"
               desc: Use the managers in internal/swarm for Docker operations.
+            - pkg: "github.com/moby/moby/client$"
+              desc: Use the managers in internal/swarm for Docker operations.
+        modules:
+          files:
+            - "**/internal/modules/{**/,}*.go"
+          deny:
+            - pkg: "github.com/swarm-deploy/swarm-deploy/internal/entrypoints$"
+              desc: Keep transport and startup dependencies outside business modules.
+            - pkg: "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/"
+              desc: Keep transport and startup dependencies outside business modules.
+        deployments:
+          files:
+            - "**/internal/modules/deployments/{**/,}*.go"
+          deny:
+            - pkg: "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops$"
+              desc: GitOps prepares desired state and calls Deployments.
+            - pkg: "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/"
+              desc: GitOps prepares desired state and calls Deployments.
+            - pkg: "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement$"
+              desc: Release Management consumes deployment events.
+            - pkg: "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/"
+              desc: Release Management consumes deployment events.
+        aggregation-sources:
+          files:
+            - "**/internal/modules/{deployments,gitops,cluster,alertmanagement}/{**/,}*.go"
+          deny:
+            - pkg: "github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation$"
+              desc: Aggregation reads from source modules and owns cross-module projections.
+            - pkg: "github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/"
+              desc: Aggregation reads from source modules and owns cross-module projections.
+        persistence:
+          files:
+            - "**/internal/modules/**/{application,controller}/{**/,}*.go"
+            - "**/internal/entrypoints/webserver/handlers/{**/,}*.go"
+            - "**/internal/modules/assistant/tools/{**/,}*.go"
+          deny:
+            - pkg: "database/sql$"
+              desc: Access persistence through repository methods.
+            - pkg: "github.com/jmoiron/sqlx$"
+              desc: Access persistence through repository methods.
+            - pkg: "github.com/doug-martin/goqu/v9"
+              desc: Build SQL queries in repositories.
     revive:
       rules:
         - name: confusing-naming
@@ -81,6 +125,16 @@ linters:
       check:
         - switch
         - mapliteral
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^(fmt\.Print(|f|ln)|print|println)$'
+        - pattern: '^trace\.Span\.RecordError$'
+          pkg: '^go\.opentelemetry\.io/otel/trace$'
+          msg: Use tracing.FailSpan to record the error and set span status.
+        - pattern: '^attribute\.((Bool|Int|Int64|Float64|String)(Slice)?|ByteSlice|Slice|Map|Stringer)$'
+          pkg: '^go\.opentelemetry\.io/otel/attribute$'
+          msg: Define the key in internal/shared/tracing/keys.go and use its typed method.
     exhaustruct:
       exclude:
         - ^net/http.Client$

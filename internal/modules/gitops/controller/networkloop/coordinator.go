@@ -80,8 +80,7 @@ func (r *Coordinator) Reconcile(ctx context.Context, commit string) error {
 	persistErr := r.persist(ctx, nextState, createdEvents)
 	joinedErr := errors.Join(append(reconcileErrs, persistErr)...)
 	if joinedErr != nil {
-		span.RecordError(joinedErr)
-		span.SetStatus(codes.Error, joinedErr.Error())
+		tracing.FailSpan(span, joinedErr)
 	} else {
 		span.SetStatus(codes.Ok, "")
 	}

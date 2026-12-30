@@ -83,6 +83,10 @@ var (
 	EventSubscriberName = attribute.Key("swarm-deploy.events.subscriber.name")
 	EventQueueName      = attribute.Key("swarm-deploy.events.queue.name")
 
+	NotifierName               = attribute.Key("notifier.name")
+	NotifierKind               = attribute.Key("notifier.kind")
+	NotifierTelegramAPIBaseURL = attribute.Key("notifier.telegram.api_base_url")
+
 	ServiceVersion   = attribute.Key("service.version")
 	ServiceBuildTime = attribute.Key("service.build.time")
 

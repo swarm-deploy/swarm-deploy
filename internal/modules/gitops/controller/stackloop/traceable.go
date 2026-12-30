@@ -31,8 +31,7 @@ func (t *TraceableReconciler) Cleanup(ctx context.Context, stack config.StackSpe
 
 	err := t.reconciler.Cleanup(ctx, stack, commit)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		tracing.FailSpan(span, err)
 		return err
 	}
 
@@ -49,8 +48,7 @@ func (t *TraceableReconciler) Reconcile(ctx context.Context, req ReconciliationR
 
 	err := t.reconciler.Reconcile(ctx, req)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		tracing.FailSpan(span, err)
 		return err
 	}
 

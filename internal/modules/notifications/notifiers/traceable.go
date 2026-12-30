@@ -18,8 +18,7 @@ type TraceableNotifier struct {
 }
 
 func NewTraceableNotifier(notifier Notifier, tp trace.TracerProvider, attrs []attribute.KeyValue) Notifier {
-	attrs = append(attrs, attribute.String("notifier.name", notifier.Name()))
-	attrs = append(attrs, attribute.String("notifier.kind", notifier.Kind()))
+	attrs = append(attrs, tracing.NotifierName.String(notifier.Name()), tracing.NotifierKind.String(notifier.Kind()))
 
 	return &TraceableNotifier{
 		notifier: notifier,
@@ -59,8 +58,7 @@ func (t *TraceableNotifier) Notify(ctx context.Context, event Message) (Receipt,
 
 	receipt, err := t.notifier.Notify(ctx, event)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		tracing.FailSpan(span, err)
 		return Receipt{}, err
 	}
 
