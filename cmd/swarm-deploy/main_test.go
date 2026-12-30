@@ -6,13 +6,17 @@ import (
 	"encoding/json/v2"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cappuccinotm/slogx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/deployer"
 	sharedtracing "github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
+	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -60,4 +64,31 @@ func TestRepositoryLogValueRemovesCredentialsFromMalformedURL(t *testing.T) {
 	assert.NotContains(t, value, secret)
 	assert.NotContains(t, value, "robot")
 	assert.Regexp(t, `^repository-[0-9a-f]{16}$`, value)
+}
+
+func TestInitJobCleanupShutdownWaitsForFinalDeploymentsWithinBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		syncDoneAfter time.Duration
+		wantWait      time.Duration
+	}{
+		{"final deployment finishes", 2 * time.Second, 2 * time.Second},
+		{"controller still running", 0, shutdownTimeout},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				runner := deployer.NewInitJobRunner(&swarm.Swarm{}, time.Second, time.Minute, &metrics.NopDeploys{})
+				syncDone := make(chan struct{})
+				worker := initJobCleanupEntrypoint(runner.RunCleanup, syncDone)
+				ctx, cancel := context.WithCancel(t.Context())
+				cancel()
+				if tc.syncDoneAfter > 0 {
+					time.AfterFunc(tc.syncDoneAfter, func() { close(syncDone) })
+				}
+				started := time.Now()
+				require.NoError(t, worker.Run(ctx))
+				assert.Equal(t, tc.wantWait, time.Since(started))
+			})
+		})
+	}
 }

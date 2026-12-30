@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -123,14 +124,26 @@ func newRegistryLifecycleFixture(t *testing.T) (*lifecycleFixture, *authenticate
 	group := metrics.NewGroup(metrics.CreateGroupParams{Namespace: "gitops_registry_e2e"})
 	metricRegistry := prometheus.NewRegistry()
 	metricRegistry.MustRegister(group)
-	base.deployer = deployer.NewDeployer(100*time.Millisecond, time.Minute, base.sw, group.Deploys,
+	native := deployer.NewDeployer(100*time.Millisecond, time.Minute, base.sw, group.Deploys,
 		deployer.NewSecretResolver(deployer.PlaintextDecoder{}))
+	startInitJobCleanup(t, native)
+	base.deployer = native
 	dir := filepath.Dir(base.path)
 	gitCommand(t, base.ctx, dir, "init")
 	gitCommand(t, base.ctx, dir, "remote", "add", "origin", dir)
 	cfg := &config.Config{Spec: config.Spec{DataDir: t.TempDir()}}
 	f := newLifecycleComponents(t, base, cfg, gitx.NewRepository(config.GitSpec{Repository: dir}, dir))
 	return f, auth, metricRegistry
+}
+
+func startInitJobCleanup(t *testing.T, native *deployer.Deployer) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		native.RunInitJobCleanup(context.WithoutCancel(t.Context()), t.Context().Done())
+	}()
+	t.Cleanup(func() { <-done })
 }
 
 func registryInitJobRuns(t *testing.T, registry *prometheus.Registry) float64 {

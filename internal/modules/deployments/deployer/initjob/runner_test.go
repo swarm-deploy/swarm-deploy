@@ -211,7 +211,7 @@ func TestInitJobRunnerCollectsLogsWithoutChangingOutcomeAndCleansUp(t *testing.T
 				client.WithHost(server.URL), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"),
 			)
 			require.NoError(t, err)
-			runner := newTestInitJobRunner(time.Millisecond, time.Second, dockerClient)
+			runner := newTestInitJobRunner(t, time.Millisecond, time.Second, dockerClient)
 
 			execution, runErr := runner.Run(t.Context(), InitJobSpec{
 				StackName: "app", ServiceName: "api",
@@ -247,7 +247,7 @@ func TestInitJobRunnerCollectsLogsAfterStageTimeoutWithinParentDeadline(t *testi
 			require.NoError(t, err)
 			// Leave enough time for service creation even on a loaded test runner; the
 			// always-running task still guarantees that the job reaches its timeout.
-			runner := newTestInitJobRunner(10*time.Millisecond, 100*time.Millisecond, dockerClient)
+			runner := newTestInitJobRunner(t, 10*time.Millisecond, 100*time.Millisecond, dockerClient)
 			job := compose.InitJob{Name: "migrate", Image: "example/migrate:1"}
 			if override {
 				runner.timeout = time.Hour
@@ -321,14 +321,19 @@ func TestInitJobLogStreamCancellationPreventsSuccess(t *testing.T) {
 	}
 }
 
-func newTestInitJobRunner(pollInterval, timeout time.Duration, dockerClient *client.Client) *InitJobRunner {
+func newTestInitJobRunner(t *testing.T, pollInterval, timeout time.Duration, dockerClient *client.Client) *InitJobRunner {
 	runner := &InitJobRunner{
 		swarmService: swarmclient.NewSwarm(dockerClient),
 		authManager:  &registry.NopAuthManager{}, metrics: &metrics.NopDeploys{},
 		pollInterval: pollInterval, timeout: timeout,
 		deleteTasks: make(chan initJobDeleteTask, initJobDeleteTasksBuffer),
 	}
-	go runner.runDeleteWorker()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runner.RunCleanup(t.Context(), nil)
+	}()
+	t.Cleanup(func() { <-done })
 	return runner
 }
 

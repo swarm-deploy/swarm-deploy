@@ -35,28 +35,40 @@ func (r *InitJobRunner) enqueueDeleteTask(ctx context.Context, task initJobDelet
 	}
 }
 
-func (r *InitJobRunner) runDeleteWorker() {
-	for {
+// RunCleanup processes deletions until producers finish and both queues drain.
+// Cancel ctx to stop retries and abandon remaining work at the shutdown deadline.
+func (r *InitJobRunner) RunCleanup(ctx context.Context, producersDone <-chan struct{}) {
+	for ctx.Err() == nil {
 		select {
-		case task, ok := <-r.deleteTasks:
-			if !ok {
-				return
+		case <-ctx.Done():
+			return
+		case <-producersDone:
+			// All producers have returned. This worker is the only remaining reader.
+			r.drainOverflow(ctx)
+			for ctx.Err() == nil && len(r.deleteTasks) > 0 {
+				_ = r.removeServiceWithRetry(ctx, <-r.deleteTasks)
 			}
-			_ = r.removeServiceWithRetry(context.Background(), task)
+			return
+		case task := <-r.deleteTasks:
+			_ = r.removeServiceWithRetry(ctx, task)
 		case <-r.deleteWake:
 		}
-		for {
-			r.deleteMu.Lock()
-			if len(r.deleteOverflow) == 0 {
-				r.deleteMu.Unlock()
-				break
-			}
-			task := r.deleteOverflow[0]
-			r.deleteOverflow[0] = initJobDeleteTask{}
-			r.deleteOverflow = r.deleteOverflow[1:]
+		r.drainOverflow(ctx)
+	}
+}
+
+func (r *InitJobRunner) drainOverflow(ctx context.Context) {
+	for ctx.Err() == nil {
+		r.deleteMu.Lock()
+		if len(r.deleteOverflow) == 0 {
 			r.deleteMu.Unlock()
-			_ = r.removeServiceWithRetry(context.Background(), task)
+			return
 		}
+		task := r.deleteOverflow[0]
+		r.deleteOverflow[0] = initJobDeleteTask{}
+		r.deleteOverflow = r.deleteOverflow[1:]
+		r.deleteMu.Unlock()
+		_ = r.removeServiceWithRetry(ctx, task)
 	}
 }
 

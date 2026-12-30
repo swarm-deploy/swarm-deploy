@@ -21,6 +21,8 @@ type Module struct {
 	Controller *deploymentcontroller.Controller
 	// Store persists and queries deployment lifecycle and sanitized desired state.
 	Store *deploymentstore.Store
+	// RunInitJobCleanup removes temporary services until the last deployment finishes and the queue drains.
+	RunInitJobCleanup func(ctx context.Context, producersDone <-chan struct{})
 }
 
 // ModuleConfig contains deployment-owned runtime settings and explicit wiring inputs.
@@ -49,7 +51,6 @@ type Container interface {
 
 // InitModule initializes deployment execution infrastructure.
 func InitModule(_ context.Context, cfg ModuleConfig, cnt Container) (*Module, error) {
-	//nolint:contextcheck // Init Job cleanup must outlive individual deployments and module initialization.
 	stackDeployer := deployer.NewDeployer(
 		cfg.PollInterval,
 		cfg.InitJobMaxDuration,
@@ -71,5 +72,8 @@ func InitModule(_ context.Context, cfg ModuleConfig, cnt Container) (*Module, er
 		),
 		cnt.GetMetrics().Deploys,
 	)
-	return &Module{Controller: controller, Store: lifecycle.Store()}, nil
+	return &Module{
+		Controller: controller, Store: lifecycle.Store(),
+		RunInitJobCleanup: stackDeployer.RunInitJobCleanup,
+	}, nil
 }

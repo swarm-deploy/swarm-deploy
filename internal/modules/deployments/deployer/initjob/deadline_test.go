@@ -88,9 +88,10 @@ func TestCancelledInitJobCleanupFallbackRequeuesForExistingWorker(t *testing.T) 
 	runner.enqueueDeleteTask(ctx, initJobDeleteTask{serviceID: "fallback"})
 	require.Len(t, runner.deleteOverflow, 1, "failed fallback must remain queued for cleanup")
 
+	producersDone := make(chan struct{})
 	workerDone := make(chan struct{})
 	go func() {
-		runner.runDeleteWorker()
+		runner.RunCleanup(t.Context(), producersDone)
 		close(workerDone)
 	}()
 	for i := 0; i < 2; i++ {
@@ -100,10 +101,51 @@ func TestCancelledInitJobCleanupFallbackRequeuesForExistingWorker(t *testing.T) 
 			t.Fatal("existing cleanup worker did not remove both services")
 		}
 	}
-	close(runner.deleteTasks)
+	close(producersDone)
 	select {
 	case <-workerDone:
 	case <-time.After(time.Second):
 		t.Fatal("cleanup worker did not stop")
 	}
+}
+
+func TestCleanupDrainsLastDeploymentAfterProducersStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		manager := swarm.NewMockServiceManager(gomock.NewController(t))
+		runner := NewInitJobRunner(&swarm.Swarm{Services: manager}, time.Second, time.Minute, &metrics.NopDeploys{})
+		producersDone := make(chan struct{})
+		manager.EXPECT().Remove(gomock.Any(), "first").DoAndReturn(func(ctx context.Context, _ string) error {
+			<-producersDone
+			return ctx.Err()
+		})
+		manager.EXPECT().Remove(gomock.Any(), "last").Return(nil)
+		runner.enqueueDeleteTask(t.Context(), initJobDeleteTask{serviceID: "first"})
+		go runner.RunCleanup(t.Context(), producersDone)
+		synctest.Wait()
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		runner.enqueueDeleteTask(ctx, initJobDeleteTask{serviceID: "last"})
+		close(producersDone)
+		synctest.Wait()
+	})
+}
+
+func TestCleanupDeadlineCancelsInFlightRemovalAndStopsQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		manager := swarm.NewMockServiceManager(gomock.NewController(t))
+		runner := NewInitJobRunner(&swarm.Swarm{Services: manager}, time.Second, time.Minute, &metrics.NopDeploys{})
+		runner.enqueueDeleteTask(t.Context(), initJobDeleteTask{serviceID: "in-flight"})
+		runner.enqueueDeleteTask(t.Context(), initJobDeleteTask{serviceID: "pending"})
+		manager.EXPECT().Remove(gomock.Any(), "in-flight").DoAndReturn(func(ctx context.Context, _ string) error {
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		producersDone := make(chan struct{})
+		close(producersDone)
+		started := time.Now()
+		runner.RunCleanup(ctx, producersDone)
+		assert.Equal(t, time.Second, time.Since(started))
+	})
 }

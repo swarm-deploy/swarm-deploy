@@ -110,6 +110,7 @@ deployments:
 			stackDeployer := deployer.NewDeployer(cfg.Spec.Deployments.PollInterval.Value, cfg.Spec.Deployments.InitJobs.MaxDuration.Value,
 				swarmService, &metrics.NopDeploys{},
 				deployer.NewSecretResolver(deployer.NewAgeDecoder(cfg.Spec.GitOps.Secrets.Age.IdentityFile.Content), deployer.PlaintextDecoder{}))
+			startInitJobCleanup(t, stackDeployer)
 			bus := eventbus.NewOutboxDispatcher(outbox.New(db))
 			deployMetrics := &metrics.NopDeploys{}
 			executor := deploymentcontroller.NewController(
