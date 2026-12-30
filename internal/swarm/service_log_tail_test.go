@@ -20,14 +20,14 @@ func TestTailBufferKeepsExactLastBytes(t *testing.T) {
 }
 
 func TestServiceManagerLogTailStreamsDockerFrames(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, err := w.Write(append(
 			encodeDockerLogFrame(dockerStdoutStreamID, []byte("first")),
 			encodeDockerLogFrame(dockerStderrStreamID, []byte("second"))...,
 		))
 		require.NoError(t, err, "write Docker log frames")
 	}))
-	t.Cleanup(server.Close)
+
 	manager := newServiceManager(newTestDockerClient(t, server))
 
 	logs, truncated, err := manager.LogTail(t.Context(), "service-id", 5)
@@ -38,14 +38,14 @@ func TestServiceManagerLogTailStreamsDockerFrames(t *testing.T) {
 }
 
 func TestServiceManagerLogTailRejectsDaemonError(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, err := w.Write(append(
 			encodeDockerLogFrame(dockerStdoutStreamID, []byte("partial output\n")),
 			encodeDockerLogFrame(3, []byte("node unavailable"))...,
 		))
 		require.NoError(t, err, "write Docker log frames")
 	}))
-	t.Cleanup(server.Close)
+
 	manager := newServiceManager(newTestDockerClient(t, server))
 
 	logs, truncated, err := manager.LogTail(t.Context(), "service-id", 64)

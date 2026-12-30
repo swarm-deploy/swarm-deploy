@@ -17,15 +17,15 @@ func TestCustomWebhookSendsActions(t *testing.T) {
 		Actions []actions.Action  `json:"actions"`
 	}
 	received := make(chan request, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body request
 		require.NoError(t, json.UnmarshalRead(r.Body, &body))
 		received <- body
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	t.Cleanup(server.Close)
 
-	notifier := newCustomWebhookNotifier("pwa", server.URL, http.MethodPost, nil)
+	notifier := newCustomWebhookNotifier("pwa", "https://webhook.invalid", http.MethodPost, nil)
+	notifier.client = server.Client()
 	payload := map[string]string{"deployment_id": "deployment-1"}
 	message := Message{
 		Payload: payload,

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"syscall"
 	"testing"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	dockerswarm "github.com/docker/docker/api/types/swarm"
@@ -121,29 +122,17 @@ func TestDockerSDKConnectionFailuresAreTemporary(t *testing.T) {
 		{"truncated", io.ErrUnexpectedEOF},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				_, readErr := io.Copy(io.Discard, req.Body)
-				require.NoError(t, readErr)
-				conn, rw, err := http.NewResponseController(w).Hijack()
-				require.NoError(t, err)
-				defer conn.Close()
-				if tc.name == "reset" {
-					tcp, ok := conn.(*net.TCPConn)
-					require.True(t, ok)
-					require.NoError(t, tcp.SetLinger(0))
+			transport := &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+				cause := tc.cause
+				if cause == nil {
+					cause = syscall.ECONNREFUSED
 				}
-				if tc.name == "truncated" {
-					_, err = rw.WriteString("HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"ID\":")
-					require.NoError(t, err)
-					require.NoError(t, rw.Flush())
-				}
-			}))
-			t.Cleanup(server.Close)
-			cli := newTestDockerClient(t, server)
+				return nil, &net.OpError{Op: "dial", Net: "tcp", Err: cause}
+			}}
+			cli, err := client.NewClientWithOpts(client.WithHost("http://docker.invalid"),
+				client.WithHTTPClient(&http.Client{Transport: transport}), client.WithVersion("1.48"))
+			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, cli.Close()) })
-			if tc.name == "refused" {
-				server.Close()
-			}
 			_, cause := cli.ServiceCreate(t.Context(), dockerswarm.ServiceSpec{}, dockerswarm.ServiceCreateOptions{})
 			require.Error(t, cause)
 			if tc.cause != nil {
@@ -178,19 +167,26 @@ func TestDockerSDKPermanentConnectionFailures(t *testing.T) {
 		{"HTTP against HTTPS", true, "http"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"ID":"id"}`))
 			}))
+			base := server.Client().Transport.(*http.Transport)
+			transport := base.Clone()
+			transport.DialTLSContext = nil
+			transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 			if tc.tlsServer {
-				server.StartTLS()
-			} else {
-				server.Start()
+				// Use the TLS listener's in-memory connection, bypassing the test client's trust settings.
+				transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+					conn, err := base.DialTLSContext(ctx, network, addr)
+					if err != nil {
+						return nil, err
+					}
+					return conn.(*tls.Conn).NetConn(), nil
+				}
 			}
-			t.Cleanup(server.Close)
-			cli, err := client.NewClientWithOpts(
-				client.WithHost(server.URL), client.WithScheme(tc.scheme), client.WithVersion("1.48"),
-			)
+			cli, err := client.NewClientWithOpts(client.WithHost(tc.scheme+"://docker.invalid"), client.WithScheme(tc.scheme),
+				client.WithHTTPClient(&http.Client{Transport: transport, Timeout: 2 * time.Second}), client.WithVersion("1.48"))
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, cli.Close()) })
 			_, cause := cli.ServiceCreate(t.Context(), dockerswarm.ServiceSpec{}, dockerswarm.ServiceCreateOptions{})

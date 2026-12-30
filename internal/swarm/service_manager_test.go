@@ -80,7 +80,7 @@ func TestServiceManagerListServices(t *testing.T) {
 		},
 	}
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/v1.48/services", req.URL.Path)
 		assert.Equal(t, "true", req.URL.Query().Get("status"))
 		_, hasStackFilter := req.URL.Query()["filters"]
@@ -93,7 +93,6 @@ func TestServiceManagerListServices(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		require.NoError(t, json.MarshalWrite(w, response, jsonv1.DefaultOptionsV1()))
 	}))
-	t.Cleanup(server.Close)
 
 	manager := newServiceManager(newTestDockerClient(t, server))
 
@@ -126,7 +125,7 @@ func TestServiceManagerListServices(t *testing.T) {
 func TestServiceManagerListServicesFiltersByNodeIDs(t *testing.T) {
 	t.Parallel()
 	serviceCalls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch req.URL.Path {
 		case "/v1.48/tasks":
@@ -146,7 +145,7 @@ func TestServiceManagerListServicesFiltersByNodeIDs(t *testing.T) {
 			http.NotFound(w, req)
 		}
 	}))
-	t.Cleanup(server.Close)
+
 	services, err := newServiceManager(newTestDockerClient(t, server)).ListServices(t.Context(), ListServicesFilter{
 		NodeIDs: []string{"node-a", "node-b"},
 	})
@@ -158,7 +157,7 @@ func TestServiceManagerListServicesFiltersByNodeIDs(t *testing.T) {
 func TestServiceManagerNativeApplyOperations(t *testing.T) {
 	t.Parallel()
 	requests := make([]string, 0, 3)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requests = append(requests, req.Method+" "+req.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch req.Method + " " + req.URL.Path {
@@ -176,7 +175,6 @@ func TestServiceManagerNativeApplyOperations(t *testing.T) {
 			http.Error(w, `{"message":"unexpected request"}`, http.StatusInternalServerError)
 		}
 	}))
-	t.Cleanup(server.Close)
 
 	manager := newServiceManager(newTestDockerClient(t, server))
 	service, err := manager.Inspect(t.Context(), "demo_api")
@@ -197,10 +195,10 @@ func TestServiceManagerNativeApplyOperations(t *testing.T) {
 
 func TestServiceManagerMapsApplyConflicts(t *testing.T) {
 	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"message":"update out of sequence"}`, http.StatusConflict)
 	}))
-	t.Cleanup(server.Close)
+
 	manager := newServiceManager(newTestDockerClient(t, server))
 
 	_, err := manager.Create(t.Context(), dockerswarm.ServiceSpec{
@@ -220,7 +218,7 @@ func TestServiceManagerListTasksByIDOrFullName(t *testing.T) {
 		t.Run(serviceIDOrName, func(t *testing.T) {
 			t.Parallel()
 
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				assert.Equal(t, "/v1.48/tasks", req.URL.Path)
 				assert.JSONEq(t, `{"service":{"`+serviceIDOrName+`":true}}`, req.URL.Query().Get("filters"))
 				w.Header().Set("Content-Type", "application/json")
@@ -250,7 +248,6 @@ func TestServiceManagerListTasksByIDOrFullName(t *testing.T) {
 					},
 				}))
 			}))
-			t.Cleanup(server.Close)
 
 			manager := newServiceManager(newTestDockerClient(t, server))
 			tasks, err := manager.ListTasks(t.Context(), serviceIDOrName)
@@ -277,7 +274,7 @@ func TestServiceManagerListTasksByIDOrFullName(t *testing.T) {
 func TestServiceManagerGetTask(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/v1.48/tasks/task-1", req.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		require.NoError(t, json.MarshalWrite(w, dockerswarm.Task{
@@ -309,7 +306,6 @@ func TestServiceManagerGetTask(t *testing.T) {
 			},
 		}))
 	}))
-	t.Cleanup(server.Close)
 
 	manager := newServiceManager(newTestDockerClient(t, server))
 	details, err := manager.GetTask(t.Context(), "task-1")
@@ -326,11 +322,10 @@ func TestServiceManagerGetTask(t *testing.T) {
 func TestServiceManagerGetTaskWithoutContainerStatus(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		require.NoError(t, json.MarshalWrite(w, dockerswarm.Task{ID: "pending"}))
 	}))
-	t.Cleanup(server.Close)
 
 	manager := newServiceManager(newTestDockerClient(t, server))
 	details, err := manager.GetTask(t.Context(), "pending")
@@ -343,10 +338,9 @@ func TestServiceManagerGetTaskWithoutContainerStatus(t *testing.T) {
 func TestServiceManagerGetTaskNotFound(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"message":"task not found"}`, http.StatusNotFound)
 	}))
-	t.Cleanup(server.Close)
 
 	manager := newServiceManager(newTestDockerClient(t, server))
 	_, err := manager.GetTask(t.Context(), "missing")
@@ -357,7 +351,7 @@ func newTestDockerClient(t *testing.T, server *httptest.Server) *client.Client {
 	t.Helper()
 
 	dockerClient, err := client.NewClientWithOpts(
-		client.WithHost(server.URL),
+		client.WithHost("http://docker.invalid"),
 		client.WithHTTPClient(server.Client()),
 		client.WithVersion("1.48"),
 	)

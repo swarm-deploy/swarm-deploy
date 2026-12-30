@@ -1,8 +1,8 @@
 package handlers
 
 import (
+	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -15,42 +15,25 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func cronAPI(t *testing.T, h *handler) http.Handler {
-	t.Helper()
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-	return server
-}
-
-const cronStartPath = "/api/v1/swarm/services/svc/cron/runs"
-
-func cronRequest(method, route, key string) *http.Request {
-	r := httptest.NewRequest(method, route, nil)
-	if key != "" {
-		r.Header.Set("Idempotency-Key", key)
-	}
-	return r
-}
-
 func TestCronRoutesWhenDisabled(t *testing.T) {
-	api := cronAPI(t, &handler{})
-	for _, tt := range []struct{ method, route string }{
-		{http.MethodGet, "/api/v1/cron/runs?service_name=prod_backup"},
-		{http.MethodGet, "/api/v1/cron/runs/run-1/artifacts"},
-		{http.MethodPost, cronStartPath},
-	} {
-		t.Run(tt.method+" "+tt.route, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			api.ServeHTTP(rec, cronRequest(tt.method, tt.route, "key"))
-			assert.Equal(t, http.StatusNotFound, rec.Code)
-			assert.JSONEq(t, `{"error_code":"cron_disabled","error_message":"Cron Controller integration is disabled"}`, rec.Body.String())
-		})
+	h := &handler{}
+	_, runs := h.ListCronRuns(t.Context(), generated.ListCronRunsParams{ServiceName: "prod_backup"})
+	_, artifacts := h.ListCronRunArtifacts(t.Context(), generated.ListCronRunArtifactsParams{RunID: "run-1"})
+	_, start := h.StartCronRun(t.Context(), generated.StartCronRunParams{ServiceID: "svc", IdempotencyKey: "key"})
+	for _, err := range []error{runs, artifacts, start} {
+		var failure *generated.APIErrorStatusCode
+		require.ErrorAs(t, err, &failure)
+		assert.Equal(t, http.StatusNotFound, failure.StatusCode)
+		assert.Equal(t, "cron_disabled", failure.Response.ErrorCode)
+		assert.Equal(t, "Cron Controller integration is disabled", failure.Response.ErrorMessage)
 	}
 }
 
 func TestUnusedCronRoutesRemoved(t *testing.T) {
 	client := cronmock.NewMockClient(gomock.NewController(t))
-	api := cronAPI(t, &handler{cron: client, cronEnabled: true})
+	h := &handler{cron: client, cronEnabled: true}
+	api, err := generated.NewServer(h, h)
+	require.NoError(t, err)
 	for _, tt := range []struct{ method, route string }{
 		{http.MethodGet, "/jobs"},
 		{http.MethodGet, "/jobs/job-1/preview"},
@@ -61,9 +44,8 @@ func TestUnusedCronRoutesRemoved(t *testing.T) {
 		{http.MethodPost, "/runs/run-1/resolve"},
 	} {
 		t.Run(tt.method+" "+tt.route, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			api.ServeHTTP(rec, cronRequest(tt.method, "/api/v1/cron"+tt.route, "key"))
-			assert.Equal(t, http.StatusNotFound, rec.Code)
+			_, found := api.FindRoute(tt.method, "/api/v1/cron"+tt.route)
+			assert.False(t, found)
 		})
 	}
 }
@@ -84,14 +66,17 @@ func TestCronUnavailableAndBusinessErrors(t *testing.T) {
 			client := cronmock.NewMockClient(gomock.NewController(t))
 			client.EXPECT().StartServiceRun(gomock.Any(), "svc", "", "key").Return("",
 				&domain.OperationError{Kind: tt.kind, Message: "private diagnostic", Reason: "REASON", BlockingRunID: "run-2"})
-			api := cronAPI(t, &handler{cron: client, cronEnabled: true})
-			rec := httptest.NewRecorder()
-			api.ServeHTTP(rec, cronRequest(http.MethodPost, cronStartPath, "key"))
-			assert.Equal(t, tt.want, rec.Code)
-			assert.Contains(t, rec.Body.String(), `"error_code":"`+tt.code+`"`)
-			assert.NotContains(t, rec.Body.String(), "private diagnostic")
-			assert.Contains(t, rec.Body.String(), `"reason":"REASON"`)
-			assert.Contains(t, rec.Body.String(), `"blocking_run_id":"run-2"`)
+			h := &handler{cron: client, cronEnabled: true}
+			_, err := h.StartCronRun(t.Context(), generated.StartCronRunParams{ServiceID: "svc", IdempotencyKey: "key"})
+			var failure *generated.APIErrorStatusCode
+			require.ErrorAs(t, err, &failure)
+			assert.Equal(t, tt.want, failure.StatusCode)
+			assert.Equal(t, tt.code, failure.Response.ErrorCode)
+			encoded, err := json.Marshal(&failure.Response)
+			require.NoError(t, err)
+			assert.NotContains(t, string(encoded), "private diagnostic")
+			assert.Contains(t, string(encoded), `"reason":"REASON"`)
+			assert.Contains(t, string(encoded), `"blocking_run_id":"run-2"`)
 			configResponse, err := (&handler{cronEnabled: true}).GetConfig(t.Context())
 			require.NoError(t, err)
 			assert.True(t, configResponse.Web.UI.CronEnabled)
@@ -115,18 +100,18 @@ func TestCronRunHistoryIsScopedAndCompact(t *testing.T) {
 			}},
 			NextCursor: "next", ScheduleGaps: []domain.ScheduleGap{{JobID: "job", Reason: "schedule_removed"}},
 		}, nil)
-	api := cronAPI(t, &handler{cron: client})
-	rec := httptest.NewRecorder()
-	api.ServeHTTP(rec, cronRequest(http.MethodGet,
-		"/api/v1/cron/runs?stack_name=prod&service_name=prod_backup&cursor=opaque%3D1%2B2", ""))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	h := &handler{cron: client}
+	result, err := h.ListCronRuns(t.Context(), generated.ListCronRunsParams{ServiceName: "prod_backup", StackName: generated.NewOptString("prod"), Cursor: generated.NewOptString("opaque=1+2")})
+	require.NoError(t, err)
+	encoded, err := json.Marshal(result)
+	require.NoError(t, err)
 	assert.JSONEq(t, `{
 		"runs":[{"run_id":"previous","trigger_source":"scheduler","actor":"","status":"succeeded","reason":"",
 			"scheduled_at":"2026-12-12T00:59:00Z","created_at":"2026-12-12T01:00:00Z",
 			"artifacts":[{"artifact_id":"a1","fields":{"result":"ok"}}],
 			"artifacts_next_cursor":"more-artifacts"}],
 		"next_cursor":"next","schedule_gaps":[{"reason":"schedule_removed"}]
-	}`, rec.Body.String())
+	}`, string(encoded))
 }
 
 func TestCronRunArtifactsAreCompactAndPaginated(t *testing.T) {
@@ -140,33 +125,25 @@ func TestCronRunArtifactsAreCompactAndPaginated(t *testing.T) {
 			}},
 			OutputFields: []string{"result", "note"}, NextCursor: "next",
 		}, nil)
-	api := cronAPI(t, &handler{cron: client})
-	rec := httptest.NewRecorder()
-	api.ServeHTTP(rec, cronRequest(http.MethodGet, "/api/v1/cron/runs/run-1/artifacts?cursor=page%2B2", ""))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	h := &handler{cron: client}
+	result, err := h.ListCronRunArtifacts(t.Context(), generated.ListCronRunArtifactsParams{RunID: "run-1", Cursor: generated.NewOptString("page+2")})
+	require.NoError(t, err)
+	encoded, err := json.Marshal(result)
+	require.NoError(t, err)
 	assert.JSONEq(t, `{"artifacts":[{"artifact_id":"a1","fields":{"result":"false","note":""}}],
-		"output_fields":["result","note"],"next_cursor":"next"}`, rec.Body.String())
+		"output_fields":["result","note"],"next_cursor":"next"}`, string(encoded))
 }
 
-func TestCronHistoryRequiresServiceName(t *testing.T) {
-	client := cronmock.NewMockClient(gomock.NewController(t))
-	api := cronAPI(t, &handler{cron: client})
-	for _, route := range []string{"/runs", "/runs?service_name=", "/runs?service_name=+"} {
-		t.Run(route, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			api.ServeHTTP(rec, cronRequest(http.MethodGet, "/api/v1/cron"+route, ""))
-			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-		})
-	}
-}
-
-func TestCronLaunchRequiresIdempotencyKey(t *testing.T) {
-	client := cronmock.NewMockClient(gomock.NewController(t))
-	api := cronAPI(t, &handler{cron: client})
-	for _, key := range []string{"", " "} {
-		rec := httptest.NewRecorder()
-		api.ServeHTTP(rec, cronRequest(http.MethodPost, cronStartPath, key))
-		assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+func TestCronRequiredInputs(t *testing.T) {
+	h := &handler{cron: cronmock.NewMockClient(gomock.NewController(t))}
+	for _, value := range []string{"", " "} {
+		_, listErr := h.ListCronRuns(t.Context(), generated.ListCronRunsParams{ServiceName: value})
+		_, startErr := h.StartCronRun(t.Context(), generated.StartCronRunParams{ServiceID: "svc", IdempotencyKey: value})
+		for _, err := range []error{listErr, startErr} {
+			var failure *generated.APIErrorStatusCode
+			require.ErrorAs(t, err, &failure)
+			assert.Equal(t, http.StatusBadRequest, failure.StatusCode)
+		}
 	}
 }
 
@@ -181,16 +158,15 @@ func TestCronMutationIdentity(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mock := cronmock.NewMockClient(gomock.NewController(t))
 			mock.EXPECT().StartServiceRun(gomock.Any(), "svc", tt.actor, "key").Return("run", nil)
-			api := cronAPI(t, &handler{cron: mock})
-			req := cronRequest(http.MethodPost, cronStartPath, "key")
-			req.Header.Set("Actor", "untrusted-header")
+			ctx := t.Context()
 			if tt.operator != "" {
-				req = req.WithContext(security.ContextWithUser(req.Context(), security.User{Name: tt.operator}))
+				ctx = security.ContextWithUser(ctx, security.User{Name: tt.operator})
 			}
-			rec := httptest.NewRecorder()
-			api.ServeHTTP(rec, req)
-			assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-			assert.JSONEq(t, `{"run_id":"run"}`, rec.Body.String())
+			response, err := (&handler{cron: mock}).StartCronRun(ctx, generated.StartCronRunParams{ServiceID: "svc", IdempotencyKey: "key"})
+			require.NoError(t, err)
+			encoded, err := json.Marshal(response)
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"run_id":"run"}`, string(encoded))
 		})
 	}
 }

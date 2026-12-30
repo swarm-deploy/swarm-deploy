@@ -20,7 +20,7 @@ func TestUpdateSecretLabelsPreservesMetadata(t *testing.T) {
 	}}
 	labels := map[string]string{"purpose": "app", stackNamespaceLabelKey: "app"}
 	calls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		calls++
 		switch req.URL.Path {
 		case "/v1.48/secrets/secret-id":
@@ -41,8 +41,8 @@ func TestUpdateSecretLabelsPreservesMetadata(t *testing.T) {
 			http.Error(w, "unexpected request", http.StatusInternalServerError)
 		}
 	}))
-	defer server.Close()
-	docker, err := client.NewClientWithOpts(client.WithHost(server.URL), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"))
+
+	docker, err := client.NewClientWithOpts(client.WithHost("http://docker.invalid"), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"))
 	require.NoError(t, err)
 	defer func() { require.NoError(t, docker.Close()) }()
 	require.NoError(t, newSecretManager(docker).UpdateLabels(t.Context(), "secret-id", labels))
@@ -52,7 +52,7 @@ func TestUpdateSecretLabelsPreservesMetadata(t *testing.T) {
 func TestUpdateSecretLabelsRechecksOwnership(t *testing.T) {
 	for _, owner := range []string{"other-stack", ""} {
 		t.Run("current owner="+owner, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				if req.Method != http.MethodGet || req.URL.Path != "/v1.48/secrets/secret-id" {
 					t.Error("must not update a secret with conflicting or missing ownership")
 					http.Error(w, "unexpected update", http.StatusInternalServerError)
@@ -64,8 +64,8 @@ func TestUpdateSecretLabelsRechecksOwnership(t *testing.T) {
 					}},
 				}))
 			}))
-			defer server.Close()
-			docker, err := client.NewClientWithOpts(client.WithHost(server.URL), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"))
+
+			docker, err := client.NewClientWithOpts(client.WithHost("http://docker.invalid"), client.WithHTTPClient(server.Client()), client.WithVersion("1.48"))
 			require.NoError(t, err)
 			defer func() { require.NoError(t, docker.Close()) }()
 			err = newSecretManager(docker).UpdateLabels(t.Context(), "secret-id", map[string]string{stackNamespaceLabelKey: "app"})

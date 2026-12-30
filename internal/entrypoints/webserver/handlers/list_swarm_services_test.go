@@ -4,18 +4,16 @@ import (
 	"context"
 	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/mock/gomock"
-
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"go.uber.org/mock/gomock"
 )
 
 func TestHandlerListSwarmServices(t *testing.T) {
@@ -94,18 +92,14 @@ func TestSwarmServiceListResponseDoesNotContainEnvironment(t *testing.T) {
 			{ID: "service-2", Name: "backup", FullName: "backup", Labels: map[string]string{labelsdict.CronScheduleLabelKey: ""}},
 		}, nil)
 
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	response, err := h.ListSwarmServices(t.Context(), generated.ListSwarmServicesParams{})
 	require.NoError(t, err)
-	recorder := httptest.NewRecorder()
-	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/swarm/services", nil))
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	var response map[string]any
-	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
-	assert.Contains(t, recorder.Body.String(), `"cron":false`)
-	assert.Contains(t, recorder.Body.String(), `"cron":true`)
-	assert.NotContains(t, recorder.Body.String(), labelsdict.CronScheduleLabelKey)
-	assert.NotContains(t, recorder.Body.String(), "environment")
+	encoded, err := json.Marshal(response)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"cron":false`)
+	assert.Contains(t, string(encoded), `"cron":true`)
+	assert.NotContains(t, string(encoded), labelsdict.CronScheduleLabelKey)
+	assert.NotContains(t, string(encoded), "environment")
 }
 
 func TestHandlerListSwarmServicesDockerError(t *testing.T) {
@@ -136,11 +130,8 @@ func TestHandlerListSwarmServicesFiltersByNodes(t *testing.T) {
 		{ID: "service-1", Name: "api", FullName: "api"},
 		{ID: "service-2", Name: "backup", FullName: "backup", Labels: map[string]string{labelsdict.CronScheduleLabelKey: ""}},
 	}, nil)
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	response, err := h.ListSwarmServices(t.Context(), generated.ListSwarmServicesParams{NodeID: []string{"node-a", "node-b"}})
 	require.NoError(t, err)
-	recorder := httptest.NewRecorder()
-	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet,
-		"/api/v1/swarm/services?node_id=node-a&node_id=node-b", nil))
-	require.Equal(t, http.StatusOK, recorder.Code)
-	assert.Contains(t, recorder.Body.String(), `"service-1"`)
+	require.NotEmpty(t, response.Services)
+	assert.Equal(t, "service-1", response.Services[0].ID)
 }

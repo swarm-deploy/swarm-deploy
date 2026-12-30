@@ -57,9 +57,9 @@ func TestSyncPauseErrorsThroughGeneratedClient(t *testing.T) {
 	h := &handler{syncPauses: pauses}
 	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
 	require.NoError(t, err)
-	api := httptest.NewServer(server)
-	t.Cleanup(api.Close)
-	client, err := generated.NewClient(api.URL)
+	api := httptest.NewTestServer(t, server)
+
+	client, err := generated.NewClient("http://swarm.invalid", generated.WithClient(api.Client()))
 	require.NoError(t, err)
 
 	// The explicit 404 is a response variant. A default response is returned as an error.

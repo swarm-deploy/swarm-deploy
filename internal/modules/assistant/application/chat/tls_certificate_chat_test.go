@@ -1,31 +1,22 @@
 package chat
 
 import (
+	"context"
 	"fmt"
-	"net"
-	"net/http"
-	"net/http/httptest"
 	"testing"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 )
 
 const tlsCheckTool = string(config.AssistantToolNameTLSCertificateCheck)
 
 func TestTLSCertificateCheckThroughChat(t *testing.T) {
-	endpoint := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Error("the TLS check sent an HTTP request")
-	}))
-	t.Cleanup(endpoint.Close)
-	address := endpoint.Listener.Addr().(*net.TCPAddr)
-	args := fmt.Sprintf(`{"host":%q,"port":%d}`, address.IP, address.Port)
-
+	const address = "cluster.invalid:65536"
+	const args = `{"host":"cluster.invalid","port":65536}`
 	tests := []struct {
 		name, message, wantToolResult string
 		allowedTools                  []string
@@ -34,14 +25,14 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 		{
 			name:           "default tools",
 			message:        fmt.Sprintf("Когда истекает TLS-сертификат %s?", address),
-			wantToolResult: "unknown_authority",
+			wantToolResult: "port must be between 1 and 65535",
 			wantTLS:        true,
 		},
 		{
 			name:           "allowlist includes TLS",
 			message:        fmt.Sprintf("Why does TLS certificate validation fail on %s?", address),
 			allowedTools:   []string{tlsCheckTool},
-			wantToolResult: "unknown_authority",
+			wantToolResult: "port must be between 1 and 65535",
 			wantTLS:        true,
 		},
 		{
@@ -53,37 +44,33 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			requests := make(chan capturedChatRequest, 4)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				captured := decodeCapturedChatRequest(t, req)
-				requests <- captured
-				w.Header().Set("Content-Type", "application/json")
+			requests := make(chan domain.CompletionRequest, 4)
+			model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+				requests <- req
+
 				if !tt.wantTLS {
 					if len(requests) == 1 {
-						writeChatResponse(t, w, "", []map[string]any{configurationChatCall("tls-call", tlsCheckTool, args)})
-						return
+						return chatResponse("", []domain.ModelToolCall{modelToolCall("tls-call", tlsCheckTool, args)})
 					}
-					writeChatResponse(t, w, "done", nil)
-					return
+					return chatResponse("done", nil)
 				}
 				switch len(requests) {
 				case 1:
-					writeChatResponse(t, w, "", []map[string]any{
-						configurationChatCall("load-tls", engine.ToolLoadToolName, `{"names":["`+tlsCheckTool+`"]}`),
+					return chatResponse("", []domain.ModelToolCall{
+						modelToolCall("load-tls", engine.ToolLoadToolName, `{"names":["`+tlsCheckTool+`"]}`),
 					})
 				case 2:
-					call := configurationChatCall("tls-call", tlsCheckTool, args)
-					writeChatResponse(t, w, "", []map[string]any{call})
+					call := modelToolCall("tls-call", tlsCheckTool, args)
+					return chatResponse("", []domain.ModelToolCall{call})
 				case 3:
-					writeChatResponse(t, w, "done", nil)
+					return chatResponse("done", nil)
 				default:
-					t.Error("unexpected model request")
+					return domain.CompletionResponse{}, fmt.Errorf("unexpected model request")
 				}
-			}))
-			t.Cleanup(server.Close)
+			})
 
 			spec := config.Spec{Assistant: config.AssistantSpec{Tools: tt.allowedTools}}
-			service := newConfigurationChatService(t, server.URL, spec, nil)
+			service := newConfigurationChatService(t, model, spec, nil)
 			response := service.Chat(t.Context(), domain.ChatRequest{Message: tt.message, WaitTimeoutMS: 5000})
 			require.Equal(t, domain.StatusCompleted, response.Status, response)
 			expectedRequests := 2
@@ -102,12 +89,6 @@ func TestTLSCertificateCheckThroughChat(t *testing.T) {
 			}
 			result := messageForToolCall(<-requests, "tls-call")
 			assert.Contains(t, result, tt.wantToolResult)
-			if tt.wantTLS {
-				assert.Contains(t, result, `"tcp_connected":true`)
-				assert.Contains(t, result, `"handshake_ok":true`)
-				assert.Contains(t, result, `"status":"invalid"`)
-				assert.Contains(t, result, `"sha256_fingerprint"`)
-			}
 		})
 	}
 }

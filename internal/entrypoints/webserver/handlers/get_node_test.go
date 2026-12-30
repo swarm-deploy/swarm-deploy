@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,8 +23,6 @@ func TestGetNodeReturnsOneObservedNodeAndNotFound(t *testing.T) {
 		{ID: "node-b", Hostname: "worker-b", Status: "down"},
 	}))
 	h := &handler{nodes: nodes}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
 	for _, tc := range []struct {
 		id     string
 		status int
@@ -35,12 +32,17 @@ func TestGetNodeReturnsOneObservedNodeAndNotFound(t *testing.T) {
 		{id: "missing", status: http.StatusNotFound},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
-			recorder := httptest.NewRecorder()
-			server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/nodes/"+tc.id, nil))
-			assert.Equal(t, tc.status, recorder.Code)
+			node, err := h.GetNode(t.Context(), generated.GetNodeParams{ID: tc.id})
+			if tc.status != http.StatusOK {
+				assertHTTPStatusError(t, err, tc.status)
+				return
+			}
+			require.NoError(t, err)
+			encoded, err := json.Marshal(node)
+			require.NoError(t, err)
 			if tc.body != "" {
-				assert.Contains(t, recorder.Body.String(), tc.body)
-				assert.NotContains(t, recorder.Body.String(), "worker-b")
+				assert.Contains(t, string(encoded), tc.body)
+				assert.NotContains(t, string(encoded), "worker-b")
 			}
 		})
 	}
@@ -59,32 +61,37 @@ func TestNodeEndpointsReturnPlatformFields(t *testing.T) {
 		"legacy", "old-worker", `{"status":"ready"}`)
 	require.NoError(t, err)
 	h := &handler{nodes: nodes}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
 
 	for _, tc := range []struct {
 		path string
 		list bool
 	}{
-		{path: "/api/v1/nodes", list: true},
-		{path: "/api/v1/nodes/current"},
-		{path: "/api/v1/nodes/legacy"},
+		{path: "all", list: true},
+		{path: "current"},
+		{path: "legacy"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			recorder := httptest.NewRecorder()
-			server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, tc.path, nil))
-			require.Equal(t, http.StatusOK, recorder.Code)
+			var result any
+			var err error
+			if tc.list {
+				result, err = h.ListNodes(t.Context())
+			} else {
+				result, err = h.GetNode(t.Context(), generated.GetNodeParams{ID: tc.path})
+			}
+			require.NoError(t, err)
+			encoded, err := json.Marshal(result)
+			require.NoError(t, err)
 			var items []map[string]any
 			if tc.list {
 				var response struct {
 					Nodes []map[string]any `json:"nodes"`
 				}
-				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+				require.NoError(t, json.Unmarshal(encoded, &response))
 				items = response.Nodes
 				require.Len(t, items, 2)
 			} else {
 				var item map[string]any
-				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &item))
+				require.NoError(t, json.Unmarshal(encoded, &item))
 				items = append(items, item)
 			}
 			for _, item := range items {

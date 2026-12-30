@@ -1,18 +1,16 @@
 package chat
 
 import (
-	"net/http"
-	"net/http/httptest"
+	"context"
+	"fmt"
 	"strconv"
 	"testing"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 )
 
@@ -49,33 +47,32 @@ func TestToolLoadingAttachesCoreDirectlyAndLoadsExtendedByNameOrCategory(t *test
 	}
 
 	tools := &fakeTools{definitions: definitions, executeResult: `{"ok":true}`}
-	var requests []capturedChatRequest
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests = append(requests, decodeCapturedChatRequest(t, r))
-		w.Header().Set("Content-Type", "application/json")
+	var requests []domain.CompletionRequest
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+		requests = append(requests, req)
+
 		switch len(requests) {
 		case 1:
 			// Turn 1, step 1: load one category ("cluster") and one exact name ("git_commit_list").
-			writeChatResponse(t, w, "", []map[string]any{
+			return chatResponse("", []domain.ModelToolCall{
 				modelToolCall("load-1", engine.ToolLoadToolName, `{"names":["cluster","git_commit_list"]}`),
 			})
 		case 2:
 			// Turn 1, step 2: execute a loaded extended tool.
-			writeChatResponse(t, w, "", []map[string]any{
+			return chatResponse("", []domain.ModelToolCall{
 				modelToolCall("nodes-1", "swarm_node_list", `{}`),
 			})
 		case 3:
-			writeChatResponse(t, w, "All nodes are ready.", nil)
+			return chatResponse("All nodes are ready.", nil)
 		case 4:
 			// Turn 2 (same conversation): previously loaded tools must already be attached without tool_load.
-			writeChatResponse(t, w, "Networks checked.", nil)
+			return chatResponse("Networks checked.", nil)
 		default:
-			t.Fatalf("unexpected model call %d", len(requests))
+			return domain.CompletionResponse{}, fmt.Errorf("unexpected model call %d", len(requests))
 		}
-	}))
-	defer server.Close()
+	})
 
-	service := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, nil)
+	service := newRoutingTestService(t, model, serviceStore(t, nil), tools, nil)
 
 	first := service.Chat(t.Context(), domain.ChatRequest{Message: "Check cluster nodes and recent commits"})
 	require.Equal(t, domain.StatusCompleted, first.Status)
@@ -126,29 +123,28 @@ func TestToolLoadDoesNotConsumeToolExecutionIterations(t *testing.T) {
 	}
 	require.Len(t, toolNames, engine.MaxToolIterations)
 
-	var requests []capturedChatRequest
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests = append(requests, decodeCapturedChatRequest(t, r))
-		w.Header().Set("Content-Type", "application/json")
+	var requests []domain.CompletionRequest
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+		requests = append(requests, req)
+
 		call := len(requests)
 		switch {
 		case call == 1:
 			// Loader-only round must not consume any of the maxToolIterations execution rounds.
-			writeChatResponse(t, w, "", []map[string]any{
+			return chatResponse("", []domain.ModelToolCall{
 				modelToolCall("load-1", engine.ToolLoadToolName, `{"names":["swarm_node_list"]}`),
 			})
 		case call <= engine.MaxToolIterations+1:
 			index := call - 2
-			writeChatResponse(t, w, "", []map[string]any{
+			return chatResponse("", []domain.ModelToolCall{
 				modelToolCall("exec-"+strconv.Itoa(index+1), toolNames[index], `{"step":`+strconv.Itoa(index+1)+`}`),
 			})
 		default:
-			writeChatResponse(t, w, "All 8 execution rounds completed after tool_load.", nil)
+			return chatResponse("All 8 execution rounds completed after tool_load.", nil)
 		}
-	}))
-	defer server.Close()
+	})
 
-	service := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, nil)
+	service := newRoutingTestService(t, model, serviceStore(t, nil), tools, nil)
 	response := service.Chat(t.Context(), domain.ChatRequest{Message: "Deep cluster investigation"})
 	require.Equal(t, domain.StatusCompleted, response.Status)
 	assert.Equal(t, "All 8 execution rounds completed after tool_load.", response.Answer)
@@ -181,24 +177,23 @@ func TestToolLoadingEnforcesAllowedToolSetAndReadOnlyPolicy(t *testing.T) {
 	}
 
 	tools := &fakeTools{definitions: definitions}
-	var requests []capturedChatRequest
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests = append(requests, decodeCapturedChatRequest(t, r))
-		w.Header().Set("Content-Type", "application/json")
+	var requests []domain.CompletionRequest
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+		requests = append(requests, req)
+
 		switch len(requests) {
 		case 1:
 			// Attempt to load a disallowed extended tool.
-			writeChatResponse(t, w, "", []map[string]any{
+			return chatResponse("", []domain.ModelToolCall{
 				modelToolCall("load-disallowed", engine.ToolLoadToolName, `{"names":["git_commit_list"]}`),
 			})
 		default:
-			writeChatResponse(t, w, "Git commit history is unavailable.", nil)
+			return chatResponse("Git commit history is unavailable.", nil)
 		}
-	}))
-	defer server.Close()
+	})
 
 	allowed := []string{"target_resolve", "swarm_node_list"}
-	service := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, allowed)
+	service := newRoutingTestService(t, model, serviceStore(t, nil), tools, allowed)
 	response := service.Chat(t.Context(), domain.ChatRequest{Message: "Inspect commits", ReadOnly: true})
 	require.Equal(t, domain.StatusCompleted, response.Status)
 	require.Len(t, requests, 2)
@@ -230,42 +225,41 @@ func TestFailedToolLoadAttemptsConsumeBudgetAndDisableLoaderAfterLimit(t *testin
 
 	t.Run("four sequential unknown tool_load attempts stop offering loader after 3rd and charge 4th", func(t *testing.T) {
 		tools := &fakeTools{definitions: definitions, executeResult: `{"nodes":[]}`}
-		var requests []capturedChatRequest
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requests = append(requests, decodeCapturedChatRequest(t, r))
-			w.Header().Set("Content-Type", "application/json")
+		var requests []domain.CompletionRequest
+		model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+			requests = append(requests, req)
+
 			call := len(requests)
 			switch {
 			case call == 1:
 				// First load a valid tool so we verify already-attached tools stay usable after limit.
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("load-ok", engine.ToolLoadToolName, `{"names":["swarm_node_list"]}`),
 				})
 			case call == 2:
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("load-bad-1", engine.ToolLoadToolName, `{"names":["unknown_a"]}`),
 				})
 			case call == 3:
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("load-bad-2", engine.ToolLoadToolName, `{"names":["unknown_b"]}`),
 				})
 			case call == 4:
 				// 4th attempt after limit is reached must not get a free round and must be rejected.
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("load-bad-3", engine.ToolLoadToolName, `{"names":["unknown_c"]}`),
 				})
 			case call == 5:
 				// Already-attached extended tool remains available.
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("nodes-1", "swarm_node_list", `{}`),
 				})
 			default:
-				writeChatResponse(t, w, "Nodes checked with attached tool.", nil)
+				return chatResponse("Nodes checked with attached tool.", nil)
 			}
-		}))
-		defer server.Close()
+		})
 
-		service := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, nil)
+		service := newRoutingTestService(t, model, serviceStore(t, nil), tools, nil)
 		response := service.Chat(t.Context(), domain.ChatRequest{Message: "Check nodes"})
 		require.Equal(t, domain.StatusCompleted, response.Status)
 		require.Len(t, requests, 6)
@@ -283,23 +277,21 @@ func TestFailedToolLoadAttemptsConsumeBudgetAndDisableLoaderAfterLimit(t *testin
 
 	t.Run("four sequential unknown names cannot exceed maxToolIterations budget", func(t *testing.T) {
 		tools := &fakeTools{definitions: definitions}
-		var requests []capturedChatRequest
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requests = append(requests, decodeCapturedChatRequest(t, r))
-			w.Header().Set("Content-Type", "application/json")
+		var requests []domain.CompletionRequest
+		model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+			requests = append(requests, req)
+
 			call := len(requests)
 			// Keep requesting distinct unknown tool names every turn.
 			if call <= engine.MaxToolIterations+engine.MaxToolLoadCallsPerTurn+2 {
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("bad-"+strconv.Itoa(call), engine.ToolLoadToolName, `{"names":["missing_`+strconv.Itoa(call)+`"]}`),
 				})
-				return
 			}
-			writeChatResponse(t, w, "Stopped.", nil)
-		}))
-		defer server.Close()
+			return chatResponse("Stopped.", nil)
+		})
 
-		service := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, nil)
+		service := newRoutingTestService(t, model, serviceStore(t, nil), tools, nil)
 		response := service.Chat(t.Context(), domain.ChatRequest{Message: "Load nonexistent tools"})
 		require.Equal(t, domain.StatusCompleted, response.Status)
 		// 3 free loader attempts + maxToolIterations charged attempts + 1 final forced answer.
@@ -309,14 +301,14 @@ func TestFailedToolLoadAttemptsConsumeBudgetAndDisableLoaderAfterLimit(t *testin
 
 	t.Run("batch of four unknown tool_load calls consumes an iteration and removes loader", func(t *testing.T) {
 		tools := &fakeTools{definitions: definitions, executeResult: `{"ok":true}`}
-		var requests []capturedChatRequest
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requests = append(requests, decodeCapturedChatRequest(t, r))
-			w.Header().Set("Content-Type", "application/json")
+		var requests []domain.CompletionRequest
+		model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+			requests = append(requests, req)
+
 			call := len(requests)
 			switch {
 			case call == 1:
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("b1", engine.ToolLoadToolName, `{"names":["unknown_1"]}`),
 					modelToolCall("b2", engine.ToolLoadToolName, `{"names":["unknown_2"]}`),
 					modelToolCall("b3", engine.ToolLoadToolName, `{"names":["unknown_3"]}`),
@@ -324,16 +316,15 @@ func TestFailedToolLoadAttemptsConsumeBudgetAndDisableLoaderAfterLimit(t *testin
 				})
 			case call <= engine.MaxToolIterations:
 				// Only maxToolIterations-1 normal rounds remain because batch 1 consumed 1 iteration.
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("tr-"+strconv.Itoa(call), "target_resolve", `{"query":"q`+strconv.Itoa(call)+`"}`),
 				})
 			default:
-				writeChatResponse(t, w, "Done.", nil)
+				return chatResponse("Done.", nil)
 			}
-		}))
-		defer server.Close()
+		})
 
-		service := newRoutingTestService(t, server.URL, serviceStore(t, nil), tools, nil)
+		service := newRoutingTestService(t, model, serviceStore(t, nil), tools, nil)
 		response := service.Chat(t.Context(), domain.ChatRequest{Message: "Batch unknown loads"})
 		require.Equal(t, domain.StatusCompleted, response.Status)
 		require.Len(t, requests, engine.MaxToolIterations+1)

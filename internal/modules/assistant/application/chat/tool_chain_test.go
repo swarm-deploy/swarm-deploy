@@ -3,17 +3,14 @@ package chat
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"testing"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"go.uber.org/mock/gomock"
@@ -86,25 +83,24 @@ func TestAssistantMarksIncidentInvestigationAfterToolExecution(t *testing.T) {
 			}
 
 			requestCount := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 				requestCount++
-				w.Header().Set("Content-Type", "application/json")
+
 				switch requestCount {
 				case 1:
-					calls := make([]map[string]any, 0, len(testCase.toolNames))
+					calls := make([]domain.ModelToolCall, 0, len(testCase.toolNames))
 					for _, toolName := range testCase.toolNames {
 						calls = append(calls, modelFunctionToolCall("call-"+toolName, toolName))
 					}
-					writeChatResponse(t, w, "", calls)
+					return chatResponse("", calls)
 				default:
-					writeChatResponse(t, w, "final answer", nil)
+					return chatResponse("final answer", nil)
 				}
-			}))
-			defer server.Close()
+			})
 
 			history := newSQLHistory(t)
 			service := newRoutingTestServiceWithHistory(
-				t, server.URL, serviceStore(t, nil), toolExecutor, testCase.allowedTools, history,
+				t, model, serviceStore(t, nil), toolExecutor, testCase.allowedTools, history,
 			)
 			response := service.Chat(t.Context(), domain.ChatRequest{Message: "Investigate the incident"})
 			require.Equal(t, domain.StatusCompleted, response.Status)
@@ -128,20 +124,19 @@ func TestAssistantPreservesIncidentInvestigationWhenGraphFailsAfterToolExecution
 	}).Return(`{"ok":true}`, nil)
 
 	requestCount := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 		requestCount++
-		w.Header().Set("Content-Type", "application/json")
+
 		switch requestCount {
 		case 1:
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("call-alert_get", "alert_get")})
+			return chatResponse("", []domain.ModelToolCall{modelFunctionToolCall("call-alert_get", "alert_get")})
 		default:
-			http.Error(w, "provider unavailable", http.StatusInternalServerError)
+			return domain.CompletionResponse{}, errors.New("provider unavailable")
 		}
-	}))
-	defer server.Close()
+	})
 
 	history := newSQLHistory(t)
-	service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), toolExecutor, nil, history)
+	service := newRoutingTestServiceWithHistory(t, model, serviceStore(t, nil), toolExecutor, nil, history)
 	response := service.Chat(t.Context(), domain.ChatRequest{Message: "Investigate the incident"})
 	require.Equal(t, domain.StatusFailed, response.Status)
 	chat, found, err := history.ReadChat(t.Context(), response.ConversationID)
@@ -173,26 +168,22 @@ func TestAssistantToolExecutionLimitDoesNotExecuteBeyondBudget(t *testing.T) {
 		previous = call
 	}
 
-	var requests []capturedChatRequest
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		requests = append(requests, decodeCapturedChatRequest(t, req))
-		w.Header().Set("Content-Type", "application/json")
+	var requests []domain.CompletionRequest
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+		requests = append(requests, req)
+
 		call := len(requests)
 		switch {
 		case call <= engine.MaxToolIterations:
 			index := call - 1
 			round := strconv.Itoa(index + 1)
-			writeChatResponse(t, w, "", []map[string]any{{
-				"id": "tool-limit-" + round, "type": "function",
-				"function": map[string]any{"name": toolNames[index], "arguments": `{"round":` + round + `}`},
-			}})
+			return chatResponse("", []domain.ModelToolCall{modelToolCall("tool-limit-"+round, toolNames[index], `{"round":`+round+`}`)})
 		default:
-			writeChatResponse(t, w, "", []map[string]any{modelFunctionToolCall("forbidden-extra", "alert_get")})
+			return chatResponse("", []domain.ModelToolCall{modelFunctionToolCall("forbidden-extra", "alert_get")})
 		}
-	}))
-	defer server.Close()
+	})
 
-	assistantService := newRoutingTestService(t, server.URL, serviceStore(t, nil), toolExecutor, nil)
+	assistantService := newRoutingTestService(t, model, serviceStore(t, nil), toolExecutor, nil)
 	response := assistantService.Chat(context.Background(), domain.ChatRequest{Message: "Investigate the deployment"})
 
 	require.Equal(t, domain.StatusCompleted, response.Status)
@@ -227,31 +218,21 @@ func TestAssistantForwardsAlertAndDeploymentResultsToModel(t *testing.T) {
 		}).Return(deploymentResult, nil),
 	)
 
-	var requests []capturedChatRequest
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		requests = append(requests, decodeCapturedChatRequest(t, req))
-		w.Header().Set("Content-Type", "application/json")
+	var requests []domain.CompletionRequest
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+		requests = append(requests, req)
+
 		switch len(requests) {
 		case 1:
-			writeChatResponse(t, w, "", []map[string]any{{
-				"id": "alert-list-1", "type": "function", "function": map[string]any{
-					"name":      "alert_list",
-					"arguments": `{"status":"open","kind":"sync_failed","resource_type":"stack","resource_id":"infra-monitoring","limit":5}`,
-				},
-			}})
+			return chatResponse("", []domain.ModelToolCall{modelToolCall("alert-list-1", "alert_list", `{"status":"open","kind":"sync_failed","resource_type":"stack","resource_id":"infra-monitoring","limit":5}`)})
 		case 2:
-			writeChatResponse(t, w, "", []map[string]any{{
-				"id": "deployment-get-1", "type": "function", "function": map[string]any{
-					"name": "deployment_get", "arguments": `{"id":"deploy-42"}`,
-				},
-			}})
+			return chatResponse("", []domain.ModelToolCall{modelToolCall("deployment-get-1", "deployment_get", `{"id":"deploy-42"}`)})
 		default:
-			writeChatResponse(t, w, "Деплой infra-monitoring упал на этапе apply: сеть monitor-overlay не найдена.", nil)
+			return chatResponse("Деплой infra-monitoring упал на этапе apply: сеть monitor-overlay не найдена.", nil)
 		}
-	}))
-	defer server.Close()
+	})
 
-	assistantService := newRoutingTestService(t, server.URL, serviceStore(t, []servicedomain.Info{
+	assistantService := newRoutingTestService(t, model, serviceStore(t, []servicedomain.Info{
 		{Name: "monitor", Stack: "infra-monitoring"},
 	}), toolExecutor, nil)
 	response := assistantService.Chat(context.Background(), domain.ChatRequest{Message: "Почему упал деплой infra-monitoring?"})

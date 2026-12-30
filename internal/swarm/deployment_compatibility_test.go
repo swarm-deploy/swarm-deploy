@@ -23,7 +23,7 @@ func TestServiceAPIWarningsAreLoggedSafely(t *testing.T) {
 			previous := slog.Default()
 			slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
 			t.Cleanup(func() { slog.SetDefault(previous) })
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.Contains(r.URL.Path, "/distribution/") {
 					http.Error(w, "unavailable", http.StatusServiceUnavailable)
 					return
@@ -32,7 +32,7 @@ func TestServiceAPIWarningsAreLoggedSafely(t *testing.T) {
 				_, err := io.WriteString(w, `{"ID":"service-id","Warnings":["ordinary warning","password=private-value"]}`)
 				assert.NoError(t, err)
 			}))
-			defer server.Close()
+
 			manager := newServiceManager(newTestDockerClient(t, server))
 			spec := dockerswarm.ServiceSpec{Annotations: dockerswarm.Annotations{Name: "demo_api"}, TaskTemplate: dockerswarm.TaskSpec{ContainerSpec: &dockerswarm.ContainerSpec{Image: "alpine:3"}}}
 			if operation == "update" {
@@ -53,7 +53,7 @@ func TestServiceAPIWarningsAreLoggedSafely(t *testing.T) {
 
 func TestNetworkCreatePreservesIPAM(t *testing.T) {
 	ipam := &dockernetwork.IPAM{Driver: "default", Options: map[string]string{"driver-option": "value"}, Config: []dockernetwork.IPAMConfig{{Subnet: "10.20.0.0/24", IPRange: "10.20.0.0/25", Gateway: "10.20.0.1", AuxAddress: map[string]string{"reserved": "10.20.0.2"}}}}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body dockernetwork.CreateRequest
 		require.NoError(t, json.UnmarshalRead(r.Body, &body))
 		assert.Equal(t, ipam, body.IPAM)
@@ -61,7 +61,7 @@ func TestNetworkCreatePreservesIPAM(t *testing.T) {
 		_, err := io.WriteString(w, `{"Id":"network-id"}`)
 		assert.NoError(t, err)
 	}))
-	defer server.Close()
+
 	id, err := newNetworkManager(newTestDockerClient(t, server)).Create(t.Context(), CreateNetworkRequest{Name: "demo_default", Driver: "overlay", IPAM: ipam})
 	require.NoError(t, err)
 	assert.Equal(t, "network-id", id)

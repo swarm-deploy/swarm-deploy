@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/chat"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
@@ -42,23 +40,30 @@ type historyActivityResponse struct {
 	Messages      []activityResponse `json:"messages"`
 }
 
-func assistantActivityRequest[T any](t *testing.T, server http.Handler, method, path, body string) T {
+func activityChat(t *testing.T, h *handler, request *generated.AssistantChatRequest) chatActivityResponse {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
-	if method == http.MethodPost {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	recorder := httptest.NewRecorder()
-	server.ServeHTTP(recorder, req)
-	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-	var decoded T
-	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &decoded))
-	return decoded
+	response, err := h.AssistantChat(t.Context(), request)
+	require.NoError(t, err)
+	payload, err := json.Marshal(response)
+	require.NoError(t, err)
+	var result chatActivityResponse
+	require.NoError(t, json.Unmarshal(payload, &result))
+	return result
 }
 
-func TestAssistantToolActivityHTTP(t *testing.T) {
+func activityHistory(t *testing.T, h *handler, id string) historyActivityResponse {
+	t.Helper()
+	response, err := h.GetAssistantChat(t.Context(), generated.GetAssistantChatParams{ConversationID: id})
+	require.NoError(t, err)
+	payload, err := json.Marshal(response)
+	require.NoError(t, err)
+	var result historyActivityResponse
+	require.NoError(t, json.Unmarshal(payload, &result))
+	return result
+}
+
+func TestAssistantToolActivity(t *testing.T) {
 	const (
-		chatPath   = "/api/v1/assistant/chat"
 		args       = `{"status":"open","limit":10,"details":{"enabled":false,"count":0,"missing":null,"list":[1,{"label":"x"},false,null]},"large":9007199254740993}`
 		safeOutput = "tool-output-marker"
 		safeError  = "tool-error-marker"
@@ -125,10 +130,8 @@ func TestAssistantToolActivityHTTP(t *testing.T) {
 				MessageContexts: messagecontext.NewMessageContextValidator(otel.Tracer("assistant-test"), messagecontext.LimitRule{}),
 			}, repository.NewInMemoryConversationStorage(time.Hour, chat.MaxConversationTurns),
 				nil, model, executor, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
-			server := newTestAssistantServer(t, service, localizer)
-			first := assistantActivityRequest[chatActivityResponse](t, server, http.MethodPost, chatPath,
-				`{"message":"Investigate open alerts","wait_timeout_ms":1}`)
-			historyPath := "/api/v1/assistant/chats/" + first.ConversationID
+			h := newTestAssistantHandler(service, localizer)
+			first := activityChat(t, h, &generated.AssistantChatRequest{Message: generated.NewOptString("Investigate open alerts"), WaitTimeoutMs: generated.NewOptInt32(1)})
 			require.NotEmpty(t, first.ConversationID)
 			require.NotEmpty(t, first.RequestID)
 			select {
@@ -136,18 +139,17 @@ func TestAssistantToolActivityHTTP(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("second alert call did not start")
 			}
-			poll := func(wait string) chatActivityResponse {
-				return assistantActivityRequest[chatActivityResponse](t, server, http.MethodPost, chatPath,
-					`{"request_id":"`+first.RequestID+`","wait_timeout_ms":`+wait+`}`)
+			poll := func(wait int32) chatActivityResponse {
+				return activityChat(t, h, &generated.AssistantChatRequest{RequestID: generated.NewOptString(first.RequestID), WaitTimeoutMs: generated.NewOptInt32(wait)})
 			}
-			active := poll("1")
+			active := poll(1)
 			require.Equal(t, domain.StatusInProgress, active.Status)
 			require.Len(t, active.Activity, 3)
 			assert.JSONEq(t, `{"id":"4","tool":"alert_list","title":"Поиск алертов","arguments":`+args+`,"status":"in_progress"}`, string(active.Activity[2]))
 			assert.Contains(t, string(active.Activity[2]), "9007199254740993")
 			assert.Contains(t, string(active.Activity[0]), `"arguments":{}`)
 			assert.Contains(t, string(active.Activity[1]), `"status":"failed"`)
-			during := assistantActivityRequest[historyActivityResponse](t, server, http.MethodGet, historyPath, "")
+			during := activityHistory(t, h, first.ConversationID)
 			require.NotNil(t, during.ActiveRequest)
 			require.Len(t, during.ActiveRequest.Activity, len(active.Activity))
 			for i, item := range during.ActiveRequest.Activity {
@@ -159,7 +161,7 @@ func TestAssistantToolActivityHTTP(t *testing.T) {
 			} else {
 				close(release)
 			}
-			final := poll("5000")
+			final := poll(5000)
 			require.Equal(t, domain.Status(name), final.Status)
 			assert.Empty(t, final.Progress)
 			require.Len(t, final.Activity, 3)
@@ -180,7 +182,7 @@ func TestAssistantToolActivityHTTP(t *testing.T) {
 				assert.NotContains(t, string(item), safeError)
 			}
 
-			reopened := assistantActivityRequest[historyActivityResponse](t, server, http.MethodGet, historyPath, "")
+			reopened := activityHistory(t, h, first.ConversationID)
 			assert.Nil(t, reopened.ActiveRequest)
 			if cancel {
 				require.Len(t, reopened.Messages, 1)
@@ -227,8 +229,8 @@ func TestAssistantActivityReadsOldPayloadAndSerializesZeroDuration(t *testing.T)
 	require.NoError(t, err)
 	service := chat.NewService(chat.Config{Enabled: true, Localizer: localizer, ConversationHistory: history},
 		nil, nil, nil, nil, nil, nil)
-	server := newTestAssistantServer(t, service, localizer)
-	reopened := assistantActivityRequest[historyActivityResponse](t, server, http.MethodGet, "/api/v1/assistant/chats/legacy", "")
+	h := newTestAssistantHandler(service, localizer)
+	reopened := activityHistory(t, h, "legacy")
 
 	require.Len(t, reopened.Messages, 4)
 	assert.Empty(t, reopened.Messages[1].Activity)

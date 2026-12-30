@@ -6,8 +6,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
 	"os"
@@ -196,7 +196,10 @@ func newAuthenticatedRegistry(t *testing.T, ctx context.Context) *authenticatedR
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	r := &authenticatedRegistry{configPath: filepath.Join(os.Getenv("DOCKER_CONFIG"), "config.json")}
 	r.password.Store("first-token")
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+	// The Docker daemon must reach this registry proxy from outside the test process.
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		username, password, ok := request.BasicAuth()
 		if r.deny.Load() || !ok || username != "deployment" || password != r.password.Load().(string) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="Swarm deployment E2E"`)
@@ -205,12 +208,17 @@ func newAuthenticatedRegistry(t *testing.T, ctx context.Context) *authenticatedR
 		}
 		r.accepted.Add(1)
 		proxy.ServeHTTP(w, request)
-	}))
-	t.Cleanup(server.Close)
-	r.host = strings.TrimPrefix(server.URL, "http://")
+	})}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		assert.NoError(t, server.Close())
+		assert.ErrorIs(t, <-done, http.ErrServerClosed)
+	})
+	r.host = listener.Addr().String()
 	r.rotate(t, "first-token")
 	require.Eventually(t, func() bool {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/v2/", nil)
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+r.host+"/v2/", nil)
 		if err != nil {
 			return false
 		}

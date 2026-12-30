@@ -1,15 +1,14 @@
 package chat
 
 import (
-	"net/http"
-	"net/http/httptest"
+	"context"
+	"fmt"
 	"testing"
-
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/engine"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	builtintools "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
@@ -33,33 +32,32 @@ func TestTimelineFollowupUsesKnownDeploymentWithoutSyncConfirmation(t *testing.T
 					ToolCalls: []domain.ToolCall{{Name: "deployment_get", Arguments: `{"id":"ntfy-deploy-42"}`, Result: `{"deployment":{"id":"ntfy-deploy-42","stack":"ntfy","status":"succeeded"}}`}}},
 			)
 			require.NoError(t, err)
-			var requests []capturedChatRequest
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				request := decodeCapturedChatRequest(t, req)
+			var requests []domain.CompletionRequest
+			model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+				request := req
 				requests = append(requests, request)
-				w.Header().Set("Content-Type", "application/json")
+
 				switch len(requests) {
 				case 1:
 					assert.True(t, requestContains(request, "Расскажи как прошел деплой ntfy"))
 					assert.True(t, requestContains(request, "Хочешь, покажу"))
 					assert.True(t, requestContains(request, "ntfy-deploy-42"), "previous turn must retain deployment identity")
 					assert.NotContains(t, capturedToolNames(request), "deploy_sync_trigger")
-					writeChatResponse(t, w, "", []map[string]any{modelToolCall("load-tl", engine.ToolLoadToolName, `{"names":["deploy_timeline_get"]}`)})
+					return chatResponse("", []domain.ModelToolCall{modelToolCall("load-tl", engine.ToolLoadToolName, `{"names":["deploy_timeline_get"]}`)})
 				case 2:
 					assert.Contains(t, capturedToolNames(request), "deploy_timeline_get")
-					writeChatResponse(t, w, "", []map[string]any{{"id": "timeline", "type": "function",
-						"function": map[string]any{"name": "deploy_timeline_get", "arguments": `{"deployment_id":"ntfy-deploy-42"}`}}})
+					return chatResponse("", []domain.ModelToolCall{modelToolCall("timeline", "deploy_timeline_get", `{"deployment_id":"ntfy-deploy-42"}`)})
 				case 3:
 					assert.True(t, requestContains(request, timeline))
-					writeChatResponse(t, w, "Commit created, then the deployment attempt succeeded. Journal evidence is unavailable.", nil)
+					return chatResponse("Commit created, then the deployment attempt succeeded. Journal evidence is unavailable.", nil)
 				case 4:
-					writeChatResponse(t, w, "", []map[string]any{modelToolCall("op-sync", engine.OperationPrepareToolName, `{"type":"deploy_sync_trigger"}`)})
+					return chatResponse("", []domain.ModelToolCall{modelToolCall("op-sync", engine.OperationPrepareToolName, `{"type":"deploy_sync_trigger"}`)})
 				default:
-					t.Errorf("unexpected completion request %d", len(requests))
+					return domain.CompletionResponse{}, fmt.Errorf("unexpected completion request %d", len(requests))
 				}
-			}))
-			defer server.Close()
-			service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), tools, nil, history)
+			})
+
+			service := newRoutingTestServiceWithHistory(t, model, serviceStore(t, nil), tools, nil, history)
 			response := service.Chat(t.Context(), domain.ChatRequest{ConversationID: "timeline-chat", Message: message})
 			require.Equal(t, domain.StatusCompleted, response.Status)
 			assert.Contains(t, response.Answer, "Commit created, then the deployment attempt succeeded. Journal evidence is unavailable.")

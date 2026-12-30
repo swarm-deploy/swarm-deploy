@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	gitconfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	gitclient "github.com/go-git/go-git/v5/plumbing/transport/client"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	gitssh "github.com/go-git/go-git/v5/plumbing/transport/ssh"
 	"github.com/stretchr/testify/assert"
@@ -231,13 +233,13 @@ func TestNewGoGitRepositoryClassifiesHTTPFailures(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 				writer.WriteHeader(testCase.status)
 			}))
-			defer server.Close()
+			installGitClient(t, "http", server.Client())
 
 			repository, err := NewGoGitRepository(t.Context(), config.GitSpec{
-				Repository: server.URL + "/team/app.git", Branch: "main",
+				Repository: "http://git.invalid/team/app.git", Branch: "main",
 				Auth: config.GitAuthSpec{Type: config.GitAuthTypeHTTP, HTTP: config.GitHTTPAuth{
 					Username: "robot", Password: specw.File{Content: []byte("invalid-secret")},
 				}},
@@ -332,15 +334,15 @@ func TestGoGitRepositoryPullUsesConfiguredHTTPRemoteAndAuth(t *testing.T) {
 	require.NoError(t, err)
 
 	authenticated := make(chan struct{}, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		username, password, ok := request.BasicAuth()
 		if ok && username == "fresh" && password == "secret" {
 			authenticated <- struct{}{}
 		}
 		writer.WriteHeader(http.StatusServiceUnavailable)
 	}))
-	defer server.Close()
-	repository.remote = server.URL + "/team/app.git"
+	installGitClient(t, "http", server.Client())
+	repository.remote = "http://git.invalid/team/app.git"
 	repository.authType = config.GitAuthTypeHTTP
 	repository.auth = &githttp.BasicAuth{Username: "fresh", Password: "secret"}
 
@@ -384,10 +386,10 @@ func TestGoGitRepositoryPullUsesConfiguredSSHRemoteAndAuth(t *testing.T) {
 }
 
 func TestNewGoGitRepositoryClassifiesNetworkFailure(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	repositoryURL := server.URL + "/team/app.git"
-	server.Close()
-
+	const repositoryURL = "http://git.invalid/team/app.git"
+	installGitClient(t, "http", &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+	}}})
 	repository, err := NewGoGitRepository(t.Context(), config.GitSpec{
 		Repository: repositoryURL, Branch: "main",
 	}, filepath.Join(t.TempDir(), "clone"))
@@ -530,17 +532,17 @@ func TestLazyProxyInitialCloneRespectsPullTimeout(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			started := make(chan struct{}, 1)
-			server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
 				select {
 				case started <- struct{}{}:
 				default:
 				}
 				<-request.Context().Done()
 			}))
-			defer server.Close()
+			installGitClient(t, "http", server.Client())
 
 			proxy := NewLazyProxy(config.GitSpec{
-				Repository: server.URL + "/team/app.git", Branch: "main",
+				Repository: "http://git.invalid/team/app.git", Branch: "main",
 				Pull: config.GitPullSpec{Timeout: specw.Duration{Value: 200 * time.Millisecond}},
 			}, filepath.Join(t.TempDir(), "clone"))
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
@@ -624,17 +626,17 @@ func TestLazyProxyInitialCloneReturnsWhileSSHHandshakeIsStalled(t *testing.T) {
 
 func TestLazyProxyPullDeadlineWhileWaitingForInitialClone(t *testing.T) {
 	requests := make(chan struct{}, 2)
-	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
 		select {
 		case requests <- struct{}{}:
 		default:
 		}
 		<-request.Context().Done()
 	}))
-	defer server.Close()
+	installGitClient(t, "http", server.Client())
 
 	proxy := NewLazyProxy(config.GitSpec{
-		Repository: server.URL + "/team/app.git", Branch: "main",
+		Repository: "http://git.invalid/team/app.git", Branch: "main",
 		Pull: config.GitPullSpec{Timeout: specw.Duration{Value: 3 * time.Second}},
 	}, filepath.Join(t.TempDir(), "clone"))
 	cloneCtx, cancelClone := context.WithCancel(t.Context())
@@ -919,4 +921,12 @@ func initSourceRepository(t *testing.T) (string, *plumbing.Reference) {
 	require.NoError(t, err, "resolve source repository head")
 
 	return sourceRepositoryPath, head
+}
+
+// go-git selects transports by protocol process-wide. These tests run serially.
+func installGitClient(t *testing.T, scheme string, client *http.Client) {
+	t.Helper()
+	old := gitclient.Protocols[scheme]
+	gitclient.InstallProtocol(scheme, githttp.NewClient(client))
+	t.Cleanup(func() { gitclient.InstallProtocol(scheme, old) })
 }

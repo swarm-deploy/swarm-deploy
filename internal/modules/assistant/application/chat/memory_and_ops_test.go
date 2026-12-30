@@ -2,8 +2,6 @@ package chat
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -27,18 +25,16 @@ func TestOperationPrepareAcceptsExplicitStackAndServiceWithoutLiteralSubstring(t
 		definitions:   assistantTestToolDefinitions(),
 		executeResult: `{"stack":"infra-db","service":"postgres-primary","replicas":1}`,
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		writeChatResponse(t, w, "", []map[string]any{
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+		return chatResponse("", []domain.ModelToolCall{
 			modelToolCall(
 				"op-1", engine.OperationPrepareToolName,
 				`{"type":"service_restart_trigger","stack":"infra-db","service":"postgres-primary"}`,
 			),
 		})
-	}))
-	defer server.Close()
+	})
 
-	service := newRoutingTestService(t, server.URL, serviceStore(t, []servicedomain.Info{
+	service := newRoutingTestService(t, model, serviceStore(t, []servicedomain.Info{
 		{Stack: "infra-db", Name: "postgres-primary"},
 	}), tools, nil)
 
@@ -57,13 +53,12 @@ func TestOperationPrepareAcceptsExplicitStackAndServiceWithoutLiteralSubstring(t
 
 func TestReasoningEffortPropagationAndPostmortemBudget(t *testing.T) {
 	t.Run("chat completion sends reasoning_effort", func(t *testing.T) {
-		var captured []capturedChatRequest
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			captured = append(captured, decodeCapturedChatRequest(t, r))
-			w.Header().Set("Content-Type", "application/json")
-			writeChatResponse(t, w, "Healthy.", nil)
-		}))
-		defer server.Close()
+		var captured []domain.CompletionRequest
+		model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
+			captured = append(captured, req)
+
+			return chatResponse("Healthy.", nil)
+		})
 
 		service := newTestChatService(Config{
 			Localizer:               testAssistantTexts(t, "en"),
@@ -75,7 +70,7 @@ func TestReasoningEffortPropagationAndPostmortemBudget(t *testing.T) {
 			ReasoningEffort:         "low",
 			ConversationInMemoryTTL: time.Hour,
 		}, newTestConversationStorage(), serviceStore(t, nil),
-			newTestModelProvider(server.URL, "", ""),
+			model,
 			&fakeTools{definitions: assistantTestToolDefinitions()}, &dispatcher.NopDispatcher{}, metrics.NopAssistant{})
 
 		resp := service.Chat(t.Context(), domain.ChatRequest{Message: "Status check"})
@@ -131,21 +126,19 @@ func TestReadOnlyAmbiguousTargetReturnsPersistedServiceSelection(t *testing.T) {
 			executeResult: ambiguousPayload,
 		}
 		calls := 0
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 			calls++
-			w.Header().Set("Content-Type", "application/json")
+
 			if calls == 1 {
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("tr-1", "target_resolve", `{"query":"whoami"}`),
 				})
-				return
 			}
-			writeChatResponse(t, w, "Which whoami service do you mean?", nil)
-		}))
-		defer server.Close()
+			return chatResponse("Which whoami service do you mean?", nil)
+		})
 
 		history := assistantrepository.NewConversationHistoryRepository(testutil.OpenSQLite(t))
-		service := newRoutingTestServiceWithHistory(t, server.URL, serviceStore(t, nil), toolsStub, nil, history)
+		service := newRoutingTestServiceWithHistory(t, model, serviceStore(t, nil), toolsStub, nil, history)
 		response := service.Chat(t.Context(), domain.ChatRequest{Message: "Show whoami spec"})
 		require.Equal(t, domain.StatusCompleted, response.Status)
 		require.NotNil(t, response.Selection)
@@ -173,25 +166,24 @@ func TestReadOnlyAmbiguousTargetReturnsPersistedServiceSelection(t *testing.T) {
 			},
 		}
 		calls := 0
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 			calls++
-			w.Header().Set("Content-Type", "application/json")
+
 			switch calls {
 			case 1:
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("tr-1", "target_resolve", `{"query":"whoami"}`),
 				})
 			case 2:
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("spec-1", "service_spec_get", `{"stack_name":"testenv-whoami","service_name":"whoami"}`),
 				})
 			default:
-				writeChatResponse(t, w, "Checked both services.", nil)
+				return chatResponse("Checked both services.", nil)
 			}
-		}))
-		defer server.Close()
+		})
 
-		service := newRoutingTestService(t, server.URL, serviceStore(t, nil), toolsStub, nil)
+		service := newRoutingTestService(t, model, serviceStore(t, nil), toolsStub, nil)
 		response := service.Chat(t.Context(), domain.ChatRequest{Message: "Show all whoami specs"})
 		require.Equal(t, domain.StatusCompleted, response.Status)
 		assert.Nil(t, response.Selection)
@@ -208,20 +200,18 @@ func TestReadOnlyAmbiguousTargetReturnsPersistedServiceSelection(t *testing.T) {
 			},
 		}
 		calls := 0
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 			calls++
-			w.Header().Set("Content-Type", "application/json")
+
 			if calls == 1 {
-				writeChatResponse(t, w, "", []map[string]any{
+				return chatResponse("", []domain.ModelToolCall{
 					modelToolCall("ev-1", "docker_event_list", `{"service_names":["whoami"]}`),
 				})
-				return
 			}
-			writeChatResponse(t, w, "Which whoami stack do you mean?", nil)
-		}))
-		defer server.Close()
+			return chatResponse("Which whoami stack do you mean?", nil)
+		})
 
-		service := newRoutingTestService(t, server.URL, serviceStore(t, nil), toolsStub, nil)
+		service := newRoutingTestService(t, model, serviceStore(t, nil), toolsStub, nil)
 		response := service.Chat(t.Context(), domain.ChatRequest{Message: "Show Docker events for whoami"})
 		require.Equal(t, domain.StatusCompleted, response.Status)
 		require.NotNil(t, response.Selection)

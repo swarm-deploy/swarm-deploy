@@ -2,17 +2,14 @@ package chat
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/tracing"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -33,25 +30,24 @@ func TestAssistantRunTracingSurvivesPolling(t *testing.T) {
 	started := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	var calls atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+	model := scriptedModel(t, func(ctx context.Context, req domain.CompletionRequest) (domain.CompletionResponse, error) {
 		switch calls.Add(1) {
 		case 1:
 			close(started)
 			select {
 			case <-release:
-			case <-req.Context().Done():
-				return
+			case <-ctx.Done():
+				return domain.CompletionResponse{}, ctx.Err()
 			}
-			writeChatResponse(t, w, "", []map[string]any{configurationChatCall("call-alert", "alert_list", `{}`)})
+			return chatResponse("", []domain.ModelToolCall{modelToolCall("call-alert", "alert_list", `{}`)})
 		default:
-			writeChatResponse(t, w, "No alerts", nil)
+			return chatResponse("No alerts", nil)
 		}
-	}))
-	defer server.Close()
+	})
+
 	defer unblock()
 
-	service := newConfigurationChatService(t, server.URL, configurationChatSpec(), nil)
+	service := newConfigurationChatService(t, model, configurationChatSpec(), nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	response := service.Chat(ctx, domain.ChatRequest{

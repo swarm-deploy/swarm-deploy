@@ -1,11 +1,9 @@
 package assistant
 
 import (
+	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,7 +15,6 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/rag"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/llmprovider"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/texts"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools"
@@ -55,27 +52,26 @@ func TestInitRAGEndpointIdentity(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			var providerCalls atomic.Int64
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				assert.True(t, strings.HasSuffix(r.URL.Path, "/embeddings"))
-				providerCalls.Add(1)
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[1,0]}]}`))
-			}))
-			defer server.Close()
-
+			const endpointURL = "https://embeddings.invalid"
+			provider := domain.NewMockEmbedder(gomock.NewController(t))
+			provider.EXPECT().Embed(gomock.Any(), "embedding-model", gomock.Any()).DoAndReturn(
+				func(context.Context, string, []string) ([][]float64, domain.TokenUsage, error) {
+					providerCalls.Add(1)
+					return [][]float64{{1, 0}}, domain.TokenUsage{}, nil
+				}).AnyTimes()
 			repository := newRAGRepository(t)
 			store := testRAGServiceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
 			newRAG := func(endpoint string) *ragComponents {
 				t.Helper()
 				bundle, err := initRAG(
-					t.Context(), store, repository, llmprovider.NewOpenAI(endpoint, "test-token", "", ""), false,
+					t.Context(), store, repository, provider, false,
 					"embedding-model", endpoint, metrics.NopAssistant{},
 				)
 				require.NoError(t, err)
 				return bundle
 			}
 
-			initial := newRAG(server.URL)
+			initial := newRAG(endpointURL)
 			assert.Zero(t, providerCalls.Load(), "empty cache must not trigger embedding calls")
 			event := events.Envelope{Event: &events.ServiceCatalogUpdated{StackName: "app"}}
 			require.NoError(t, initial.subscriber.Handle(t.Context(), event))
@@ -85,7 +81,7 @@ func TestInitRAGEndpointIdentity(t *testing.T) {
 			require.Len(t, previousCache, 1)
 			require.NotEmpty(t, previousCache[0].EndpointHash)
 
-			restored := newRAG(" " + server.URL + testCase.suffix + " ")
+			restored := newRAG(" " + endpointURL + testCase.suffix + " ")
 			assert.Equal(t, int64(1), providerCalls.Load(), "restore must not call the embedding provider")
 			plan, _, err := restored.retriever.Plan(t.Context(), "api")
 			require.NoError(t, err)
@@ -110,7 +106,7 @@ func TestInitRAGEndpointIdentity(t *testing.T) {
 			assert.Equal(t, rag.RetrievalPlanBranchSemantic, plan.Branch())
 			assert.Equal(t, int64(3), providerCalls.Load())
 
-			restarted := newRAG(server.URL + testCase.suffix)
+			restarted := newRAG(endpointURL + testCase.suffix)
 			assert.Equal(t, int64(3), providerCalls.Load(), "rebuilt cache restores without embedding calls")
 			plan, _, err = restarted.retriever.Plan(t.Context(), "api")
 			require.NoError(t, err)

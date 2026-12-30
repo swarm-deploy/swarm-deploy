@@ -5,16 +5,14 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/mock/gomock"
-
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"go.uber.org/mock/gomock"
 )
 
 func TestToGeneratedEnvironment(t *testing.T) {
@@ -85,17 +83,13 @@ func TestHandlerGetSwarmTask(t *testing.T) {
 			Limits:       &swarm.TaskResources{NanoCPUs: 300, MemoryBytes: 400},
 		}, nil)
 
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
+	result, err := h.GetSwarmTask(t.Context(), generated.GetSwarmTaskParams{TaskID: "task-1"})
 	require.NoError(t, err)
-	recorder := httptest.NewRecorder()
-	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/swarm/tasks/task-1", nil))
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	assert.Equal(t, "no-store", recorder.Header().Get("Cache-Control"))
-	assert.NotContains(t, recorder.Body.String(), "synthetic-secret")
-
-	var response generated.SwarmTaskDetails
-	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	assert.Equal(t, "no-store", result.CacheControl)
+	response := result.Response
+	encoded, err := json.Marshal(&response)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "synthetic-secret")
 	require.Len(t, response.Environment, 2)
 	assert.True(t, response.Environment[0].Encoded)
 	assert.False(t, response.Environment[1].Encoded)

@@ -109,9 +109,9 @@ func TestAPIRequestBodyLimitAllOperations(t *testing.T) {
 
 func TestAPIRequestBodyLimitClient(t *testing.T) {
 	app := newTestApplication(t, config.WebSpec{Address: ":0", BasePath: "/"}, config.LanguageEnglish)
-	server := httptest.NewServer(app.server.Handler)
-	defer server.Close()
-	client, err := generated.NewClient(server.URL)
+	server := httptest.NewTestServer(t, app.server.Handler)
+
+	client, err := generated.NewClient("http://swarm.invalid", generated.WithClient(server.Client()))
 	require.NoError(t, err)
 
 	secret, err := client.CreateSecret(t.Context(), &generated.CreateSecretRequest{

@@ -1,79 +1,63 @@
 package chat
 
 import (
-	"encoding/json/v2"
-	"net/http"
+	"context"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
-	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
-	"go.opentelemetry.io/otel"
-
-	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/metrics"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/messagecontext"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/application/operations"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
 	assistantrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
+	"go.opentelemetry.io/otel"
+	"go.uber.org/mock/gomock"
 )
 
 func newTestConversationStorage() domain.ConversationStorage {
 	return assistantrepository.NewInMemoryConversationStorage(time.Hour, MaxConversationTurns)
 }
 
-type capturedChatRequest struct {
-	Messages []struct {
-		Role       string `json:"role"`
-		Content    string `json:"content"`
-		Name       string `json:"name"`
-		ToolCallID string `json:"tool_call_id"`
-		ToolCalls  []struct {
-			ID       string `json:"id"`
-			Function struct {
-				Name      string `json:"name"`
-				Arguments string `json:"arguments"`
-			} `json:"function"`
-		} `json:"tool_calls"`
-	} `json:"messages"`
-	Tools []struct {
-		Function struct {
-			Name string `json:"name"`
-		} `json:"function"`
-	} `json:"tools"`
-	Temperature     float64        `json:"temperature"`
-	MaxTokens       int64          `json:"max_tokens"`
-	ReasoningEffort string         `json:"reasoning_effort"`
-	ResponseFormat  map[string]any `json:"response_format"`
+func scriptedModel(t *testing.T, complete func(context.Context, domain.CompletionRequest) (domain.CompletionResponse, error)) *domain.MockCompleter {
+	t.Helper()
+	model := domain.NewMockCompleter(gomock.NewController(t))
+	model.EXPECT().Complete(gomock.Any(), gomock.Any()).DoAndReturn(complete).MinTimes(1)
+	return model
+}
+
+func chatResponse(content string, calls []domain.ModelToolCall) (domain.CompletionResponse, error) {
+	return domain.CompletionResponse{Content: content, ToolCalls: calls, FinishReason: "stop", Usage: domain.TokenUsage{InputTokens: 3, OutputTokens: 1, TotalTokens: 4}}, nil
 }
 
 func newRoutingTestService(
 	t *testing.T,
-	baseURL string,
+	model domain.Completer,
 	store *operations.MockServiceStore,
 	tools routing.Executor,
 	allowedTools []string,
 ) *Service {
-	return newRoutingTestServiceWithLocale(t, baseURL, store, tools, allowedTools, nil, "en")
+	return newRoutingTestServiceWithLocale(t, model, store, tools, allowedTools, nil, "en")
 }
 
 func newRoutingTestServiceWithHistory(
 	t *testing.T,
-	baseURL string,
+	model domain.Completer,
 	store *operations.MockServiceStore,
 	tools routing.Executor,
 	allowedTools []string,
 	history domain.ConversationHistoryRepository,
 ) *Service {
-	return newRoutingTestServiceWithLocale(t, baseURL, store, tools, allowedTools, history, "en")
+	return newRoutingTestServiceWithLocale(t, model, store, tools, allowedTools, history, "en")
 }
 
 func newRoutingTestServiceWithLocale(
 	t *testing.T,
-	baseURL string,
+	model domain.Completer,
 	store *operations.MockServiceStore,
 	tools routing.Executor,
 	allowedTools []string,
@@ -95,56 +79,30 @@ func newRoutingTestServiceWithLocale(
 		},
 		newTestConversationStorage(),
 		store,
-		newTestModelProvider(baseURL, "", ""),
+		model,
 		tools,
 		&dispatcher.NopDispatcher{},
 		metrics.NopAssistant{},
 	)
 }
 
-func decodeCapturedChatRequest(t *testing.T, req *http.Request) capturedChatRequest {
-	t.Helper()
-	var captured capturedChatRequest
-	require.NoError(t, json.UnmarshalRead(req.Body, &captured))
-	return captured
-}
-
-func writeChatResponse(t *testing.T, w http.ResponseWriter, content string, toolCalls []map[string]any) {
-	t.Helper()
-	message := map[string]any{"content": content}
-	if toolCalls != nil {
-		message["tool_calls"] = toolCalls
-	}
-	require.NoError(t, json.MarshalWrite(w, map[string]any{
-		"choices": []map[string]any{{"message": message, "finish_reason": "stop"}},
-		"usage":   map[string]any{"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
-	}))
-}
-
-func modelToolCall(id, name, arguments string) map[string]any {
+func modelToolCall(id, name, arguments string) domain.ModelToolCall {
 	if arguments == "" {
 		arguments = "{}"
 	}
-	return map[string]any{
-		"id":   id,
-		"type": "function",
-		"function": map[string]any{
-			"name":      name,
-			"arguments": arguments,
-		},
-	}
+	return domain.ModelToolCall{ID: id, Name: name, Arguments: arguments}
 }
 
-func capturedToolNames(request capturedChatRequest) []string {
+func capturedToolNames(request domain.CompletionRequest) []string {
 	names := make([]string, 0, len(request.Tools))
 	for _, tool := range request.Tools {
-		names = append(names, tool.Function.Name)
+		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
 	return names
 }
 
-func requestContains(request capturedChatRequest, text string) bool {
+func requestContains(request domain.CompletionRequest, text string) bool {
 	for _, message := range request.Messages {
 		if strings.Contains(message.Content, text) {
 			return true

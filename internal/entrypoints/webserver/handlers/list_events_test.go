@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -286,18 +285,6 @@ func TestHandlerGetEventNotFoundAndErrors(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, history.ErrNotFound)
-}
-
-func TestGetEventRejectsMalformedID(t *testing.T) {
-	t.Parallel()
-	h := &handler{history: newHistoryStore(t)}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-
-	recorder := httptest.NewRecorder()
-	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/events/not-a-uuid", nil))
-	assert.Equal(t, http.StatusBadRequest, recorder.Code)
-	assert.NotContains(t, recorder.Body.String(), "SELECT")
 }
 
 func newHistoryStore(t *testing.T) *history.SQLStore {

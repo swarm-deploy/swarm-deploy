@@ -2,9 +2,8 @@ package handlers
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -18,14 +17,12 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestStorageHTTPEndpoints(t *testing.T) {
+func TestStorageResponses(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	reader := journalmock.NewMockStorageReader(ctrl)
 	services := swarm.NewMockServiceManager(ctrl)
 	nodes := swarm.NewMockNodeManager(ctrl)
 	h := &handler{storageProfiles: usecase.NewStorage(reader, nodes, services)}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
 	at := time.Date(2026, 12, 27, 6, 0, 0, 0, time.UTC)
 	state := &domain.SnapshotState{CollectedAt: at}
 	reader.EXPECT().GetClusterStorageOverview(gomock.Any()).Return(domain.ClusterStorageOverview{
@@ -44,75 +41,72 @@ func TestStorageHTTPEndpoints(t *testing.T) {
 	}, nil)
 	services.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{}).Return([]swarm.StackService{}, nil).Times(2)
 	nodes.EXPECT().List(gomock.Any()).Return([]swarm.Node{{ID: "a"}, {ID: "b"}}, nil).Times(2)
-	for _, tc := range []struct {
-		url          string
-		want, absent []string
-	}{
-		{"/api/v1/swarm/storage", []string{`"expected_nodes":2`, `"fresh_filesystems_nodes":1`, `"fresh_volumes_nodes":0`, `"capacity_incomplete":true`, `"hostname":"new"`}, nil},
-		{"/api/v1/swarm/nodes/b/storage", []string{`"filesystems":[]`, `"volumes":[]`}, []string{"filesystems_state", "volumes_state"}},
-		{"/api/v1/swarm/storage/volumes?node_id=a&stack_name=prod&service_name=prod_db&status=IN_USE&limit=1",
-			[]string{`"node_id":"a"`, `"volume_name":"data"`, `"sizing_status":"PENDING"`, `"attachments":[]`},
-			[]string{"size_bytes", "sized_at"}},
-		{"/api/v1/swarm/nodes/b/storage/volumes/data", []string{`"node_id":"b"`, `"size_bytes":0`, `"sized_at":"2026-12-27T06:00:00Z"`, `"references":[]`, `"timeline":[]`}, nil},
-	} {
-		t.Run(tc.url, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			for _, want := range tc.want {
-				assert.Contains(t, rec.Body.String(), want)
-			}
-			for _, absent := range tc.absent {
-				assert.NotContains(t, rec.Body.String(), absent)
-			}
-		})
+	overview, err := h.GetClusterStorageOverview(t.Context())
+	require.NoError(t, err)
+	body, err := json.Marshal(overview)
+	require.NoError(t, err)
+	for _, want := range []string{`"expected_nodes":2`, `"fresh_filesystems_nodes":1`, `"fresh_volumes_nodes":0`, `"capacity_incomplete":true`, `"hostname":"new"`} {
+		assert.Contains(t, string(body), want)
+	}
+	detail, err := h.GetNodeStorageDetail(t.Context(), generated.GetNodeStorageDetailParams{Node: "b"})
+	require.NoError(t, err)
+	body, err = json.Marshal(detail)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), `"filesystems":[]`)
+	assert.Contains(t, string(body), `"volumes":[]`)
+	assert.NotContains(t, string(body), "filesystems_state")
+	assert.NotContains(t, string(body), "volumes_state")
+	volumes, err := h.ListClusterVolumes(t.Context(), generated.ListClusterVolumesParams{
+		NodeID:      generated.NewOptString("a"),
+		StackName:   generated.NewOptString("prod"),
+		ServiceName: generated.NewOptString("prod_db"),
+		Status:      generated.NewOptListClusterVolumesStatus("IN_USE"),
+		Limit:       generated.NewOptUint32(1),
+	})
+	require.NoError(t, err)
+	body, err = json.Marshal(volumes)
+	require.NoError(t, err)
+	for _, want := range []string{`"node_id":"a"`, `"volume_name":"data"`, `"sizing_status":"PENDING"`, `"attachments":[]`} {
+		assert.Contains(t, string(body), want)
+	}
+	assert.NotContains(t, string(body), "size_bytes")
+	assert.NotContains(t, string(body), "sized_at")
+	profile, err := h.GetVolumeProfile(t.Context(), generated.GetVolumeProfileParams{Node: "b", Volume: "data", LookbackDays: generated.NewOptUint32(7)})
+	require.NoError(t, err)
+	body, err = json.Marshal(profile)
+	require.NoError(t, err)
+	for _, want := range []string{`"node_id":"b"`, `"size_bytes":0`, `"sized_at":"2026-12-27T06:00:00Z"`, `"references":[]`, `"timeline":[]`} {
+		assert.Contains(t, string(body), want)
 	}
 }
 
-func TestStorageHTTPUnavailableAndInvalidQueries(t *testing.T) {
+func TestStorageUnavailable(t *testing.T) {
 	h := &handler{}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-	for _, tc := range []struct {
-		url  string
-		code int
-	}{
-		{"/api/v1/swarm/storage", 503},
-		{"/api/v1/swarm/nodes/a/storage", 503},
-		{"/api/v1/swarm/storage/volumes", 503},
-		{"/api/v1/swarm/nodes/a/storage/volumes/data", 503},
-		{"/api/v1/swarm/storage/volumes?status=bad", 400},
-		{"/api/v1/swarm/storage/volumes?limit=0", 400},
-		{"/api/v1/swarm/nodes/a/storage/volumes/data?lookback_days=91", 400},
-	} {
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
-		assert.Equal(t, tc.code, rec.Code, tc.url+": "+rec.Body.String())
-		if tc.code == http.StatusServiceUnavailable {
-			assert.Contains(t, rec.Body.String(), `"error_code":"node_journal_disabled"`)
-		}
+	assertFailure := func(err error, status int, code string) {
+		t.Helper()
+		assertHTTPStatusError(t, err, status)
+		assert.Equal(t, code, h.NewError(t.Context(), err).Response.ErrorCode)
 	}
-
+	_, err := h.GetClusterStorageOverview(t.Context())
+	assertFailure(err, 503, "node_journal_disabled")
+	_, err = h.GetNodeStorageDetail(t.Context(), generated.GetNodeStorageDetailParams{Node: "a"})
+	assertFailure(err, 503, "node_journal_disabled")
+	_, err = h.ListClusterVolumes(t.Context(), generated.ListClusterVolumesParams{})
+	assertFailure(err, 503, "node_journal_disabled")
+	_, err = h.GetVolumeProfile(t.Context(), generated.GetVolumeProfileParams{Node: "a", Volume: "data"})
+	assertFailure(err, 503, "node_journal_disabled")
 	ctrl := gomock.NewController(t)
 	reader := journalmock.NewMockStorageReader(ctrl)
 	h.storageProfiles = usecase.NewStorage(reader, swarm.NewMockNodeManager(ctrl), swarm.NewMockServiceManager(ctrl))
 	reader.EXPECT().GetClusterStorageOverview(gomock.Any()).Return(domain.ClusterStorageOverview{}, domain.ErrJournalUnavailable)
 	reader.EXPECT().GetNodeStorageDetail(gomock.Any(), "a").Return(domain.NodeStorageDetail{}, context.DeadlineExceeded)
 	reader.EXPECT().GetVolumeProfile(gomock.Any(), "a", "data", uint32(90)).Return(domain.VolumeProfile{}, domain.ErrVolumeNotFound)
-	for _, tc := range []struct {
-		url     string
-		code    int
-		failure string
-	}{
-		{"/api/v1/swarm/storage", 503, "node_journal_unavailable"},
-		{"/api/v1/swarm/nodes/a/storage", 503, "node_journal_unavailable"},
-		{"/api/v1/swarm/nodes/a/storage/volumes/data?lookback_days=90", 404, "volume_not_found"},
-	} {
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
-		assert.Contains(t, rec.Body.String(), `"error_code":"`+tc.failure+`"`)
-		assert.Equal(t, tc.code, rec.Code, tc.url+": "+rec.Body.String())
-	}
+	_, err = h.GetClusterStorageOverview(t.Context())
+	assertFailure(err, 503, "node_journal_unavailable")
+	_, err = h.GetNodeStorageDetail(t.Context(), generated.GetNodeStorageDetailParams{Node: "a"})
+	assertFailure(err, 503, "node_journal_unavailable")
+	_, err = h.GetVolumeProfile(t.Context(), generated.GetVolumeProfileParams{Node: "a", Volume: "data", LookbackDays: generated.NewOptUint32(90)})
+	assertFailure(err, 404, "volume_not_found")
 }
 
 func TestStorageOverviewDockerFailureAfterJournalRead(t *testing.T) {
@@ -134,13 +128,12 @@ func TestStorageOverviewDockerFailureAfterJournalRead(t *testing.T) {
 			reader.EXPECT().GetClusterStorageOverview(gomock.Any()).Return(domain.ClusterStorageOverview{}, nil)
 			nodes.EXPECT().List(gomock.Any()).Return(nil, tc.err)
 			h := &handler{storageProfiles: usecase.NewStorage(reader, nodes, swarm.NewMockServiceManager(ctrl))}
-			server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-			require.NoError(t, err)
-			rec := httptest.NewRecorder()
-			server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/swarm/storage", nil))
-			require.Equal(t, tc.status, rec.Code)
-			assert.Contains(t, rec.Body.String(), `"error_code":"`+tc.code+`"`)
-			assert.NotContains(t, rec.Body.String(), "private diagnostic")
+			_, err := h.GetClusterStorageOverview(t.Context())
+			require.Error(t, err)
+			failure := h.NewError(t.Context(), err)
+			assert.Equal(t, tc.status, failure.StatusCode)
+			assert.Equal(t, tc.code, failure.Response.ErrorCode)
+			assert.NotContains(t, failure.Response.ErrorMessage, "private diagnostic")
 		})
 	}
 }

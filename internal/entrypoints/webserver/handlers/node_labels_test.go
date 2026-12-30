@@ -3,11 +3,8 @@ package handlers
 import (
 	"errors"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
@@ -18,35 +15,33 @@ import (
 )
 
 func TestNodeLabelEndpointsPublishValidatedRequestsBeforeDocker(t *testing.T) {
-	const labels = "/api/v1/nodes/node-1/labels"
 	for _, tc := range []struct {
-		name, method, path, body string
-		user, key, value         string
-		action                   events.NodeLabelAction
-		dockerErr, publishErr    error
-		status                   int
+		name, method, rawKey  string
+		user, key, value      string
+		action                events.NodeLabelAction
+		dockerErr, publishErr error
+		status                int
 	}{
 		{
-			name: "add", method: http.MethodPost, path: labels, body: `{"key":" region ","value":"eu"}`,
+			name: "add", method: http.MethodPost, rawKey: " region ",
 			user: "alice", key: "region", value: "eu", action: events.NodeLabelActionSet, status: http.StatusNoContent,
 		},
 		{
-			name: "update with empty value", method: http.MethodPut, path: labels + "/region", body: `{"value":""}`,
+			name: "update with empty value", method: http.MethodPut,
 			key: "region", action: events.NodeLabelActionSet, status: http.StatusNoContent,
 		},
 		{
-			name: "remove rejected by Docker", method: http.MethodDelete, path: labels + "/region",
+			name: "remove rejected by Docker", method: http.MethodDelete,
 			user: "alice", key: "region", action: events.NodeLabelActionRemove,
 			dockerErr: swarm.ErrNodeUpdateConflict, status: http.StatusConflict,
 		},
 		{
-			name: "publication failure preserves the mutation", method: http.MethodDelete, path: labels + "/region",
+			name: "publication failure preserves the mutation", method: http.MethodDelete,
 			key: "region", action: events.NodeLabelActionRemove,
 			publishErr: errors.New("outbox unavailable"), status: http.StatusNoContent,
 		},
-		{name: "invalid add", method: http.MethodPost, path: labels, body: `{"key":" ","value":"eu"}`, status: http.StatusBadRequest},
-		{name: "invalid update", method: http.MethodPut, path: labels + "/region", body: `{}`, status: http.StatusBadRequest},
-		{name: "invalid remove", method: http.MethodDelete, path: labels + "/%20", status: http.StatusBadRequest},
+		{name: "invalid add", method: http.MethodPost, rawKey: " ", value: "eu", status: http.StatusBadRequest},
+		{name: "invalid remove", key: " ", method: http.MethodDelete, status: http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -75,18 +70,26 @@ func TestNodeLabelEndpointsPublishValidatedRequestsBeforeDocker(t *testing.T) {
 			h := &handler{
 				nodeManager: nodes, eventDispatcher: dispatcher.NewEnrichableDispatcher(security.EnrichEvent(), publisher),
 			}
-			server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-			require.NoError(t, err)
-			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
-			if tc.body != "" {
-				req.Header.Set("Content-Type", "application/json")
-			}
+			ctx := t.Context()
 			if tc.user != "" {
-				req = req.WithContext(security.ContextWithUser(req.Context(), security.User{Name: tc.user}))
+				ctx = security.ContextWithUser(ctx, security.User{Name: tc.user})
 			}
-			rec := httptest.NewRecorder()
-			server.ServeHTTP(rec, req)
-			assert.Equal(t, tc.status, rec.Code, rec.Body.String())
+			var err error
+			switch tc.method {
+			case http.MethodPost:
+				req := generated.NodeLabelCreateRequest{Key: tc.rawKey, Value: tc.value}
+				_, err = h.AddNodeLabel(ctx, &req, generated.AddNodeLabelParams{ID: "node-1"})
+			case http.MethodPut:
+				req := generated.NodeLabelUpdateRequest{Value: tc.value}
+				_, err = h.UpdateNodeLabel(ctx, &req, generated.UpdateNodeLabelParams{ID: "node-1", Key: "region"})
+			case http.MethodDelete:
+				err = h.DeleteNodeLabel(ctx, generated.DeleteNodeLabelParams{ID: "node-1", Key: tc.key})
+			}
+			if tc.status == http.StatusNoContent {
+				require.NoError(t, err)
+			} else {
+				assertHTTPStatusError(t, err, tc.status)
+			}
 		})
 	}
 }

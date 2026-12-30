@@ -23,7 +23,7 @@ func TestServiceManagerResolvesDigestPinnedPlatforms(t *testing.T) {
 			image := "registry.example/team/api@sha256:" + strings.Repeat("a", 64)
 			platforms := []dockerswarm.Platform{{OS: "linux", Architecture: "amd64"}, {OS: "linux", Architecture: "arm64"}}
 			requests := []string{}
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				requests = append(requests, req.Method+" "+req.URL.Path)
 				assert.Equal(t, "test-registry-auth", req.Header.Get(dockerregistry.AuthHeader))
 				w.Header().Set("Content-Type", "application/json")
@@ -51,7 +51,7 @@ func TestServiceManagerResolvesDigestPinnedPlatforms(t *testing.T) {
 					require.NoError(t, json.MarshalWrite(w, dockerswarm.ServiceUpdateResponse{}))
 				}
 			}))
-			t.Cleanup(server.Close)
+
 			manager := newServiceManager(newTestDockerClient(t, server))
 			spec := dockerswarm.ServiceSpec{TaskTemplate: dockerswarm.TaskSpec{
 				ContainerSpec: &dockerswarm.ContainerSpec{Image: image},

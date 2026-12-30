@@ -40,7 +40,7 @@ func TestServiceManagerTerminalGlobalTaskNodes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lookups := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch req.URL.Path {
 				case "/v1.48/tasks":
@@ -82,7 +82,7 @@ func TestServiceManagerTerminalGlobalTaskNodes(t *testing.T) {
 					http.NotFound(w, req)
 				}
 			}))
-			t.Cleanup(server.Close)
+
 			tasks, err := newServiceManager(newTestDockerClient(t, server)).ListTasks(t.Context(), "service-id")
 			assert.Equal(t, tc.lookups, lookups)
 			if tc.nodeError {

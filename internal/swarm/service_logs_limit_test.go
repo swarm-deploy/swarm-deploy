@@ -29,14 +29,14 @@ func TestServiceLogsAppliesLimitAcrossInterleavedTaskStreams(t *testing.T) {
 		{"default limit", 0, "200", []string{lines[0], lines[2], lines[5], lines[3], lines[4], lines[1]}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				assert.Equal(t, "/v1.48/services/core_api/logs", req.URL.Path)
 				assert.Equal(t, tc.tail, req.URL.Query().Get("tail"))
 				assert.Equal(t, "1", req.URL.Query().Get("timestamps"))
 				_, err := w.Write(encodeDockerLogFrame(dockerStdoutStreamID, []byte(strings.Join(lines, "\n")+"\n")))
 				assert.NoError(t, err)
 			}))
-			t.Cleanup(server.Close)
+
 			manager := newServiceManager(newTestDockerClient(t, server))
 			result, err := manager.Logs(t.Context(), NewServiceReference("core", "api"), ServiceLogsOptions{Limit: tc.limit})
 			require.NoError(t, err)

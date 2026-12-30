@@ -3,8 +3,6 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	dockerswarm "github.com/docker/docker/api/types/swarm"
@@ -17,7 +15,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestRestartSwarmServiceHTTP(t *testing.T) {
+func TestRestartSwarmService(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name         string
@@ -70,16 +68,15 @@ func TestRestartSwarmServiceHTTP(t *testing.T) {
 				}
 			}
 			h := &handler{serviceInspector: manager, eventDispatcher: publisher}
-			server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-			require.NoError(t, err)
-			recorder := httptest.NewRecorder()
-			server.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/swarm/services/service-id/restart", nil))
-			assert.Equal(t, tc.status, recorder.Code, recorder.Body.String())
+			err := h.RestartSwarmService(t.Context(), generated.RestartSwarmServiceParams{ServiceID: "service-id"})
 			if tc.status == 204 {
-				assert.Empty(t, recorder.Body.String())
-			} else {
-				assert.JSONEq(t, fmt.Sprintf(`{"error_code":%q,"error_message":%q}`, tc.code, tc.message), recorder.Body.String())
+				require.NoError(t, err)
+				return
 			}
+			require.Error(t, err)
+			failure := h.NewError(t.Context(), err)
+			assert.Equal(t, tc.status, failure.StatusCode)
+			assert.Equal(t, generated.ErrorResponse{ErrorCode: tc.code, ErrorMessage: tc.message}, failure.Response)
 		})
 	}
 }

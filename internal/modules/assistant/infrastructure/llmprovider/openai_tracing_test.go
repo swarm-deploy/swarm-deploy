@@ -34,7 +34,7 @@ func TestOpenAITracingOmitsSensitiveResultsOnlyFromTelemetry(t *testing.T) {
 			const configResult = "configuration-telemetry-canary"
 			const ordinaryResult = "visible-deployment-result"
 			captured := make(chan []domain.ModelMessage, 1)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var request struct {
 					Messages []struct {
 						Role       string `json:"role"`
@@ -55,11 +55,14 @@ func TestOpenAITracingOmitsSensitiveResultsOnlyFromTelemetry(t *testing.T) {
 				_, err := fmt.Fprint(w, `{"id":"response","model":"test","choices":[{"index":0,"message":{"role":"assistant","content":"summary"},"finish_reason":"stop"}]}`)
 				assert.NoError(t, err)
 			}))
-			defer server.Close()
+
 			client := &OpenAI{client: openai.NewClient(
-				option.WithBaseURL(server.URL), option.WithAPIKey("test"), option.WithMiddleware(newOpenAITracing("")),
+				option.WithBaseURL("http://model.invalid"), option.WithHTTPClient(server.Client()),
+				option.WithAPIKey("test"), option.WithMiddleware(newOpenAITracing("\n\nProject-specific instructions:\nprivate-prompt")),
 			)}
 			messages := []domain.ModelMessage{
+				{Role: "system", Content: "System\n\nProject-specific instructions:\nprivate-prompt"},
+				{Role: "user", Content: "check configuration"},
 				{Role: "assistant", ToolCalls: []domain.ModelToolCall{
 					{ID: "release", Name: tool, Arguments: `{"id":"release-id"}`},
 					{ID: "config", Name: "swarm_deploy_config_get", Arguments: `{}`},
@@ -73,8 +76,8 @@ func TestOpenAITracingOmitsSensitiveResultsOnlyFromTelemetry(t *testing.T) {
 			response, err := client.Complete(t.Context(), domain.CompletionRequest{Model: "test", Messages: messages})
 			require.NoError(t, err)
 			assert.Equal(t, "summary", response.Content)
-			assert.Equal(t, messages[1:], (<-captured)[1:], "the provider must receive the original tool results")
-			assert.Equal(t, releaseBody, messages[2].Content)
+			assert.Equal(t, messages[3:], (<-captured)[3:], "the provider must receive the original tool results")
+			assert.Equal(t, releaseBody, messages[4].Content)
 
 			spans := recorder.Ended()[spanOffset:]
 			require.NotEmpty(t, spans)
@@ -92,6 +95,8 @@ func TestOpenAITracingOmitsSensitiveResultsOnlyFromTelemetry(t *testing.T) {
 			}
 			assert.Contains(t, attributes, "[configuration result omitted]")
 			assert.Contains(t, attributes, ordinaryResult)
+			assert.Contains(t, attributes, "check configuration")
+			assert.NotContains(t, attributes, "private-prompt")
 			assert.NotContains(t, attributes, releaseBody)
 			assert.NotContains(t, attributes, configResult)
 		})

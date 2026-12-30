@@ -65,7 +65,7 @@ func TestServiceManagerRestart(t *testing.T) {
 			inspections := 0
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if r.Method == http.MethodGet {
 					inspections++
@@ -108,7 +108,7 @@ func TestServiceManagerRestart(t *testing.T) {
 				service.Version.Index++
 				_, _ = w.Write([]byte(`{}`))
 			}))
-			t.Cleanup(server.Close)
+
 			manager := newServiceManager(newTestDockerClient(t, server))
 			count, err := manager.restart(ctx, NewServiceIDReference("service-id"), time.Millisecond)
 			if tc.cancelRestore {

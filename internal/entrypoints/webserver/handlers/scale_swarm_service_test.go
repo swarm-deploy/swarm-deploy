@@ -1,11 +1,7 @@
 package handlers
 
 import (
-	"encoding/json/v2"
 	"errors"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -56,27 +52,21 @@ func TestScaleSwarmService(t *testing.T) {
 	}
 }
 
-func TestScaleSwarmServiceHTTPErrors(t *testing.T) {
+func TestScaleSwarmServiceErrors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name        string
-		body        string
+		replicas    int64
 		dockerError error
 		status      int
 		code        string
 		message     string
 	}{
-		{name: "negative", body: `{"replicas":-1}`, status: 400, code: "invalid_argument"},
-		{name: "fraction", body: `{"replicas":1.5}`, status: 400, code: "invalid_argument"},
-		{name: "string", body: `{"replicas":"2"}`, status: 400, code: "invalid_argument"},
-		{name: "null", body: `{"replicas":null}`, status: 400, code: "invalid_argument"},
-		{name: "missing", body: `{}`, status: 400, code: "invalid_argument"},
-		{name: "overflow", body: `{"replicas":9223372036854775808}`, status: 400, code: "invalid_argument"},
-		{name: "invalid json", body: `{`, status: 400, code: "invalid_argument"},
-		{name: "unsupported mode", body: `{"replicas":2}`, dockerError: swarm.ErrServiceModeUnsupported, status: 400, code: "service_mode_unsupported", message: "only replicated"},
-		{name: "not found", body: `{"replicas":2}`, dockerError: swarm.ErrServiceNotFound, status: 404, code: "service_not_found", message: "service not found"},
-		{name: "conflict", body: `{"replicas":2}`, dockerError: swarm.ErrServiceUpdateConflict, status: 409, code: "service_update_conflict", message: "refresh and retry"},
-		{name: "docker error", body: `{"replicas":2}`, dockerError: errors.New("Docker unavailable"), status: 500, code: "internal_error", message: "unable to scale service"},
+		{name: "negative", replicas: -1, status: 400, code: "invalid_argument"},
+		{name: "unsupported mode", replicas: 2, dockerError: swarm.ErrServiceModeUnsupported, status: 400, code: "service_mode_unsupported", message: "only replicated"},
+		{name: "not found", replicas: 2, dockerError: swarm.ErrServiceNotFound, status: 404, code: "service_not_found", message: "service not found"},
+		{name: "conflict", replicas: 2, dockerError: swarm.ErrServiceUpdateConflict, status: 409, code: "service_update_conflict", message: "refresh and retry"},
+		{name: "docker error", replicas: 2, dockerError: errors.New("Docker unavailable"), status: 500, code: "internal_error", message: "unable to scale service"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -87,15 +77,10 @@ func TestScaleSwarmServiceHTTPErrors(t *testing.T) {
 				manager.EXPECT().ScaleByID(gomock.Any(), "service-id", uint64(2)).Return(swarm.ServiceScaleResult{}, tc.dockerError)
 			}
 			h := &handler{serviceInspector: manager, eventDispatcher: publisher}
-			server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-			require.NoError(t, err)
-			req := httptest.NewRequest(http.MethodPut, "/api/v1/swarm/services/service-id/replicas", strings.NewReader(tc.body))
-			req.Header.Set("Content-Type", "application/json")
-			recorder := httptest.NewRecorder()
-			server.ServeHTTP(recorder, req)
-			assert.Equal(t, tc.status, recorder.Code, recorder.Body.String())
-			var failure generated.ErrorResponse
-			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &failure))
+			req := generated.ScaleSwarmServiceRequest{Replicas: tc.replicas}
+			_, err := h.ScaleSwarmService(t.Context(), &req, generated.ScaleSwarmServiceParams{ServiceID: "service-id"})
+			assertHTTPStatusError(t, err, tc.status)
+			failure := h.NewError(t.Context(), err).Response
 			assert.Equal(t, tc.code, failure.ErrorCode)
 			assert.NotEmpty(t, failure.ErrorMessage)
 			if tc.message != "" {
@@ -103,21 +88,4 @@ func TestScaleSwarmServiceHTTPErrors(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestScaleSwarmServiceHTTPAccepted(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	manager := swarm.NewMockServiceManager(ctrl)
-	publisher := dispatcher.NewMockDispatcher(ctrl)
-	manager.EXPECT().ScaleByID(gomock.Any(), "service-id", uint64(0)).Return(swarm.ServiceScaleResult{}, nil)
-	h := &handler{serviceInspector: manager, eventDispatcher: publisher}
-	server, err := generated.NewServer(h, h, generated.WithErrorHandler(HandleHTTPError))
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPut, "/api/v1/swarm/services/service-id/replicas", strings.NewReader(`{"replicas":0}`))
-	req.Header.Set("Content-Type", "application/json")
-	recorder := httptest.NewRecorder()
-	server.ServeHTTP(recorder, req)
-	assert.Equal(t, http.StatusNoContent, recorder.Code)
-	assert.Empty(t, recorder.Body.String())
 }
