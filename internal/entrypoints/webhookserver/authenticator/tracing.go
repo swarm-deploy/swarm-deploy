@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
@@ -55,8 +54,7 @@ func (t *traceStartAuthenticator) Authenticate(req *Request) error {
 		span.SetAttributes(
 			tracing.WebhookAuthRequestAllowed(false),
 		)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		tracing.FailSpan(span, err)
 
 		return err
 	}

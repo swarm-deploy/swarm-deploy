@@ -89,10 +89,7 @@ func NewTelegramNotifier(name, token, chatID string, publisher interface {
 	}
 
 	return NewTraceableNotifier(tgNotifier, tp, []attribute.KeyValue{
-		{
-			Key:   "notifier.telegram.api_base_url",
-			Value: attribute.StringValue(tgNotifier.apiBaseURL),
-		},
+		tracing.NotifierTelegramAPIBaseURL.String(tgNotifier.apiBaseURL),
 	}), nil
 }
 
