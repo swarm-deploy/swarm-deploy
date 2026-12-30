@@ -105,17 +105,17 @@ func publicStackURLs(services []servicedomain.Info) []string {
 
 func (u *StackDeletion) Execute(ctx context.Context, d StackDecision) (deletion.Plan, error) {
 	user, _ := security.UserFromContext(ctx)
-	actor := strings.Join(strings.Fields(user.Name), " ")
-	if actor == "" {
-		actor = "swarm-deploy"
-	}
 	if d.ID == "" {
 		if d.Action != "branch" && d.Action != "pull_request" {
 			return deletion.Plan{}, deletion.ErrConflict
 		}
-		return u.service.Proposal(ctx, d.Stack, d.Action, d.Fingerprint, actor)
+		author := strings.Join(strings.Fields(user.Name), " ")
+		if author == "" {
+			author = "swarm-deploy"
+		}
+		return u.service.Proposal(ctx, d.Stack, d.Action, d.Fingerprint, author)
 	}
-	p, err := u.service.Decide(ctx, d.Stack, d.ID, d.Action, d.Fingerprint, actor)
+	p, err := u.service.Decide(ctx, d.Stack, d.ID, d.Action, d.Fingerprint, user.Name)
 	if err == nil && p.Status == "confirmed" {
 		u.controller.ScheduleDeletion(ctx)
 	}

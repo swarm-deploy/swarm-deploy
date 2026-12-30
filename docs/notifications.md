@@ -150,6 +150,9 @@ custom webhook template. When `web.origin` is set, the standard message for
 an active request includes a review link under `web.basePath`. Opening it
 only reads the plan. Closed requests have no action link.
 
+For stack deletion events, `.Username` identifies the operator who made the
+decision. It is empty when no decision was made or the user is unknown.
+
 Waiting for approval creates no alert. An execution error opens a
 `StackDeletionFailed` alert even when the stack has left Git. An explicit
 Telegram event route for that failure suppresses the built-in Telegram

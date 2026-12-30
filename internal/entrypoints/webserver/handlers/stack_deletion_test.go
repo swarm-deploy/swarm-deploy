@@ -8,11 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	deploymentstore "github.com/swarm-deploy/swarm-deploy/internal/modules/deployments/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/history"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/deletion"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
@@ -31,6 +34,9 @@ func TestDeletionHTTPWithoutCatalogServices(t *testing.T) {
 	cfg := &config.Config{Spec: config.Spec{GitOps: config.GitOpsSpec{Stacks: config.StacksSourceSpec{File: "stacks.yaml"}, Git: config.GitSpec{Repository: dir, Branch: "main"}}}}
 	store := modelstore.NewSQLStore(db)
 	bus := dispatcher.NewOutboxDispatcher(outbox.New(db))
+	hist, err := history.NewSQLStore(db, 10)
+	require.NoError(t, err)
+	require.NoError(t, bus.Subscribe(events.TypeNameStackUnmanaged, "history", hist))
 	pauses := syncpause.NewService(db, store, cfg, bus)
 	ctrl := gomock.NewController(t)
 	services := swarm.NewMockServiceManager(ctrl)
@@ -85,4 +91,13 @@ func TestDeletionHTTPWithoutCatalogServices(t *testing.T) {
 	call(http.MethodPost, path, data, 200)
 	call(http.MethodPost, path, data, 409)
 	call(http.MethodGet, path, "", 409)
+
+	handled, err := bus.ProcessNext(ctx)
+	require.NoError(t, err)
+	require.True(t, handled)
+	entries, err := hist.Read(ctx)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.NotContains(t, entries[0].Details, "username")
+	assert.NotContains(t, entries[0].Details, "actor")
 }

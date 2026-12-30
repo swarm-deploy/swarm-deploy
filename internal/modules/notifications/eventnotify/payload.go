@@ -53,7 +53,7 @@ func notificationPayload(envelope events.Envelope) (any, error) {
 			Message: event.Message(), OccurredAt: occurredAt}, nil
 	case *events.StackDeletion:
 		return ReconciliationPayload{ID: eventID, Type: event.Type().String(), StackName: event.StackName,
-			RequestID: event.RequestID, Revision: event.Revision, Username: event.Actor, URL: event.URL,
+			RequestID: event.RequestID, Revision: event.Revision, Username: event.Username, URL: event.URL,
 			Message: event.Message(), OccurredAt: occurredAt}, nil
 	case *events.ServiceCatalogUpdated:
 		return ReconciliationPayload{ID: eventID, Type: event.Type().String(), StackName: event.StackName,

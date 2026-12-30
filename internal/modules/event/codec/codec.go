@@ -3,6 +3,7 @@ package codec
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -21,9 +22,11 @@ type stackDeletionPayload struct {
 	RequestID string `json:"request_id"`
 	Stack     string `json:"stack"`
 	Revision  string `json:"revision"`
-	Actor     string `json:"actor,omitempty"`
-	Reason    string `json:"reason,omitempty"`
-	URL       string `json:"url,omitempty"`
+	Username  string `json:"username,omitempty"`
+	// LegacyActor keeps queued deletion events readable after the field rename.
+	LegacyActor string `json:"actor,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	URL         string `json:"url,omitempty"`
 }
 
 // Encode copies approved fields only. It never marshals Event, Details, errors,
@@ -103,7 +106,8 @@ func encodeStackContract(event events.Event) ([]byte, bool, error) {
 		p = stackDeletionPayload{Stack: e.StackName, Revision: e.Revision, RequestID: e.RequestID, URL: e.URL}
 	case *events.StackDeletion:
 		p = stackDeletionPayload{
-			RequestID: e.RequestID, Stack: e.StackName, Revision: e.Revision, Actor: e.Actor, Reason: e.Reason, URL: e.URL,
+			RequestID: e.RequestID, Stack: e.StackName, Revision: e.Revision,
+			Username: e.Username, Reason: e.Reason, URL: e.URL,
 		}
 	default:
 		return nil, false, nil
@@ -157,7 +161,7 @@ func Decode(typ events.TypeName, version int, payload []byte) (events.Event, err
 		return decodeAs(payload, func(p stackDeletionPayload) events.Event {
 			kind, _ := events.ParseType(string(typ))
 			return &events.StackDeletion{Kind: kind, RequestID: p.RequestID, StackName: p.Stack, Revision: p.Revision,
-				Actor: p.Actor, Reason: p.Reason, URL: p.URL}
+				Username: cmp.Or(p.Username, p.LegacyActor), Reason: p.Reason, URL: p.URL}
 		})
 	case events.TypeNameSyncPaused, events.TypeNameSyncResumed, events.TypeNameSyncPauseExpired:
 		return decodeSyncPause(typ, payload)

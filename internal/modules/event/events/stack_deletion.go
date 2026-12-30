@@ -10,8 +10,8 @@ type StackDeletion struct {
 	StackName string `json:"stack"`
 	// Revision is the accepted revision where absence was detected.
 	Revision string `json:"revision"`
-	// Actor is the user making the decision when known.
-	Actor string `json:"actor,omitempty"`
+	// Username is the user making the decision when known.
+	Username string `json:"username,omitempty"`
 	// Reason is an application-defined safe result.
 	Reason string `json:"reason,omitempty"`
 	// URL opens a read-only review.
@@ -30,12 +30,15 @@ func (e *StackDeletion) Message() string {
 	return msg
 }
 func (e *StackDeletion) Details() map[string]string {
-	return map[string]string{
+	details := map[string]string{
 		AttributeStackName: e.StackName,
 		"request_id":       e.RequestID,
 		"revision":         e.Revision,
-		"actor":            e.Actor,
 		"reason":           e.Reason,
 		"url":              e.URL,
 	}
+	if e.Username != "" {
+		details[AttributeUsername] = e.Username
+	}
+	return details
 }

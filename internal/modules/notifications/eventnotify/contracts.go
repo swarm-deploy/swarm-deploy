@@ -109,7 +109,7 @@ type ReconciliationPayload struct {
 	Type string `json:"type"`
 	// StackName identifies an affected stack when available.
 	StackName string `json:"stack_name"`
-	// Username identifies the user who started a manual sync.
+	// Username identifies the user who started a manual sync or made a stack deletion decision.
 	Username string `json:"username"`
 	// Queued reports whether a webhook scheduled reconciliation.
 	Queued bool `json:"queued"`

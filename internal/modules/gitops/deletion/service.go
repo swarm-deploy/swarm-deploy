@@ -121,7 +121,7 @@ func (s *Service) publish(ctx context.Context, d row, kind events.Type, reason s
 		RequestID: d.ID,
 		StackName: d.Stack,
 		Revision:  d.Revision,
-		Actor:     d.Actor,
+		Username:  d.Actor,
 		Reason:    reason,
 	}
 	web := s.cfg.Spec.Web

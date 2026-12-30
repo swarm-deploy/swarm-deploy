@@ -193,7 +193,8 @@ func TestOrphanedAndUnmanagedAreSeparateTransitions(t *testing.T) {
 	require.Len(t, entries, 2)
 	require.Equal(t, events.TypeStackUnmanaged, entries[1].Type)
 	require.Equal(t, p.ID, entries[1].Details["request_id"])
-	require.Equal(t, "alice", entries[1].Details["actor"])
+	assert.Equal(t, "alice", entries[1].Details["username"])
+	assert.NotContains(t, entries[1].Details, "actor")
 }
 
 func TestConfirmOnceAndResumeAfterRestart(t *testing.T) {

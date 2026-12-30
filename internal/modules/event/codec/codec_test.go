@@ -98,6 +98,16 @@ func TestSyncPauseEventsRoundTripNullableExpiration(t *testing.T) {
 	}
 }
 
+func TestStackDeletionReplaysLegacyActorAsUsername(t *testing.T) {
+	event, err := Decode(events.TypeNameStackDeleted, Version,
+		[]byte(`{"stack":"app","revision":"abc","request_id":"r1","actor":"alice"}`))
+	require.NoError(t, err)
+	assert.Equal(t, "alice", event.Details()["username"])
+	payload, err := Encode(event)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"stack":"app","revision":"abc","request_id":"r1","username":"alice"}`, string(payload))
+}
+
 func TestServiceDriftEventsRoundTrip(t *testing.T) {
 	for _, original := range []events.Event{
 		&events.ServiceMissed{StackName: "app", ServiceName: "api", Commit: "abc", Resolved: true},
