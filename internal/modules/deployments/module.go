@@ -49,6 +49,7 @@ type Container interface {
 
 // InitModule initializes deployment execution infrastructure.
 func InitModule(_ context.Context, cfg ModuleConfig, cnt Container) (*Module, error) {
+	//nolint:contextcheck // Init Job cleanup must outlive individual deployments and module initialization.
 	stackDeployer := deployer.NewDeployer(
 		cfg.PollInterval,
 		cfg.InitJobMaxDuration,

@@ -219,6 +219,7 @@ func (w *Worker) Process(ctx context.Context, d Delivery) (err error) {
 			tracing.EventDeliveryAttempt.Int(d.Attempts),
 		),
 	}
+	//nolint:contextcheck // An invalid traceparent must not fall back to the current delivery trace.
 	if link, ok := traceLink(publication.Traceparent); ok {
 		spanOptions = append(spanOptions, trace.WithLinks(link))
 	}

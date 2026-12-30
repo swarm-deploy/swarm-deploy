@@ -8,6 +8,7 @@ linters:
     - asciicheck
     - bidichk
     - bodyclose
+    - contextcheck
     - copyloopvar
     - cyclop
     - depguard
