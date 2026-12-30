@@ -814,25 +814,32 @@ func (c *Config) validateWeb() []error {
 	}
 
 	for _, segment := range strings.Split(strings.TrimPrefix(basePath, "/"), "/") {
-		if segment == "." || segment == ".." {
-			return []error{errors.New("web.basePath must not contain . or .. path segments")}
-		}
-		// URL-unreserved ASCII characters cannot introduce ServeMux wildcards,
-		// path escapes, or ambiguity between decoded and literal route prefixes.
-		for _, char := range segment {
-			if (char >= 'a' && char <= 'z') ||
-				(char >= 'A' && char <= 'Z') ||
-				(char >= '0' && char <= '9') ||
-				char == '-' || char == '_' || char == '.' || char == '~' {
-				continue
-			}
-			return []error{fmt.Errorf(
-				"web.basePath contains invalid character %q; only URL-unreserved characters are allowed",
-				char,
-			)}
+		if err := validateWebBasePathSegment(segment); err != nil {
+			return []error{err}
 		}
 	}
 
+	return nil
+}
+
+func validateWebBasePathSegment(segment string) error {
+	if segment == "." || segment == ".." {
+		return errors.New("web.basePath must not contain . or .. path segments")
+	}
+	// URL-unreserved ASCII characters cannot introduce ServeMux wildcards,
+	// path escapes, or ambiguity between decoded and literal route prefixes.
+	for _, char := range segment {
+		if (char >= 'a' && char <= 'z') ||
+			(char >= 'A' && char <= 'Z') ||
+			(char >= '0' && char <= '9') ||
+			char == '-' || char == '_' || char == '.' || char == '~' {
+			continue
+		}
+		return fmt.Errorf(
+			"web.basePath contains invalid character %q; only URL-unreserved characters are allowed",
+			char,
+		)
+	}
 	return nil
 }
 
