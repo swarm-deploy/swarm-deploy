@@ -84,6 +84,13 @@ and the [dispatcher tests](../../internal/modules/event/dispatcher/outbox_dispat
 including `TestWorkerPoolPreservesSubscriptionOrder`, `TestLeaseRecoveryAndFencing`
 and `TestProjectionAndChildPublicationRollbackTogether`.
 
+## Requests for node label changes
+
+The HTTP handler publishes `NodeLabelsChangeRequested` after validating the
+request and before invoking the Swarm node manager. The recorded request
+survives a rejected Docker update. If Outbox publication fails, the handler
+logs the error and still calls the Swarm node manager.
+
 ## Example of independent consumers
 
 Deployments commits a successful attempt, its applied baseline and

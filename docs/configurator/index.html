@@ -612,6 +612,7 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
               <li id="eventsItemSyncManualStarted"><code>SyncManualStarted</code>: пользователь запустил ручной sync.</li>
               <li id="eventsItemNodeJoined"><code>NodeJoined</code>: новая swarm-нода добавлена в кластер.</li>
               <li id="eventsItemNodeConnected"><code>NodeConnected</code>: swarm-нода перешла в статус ready.</li>
+              <li id="eventsItemNodeLabelsChangeRequested"><code>NodeLabelsChangeRequested</code>: запрошено изменение метки ноды.</li>
               <li id="eventsItemNodeDisconnected"><code>NodeDisconnected</code>: swarm-нода вышла из статуса ready.</li>
               <li id="eventsItemServiceMissed"><code>ServiceMissed</code>: ожидаемый сервис отсутствует в live-состоянии swarm.</li>
               <li id="eventsItemUserAuthenticated"><code>UserAuthenticated</code>: пользователь успешно прошел web-аутентификацию.</li>
@@ -726,6 +727,10 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
                 <label>
                   <input type="checkbox" name="events" value="NodeConnected" />
                   NodeConnected
+                </label>
+                <label>
+                  <input type="checkbox" name="events" value="NodeLabelsChangeRequested" />
+                  NodeLabelsChangeRequested
                 </label>
                 <label>
                   <input type="checkbox" name="events" value="NodeDisconnected" />
@@ -854,6 +859,8 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
             "<code>NodeJoined</code>: новая swarm-нода добавлена в кластер.",
           eventsItemNodeConnected:
             "<code>NodeConnected</code>: swarm-нода перешла в статус ready.",
+          eventsItemNodeLabelsChangeRequested:
+            "<code>NodeLabelsChangeRequested</code>: запрошено изменение метки ноды.",
           eventsItemNodeDisconnected:
             "<code>NodeDisconnected</code>: swarm-нода вышла из статуса ready.",
           eventsItemServiceMissed:
@@ -923,6 +930,7 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
               "node_id: {{ .NodeID }}",
               "status: {{ .Status }}",
             ],
+            NodeLabelsChangeRequested: ["{{ .Message }}"],
             NodeDisconnected: [
               "swarm-нода отключена",
               "node: {{ .NodeName }}",
@@ -1016,6 +1024,8 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
             "<code>NodeJoined</code>: a new swarm node joined the cluster.",
           eventsItemNodeConnected:
             "<code>NodeConnected</code>: a swarm node became ready.",
+          eventsItemNodeLabelsChangeRequested:
+            "<code>NodeLabelsChangeRequested</code>: a node label change was requested.",
           eventsItemNodeDisconnected:
             "<code>NodeDisconnected</code>: a swarm node left ready state.",
           eventsItemServiceMissed:
@@ -1085,6 +1095,7 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
               "node_id: {{ .NodeID }}",
               "status: {{ .Status }}",
             ],
+            NodeLabelsChangeRequested: ["{{ .Message }}"],
             NodeDisconnected: [
               "swarm node disconnected",
               "node: {{ .NodeName }}",
@@ -1229,6 +1240,7 @@ docker secret create git_ssh_passphrase ./id_ed25519.passphrase</pre>
         setHTML("eventsItemSyncManualStarted", "eventsItemSyncManualStarted");
         setHTML("eventsItemNodeJoined", "eventsItemNodeJoined");
         setHTML("eventsItemNodeConnected", "eventsItemNodeConnected");
+        setHTML("eventsItemNodeLabelsChangeRequested", "eventsItemNodeLabelsChangeRequested");
         setHTML("eventsItemNodeDisconnected", "eventsItemNodeDisconnected");
         setHTML("eventsItemServiceMissed", "eventsItemServiceMissed");
         setHTML("eventsItemUserAuthenticated", "eventsItemUserAuthenticated");

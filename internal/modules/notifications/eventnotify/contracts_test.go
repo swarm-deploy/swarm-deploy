@@ -180,3 +180,52 @@ func TestManualSyncTemplateUsesUsername(t *testing.T) {
 	require.NoError(t, notificationtemplate.Validate(`{{ .Username }}`, payload))
 	assert.ErrorContains(t, notificationtemplate.Validate(`{{ .TriggeredBy }}`, payload), "TriggeredBy")
 }
+
+func TestNodeLabelsChangeNotification(t *testing.T) {
+	const custom = `{{ .NodeID }} {{ .Action }} {{ .Key }}{{ if eq .Action "set" }}={{ .Value }}{{ end }}{{ if .Username }} by {{ .Username }}{{ end }}`
+	template, ok := StandardTemplate(events.TypeNameNodeLabelsChangeRequested)
+	require.True(t, ok)
+	defaultRenderer, err := notificationtemplate.New(template)
+	require.NoError(t, err)
+	references, ok := ReferencePayloads(events.TypeNameNodeLabelsChangeRequested)
+	require.True(t, ok)
+	for _, reference := range references {
+		require.NoError(t, notificationtemplate.Validate(custom, reference))
+	}
+
+	renderer, err := notificationtemplate.New(custom)
+	require.NoError(t, err)
+	at := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	emptyValue := ""
+	for _, tc := range []struct {
+		event                  *events.NodeLabelsChangeRequested
+		wantJSON, wantTemplate string
+	}{
+		{
+			event: &events.NodeLabelsChangeRequested{
+				NodeID: "n1", Action: events.NodeLabelActionSet, Key: "region", Value: &emptyValue, Username: "alice",
+			},
+			wantJSON:     `{"id":"id","type":"NodeLabelsChangeRequested","node_id":"n1","action":"set","key":"region","value":"","username":"alice","message":"Requested to set label \"region\" on node n1","occurred_at":"2026-12-30T00:00:00Z"}`,
+			wantTemplate: "n1 set region= by alice",
+		},
+		{
+			event:        &events.NodeLabelsChangeRequested{NodeID: "n1", Action: events.NodeLabelActionRemove, Key: "region"},
+			wantJSON:     `{"id":"id","type":"NodeLabelsChangeRequested","node_id":"n1","action":"remove","key":"region","message":"Requested to remove label \"region\" on node n1","occurred_at":"2026-12-30T00:00:00Z"}`,
+			wantTemplate: "n1 remove region",
+		},
+	} {
+		t.Run(string(tc.event.Action), func(t *testing.T) {
+			payload, err := notificationPayload(events.Envelope{ID: "id", OccurredAt: at, Event: tc.event})
+			require.NoError(t, err)
+			data, err := json.Marshal(payload)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.wantJSON, string(data))
+			message, err := defaultRenderer.Render(payload)
+			require.NoError(t, err)
+			assert.Contains(t, message, "Requested to "+string(tc.event.Action))
+			message, err = renderer.Render(payload)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantTemplate, message)
+		})
+	}
+}

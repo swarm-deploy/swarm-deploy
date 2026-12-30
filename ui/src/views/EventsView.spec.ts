@@ -236,11 +236,32 @@ describe("EventsView", () => {
     });
   });
 
+  it("shows a node label change request and its details in the security category", async () => {
+    i18n.global.locale.value = "ru";
+    vi.mocked(fetchEvents).mockResolvedValueOnce({ events: [{
+      ...events[0], type: "NodeLabelsChangeRequested", category: "security",
+      details: { node_id: "worker-1", action: "set", key: "region", value: "eu", username: "alice" },
+    }] });
+    const { wrapper } = await mountView("/events?types=NodeLabelsChangeRequested");
+
+    expect(renderedMessages(wrapper)[0]).toContain("region");
+    expect(renderedMessages(wrapper)[0]).toContain("worker-1");
+    expect(fetchEvents).toHaveBeenCalledWith(expect.objectContaining({ types: ["NodeLabelsChangeRequested"] }));
+
+    await wrapper.get('tbody tr[role="button"]').trigger("click");
+    const drawer = wrapper.get('[role="dialog"]');
+    expect(drawer.text()).toContain("Безопасность");
+    for (const detail of ["set", "region", "eu", "alice"]) {
+      expect(drawer.text()).toContain(detail);
+    }
+    wrapper.unmount();
+  });
+
   it("shows concise descriptions for all event type filter options", async () => {
     const { wrapper } = await mountView();
     const options = wrapper.findAll(".events-type-filter .app-select-option");
 
-    expect(options).toHaveLength(16);
+    expect(options).toHaveLength(17);
     expect(options.map((option) => option.find(".app-select-option-label").text())).toEqual([
       "DeploySuccess",
       "SendNotificationFailed",
@@ -249,6 +270,7 @@ describe("EventsView", () => {
       "NodeJoined",
       "NodeConnected",
       "NodeDisconnected",
+      "NodeLabelsChangeRequested",
       "ServiceMissed",
       "ServiceReplicasIncreased",
       "ServiceReplicasDecreased",

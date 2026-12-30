@@ -49,6 +49,7 @@ const (
 	TypeNameNodeJoined                       TypeName = "NodeJoined"
 	TypeNameNodeConnected                    TypeName = "NodeConnected"
 	TypeNameNodeDisconnected                 TypeName = "NodeDisconnected"
+	TypeNameNodeLabelsChangeRequested        TypeName = "NodeLabelsChangeRequested"
 	TypeNameServiceMissed                    TypeName = "ServiceMissed"
 	TypeNameServiceDrifted                   TypeName = "ServiceDrifted"
 	TypeNameServiceDriftFixed                TypeName = "ServiceDriftFixed"
@@ -261,6 +262,9 @@ var (
 		category: CategorySync,
 		window:   defaultSyncDedupWindow,
 	}
+	TypeNodeLabelsChangeRequested = Type{
+		name: TypeNameNodeLabelsChangeRequested, isPublic: true, severity: SeverityInfo, category: CategorySecurity,
+	}
 	TypeUserAuthenticated = Type{
 		name:     TypeNameUserAuthenticated,
 		isPublic: true,
@@ -302,6 +306,7 @@ var (
 		TypeNodeJoined,
 		TypeNodeConnected,
 		TypeNodeDisconnected,
+		TypeNodeLabelsChangeRequested,
 		TypeServiceMissed,
 		TypeServiceDrifted,
 		TypeServiceDriftFixed,

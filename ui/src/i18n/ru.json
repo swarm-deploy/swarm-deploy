@@ -784,6 +784,9 @@
     "sync": "Синхронизация"
   },
   "eventFields": {
+    "action": "Действие",
+    "key": "Ключ метки",
+    "value": "Значение метки",
     "revision": "Коммит Git",
     "attempt_id": "Идентификатор попытки",
     "channel": "Канал",
@@ -830,6 +833,7 @@
     "NodeConnected": "Узел {node} подключился",
     "NodeDisconnected": "Узел {node} отключился",
     "NodeJoined": "Узел {node} присоединился к кластеру Swarm",
+    "NodeLabelsChangeRequested": "Запрошено изменение метки {key} на узле {node_id}",
     "SendNotificationFailed": "Не удалось отправить уведомление о событии {event_type} в канал {channel} ({destination})",
     "ServiceCatalogUpdated": "Каталог сервисов обновлён",
     "ServiceDriftFixed": "Отклонение конфигурации сервиса {stack_name}/{service_name} устранено",
@@ -874,6 +878,7 @@
     "NodeConnected": "Узел готов к работе",
     "NodeDisconnected": "Узел отключился от кластера",
     "NodeJoined": "Узел присоединился к кластеру",
+    "NodeLabelsChangeRequested": "Запрос на изменение метки узла",
     "SendNotificationFailed": "Не удалось доставить уведомление",
     "ServiceCatalogUpdated": "Каталог сервисов обновлён",
     "ServiceDriftFixed": "Отклонение конфигурации сервиса устранено",

@@ -46,6 +46,7 @@ func TestEventTypeIdentifiersUsePascalCase(t *testing.T) {
 		TypeNameNodeJoined:                       true,
 		TypeNameNodeConnected:                    true,
 		TypeNameNodeDisconnected:                 true,
+		TypeNameNodeLabelsChangeRequested:        true,
 		TypeNameServiceMissed:                    true,
 		TypeNameServiceDrifted:                   true,
 		TypeNameServiceDriftFixed:                true,

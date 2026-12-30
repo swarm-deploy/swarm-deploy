@@ -784,6 +784,9 @@
     "sync": "Sync"
   },
   "eventFields": {
+    "action": "Action",
+    "key": "Label key",
+    "value": "Label value",
     "revision": "Git revision",
     "attempt_id": "Attempt ID",
     "channel": "Channel",
@@ -830,6 +833,7 @@
     "NodeConnected": "Node {node} connected",
     "NodeDisconnected": "Node {node} disconnected",
     "NodeJoined": "Node {node} joined the swarm",
+    "NodeLabelsChangeRequested": "Change requested for label {key} on node {node_id}",
     "SendNotificationFailed": "Failed to send a notification for {event_type} to {destination} channel {channel}",
     "ServiceCatalogUpdated": "Service catalog updated",
     "ServiceDriftFixed": "Service {stack_name}/{service_name} drift fixed",
@@ -874,6 +878,7 @@
     "NodeConnected": "Node became ready",
     "NodeDisconnected": "Node disconnected from cluster",
     "NodeJoined": "Node joined the cluster",
+    "NodeLabelsChangeRequested": "Node label change requested",
     "SendNotificationFailed": "Notification delivery failed",
     "ServiceCatalogUpdated": "Service catalog updated",
     "ServiceDriftFixed": "Service drift fixed",

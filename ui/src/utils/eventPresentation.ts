@@ -21,6 +21,7 @@ const eventParameters = new Map<string, string[]>([
   ["NodeConnected", ["node"]],
   ["NodeDisconnected", ["node"]],
   ["NodeJoined", ["node"]],
+  ["NodeLabelsChangeRequested", ["node_id", "key"]],
   ["SendNotificationFailed", ["destination", "channel", "event_type"]],
   ["ServiceCatalogUpdated", []],
   ["ServiceDriftFixed", service],

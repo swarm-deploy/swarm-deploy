@@ -1,13 +1,18 @@
 package eventnotify
 
-import "github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+import (
+	"time"
+
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
+)
 
 // StandardTemplate returns the standard notification template for an event type.
 func StandardTemplate(eventType events.TypeName) (string, bool) {
 	switch eventType {
 	case events.TypeNameDeploySuccess:
 		return SuccessTemplate(), true
-	case events.TypeNameNodeJoined, events.TypeNameNodeConnected, events.TypeNameNodeDisconnected:
+	case events.TypeNameNodeJoined, events.TypeNameNodeConnected, events.TypeNameNodeDisconnected,
+		events.TypeNameNodeLabelsChangeRequested:
 		return DefaultTemplate(), true
 	case events.TypeNameServiceMissed, events.TypeNameServiceDrifted, events.TypeNameServiceDriftFixed,
 		events.TypeNameServicePruned, events.TypeNameServiceReplicasIncreased,
@@ -41,6 +46,18 @@ func ReferencePayloads(eventType events.TypeName) ([]any, bool) {
 		return []any{NodeJoinedReferencePayload()}, true
 	case events.TypeNameNodeConnected:
 		return []any{NodeConnectedReferencePayload()}, true
+	case events.TypeNameNodeLabelsChangeRequested:
+		value := "eu"
+		set := &events.NodeLabelsChangeRequested{
+			NodeID: "node-1", Action: events.NodeLabelActionSet, Key: "region", Value: &value, Username: "operator",
+		}
+		remove := &events.NodeLabelsChangeRequested{
+			NodeID: "node-1", Action: events.NodeLabelActionRemove, Key: "region",
+		}
+		return []any{
+			nodeLabelsChangePayload("event-node-label-set", time.Unix(0, 0).UTC(), set),
+			nodeLabelsChangePayload("event-node-label-remove", time.Unix(1, 0).UTC(), remove),
+		}, true
 	case events.TypeNameNodeDisconnected:
 		return []any{NodeDisconnectedReferencePayload()}, true
 	case events.TypeNameServiceMissed, events.TypeNameServiceDrifted, events.TypeNameServiceDriftFixed,

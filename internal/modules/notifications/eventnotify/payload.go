@@ -15,6 +15,8 @@ func notificationPayload(envelope events.Envelope) (any, error) {
 	case *events.DeploySuccess:
 		return deploymentPayload(eventID, occurredAt, events.TypeNameDeploySuccess, StatusSuccess,
 			event.DeploymentID, event.AttemptID, event.StackName, event.Commit, event.Services), nil
+	case *events.NodeLabelsChangeRequested:
+		return nodeLabelsChangePayload(eventID, occurredAt, event), nil
 	case *events.NodeJoined:
 		return NodePayload{ID: eventID, Type: event.Type().String(), NodeID: event.NodeID,
 			NodeName: event.NodeName, Role: event.Role, Message: event.Message(), OccurredAt: occurredAt}, nil
@@ -108,4 +110,13 @@ func servicePayload(
 	return ServicePayload{ID: id, Type: eventType, StackName: stackName, ServiceName: serviceName,
 		Commit: commit, Username: username, PreviousReplicas: previous, CurrentReplicas: current,
 		Message: message, OccurredAt: occurredAt}
+}
+
+func nodeLabelsChangePayload(
+	id string, occurredAt time.Time, event *events.NodeLabelsChangeRequested,
+) NodeLabelsChangePayload {
+	return NodeLabelsChangePayload{
+		ID: id, Type: event.Type().String(), NodeID: event.NodeID, Action: string(event.Action),
+		Key: event.Key, Value: event.Value, Username: event.Username, Message: event.Message(), OccurredAt: occurredAt,
+	}
 }

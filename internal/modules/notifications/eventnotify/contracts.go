@@ -69,6 +69,28 @@ type NodePayload struct {
 	OccurredAt time.Time `json:"occurred_at"`
 }
 
+// NodeLabelsChangePayload is the public notification template data for node label changes.
+type NodeLabelsChangePayload struct {
+	// ID identifies the source event delivery.
+	ID string `json:"id"`
+	// Type is the configured notification event type.
+	Type string `json:"type"`
+	// NodeID identifies the requested Swarm node.
+	NodeID string `json:"node_id"`
+	// Action is either set or remove.
+	Action string `json:"action"`
+	// Key is the requested label key.
+	Key string `json:"key"`
+	// Value is present for set requests, including when set to an empty string.
+	Value *string `json:"value,omitzero"`
+	// Username identifies the authenticated user when available.
+	Username string `json:"username,omitempty"`
+	// Message is the human-readable event summary.
+	Message string `json:"message"`
+	// OccurredAt is the event publication time in UTC.
+	OccurredAt time.Time `json:"occurred_at"`
+}
+
 // ServicePayload is the stable public data contract for service notification templates.
 type ServicePayload struct {
 	// ID identifies the source event delivery.
