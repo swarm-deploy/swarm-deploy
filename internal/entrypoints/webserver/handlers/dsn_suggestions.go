@@ -26,7 +26,7 @@ const (
 
 // ListDSNSuggestions returns database hostnames without reading credentials.
 func (h *handler) ListDSNSuggestions(ctx context.Context) (*generated.DSNSuggestionsResponse, error) {
-	services, err := h.services.List(ctx, servicedomain.Filter{Type: stype.Database})
+	services, err := h.services.List(ctx, servicedomain.ListFilter{Type: stype.Database})
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to list DSN suggestions", slog.Any("err", err))
 		return nil, internalError(err, "unable to list database services")

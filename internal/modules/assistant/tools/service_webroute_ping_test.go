@@ -17,7 +17,7 @@ import (
 
 func TestPingWebRoutesExecute(t *testing.T) {
 	address := "routes.example.com"
-	tool := NewPingWebRoutes(serviceStore(t, servicedomain.Filter{Name: "api"}, []servicedomain.Info{
+	tool := NewPingWebRoutes(serviceStore(t, servicedomain.ListFilter{Name: "api"}, []servicedomain.Info{
 		{
 			Stack: "core",
 			Name:  "api",
@@ -102,7 +102,7 @@ func TestPingWebRoutesExecuteWithNilServicesStore(t *testing.T) {
 }
 
 func TestPingWebRoutesExecuteRequiresService(t *testing.T) {
-	tool := NewPingWebRoutes(serviceStore(t, servicedomain.Filter{}, nil))
+	tool := NewPingWebRoutes(serviceStore(t, servicedomain.ListFilter{}, nil))
 
 	_, err := tool.Execute(context.Background(), routing.Request{
 		Payload: pingWebRoutesRequest{},
@@ -112,7 +112,7 @@ func TestPingWebRoutesExecuteRequiresService(t *testing.T) {
 }
 
 func TestPingWebRoutesExecuteFailsOnAmbiguousService(t *testing.T) {
-	tool := NewPingWebRoutes(serviceStore(t, servicedomain.Filter{Name: "api"}, []servicedomain.Info{
+	tool := NewPingWebRoutes(serviceStore(t, servicedomain.ListFilter{Name: "api"}, []servicedomain.Info{
 		{Stack: "core", Name: "api"},
 		{Stack: "edge", Name: "api"},
 	}))
@@ -127,7 +127,7 @@ func TestPingWebRoutesExecuteFailsOnAmbiguousService(t *testing.T) {
 }
 
 func TestPingWebRoutesExecuteWithStack(t *testing.T) {
-	filter := servicedomain.Filter{Name: "api", Stacks: []string{"edge"}}
+	filter := servicedomain.ListFilter{Name: "api", Stacks: []string{"edge"}}
 	tool := NewPingWebRoutes(serviceStore(t, filter, []servicedomain.Info{{
 		Stack: "edge",
 		Name:  "api",

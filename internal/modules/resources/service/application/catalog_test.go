@@ -44,7 +44,7 @@ func TestCatalogProjectionAndChildEventAreAtomic(t *testing.T) {
 	}}
 	services := []domain.Info{{Name: "new", Stack: "app", Image: "new:1"}}
 	require.ErrorIs(t, catalog.applyDeployment(t.Context(), "deploy-success", event, services), assert.AnError)
-	oldExists, err := store.Exists(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "old"})
+	oldExists, err := store.Exists(t.Context(), domain.ExistsFilter{Stack: "app", Name: "old"})
 	require.NoError(t, err)
 	assert.True(t, oldExists, "catalog replacement must roll back with child publication")
 	var receipts int
@@ -52,7 +52,7 @@ func TestCatalogProjectionAndChildEventAreAtomic(t *testing.T) {
 	assert.Zero(t, receipts, "receipt must roll back with catalog replacement")
 
 	require.NoError(t, catalog.applyDeployment(t.Context(), "deploy-success", event, services))
-	stored, err := store.Find(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "new"})
+	stored, err := store.Find(t.Context(), domain.FindFilter{Stack: "app", Name: "new"})
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Equal(t, "new:1", stored.Image)
@@ -85,7 +85,7 @@ func TestCatalogStaleDeploymentDoesNotPersistReceiptOrCatalog(t *testing.T) {
 
 	require.NoError(t, catalog.applyDeployment(t.Context(), "stale-event", stale,
 		[]domain.Info{{Name: "stale", Stack: "app"}}))
-	currentExists, err := store.Exists(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "current"})
+	currentExists, err := store.Exists(t.Context(), domain.ExistsFilter{Stack: "app", Name: "current"})
 	require.NoError(t, err)
 	assert.True(t, currentExists)
 	var receipts int
@@ -107,7 +107,7 @@ func TestCatalogMissingBaselineSkipsProjection(t *testing.T) {
 
 	require.NoError(t, catalog.applyDeployment(t.Context(), "missing-event", event,
 		[]domain.Info{{Name: "stale", Stack: "app"}}))
-	currentExists, err := store.Exists(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "current"})
+	currentExists, err := store.Exists(t.Context(), domain.ExistsFilter{Stack: "app", Name: "current"})
 	require.NoError(t, err)
 	assert.True(t, currentExists)
 	var receipts int
@@ -133,7 +133,7 @@ func TestCatalogBaselineReadErrorIsReturned(t *testing.T) {
 	err = catalog.applyDeployment(t.Context(), "deploy-success", event,
 		[]domain.Info{{Name: "new", Stack: "app"}})
 	require.ErrorIs(t, err, assert.AnError)
-	currentExists, readErr := store.Exists(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "current"})
+	currentExists, readErr := store.Exists(t.Context(), domain.ExistsFilter{Stack: "app", Name: "current"})
 	require.NoError(t, readErr)
 	assert.True(t, currentExists)
 }
@@ -189,7 +189,7 @@ func TestCatalogOperationsRollbackDataAndOutboxOnFailure(t *testing.T) {
 					}, next)
 				}
 				require.Error(t, err)
-				all, err := store.List(t.Context(), domain.Filter{})
+				all, err := store.List(t.Context(), domain.ListFilter{})
 				require.NoError(t, err)
 				assert.Equal(t, old, all)
 				for _, table := range []string{"outbox_events", "outbox_deliveries", "service_catalog_receipts"} {
@@ -233,7 +233,7 @@ func TestCatalogOperationsPublishOnlyActualChanges(t *testing.T) {
 	assert.Equal(t, 2, eventsCount, "one discovery and one adoption; unchanged operations publish nothing")
 	require.NoError(t, db.Get(t.Context(), &receipts, "SELECT count(*) FROM service_catalog_receipts"))
 	assert.Equal(t, 2, receipts)
-	all, err := store.List(t.Context(), domain.Filter{})
+	all, err := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	snapshot[0].Managed = true
 	assert.Equal(t, snapshot, all, "deployment preserves the external neighbor in the same stack")

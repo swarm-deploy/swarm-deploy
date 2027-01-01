@@ -10,6 +10,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -30,26 +31,24 @@ type serviceRow struct {
 // NewSQLStore creates a service repository.
 func NewSQLStore(db storage.Database) *SQLStore { return &SQLStore{db: db} }
 
-func (s *SQLStore) services(filter domain.Filter) *goqu.SelectDataset {
+func (s *SQLStore) services(stacks []string, name string, serviceType stype.Type) *goqu.SelectDataset {
 	dataset := s.db.Dialect().From("services").Prepared(true)
-	if len(filter.Stacks) > 0 {
-		dataset = dataset.Where(goqu.I("stack").In(filter.Stacks))
+	if len(stacks) > 0 {
+		dataset = dataset.Where(goqu.I("stack").In(stacks))
 	}
-	if filter.Name != "" {
-		dataset = dataset.Where(goqu.Ex{"name": filter.Name})
+	if name != "" {
+		dataset = dataset.Where(goqu.Ex{"name": name})
 	}
-	if filter.DockerID != "" {
-		dataset = dataset.Where(goqu.Ex{"docker_id": filter.DockerID})
-	}
-	if filter.Type != "" {
-		dataset = dataset.Where(goqu.Func("json_extract", goqu.I("payload"), "$.type").Eq(filter.Type))
+	if serviceType != "" {
+		dataset = dataset.Where(goqu.Func("json_extract", goqu.I("payload"), "$.type").Eq(serviceType))
 	}
 	return dataset
 }
 
 // List returns matching services in stack and name order.
-func (s *SQLStore) List(ctx context.Context, filter domain.Filter) ([]domain.Info, error) {
-	return s.readServices(ctx, s.services(filter).Order(goqu.I("stack").Asc(), goqu.I("name").Asc()))
+func (s *SQLStore) List(ctx context.Context, filter domain.ListFilter) ([]domain.Info, error) {
+	dataset := s.services(filter.Stacks, filter.Name, filter.Type)
+	return s.readServices(ctx, dataset.Order(goqu.I("stack").Asc(), goqu.I("name").Asc()))
 }
 
 func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset) ([]domain.Info, error) {
@@ -73,8 +72,8 @@ func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset
 }
 
 // Exists checks for a match without decoding service metadata.
-func (s *SQLStore) Exists(ctx context.Context, filter domain.Filter) (bool, error) {
-	query, args, err := s.services(filter).Select(goqu.V(1)).Limit(1).ToSQL()
+func (s *SQLStore) Exists(ctx context.Context, filter domain.ExistsFilter) (bool, error) {
+	query, args, err := s.services([]string{filter.Stack}, filter.Name, "").Select(goqu.V(1)).Limit(1).ToSQL()
 	if err != nil {
 		return false, err
 	}
@@ -90,11 +89,18 @@ func (s *SQLStore) Exists(ctx context.Context, filter domain.Filter) (bool, erro
 
 const maxLookupMatches = 2
 
-// Find reads at most two rows so an ambiguous name cannot select an arbitrary stack.
-func (s *SQLStore) Find(ctx context.Context, filter domain.Filter) (*domain.Info, error) {
-	dataset := s.services(filter)
-	if dataset.GetClauses().Where() == nil {
+// Find reads at most two rows to detect ambiguous matches.
+func (s *SQLStore) Find(ctx context.Context, filter domain.FindFilter) (*domain.Info, error) {
+	if filter.Name == "" && filter.DockerID == "" {
 		return nil, nil //nolint:nilnil // An absent lookup key cannot identify a service.
+	}
+	var stacks []string
+	if filter.Name != "" || filter.Stack != "" {
+		stacks = []string{filter.Stack}
+	}
+	dataset := s.services(stacks, filter.Name, filter.Type)
+	if filter.DockerID != "" {
+		dataset = dataset.Where(goqu.Ex{"docker_id": filter.DockerID})
 	}
 	rows, err := s.readServices(ctx, dataset.Limit(maxLookupMatches))
 	if err != nil || len(rows) == 0 {

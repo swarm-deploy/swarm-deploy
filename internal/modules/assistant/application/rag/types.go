@@ -12,7 +12,7 @@ import (
 // ServiceStore provides access to current service metadata.
 type ServiceStore interface {
 	// List returns matching service metadata rows.
-	List(context.Context, servicedomain.Filter) ([]servicedomain.Info, error)
+	List(context.Context, servicedomain.ListFilter) ([]servicedomain.Info, error)
 }
 
 // Observer records retrieval/indexing telemetry.

@@ -38,7 +38,7 @@ func TestLifecycleFailureThresholdAndPartialReset(t *testing.T) {
 		alert.LatestEventID = fmt.Sprintf("partial-failure-%d", i+1)
 		require.NoError(t, lc.Apply(ctx, []domain.AlertAction{domain.NewRecordFailureAction(alert, 3, true)}, time.Time{}))
 	}
-	missing, err := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
+	missing, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
 	require.NoError(t, err)
 	require.Nil(t, missing)
 
@@ -53,13 +53,13 @@ func TestLifecycleFailureThresholdAndPartialReset(t *testing.T) {
 		alert.LatestEventID = fmt.Sprintf("failure-%d", i+1)
 		require.NoError(t, lc.Apply(ctx, []domain.AlertAction{domain.NewRecordFailureAction(alert, 3, true)}, time.Time{}))
 		if i < 2 {
-			missing, findErr := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
+			missing, findErr := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
 			require.NoError(t, findErr)
 			require.Nil(t, missing)
 			assert.Zero(t, alertSignalCount(t, db, "AlertOpened"))
 		}
 	}
-	opened, err := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
+	opened, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
 	require.NoError(t, err)
 	require.NotNil(t, opened)
 	assert.EqualValues(t, 3, opened.Occurrences)
@@ -85,7 +85,7 @@ func TestLifecycleUpdatesOpenIncidentAndAccumulatesDistinctFindings(t *testing.T
 		Message: "useful detail", LatestEventID: "failure",
 	}, 1, true, initialFinding)
 	require.NoError(t, lc.Apply(ctx, []domain.AlertAction{failure}, now))
-	opened, err := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
+	opened, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
 	require.NoError(t, err)
 	require.NotNil(t, opened)
 	assert.EqualValues(t, 1, opened.Occurrences)
@@ -104,7 +104,7 @@ func TestLifecycleUpdatesOpenIncidentAndAccumulatesDistinctFindings(t *testing.T
 		domain.Finding{Code: faults.CodeImageNotFound},
 	)
 	require.NoError(t, lc.Apply(ctx, []domain.AlertAction{failure}, now))
-	updated, err := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
+	updated, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
 	require.NoError(t, err)
 	require.NotNil(t, updated)
 	assert.Equal(t, opened.ID, updated.ID)
@@ -127,7 +127,7 @@ func TestLifecycleUpdatesOpenIncidentAndAccumulatesDistinctFindings(t *testing.T
 	require.NoError(t, lc.Apply(ctx, []domain.AlertAction{
 		domain.NewResolveAction(fingerprint, resolution.EventID, resolution.Reason, resolution.Message),
 	}, now))
-	resolved, err := store.Find(ctx, domain.Filter{ID: opened.ID})
+	resolved, err := store.Find(ctx, domain.FindFilter{ID: opened.ID})
 	require.NoError(t, err)
 	require.NotNil(t, resolved)
 	assert.Equal(t, domain.AlertStatusResolved, resolved.Status)
@@ -148,7 +148,7 @@ func TestLifecycleSkipsStreaksForNodeAndDrift(t *testing.T) {
 			ResourceType: domain.ResourceTypeService, ResourceID: "app/api", LatestEventID: "drift"},
 	} {
 		require.NoError(t, lc.Apply(t.Context(), []domain.AlertAction{domain.NewRecordFailureAction(alert, 1, false)}, time.Time{}))
-		opened, err := store.Find(t.Context(), domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: alert.Fingerprint})
+		opened, err := store.Find(t.Context(), domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: alert.Fingerprint})
 		require.NoError(t, err)
 		require.NotNil(t, opened)
 		assert.EqualValues(t, 1, opened.Occurrences)

@@ -19,10 +19,10 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	store := NewSQLStore(db)
 
-	empty, err := store.List(t.Context(), domain.Filter{})
+	empty, err := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, empty)
-	missing, err := store.Find(t.Context(), domain.Filter{Stacks: []string{"s"}, Name: "missing"})
+	missing, err := store.Find(t.Context(), domain.FindFilter{Stack: "s", Name: "missing"})
 	require.NoError(t, err)
 	assert.Nil(t, missing)
 
@@ -41,19 +41,19 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	require.NoError(t, store.ReplaceStack(t.Context(), "zzz", []domain.Info{foreign}))
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", []domain.Info{full, other}))
 
-	all, err := store.List(t.Context(), domain.Filter{})
+	all, err := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, []domain.Info{other, full, foreign}, all, "sorted by stack/name")
-	got, err := store.Find(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "web"})
+	got, err := store.Find(t.Context(), domain.FindFilter{Stack: "app", Name: "web"})
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	assert.Equal(t, full, *got)
-	byID, err := store.Find(t.Context(), domain.Filter{DockerID: "web-id"})
+	byID, err := store.Find(t.Context(), domain.FindFilter{DockerID: "web-id"})
 	require.NoError(t, err)
 	require.NotNil(t, byID)
 	assert.Equal(t, full, *byID)
 	for _, id := range []string{"", "web", "app_web", "web-i"} {
-		missing, err = store.Find(t.Context(), domain.Filter{DockerID: id})
+		missing, err = store.Find(t.Context(), domain.FindFilter{DockerID: id})
 		require.NoError(t, err)
 		assert.Nil(t, missing, "unexpected match for %q", id)
 	}
@@ -83,7 +83,7 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 
 	// replacing one stack leaves others intact and empty replacement removes the stack.
 	require.NoError(t, store.ReplaceStack(t.Context(), "app", nil))
-	all, err = store.List(t.Context(), domain.Filter{})
+	all, err = store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, []domain.Info{foreign}, all)
 }
@@ -101,10 +101,10 @@ func TestServiceStoreDockerIDOnlyChange(t *testing.T) {
 	changed, err := store.ReplaceUnmanagedSnapshot(ctx, snapshot)
 	require.NoError(t, err)
 	require.True(t, changed)
-	found, err := store.Exists(ctx, domain.Filter{DockerID: "original"})
+	original, err := store.Find(ctx, domain.FindFilter{DockerID: "original"})
 	require.NoError(t, err)
-	assert.False(t, found)
-	got, err := store.Find(ctx, domain.Filter{DockerID: "recreated"})
+	assert.Nil(t, original)
+	got, err := store.Find(ctx, domain.FindFilter{DockerID: "recreated"})
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	assert.Equal(t, snapshot[0], *got)
@@ -119,7 +119,7 @@ func TestServiceStoreDockerIDOnlyChange(t *testing.T) {
 	changed, err = store.ReplaceStackOnce(ctx, "unchanged", "app", snapshot)
 	require.NoError(t, err)
 	assert.False(t, changed)
-	got, err = store.Find(ctx, domain.Filter{DockerID: "redeployed"})
+	got, err = store.Find(ctx, domain.FindFilter{DockerID: "redeployed"})
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	assert.True(t, got.Managed)
@@ -136,7 +136,7 @@ func TestServiceStoreReplaceStackRollsBack(t *testing.T) {
 
 	require.Error(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "x"}, {Name: ""}}))
 	require.Error(t, store.ReplaceStack(t.Context(), "app", []domain.Info{{Name: "x"}, {Name: "x"}}))
-	all, err := store.List(t.Context(), domain.Filter{})
+	all, err := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, []domain.Info{keep}, all)
 }
@@ -159,7 +159,7 @@ func TestServiceStoreReplaceStackOnce(t *testing.T) {
 	}})
 	require.NoError(t, err)
 	assert.False(t, accepted)
-	stored, err := store.Find(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "api"})
+	stored, err := store.Find(t.Context(), domain.FindFilter{Stack: "app", Name: "api"})
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Equal(t, "api:1", stored.Image)
@@ -176,7 +176,7 @@ func TestServiceStoreReplaceStackOnceRollsBackReceiptAndCatalog(t *testing.T) {
 	accepted, err := store.ReplaceStackOnce(t.Context(), "deploy-success", "app", []domain.Info{{Name: ""}})
 	require.Error(t, err)
 	assert.False(t, accepted)
-	all, readErr := store.List(t.Context(), domain.Filter{})
+	all, readErr := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, readErr)
 	assert.Equal(t, []domain.Info{keep}, all)
 
@@ -202,7 +202,7 @@ func TestReplaceUnmanagedSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 		changed, replaceErr := store.ReplaceUnmanagedSnapshot(t.Context(), invalid)
 		require.Error(t, replaceErr)
 		assert.False(t, changed)
-		all, readErr := store.List(t.Context(), domain.Filter{})
+		all, readErr := store.List(t.Context(), domain.ListFilter{})
 		require.NoError(t, readErr)
 		assert.Equal(t, old, all)
 	}
@@ -215,7 +215,7 @@ func TestReplaceUnmanagedSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), next)
 	require.NoError(t, err)
 	assert.False(t, changed)
-	all, err := store.List(t.Context(), domain.Filter{})
+	all, err := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, next, all)
 	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), nil)
@@ -232,7 +232,7 @@ func TestServiceStoreDecodesLegacyPayload(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	_, err = db.Exec(t.Context(), `INSERT INTO services (stack,name,payload) VALUES ('app','api','{"image":"nginx:1"}')`)
 	require.NoError(t, err)
-	info, err := NewSQLStore(db).Find(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "api"})
+	info, err := NewSQLStore(db).Find(t.Context(), domain.FindFilter{Stack: "app", Name: "api"})
 	require.NoError(t, err)
 	require.NotNil(t, info)
 	assert.Equal(t, "nginx:1", info.Image)
@@ -260,7 +260,7 @@ func TestCatalogWritesRespectOwnership(t *testing.T) {
 	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{conflict, external, added})
 	require.NoError(t, err)
 	assert.True(t, changed)
-	all, err := store.List(t.Context(), domain.Filter{})
+	all, err := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, []domain.Info{added, external, managed}, all)
 	var owner string
@@ -282,7 +282,7 @@ func TestCatalogWritesRespectOwnership(t *testing.T) {
 	changed, err = store.ReplaceUnmanagedSnapshot(t.Context(), []domain.Info{external, added})
 	require.NoError(t, err)
 	assert.False(t, changed, "bootstrap must skip the newly adopted row")
-	all, err = store.List(t.Context(), domain.Filter{})
+	all, err = store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, []domain.Info{added, deployment}, all)
 }
@@ -297,9 +297,9 @@ func TestServiceStoreExactStackReads(t *testing.T) {
 	}
 	for _, stack := range []string{"app", "app-extra", "app' OR 1=1 --", "missing", "ap", "APP"} {
 		t.Run(stack, func(t *testing.T) {
-			items, err := store.List(t.Context(), domain.Filter{Stacks: []string{stack}})
+			items, err := store.List(t.Context(), domain.ListFilter{Stacks: []string{stack}})
 			require.NoError(t, err)
-			exists, err := store.Exists(t.Context(), domain.Filter{Stacks: []string{stack}})
+			exists, err := store.Exists(t.Context(), domain.ExistsFilter{Stack: stack})
 			require.NoError(t, err)
 			if stack == "missing" || stack == "ap" || stack == "APP" {
 				assert.Equal(t, []domain.Info{}, items)
@@ -310,16 +310,16 @@ func TestServiceStoreExactStackReads(t *testing.T) {
 			}
 		})
 	}
-	exists, err := store.Exists(t.Context(), domain.Filter{Stacks: []string{""}})
+	exists, err := store.Exists(t.Context(), domain.ExistsFilter{Stack: ""})
 	require.NoError(t, err)
 	assert.True(t, exists, "an explicit empty stack selects unstacked services")
 	// Existence must not decode payloads, even for a damaged catalog row.
 	_, err = db.Exec(t.Context(), `UPDATE services SET payload = '"invalid"' WHERE stack = 'app'`)
 	require.NoError(t, err)
-	exists, err = store.Exists(t.Context(), domain.Filter{Stacks: []string{"app"}})
+	exists, err = store.Exists(t.Context(), domain.ExistsFilter{Stack: "app"})
 	require.NoError(t, err)
 	assert.True(t, exists)
-	_, err = store.List(t.Context(), domain.Filter{Stacks: []string{"app"}})
+	_, err = store.List(t.Context(), domain.ListFilter{Stacks: []string{"app"}})
 	require.Error(t, err)
 }
 
@@ -328,9 +328,9 @@ func TestServiceStoreStackReadErrors(t *testing.T) {
 	require.NoError(t, err)
 	store := NewSQLStore(db)
 	require.NoError(t, db.Close())
-	_, err = store.List(t.Context(), domain.Filter{Stacks: []string{"app"}})
+	_, err = store.List(t.Context(), domain.ListFilter{Stacks: []string{"app"}})
 	require.Error(t, err)
-	exists, err := store.Exists(t.Context(), domain.Filter{Stacks: []string{"app"}})
+	exists, err := store.Exists(t.Context(), domain.ExistsFilter{Stack: "app"})
 	require.Error(t, err)
 	assert.False(t, exists)
 }
@@ -353,16 +353,16 @@ func TestServiceStoreManagedComesFromOwnership(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := db.Exec(t.Context(), "INSERT INTO services(stack,name,payload,managed_by) VALUES(?,?,?,?)", tc.name, "api", tc.payload, tc.owner)
 			require.NoError(t, err)
-			info, err := store.Find(t.Context(), domain.Filter{Stacks: []string{tc.name}, Name: "api"})
+			info, err := store.Find(t.Context(), domain.FindFilter{Stack: tc.name, Name: "api"})
 			require.NoError(t, err)
 			require.NotNil(t, info)
 			assert.Equal(t, tc.managed, info.Managed)
-			items, err := store.List(t.Context(), domain.Filter{Stacks: []string{tc.name}})
+			items, err := store.List(t.Context(), domain.ListFilter{Stacks: []string{tc.name}})
 			require.NoError(t, err)
 			assert.Equal(t, []domain.Info{*info}, items)
 		})
 	}
-	items, err := store.List(t.Context(), domain.Filter{})
+	items, err := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, items, 3)
 	assert.False(t, items[0].Managed)
@@ -379,20 +379,29 @@ func TestServiceFiltersKeepSameNameServicesDistinct(t *testing.T) {
 			{Stack: stack, Name: "api", Metadata: domain.Metadata{Type: stype.Application}},
 		}))
 	}
-	filter := domain.Filter{Stacks: []string{"c", "a"}, Type: stype.Database}
+	filter := domain.ListFilter{Stacks: []string{"c", "a"}, Type: stype.Database}
 	items, err := store.List(ctx, filter)
 	require.NoError(t, err)
 	require.Len(t, items, 2)
 	assert.Equal(t, "a-id", items[0].DockerID)
 	assert.Equal(t, "c-id", items[1].DockerID)
-	_, err = store.Find(ctx, domain.Filter{Name: "db"})
-	require.Error(t, err)
 
-	filter.DockerID = "b-id"
-	found, err := store.Exists(ctx, filter)
+	item, err := store.Find(ctx, domain.FindFilter{Name: "db"})
+	require.NoError(t, err)
+	assert.Nil(t, item, "an empty stack must not match services in other stacks")
+	require.NoError(t, store.ReplaceStack(ctx, "", []domain.Info{{Name: "db", DockerID: "standalone"}}))
+	item, err = store.Find(ctx, domain.FindFilter{Name: "db"})
+	require.NoError(t, err)
+	require.NotNil(t, item)
+	assert.Equal(t, "standalone", item.DockerID)
+
+	items, err = store.List(ctx, domain.ListFilter{Name: "db"})
+	require.NoError(t, err)
+	require.Len(t, items, 4)
+	found, err := store.Exists(ctx, domain.ExistsFilter{Stack: "b", Name: "missing"})
 	require.NoError(t, err)
 	assert.False(t, found)
-	item, err := store.Find(ctx, filter)
+	item, err = store.Find(ctx, domain.FindFilter{Stack: "a", Name: "db", DockerID: "b-id"})
 	require.NoError(t, err)
 	assert.Nil(t, item)
 }

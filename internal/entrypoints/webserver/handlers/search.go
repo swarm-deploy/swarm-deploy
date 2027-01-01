@@ -22,7 +22,7 @@ func (h *handler) Search(
 
 	results := make([]generated.SearchResult, 0)
 
-	services, err := h.services.List(ctx, servicemodel.Filter{})
+	services, err := h.services.List(ctx, servicemodel.ListFilter{})
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +30,7 @@ func (h *handler) Search(
 	results = append(results, searchServicesByWebRoute(services, query)...)
 
 	if h.secrets != nil {
-		secrets, readErr := h.secrets.List(ctx, secretstore.Filter{})
+		secrets, readErr := h.secrets.List(ctx, secretstore.ListFilter{})
 		if readErr != nil {
 			return nil, internalError(readErr, "unable to list secrets")
 		}

@@ -166,7 +166,7 @@ func TestRemovedStackResetsPartialFailureStreakAndIgnoresDelayedFailure(t *testi
 			DeployEvent: events.DeployEvent{StackName: "app"}, Error: assert.AnError,
 		},
 	}))
-	alerts, err := repo.List(t.Context(), domain.Filter{ResourceID: "app"})
+	alerts, err := repo.List(t.Context(), domain.ListFilter{ResourceID: "app"})
 	require.NoError(t, err)
 	assert.Empty(t, alerts, "a delayed failure must not recreate state for a removed stack")
 
@@ -180,7 +180,7 @@ func TestRemovedStackResetsPartialFailureStreakAndIgnoresDelayedFailure(t *testi
 			},
 		}))
 	}
-	alerts, err = repo.List(t.Context(), domain.Filter{ResourceID: "app"})
+	alerts, err = repo.List(t.Context(), domain.ListFilter{ResourceID: "app"})
 	require.NoError(t, err)
 	assert.Empty(t, alerts, "the removed stack must start a new failure streak when re-added")
 }
@@ -327,7 +327,7 @@ func assertAlertStatus(
 	t *testing.T, repo *repository.SQLStore, resource string, status domain.AlertStatus,
 ) domain.Alert {
 	t.Helper()
-	alerts, err := repo.List(t.Context(), domain.Filter{ResourceID: resource})
+	alerts, err := repo.List(t.Context(), domain.ListFilter{ResourceID: resource})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, status, alerts[0].Status)

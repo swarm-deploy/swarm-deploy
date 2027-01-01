@@ -208,7 +208,7 @@ func (m *MockServicesReader) EXPECT() *MockServicesReaderMockRecorder {
 }
 
 // List mocks base method.
-func (m *MockServicesReader) List(ctx context.Context, filter domain1.Filter) ([]domain1.Info, error) {
+func (m *MockServicesReader) List(ctx context.Context, filter domain1.ListFilter) ([]domain1.Info, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "List", ctx, filter)
 	ret0, _ := ret[0].([]domain1.Info)

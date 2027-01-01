@@ -9,7 +9,7 @@ import (
 )
 
 func (h *handler) GetGraph(ctx context.Context) (*generated.GraphResponse, error) {
-	services, err := h.services.List(ctx, servicedomain.Filter{})
+	services, err := h.services.List(ctx, servicedomain.ListFilter{})
 	if err != nil {
 		return nil, err
 	}

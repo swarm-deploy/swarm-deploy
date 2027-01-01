@@ -94,7 +94,7 @@ func TestSeedAndCleanupAlertsPreservesUnrelatedAlerts(t *testing.T) {
 	// Re-seeding is idempotent.
 	require.NoError(t, seedAlerts(t.Context(), db, opened, recovered))
 
-	resolved, err := store.List(t.Context(), alertdomain.Filter{
+	resolved, err := store.List(t.Context(), alertdomain.ListFilter{
 		Kind:   alertdomain.AlertKindNodeDisconnected,
 		Status: alertdomain.AlertStatusResolved,
 		Limit:  20,
@@ -112,7 +112,7 @@ func TestSeedAndCleanupAlertsPreservesUnrelatedAlerts(t *testing.T) {
 	}
 
 	require.NoError(t, cleanupAlerts(t.Context(), db))
-	afterCleanup, err := store.List(t.Context(), alertdomain.Filter{
+	afterCleanup, err := store.List(t.Context(), alertdomain.ListFilter{
 		Kind:   alertdomain.AlertKindNodeDisconnected,
 		Status: alertdomain.AlertStatusResolved,
 		Limit:  20,
@@ -120,7 +120,7 @@ func TestSeedAndCleanupAlertsPreservesUnrelatedAlerts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, afterCleanup)
 
-	unrelated, err := store.Find(t.Context(), alertdomain.Filter{ID: "alert-unrelated"})
+	unrelated, err := store.Find(t.Context(), alertdomain.FindFilter{ID: "alert-unrelated"})
 	require.NoError(t, err)
 	require.NotNil(t, unrelated)
 	assert.Equal(t, "alert-unrelated", unrelated.ID)
@@ -162,7 +162,7 @@ func TestMessengerFixtureUsesObservedExitTimeAndCleansUpOnlyItsAlert(t *testing.
 		evidence, seedErr := seedMessenger(t.Context(), db, at.Format(time.RFC3339Nano))
 		require.NoError(t, seedErr)
 		require.Equal(t, []string{messengerAlertID}, evidence.AlertIDs)
-		item, getErr := store.Find(t.Context(), alertdomain.Filter{ID: messengerAlertID})
+		item, getErr := store.Find(t.Context(), alertdomain.FindFilter{ID: messengerAlertID})
 		require.NoError(t, getErr)
 		require.NotNil(t, item)
 		assert.Equal(t, alertdomain.AlertKindMessengerUnavailable, item.Kind)
@@ -175,10 +175,10 @@ func TestMessengerFixtureUsesObservedExitTimeAndCleansUpOnlyItsAlert(t *testing.
 		assert.Equal(t, time.Second, item.ResolvedAt.Sub(item.OpenedAt))
 	}
 	require.NoError(t, deleteAlerts(t.Context(), db, messengerAlertID))
-	missing, err := store.Find(t.Context(), alertdomain.Filter{ID: messengerAlertID})
+	missing, err := store.Find(t.Context(), alertdomain.FindFilter{ID: messengerAlertID})
 	require.NoError(t, err)
 	require.Nil(t, missing)
-	retained, err := store.Find(t.Context(), alertdomain.Filter{ID: fixtureNodes[0].alertID})
+	retained, err := store.Find(t.Context(), alertdomain.FindFilter{ID: fixtureNodes[0].alertID})
 	require.NoError(t, err)
 	require.NotNil(t, retained)
 }

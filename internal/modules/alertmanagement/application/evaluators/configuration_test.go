@@ -48,7 +48,7 @@ stacks:
 		domain.NewResolveAction(removed.Fingerprint, "configuration",
 			domain.ResolutionReasonResourceRemoved, "Stack removed from desired configuration"),
 	}, actions)
-	stillOpen, err := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: removed.Fingerprint})
+	stillOpen, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: removed.Fingerprint})
 	require.NoError(t, err)
 	require.NotNil(t, stillOpen)
 	assert.Equal(t, removed.ID, stillOpen.ID)

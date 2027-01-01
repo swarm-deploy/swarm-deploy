@@ -35,7 +35,7 @@ func NewResolver(services servicestore.Store) *Resolver {
 }
 
 func (r *Resolver) resolve(ctx context.Context) ([]target, error) {
-	services, err := r.services.List(ctx, servicedomain.Filter{Type: stype.SecretManager})
+	services, err := r.services.List(ctx, servicedomain.ListFilter{Type: stype.SecretManager})
 	if err != nil {
 		return nil, err
 	}
@@ -50,8 +50,8 @@ func (r *Resolver) find(ctx context.Context, stack, service string) (target, boo
 	if service == "" {
 		return target{}, false, nil
 	}
-	info, err := r.services.Find(ctx, servicedomain.Filter{
-		Type: stype.SecretManager, Stacks: []string{stack}, Name: service,
+	info, err := r.services.Find(ctx, servicedomain.FindFilter{
+		Type: stype.SecretManager, Stack: stack, Name: service,
 	})
 	if err != nil || info == nil {
 		return target{}, false, err

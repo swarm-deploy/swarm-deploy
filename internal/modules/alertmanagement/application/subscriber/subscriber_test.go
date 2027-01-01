@@ -38,7 +38,7 @@ func TestSubscriberDeploymentLifecycle(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 		ID: "success-0", OccurredAt: now, Event: &events.DeploySuccess{DeployEvent: events.DeployEvent{StackName: "api"}},
 	}), "success without alert")
-	alerts, err := store.List(ctx, domain.Filter{})
+	alerts, err := store.List(ctx, domain.ListFilter{})
 	require.NoError(t, err, "list empty alerts")
 	assert.Empty(t, alerts, "success must be a no-op")
 
@@ -46,7 +46,7 @@ func TestSubscriberDeploymentLifecycle(t *testing.T) {
 		DeployEvent: events.DeployEvent{DeploymentID: "deployment-1", StackName: "api", Commit: "sha"},
 		Error:       errors.New("image missing"), ErrorCode: "apply_failed", Stage: "apply",
 	}}), "first failure")
-	alerts, err = store.List(ctx, domain.Filter{})
+	alerts, err = store.List(ctx, domain.ListFilter{})
 	require.NoError(t, err, "list open alerts")
 	require.Len(t, alerts, 1, "one incident should be created")
 	firstID := alerts[0].ID
@@ -68,7 +68,7 @@ func TestSubscriberDeploymentLifecycle(t *testing.T) {
 		DeployEvent: events.DeployEvent{StackName: "api"},
 		Error:       errors.New("registry unavailable"),
 	}}), "repeated failure")
-	alerts, err = store.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
+	alerts, err = store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
 	require.NoError(t, err, "list updated alert")
 	require.Len(t, alerts, 1, "failure should update the incident")
 	assert.Equal(t, firstID, alerts[0].ID, "incident id should be stable")
@@ -82,7 +82,7 @@ func TestSubscriberDeploymentLifecycle(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "success-1", OccurredAt: now.Add(3 * time.Minute), Event: &events.DeploySuccess{
 		DeployEvent: events.DeployEvent{StackName: "api"},
 	}}), "recovery")
-	resolved, err := store.List(ctx, domain.Filter{Status: domain.AlertStatusResolved})
+	resolved, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusResolved})
 	require.NoError(t, err, "list resolved alerts")
 	require.Len(t, resolved, 1, "incident should be resolved")
 	assert.Equal(t, openedAt, resolved[0].OpenedAt, "closing an incident must preserve the opening time")
@@ -93,7 +93,7 @@ func TestSubscriberDeploymentLifecycle(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "failure-3", OccurredAt: now.Add(4 * time.Minute), Event: &events.DeployFailed{
 		DeployEvent: events.DeployEvent{StackName: "api"}, Error: errors.New("timeout"),
 	}}), "later failure")
-	open, err := store.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
+	open, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
 	require.NoError(t, err, "list reopened problem")
 	require.Len(t, open, 1, "new incident should be open")
 	assert.NotEqual(t, firstID, open[0].ID, "new incident should have a new id")
@@ -114,7 +114,7 @@ func TestSubscriberMessengerAlertLifecycle(t *testing.T) {
 	} {
 		require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: event.Type().String(), Event: event}))
 	}
-	open, err := store.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
+	open, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
 	require.NoError(t, err)
 	require.Len(t, open, 1)
 	assert.Equal(t, domain.AlertKindMessengerUnavailable, open[0].Kind)
@@ -126,7 +126,7 @@ func TestSubscriberMessengerAlertLifecycle(t *testing.T) {
 
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "available",
 		Event: &events.MessengerAvailable{ResourceID: "telegram"}}))
-	resolved, err := store.List(ctx, domain.Filter{Status: domain.AlertStatusResolved})
+	resolved, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusResolved})
 	require.NoError(t, err)
 	require.Len(t, resolved, 1)
 	require.NotNil(t, resolved[0].Resolution)
@@ -143,14 +143,14 @@ func TestSubscriberMessengerMisconfigurationIsChannelSpecific(t *testing.T) {
 			Description: "Messenger chat was not found"}}))
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "other-success",
 		Event: &events.MessengerDeliverySucceeded{ResourceID: "telegram:staging"}}))
-	open, err := store.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
+	open, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
 	require.NoError(t, err)
 	require.Len(t, open, 1)
 	assert.Equal(t, "messenger_misconfigured:telegram:production", open[0].Fingerprint)
 
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "production-success",
 		Event: &events.MessengerDeliverySucceeded{ResourceID: "telegram:production"}}))
-	alerts, err := store.List(ctx, domain.Filter{})
+	alerts, err := store.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -164,14 +164,14 @@ func TestSubscriberServiceDriftLifecycle(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "repaired", Event: &events.ServiceMissed{
 		StackName: "payments", ServiceName: "api", Commit: "one", Resolved: true,
 	}}))
-	alerts, err := store.List(ctx, domain.Filter{})
+	alerts, err := store.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, alerts, "same-reconciliation repair must not create a transient alert")
 
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "missing", Event: &events.ServiceMissed{
 		StackName: "payments", ServiceName: "api", Commit: "two",
 	}}))
-	original, err := store.Find(ctx, domain.Filter{
+	original, err := store.Find(ctx, domain.FindFilter{
 		Status: domain.AlertStatusOpen, Fingerprint: domain.ServiceDriftFingerprint("payments", "api"),
 	})
 	require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestSubscriberServiceDriftLifecycle(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "drifted-again", Event: &events.ServiceDrifted{
 		StackName: "payments", ServiceName: "api", Commit: "three", Reason: "replica count differs",
 	}}))
-	alerts, err = store.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
+	alerts, err = store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertKindServiceDrift, alerts[0].Kind)
@@ -196,7 +196,7 @@ func TestSubscriberServiceDriftLifecycle(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "fixed", Event: &events.ServiceDriftFixed{
 		StackName: "payments", ServiceName: "api", Commit: "four",
 	}}))
-	alerts, err = store.List(ctx, domain.Filter{})
+	alerts, err = store.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -215,7 +215,7 @@ func TestSubscriberMasksDiagnosticsAndPreservesUsefulDetailOnGenericRepeat(t *te
 		DeployEvent: events.DeployEvent{DeploymentID: "two", StackName: "api"},
 		Error:       errors.New("apply_failed"), ErrorCode: "apply_failed", Stage: "apply",
 	}}))
-	alerts, err := store.List(ctx, domain.Filter{})
+	alerts, err := store.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.EqualValues(t, 2, alerts[0].Occurrences)
@@ -250,7 +250,7 @@ func TestSubscriberConcurrentFailuresCreateOneOpenAlert(t *testing.T) {
 		require.NoError(t, handleErr, "handle concurrent failure")
 	}
 
-	alerts, err := store.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
+	alerts, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
 	require.NoError(t, err, "list alerts")
 	require.Len(t, alerts, 1, "only one open incident is allowed")
 	assert.Equal(t, uint64(workers), alerts[0].Occurrences, "all failures should be counted")
@@ -278,12 +278,12 @@ func TestSubscriberTemporaryFailureThresholdAndRecovery(t *testing.T) {
 		{ID: "failure-2", Event: failure},
 	} {
 		require.NoError(t, subscriber.Handle(ctx, event))
-		missing, err := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
+		missing, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
 		require.NoError(t, err)
 		require.Nil(t, missing, event.ID)
 	}
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "failure-3", Event: failure}))
-	opened, err := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
+	opened, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
 	require.NoError(t, err)
 	require.NotNil(t, opened)
 	assert.EqualValues(t, 3, opened.Occurrences)
@@ -291,7 +291,7 @@ func TestSubscriberTemporaryFailureThresholdAndRecovery(t *testing.T) {
 
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "failure-4", Event: failure}))
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "recovery", Event: success}))
-	resolved, err := store.Find(ctx, domain.Filter{ID: opened.ID})
+	resolved, err := store.Find(ctx, domain.FindFilter{ID: opened.ID})
 	require.NoError(t, err)
 	require.NotNil(t, resolved)
 	assert.Equal(t, domain.AlertStatusResolved, resolved.Status)

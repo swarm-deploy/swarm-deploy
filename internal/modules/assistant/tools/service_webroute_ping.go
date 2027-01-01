@@ -86,7 +86,7 @@ func (p *PingWebRoutes) Execute(ctx context.Context, request routing.Request) (r
 		return routing.Response{}, err
 	}
 
-	filter := servicedomain.Filter{Name: serviceName}
+	filter := servicedomain.ListFilter{Name: serviceName}
 	if stackName != "" {
 		filter.Stacks = []string{stackName}
 	}

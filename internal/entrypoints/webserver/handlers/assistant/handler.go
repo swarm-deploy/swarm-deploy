@@ -18,7 +18,7 @@ type successfulServiceReader interface {
 
 type latestAlertReader interface {
 	// List returns incidents in the requested order.
-	List(ctx context.Context, filter alertdomain.Filter) ([]alertdomain.Alert, error)
+	List(ctx context.Context, filter alertdomain.ListFilter) ([]alertdomain.Alert, error)
 }
 
 // Handler implements the Assistant operation group of the web API.

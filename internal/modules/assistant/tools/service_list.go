@@ -102,7 +102,7 @@ func (l *ServiceList) Execute(ctx context.Context, request routing.Request) (rou
 		return routing.Response{}, err
 	}
 
-	filter := servicedomain.Filter{}
+	filter := servicedomain.ListFilter{}
 	if params.Stack != "" {
 		filter.Stacks = []string{params.Stack}
 	}

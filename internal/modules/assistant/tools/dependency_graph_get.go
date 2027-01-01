@@ -37,7 +37,7 @@ func (g *GetDependencyGraph) Definition() routing.ToolDefinition {
 
 // Execute runs dependency_graph_get tool.
 func (g *GetDependencyGraph) Execute(ctx context.Context, _ routing.Request) (routing.Response, error) {
-	services, err := g.services.List(ctx, servicedomain.Filter{})
+	services, err := g.services.List(ctx, servicedomain.ListFilter{})
 	if err != nil {
 		return routing.Response{}, err
 	}

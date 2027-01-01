@@ -60,7 +60,7 @@ func TestTargetResolveAcrossCatalogGitOpsStateAndAlerts(t *testing.T) {
 	}))
 
 	services := NewMockServicesReader(gomock.NewController(t))
-	services.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return([]servicedomain.Info{
+	services.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Return([]servicedomain.Info{
 		{Stack: "testenv-valkey", Name: "valkey", FullName: "testenv-valkey_valkey", Managed: true},
 		{Stack: "testenv-whoami", Name: "whoami", FullName: "testenv-whoami_whoami", Managed: true},
 		{Stack: "testenv-other", Name: "whoami", FullName: "testenv-other_whoami", Managed: false},

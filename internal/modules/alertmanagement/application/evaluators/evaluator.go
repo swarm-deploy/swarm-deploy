@@ -23,7 +23,7 @@ func alertForFailure(ctx context.Context, store domain.Store, candidate domain.A
 	if candidate.Fingerprint == "" {
 		return candidate, nil
 	}
-	alert, err := store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: candidate.Fingerprint})
+	alert, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: candidate.Fingerprint})
 	if err != nil {
 		return domain.Alert{}, fmt.Errorf("find open alert %q: %w", candidate.Fingerprint, err)
 	}

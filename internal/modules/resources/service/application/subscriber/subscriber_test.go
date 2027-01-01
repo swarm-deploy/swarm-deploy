@@ -70,7 +70,7 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 	require.NoError(t, subscriber.Handle(t.Context(), event))
 	// Simulate redelivery after Handle committed but before the external delivery was acknowledged.
 	require.NoError(t, subscriber.Handle(t.Context(), event))
-	stored, err := store.Find(t.Context(), servicedomain.Filter{Stacks: []string{"app"}, Name: "api"})
+	stored, err := store.Find(t.Context(), servicedomain.FindFilter{Stack: "app", Name: "api"})
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Equal(t, "actual:1", stored.Spec.Image, "duplicate delivery must not replace the catalog")
@@ -251,7 +251,7 @@ func TestSubscriberHandle(t *testing.T) {
 			}})
 			require.NoError(t, err)
 
-			info, readErr := store.Find(context.Background(), servicedomain.Filter{Stacks: []string{"payments"}, Name: "api"})
+			info, readErr := store.Find(context.Background(), servicedomain.FindFilter{Stack: "payments", Name: "api"})
 			require.NoError(t, readErr)
 			require.NotNil(t, info)
 			assert.Equal(t, testCase.expected.image, info.Image)
@@ -394,7 +394,7 @@ func TestSubscriberHandleLoadsWebRouteConfigs(t *testing.T) {
 			}})
 			require.NoError(t, err)
 
-			info, readErr := store.Find(context.Background(), servicedomain.Filter{Stacks: []string{"prod"}, Name: "pomerium"})
+			info, readErr := store.Find(context.Background(), servicedomain.FindFilter{Stack: "prod", Name: "pomerium"})
 			require.NoError(t, readErr)
 			require.NotNil(t, info)
 			if testCase.expectedDomain == "" {

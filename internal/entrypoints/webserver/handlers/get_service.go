@@ -16,7 +16,7 @@ func (h *handler) GetService(
 	if params.Service == "" {
 		return nil, withStatusError(http.StatusNotFound, "service_not_found", "service not found", nil)
 	}
-	info, err := h.services.Find(ctx, servicedomain.Filter{Stacks: []string{params.Stack}, Name: params.Service})
+	info, err := h.services.Find(ctx, servicedomain.FindFilter{Stack: params.Stack, Name: params.Service})
 	if err != nil {
 		return nil, err
 	}

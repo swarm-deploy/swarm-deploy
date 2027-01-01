@@ -51,7 +51,7 @@ func TestTransactionalSubscriberIdempotenceAndRollback(t *testing.T) {
 	for range 2 {
 		require.NoError(t, subscriber.Handle(ctx, event))
 	}
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.EqualValues(t, 1, alerts[0].Occurrences)
@@ -61,7 +61,7 @@ func TestTransactionalSubscriberIdempotenceAndRollback(t *testing.T) {
 	event.ID = "failed-2"
 	event.OccurredAt = at.Add(time.Second)
 	require.NoError(t, subscriber.Handle(ctx, event))
-	alerts, err = repo.List(ctx, domain.Filter{})
+	alerts, err = repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, alerts[0].Occurrences)
 	assert.True(t, alerts[0].UpdatedAt.Equal(event.OccurredAt), "repeat time must come from the source event")
@@ -70,7 +70,7 @@ func TestTransactionalSubscriberIdempotenceAndRollback(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, recovered))
 	// A late duplicate of an old failure must not reopen the resolved incident.
 	require.NoError(t, subscriber.Handle(ctx, event))
-	alerts, err = repo.List(ctx, domain.Filter{})
+	alerts, err = repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -115,7 +115,7 @@ func TestTransactionalSubscriberAccumulatesTypedFindingsUntilResolution(t *testi
 		require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 			ID: fmt.Sprintf("event-%d", i), OccurredAt: now, Event: step.event,
 		}))
-		alerts, err := repo.List(ctx, domain.Filter{})
+		alerts, err := repo.List(ctx, domain.ListFilter{})
 		require.NoError(t, err)
 		require.Len(t, alerts, 1)
 		if i == 0 {
@@ -127,7 +127,7 @@ func TestTransactionalSubscriberAccumulatesTypedFindingsUntilResolution(t *testi
 		assert.Equal(t, alertID, alerts[0].ID)
 		assert.Equal(t, wantFindings[:step.count], alerts[0].Findings)
 	}
-	alert, err := repo.Find(ctx, domain.Filter{ID: alertID})
+	alert, err := repo.Find(ctx, domain.FindFilter{ID: alertID})
 	require.NoError(t, err)
 	require.NotNil(t, alert)
 	assert.Equal(t, domain.AlertStatusResolved, alert.Status)
@@ -148,7 +148,7 @@ func TestNodeAlertRecoveryIgnoresDelayedFailure(t *testing.T) {
 	for _, event := range []events.Envelope{disconnected, disconnected, recovered, delayed} {
 		require.NoError(t, subscriber.Handle(ctx, event))
 	}
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.ResourceTypeNode, alerts[0].ResourceType)
@@ -179,7 +179,7 @@ func TestServiceDriftAlertRecoveryIgnoresRetriesAndDelayedDetection(t *testing.T
 	for _, event := range []events.Envelope{drifted, drifted, fixed, delayed} {
 		require.NoError(t, subscriber.Handle(ctx, event))
 	}
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -210,7 +210,7 @@ func TestMessengerRecoverySurvivesRestartAndIgnoresDelayedFailure(t *testing.T) 
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "003", OccurredAt: at.Add(time.Second),
 		Event: &events.MessengerAvailable{ResourceID: "telegram"}}))
 	require.NoError(t, subscriber.Handle(ctx, failure))
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -232,7 +232,7 @@ func TestPreparationAndInterruptedFailuresShareDeploymentAlertLifecycle(t *testi
 	} {
 		require.NoError(t, subscriber.Handle(ctx, event))
 	}
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.EqualValues(t, 3, alerts[0].Occurrences)
@@ -244,7 +244,7 @@ func TestPreparationAndInterruptedFailuresShareDeploymentAlertLifecycle(t *testi
 		ID: "success", OccurredAt: at.Add(3 * time.Second),
 		Event: &events.DeploySuccess{DeployEvent: events.DeployEvent{StackName: "app"}},
 	}))
-	alerts, err = repo.List(ctx, domain.Filter{})
+	alerts, err = repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
 }
@@ -260,7 +260,7 @@ func TestProcessInterruptionWaitsForOneRecoveryAttemptAndResolvesOnSuccess(t *te
 			StackName: "app", Reason: events.DeployInterruptReasonProcessInterrupted,
 		},
 	}))
-	missing, err := store.Find(ctx, domain.Filter{
+	missing, err := store.Find(ctx, domain.FindFilter{
 		Status: domain.AlertStatusOpen, Fingerprint: domain.SyncFailedFingerprint("app"),
 	})
 	require.NoError(t, err)
@@ -272,7 +272,7 @@ func TestProcessInterruptionWaitsForOneRecoveryAttemptAndResolvesOnSuccess(t *te
 			StackName: "app", Reason: events.DeployInterruptReasonProcessInterrupted,
 		},
 	}))
-	opened, err := store.Find(ctx, domain.Filter{
+	opened, err := store.Find(ctx, domain.FindFilter{
 		Status: domain.AlertStatusOpen, Fingerprint: domain.SyncFailedFingerprint("app"),
 	})
 	require.NoError(t, err)
@@ -286,7 +286,7 @@ func TestProcessInterruptionWaitsForOneRecoveryAttemptAndResolvesOnSuccess(t *te
 		ID: "success", OccurredAt: at.Add(2 * time.Second),
 		Event: &events.DeploySuccess{DeployEvent: events.DeployEvent{StackName: "app"}},
 	}))
-	resolved, err := store.Find(ctx, domain.Filter{ID: opened.ID})
+	resolved, err := store.Find(ctx, domain.FindFilter{ID: opened.ID})
 	require.NoError(t, err)
 	require.NotNil(t, resolved)
 	assert.Equal(t, domain.AlertStatusResolved, resolved.Status)
@@ -330,7 +330,7 @@ stacks:
 		require.NoError(t, subscriber.Handle(ctx, configurationChanged))
 	}
 
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 4)
 	byResource := map[string]domain.Alert{}
@@ -387,7 +387,7 @@ func TestServiceRemovedFromDesiredResolvesOnlyMatchingDriftAndOrdersDelayedEvent
 		Event: &events.ServiceRemovedFromDesired{StackName: "app", ServiceName: "unknown", Commit: "new"},
 	}))
 
-	alerts, err := repo.List(t.Context(), domain.Filter{})
+	alerts, err := repo.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 3)
 	byResource := make(map[string]domain.Alert, len(alerts))
@@ -437,7 +437,7 @@ func TestTemporaryFailureCounterSurvivesRestartAndDuplicateDelivery(t *testing.T
 		},
 	}))
 
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, uint64(3), alerts[0].Occurrences)
@@ -459,7 +459,7 @@ func TestGitRepositoryAuthenticationFailureOpensAndRecoveryResolvesAlert(t *test
 			Description: "Git repository authentication failed", TriggerReason: "manual",
 		},
 	}))
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertKindGitRepositoryUnavailable, alerts[0].Kind)
@@ -473,7 +473,7 @@ func TestGitRepositoryAuthenticationFailureOpensAndRecoveryResolvesAlert(t *test
 			Repository: "git.example.com/team/app", TriggerReason: "startup",
 		},
 	}))
-	alerts, err = repo.List(ctx, domain.Filter{})
+	alerts, err = repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -518,7 +518,7 @@ func TestGitRepositoryChangeResolvesPreviousAsRemovedAndOrdersDelayedRecovery(t 
 		},
 	}))
 
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 2)
 	byRepository := map[string]domain.Alert{}
@@ -568,7 +568,7 @@ func TestGitRepositoryChangeBypassesUnreadyStackConfiguration(t *testing.T) {
 		},
 	}))
 
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 2)
 	for _, alert := range alerts {
@@ -627,7 +627,7 @@ func TestGitRepositoryNetworkThresholdSurvivesRestartAndDeduplicatesDelivery(t *
 	}
 	require.NoError(t, subscriber.Handle(ctx, third))
 	require.NoError(t, subscriber.Handle(ctx, third))
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.EqualValues(t, 3, alerts[0].Occurrences)
@@ -642,7 +642,7 @@ func TestGitRepositoryNetworkThresholdSurvivesRestartAndDeduplicatesDelivery(t *
 	}
 	require.NoError(t, subscriber.Handle(ctx, fourth))
 	require.NoError(t, subscriber.Handle(ctx, fourth))
-	alerts, err = repo.List(ctx, domain.Filter{})
+	alerts, err = repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1, "repeated failures must update one incident")
 	assert.EqualValues(t, 4, alerts[0].Occurrences)
@@ -658,7 +658,7 @@ func TestGitRepositoryNetworkThresholdSurvivesRestartAndDeduplicatesDelivery(t *
 			Repository: "git.example.com/team/app",
 		},
 	}))
-	alerts, err = repo.List(ctx, domain.Filter{})
+	alerts, err = repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -677,7 +677,7 @@ func TestGitRepositoryNetworkThresholdSurvivesRestartAndDeduplicatesDelivery(t *
 			},
 		}))
 	}
-	alerts, err = repo.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
+	alerts, err = repo.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
 	require.NoError(t, err)
 	assert.Empty(t, alerts, "a recovered network streak must start again below the threshold")
 }
@@ -704,7 +704,7 @@ func TestGitRepositoryRecoveryIgnoresDelayedFailureAndResetsCounter(t *testing.T
 	for _, event := range []events.Envelope{failed, recovered, delayed} {
 		require.NoError(t, subscriber.Handle(ctx, event))
 	}
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -740,7 +740,7 @@ func TestGitNetworkDiagnosticReachesAlertAfterDurableCodec(t *testing.T) {
 			OccurredAt: startedAt.Add(time.Duration(i) * time.Second), Event: decoded,
 		}))
 	}
-	alerts, err := store.List(ctx, domain.Filter{})
+	alerts, err := store.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, diagnostic, alerts[0].Message)
@@ -767,7 +767,7 @@ func TestGitLocalDiagnosticReachesAlertAfterDurableCodec(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 		ID: "git-local-failure", OccurredAt: time.Now().UTC(), Event: decoded,
 	}))
-	alerts, err := store.List(ctx, domain.Filter{})
+	alerts, err := store.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, diagnostic, alerts[0].Message)
@@ -843,7 +843,7 @@ func TestDeploymentCompletionOutboxPreservesAlertThresholds(t *testing.T) {
 					processed, processErr := bus.ProcessNext(ctx)
 					require.NoError(t, processErr)
 					require.True(t, processed)
-					alerts, listErr := repo.List(ctx, domain.Filter{})
+					alerts, listErr := repo.List(ctx, domain.ListFilter{})
 					require.NoError(t, listErr)
 					if temporary && i < 2 {
 						assert.Empty(t, alerts)
@@ -887,7 +887,7 @@ func TestConvergenceFailureSkippedTicksDoNotIncreaseOccurrencesAndRecoveryResolv
 			require.NoError(t, err)
 			assert.False(t, processed)
 		}
-		alerts, err := repo.List(ctx, domain.Filter{})
+		alerts, err := repo.List(ctx, domain.ListFilter{})
 		require.NoError(t, err)
 		require.Len(t, alerts, 1)
 		assert.EqualValues(t, number, alerts[0].Occurrences)
@@ -914,7 +914,7 @@ func TestConvergenceFailureSkippedTicksDoNotIncreaseOccurrencesAndRecoveryResolv
 	processed, err := bus.ProcessNext(ctx)
 	require.NoError(t, err)
 	require.True(t, processed)
-	alerts, err := repo.List(ctx, domain.Filter{})
+	alerts, err := repo.List(ctx, domain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)

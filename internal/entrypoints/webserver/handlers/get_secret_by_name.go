@@ -14,7 +14,7 @@ func (h *handler) GetSecretByName(
 	ctx context.Context,
 	params generated.GetSecretByNameParams,
 ) (*generated.SecretDetailsResponse, error) {
-	secret, err := h.secrets.Find(ctx, modelstore.Filter{Names: []string{params.Name}})
+	secret, err := h.secrets.Find(ctx, modelstore.FindFilter{Name: params.Name})
 	if err != nil {
 		return nil, internalError(err, "unable to get secret")
 	}

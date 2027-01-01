@@ -42,7 +42,7 @@ func (m *MockStore) EXPECT() *MockStoreMockRecorder {
 }
 
 // Exists mocks base method.
-func (m *MockStore) Exists(ctx context.Context, filter domain.Filter) (bool, error) {
+func (m *MockStore) Exists(ctx context.Context, filter domain.ExistsFilter) (bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Exists", ctx, filter)
 	ret0, _ := ret[0].(bool)
@@ -57,7 +57,7 @@ func (mr *MockStoreMockRecorder) Exists(ctx, filter any) *gomock.Call {
 }
 
 // Find mocks base method.
-func (m *MockStore) Find(ctx context.Context, filter domain.Filter) (*domain.Info, error) {
+func (m *MockStore) Find(ctx context.Context, filter domain.FindFilter) (*domain.Info, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Find", ctx, filter)
 	ret0, _ := ret[0].(*domain.Info)
@@ -72,7 +72,7 @@ func (mr *MockStoreMockRecorder) Find(ctx, filter any) *gomock.Call {
 }
 
 // List mocks base method.
-func (m *MockStore) List(ctx context.Context, filter domain.Filter) ([]domain.Info, error) {
+func (m *MockStore) List(ctx context.Context, filter domain.ListFilter) ([]domain.Info, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "List", ctx, filter)
 	ret0, _ := ret[0].([]domain.Info)

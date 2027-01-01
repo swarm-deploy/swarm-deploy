@@ -407,7 +407,7 @@ func (l *DockerEventList) readCatalogBestEffort(ctx context.Context) []servicedo
 	if l.services == nil {
 		return nil
 	}
-	items, err := l.services.List(ctx, servicedomain.Filter{})
+	items, err := l.services.List(ctx, servicedomain.ListFilter{})
 	if err != nil {
 		return nil
 	}

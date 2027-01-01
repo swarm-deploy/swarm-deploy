@@ -14,11 +14,11 @@ type Store interface {
 	ReplaceUnmanagedSnapshot(ctx context.Context, services []domain.Info) (bool, error)
 
 	// List returns matching services in stack and name order.
-	List(ctx context.Context, filter domain.Filter) ([]domain.Info, error)
+	List(ctx context.Context, filter domain.ListFilter) ([]domain.Info, error)
 	// Exists checks for a match without decoding service metadata.
-	Exists(ctx context.Context, filter domain.Filter) (bool, error)
+	Exists(ctx context.Context, filter domain.ExistsFilter) (bool, error)
 	// Find returns a unique match, nil when absent, or an error for ambiguous matches.
-	Find(ctx context.Context, filter domain.Filter) (*domain.Info, error)
+	Find(ctx context.Context, filter domain.FindFilter) (*domain.Info, error)
 	// ReplaceStackOnce applies the managed stack once per source event, reporting actual changes.
 	ReplaceStackOnce(
 		ctx context.Context, sourceEventID string, stackName string, services []domain.Info,

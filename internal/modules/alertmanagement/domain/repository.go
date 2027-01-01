@@ -14,12 +14,18 @@ var (
 	ErrOpenAlertExists      = errors.New("open alert already exists for fingerprint")
 )
 
-// Filter combines exact incident criteria.
-type Filter struct {
+// FindFilter identifies an incident by ID or fingerprint.
+type FindFilter struct {
 	// ID selects an incident by its identifier.
 	ID string
 	// Fingerprint identifies related occurrences across the incident lifecycle.
 	Fingerprint string
+	// Status restricts a fingerprint lookup to one lifecycle state.
+	Status AlertStatus
+}
+
+// ListFilter selects incidents and controls result ordering and size.
+type ListFilter struct {
 	// ServiceName matches a service resource by name across stacks.
 	ServiceName string
 	// Status selects alerts in one lifecycle state; empty returns all alerts.
@@ -45,9 +51,9 @@ type Store interface {
 	// Update replaces an existing alert.
 	Update(ctx context.Context, alert Alert) error
 	// Find returns a unique incident or nil when absent. Multiple matches are an error.
-	Find(ctx context.Context, filter Filter) (*Alert, error)
+	Find(ctx context.Context, filter FindFilter) (*Alert, error)
 	// List returns alerts matching the filter.
-	List(ctx context.Context, filter Filter) ([]Alert, error)
+	List(ctx context.Context, filter ListFilter) ([]Alert, error)
 	// IncrementFailureStreak records another consecutive failure and returns the new count.
 	IncrementFailureStreak(ctx context.Context, fingerprint string) (uint64, error)
 	// ResetFailureStreak clears consecutive failures after recovery.

@@ -134,7 +134,7 @@ func (p *ServiceImagePinner) requireService(ctx context.Context, stack, service 
 	if service == "" {
 		return fmt.Errorf("%w: %s/%s", ErrServiceNotFound, stack, service)
 	}
-	found, err := p.catalog.Exists(ctx, servicedomain.Filter{Stacks: []string{stack}, Name: service})
+	found, err := p.catalog.Exists(ctx, servicedomain.ExistsFilter{Stack: stack, Name: service})
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrServiceCatalogUnavailable, err)
 	}

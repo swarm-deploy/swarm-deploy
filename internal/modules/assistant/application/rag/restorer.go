@@ -67,7 +67,7 @@ func (r *IndexRestorer) Restore(ctx context.Context) error {
 		r.logRestore(ctx, restoreStatusDisabled, 0, "embeddings_disabled")
 		return nil
 	}
-	services, err := r.store.List(ctx, servicedomain.Filter{})
+	services, err := r.store.List(ctx, servicedomain.ListFilter{})
 	if err != nil {
 		return r.restoreError(ctx, startedAt, 0, "catalog_read_error", err)
 	}

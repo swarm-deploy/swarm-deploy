@@ -43,7 +43,7 @@ func (m *MockServiceReader) EXPECT() *MockServiceReaderMockRecorder {
 }
 
 // Find mocks base method.
-func (m *MockServiceReader) Find(arg0 context.Context, arg1 domain0.Filter) (*domain0.Info, error) {
+func (m *MockServiceReader) Find(arg0 context.Context, arg1 domain0.FindFilter) (*domain0.Info, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Find", arg0, arg1)
 	ret0, _ := ret[0].(*domain0.Info)

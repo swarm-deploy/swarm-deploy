@@ -71,9 +71,10 @@ Prioritize SRP and cohesive responsibility boundaries; apply dependency inversio
 
 ## Repository filters
 
-- Express ordinary reads with a module-owned typed `Filter`. Add only the operations consumers need. Use `Find` for one record, `List` for a collection and `Exists` for a presence check. Extend the filter when a caller needs another field or combination of fields.
-- Use value fields by default. Zero values omit a condition. Combine fields with AND and values within one slice with IN. A slice can express an explicit empty string when it is a meaningful key.
-- Build predicates once per repository and apply them before sorting or limiting results. Keep SQL inside the repository. Avoid reading an entire catalog to filter it in the caller.
+- Define separate module-owned structs for the operations callers need: `FindFilter` for one record, `ListFilter` for a collection and `ExistsFilter` for presence checks. Add criteria to the relevant filter instead of adding methods per field. Declare shared fields explicitly without embedding a common filter.
+- Expose only fields used by callers. A single record ID belongs in `FindFilter`. Add `IDs` to `ListFilter` only for batch reads. Keep ordering and limits in `ListFilter`.
+- Use value fields by default. Zero values omit conditions unless part of an exact key (for example, an empty stack for an unstacked service). Combine fields with AND and values within one slice with IN.
+- Share SQL predicates inside the repository where useful. Apply them before sorting or limiting results. Avoid reading an entire catalog to filter it in the caller.
 - For optional lookups, `Find(ctx, filter) (*T, error)` returns `nil, nil` for a missing key or no match. Report ambiguous matches. For the latest record, request an explicitly ordered list with a limit of one.
 - Preserve specialized operations with distinct semantics or result shapes. Keep filter types local to the owning module.
 

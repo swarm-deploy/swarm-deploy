@@ -128,7 +128,7 @@ func (l *alertLifecycle) resolve(ctx context.Context, incoming domain.Alert, now
 	if incoming.Fingerprint == "" {
 		return nil
 	}
-	alert, err := l.store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: incoming.Fingerprint})
+	alert, err := l.store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: incoming.Fingerprint})
 	if err != nil {
 		return fmt.Errorf("find open alert %q: %w", incoming.Fingerprint, err)
 	}

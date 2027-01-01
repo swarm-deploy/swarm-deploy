@@ -89,7 +89,7 @@ func TestGetStackResourcesErrors(t *testing.T) {
 			if stage == "unknown stack" {
 				name = "unknown"
 				services := servicestore.NewMockStore(ctrl)
-				services.EXPECT().Exists(gomock.Any(), servicedomain.Filter{Stacks: []string{name}}).Return(false, nil)
+				services.EXPECT().Exists(gomock.Any(), servicedomain.ExistsFilter{Stack: name}).Return(false, nil)
 				h.services = services
 			} else if stage == "networks" {
 				networks.EXPECT().ReadAll(gomock.Any(), resourcenetwork.Filter{Stacks: []string{name}}).Return(nil, unavailable)
@@ -142,7 +142,7 @@ func TestGetStackResourcesCatalogReadFailure(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
-	services.EXPECT().Exists(gomock.Any(), servicedomain.Filter{Stacks: []string{"app"}}).Return(false, errors.New("catalog read failed: password=private"))
+	services.EXPECT().Exists(gomock.Any(), servicedomain.ExistsFilter{Stack: "app"}).Return(false, errors.New("catalog read failed: password=private"))
 	h := &handler{stackProvider: newConfigWithStacks(t, nil), services: services}
 	_, err := h.GetStackResources(t.Context(), generated.GetStackResourcesParams{Stack: "app"})
 	require.Error(t, err)

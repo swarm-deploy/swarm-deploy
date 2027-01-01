@@ -22,7 +22,7 @@ func (h *handler) ListServices(
 			return nil, err
 		}
 	}
-	filter := servicemodel.Filter{}
+	filter := servicemodel.ListFilter{}
 	if stack, filtered := params.Stack.Get(); filtered {
 		filter.Stacks = []string{stack}
 	}

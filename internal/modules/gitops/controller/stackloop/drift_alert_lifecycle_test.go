@@ -116,11 +116,11 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 				require.NoError(t, reconcile())
 				assert.True(t, readSQLState(t, store).Stacks["app"].DriftedServices["api"])
 				// Alert persistence is downstream of committed event delivery, not scaling.
-				beforeDelivery, listErr := alerts.List(ctx, alertdomain.Filter{})
+				beforeDelivery, listErr := alerts.List(ctx, alertdomain.ListFilter{})
 				require.NoError(t, listErr)
 				assert.Empty(t, beforeDelivery)
 				drain()
-				open, listErr := alerts.List(ctx, alertdomain.Filter{Kind: alertdomain.AlertKindServiceDrift})
+				open, listErr := alerts.List(ctx, alertdomain.ListFilter{Kind: alertdomain.AlertKindServiceDrift})
 				require.NoError(t, listErr)
 				require.Len(t, open, 1)
 				assert.Equal(t, alertdomain.AlertStatusOpen, open[0].Status)
@@ -208,7 +208,7 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 			}
 			assert.Equal(t, wantFixed, fixedEvents)
 			assert.Equal(t, 0, successEvents)
-			stored, err := alerts.List(ctx, alertdomain.Filter{Kind: alertdomain.AlertKindServiceDrift})
+			stored, err := alerts.List(ctx, alertdomain.ListFilter{Kind: alertdomain.AlertKindServiceDrift})
 			require.NoError(t, err)
 			if tc.failureOnly {
 				assert.Empty(t, stored)
@@ -227,7 +227,7 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 				assert.Equal(t, wantStatus, apiAlerts[0].Status)
 			}
 			if tc.deferred && !tc.retryable {
-				failureAlert, readErr := alerts.Find(ctx, alertdomain.Filter{
+				failureAlert, readErr := alerts.Find(ctx, alertdomain.FindFilter{
 					Status: alertdomain.AlertStatusOpen, Fingerprint: alertdomain.SyncFailedFingerprint("app"),
 				})
 				require.NoError(t, readErr)

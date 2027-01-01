@@ -145,10 +145,16 @@ func (s *SQLStore) alertWriteMiss(ctx context.Context, id string, update bool) e
 const maxLookupMatches = 2
 
 // Find reads at most two matching incidents, independently of list pagination.
-func (s *SQLStore) Find(ctx context.Context, filter domain.Filter) (*domain.Alert, error) {
-	dataset := s.alerts(filter)
-	if dataset.GetClauses().Where() == nil {
+func (s *SQLStore) Find(ctx context.Context, filter domain.FindFilter) (*domain.Alert, error) {
+	if filter.ID == "" && filter.Fingerprint == "" {
 		return nil, nil //nolint:nilnil // An absent lookup key cannot identify an incident.
+	}
+	dataset := s.alerts(filter.Status)
+	if filter.ID != "" {
+		dataset = dataset.Where(goqu.Ex{"id": filter.ID})
+	}
+	if filter.Fingerprint != "" {
+		dataset = dataset.Where(goqu.Ex{"fingerprint": filter.Fingerprint})
 	}
 	rows, err := s.readAlerts(ctx, dataset.Limit(maxLookupMatches))
 	if err != nil || len(rows) == 0 {
@@ -160,23 +166,23 @@ func (s *SQLStore) Find(ctx context.Context, filter domain.Filter) (*domain.Aler
 	return &rows[0], nil
 }
 
-func (s *SQLStore) alerts(filter domain.Filter) *goqu.SelectDataset {
+func (s *SQLStore) alerts(status domain.AlertStatus) *goqu.SelectDataset {
 	dataset := s.db.Dialect().From("alerts").Prepared(true).Select(alertColumns...)
-	if filter.ID != "" {
-		dataset = dataset.Where(goqu.Ex{"id": filter.ID})
+	if status != "" {
+		dataset = dataset.Where(goqu.Ex{"status": status})
 	}
-	if filter.Fingerprint != "" {
-		dataset = dataset.Where(goqu.Ex{"fingerprint": filter.Fingerprint})
-	}
+	return dataset
+}
+
+// List returns matching alerts, newest first with a stable ID tie-breaker.
+func (s *SQLStore) List(ctx context.Context, filter domain.ListFilter) ([]domain.Alert, error) {
+	dataset := s.alerts(filter.Status)
 	if filter.ServiceName != "" {
 		// Resource IDs are either "service" or "stack/service". Match literal names before applying the limit.
 		id := goqu.I("resource_id")
 		dataset = dataset.Where(goqu.Ex{"resource_type": domain.ResourceTypeService},
 			goqu.Or(id.Eq(filter.ServiceName),
 				goqu.Func("substr", id, goqu.L("instr(resource_id, '/') + 1")).Eq(filter.ServiceName)))
-	}
-	if filter.Status != "" {
-		dataset = dataset.Where(goqu.Ex{"status": filter.Status})
 	}
 	if filter.Kind != "" {
 		dataset = dataset.Where(goqu.Ex{"kind": filter.Kind})
@@ -190,16 +196,11 @@ func (s *SQLStore) alerts(filter domain.Filter) *goqu.SelectDataset {
 	if filter.DeploymentID != "" {
 		dataset = dataset.Where(goqu.Ex{"deployment_id": filter.DeploymentID})
 	}
-	return dataset
-}
-
-// List returns matching alerts, newest first with a stable ID tie-breaker.
-func (s *SQLStore) List(ctx context.Context, filter domain.Filter) ([]domain.Alert, error) {
 	order := goqu.I("updated_at")
 	if filter.OrderByOpenedAt {
 		order = goqu.I("opened_at")
 	}
-	dataset := s.alerts(filter).Order(order.Desc(), goqu.I("id").Asc())
+	dataset = dataset.Order(order.Desc(), goqu.I("id").Asc())
 	if filter.Limit > 0 {
 		dataset = dataset.Limit(uint(filter.Limit))
 	}

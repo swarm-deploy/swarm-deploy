@@ -187,7 +187,7 @@ func TestNativeDeploymentCarriesUnresolvedRolloutAcrossDesiredDigests(t *testing
 		assert.Equal(t, []string{"a"}, result.UnresolvedServices)
 	}
 	drain()
-	incident, err := alerts.Find(t.Context(), alertdomain.Filter{
+	incident, err := alerts.Find(t.Context(), alertdomain.FindFilter{
 		Status: alertdomain.AlertStatusOpen, Fingerprint: alertdomain.SyncFailedFingerprint("app"),
 	})
 	require.NoError(t, err)
@@ -224,7 +224,7 @@ func TestNativeDeploymentCarriesUnresolvedRolloutAcrossDesiredDigests(t *testing
 	assert.Equal(t, deploymentmodel.Failed, original.Attempts[0].Status)
 	assert.Equal(t, 1, original.AttemptCount)
 	drain()
-	allAlerts, err := alerts.List(t.Context(), alertdomain.Filter{})
+	allAlerts, err := alerts.List(t.Context(), alertdomain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, allAlerts, 1)
 	assert.Equal(t, alertdomain.AlertStatusResolved, allAlerts[0].Status)

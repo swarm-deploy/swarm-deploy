@@ -73,7 +73,7 @@ func (h *Handler) latestServiceSuggestion(
 func (h *Handler) latestAlertSuggestion(
 	ctx context.Context,
 ) (generated.AssistantSuggestion, bool, error) {
-	latest, err := h.alerts.List(ctx, alertdomain.Filter{OrderByOpenedAt: true, Limit: 1})
+	latest, err := h.alerts.List(ctx, alertdomain.ListFilter{OrderByOpenedAt: true, Limit: 1})
 	if err != nil {
 		return generated.AssistantSuggestion{}, false, err
 	}

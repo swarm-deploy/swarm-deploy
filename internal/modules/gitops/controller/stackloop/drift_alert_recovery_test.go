@@ -130,7 +130,7 @@ func TestDriftAlertRecovery(t *testing.T) {
 			} else {
 				assert.Zero(t, fixedEvents, "unresolved drift must not publish ServiceDriftFixed")
 			}
-			stored, err := alerts.List(ctx, alertdomain.Filter{Kind: alertdomain.AlertKindServiceDrift})
+			stored, err := alerts.List(ctx, alertdomain.ListFilter{Kind: alertdomain.AlertKindServiceDrift})
 			require.NoError(t, err)
 			require.Len(t, stored, 1)
 			assert.Equal(t, tt.wantStatus, stored[0].Status)

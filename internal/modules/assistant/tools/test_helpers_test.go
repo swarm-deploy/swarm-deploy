@@ -52,7 +52,7 @@ func (f *fakePluginReader) List(_ context.Context) ([]swarm.Plugin, error) {
 	return out, nil
 }
 
-func serviceStore(t *testing.T, filter servicedomain.Filter, services []servicedomain.Info) *MockServicesReader {
+func serviceStore(t *testing.T, filter servicedomain.ListFilter, services []servicedomain.Info) *MockServicesReader {
 	t.Helper()
 	store := NewMockServicesReader(gomock.NewController(t))
 	store.EXPECT().List(gomock.Any(), filter).Return(services, nil).AnyTimes()

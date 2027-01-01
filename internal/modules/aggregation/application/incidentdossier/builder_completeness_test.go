@@ -160,7 +160,7 @@ func TestBuildDistinguishesEmptyNotFoundPartialAndTotalStoreFailures(t *testing.
 		alerts := NewMockAlertReader(ctrl)
 		deployments := NewMockDeploymentReader(ctrl)
 
-		alerts.EXPECT().Find(gomock.Any(), alertdomain.Filter{ID: "alert-404"}).Return(nil, nil)
+		alerts.EXPECT().Find(gomock.Any(), alertdomain.FindFilter{ID: "alert-404"}).Return(nil, nil)
 		deployments.EXPECT().Get(gomock.Any(), "dep-404").Return(deploymentmodel.Deployment{}, deploymentmodel.ErrNotFound)
 
 		dossier, err := NewBuilder(alerts, deployments, nil, nil).Build(t.Context(), Request{
@@ -212,7 +212,7 @@ func TestBuildDistinguishesEmptyNotFoundPartialAndTotalStoreFailures(t *testing.
 		alerts := NewMockAlertReader(ctrl)
 		deployments := NewMockDeploymentReader(ctrl)
 
-		alerts.EXPECT().Find(gomock.Any(), alertdomain.Filter{ID: "alert-err"}).Return(nil, dbErr)
+		alerts.EXPECT().Find(gomock.Any(), alertdomain.FindFilter{ID: "alert-err"}).Return(nil, dbErr)
 		deployments.EXPECT().Get(gomock.Any(), "dep-404").Return(deploymentmodel.Deployment{}, deploymentmodel.ErrNotFound)
 
 		dossier, err := NewBuilder(alerts, deployments, nil, nil).Build(t.Context(), Request{
@@ -367,7 +367,7 @@ func TestBuildNodeJournalSampling(t *testing.T) {
 				UpdatedAt:    opened,
 				ResolvedAt:   tc.resolvedAt,
 			}
-			alerts.EXPECT().Find(gomock.Any(), alertdomain.Filter{ID: "alert-node-1"}).Return(&alert, nil)
+			alerts.EXPECT().Find(gomock.Any(), alertdomain.FindFilter{ID: "alert-node-1"}).Return(&alert, nil)
 			if tc.includeTimeline && tc.allowNodeJournal && !tc.nilJournal {
 				expectedTo := tc.wantEnd
 				mockJournal.EXPECT().SearchEvents(gomock.Any(), clusterdomain.JournalQuery{

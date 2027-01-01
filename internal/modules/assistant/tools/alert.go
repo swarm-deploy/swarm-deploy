@@ -230,7 +230,7 @@ func (g *AlertGet) Execute(ctx context.Context, request routing.Request) (routin
 	if id == "" {
 		return routing.Response{}, fmt.Errorf("id must not be empty")
 	}
-	alert, err := g.alerts.Find(ctx, alertdomain.Filter{ID: id})
+	alert, err := g.alerts.Find(ctx, alertdomain.FindFilter{ID: id})
 	if err == nil && alert == nil {
 		err = alertdomain.ErrAlertNotFound
 	}
@@ -243,9 +243,9 @@ func (g *AlertGet) Execute(ctx context.Context, request routing.Request) (routin
 	}{Alert: toAlertResponse(*alert)}}, nil
 }
 
-func parseAlertListFilter(request alertListRequest) (alertdomain.Filter, error) {
+func parseAlertListFilter(request alertListRequest) (alertdomain.ListFilter, error) {
 	status := strings.ToLower(strings.TrimSpace(request.Status))
-	filter := alertdomain.Filter{
+	filter := alertdomain.ListFilter{
 		Kind:         alertdomain.AlertKind(strings.TrimSpace(request.Kind)),
 		ResourceType: alertdomain.ResourceType(strings.TrimSpace(request.ResourceType)),
 		ResourceID:   strings.TrimSpace(request.ResourceID),
@@ -258,11 +258,11 @@ func parseAlertListFilter(request alertListRequest) (alertdomain.Filter, error) 
 		filter.Status = alertdomain.AlertStatusResolved
 	case "all":
 	default:
-		return alertdomain.Filter{}, fmt.Errorf("unknown alert status %q", request.Status)
+		return alertdomain.ListFilter{}, fmt.Errorf("unknown alert status %q", request.Status)
 	}
 	if request.Limit != nil {
 		if *request.Limit < 1 || *request.Limit > maxAlertLimit {
-			return alertdomain.Filter{}, fmt.Errorf("limit must be between 1 and %d", maxAlertLimit)
+			return alertdomain.ListFilter{}, fmt.Errorf("limit must be between 1 and %d", maxAlertLimit)
 		}
 		filter.Limit = *request.Limit
 	}

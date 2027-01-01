@@ -163,7 +163,7 @@ func (b *Builder) Build(ctx context.Context, req Request) (Dossier, error) {
 
 func (b *Builder) loadAnchorAlerts(ctx context.Context, ids []string, state *buildState) {
 	for _, id := range cleanUniqueIDs(ids, maxDossierAlerts) {
-		item, err := b.alerts.Find(ctx, alertdomain.Filter{ID: id})
+		item, err := b.alerts.Find(ctx, alertdomain.FindFilter{ID: id})
 		if err != nil {
 			state.alertsSource.recordErr(err)
 			state.failedAlerts = append(state.failedAlerts, id)
@@ -419,13 +419,13 @@ func (b *Builder) discoverAlertsByScope(
 		return
 	}
 
-	filters := make([]alertdomain.Filter, 0, scopeResourceIDCapacity)
+	filters := make([]alertdomain.ListFilter, 0, scopeResourceIDCapacity)
 	if service != "" {
-		filters = append(filters, alertdomain.Filter{
+		filters = append(filters, alertdomain.ListFilter{
 			ResourceType: alertdomain.ResourceTypeService, ResourceID: stack + "/" + service,
 		})
 	}
-	filters = append(filters, alertdomain.Filter{ResourceType: alertdomain.ResourceTypeStack, ResourceID: stack})
+	filters = append(filters, alertdomain.ListFilter{ResourceType: alertdomain.ResourceTypeStack, ResourceID: stack})
 	for _, filter := range filters {
 		filter.Status = alertdomain.AlertStatusOpen
 		filter.Limit = scopeAlertLimit
@@ -444,7 +444,7 @@ func (b *Builder) discoverServiceAlertsWithoutStack(
 	service string,
 	state *buildState,
 ) {
-	found, err := b.alerts.List(ctx, alertdomain.Filter{
+	found, err := b.alerts.List(ctx, alertdomain.ListFilter{
 		Status:      alertdomain.AlertStatusOpen,
 		ServiceName: service,
 		Limit:       maxDossierAlerts,
@@ -479,7 +479,7 @@ func (b *Builder) correlateAlertsForDeployments(ctx context.Context, state *buil
 			continue
 		}
 		checkedStacks[dep.Stack] = struct{}{}
-		candidates, err := b.alerts.List(ctx, alertdomain.Filter{
+		candidates, err := b.alerts.List(ctx, alertdomain.ListFilter{
 			ResourceID: dep.Stack,
 			Limit:      scopeAlertLimit,
 		})

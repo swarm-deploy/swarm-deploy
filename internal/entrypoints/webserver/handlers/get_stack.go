@@ -21,7 +21,7 @@ func (h *handler) resolveStackIdentity(ctx context.Context, name string) (config
 			return stack, nil
 		}
 	}
-	exists, err := h.services.Exists(ctx, servicedomain.Filter{Stacks: []string{name}})
+	exists, err := h.services.Exists(ctx, servicedomain.ExistsFilter{Stack: name})
 	if err != nil {
 		return config.StackSpec{}, fmt.Errorf("check catalog stack: %w", err)
 	}

@@ -307,11 +307,11 @@ func TestReconcilePreservesAppliedRevisionWhenDriftAnalysisFails(t *testing.T) {
 	processed, err := bus.ProcessNext(t.Context())
 	require.NoError(t, err)
 	require.True(t, processed)
-	beforeFailure, err := alerts.List(t.Context(), alertdomain.Filter{Kind: alertdomain.AlertKindSyncFailed})
+	beforeFailure, err := alerts.List(t.Context(), alertdomain.ListFilter{Kind: alertdomain.AlertKindSyncFailed})
 	require.NoError(t, err)
 	assert.Empty(t, beforeFailure, "the successful attempt is delivered before the reconciliation failure")
 	drainOutbox(t, t.Context(), bus)
-	alert, err := alerts.Find(t.Context(), alertdomain.Filter{
+	alert, err := alerts.Find(t.Context(), alertdomain.FindFilter{
 		Status: alertdomain.AlertStatusOpen, Fingerprint: alertdomain.SyncFailedFingerprint(req.Stack.Name),
 	})
 	require.NoError(t, err)

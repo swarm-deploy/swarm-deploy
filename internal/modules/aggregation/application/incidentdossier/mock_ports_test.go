@@ -45,7 +45,7 @@ func (m *MockAlertReader) EXPECT() *MockAlertReaderMockRecorder {
 }
 
 // Find mocks base method.
-func (m *MockAlertReader) Find(ctx context.Context, filter domain.Filter) (*domain.Alert, error) {
+func (m *MockAlertReader) Find(ctx context.Context, filter domain.FindFilter) (*domain.Alert, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Find", ctx, filter)
 	ret0, _ := ret[0].(*domain.Alert)
@@ -60,7 +60,7 @@ func (mr *MockAlertReaderMockRecorder) Find(ctx, filter any) *gomock.Call {
 }
 
 // List mocks base method.
-func (m *MockAlertReader) List(ctx context.Context, filter domain.Filter) ([]domain.Alert, error) {
+func (m *MockAlertReader) List(ctx context.Context, filter domain.ListFilter) ([]domain.Alert, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "List", ctx, filter)
 	ret0, _ := ret[0].([]domain.Alert)

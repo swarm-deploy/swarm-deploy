@@ -89,7 +89,7 @@ func TestCatalogCollectsDiscoveryAndDeploymentMetadata(t *testing.T) {
 				}})
 			}
 			require.NoError(t, err)
-			info, err := store.Find(t.Context(), servicedomain.Filter{Stacks: []string{"app"}, Name: "gateway"})
+			info, err := store.Find(t.Context(), servicedomain.FindFilter{Stack: "app", Name: "gateway"})
 			require.NoError(t, err)
 			require.NotNil(t, info)
 			assert.Equal(t, "docker-id", info.DockerID)

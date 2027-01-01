@@ -12,7 +12,7 @@ import (
 // ServiceStore reads current service metadata used for operation target resolution.
 type ServiceStore interface {
 	// List returns matching service metadata records.
-	List(ctx context.Context, filter servicedomain.Filter) ([]servicedomain.Info, error)
+	List(ctx context.Context, filter servicedomain.ListFilter) ([]servicedomain.Info, error)
 }
 
 // SyncPauseTargetResolver reads GitOps-owned Pause Sync state to validate pending operation targets.

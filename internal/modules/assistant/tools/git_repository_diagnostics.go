@@ -146,7 +146,7 @@ func (g *GitRepositoryDiagnostics) readAccess(ctx context.Context, result *repos
 		result.Availability = &state.GitAccess.Available
 	}
 	alerts := diagnosticMetric(ctx, "alertId", result.Errors, func(ctx context.Context) ([]alertdomain.Alert, error) {
-		return g.alerts.List(ctx, alertdomain.Filter{
+		return g.alerts.List(ctx, alertdomain.ListFilter{
 			Status: alertdomain.AlertStatusOpen, Kind: alertdomain.AlertKindGitRepositoryUnavailable,
 			ResourceType: alertdomain.ResourceTypeRepository, ResourceID: g.identifier, Limit: 1,
 		})

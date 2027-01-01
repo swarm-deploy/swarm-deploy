@@ -89,8 +89,8 @@ func (r *ResourceProfiles) GetServiceResourceProfile(
 	}
 	configured := configuredResources(swarm.ProjectServiceSpec(service.Spec))
 	if stack := labelsdict.GetStackName(service.Spec.Labels); stack != "" {
-		info, findErr := r.catalog.Find(ctx, servicedomain.Filter{
-			Stacks: []string{stack}, Name: strings.TrimPrefix(name, stack+"_"),
+		info, findErr := r.catalog.Find(ctx, servicedomain.FindFilter{
+			Stack: stack, Name: strings.TrimPrefix(name, stack+"_"),
 		})
 		if findErr != nil {
 			return EnrichedResourceProfile{}, fmt.Errorf("read service catalog for resource profile: %w", findErr)

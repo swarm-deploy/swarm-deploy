@@ -25,10 +25,10 @@ func TestListServicesUsesScopedRepositoryRead(t *testing.T) {
 			var params generated.ListServicesParams
 			if filtered {
 				params.Stack = generated.NewOptString("app")
-				services.EXPECT().List(gomock.Any(), servicedomain.Filter{Stacks: []string{"app"}}).Return(items, nil)
+				services.EXPECT().List(gomock.Any(), servicedomain.ListFilter{Stacks: []string{"app"}}).Return(items, nil)
 			} else {
 				items = append(items, servicedomain.Info{Stack: "app-extra", Name: "other"})
-				services.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(items, nil)
+				services.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Return(items, nil)
 			}
 			state := modelstore.NewMemoryStore()
 			require.NoError(t, state.Update(t.Context(), func(runtime *model.Runtime) {
@@ -72,10 +72,10 @@ func TestListServicesReadFailures(t *testing.T) {
 			var params generated.ListServicesParams
 			switch stage {
 			case "all":
-				services.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(nil, assert.AnError)
+				services.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Return(nil, assert.AnError)
 			case "scoped":
 				params.Stack = generated.NewOptString("app")
-				services.EXPECT().List(gomock.Any(), servicedomain.Filter{Stacks: []string{"app"}}).Return(nil, assert.AnError)
+				services.EXPECT().List(gomock.Any(), servicedomain.ListFilter{Stacks: []string{"app"}}).Return(nil, assert.AnError)
 			case "runtime":
 				db := testutil.OpenSQLite(t)
 				_, err := db.Exec(t.Context(), "DROP TABLE gitops_runtime")

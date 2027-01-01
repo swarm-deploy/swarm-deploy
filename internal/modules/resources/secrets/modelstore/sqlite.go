@@ -36,21 +36,21 @@ type secretRow struct {
 // NewSQLStore creates a metadata repository.
 func NewSQLStore(db storage.Database) *SQLStore { return &SQLStore{db: db} }
 
-func (s *SQLStore) secrets(filter Filter) *goqu.SelectDataset {
-	dataset := s.db.Dialect().From("secret_metadata").Prepared(true).
+func (s *SQLStore) secrets() *goqu.SelectDataset {
+	return s.db.Dialect().From("secret_metadata").Prepared(true).
 		Select("id", "name", "created_at", "updated_at", "payload")
+}
+
+// List returns metadata in stable name/ID order.
+func (s *SQLStore) List(ctx context.Context, filter ListFilter) ([]model.Secret, error) {
+	dataset := s.secrets()
 	if len(filter.IDs) > 0 {
 		dataset = dataset.Where(goqu.I("id").In(filter.IDs))
 	}
 	if len(filter.Names) > 0 {
 		dataset = dataset.Where(goqu.I("name").In(filter.Names))
 	}
-	return dataset
-}
-
-// List returns metadata in stable name/ID order.
-func (s *SQLStore) List(ctx context.Context, filter Filter) ([]model.Secret, error) {
-	return s.readSecrets(ctx, s.secrets(filter).Order(goqu.I("name").Asc(), goqu.I("id").Asc()))
+	return s.readSecrets(ctx, dataset.Order(goqu.I("name").Asc(), goqu.I("id").Asc()))
 }
 
 func (s *SQLStore) readSecrets(ctx context.Context, dataset *goqu.SelectDataset) ([]model.Secret, error) {
@@ -76,10 +76,16 @@ func (s *SQLStore) readSecrets(ctx context.Context, dataset *goqu.SelectDataset)
 const maxLookupMatches = 2
 
 // Find returns metadata for a single matching secret.
-func (s *SQLStore) Find(ctx context.Context, filter Filter) (*model.Secret, error) {
-	dataset := s.secrets(filter)
-	if dataset.GetClauses().Where() == nil {
+func (s *SQLStore) Find(ctx context.Context, filter FindFilter) (*model.Secret, error) {
+	if filter.ID == "" && filter.Name == "" {
 		return nil, nil //nolint:nilnil // An absent lookup key cannot identify a secret.
+	}
+	dataset := s.secrets()
+	if filter.ID != "" {
+		dataset = dataset.Where(goqu.Ex{"id": filter.ID})
+	}
+	if filter.Name != "" {
+		dataset = dataset.Where(goqu.Ex{"name": filter.Name})
 	}
 	rows, err := s.readSecrets(ctx, dataset.Limit(maxLookupMatches))
 	if err != nil || len(rows) == 0 {

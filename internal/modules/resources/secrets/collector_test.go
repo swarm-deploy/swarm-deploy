@@ -38,7 +38,7 @@ func TestCollectorRefreshNormalizesAndPersistsSecretMetadata(t *testing.T) {
 	collector := NewCollector(manager, store, newTestSubscription())
 	require.NoError(t, collector.refresh(ctx))
 
-	secret, err := store.Find(ctx, modelstore.Filter{Names: []string{"database-password"}})
+	secret, err := store.Find(ctx, modelstore.FindFilter{Name: "database-password"})
 
 	require.NoError(t, err)
 
@@ -79,7 +79,7 @@ func TestCollectorPreservesCertificateLabels(t *testing.T) {
 			}}, nil)
 			collector := NewCollector(manager, store, newTestSubscription())
 			require.NoError(t, collector.refresh(t.Context()))
-			got, err := store.Find(t.Context(), modelstore.Filter{IDs: []string{"id"}})
+			got, err := store.Find(t.Context(), modelstore.FindFilter{ID: "id"})
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			assert.Equal(t, labels, got.Labels)
@@ -227,7 +227,7 @@ func TestCollectorInitialRefreshFailureKeepsPersistedSnapshot(t *testing.T) {
 	cancel()
 	require.NoError(t, <-done)
 
-	listed, err := store.List(context.Background(), modelstore.Filter{})
+	listed, err := store.List(context.Background(), modelstore.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 	assert.Equal(t, "persisted-secret", listed[0].Name)
@@ -273,7 +273,7 @@ func TestCollectorRunRetriesFailedResyncWithoutEvents(t *testing.T) {
 	requireSignal(t, listCalls)
 	requireSignal(t, listCalls)
 	require.Eventually(t, func() bool {
-		secrets, err := store.List(context.Background(), modelstore.Filter{})
+		secrets, err := store.List(context.Background(), modelstore.ListFilter{})
 		return err == nil && len(secrets) == 1 && secrets[0].ID == "secret-1"
 	}, time.Second, time.Millisecond)
 	cancel()
@@ -299,7 +299,7 @@ func TestCollectorRunRetriesFailedInitialSnapshotWithoutEvents(t *testing.T) {
 	go func() { done <- collector.Run(ctx) }()
 
 	require.Eventually(t, func() bool {
-		secrets, err := store.List(context.Background(), modelstore.Filter{})
+		secrets, err := store.List(context.Background(), modelstore.ListFilter{})
 		return err == nil && len(secrets) == 1 && secrets[0].ID == "secret-1"
 	}, time.Second, time.Millisecond)
 	cancel()

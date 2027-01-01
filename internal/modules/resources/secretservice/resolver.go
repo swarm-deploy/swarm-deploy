@@ -64,7 +64,7 @@ func (r *Resolver) ResolveServiceSecrets(ctx context.Context, info servicemodel.
 
 	// Resolve Docker identities first. Only missing or stale references need a name lookup.
 	if len(ids) > 0 {
-		secrets, err := r.secrets.List(ctx, secretstore.Filter{IDs: ids})
+		secrets, err := r.secrets.List(ctx, secretstore.ListFilter{IDs: ids})
 		if err != nil {
 			return resolved, fmt.Errorf("get secrets by id: %w", err)
 		}
@@ -89,7 +89,7 @@ func (r *Resolver) resolveMissingByName(ctx context.Context, resolved []Resolved
 	if len(names) == 0 {
 		return nil
 	}
-	secrets, err := r.secrets.List(ctx, secretstore.Filter{Names: names})
+	secrets, err := r.secrets.List(ctx, secretstore.ListFilter{Names: names})
 	if err != nil {
 		return fmt.Errorf("get secrets by name: %w", err)
 	}
@@ -121,7 +121,7 @@ func (r *Resolver) ServicesUsingSecret(ctx context.Context, secret secretmodel.S
 
 // ListSecretsWithUsage returns all secrets enriched with locally derived service usage.
 func (r *Resolver) ListSecretsWithUsage(ctx context.Context) ([]SecretWithUsage, error) {
-	secrets, err := r.secrets.List(ctx, secretstore.Filter{})
+	secrets, err := r.secrets.List(ctx, secretstore.ListFilter{})
 	if err != nil {
 		return nil, fmt.Errorf("list secrets: %w", err)
 	}
@@ -130,7 +130,7 @@ func (r *Resolver) ListSecretsWithUsage(ctx context.Context) ([]SecretWithUsage,
 		result = append(result, SecretWithUsage{Secret: secret})
 	}
 
-	services, err := r.services.List(ctx, servicemodel.Filter{})
+	services, err := r.services.List(ctx, servicemodel.ListFilter{})
 	if err != nil {
 		return result, fmt.Errorf("list services: %w", err)
 	}

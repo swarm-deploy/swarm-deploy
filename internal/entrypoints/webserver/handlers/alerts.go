@@ -14,7 +14,7 @@ func (h *handler) ListAlerts(
 	ctx context.Context,
 	params generated.ListAlertsParams,
 ) (*generated.AlertsResponse, error) {
-	filter := alertdomain.Filter{
+	filter := alertdomain.ListFilter{
 		Status: alertdomain.AlertStatus(params.Status.Or("")),
 		Limit:  int(params.Limit.Or(0)),
 	}
@@ -30,7 +30,7 @@ func (h *handler) ListAlerts(
 }
 
 func (h *handler) GetAlert(ctx context.Context, params generated.GetAlertParams) (*generated.Alert, error) {
-	alert, err := h.alerts.Find(ctx, alertdomain.Filter{ID: params.ID})
+	alert, err := h.alerts.Find(ctx, alertdomain.FindFilter{ID: params.ID})
 	if err != nil {
 		return nil, fmt.Errorf("get alert: %w", err)
 	}
