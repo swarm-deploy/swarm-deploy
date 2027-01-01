@@ -92,6 +92,22 @@ regex, negation or unsupported condition skips only the affected router.
 On a phone, tap a service row to toggle its tasks. Press and hold the row
 for half a second to see available actions. On desktop, select **⋯**.
 
+Open **Environment** in task details from Realtime or a node page.
+For a [Swarm template](downward.md) such as `{{.Service.Name}}-{{.Task.Slot}}`,
+the panel shows the computed value first. Use `{{}}` to switch between
+the template and its value. Copy uses the selected form.
+
+SwarmKit computes the value from the inspected task and the latest saved
+service and node metadata. The result can differ from the value at container
+startup. Missing metadata can produce an empty or partial result. For example,
+`{{.Service.Name}}-{{.Task.Slot}}` produces `-1` for slot 1 if the service
+is missing from the catalog.
+
+The [task API](../api/resources/services.yaml) keeps the original in `value`
+and returns every successful expansion in `resolved_value`, including an empty
+string. For literals or SwarmKit errors, the API omits `resolved_value` and
+the panel shows the original.
+
 **Runtime actions can interrupt work.** They leave Compose in Git unchanged.
 
 - **Scale replicas** changes a replicated service's desired count. For a

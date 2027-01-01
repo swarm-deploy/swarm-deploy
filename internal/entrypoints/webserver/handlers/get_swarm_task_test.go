@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -11,11 +12,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	clusterdomain "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	clusterrepository "github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/infrastructure/repository"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
+	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
 
-func TestToGeneratedEnvironment(t *testing.T) {
+func TestTaskEnvironmentLiterals(t *testing.T) {
 	t.Parallel()
 
 	entries := []string{
@@ -29,7 +35,8 @@ func TestToGeneratedEnvironment(t *testing.T) {
 		"MALFORMED",
 	}
 
-	mapped := toGeneratedEnvironment(entries)
+	h := &handler{}
+	mapped := h.taskEnvironment(t.Context(), swarm.ServiceTaskDetails{Environment: entries})
 	require.Len(t, mapped, len(entries))
 
 	assert.True(t, mapped[0].Encoded, "sensitive variable name must be detected")
@@ -52,7 +59,7 @@ func TestToGeneratedEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "секрет🌍", string(decoded))
 	assert.Equal(t, generated.EnvironmentVariable{Name: "MALFORMED", Value: "", Encoded: false}, mapped[7])
-	empty := toGeneratedEnvironment(nil)
+	empty := h.taskEnvironment(t.Context(), swarm.ServiceTaskDetails{})
 	assert.NotNil(t, empty)
 	assert.Empty(t, empty)
 }
@@ -114,4 +121,89 @@ func TestHandlerGetSwarmTaskNotFound(t *testing.T) {
 	var statusErr *statusError
 	require.ErrorAs(t, err, &statusErr)
 	assert.Equal(t, http.StatusNotFound, statusErr.StatusCode())
+}
+
+func TestGetSwarmTaskExpandsFromSnapshots(t *testing.T) {
+	t.Parallel()
+	db := testutil.OpenSQLite(t)
+	nodes := clusterrepository.NewNodeRepository(db)
+	require.NoError(t, nodes.ReplaceSnapshot(t.Context(), []clusterdomain.Node{
+		{ID: "worker", Hostname: "worker-1", PlatformOS: "linux", PlatformArchitecture: "arm64"},
+	}))
+	services := servicestore.NewSQLStore(db)
+	require.NoError(t, services.ReplaceStack(t.Context(), "prod", []servicedomain.Info{
+		{DockerID: "svc-old", Name: "old", FullName: "prod_old"},
+		{DockerID: "svc", Name: "api", FullName: "prod_api",
+			Spec: swarm.ServiceSpec{Labels: map[string]string{"app.zone": "east", "empty": "", "url": "https://user:test@example.test"}}},
+	}))
+
+	inspector := swarm.NewMockServiceManager(gomock.NewController(t))
+	h := &handler{serviceInspector: inspector, services: services, nodes: nodes}
+	inspector.EXPECT().GetTask(gomock.Any(), "t1").Return(swarm.ServiceTaskDetails{
+		ID: "t1", ServiceID: "svc", NodeID: "worker", Slot: 2,
+		Environment: []string{
+			"INSTANCE={{.Task.Name}}@{{.Node.Hostname}}",
+			"IDS={{join \"/\" .Service.ID .Node.ID .Task.ID}}",
+			"RUNTIME={{ .Service.Name }}-{{.Task.Slot}}={{.Node.Platform.OS}}/{{.Node.Platform.Architecture}}",
+			`ZONE={{index .Service.Labels "app.zone"}}`,
+			`EMPTY={{index .Service.Labels "empty"}}`,
+			`MISSING={{.Task.ID}}:{{index .Service.Labels "missing"}}`,
+			"PASSWORD=private-{{.Task.Slot}}",
+			"PLAIN=literal",
+			`LINK={{index .Service.Labels "url"}}`,
+		},
+	}, nil)
+	got, err := h.GetSwarmTask(t.Context(), generated.GetSwarmTaskParams{TaskID: "t1"})
+	require.NoError(t, err)
+	env := got.Response.Environment
+	require.Len(t, env, 9)
+	assert.Equal(t, "{{.Task.Name}}@{{.Node.Hostname}}", env[0].Value)
+	for i, want := range []string{"prod_api.2.t1@worker-1", "svc/worker/t1", "prod_api-2=linux/arm64", "east", ""} {
+		assert.Equal(t, generated.NewOptString(want), env[i].ResolvedValue, env[i].Name)
+	}
+	assert.Equal(t, generated.NewOptString("t1:"), env[5].ResolvedValue)
+	assert.True(t, env[6].Encoded)
+	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("private-{{.Task.Slot}}")), env[6].Value)
+	assert.Equal(t, generated.NewOptString(base64.StdEncoding.EncodeToString([]byte("private-2"))), env[6].ResolvedValue)
+	assert.False(t, env[7].ResolvedValue.Set)
+	assert.False(t, env[8].Encoded, "only the original variable determines encoding")
+	assert.Equal(t, generated.NewOptString("https://user:test@example.test"), env[8].ResolvedValue)
+	data, err := json.Marshal(&got.Response)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "private-")
+	assert.Contains(t, string(data), `"resolved_value":""`)
+}
+
+func TestTaskEnvironmentSwarmKitSemantics(t *testing.T) {
+	t.Parallel()
+	services := servicestore.NewMockStore(gomock.NewController(t))
+	services.EXPECT().FindByDockerID(gomock.Any(), "svc").Return(servicedomain.Info{
+		FullName: "prod_api", Spec: swarm.ServiceSpec{Labels: map[string]string{"app.zone": "east"}},
+	}, true, nil)
+	h := handler{services: services, nodes: clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))}
+	task := swarm.ServiceTaskDetails{ID: "t", ServiceID: "svc", NodeID: "gone", Slot: 1}
+	cases := []struct {
+		value string
+		want  generated.OptString
+	}{
+		{`{{if eq .Task.Slot "1"}}primary{{else}}{{.Node.Hostname}}{{end}}`, generated.NewOptString("primary")},
+		{`{{with .Service.Labels}}{{index . "app.zone"}}{{end}}`, generated.NewOptString("east")},
+		{`{{or (index .Service.Labels "missing") "default"}}`, generated.NewOptString("default")},
+		{`{{$l := .Service.Labels}}{{.Task.ID}}:{{index $l "missing"}}`, generated.NewOptString("t:")},
+		{"{{.Task.ID}}@{{.Node.Hostname}}", generated.NewOptString("t@")},
+		{"{{.Node.Platform.OS}}", generated.NewOptString("")},
+		{"{{.Service.Labels.missing}}", generated.OptString{}},
+		{"{{.Task.ID}}-{{.Unknown}}", generated.OptString{}},
+		{"{{.Task.ID", generated.OptString{}},
+		{"{{.Task.ID}}", generated.NewOptString("t")},
+	}
+	for i, tc := range cases {
+		task.Environment = append(task.Environment, fmt.Sprintf("VAR%d=%s", i, tc.value))
+	}
+	env := h.taskEnvironment(t.Context(), task)
+	require.Len(t, env, len(cases))
+	for i, tc := range cases {
+		assert.Equal(t, tc.value, env[i].Value)
+		assert.Equal(t, tc.want, env[i].ResolvedValue, tc.value)
+	}
 }

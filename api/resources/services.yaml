@@ -586,12 +586,19 @@ components:
           type: string
         value:
           type: string
+          description: Original value from the inspected task specification.
+        resolved_value:
+          type: string
+          description: >
+            SwarmKit expansion using task data and the latest saved service and
+            node metadata. Missing metadata can yield an empty or partial value.
+            Omitted for literals and when SwarmKit returns an error.
         encoded:
           type: boolean
           description: >
-            True when value contains the original environment value encoded
-            using standard Base64. The value is encoded, not encrypted or
-            irreversibly masked.
+            When true, value and resolved_value (if present) use standard
+            Base64. Only the original variable determines this flag.
+            Both values are recoverable.
     SwarmTaskResources:
       type: object
       required: [nano_cpus, memory_bytes]

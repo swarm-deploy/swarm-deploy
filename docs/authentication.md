@@ -57,4 +57,6 @@ If neither `basic.htpasswdFile` nor `authProxy.loginHeader` is configured, the U
 
 For exposed or shared environments, configure one authentication method or place swarm-deploy behind another trusted access-control layer.
 
-The task details endpoint (`GET /api/v1/swarm/tasks/{taskID}`) exposes the environment captured in the inspected Docker task. Sensitive values are Base64-encoded for safe default presentation, but Base64 is not encryption and callers can recover the original values. Installations that serve the Web API without authentication must restrict access at the network or proxy layer.
+The [task details endpoint](services.md#inspect-live-tasks) (`GET /api/v1/swarm/tasks/{taskID}`) exposes the task environment and computed template values. The original variable determines whether the UI hides both forms by default. When `encoded` is true, callers can recover both forms by decoding standard Base64. Template results, including service labels, are not checked separately.
+
+Installations that serve the Web API without authentication must restrict access at the network or proxy layer.

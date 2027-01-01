@@ -19,8 +19,10 @@ type Store interface {
 	ReadByStack(ctx context.Context, stackName string) ([]domain.Info, error)
 	// StackExists reports whether a non-empty exact stack has any persisted service.
 	StackExists(ctx context.Context, stackName string) (bool, error)
-	// Get returns saved service metadata by stack and service names.
+	// Find returns saved service metadata by stack and service names.
 	Find(ctx context.Context, stackName string, serviceName string) (domain.Info, bool, error)
+	// FindByDockerID returns the catalog entry for an exact Docker service ID.
+	FindByDockerID(ctx context.Context, id string) (domain.Info, bool, error)
 	// ReplaceStackOnce applies the managed stack once per source event, reporting actual changes.
 	ReplaceStackOnce(
 		ctx context.Context, sourceEventID string, stackName string, services []domain.Info,

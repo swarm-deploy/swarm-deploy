@@ -8,10 +8,8 @@ import (
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
-// storeInfo is the JSON part of a services row. Stack, name and ownership live only in columns.
+// storeInfo is the JSON part of a services row. Stack, name, Docker ID and ownership live only in columns.
 type storeInfo struct {
-	// DockerID is the stable Docker service identifier.
-	DockerID string `json:"docker_id"`
 	// FullName is the full Docker service name, including any stack prefix.
 	FullName string `json:"full_name"`
 
@@ -39,9 +37,9 @@ type storeInfo struct {
 	ExportedRoutes []webroute.WebRoute `json:"exported_routes,omitempty"`
 }
 
-func (i storeInfo) toInfo(stack, name string, managed bool) domain.Info {
+func (i storeInfo) toInfo(row serviceRow) domain.Info {
 	return domain.Info{
-		DockerID: i.DockerID, FullName: i.FullName, Managed: managed,
+		DockerID: row.DockerID, FullName: i.FullName, Managed: row.ManagedBy.String == gitopsOwner,
 		Metadata: domain.Metadata{
 			KnownApp:           i.KnownApp,
 			Description:        i.Description,
@@ -50,8 +48,8 @@ func (i storeInfo) toInfo(stack, name string, managed bool) domain.Info {
 			RepositoryProvider: i.RepositoryProvider,
 			Links:              i.Links,
 		},
-		Name:           name,
-		Stack:          stack,
+		Name:           row.Name,
+		Stack:          row.Stack,
 		Image:          i.Image,
 		Environment:    i.Environment,
 		Spec:           i.Spec,
@@ -62,7 +60,7 @@ func (i storeInfo) toInfo(stack, name string, managed bool) domain.Info {
 
 func storeInfoFromServiceInfo(info domain.Info) storeInfo {
 	return storeInfo{
-		DockerID: info.DockerID, FullName: info.FullName,
+		FullName:           info.FullName,
 		KnownApp:           info.KnownApp,
 		Description:        info.Description,
 		Type:               info.Type,

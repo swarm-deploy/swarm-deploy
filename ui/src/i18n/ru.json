@@ -1147,6 +1147,8 @@
     "copyFullImage": "Скопировать полную ссылку на образ",
     "copyTaskError": "Скопировать ошибку задачи целиком",
     "copyValue": "Скопировать значение",
+    "showTemplateFor": "Показать шаблон {name}",
+    "showResolvedFor": "Показать вычисленное значение {name}",
     "copyValueFor": "Скопировать значение {name}",
     "currentScale": "Текущее число реплик",
     "decodeFailure": "Не удалось декодировать значение",

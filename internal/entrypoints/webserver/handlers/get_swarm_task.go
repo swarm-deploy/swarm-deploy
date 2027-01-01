@@ -6,10 +6,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 
-	"github.com/artarts36/envmasker"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/envreader"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -35,11 +34,13 @@ func (h *handler) GetSwarmTask(
 
 	return &generated.SwarmTaskDetailsHeaders{
 		CacheControl: "no-store",
-		Response:     toGeneratedSwarmTaskDetails(task),
+		Response:     toGeneratedSwarmTaskDetails(task, h.taskEnvironment(ctx, task)),
 	}, nil
 }
 
-func toGeneratedSwarmTaskDetails(task swarm.ServiceTaskDetails) generated.SwarmTaskDetails {
+func toGeneratedSwarmTaskDetails(
+	task swarm.ServiceTaskDetails, environment []generated.EnvironmentVariable,
+) generated.SwarmTaskDetails {
 	mapped := generated.SwarmTaskDetails{
 		ID:           task.ID,
 		ServiceID:    task.ServiceID,
@@ -51,7 +52,7 @@ func toGeneratedSwarmTaskDetails(task swarm.ServiceTaskDetails) generated.SwarmT
 		UpdatedAt:    task.UpdatedAt,
 		ContainerID:  task.ContainerID,
 		Image:        task.Image,
-		Environment:  toGeneratedEnvironment(task.Environment),
+		Environment:  environment,
 	}
 	if task.Error != "" {
 		mapped.Error = generated.NewOptString(task.Error)
@@ -69,31 +70,23 @@ func toGeneratedSwarmTaskDetails(task swarm.ServiceTaskDetails) generated.SwarmT
 	return mapped
 }
 
-func toGeneratedEnvironment(entries []string) []generated.EnvironmentVariable {
-	mapped := make([]generated.EnvironmentVariable, 0, len(entries))
-	for _, entry := range entries {
-		name, value, _ := strings.Cut(entry, "=")
-		mapped = append(mapped, toGeneratedEnvironmentVariable(name, value))
-	}
-
-	return mapped
-}
-
-func toGeneratedEnvironmentVariable(name string, value string) generated.EnvironmentVariable {
-	_, sensitive := envmasker.Mask(name, value)
-	if sensitive {
-		return generated.EnvironmentVariable{
-			Name:    name,
-			Value:   base64.StdEncoding.EncodeToString([]byte(value)),
-			Encoded: true,
+func (h *handler) taskEnvironment(ctx context.Context, task swarm.ServiceTaskDetails) []generated.EnvironmentVariable {
+	variables := envreader.ReadTask(ctx, task, h.services, h.nodes)
+	mapped := make([]generated.EnvironmentVariable, 0, len(variables))
+	for _, v := range variables {
+		item := generated.EnvironmentVariable{Name: v.Name, Value: v.Value, Encoded: v.Sensitive}
+		if v.ResolvedValue != nil {
+			item.ResolvedValue.SetTo(*v.ResolvedValue)
 		}
+		if v.Sensitive {
+			item.Value = base64.StdEncoding.EncodeToString([]byte(item.Value))
+			if item.ResolvedValue.Set {
+				item.ResolvedValue.SetTo(base64.StdEncoding.EncodeToString([]byte(item.ResolvedValue.Value)))
+			}
+		}
+		mapped = append(mapped, item)
 	}
-
-	return generated.EnvironmentVariable{
-		Name:    name,
-		Value:   value,
-		Encoded: false,
-	}
+	return mapped
 }
 
 func toGeneratedTaskResources(resources swarm.TaskResources) generated.SwarmTaskResources {

@@ -147,6 +147,7 @@ export interface SwarmServicesResponse {
 export interface EnvironmentVariable {
   name: string;
   value: string;
+  resolved_value?: string;
   encoded: boolean;
 }
 

@@ -23,7 +23,8 @@ const props = defineProps<{
 
 const logsPanel = ref<InstanceType<typeof TaskLogsPanel> | null>(null);
 const environmentSearch = ref("");
-const revealed = ref(new Set<string>());
+const revealed = ref(new Set<number>());
+const showingTemplate = ref(new Set<number>());
 const activeTab = ref("overview");
 const usageEnabled = ref(false);
 
@@ -53,9 +54,15 @@ const identifiers = computed(() => [
   { key: "container-id", label: t("realtime.containerId"), value: props.task?.container_id ?? "" },
 ]);
 
+type EnvironmentRow = EnvironmentVariable & { index: number };
+
+const environmentRows = computed(() =>
+  (props.task?.environment ?? []).map((variable, index) => ({ ...variable, index })),
+);
+
 const filteredEnvironment = computed(() => {
   const query = environmentSearch.value.trim().toLocaleLowerCase();
-  const environment = props.task?.environment ?? [];
+  const environment = environmentRows.value;
   if (!query) return environment;
   return environment.filter((variable) => variable.name.toLocaleLowerCase().includes(query));
 });
@@ -74,7 +81,8 @@ watch(
   () => {
     activeTab.value = "overview";
     environmentSearch.value = "";
-    revealed.value = new Set();
+    revealed.value.clear();
+    showingTemplate.value.clear();
   },
 );
 
@@ -111,19 +119,21 @@ function displayedExitCode(task: SwarmTaskDetails): string {
   return finished && task.exit_code !== undefined && task.exit_code !== null ? formatNumber(task.exit_code) : "—";
 }
 
-function toggleReveal(variable: EnvironmentVariable): void {
-  const next = new Set(revealed.value);
-  if (next.has(variable.name)) next.delete(variable.name);
-  else next.add(variable.name);
-  revealed.value = next;
+function toggleVariable(rows: Set<number>, index: number): void {
+  if (!rows.delete(index)) rows.add(index);
 }
 
-function decodedValue(variable: EnvironmentVariable): string | null {
-  return variable.encoded ? decodeBase64Utf8(variable.value) : variable.value;
+function templateAction(variable: EnvironmentRow): string {
+  return t(showingTemplate.value.has(variable.index) ? "realtime.showResolvedFor" : "realtime.showTemplateFor", { name: variable.name });
 }
 
-function displayedValue(variable: EnvironmentVariable): string {
-  if (variable.encoded && !revealed.value.has(variable.name)) return "••••••••••••";
+function decodedValue(variable: EnvironmentRow): string | null {
+  const value = showingTemplate.value.has(variable.index) ? variable.value : variable.resolved_value ?? variable.value;
+  return variable.encoded ? decodeBase64Utf8(value) : value;
+}
+
+function displayedValue(variable: EnvironmentRow): string {
+  if (variable.encoded && !revealed.value.has(variable.index)) return "••••••••••••";
   const decoded = decodedValue(variable);
   if (decoded === null) return t("realtime.decodeFailure");
   return decoded === "" ? t("realtime.emptyValue") : decoded;
@@ -275,21 +285,30 @@ defineExpose({ focusLogSearch, dismissLogSelect });
           <AppTableEmpty v-if="task.environment.length === 0" :message="t('realtime.noEnvironment')" />
           <AppTableEmpty v-else-if="filteredEnvironment.length === 0" :message="t('realtime.noMatchingVariables')" />
           <ul v-else class="realtime-environment-list">
-            <li v-for="variable in filteredEnvironment" :key="variable.name" class="realtime-environment-row">
+            <li v-for="variable in filteredEnvironment" :key="variable.index" class="realtime-environment-row">
               <div class="realtime-environment-content">
                 <code class="realtime-environment-name">{{ variable.name }}</code>
-                <span class="realtime-environment-value" :class="{ 'realtime-environment-value--masked': variable.encoded && !revealed.has(variable.name), 'realtime-environment-value--error': variable.encoded && revealed.has(variable.name) && decodedValue(variable) === null }">{{ displayedValue(variable) }}</span>
+                <span class="realtime-environment-value" :class="{ 'realtime-environment-value--masked': variable.encoded && !revealed.has(variable.index), 'realtime-environment-value--error': variable.encoded && revealed.has(variable.index) && decodedValue(variable) === null }">{{ displayedValue(variable) }}</span>
               </div>
               <div class="realtime-environment-actions">
+                <button
+                  v-if="variable.resolved_value !== undefined"
+                  type="button"
+                  class="realtime-environment-action template-toggle"
+                  :aria-label="templateAction(variable)"
+                  :title="templateAction(variable)"
+                  :aria-pressed="showingTemplate.has(variable.index)"
+                  @click="toggleVariable(showingTemplate, variable.index)"
+                ><span v-pre>{{}}</span></button>
                 <button
                   v-if="variable.encoded"
                   type="button"
                   class="realtime-environment-action"
-                  :aria-label="t(revealed.has(variable.name) ? 'realtime.hideValueFor' : 'realtime.showValueFor', { name: variable.name })"
-                  :title="revealed.has(variable.name) ? t('realtime.hideValue') : t('realtime.showValue')"
-                  @click="toggleReveal(variable)"
+                  :aria-label="t(revealed.has(variable.index) ? 'realtime.hideValueFor' : 'realtime.showValueFor', { name: variable.name })"
+                  :title="revealed.has(variable.index) ? t('realtime.hideValue') : t('realtime.showValue')"
+                  @click="toggleVariable(revealed, variable.index)"
                 >
-                  <svg v-if="revealed.has(variable.name)" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3 21 21M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 4.2A10.4 10.4 0 0 1 12 4c5.2 0 8.5 4.2 9.5 5.8a4 4 0 0 1 .5 1.2M6.6 6.6A14 14 0 0 0 2.5 11.8C3.5 13.4 6.8 17.6 12 17.6a10 10 0 0 0 4.1-.9" /></svg>
+                  <svg v-if="revealed.has(variable.index)" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3 21 21M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 4.2A10.4 10.4 0 0 1 12 4c5.2 0 8.5 4.2 9.5 5.8a4 4 0 0 1 .5 1.2M6.6 6.6A14 14 0 0 0 2.5 11.8C3.5 13.4 6.8 17.6 12 17.6a10 10 0 0 0 4.1-.9" /></svg>
                   <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.5" /></svg>
                 </button>
                 <AppCopyButton
@@ -361,6 +380,8 @@ defineExpose({ focusLogSearch, dismissLogSelect });
 .realtime-environment-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .realtime-environment-action { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); padding: 0; transform: none; filter: none; }
 .realtime-environment-action:hover { background: var(--surface-hover); color: var(--text); transform: none; filter: none; }
+.template-toggle { font: 600 .68rem/1 ui-monospace, monospace; }
+.template-toggle[aria-pressed="true"] { color: var(--accent); background: var(--surface-hover); }
 .realtime-environment-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .realtime-inline-error { margin: 10px 14px 0; border: 1px solid var(--warning-border); border-radius: 7px; background: var(--warning-muted); color: var(--warning); padding: 8px 10px; font-size: .76rem; }
 

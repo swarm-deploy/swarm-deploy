@@ -22,6 +22,7 @@ type SQLStore struct{ db storage.Database }
 type serviceRow struct {
 	Stack     string         `db:"stack"`
 	Name      string         `db:"name"`
+	DockerID  string         `db:"docker_id"`
 	Payload   []byte         `db:"payload"`
 	ManagedBy sql.NullString `db:"managed_by"`
 }
@@ -42,7 +43,7 @@ func (s *SQLStore) ReadByStack(ctx context.Context, stack string) ([]domain.Info
 }
 
 func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset) ([]domain.Info, error) {
-	query, args, err := dataset.Prepared(true).Select("stack", "name", "payload", "managed_by").ToSQL()
+	query, args, err := dataset.Prepared(true).Select("stack", "name", "docker_id", "payload", "managed_by").ToSQL()
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +57,7 @@ func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset
 		if err = json.Unmarshal(raw.Payload, &row); err != nil {
 			return nil, err
 		}
-		result = append(result, row.toInfo(raw.Stack, raw.Name, raw.ManagedBy.String == gitopsOwner))
+		result = append(result, row.toInfo(raw))
 	}
 	return result, nil
 }
@@ -81,26 +82,25 @@ func (s *SQLStore) StackExists(ctx context.Context, stack string) (bool, error) 
 	return true, nil
 }
 
-// Get returns one catalog entry without hiding SQL errors.
+// Find returns one catalog entry by stack and service name.
 func (s *SQLStore) Find(ctx context.Context, stack, name string) (domain.Info, bool, error) {
-	query, args, err := s.db.Dialect().From("services").Prepared(true).
-		Select("payload", "managed_by").Where(goqu.Ex{"stack": stack, "name": name}).ToSQL()
-	if err != nil {
-		return domain.Info{}, false, err
-	}
-	var raw serviceRow
-	err = s.db.Get(ctx, &raw, query, args...)
-	if errors.Is(err, sql.ErrNoRows) {
+	return s.findOne(ctx, s.db.Dialect().From("services").Where(goqu.Ex{"stack": stack, "name": name}))
+}
+
+// FindByDockerID skips legacy entries without a Docker identity.
+func (s *SQLStore) FindByDockerID(ctx context.Context, id string) (domain.Info, bool, error) {
+	if id == "" {
 		return domain.Info{}, false, nil
 	}
-	if err != nil {
+	return s.findOne(ctx, s.db.Dialect().From("services").Where(goqu.Ex{"docker_id": id}))
+}
+
+func (s *SQLStore) findOne(ctx context.Context, query *goqu.SelectDataset) (domain.Info, bool, error) {
+	rows, err := s.readServices(ctx, query.Limit(1))
+	if err != nil || len(rows) == 0 {
 		return domain.Info{}, false, err
 	}
-	var row storeInfo
-	if err = json.Unmarshal(raw.Payload, &row); err != nil {
-		return domain.Info{}, false, err
-	}
-	return row.toInfo(stack, name, raw.ManagedBy.String == gitopsOwner), true, nil
+	return rows[0], true, nil
 }
 
 // ReplaceStackOnce applies the managed stack once per source event, reporting catalog changes.
@@ -217,12 +217,15 @@ func (s *SQLStore) upsert(ctx context.Context, info domain.Info, managed bool) (
 		owner = gitopsOwner
 	}
 	inserted, err := s.executeChange(ctx, s.db.Dialect().Insert("services").Prepared(true).
-		Rows(goqu.Record{"stack": info.Stack, "name": info.Name, "payload": string(payload), "managed_by": owner}).
+		Rows(goqu.Record{
+			"stack": info.Stack, "name": info.Name, "docker_id": info.DockerID,
+			"payload": string(payload), "managed_by": owner,
+		}).
 		OnConflict(goqu.DoNothing()))
 	if err != nil || inserted {
 		return inserted, err
 	}
-	equal, err := s.payloadMatches(ctx, info, payload, managed)
+	equal, err := s.serviceMatches(ctx, info, payload, managed)
 	if err != nil {
 		return false, err
 	}
@@ -234,20 +237,21 @@ func (s *SQLStore) upsert(ctx context.Context, info domain.Info, managed bool) (
 			Set(goqu.Record{"managed_by": owner}).Where(goqu.Ex{"stack": info.Stack, "name": info.Name, "managed_by": nil}))
 	}
 	update := s.db.Dialect().Update("services").Prepared(true).
-		Set(goqu.Record{"payload": string(payload), "managed_by": owner}).
+		Set(goqu.Record{"docker_id": info.DockerID, "payload": string(payload), "managed_by": owner}).
 		Where(goqu.Ex{"stack": info.Stack, "name": info.Name})
+	changed := goqu.Or(goqu.I("docker_id").Neq(info.DockerID), goqu.I("payload").Neq(string(payload)))
 	if managed {
-		update = update.Where(goqu.Or(goqu.I("payload").Neq(string(payload)), goqu.I("managed_by").IsNull()))
+		update = update.Where(goqu.Or(changed, goqu.I("managed_by").IsNull()))
 	} else {
-		update = update.Where(goqu.I("managed_by").IsNull(), goqu.I("payload").Neq(string(payload)))
+		update = update.Where(goqu.I("managed_by").IsNull(), changed)
 	}
 	return s.executeChange(ctx, update)
 }
 
-// payloadMatches ignores legacy JSON formatting/key order and skips protected GitOps rows.
+// serviceMatches ignores legacy JSON formatting/key order and skips protected GitOps rows.
 // The subsequent write still enforces ownership in SQL; this read is only for change detection.
-func (s *SQLStore) payloadMatches(ctx context.Context, info domain.Info, payload []byte, managed bool) (bool, error) {
-	query := s.db.Dialect().From("services").Prepared(true).Select("payload").
+func (s *SQLStore) serviceMatches(ctx context.Context, info domain.Info, payload []byte, managed bool) (bool, error) {
+	query := s.db.Dialect().From("services").Prepared(true).Select("docker_id", "payload").
 		Where(goqu.Ex{"stack": info.Stack, "name": info.Name})
 	if !managed {
 		query = query.Where(goqu.Ex{"managed_by": nil})
@@ -256,15 +260,18 @@ func (s *SQLStore) payloadMatches(ctx context.Context, info domain.Info, payload
 	if err != nil {
 		return false, err
 	}
-	var raw []byte
+	var raw serviceRow
 	if err = s.db.Get(ctx, &raw, sqlQuery, args...); errors.Is(err, sql.ErrNoRows) {
 		return true, nil
 	}
 	if err != nil {
 		return false, err
 	}
+	if raw.DockerID != info.DockerID {
+		return false, nil
+	}
 	var existing storeInfo
-	if err = json.Unmarshal(raw, &existing); err != nil {
+	if err = json.Unmarshal(raw.Payload, &existing); err != nil {
 		return false, err
 	}
 	normalized, err := json.Marshal(existing, json.FormatNilSliceAsNull(true), json.Deterministic(true))

@@ -16619,15 +16619,22 @@ func (s *EnvironmentVariable) encodeFields(e *jx.Encoder) {
 		e.Str(s.Value)
 	}
 	{
+		if s.ResolvedValue.Set {
+			e.FieldStart("resolved_value")
+			s.ResolvedValue.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("encoded")
 		e.Bool(s.Encoded)
 	}
 }
 
-var jsonFieldsNameOfEnvironmentVariable = [3]string{
+var jsonFieldsNameOfEnvironmentVariable = [4]string{
 	0: "name",
 	1: "value",
-	2: "encoded",
+	2: "resolved_value",
+	3: "encoded",
 }
 
 // Decode decodes EnvironmentVariable from json.
@@ -16663,8 +16670,18 @@ func (s *EnvironmentVariable) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"value\"")
 			}
+		case "resolved_value":
+			if err := func() error {
+				s.ResolvedValue.Reset()
+				if err := s.ResolvedValue.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"resolved_value\"")
+			}
 		case "encoded":
-			requiredBitSet[0] |= 1 << 2
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Bool()
 				s.Encoded = bool(v)
@@ -16685,7 +16702,7 @@ func (s *EnvironmentVariable) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000111,
+		0b00001011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

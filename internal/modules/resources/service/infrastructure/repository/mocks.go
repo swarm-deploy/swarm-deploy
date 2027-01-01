@@ -57,6 +57,22 @@ func (mr *MockStoreMockRecorder) Find(ctx, stackName, serviceName any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Find", reflect.TypeOf((*MockStore)(nil).Find), ctx, stackName, serviceName)
 }
 
+// FindByDockerID mocks base method.
+func (m *MockStore) FindByDockerID(ctx context.Context, id string) (domain.Info, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindByDockerID", ctx, id)
+	ret0, _ := ret[0].(domain.Info)
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// FindByDockerID indicates an expected call of FindByDockerID.
+func (mr *MockStoreMockRecorder) FindByDockerID(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByDockerID", reflect.TypeOf((*MockStore)(nil).FindByDockerID), ctx, id)
+}
+
 // ReadAll mocks base method.
 func (m *MockStore) ReadAll(ctx context.Context) ([]domain.Info, error) {
 	m.ctrl.T.Helper()
