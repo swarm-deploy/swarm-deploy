@@ -5,7 +5,9 @@ import (
 	"io/fs"
 )
 
-//go:embed dist
+// Vite can emit chunks whose names start with an underscore.
+//
+//go:embed all:dist
 var embeddedFiles embed.FS
 
 var FS fs.FS

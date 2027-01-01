@@ -27,6 +27,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 COPY . .
 COPY --from=ui-builder /ui/dist ./ui/dist
 
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go test -count=1 ./ui
+
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 
