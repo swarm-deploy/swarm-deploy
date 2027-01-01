@@ -26,7 +26,7 @@ type ListFilter struct {
 type Store interface {
 	// List returns matching secrets sorted by name and identifier.
 	List(ctx context.Context, filter ListFilter) ([]model.Secret, error)
-	// Find returns a unique match, nil when absent, or an error for ambiguous matches.
+	// Find returns the matching secret or nil when absent.
 	Find(ctx context.Context, filter FindFilter) (*model.Secret, error)
 	// Replace atomically replaces the complete metadata snapshot.
 	Replace(ctx context.Context, secrets []model.Secret) error

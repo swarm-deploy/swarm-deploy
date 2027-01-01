@@ -226,6 +226,26 @@ func TestReplaceUnmanagedSnapshotIsAtomicAndOrderIndependent(t *testing.T) {
 	assert.False(t, changed)
 }
 
+func TestReplaceUnmanagedSnapshotMovesServiceOnNamespaceChange(t *testing.T) {
+	ctx := t.Context()
+	store := NewSQLStore(testutil.OpenSQLite(t))
+	original := domain.Info{Stack: "prod", Name: "api", FullName: "prod_api", DockerID: "api-id"}
+	_, err := store.ReplaceUnmanagedSnapshot(ctx, []domain.Info{original})
+	require.NoError(t, err)
+
+	moved := domain.Info{Stack: "other", Name: "prod_api", FullName: "prod_api", DockerID: "api-id"}
+	changed, err := store.ReplaceUnmanagedSnapshot(ctx, []domain.Info{moved})
+	require.NoError(t, err)
+	assert.True(t, changed)
+	all, err := store.List(ctx, domain.ListFilter{})
+	require.NoError(t, err)
+	assert.Equal(t, []domain.Info{moved}, all)
+
+	changed, err = store.ReplaceUnmanagedSnapshot(ctx, []domain.Info{moved})
+	require.NoError(t, err)
+	assert.False(t, changed)
+}
+
 func TestServiceStoreDecodesLegacyPayload(t *testing.T) {
 	db, err := storage.OpenSQLite(t.Context(), t.TempDir())
 	require.NoError(t, err)

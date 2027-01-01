@@ -3,7 +3,6 @@ package modelstore
 import (
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"time"
 
@@ -73,8 +72,6 @@ func (s *SQLStore) readSecrets(ctx context.Context, dataset *goqu.SelectDataset)
 	return result, nil
 }
 
-const maxLookupMatches = 2
-
 // Find returns metadata for a single matching secret.
 func (s *SQLStore) Find(ctx context.Context, filter FindFilter) (*model.Secret, error) {
 	if filter.ID == "" && filter.Name == "" {
@@ -87,12 +84,9 @@ func (s *SQLStore) Find(ctx context.Context, filter FindFilter) (*model.Secret, 
 	if filter.Name != "" {
 		dataset = dataset.Where(goqu.Ex{"name": filter.Name})
 	}
-	rows, err := s.readSecrets(ctx, dataset.Limit(maxLookupMatches))
+	rows, err := s.readSecrets(ctx, dataset)
 	if err != nil || len(rows) == 0 {
 		return nil, err
-	}
-	if len(rows) > 1 {
-		return nil, errors.New("ambiguous secret filter")
 	}
 	return &rows[0], nil
 }

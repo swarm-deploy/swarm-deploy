@@ -17,7 +17,7 @@ type Store interface {
 	List(ctx context.Context, filter domain.ListFilter) ([]domain.Info, error)
 	// Exists checks for a match without decoding service metadata.
 	Exists(ctx context.Context, filter domain.ExistsFilter) (bool, error)
-	// Find returns a unique match, nil when absent, or an error for ambiguous matches.
+	// Find returns the matching service or nil when absent.
 	Find(ctx context.Context, filter domain.FindFilter) (*domain.Info, error)
 	// ReplaceStackOnce applies the managed stack once per source event, reporting actual changes.
 	ReplaceStackOnce(

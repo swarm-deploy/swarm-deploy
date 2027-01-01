@@ -87,9 +87,7 @@ func (s *SQLStore) Exists(ctx context.Context, filter domain.ExistsFilter) (bool
 	return true, nil
 }
 
-const maxLookupMatches = 2
-
-// Find reads at most two rows to detect ambiguous matches.
+// Find looks up a service by Docker ID or by its stack and name.
 func (s *SQLStore) Find(ctx context.Context, filter domain.FindFilter) (*domain.Info, error) {
 	if filter.Name == "" && filter.DockerID == "" {
 		return nil, nil //nolint:nilnil // An absent lookup key cannot identify a service.
@@ -100,14 +98,13 @@ func (s *SQLStore) Find(ctx context.Context, filter domain.FindFilter) (*domain.
 	}
 	dataset := s.services(stacks, filter.Name, filter.Type)
 	if filter.DockerID != "" {
-		dataset = dataset.Where(goqu.Ex{"docker_id": filter.DockerID})
+		// SQLite needs the partial index predicate to use it for a bound ID.
+		id := goqu.I("docker_id")
+		dataset = dataset.Where(id.Eq(filter.DockerID), id.Neq(""))
 	}
-	rows, err := s.readServices(ctx, dataset.Limit(maxLookupMatches))
+	rows, err := s.readServices(ctx, dataset)
 	if err != nil || len(rows) == 0 {
 		return nil, err
-	}
-	if len(rows) > 1 {
-		return nil, errors.New("ambiguous service filter")
 	}
 	return &rows[0], nil
 }
@@ -182,18 +179,24 @@ func (s *SQLStore) ReplaceUnmanagedSnapshot(ctx context.Context, services []doma
 		if err := validateServices(services, false); err != nil {
 			return err
 		}
+		// Release Docker IDs before inserting services whose namespace changed.
 		deletion := s.db.Dialect().Delete("services").Prepared(true).Where(goqu.Ex{"managed_by": nil})
+		for _, info := range services {
+			deletion = deletion.Where(goqu.Or(goqu.I("stack").Neq(info.Stack), goqu.I("name").Neq(info.Name)))
+		}
+		deleted, deleteErr := s.executeChange(ctx, deletion)
+		if deleteErr != nil {
+			return deleteErr
+		}
+		changed = deleted
 		for _, info := range services {
 			updated, err := s.upsert(ctx, info, false)
 			if err != nil {
 				return err
 			}
 			changed = changed || updated
-			deletion = deletion.Where(goqu.Or(goqu.I("stack").Neq(info.Stack), goqu.I("name").Neq(info.Name)))
 		}
-		deleted, err := s.executeChange(ctx, deletion)
-		changed = changed || deleted
-		return err
+		return nil
 	})
 	return changed && err == nil, err
 }
