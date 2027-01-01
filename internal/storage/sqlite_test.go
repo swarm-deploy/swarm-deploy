@@ -539,7 +539,7 @@ func TestFreshDatabaseEnforcesForeignKeysAndChecks(t *testing.T) {
 	var appliedVersions int
 	require.NoError(t, db.Get(t.Context(), &appliedVersions,
 		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied = 1"))
-	assert.Equal(t, 21, appliedVersions)
+	assert.Equal(t, 22, appliedVersions)
 }
 
 func TestRestartAndRollback(t *testing.T) {
@@ -1024,4 +1024,39 @@ func TestServiceCatalogOwnershipMigrationBackfillsEveryLegacyRow(t *testing.T) {
 	var unowned int
 	require.NoError(t, db.Get(t.Context(), &unowned, "SELECT count(*) FROM services WHERE managed_by IS NULL"))
 	assert.Equal(t, 1, unowned)
+}
+
+func TestServiceDockerIDMigration(t *testing.T) {
+	ctx := t.Context()
+	db, provider := openAtMigration1(t)
+	_, err := provider.UpTo(ctx, 21)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `INSERT INTO services(stack,name,payload,managed_by) VALUES
+		('app','api','{"docker_id":"id-api","spec":{"labels":{"docker_id":"keep"}}}','gitops'),
+		('','worker','{"docker_id":"id-worker","image":"worker:1"}',NULL),
+		('app','legacy','{"image":"legacy:1"}','gitops'),
+		('app','unknown','{"docker_id":""}',NULL)`)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(ctx, 22)
+	require.NoError(t, err)
+	var ids []string
+	require.NoError(t, db.Select(ctx, &ids, "SELECT docker_id FROM services ORDER BY name"))
+	assert.Equal(t, []string{"id-api", "", "", "id-worker"}, ids)
+	var count int
+	require.NoError(t, db.Get(ctx, &count, "SELECT count(*) FROM services WHERE json_type(payload,'$.docker_id') IS NOT NULL"))
+	assert.Zero(t, count)
+	var payload string
+	require.NoError(t, db.Get(ctx, &payload, "SELECT payload FROM services WHERE docker_id='id-api' AND managed_by='gitops'"))
+	assert.JSONEq(t, `{"spec":{"labels":{"docker_id":"keep"}}}`, payload)
+	require.NoError(t, db.Get(ctx, &payload, "SELECT payload FROM services WHERE docker_id='id-worker' AND managed_by IS NULL"))
+	assert.JSONEq(t, `{"image":"worker:1"}`, payload)
+	require.NoError(t, db.Get(ctx, &count, `SELECT count(*) FROM pragma_index_list('services') i
+		JOIN pragma_index_info(i.name) c WHERE c.seqno=0 AND c.name='docker_id'`))
+	assert.Positive(t, count)
+
+	_, err = provider.Down(ctx)
+	require.NoError(t, err)
+	require.NoError(t, db.Get(ctx, &payload, "SELECT payload FROM services WHERE name='api'"))
+	assert.JSONEq(t, `{"docker_id":"id-api","spec":{"labels":{"docker_id":"keep"}}}`, payload)
 }

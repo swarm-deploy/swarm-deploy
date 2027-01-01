@@ -57,19 +57,24 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	}
 
 	var row struct {
-		Stack      string `db:"stack"`
-		Name       string `db:"name"`
-		HasStack   int    `db:"has_stack"`
-		HasName    int    `db:"has_name"`
-		HasManaged int    `db:"has_managed"`
+		Stack       string `db:"stack"`
+		Name        string `db:"name"`
+		DockerID    string `db:"docker_id"`
+		HasDockerID int    `db:"has_docker_id"`
+		HasStack    int    `db:"has_stack"`
+		HasName     int    `db:"has_name"`
+		HasManaged  int    `db:"has_managed"`
 	}
-	require.NoError(t, db.Get(t.Context(), &row, `SELECT stack,name,
+	require.NoError(t, db.Get(t.Context(), &row, `SELECT stack,name,docker_id,
+		json_type(payload,'$.docker_id') IS NOT NULL AS has_docker_id,
 		json_type(payload,'$.stack') IS NOT NULL AS has_stack,
 		json_type(payload,'$.name') IS NOT NULL AS has_name,
 		json_type(payload,'$.managed') IS NOT NULL AS has_managed
 		FROM services WHERE stack='app' AND name='web'`))
 	assert.Equal(t, "app", row.Stack)
 	assert.Equal(t, "web", row.Name)
+	assert.Equal(t, "web-id", row.DockerID)
+	assert.Zero(t, row.HasDockerID)
 	assert.Zero(t, row.HasStack)
 	assert.Zero(t, row.HasName)
 	assert.Zero(t, row.HasManaged)
@@ -79,6 +84,44 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	all, err = store.ReadAll(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []domain.Info{foreign}, all)
+}
+
+func TestServiceStoreDockerIDOnlyChange(t *testing.T) {
+	ctx := t.Context()
+	db, err := storage.OpenSQLite(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	store := NewSQLStore(db)
+	snapshot := []domain.Info{{Stack: "app", Name: "api", DockerID: "original"}}
+	_, err = store.ReplaceUnmanagedSnapshot(ctx, snapshot)
+	require.NoError(t, err)
+	snapshot[0].DockerID = "recreated"
+	changed, err := store.ReplaceUnmanagedSnapshot(ctx, snapshot)
+	require.NoError(t, err)
+	require.True(t, changed)
+	_, found, err := store.FindByDockerID(ctx, "original")
+	require.NoError(t, err)
+	assert.False(t, found)
+	got, found, err := store.FindByDockerID(ctx, "recreated")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, snapshot[0], got)
+
+	changed, err = store.ReplaceStackOnce(ctx, "adopt", "app", snapshot)
+	require.NoError(t, err)
+	require.True(t, changed)
+	snapshot[0].DockerID = "redeployed"
+	changed, err = store.ReplaceStackOnce(ctx, "redeploy", "app", snapshot)
+	require.NoError(t, err)
+	require.True(t, changed)
+	changed, err = store.ReplaceStackOnce(ctx, "unchanged", "app", snapshot)
+	require.NoError(t, err)
+	assert.False(t, changed)
+	got, found, err = store.FindByDockerID(ctx, "redeployed")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, got.Managed)
+	assert.Equal(t, "redeployed", got.DockerID)
 }
 
 func TestServiceStoreReplaceStackRollsBack(t *testing.T) {

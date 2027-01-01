@@ -368,6 +368,30 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.text()).not.toContain("{{.Task.Name}}");
   });
 
+  it("keeps duplicate names independent when filtering, revealing and copying templates", async () => {
+    const environment = [
+      { name: "OTHER", value: "literal", encoded: false },
+      { name: "SECRET", value: btoa("{{.Node.Hostname}}"), resolved_value: btoa("worker1"), encoded: true },
+      { name: "SECRET", value: btoa("{{.Task.Name}}"), resolved_value: btoa("api.1.t1"), encoded: true },
+    ];
+    const wrapper = mountTaskDetails({ ...task(), environment });
+    await selectEnvironment(wrapper);
+    const search = wrapper.get('input[type="search"]');
+    await search.setValue("secret");
+    await wrapper.findAll('[aria-label="Show template for SECRET"]')[0].trigger("click");
+    await wrapper.findAll('[aria-label="Show value for SECRET"]')[0].trigger("click");
+    await search.setValue("");
+
+    expect(wrapper.text()).toContain("{{.Node.Hostname}}");
+    expect(wrapper.text()).not.toContain("{{.Task.Name}}");
+    expect(wrapper.text()).not.toContain("api.1.t1");
+    const copies = wrapper.findAll('[aria-label="Copy value for SECRET"]');
+    await copies[0].trigger("click");
+    expect(writeText).toHaveBeenLastCalledWith("{{.Node.Hostname}}");
+    await copies[1].trigger("click");
+    expect(writeText).toHaveBeenLastCalledWith("api.1.t1");
+  });
+
   it("keeps both forms masked until reveal and decodes whichever is selected", async () => {
     const original = "password-{{.Task.ID}}";
     const environment = [{ name: "SECRET", value: btoa(original), resolved_value: encodedSecret, encoded: true }];
