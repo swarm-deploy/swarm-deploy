@@ -19,7 +19,93 @@ specs:
   - name: keep Aggregation out of its source modules
     packages:
       include:
-        - internal/modules/{deployments,gitops,cluster,alertmanagement}/**
+        - internal/modules/{deployments,gitops,cluster,alertmanagement,resources}/**
     rules:
       forbid:
         - internal/modules/aggregation/**
+
+  - name: keep domain models independent of application and infrastructure
+    packages:
+      include:
+        - internal/modules/**/{domain,model}/**
+    rules:
+      forbid:
+        - internal/modules/**/{application,controller,infrastructure,repository,modelstore}/**
+        - internal/{storage,config,configstore}/**
+        - database/sql
+        - github.com/jmoiron/sqlx
+        - github.com/doug-martin/goqu/v9/**
+
+  - name: keep business modules out of shared packages
+    packages:
+      include:
+        - internal/{shared,swarm,compose,storage,registry,githosting}/**
+    rules:
+      forbid:
+        - internal/modules/**
+
+  - name: keep orchestration and event dispatch out of repositories
+    packages:
+      include:
+        - internal/modules/**/{repository,modelstore}/**
+    rules:
+      forbid:
+        - internal/modules/**/{application,controller,deployer,tools}/**
+        - internal/modules/event/dispatcher/**
+
+  - name: keep repositories within their owning module
+    packages:
+      include:
+        - internal/modules/**/{repository,modelstore}/**
+    rules:
+      forbid:
+        - internal/modules/{owner}/**
+      except:
+        - internal/modules/{owner}/**
+
+  - name: keep Event independent of other modules
+    packages:
+      include:
+        - internal/modules/event/**
+    rules:
+      forbid:
+        - internal/modules/**
+      exempt:
+        - internal/modules/event/**
+
+  - name: keep the deployment pipeline internal to Deployments
+    packages:
+      include:
+        - internal/modules/**
+        - internal/entrypoints/**
+        - internal/usecase/**
+      exclude:
+        - internal/modules/deployments/**
+    rules:
+      forbid:
+        - internal/modules/deployments/deployer/**
+
+  - name: keep persistence, event publication and consumers out of Aggregation
+    packages:
+      include:
+        - internal/modules/aggregation/**
+    rules:
+      forbid:
+        - internal/storage/**
+        - database/sql
+        - github.com/jmoiron/sqlx
+        - github.com/doug-martin/goqu/v9/**
+        - internal/modules/**/{repository,modelstore}/**
+        - internal/modules/{assistant,notifications}/**
+        - internal/modules/event
+        - internal/modules/event/{dispatcher,outbox}/**
+
+  - name: keep concrete infrastructure adapters out of application code
+    packages:
+      include:
+        - internal/modules/**/{application,controller,tools}/**
+    rules:
+      forbid:
+        - internal/modules/**/infrastructure/**
+      exempt:
+        - internal/modules/**/infrastructure/repository/**
