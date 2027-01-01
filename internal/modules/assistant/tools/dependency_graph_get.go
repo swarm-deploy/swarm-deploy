@@ -6,6 +6,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
 	resourcegraph "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/graph"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 // GetDependencyGraph returns service dependency graph built from service metadata.
@@ -36,7 +37,7 @@ func (g *GetDependencyGraph) Definition() routing.ToolDefinition {
 
 // Execute runs dependency_graph_get tool.
 func (g *GetDependencyGraph) Execute(ctx context.Context, _ routing.Request) (routing.Response, error) {
-	services, err := g.services.ReadAll(ctx)
+	services, err := g.services.List(ctx, servicedomain.ListFilter{})
 	if err != nil {
 		return routing.Response{}, err
 	}

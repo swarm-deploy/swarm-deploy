@@ -209,7 +209,7 @@ func TestMessengerAlertDoesNotBelongToSameNamedStack(t *testing.T) {
 		require.NoError(t, alerts.Create(t.Context(), alert))
 	}
 	services := NewMockServicesReader(gomock.NewController(t))
-	services.EXPECT().ReadAll(gomock.Any()).Return([]servicedomain.Info{{Stack: "telegram", Name: "bot"}}, nil)
+	services.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Return([]servicedomain.Info{{Stack: "telegram", Name: "bot"}}, nil)
 	resolver := NewTargetResolve(services, nil, nil, alerts, nil)
 	response, err := resolver.Execute(t.Context(), routing.Request{Payload: targetResolveRequest{Query: "telegram"}})
 	require.NoError(t, err)

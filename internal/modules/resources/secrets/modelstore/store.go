@@ -2,22 +2,32 @@ package modelstore
 
 import (
 	"context"
-	"errors"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
 )
 
-// ErrSecretNotFound indicates that a secret name is absent from the snapshot.
-var ErrSecretNotFound = errors.New("secret not found")
+// FindFilter identifies one secret by Docker ID or name.
+type FindFilter struct {
+	// ID is the exact Docker secret identifier.
+	ID string
+	// Name is the exact Docker secret name.
+	Name string
+}
+
+// ListFilter selects secret metadata in batches.
+type ListFilter struct {
+	// IDs match any listed Docker secret identifier.
+	IDs []string
+	// Names match any listed Docker secret name.
+	Names []string
+}
 
 // Store persists and queries a secret metadata snapshot.
 type Store interface {
-	// List returns all secrets sorted by name and identifier.
-	List(ctx context.Context) ([]model.Secret, error)
-	// GetByID returns a secret by its Docker identifier.
-	GetByID(ctx context.Context, id string) (model.Secret, error)
-	// GetByName returns a secret by its Docker name.
-	GetByName(ctx context.Context, name string) (model.Secret, error)
+	// List returns matching secrets sorted by name and identifier.
+	List(ctx context.Context, filter ListFilter) ([]model.Secret, error)
+	// Find returns the matching secret or nil when absent.
+	Find(ctx context.Context, filter FindFilter) (*model.Secret, error)
 	// Replace atomically replaces the complete metadata snapshot.
 	Replace(ctx context.Context, secrets []model.Secret) error
 }

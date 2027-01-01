@@ -187,8 +187,11 @@ func TestNativeDeploymentCarriesUnresolvedRolloutAcrossDesiredDigests(t *testing
 		assert.Equal(t, []string{"a"}, result.UnresolvedServices)
 	}
 	drain()
-	incident, err := alerts.FindOpenByFingerprint(t.Context(), alertdomain.SyncFailedFingerprint("app"))
+	incident, err := alerts.Find(t.Context(), alertdomain.FindFilter{
+		Status: alertdomain.AlertStatusOpen, Fingerprint: alertdomain.SyncFailedFingerprint("app"),
+	})
 	require.NoError(t, err)
+	require.NotNil(t, incident)
 	assert.EqualValues(t, 2, incident.Occurrences, "only two real failed Attempts")
 	for _, detail := range []string{"service a", "failed-new-task", "state=failed exit_code=1", "application starting", "migration failed: missing table"} {
 		assert.Contains(t, incident.Message, detail)

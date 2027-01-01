@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -31,14 +30,14 @@ func (h *handler) ListAlerts(
 }
 
 func (h *handler) GetAlert(ctx context.Context, params generated.GetAlertParams) (*generated.Alert, error) {
-	alert, err := h.alerts.Get(ctx, params.ID)
-	if errors.Is(err, alertdomain.ErrAlertNotFound) {
-		return nil, withStatusError(http.StatusNotFound, "alert_not_found", "alert not found", err)
-	}
+	alert, err := h.alerts.Find(ctx, alertdomain.FindFilter{ID: params.ID})
 	if err != nil {
 		return nil, fmt.Errorf("get alert: %w", err)
 	}
-	mapped := toGeneratedAlert(alert)
+	if alert == nil {
+		return nil, withStatusError(http.StatusNotFound, "alert_not_found", "alert not found", alertdomain.ErrAlertNotFound)
+	}
+	mapped := toGeneratedAlert(*alert)
 	return &mapped, nil
 }
 

@@ -209,8 +209,11 @@ func TestComposeLoadValidationLifecycle(t *testing.T) {
 	assert.Empty(t, attempts.Deployments)
 
 	drainOutbox(t, ctx, bus)
-	alert, err := alerts.FindOpenByFingerprint(ctx, alertdomain.SyncFailedFingerprint("app"))
+	alert, err := alerts.Find(ctx, alertdomain.FindFilter{
+		Status: alertdomain.AlertStatusOpen, Fingerprint: alertdomain.SyncFailedFingerprint("app"),
+	})
 	require.NoError(t, err)
+	require.NotNil(t, alert)
 	require.NotNil(t, alert)
 	assert.Equal(t, alertdomain.AlertKindSyncFailed, alert.Kind)
 	assert.Equal(t, "validation", alert.FailureStage)
@@ -252,8 +255,9 @@ func TestComposeLoadValidationLifecycle(t *testing.T) {
 	assert.Equal(t, model.SyncStatus(model.SyncStatusSynced), recovered.ServiceSyncStatus("worker"))
 	assert.Equal(t, previous, runtime.Stacks["other"])
 	drainOutbox(t, ctx, bus)
-	resolved, err := alerts.Get(ctx, alert.ID)
+	resolved, err := alerts.Find(ctx, alertdomain.FindFilter{ID: alert.ID})
 	require.NoError(t, err)
+	require.NotNil(t, resolved)
 	assert.Equal(t, alertdomain.AlertStatusResolved, resolved.Status)
 
 	attempts, err = deploymentstore.NewStore(db).List(ctx, deploymentmodel.ListFilter{})

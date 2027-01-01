@@ -46,8 +46,8 @@ type HistoryReader interface {
 type AlertReader interface {
 	// List returns alerts matching the repository-level filter.
 	List(ctx context.Context, filter alertdomain.ListFilter) ([]alertdomain.Alert, error)
-	// Get returns one alert incident by ID.
-	Get(ctx context.Context, id string) (alertdomain.Alert, error)
+	// Find returns the matching incident or nil if absent.
+	Find(ctx context.Context, filter alertdomain.FindFilter) (*alertdomain.Alert, error)
 }
 
 // DeploymentReader reads persisted desired-state deployments, attempts and safe diagnostics.
@@ -117,7 +117,7 @@ type PluginReader interface {
 // ServicesReader reads current service metadata snapshot.
 type ServicesReader interface {
 	// List returns current services metadata snapshot.
-	ReadAll(ctx context.Context) ([]servicemodel.Info, error)
+	List(ctx context.Context, filter servicemodel.ListFilter) ([]servicemodel.Info, error)
 }
 
 // RecommendationsReader reads stored recommendations.

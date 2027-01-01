@@ -171,10 +171,13 @@ func TestSubscriberServiceDriftLifecycle(t *testing.T) {
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "missing", Event: &events.ServiceMissed{
 		StackName: "payments", ServiceName: "api", Commit: "two",
 	}}))
-	original, err := store.FindOpenByFingerprint(ctx, domain.ServiceDriftFingerprint("payments", "api"))
+	original, err := store.Find(ctx, domain.FindFilter{
+		Status: domain.AlertStatusOpen, Fingerprint: domain.ServiceDriftFingerprint("payments", "api"),
+	})
 	require.NoError(t, err)
+	require.NotNil(t, original)
 	original.Title = "Existing incident title"
-	require.NoError(t, store.Update(ctx, original))
+	require.NoError(t, store.Update(ctx, *original))
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "drifted-again", Event: &events.ServiceDrifted{
 		StackName: "payments", ServiceName: "api", Commit: "three", Reason: "replica count differs",
 	}}))
@@ -275,19 +278,22 @@ func TestSubscriberTemporaryFailureThresholdAndRecovery(t *testing.T) {
 		{ID: "failure-2", Event: failure},
 	} {
 		require.NoError(t, subscriber.Handle(ctx, event))
-		_, err := store.FindOpenByFingerprint(ctx, fingerprint)
-		require.ErrorIs(t, err, domain.ErrAlertNotFound, event.ID)
+		missing, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
+		require.NoError(t, err)
+		require.Nil(t, missing, event.ID)
 	}
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "failure-3", Event: failure}))
-	opened, err := store.FindOpenByFingerprint(ctx, fingerprint)
+	opened, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: fingerprint})
 	require.NoError(t, err)
+	require.NotNil(t, opened)
 	assert.EqualValues(t, 3, opened.Occurrences)
 	assert.Equal(t, "failure-3", opened.OpenEventID)
 
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "failure-4", Event: failure}))
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{ID: "recovery", Event: success}))
-	resolved, err := store.Get(ctx, opened.ID)
+	resolved, err := store.Find(ctx, domain.FindFilter{ID: opened.ID})
 	require.NoError(t, err)
+	require.NotNil(t, resolved)
 	assert.Equal(t, domain.AlertStatusResolved, resolved.Status)
 	assert.EqualValues(t, 4, resolved.Occurrences)
 	assert.Equal(t, "failure-4", resolved.LatestEventID)

@@ -1051,9 +1051,8 @@ func TestServiceDockerIDMigration(t *testing.T) {
 	assert.JSONEq(t, `{"spec":{"labels":{"docker_id":"keep"}}}`, payload)
 	require.NoError(t, db.Get(ctx, &payload, "SELECT payload FROM services WHERE docker_id='id-worker' AND managed_by IS NULL"))
 	assert.JSONEq(t, `{"image":"worker:1"}`, payload)
-	require.NoError(t, db.Get(ctx, &count, `SELECT count(*) FROM pragma_index_list('services') i
-		JOIN pragma_index_info(i.name) c WHERE c.seqno=0 AND c.name='docker_id'`))
-	assert.Positive(t, count)
+	_, err = db.Exec(ctx, `INSERT INTO services(stack,name,payload,docker_id) VALUES ('other','api','{}','id-api')`)
+	require.ErrorContains(t, err, "UNIQUE constraint failed: services.docker_id")
 
 	_, err = provider.Down(ctx)
 	require.NoError(t, err)

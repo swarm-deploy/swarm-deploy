@@ -238,7 +238,7 @@ func TestEmbeddingRepositoryRestoresRAGIndexAfterDatabaseReopen(t *testing.T) {
 	reopened := NewEmbeddingRepository(reopenedDB)
 	ctrl := gomock.NewController(t)
 	serviceStore := rag.NewMockServiceStore(ctrl)
-	serviceStore.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()
+	serviceStore.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Return(services, nil).AnyTimes()
 	observer := rag.NewMockObserver(ctrl)
 	observer.EXPECT().RecordIndexRestore("success", len(services), gomock.Any(), updatedAt)
 	index := rag.NewIndex()

@@ -220,7 +220,7 @@ func TestModelRequestDiagnosticsUseEffectiveRequestWithoutContent(t *testing.T) 
 
 func TestPendingOperationPromptGuardRunsBeforePendingHandling(t *testing.T) {
 	store := operations.NewMockServiceStore(gomock.NewController(t))
-	store.EXPECT().ReadAll(gomock.Any()).Return([]servicedomain.Info{{Stack: "core", Name: "api"}}, nil).AnyTimes()
+	store.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Return([]servicedomain.Info{{Stack: "core", Name: "api"}}, nil).AnyTimes()
 	checker := guard.NewInjectionChecker()
 	flow := operations.NewFlow(operations.Config{
 		Localizer:      testEngineTexts(t, "en"),

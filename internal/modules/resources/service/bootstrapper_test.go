@@ -69,7 +69,7 @@ func TestBootstrapImportsOrdinaryServicesOnce(t *testing.T) {
 			publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).Return(nil).Times(1)
 			bootstrap := NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager, Images: images, Configs: configs}, enrichment.NewExtractor()))
 			bootstrap.Run(t.Context())
-			all, err := store.ReadAll(t.Context())
+			all, err := store.List(t.Context(), domain.ListFilter{})
 			require.NoError(t, err)
 			require.Len(t, all, 1)
 			assert.Equal(t, "docker-id", all[0].DockerID)
@@ -107,7 +107,7 @@ func TestBootstrapFailuresPreserveCatalog(t *testing.T) {
 				publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).Return(assert.AnError)
 			}
 			NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager}, enrichment.NewExtractor())).Run(t.Context())
-			all, err := store.ReadAll(t.Context())
+			all, err := store.List(t.Context(), domain.ListFilter{})
 			require.NoError(t, err)
 			assert.Equal(t, old, all)
 		})
@@ -127,13 +127,13 @@ func TestBootstrapSnapshotAndOutboxDeliveryAreAtomic(t *testing.T) {
 	manager.EXPECT().ListServices(gomock.Any(), swarm.ListServicesFilter{}).Return(nil, nil)
 	publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).DoAndReturn(
 		func(ctx context.Context, _ events.Event) error {
-			all, readErr := store.ReadAll(ctx)
+			all, readErr := store.List(ctx, domain.ListFilter{})
 			require.NoError(t, readErr)
 			assert.Empty(t, all, "publisher must observe the replacement in the same transaction")
 			return nil
 		})
 	NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager}, enrichment.NewExtractor())).Run(t.Context())
-	all, err := store.ReadAll(t.Context())
+	all, err := store.List(t.Context(), domain.ListFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, all)
 }
@@ -160,9 +160,9 @@ func TestBootstrapEnrichmentUsesListedMetadata(t *testing.T) {
 	}, nil)
 	publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).Return(nil)
 	NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager, Images: images}, enrichment.NewExtractor())).Run(t.Context())
-	info, found, err := store.Find(t.Context(), "app", "api")
+	info, err := store.Find(t.Context(), domain.FindFilter{Stack: "app", Name: "api"})
 	require.NoError(t, err)
-	require.True(t, found)
+	require.NotNil(t, info)
 	assert.Equal(t, "API from service labels", info.Description)
 	assert.Equal(t, "monitoring", string(info.Type))
 	assert.Equal(t, "https://github.com/acme/api", info.RepositoryURL)
@@ -212,7 +212,7 @@ func TestBootstrapSharesOneDeadlineAcrossDiscoveryEnrichmentAndApplication(t *te
 	publisher.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).DoAndReturn(
 		func(ctx context.Context, _ events.Event) error {
 			checkDeadline(ctx)
-			all, readErr := store.ReadAll(ctx)
+			all, readErr := store.List(ctx, domain.ListFilter{})
 			require.NoError(t, readErr)
 			assert.Len(t, all, 2)
 			return nil
@@ -288,7 +288,7 @@ func TestBootstrapCancellationDiscardsIncompleteSnapshot(t *testing.T) {
 						func(callCtx context.Context, _ events.Event) error { stop(callCtx); return callCtx.Err() })
 				}
 				NewBootstrapper(application.NewCatalog(store, deploymentstore.NewStore(db), db, publisher, &swarm.Swarm{Services: manager, Images: images, Configs: configs}, enrichment.NewExtractor())).Run(ctx)
-				all, err := store.ReadAll(t.Context())
+				all, err := store.List(t.Context(), domain.ListFilter{})
 				require.NoError(t, err)
 				assert.Equal(t, old, all)
 			})

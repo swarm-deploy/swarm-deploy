@@ -10,6 +10,7 @@ import (
 	"github.com/distribution/reference"
 	"github.com/opencontainers/go-digest"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/imagepin"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
@@ -130,7 +131,10 @@ func (p *ServiceImagePinner) Publish(
 }
 
 func (p *ServiceImagePinner) requireService(ctx context.Context, stack, service string) error {
-	_, found, err := p.catalog.Find(ctx, stack, service)
+	if service == "" {
+		return fmt.Errorf("%w: %s/%s", ErrServiceNotFound, stack, service)
+	}
+	found, err := p.catalog.Exists(ctx, servicedomain.ExistsFilter{Stack: stack, Name: service})
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrServiceCatalogUnavailable, err)
 	}

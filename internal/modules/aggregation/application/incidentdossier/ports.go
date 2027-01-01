@@ -14,8 +14,8 @@ import (
 
 // AlertReader reads persisted operational incidents without mutating alert state.
 type AlertReader interface {
-	// Get returns one persisted alert by ID.
-	Get(ctx context.Context, id string) (alertdomain.Alert, error)
+	// Find returns the matching incident or nil if absent.
+	Find(ctx context.Context, filter alertdomain.FindFilter) (*alertdomain.Alert, error)
 	// List returns persisted alerts matching filter.
 	List(ctx context.Context, filter alertdomain.ListFilter) ([]alertdomain.Alert, error)
 }

@@ -6,30 +6,34 @@ import (
 	"net/http"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 func (h *handler) GetService(
 	ctx context.Context,
 	params generated.GetServiceParams,
 ) (*generated.ServiceStatusResponse, error) {
-	info, ok, err := h.services.Find(ctx, params.Stack, params.Service)
+	if params.Service == "" {
+		return nil, withStatusError(http.StatusNotFound, "service_not_found", "service not found", nil)
+	}
+	info, err := h.services.Find(ctx, servicedomain.FindFilter{Stack: params.Stack, Name: params.Service})
 	if err != nil {
 		return nil, err
 	}
-	if ok {
-		resolvedSecrets, resolveErr := h.secretRelations.ResolveServiceSecrets(ctx, info)
-		if resolveErr != nil {
-			slog.ErrorContext(
-				ctx,
-				"failed to resolve service secrets",
-				slog.String("stack", params.Stack),
-				slog.String("service", params.Service),
-				slog.Any("error", resolveErr),
-			)
-		}
-
-		return toGeneratedServiceStatusFromInfo(info, resolvedSecrets), nil
+	if info == nil {
+		return nil, withStatusError(http.StatusNotFound, "service_not_found", "service not found", nil)
 	}
 
-	return nil, withStatusError(http.StatusNotFound, "service_not_found", "service not found", nil)
+	resolvedSecrets, resolveErr := h.secretRelations.ResolveServiceSecrets(ctx, *info)
+	if resolveErr != nil {
+		slog.ErrorContext(
+			ctx,
+			"failed to resolve service secrets",
+			slog.String("stack", params.Stack),
+			slog.String("service", params.Service),
+			slog.Any("error", resolveErr),
+		)
+	}
+
+	return toGeneratedServiceStatusFromInfo(*info, resolvedSecrets), nil
 }

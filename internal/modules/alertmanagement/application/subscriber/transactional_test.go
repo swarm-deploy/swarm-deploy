@@ -127,8 +127,9 @@ func TestTransactionalSubscriberAccumulatesTypedFindingsUntilResolution(t *testi
 		assert.Equal(t, alertID, alerts[0].ID)
 		assert.Equal(t, wantFindings[:step.count], alerts[0].Findings)
 	}
-	alert, err := repo.Get(ctx, alertID)
+	alert, err := repo.Find(ctx, domain.FindFilter{ID: alertID})
 	require.NoError(t, err)
+	require.NotNil(t, alert)
 	assert.Equal(t, domain.AlertStatusResolved, alert.Status)
 	assert.Equal(t, wantFindings, alert.Findings)
 }
@@ -259,8 +260,11 @@ func TestProcessInterruptionWaitsForOneRecoveryAttemptAndResolvesOnSuccess(t *te
 			StackName: "app", Reason: events.DeployInterruptReasonProcessInterrupted,
 		},
 	}))
-	_, err := store.FindOpenByFingerprint(ctx, domain.SyncFailedFingerprint("app"))
-	require.ErrorIs(t, err, domain.ErrAlertNotFound)
+	missing, err := store.Find(ctx, domain.FindFilter{
+		Status: domain.AlertStatusOpen, Fingerprint: domain.SyncFailedFingerprint("app"),
+	})
+	require.NoError(t, err)
+	require.Nil(t, missing)
 
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{
 		ID: "retry-interrupted", OccurredAt: at.Add(time.Second),
@@ -268,8 +272,11 @@ func TestProcessInterruptionWaitsForOneRecoveryAttemptAndResolvesOnSuccess(t *te
 			StackName: "app", Reason: events.DeployInterruptReasonProcessInterrupted,
 		},
 	}))
-	opened, err := store.FindOpenByFingerprint(ctx, domain.SyncFailedFingerprint("app"))
+	opened, err := store.Find(ctx, domain.FindFilter{
+		Status: domain.AlertStatusOpen, Fingerprint: domain.SyncFailedFingerprint("app"),
+	})
 	require.NoError(t, err)
+	require.NotNil(t, opened)
 	assert.EqualValues(t, 2, opened.Occurrences)
 	assert.Equal(t, "Synchronization outcome unknown", opened.Title)
 	assert.Equal(t, "Deployment outcome is unknown after interruption during an unknown stage. No detailed diagnostic was recorded.",
@@ -279,8 +286,9 @@ func TestProcessInterruptionWaitsForOneRecoveryAttemptAndResolvesOnSuccess(t *te
 		ID: "success", OccurredAt: at.Add(2 * time.Second),
 		Event: &events.DeploySuccess{DeployEvent: events.DeployEvent{StackName: "app"}},
 	}))
-	resolved, err := store.Get(ctx, opened.ID)
+	resolved, err := store.Find(ctx, domain.FindFilter{ID: opened.ID})
 	require.NoError(t, err)
+	require.NotNil(t, resolved)
 	assert.Equal(t, domain.AlertStatusResolved, resolved.Status)
 }
 

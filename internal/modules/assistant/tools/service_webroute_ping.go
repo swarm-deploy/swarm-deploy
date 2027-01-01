@@ -86,7 +86,11 @@ func (p *PingWebRoutes) Execute(ctx context.Context, request routing.Request) (r
 		return routing.Response{}, err
 	}
 
-	services, err := p.services.ReadAll(ctx)
+	filter := servicedomain.ListFilter{Name: serviceName}
+	if stackName != "" {
+		filter.Stacks = []string{stackName}
+	}
+	services, err := p.services.List(ctx, filter)
 	if err != nil {
 		return routing.Response{}, err
 	}
@@ -125,19 +129,8 @@ func parsePingWebRoutesParams(request pingWebRoutesRequest) (string, string, err
 }
 
 func findTargetService(
-	serviceRows []servicedomain.Info, serviceName string, stackName string,
+	matches []servicedomain.Info, serviceName string, stackName string,
 ) (servicedomain.Info, error) {
-	matches := make([]servicedomain.Info, 0)
-	for _, row := range serviceRows {
-		if row.Name != serviceName {
-			continue
-		}
-		if stackName != "" && row.Stack != stackName {
-			continue
-		}
-		matches = append(matches, row)
-	}
-
 	if len(matches) == 0 {
 		if stackName != "" {
 			return servicedomain.Info{}, fmt.Errorf("service %q in stack %q not found", serviceName, stackName)

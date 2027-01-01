@@ -73,14 +73,14 @@ func (h *Handler) latestServiceSuggestion(
 func (h *Handler) latestAlertSuggestion(
 	ctx context.Context,
 ) (generated.AssistantSuggestion, bool, error) {
-	latest, err := h.alerts.FindLatestByOpenedAt(ctx)
-	if errors.Is(err, alertdomain.ErrAlertNotFound) {
-		return generated.AssistantSuggestion{}, false, nil
-	}
+	latest, err := h.alerts.List(ctx, alertdomain.ListFilter{OrderByOpenedAt: true, Limit: 1})
 	if err != nil {
 		return generated.AssistantSuggestion{}, false, err
 	}
-	suggestion, ok := assistantAlertSuggestion(h.localizer, latest)
+	if len(latest) == 0 {
+		return generated.AssistantSuggestion{}, false, nil
+	}
+	suggestion, ok := assistantAlertSuggestion(h.localizer, latest[0])
 	return suggestion, ok, nil
 }
 

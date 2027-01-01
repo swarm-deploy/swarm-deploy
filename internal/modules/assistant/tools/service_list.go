@@ -8,6 +8,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/tools/routing"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
 
@@ -101,16 +102,17 @@ func (l *ServiceList) Execute(ctx context.Context, request routing.Request) (rou
 		return routing.Response{}, err
 	}
 
-	services, err := l.services.ReadAll(ctx)
+	filter := servicedomain.ListFilter{}
+	if params.Stack != "" {
+		filter.Stacks = []string{params.Stack}
+	}
+	services, err := l.services.List(ctx, filter)
 	if err != nil {
 		return routing.Response{}, fmt.Errorf("list service catalog: %w", err)
 	}
 
 	items := make([]serviceListItem, 0, len(services))
 	for _, service := range services {
-		if params.Stack != "" && service.Stack != params.Stack {
-			continue
-		}
 		items = append(items, serviceListItem{
 			DockerID: service.DockerID, FullName: service.FullName, Managed: service.Managed,
 			Stack:       service.Stack,

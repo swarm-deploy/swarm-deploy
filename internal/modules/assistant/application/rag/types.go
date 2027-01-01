@@ -11,8 +11,8 @@ import (
 
 // ServiceStore provides access to current service metadata.
 type ServiceStore interface {
-	// ReadAll returns service metadata rows.
-	ReadAll(context.Context) ([]servicedomain.Info, error)
+	// List returns matching service metadata rows.
+	List(context.Context, servicedomain.ListFilter) ([]servicedomain.Info, error)
 }
 
 // Observer records retrieval/indexing telemetry.

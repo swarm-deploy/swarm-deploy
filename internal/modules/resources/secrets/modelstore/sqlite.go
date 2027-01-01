@@ -2,9 +2,7 @@ package modelstore
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"time"
 
@@ -37,16 +35,30 @@ type secretRow struct {
 // NewSQLStore creates a metadata repository.
 func NewSQLStore(db storage.Database) *SQLStore { return &SQLStore{db: db} }
 
+func (s *SQLStore) secrets() *goqu.SelectDataset {
+	return s.db.Dialect().From("secret_metadata").Prepared(true).
+		Select("id", "name", "created_at", "updated_at", "payload")
+}
+
 // List returns metadata in stable name/ID order.
-func (s *SQLStore) List(ctx context.Context) ([]model.Secret, error) {
-	query, _, err := s.db.Dialect().From("secret_metadata").Prepared(true).
-		Select("id", "name", "created_at", "updated_at", "payload").
-		Order(goqu.I("name").Asc(), goqu.I("id").Asc()).ToSQL()
+func (s *SQLStore) List(ctx context.Context, filter ListFilter) ([]model.Secret, error) {
+	dataset := s.secrets()
+	if len(filter.IDs) > 0 {
+		dataset = dataset.Where(goqu.I("id").In(filter.IDs))
+	}
+	if len(filter.Names) > 0 {
+		dataset = dataset.Where(goqu.I("name").In(filter.Names))
+	}
+	return s.readSecrets(ctx, dataset.Order(goqu.I("name").Asc(), goqu.I("id").Asc()))
+}
+
+func (s *SQLStore) readSecrets(ctx context.Context, dataset *goqu.SelectDataset) ([]model.Secret, error) {
+	query, args, err := dataset.ToSQL()
 	if err != nil {
 		return nil, err
 	}
 	var rows []secretRow
-	if err = s.db.Select(ctx, &rows, query); err != nil {
+	if err = s.db.Select(ctx, &rows, query, args...); err != nil {
 		return nil, err
 	}
 	result := make([]model.Secret, 0, len(rows))
@@ -60,31 +72,23 @@ func (s *SQLStore) List(ctx context.Context) ([]model.Secret, error) {
 	return result, nil
 }
 
-// GetByID returns metadata for one Docker secret by ID.
-func (s *SQLStore) GetByID(ctx context.Context, id string) (model.Secret, error) {
-	return s.getBy(ctx, goqu.Ex{"id": id})
-}
-
-// GetByName returns metadata for one Docker secret by name.
-func (s *SQLStore) GetByName(ctx context.Context, name string) (model.Secret, error) {
-	return s.getBy(ctx, goqu.Ex{"name": name})
-}
-
-func (s *SQLStore) getBy(ctx context.Context, where goqu.Ex) (model.Secret, error) {
-	query, args, err := s.db.Dialect().From("secret_metadata").Prepared(true).
-		Select("id", "name", "created_at", "updated_at", "payload").Where(where).ToSQL()
-	if err != nil {
-		return model.Secret{}, err
+// Find returns metadata for a single matching secret.
+func (s *SQLStore) Find(ctx context.Context, filter FindFilter) (*model.Secret, error) {
+	if filter.ID == "" && filter.Name == "" {
+		return nil, nil //nolint:nilnil // An absent lookup key cannot identify a secret.
 	}
-	var row secretRow
-	err = s.db.Get(ctx, &row, query, args...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return model.Secret{}, ErrSecretNotFound
+	dataset := s.secrets()
+	if filter.ID != "" {
+		dataset = dataset.Where(goqu.Ex{"id": filter.ID})
 	}
-	if err != nil {
-		return model.Secret{}, err
+	if filter.Name != "" {
+		dataset = dataset.Where(goqu.Ex{"name": filter.Name})
 	}
-	return buildSecret(row)
+	rows, err := s.readSecrets(ctx, dataset)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], nil
 }
 
 // Replace atomically replaces the observed snapshot.

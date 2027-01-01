@@ -2,6 +2,7 @@ package incidentdossier_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -198,6 +199,16 @@ func TestBuilderServiceScopeExcludesNeighborServiceDeploymentsAndSupportsPreTarg
 			Status: alertdomain.AlertStatusOpen, Title: "Payments alert",
 			Message: "failing health", Occurrences: 1, OpenedAt: now, UpdatedAt: now,
 		}))
+
+		// A global limit before service matching used to hide this incident.
+		for i := range 50 {
+			id := fmt.Sprintf("other-%d", i)
+			require.NoError(t, alertStore.Create(t.Context(), alertdomain.Alert{
+				ID: id, Fingerprint: id, Kind: alertdomain.AlertKindSyncFailed,
+				ResourceType: alertdomain.ResourceTypeService, ResourceID: "other/" + id,
+				Status: alertdomain.AlertStatusOpen, OpenedAt: now, UpdatedAt: now.Add(time.Minute),
+			}))
+		}
 
 		dossier, buildErr := builder.Build(t.Context(), incidentdossier.Request{
 			Service: "payments",

@@ -20,7 +20,6 @@ const (
 	maxTimelineEvents       = 24
 	scopeDeploymentLimit    = 3
 	scopeAlertLimit         = 10
-	scopeServiceAlertLimit  = 50
 	scopeResourceIDCapacity = 2
 	timelineTailOffset      = 2
 )
@@ -164,19 +163,18 @@ func (b *Builder) Build(ctx context.Context, req Request) (Dossier, error) {
 
 func (b *Builder) loadAnchorAlerts(ctx context.Context, ids []string, state *buildState) {
 	for _, id := range cleanUniqueIDs(ids, maxDossierAlerts) {
-		item, err := b.alerts.Get(ctx, id)
+		item, err := b.alerts.Find(ctx, alertdomain.FindFilter{ID: id})
 		if err != nil {
-			if errors.Is(err, alertdomain.ErrAlertNotFound) {
-				state.alertsSource.recordOK()
-				state.missingAlerts = append(state.missingAlerts, id)
-			} else {
-				state.alertsSource.recordErr(err)
-				state.failedAlerts = append(state.failedAlerts, id)
-			}
+			state.alertsSource.recordErr(err)
+			state.failedAlerts = append(state.failedAlerts, id)
 			continue
 		}
 		state.alertsSource.recordOK()
-		state.alertsByID[item.ID] = item
+		if item == nil {
+			state.missingAlerts = append(state.missingAlerts, id)
+			continue
+		}
+		state.alertsByID[item.ID] = *item
 	}
 }
 
@@ -447,23 +445,16 @@ func (b *Builder) discoverServiceAlertsWithoutStack(
 	state *buildState,
 ) {
 	found, err := b.alerts.List(ctx, alertdomain.ListFilter{
-		Status:       alertdomain.AlertStatusOpen,
-		ResourceType: alertdomain.ResourceTypeService,
-		Limit:        scopeServiceAlertLimit,
+		Status:      alertdomain.AlertStatusOpen,
+		ServiceName: service,
+		Limit:       maxDossierAlerts,
 	})
 	if err != nil {
 		state.alertsSource.recordErr(err)
 		return
 	}
 	state.alertsSource.recordOK()
-	for _, item := range found {
-		if len(state.alertsByID) >= maxDossierAlerts {
-			break
-		}
-		if alertMatchesServiceName(item.ResourceID, service) {
-			state.alertsByID[item.ID] = item
-		}
-	}
+	addBoundedAlerts(state.alertsByID, found)
 }
 
 func addBoundedAlerts(target map[string]alertdomain.Alert, items []alertdomain.Alert) {
@@ -473,14 +464,6 @@ func addBoundedAlerts(target map[string]alertdomain.Alert, items []alertdomain.A
 		}
 		target[item.ID] = item
 	}
-}
-
-func alertMatchesServiceName(resourceID, service string) bool {
-	if resourceID == service {
-		return true
-	}
-	_, svc, ok := strings.Cut(resourceID, "/")
-	return ok && svc == service
 }
 
 func (b *Builder) correlateAlertsForDeployments(ctx context.Context, state *buildState) {

@@ -33,7 +33,7 @@ import (
 func serviceStore(t *testing.T, services []servicedomain.Info) *operations.MockServiceStore {
 	t.Helper()
 	store := operations.NewMockServiceStore(gomock.NewController(t, gomock.WithOverridableExpectations()))
-	store.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()
+	store.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Return(services, nil).AnyTimes()
 	return store
 }
 
@@ -41,7 +41,7 @@ func observedServiceStore(t *testing.T, services []servicedomain.Info) (*operati
 	t.Helper()
 	store := serviceStore(t, services)
 	calls := &atomic.Int64{}
-	store.EXPECT().ReadAll(gomock.Any()).DoAndReturn(func(context.Context) ([]servicedomain.Info, error) {
+	store.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).DoAndReturn(func(context.Context, servicedomain.ListFilter) ([]servicedomain.Info, error) {
 		calls.Add(1)
 		return services, nil
 	}).AnyTimes()
@@ -400,7 +400,7 @@ func TestServiceChatCreatesReadOnlyAfterBusy(t *testing.T) {
 
 func TestServiceChatSkipsRetrievalForSmallTalk(t *testing.T) {
 	store := serviceStore(t, []servicedomain.Info{{Name: "api", Stack: "app", Image: "example/api:v1"}})
-	store.EXPECT().ReadAll(gomock.Any()).Times(0)
+	store.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Times(0)
 	ctrl := gomock.NewController(t)
 	completer := domain.NewMockCompleter(ctrl)
 

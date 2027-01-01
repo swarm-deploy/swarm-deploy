@@ -10,6 +10,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 )
 
@@ -30,20 +31,28 @@ type serviceRow struct {
 // NewSQLStore creates a service repository.
 func NewSQLStore(db storage.Database) *SQLStore { return &SQLStore{db: db} }
 
-// ReadAll returns the service catalog in stack/name order.
-func (s *SQLStore) ReadAll(ctx context.Context) ([]domain.Info, error) {
-	return s.readServices(ctx, s.db.Dialect().From("services").
-		Order(goqu.I("stack").Asc(), goqu.I("name").Asc()))
+func (s *SQLStore) services(stacks []string, name string, serviceType stype.Type) *goqu.SelectDataset {
+	dataset := s.db.Dialect().From("services").Prepared(true)
+	if len(stacks) > 0 {
+		dataset = dataset.Where(goqu.I("stack").In(stacks))
+	}
+	if name != "" {
+		dataset = dataset.Where(goqu.Ex{"name": name})
+	}
+	if serviceType != "" {
+		dataset = dataset.Where(goqu.Func("json_extract", goqu.I("payload"), "$.type").Eq(serviceType))
+	}
+	return dataset
 }
 
-// ReadByStack returns only exact stack matches in service-name order.
-func (s *SQLStore) ReadByStack(ctx context.Context, stack string) ([]domain.Info, error) {
-	return s.readServices(ctx, s.db.Dialect().From("services").
-		Where(goqu.Ex{"stack": stack}).Order(goqu.I("name").Asc()))
+// List returns matching services in stack and name order.
+func (s *SQLStore) List(ctx context.Context, filter domain.ListFilter) ([]domain.Info, error) {
+	dataset := s.services(filter.Stacks, filter.Name, filter.Type)
+	return s.readServices(ctx, dataset.Order(goqu.I("stack").Asc(), goqu.I("name").Asc()))
 }
 
 func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset) ([]domain.Info, error) {
-	query, args, err := dataset.Prepared(true).Select("stack", "name", "docker_id", "payload", "managed_by").ToSQL()
+	query, args, err := dataset.Select("stack", "name", "docker_id", "payload", "managed_by").ToSQL()
 	if err != nil {
 		return nil, err
 	}
@@ -62,13 +71,9 @@ func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset
 	return result, nil
 }
 
-// StackExists checks identity without loading or decoding service payloads.
-func (s *SQLStore) StackExists(ctx context.Context, stack string) (bool, error) {
-	if stack == "" {
-		return false, nil
-	}
-	query, args, err := s.db.Dialect().From("services").Prepared(true).
-		Select(goqu.V(1)).Where(goqu.Ex{"stack": stack}).Limit(1).ToSQL()
+// Exists checks for a match without decoding service metadata.
+func (s *SQLStore) Exists(ctx context.Context, filter domain.ExistsFilter) (bool, error) {
+	query, args, err := s.services([]string{filter.Stack}, filter.Name, "").Select(goqu.V(1)).Limit(1).ToSQL()
 	if err != nil {
 		return false, err
 	}
@@ -82,25 +87,26 @@ func (s *SQLStore) StackExists(ctx context.Context, stack string) (bool, error) 
 	return true, nil
 }
 
-// Find returns one catalog entry by stack and service name.
-func (s *SQLStore) Find(ctx context.Context, stack, name string) (domain.Info, bool, error) {
-	return s.findOne(ctx, s.db.Dialect().From("services").Where(goqu.Ex{"stack": stack, "name": name}))
-}
-
-// FindByDockerID skips legacy entries without a Docker identity.
-func (s *SQLStore) FindByDockerID(ctx context.Context, id string) (domain.Info, bool, error) {
-	if id == "" {
-		return domain.Info{}, false, nil
+// Find looks up a service by Docker ID or by its stack and name.
+func (s *SQLStore) Find(ctx context.Context, filter domain.FindFilter) (*domain.Info, error) {
+	if filter.Name == "" && filter.DockerID == "" {
+		return nil, nil //nolint:nilnil // An absent lookup key cannot identify a service.
 	}
-	return s.findOne(ctx, s.db.Dialect().From("services").Where(goqu.Ex{"docker_id": id}))
-}
-
-func (s *SQLStore) findOne(ctx context.Context, query *goqu.SelectDataset) (domain.Info, bool, error) {
-	rows, err := s.readServices(ctx, query.Limit(1))
+	var stacks []string
+	if filter.Name != "" || filter.Stack != "" {
+		stacks = []string{filter.Stack}
+	}
+	dataset := s.services(stacks, filter.Name, filter.Type)
+	if filter.DockerID != "" {
+		// SQLite needs the partial index predicate to use it for a bound ID.
+		id := goqu.I("docker_id")
+		dataset = dataset.Where(id.Eq(filter.DockerID), id.Neq(""))
+	}
+	rows, err := s.readServices(ctx, dataset)
 	if err != nil || len(rows) == 0 {
-		return domain.Info{}, false, err
+		return nil, err
 	}
-	return rows[0], true, nil
+	return &rows[0], nil
 }
 
 // ReplaceStackOnce applies the managed stack once per source event, reporting catalog changes.
@@ -173,18 +179,24 @@ func (s *SQLStore) ReplaceUnmanagedSnapshot(ctx context.Context, services []doma
 		if err := validateServices(services, false); err != nil {
 			return err
 		}
+		// Release Docker IDs before inserting services whose namespace changed.
 		deletion := s.db.Dialect().Delete("services").Prepared(true).Where(goqu.Ex{"managed_by": nil})
+		for _, info := range services {
+			deletion = deletion.Where(goqu.Or(goqu.I("stack").Neq(info.Stack), goqu.I("name").Neq(info.Name)))
+		}
+		deleted, deleteErr := s.executeChange(ctx, deletion)
+		if deleteErr != nil {
+			return deleteErr
+		}
+		changed = deleted
 		for _, info := range services {
 			updated, err := s.upsert(ctx, info, false)
 			if err != nil {
 				return err
 			}
 			changed = changed || updated
-			deletion = deletion.Where(goqu.Or(goqu.I("stack").Neq(info.Stack), goqu.I("name").Neq(info.Name)))
 		}
-		deleted, err := s.executeChange(ctx, deletion)
-		changed = changed || deleted
-		return err
+		return nil
 	})
 	return changed && err == nil, err
 }

@@ -227,8 +227,11 @@ func TestReconcileDriftRecoveryPersistsAndDeliversEvents(t *testing.T) {
 				assert.Equal(t, wantStatus, apiAlerts[0].Status)
 			}
 			if tc.deferred && !tc.retryable {
-				failureAlert, readErr := alerts.FindOpenByFingerprint(ctx, alertdomain.SyncFailedFingerprint("app"))
+				failureAlert, readErr := alerts.Find(ctx, alertdomain.FindFilter{
+					Status: alertdomain.AlertStatusOpen, Fingerprint: alertdomain.SyncFailedFingerprint("app"),
+				})
 				require.NoError(t, readErr)
+				require.NotNil(t, failureAlert)
 				assert.Equal(t, alertdomain.AlertStatusOpen, failureAlert.Status)
 				assert.EqualValues(t, 1, failureAlert.Occurrences)
 			}

@@ -14,6 +14,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/graph"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -65,7 +66,7 @@ func TestNginxGraphFromCatalog(t *testing.T) {
  `)}, nil)
 			bus.EXPECT().Publish(gomock.Any(), &events.ServiceCatalogUpdated{}).Return(nil)
 			require.NoError(t, catalog.ReplaceUnmanagedSnapshot(t.Context()))
-			all, err := store.ReadAll(t.Context())
+			all, err := store.List(t.Context(), servicedomain.ListFilter{})
 			require.NoError(t, err)
 			require.Len(t, all, 5)
 			for _, svc := range all {
@@ -143,7 +144,7 @@ func TestNginxManagedCatalogRefresh(t *testing.T) {
 		DeployEvent: events.DeployEvent{DeploymentID: id, StackName: "edge"},
 	}))
 
-	all, err := store.ReadAll(t.Context())
+	all, err := store.List(t.Context(), servicedomain.ListFilter{})
 	require.NoError(t, err)
 	require.Len(t, all, len(live))
 	nodes := graph.NewBuilder().Build(all).Nodes
@@ -154,7 +155,7 @@ func TestNginxManagedCatalogRefresh(t *testing.T) {
 	assert.Equal(t, "edge_proxy", nodes[2].Name)
 	assert.Equal(t, []string{"edge_api"}, nodes[2].Depends)
 	assert.Equal(t, []string{"edge.test/"}, nodes[2].Endpoints)
-	again, err := store.ReadAll(t.Context())
+	again, err := store.List(t.Context(), servicedomain.ListFilter{})
 	require.NoError(t, err)
 	slices.Reverse(again)
 	assert.Equal(t, nodes, graph.NewBuilder().Build(again).Nodes)

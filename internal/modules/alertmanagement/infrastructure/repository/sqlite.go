@@ -142,53 +142,47 @@ func (s *SQLStore) alertWriteMiss(ctx context.Context, id string, update bool) e
 	return domain.ErrAlertOpenedAtChanged
 }
 
-// Get returns an incident by ID.
-func (s *SQLStore) Get(ctx context.Context, id string) (domain.Alert, error) {
-	query, args, err := s.db.Dialect().From("alerts").Prepared(true).Select(alertColumns...).
-		Where(goqu.Ex{"id": id}).ToSQL()
-	if err != nil {
-		return domain.Alert{}, err
+const maxLookupMatches = 2
+
+// Find reads at most two matching incidents, independently of list pagination.
+func (s *SQLStore) Find(ctx context.Context, filter domain.FindFilter) (*domain.Alert, error) {
+	if filter.ID == "" && filter.Fingerprint == "" {
+		return nil, nil //nolint:nilnil // An absent lookup key cannot identify an incident.
 	}
-	return s.get(ctx, query, args...)
+	dataset := s.alerts(filter.Status)
+	if filter.ID != "" {
+		dataset = dataset.Where(goqu.Ex{"id": filter.ID})
+	}
+	if filter.Fingerprint != "" {
+		dataset = dataset.Where(goqu.Ex{"fingerprint": filter.Fingerprint})
+	}
+	rows, err := s.readAlerts(ctx, dataset.Limit(maxLookupMatches))
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	if len(rows) > 1 {
+		return nil, errors.New("ambiguous alert filter")
+	}
+	return &rows[0], nil
 }
 
-// FindOpenByFingerprint resolves the active incident for a resource.
-func (s *SQLStore) FindOpenByFingerprint(ctx context.Context, fingerprint string) (domain.Alert, error) {
-	query, args, err := s.db.Dialect().From("alerts").Prepared(true).Select(alertColumns...).
-		Where(goqu.Ex{"fingerprint": fingerprint, "status": "open"}).ToSQL()
-	if err != nil {
-		return domain.Alert{}, err
-	}
-	return s.get(ctx, query, args...)
-}
-
-// FindLatestByOpenedAt returns the most recently opened incident regardless of status.
-func (s *SQLStore) FindLatestByOpenedAt(ctx context.Context) (domain.Alert, error) {
-	query, args, err := s.db.Dialect().From("alerts").Prepared(true).Select(alertColumns...).
-		Order(goqu.I("opened_at").Desc(), goqu.I("id").Asc()).Limit(1).ToSQL()
-	if err != nil {
-		return domain.Alert{}, err
-	}
-	return s.get(ctx, query, args...)
-}
-
-func (s *SQLStore) get(ctx context.Context, query string, args ...any) (domain.Alert, error) {
-	var row alertRow
-	err := s.db.Get(ctx, &row, query, args...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Alert{}, domain.ErrAlertNotFound
-	}
-	if err != nil {
-		return domain.Alert{}, err
-	}
-	return row.toAlert()
-}
-
-// List returns incidents ordered by most recent lifecycle update.
-func (s *SQLStore) List(ctx context.Context, filter domain.ListFilter) ([]domain.Alert, error) {
+func (s *SQLStore) alerts(status domain.AlertStatus) *goqu.SelectDataset {
 	dataset := s.db.Dialect().From("alerts").Prepared(true).Select(alertColumns...)
-	if filter.Status != "" {
-		dataset = dataset.Where(goqu.Ex{"status": filter.Status})
+	if status != "" {
+		dataset = dataset.Where(goqu.Ex{"status": status})
+	}
+	return dataset
+}
+
+// List returns matching alerts, newest first with a stable ID tie-breaker.
+func (s *SQLStore) List(ctx context.Context, filter domain.ListFilter) ([]domain.Alert, error) {
+	dataset := s.alerts(filter.Status)
+	if filter.ServiceName != "" {
+		// Resource IDs are either "service" or "stack/service". Match literal names before applying the limit.
+		id := goqu.I("resource_id")
+		dataset = dataset.Where(goqu.Ex{"resource_type": domain.ResourceTypeService},
+			goqu.Or(id.Eq(filter.ServiceName),
+				goqu.Func("substr", id, goqu.L("instr(resource_id, '/') + 1")).Eq(filter.ServiceName)))
 	}
 	if filter.Kind != "" {
 		dataset = dataset.Where(goqu.Ex{"kind": filter.Kind})
@@ -202,10 +196,18 @@ func (s *SQLStore) List(ctx context.Context, filter domain.ListFilter) ([]domain
 	if filter.DeploymentID != "" {
 		dataset = dataset.Where(goqu.Ex{"deployment_id": filter.DeploymentID})
 	}
-	dataset = dataset.Order(goqu.I("updated_at").Desc(), goqu.I("id").Asc())
+	order := goqu.I("updated_at")
+	if filter.OrderByOpenedAt {
+		order = goqu.I("opened_at")
+	}
+	dataset = dataset.Order(order.Desc(), goqu.I("id").Asc())
 	if filter.Limit > 0 {
 		dataset = dataset.Limit(uint(filter.Limit))
 	}
+	return s.readAlerts(ctx, dataset)
+}
+
+func (s *SQLStore) readAlerts(ctx context.Context, dataset *goqu.SelectDataset) ([]domain.Alert, error) {
 	query, args, err := dataset.ToSQL()
 	if err != nil {
 		return nil, err

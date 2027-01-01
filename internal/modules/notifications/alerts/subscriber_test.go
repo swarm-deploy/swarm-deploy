@@ -104,8 +104,9 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 	reject.Store(false)
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{Event: &events.AlertResolved{Alert: alert}}))
 	drain(t, bus)
-	recovered, err := alertStore.Get(ctx, alerts[0].ID)
+	recovered, err := alertStore.Find(ctx, alertdomain.FindFilter{ID: alerts[0].ID})
 	require.NoError(t, err)
+	require.NotNil(t, recovered)
 	assert.Equal(t, alertdomain.AlertStatusResolved, recovered.Status)
 }
 

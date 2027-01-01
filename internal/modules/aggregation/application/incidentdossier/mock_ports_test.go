@@ -44,19 +44,19 @@ func (m *MockAlertReader) EXPECT() *MockAlertReaderMockRecorder {
 	return m.recorder
 }
 
-// Get mocks base method.
-func (m *MockAlertReader) Get(ctx context.Context, id string) (domain.Alert, error) {
+// Find mocks base method.
+func (m *MockAlertReader) Find(ctx context.Context, filter domain.FindFilter) (*domain.Alert, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Get", ctx, id)
-	ret0, _ := ret[0].(domain.Alert)
+	ret := m.ctrl.Call(m, "Find", ctx, filter)
+	ret0, _ := ret[0].(*domain.Alert)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// Get indicates an expected call of Get.
-func (mr *MockAlertReaderMockRecorder) Get(ctx, id any) *gomock.Call {
+// Find indicates an expected call of Find.
+func (mr *MockAlertReaderMockRecorder) Find(ctx, filter any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockAlertReader)(nil).Get), ctx, id)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Find", reflect.TypeOf((*MockAlertReader)(nil).Find), ctx, filter)
 }
 
 // List mocks base method.

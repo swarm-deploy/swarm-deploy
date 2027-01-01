@@ -33,21 +33,33 @@ func TestSecretsRoundTripAndPhysicalPayload(t *testing.T) {
 	empty := model.Secret{ID: "id-a", Name: "a", CreatedAt: ts, UpdatedAt: ts}
 	require.NoError(t, store.Replace(t.Context(), []model.Secret{full, empty}))
 
-	list, err := store.List(t.Context())
+	list, err := store.List(t.Context(), ListFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, []model.Secret{empty, full}, list, "sorted by name")
 
-	got, err := store.GetByName(t.Context(), "b")
+	got, err := store.Find(t.Context(), FindFilter{Name: "b"})
 	require.NoError(t, err)
-	assert.Equal(t, full, got)
-	got, err = store.GetByID(t.Context(), "id-b")
+	assert.Equal(t, &full, got)
+	got, err = store.Find(t.Context(), FindFilter{ID: "id-b"})
 	require.NoError(t, err)
-	assert.Equal(t, full, got)
+	assert.Equal(t, &full, got)
 
-	_, err = store.GetByName(t.Context(), "missing")
-	assert.ErrorIs(t, err, ErrSecretNotFound)
-	_, err = store.GetByID(t.Context(), "missing")
-	assert.ErrorIs(t, err, ErrSecretNotFound)
+	got, err = store.Find(t.Context(), FindFilter{Name: "missing"})
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	got, err = store.Find(t.Context(), FindFilter{ID: "missing"})
+	require.NoError(t, err)
+	assert.Nil(t, got)
+
+	matches, err := store.List(t.Context(), ListFilter{IDs: []string{"id-a", "id-b"}, Names: []string{"b"}})
+	require.NoError(t, err)
+	assert.Equal(t, []model.Secret{full}, matches)
+	got, err = store.Find(t.Context(), FindFilter{ID: "id-a", Name: "b"})
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	got, err = store.Find(t.Context(), FindFilter{})
+	require.NoError(t, err)
+	assert.Nil(t, got)
 
 	var row struct {
 		ID        string    `db:"id"`
@@ -79,7 +91,7 @@ func TestSecretsRoundTripAndPhysicalPayload(t *testing.T) {
 func TestSecretsReplaceEmptyAndRollback(t *testing.T) {
 	store, db := newStore(t)
 	now := time.Now().UTC()
-	list, err := store.List(t.Context())
+	list, err := store.List(t.Context(), ListFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, list)
 
@@ -95,7 +107,7 @@ func TestSecretsReplaceEmptyAndRollback(t *testing.T) {
 	assert.Equal(t, "x", name)
 
 	require.NoError(t, store.Replace(t.Context(), nil))
-	list, err = store.List(t.Context())
+	list, err = store.List(t.Context(), ListFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, list)
 }

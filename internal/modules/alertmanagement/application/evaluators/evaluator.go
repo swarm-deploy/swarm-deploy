@@ -2,7 +2,6 @@ package evaluators
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
@@ -21,12 +20,15 @@ const (
 )
 
 func alertForFailure(ctx context.Context, store domain.Store, candidate domain.Alert) (domain.Alert, error) {
-	alert, err := store.FindOpenByFingerprint(ctx, candidate.Fingerprint)
-	if errors.Is(err, domain.ErrAlertNotFound) {
+	if candidate.Fingerprint == "" {
 		return candidate, nil
 	}
+	alert, err := store.Find(ctx, domain.FindFilter{Status: domain.AlertStatusOpen, Fingerprint: candidate.Fingerprint})
 	if err != nil {
 		return domain.Alert{}, fmt.Errorf("find open alert %q: %w", candidate.Fingerprint, err)
 	}
-	return alert, nil
+	if alert == nil {
+		return candidate, nil
+	}
+	return *alert, nil
 }

@@ -22,13 +22,11 @@ func (h *handler) ListServices(
 			return nil, err
 		}
 	}
-	var services []servicemodel.Info
-	var err error
+	filter := servicemodel.ListFilter{}
 	if stack, filtered := params.Stack.Get(); filtered {
-		services, err = h.services.ReadByStack(ctx, stack)
-	} else {
-		services, err = h.services.ReadAll(ctx)
+		filter.Stacks = []string{stack}
 	}
+	services, err := h.services.List(ctx, filter)
 	if err != nil {
 		return nil, err
 	}

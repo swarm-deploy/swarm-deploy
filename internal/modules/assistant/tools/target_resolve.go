@@ -132,7 +132,7 @@ func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (r
 		return routing.Response{}, fmt.Errorf("query must not be empty")
 	}
 
-	catalogServices, err := t.services.ReadAll(ctx)
+	catalogServices, err := t.services.List(ctx, servicedomain.ListFilter{})
 	if err != nil {
 		return routing.Response{}, fmt.Errorf("read service catalog: %w", err)
 	}

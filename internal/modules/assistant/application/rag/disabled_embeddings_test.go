@@ -35,7 +35,7 @@ func TestEmptyEmbeddingModelDisablesSemanticLifecycle(t *testing.T) {
 
 			// Even a populated semantic index cannot trigger query embeddings when disabled.
 			require.NoError(t, index.Replace(services, [][]float64{{1, 0}, {0, 1}}))
-			store.EXPECT().ReadAll(gomock.Any()).Return(services, nil)
+			store.EXPECT().List(gomock.Any(), servicedomain.ListFilter{}).Return(services, nil)
 			retriever := NewRetriever(store, embedder, modelName, index, observer)
 			plan, usage, err := retriever.Plan(t.Context(), "worker")
 			require.NoError(t, err)
