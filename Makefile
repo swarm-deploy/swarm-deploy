@@ -7,8 +7,11 @@ ui-mock:
 	npm --prefix ui run dev:mock
 
 .PHONY: lint
-lint:
-	golangci-lint run
+lint: .cache/custom-gcl
+	.cache/custom-gcl run
+
+.cache/custom-gcl: .custom-gcl.yml
+	golangci-lint custom
 
 .PHONY: gen
 gen:

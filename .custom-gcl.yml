@@ -1,0 +1,6 @@
+version: v2.16.0
+destination: .cache
+plugins:
+  - module: github.com/TheFellow/arch-lint
+    import: github.com/TheFellow/arch-lint/plugin
+    version: v0.0.16

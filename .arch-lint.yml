@@ -1,0 +1,25 @@
+specs:
+  - name: keep entrypoints outside business modules
+    packages:
+      include:
+        - internal/modules/**
+    rules:
+      forbid:
+        - internal/entrypoints/**
+
+  - name: keep GitOps and Release Management outside Deployments
+    packages:
+      include:
+        - internal/modules/deployments/**
+    rules:
+      forbid:
+        - internal/modules/gitops/**
+        - internal/modules/releasemanagement/**
+
+  - name: keep Aggregation out of its source modules
+    packages:
+      include:
+        - internal/modules/{deployments,gitops,cluster,alertmanagement}/**
+    rules:
+      forbid:
+        - internal/modules/aggregation/**
