@@ -75,7 +75,7 @@ func (p *RetrievalPlan) Branch() string {
 
 // Plan selects a retrieval branch and returns the query embedding usage.
 func (r *Retriever) Plan(ctx context.Context, query string) (*RetrievalPlan, domain.TokenUsage, error) {
-	services, err := r.store.ReadAll(ctx)
+	services, err := r.store.List(ctx, servicedomain.Filter{})
 	if err != nil {
 		return nil, domain.TokenUsage{}, err
 	}

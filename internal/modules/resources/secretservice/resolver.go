@@ -3,7 +3,6 @@ package secretservice
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -55,22 +54,55 @@ func NewResolver(services servicestore.Store, secrets secretstore.Store) *Resolv
 // ResolveServiceSecrets resolves persisted metadata for all secret references of a service.
 func (r *Resolver) ResolveServiceSecrets(ctx context.Context, info servicemodel.Info) ([]ResolvedSecret, error) {
 	resolved := make([]ResolvedSecret, len(info.Spec.Secrets))
-	for index, reference := range info.Spec.Secrets {
-		resolved[index].Reference = reference
+	var ids []string
+	for i, ref := range info.Spec.Secrets {
+		resolved[i].Reference = ref
+		if id := strings.TrimSpace(ref.SecretID); id != "" {
+			ids = append(ids, id)
+		}
 	}
 
-	for index, reference := range info.Spec.Secrets {
-		secret, found, err := r.resolveReference(ctx, reference)
+	// Resolve Docker identities first. Only missing or stale references need a name lookup.
+	if len(ids) > 0 {
+		secrets, err := r.secrets.List(ctx, secretstore.Filter{IDs: ids})
 		if err != nil {
-			return resolved, err
+			return resolved, fmt.Errorf("get secrets by id: %w", err)
 		}
-
-		if found {
-			resolved[index].Secret = &secret
+		byID := make(map[string]*secretmodel.Secret, len(secrets))
+		for i := range secrets {
+			byID[secrets[i].ID] = &secrets[i]
+		}
+		for i, ref := range info.Spec.Secrets {
+			resolved[i].Secret = byID[strings.TrimSpace(ref.SecretID)]
 		}
 	}
+	return resolved, r.resolveMissingByName(ctx, resolved)
+}
 
-	return resolved, nil
+func (r *Resolver) resolveMissingByName(ctx context.Context, resolved []ResolvedSecret) error {
+	var names []string
+	for _, item := range resolved {
+		if name := strings.TrimSpace(item.Reference.SecretName); item.Secret == nil && name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	secrets, err := r.secrets.List(ctx, secretstore.Filter{Names: names})
+	if err != nil {
+		return fmt.Errorf("get secrets by name: %w", err)
+	}
+	byName := make(map[string]*secretmodel.Secret, len(secrets))
+	for i := range secrets {
+		byName[secrets[i].Name] = &secrets[i]
+	}
+	for i, item := range resolved {
+		if item.Secret == nil {
+			resolved[i].Secret = byName[strings.TrimSpace(item.Reference.SecretName)]
+		}
+	}
+	return nil
 }
 
 // ServicesUsingSecret returns services that reference the supplied secret.
@@ -89,7 +121,7 @@ func (r *Resolver) ServicesUsingSecret(ctx context.Context, secret secretmodel.S
 
 // ListSecretsWithUsage returns all secrets enriched with locally derived service usage.
 func (r *Resolver) ListSecretsWithUsage(ctx context.Context) ([]SecretWithUsage, error) {
-	secrets, err := r.secrets.List(ctx)
+	secrets, err := r.secrets.List(ctx, secretstore.Filter{})
 	if err != nil {
 		return nil, fmt.Errorf("list secrets: %w", err)
 	}
@@ -98,7 +130,7 @@ func (r *Resolver) ListSecretsWithUsage(ctx context.Context) ([]SecretWithUsage,
 		result = append(result, SecretWithUsage{Secret: secret})
 	}
 
-	services, err := r.services.ReadAll(ctx)
+	services, err := r.services.List(ctx, servicemodel.Filter{})
 	if err != nil {
 		return result, fmt.Errorf("list services: %w", err)
 	}
@@ -130,33 +162,6 @@ func (r *Resolver) ListSecretsWithUsage(ctx context.Context) ([]SecretWithUsage,
 	}
 
 	return result, nil
-}
-
-func (r *Resolver) resolveReference(
-	ctx context.Context,
-	reference swarm.ServiceSecret,
-) (secretmodel.Secret, bool, error) {
-	if id := strings.TrimSpace(reference.SecretID); id != "" {
-		secret, err := r.secrets.GetByID(ctx, id)
-		if err == nil {
-			return secret, true, nil
-		}
-		if !errors.Is(err, secretstore.ErrSecretNotFound) {
-			return secretmodel.Secret{}, false, fmt.Errorf("get secret by id: %w", err)
-		}
-	}
-
-	if name := strings.TrimSpace(reference.SecretName); name != "" {
-		secret, err := r.secrets.GetByName(ctx, name)
-		if err == nil {
-			return secret, true, nil
-		}
-		if !errors.Is(err, secretstore.ErrSecretNotFound) {
-			return secretmodel.Secret{}, false, fmt.Errorf("get secret by name: %w", err)
-		}
-	}
-
-	return secretmodel.Secret{}, false, nil
 }
 
 type secretIndex struct {

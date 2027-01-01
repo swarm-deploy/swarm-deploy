@@ -101,7 +101,7 @@ func TestGetStackReadFailures(t *testing.T) {
 			state := modelstore.NewMemoryStore()
 			h := &handler{stackProvider: cfg, stateStore: state, services: services}
 			if stage == "catalog" {
-				services.EXPECT().StackExists(gomock.Any(), "app").Return(false, assert.AnError)
+				services.EXPECT().Exists(gomock.Any(), servicedomain.Filter{Stacks: []string{"app"}}).Return(false, assert.AnError)
 			} else {
 				cfg = newConfigWithStacks(t, []config.StackSpec{{Name: "app", ComposeFile: "app.yaml"}})
 				h.stackProvider = cfg

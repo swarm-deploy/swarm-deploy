@@ -49,7 +49,7 @@ func TestAlertLifecyclePublishesOnlyTransitions(t *testing.T) {
 	assert.Equal(t, 1, alertSignalCount(t, db, "AlertResolved"))
 	require.NoError(t, subscriber.Handle(t.Context(), failure("failed-3", 3*time.Second)))
 	assert.Equal(t, 2, alertSignalCount(t, db, "AlertOpened"))
-	alerts, err := repo.List(t.Context(), domain.ListFilter{})
+	alerts, err := repo.List(t.Context(), domain.Filter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 2)
 	assert.NotEqual(t, alerts[0].ID, alerts[1].ID, "reopening must create a new lifecycle")
@@ -75,7 +75,7 @@ func TestMessengerHealthLifecycleRunsThroughEventBus(t *testing.T) {
 	handled, err := bus.ProcessNext(t.Context())
 	require.NoError(t, err)
 	assert.True(t, handled)
-	alerts, err := repo.List(t.Context(), domain.ListFilter{})
+	alerts, err := repo.List(t.Context(), domain.Filter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusOpen, alerts[0].Status)
@@ -100,7 +100,7 @@ func TestServiceDriftEventsDriveAlertLifecycleThroughOutbox(t *testing.T) {
 		StackName: "payments", ServiceName: "api", Commit: "one", Reason: "replicas differ",
 	}))
 	processOutboxUntilIdle(t, bus)
-	open, err := repo.List(t.Context(), domain.ListFilter{Status: domain.AlertStatusOpen})
+	open, err := repo.List(t.Context(), domain.Filter{Status: domain.AlertStatusOpen})
 	require.NoError(t, err)
 	require.Len(t, open, 1)
 
@@ -109,7 +109,7 @@ func TestServiceDriftEventsDriveAlertLifecycleThroughOutbox(t *testing.T) {
 	}))
 	processOutboxUntilIdle(t, bus)
 
-	alerts, err := repo.List(t.Context(), domain.ListFilter{})
+	alerts, err := repo.List(t.Context(), domain.Filter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, domain.AlertStatusResolved, alerts[0].Status)
@@ -138,7 +138,7 @@ func TestAlertLifecyclePublicationRollback(t *testing.T) {
 	err = subscriber.Handle(t.Context(), events.Envelope{ID: "failed", OccurredAt: time.Now().UTC(),
 		Event: &events.DeployFailed{DeployEvent: events.DeployEvent{StackName: "app"}}})
 	require.ErrorIs(t, err, assert.AnError)
-	alerts, err := repo.List(t.Context(), domain.ListFilter{})
+	alerts, err := repo.List(t.Context(), domain.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, alerts)
 	var projections int
@@ -165,10 +165,12 @@ func TestAlertResolutionPublicationRollback(t *testing.T) {
 	publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.AlertOpened{})).Return(nil)
 	publisher.EXPECT().Publish(gomock.Any(), gomock.AssignableToTypeOf(&events.AlertResolved{})).
 		DoAndReturn(func(ctx context.Context, event events.Event) error {
-			_, err := repo.Get(ctx, oldestID)
-			assert.ErrorIs(t, err, domain.ErrAlertNotFound, "history is pruned inside the publication transaction")
-			resolved, err := repo.Get(ctx, event.(*events.AlertResolved).Alert.ID)
+			missing, err := repo.Find(ctx, domain.Filter{ID: oldestID})
 			require.NoError(t, err)
+			assert.Nil(t, missing, "history is pruned inside the publication transaction")
+			resolved, err := repo.Find(ctx, domain.Filter{ID: event.(*events.AlertResolved).Alert.ID})
+			require.NoError(t, err)
+			require.NotNil(t, resolved)
 			assert.Equal(t, domain.AlertStatusResolved, resolved.Status)
 			return assert.AnError
 		})
@@ -178,18 +180,23 @@ func TestAlertResolutionPublicationRollback(t *testing.T) {
 		ID: "failed", OccurredAt: at,
 		Event: &events.DeployFailed{DeployEvent: events.DeployEvent{StackName: "app"}},
 	}))
-	open, err := repo.FindOpenByFingerprint(ctx, domain.SyncFailedFingerprint("app"))
+	open, err := repo.Find(ctx, domain.Filter{
+		Status: domain.AlertStatusOpen, Fingerprint: domain.SyncFailedFingerprint("app"),
+	})
 	require.NoError(t, err)
+	require.NotNil(t, open)
 	err = subscriber.Handle(ctx, events.Envelope{
 		ID: "success", OccurredAt: at.Add(time.Second),
 		Event: &events.DeploySuccess{DeployEvent: events.DeployEvent{StackName: "app"}},
 	})
 	require.ErrorIs(t, err, assert.AnError)
-	alert, err := repo.Get(ctx, open.ID)
+	alert, err := repo.Find(ctx, domain.Filter{ID: open.ID})
 	require.NoError(t, err)
+	require.NotNil(t, alert)
 	assert.Equal(t, open, alert)
-	oldest, err := repo.Get(ctx, oldestID)
+	oldest, err := repo.Find(ctx, domain.Filter{ID: oldestID})
 	require.NoError(t, err)
+	require.NotNil(t, oldest)
 	assert.Equal(t, domain.AlertStatusResolved, oldest.Status)
 }
 

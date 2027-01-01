@@ -127,8 +127,11 @@ func TestDeferredDeploymentIsolatesIndependentReconciliation(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, deploymentmodel.Failed, after.Status)
 			assert.Equal(t, failed, after, "maintenance cannot change the failed deployment or create Attempts")
-			incident, err := alerts.FindOpenByFingerprint(t.Context(), alertdomain.SyncFailedFingerprint("app"))
+			incident, err := alerts.Find(t.Context(), alertdomain.Filter{
+				Status: alertdomain.AlertStatusOpen, Fingerprint: alertdomain.SyncFailedFingerprint("app"),
+			})
 			require.NoError(t, err)
+			require.NotNil(t, incident)
 			assert.Equal(t, alertdomain.AlertStatusOpen, incident.Status)
 			assert.EqualValues(t, 1, incident.Occurrences)
 			count := 0

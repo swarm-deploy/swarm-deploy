@@ -37,7 +37,7 @@ func TestSanitizedDockerErrorsKeepAlertThresholdAfterDecoding(t *testing.T) {
 				decoded, err := codec.Decode(event.Type().Name(), codec.Version, payload)
 				require.NoError(t, err)
 				require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{ID: fmt.Sprint(attempt), Event: decoded}))
-				alerts, err := store.List(t.Context(), domain.ListFilter{})
+				alerts, err := store.List(t.Context(), domain.Filter{})
 				require.NoError(t, err)
 				if temporary && attempt < 3 {
 					assert.Empty(t, alerts, "temporary API failures must retain the existing threshold")

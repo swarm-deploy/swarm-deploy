@@ -41,66 +41,49 @@ func (m *MockStore) EXPECT() *MockStoreMockRecorder {
 	return m.recorder
 }
 
-// Find mocks base method.
-func (m *MockStore) Find(ctx context.Context, stackName, serviceName string) (domain.Info, bool, error) {
+// Exists mocks base method.
+func (m *MockStore) Exists(ctx context.Context, filter domain.Filter) (bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Find", ctx, stackName, serviceName)
-	ret0, _ := ret[0].(domain.Info)
-	ret1, _ := ret[1].(bool)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
+	ret := m.ctrl.Call(m, "Exists", ctx, filter)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Exists indicates an expected call of Exists.
+func (mr *MockStoreMockRecorder) Exists(ctx, filter any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Exists", reflect.TypeOf((*MockStore)(nil).Exists), ctx, filter)
+}
+
+// Find mocks base method.
+func (m *MockStore) Find(ctx context.Context, filter domain.Filter) (*domain.Info, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Find", ctx, filter)
+	ret0, _ := ret[0].(*domain.Info)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // Find indicates an expected call of Find.
-func (mr *MockStoreMockRecorder) Find(ctx, stackName, serviceName any) *gomock.Call {
+func (mr *MockStoreMockRecorder) Find(ctx, filter any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Find", reflect.TypeOf((*MockStore)(nil).Find), ctx, stackName, serviceName)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Find", reflect.TypeOf((*MockStore)(nil).Find), ctx, filter)
 }
 
-// FindByDockerID mocks base method.
-func (m *MockStore) FindByDockerID(ctx context.Context, id string) (domain.Info, bool, error) {
+// List mocks base method.
+func (m *MockStore) List(ctx context.Context, filter domain.Filter) ([]domain.Info, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "FindByDockerID", ctx, id)
-	ret0, _ := ret[0].(domain.Info)
-	ret1, _ := ret[1].(bool)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
-}
-
-// FindByDockerID indicates an expected call of FindByDockerID.
-func (mr *MockStoreMockRecorder) FindByDockerID(ctx, id any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByDockerID", reflect.TypeOf((*MockStore)(nil).FindByDockerID), ctx, id)
-}
-
-// ReadAll mocks base method.
-func (m *MockStore) ReadAll(ctx context.Context) ([]domain.Info, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ReadAll", ctx)
+	ret := m.ctrl.Call(m, "List", ctx, filter)
 	ret0, _ := ret[0].([]domain.Info)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// ReadAll indicates an expected call of ReadAll.
-func (mr *MockStoreMockRecorder) ReadAll(ctx any) *gomock.Call {
+// List indicates an expected call of List.
+func (mr *MockStoreMockRecorder) List(ctx, filter any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadAll", reflect.TypeOf((*MockStore)(nil).ReadAll), ctx)
-}
-
-// ReadByStack mocks base method.
-func (m *MockStore) ReadByStack(ctx context.Context, stackName string) ([]domain.Info, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ReadByStack", ctx, stackName)
-	ret0, _ := ret[0].([]domain.Info)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ReadByStack indicates an expected call of ReadByStack.
-func (mr *MockStoreMockRecorder) ReadByStack(ctx, stackName any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadByStack", reflect.TypeOf((*MockStore)(nil).ReadByStack), ctx, stackName)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockStore)(nil).List), ctx, filter)
 }
 
 // ReplaceStack mocks base method.
@@ -145,19 +128,4 @@ func (m *MockStore) ReplaceUnmanagedSnapshot(ctx context.Context, services []dom
 func (mr *MockStoreMockRecorder) ReplaceUnmanagedSnapshot(ctx, services any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceUnmanagedSnapshot", reflect.TypeOf((*MockStore)(nil).ReplaceUnmanagedSnapshot), ctx, services)
-}
-
-// StackExists mocks base method.
-func (m *MockStore) StackExists(ctx context.Context, stackName string) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "StackExists", ctx, stackName)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// StackExists indicates an expected call of StackExists.
-func (mr *MockStoreMockRecorder) StackExists(ctx, stackName any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StackExists", reflect.TypeOf((*MockStore)(nil).StackExists), ctx, stackName)
 }

@@ -79,7 +79,7 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 	assert.Equal(t, policies.ImageViolationLatest, validationErr.Issues[0].Code)
 
 	drainOutbox(t, ctx, bus)
-	stored, err := alerts.List(ctx, alertdomain.ListFilter{})
+	stored, err := alerts.List(ctx, alertdomain.Filter{})
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	assert.Equal(t, alertdomain.AlertStatusOpen, stored[0].Status)
@@ -97,7 +97,7 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 		Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "sha",
 	}))
 	drainOutbox(t, ctx, bus)
-	stored, err = alerts.List(ctx, alertdomain.ListFilter{})
+	stored, err = alerts.List(ctx, alertdomain.Filter{})
 	require.NoError(t, err)
 	require.Len(t, stored, 1, "repeated violation must update the existing alert")
 	assert.Equal(t, uint64(2), stored[0].Occurrences)
@@ -113,7 +113,7 @@ func TestImagePolicyViolationLifecycle(t *testing.T) {
 		Stack: config.StackSpec{Name: "app", ComposeFile: "app.yaml"}, Commit: "fixed",
 	}))
 	drainOutbox(t, ctx, bus)
-	stored, err = alerts.List(ctx, alertdomain.ListFilter{})
+	stored, err = alerts.List(ctx, alertdomain.Filter{})
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	assert.Equal(t, firstAlertID, stored[0].ID)
@@ -209,8 +209,11 @@ func TestComposeLoadValidationLifecycle(t *testing.T) {
 	assert.Empty(t, attempts.Deployments)
 
 	drainOutbox(t, ctx, bus)
-	alert, err := alerts.FindOpenByFingerprint(ctx, alertdomain.SyncFailedFingerprint("app"))
+	alert, err := alerts.Find(ctx, alertdomain.Filter{
+		Status: alertdomain.AlertStatusOpen, Fingerprint: alertdomain.SyncFailedFingerprint("app"),
+	})
 	require.NoError(t, err)
+	require.NotNil(t, alert)
 	require.NotNil(t, alert)
 	assert.Equal(t, alertdomain.AlertKindSyncFailed, alert.Kind)
 	assert.Equal(t, "validation", alert.FailureStage)
@@ -252,8 +255,9 @@ func TestComposeLoadValidationLifecycle(t *testing.T) {
 	assert.Equal(t, model.SyncStatus(model.SyncStatusSynced), recovered.ServiceSyncStatus("worker"))
 	assert.Equal(t, previous, runtime.Stacks["other"])
 	drainOutbox(t, ctx, bus)
-	resolved, err := alerts.Get(ctx, alert.ID)
+	resolved, err := alerts.Find(ctx, alertdomain.Filter{ID: alert.ID})
 	require.NoError(t, err)
+	require.NotNil(t, resolved)
 	assert.Equal(t, alertdomain.AlertStatusResolved, resolved.Status)
 
 	attempts, err = deploymentstore.NewStore(db).List(ctx, deploymentmodel.ListFilter{})

@@ -69,6 +69,14 @@ Prioritize SRP and cohesive responsibility boundaries; apply dependency inversio
 - Application services, controllers, and HTTP handlers must access persistence through repository methods rather than constructing or executing SQL directly.
 - Reuse existing repository contracts and `internal/storage` transaction abstractions. Use `goqu.L` only for SQL expressions the builder cannot express, without interpolating dynamic values. Raw SQL migration files are exempt.
 
+## Repository filters
+
+- Express ordinary reads with a module-owned typed `Filter`. Add only the operations consumers need. Use `Find` for one record, `List` for a collection and `Exists` for a presence check. Extend the filter when a caller needs another field or combination of fields.
+- Use value fields by default. Zero values omit a condition. Combine fields with AND and values within one slice with IN. A slice can express an explicit empty string when it is a meaningful key.
+- Build predicates once per repository and apply them before sorting or limiting results. Keep SQL inside the repository. Avoid reading an entire catalog to filter it in the caller.
+- For optional lookups, `Find(ctx, filter) (*T, error)` returns `nil, nil` for a missing key or no match. Report ambiguous matches. For the latest record, request an explicitly ordered list with a limit of one.
+- Preserve specialized operations with distinct semantics or result shapes. Keep filter types local to the owning module.
+
 # Go Logging Rules
 
 - **Primary Library**: Always use the `log/slog` standard library for all logging needs.

@@ -30,20 +30,30 @@ type serviceRow struct {
 // NewSQLStore creates a service repository.
 func NewSQLStore(db storage.Database) *SQLStore { return &SQLStore{db: db} }
 
-// ReadAll returns the service catalog in stack/name order.
-func (s *SQLStore) ReadAll(ctx context.Context) ([]domain.Info, error) {
-	return s.readServices(ctx, s.db.Dialect().From("services").
-		Order(goqu.I("stack").Asc(), goqu.I("name").Asc()))
+func (s *SQLStore) services(filter domain.Filter) *goqu.SelectDataset {
+	dataset := s.db.Dialect().From("services").Prepared(true)
+	if len(filter.Stacks) > 0 {
+		dataset = dataset.Where(goqu.I("stack").In(filter.Stacks))
+	}
+	if filter.Name != "" {
+		dataset = dataset.Where(goqu.Ex{"name": filter.Name})
+	}
+	if filter.DockerID != "" {
+		dataset = dataset.Where(goqu.Ex{"docker_id": filter.DockerID})
+	}
+	if filter.Type != "" {
+		dataset = dataset.Where(goqu.Func("json_extract", goqu.I("payload"), "$.type").Eq(filter.Type))
+	}
+	return dataset
 }
 
-// ReadByStack returns only exact stack matches in service-name order.
-func (s *SQLStore) ReadByStack(ctx context.Context, stack string) ([]domain.Info, error) {
-	return s.readServices(ctx, s.db.Dialect().From("services").
-		Where(goqu.Ex{"stack": stack}).Order(goqu.I("name").Asc()))
+// List returns matching services in stack and name order.
+func (s *SQLStore) List(ctx context.Context, filter domain.Filter) ([]domain.Info, error) {
+	return s.readServices(ctx, s.services(filter).Order(goqu.I("stack").Asc(), goqu.I("name").Asc()))
 }
 
 func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset) ([]domain.Info, error) {
-	query, args, err := dataset.Prepared(true).Select("stack", "name", "docker_id", "payload", "managed_by").ToSQL()
+	query, args, err := dataset.Select("stack", "name", "docker_id", "payload", "managed_by").ToSQL()
 	if err != nil {
 		return nil, err
 	}
@@ -62,13 +72,9 @@ func (s *SQLStore) readServices(ctx context.Context, dataset *goqu.SelectDataset
 	return result, nil
 }
 
-// StackExists checks identity without loading or decoding service payloads.
-func (s *SQLStore) StackExists(ctx context.Context, stack string) (bool, error) {
-	if stack == "" {
-		return false, nil
-	}
-	query, args, err := s.db.Dialect().From("services").Prepared(true).
-		Select(goqu.V(1)).Where(goqu.Ex{"stack": stack}).Limit(1).ToSQL()
+// Exists checks for a match without decoding service metadata.
+func (s *SQLStore) Exists(ctx context.Context, filter domain.Filter) (bool, error) {
+	query, args, err := s.services(filter).Select(goqu.V(1)).Limit(1).ToSQL()
 	if err != nil {
 		return false, err
 	}
@@ -82,25 +88,22 @@ func (s *SQLStore) StackExists(ctx context.Context, stack string) (bool, error) 
 	return true, nil
 }
 
-// Find returns one catalog entry by stack and service name.
-func (s *SQLStore) Find(ctx context.Context, stack, name string) (domain.Info, bool, error) {
-	return s.findOne(ctx, s.db.Dialect().From("services").Where(goqu.Ex{"stack": stack, "name": name}))
-}
+const maxLookupMatches = 2
 
-// FindByDockerID skips legacy entries without a Docker identity.
-func (s *SQLStore) FindByDockerID(ctx context.Context, id string) (domain.Info, bool, error) {
-	if id == "" {
-		return domain.Info{}, false, nil
+// Find reads at most two rows so an ambiguous name cannot select an arbitrary stack.
+func (s *SQLStore) Find(ctx context.Context, filter domain.Filter) (*domain.Info, error) {
+	dataset := s.services(filter)
+	if dataset.GetClauses().Where() == nil {
+		return nil, nil //nolint:nilnil // An absent lookup key cannot identify a service.
 	}
-	return s.findOne(ctx, s.db.Dialect().From("services").Where(goqu.Ex{"docker_id": id}))
-}
-
-func (s *SQLStore) findOne(ctx context.Context, query *goqu.SelectDataset) (domain.Info, bool, error) {
-	rows, err := s.readServices(ctx, query.Limit(1))
+	rows, err := s.readServices(ctx, dataset.Limit(maxLookupMatches))
 	if err != nil || len(rows) == 0 {
-		return domain.Info{}, false, err
+		return nil, err
 	}
-	return rows[0], true, nil
+	if len(rows) > 1 {
+		return nil, errors.New("ambiguous service filter")
+	}
+	return &rows[0], nil
 }
 
 // ReplaceStackOnce applies the managed stack once per source event, reporting catalog changes.

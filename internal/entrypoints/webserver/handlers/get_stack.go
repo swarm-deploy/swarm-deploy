@@ -7,6 +7,7 @@ import (
 
 	"github.com/swarm-deploy/swarm-deploy/internal/config"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 // resolveStackIdentity coordinates existing configuration and catalog reads only.
@@ -20,7 +21,7 @@ func (h *handler) resolveStackIdentity(ctx context.Context, name string) (config
 			return stack, nil
 		}
 	}
-	exists, err := h.services.StackExists(ctx, name)
+	exists, err := h.services.Exists(ctx, servicedomain.Filter{Stacks: []string{name}})
 	if err != nil {
 		return config.StackSpec{}, fmt.Errorf("check catalog stack: %w", err)
 	}

@@ -72,7 +72,7 @@ func TestDeploymentCompletionOutboxDeliversAllCauses(t *testing.T) {
 				processed, err := bus.ProcessNext(ctx)
 				require.NoError(t, err)
 				require.True(t, processed)
-				alerts, err := repo.List(ctx, domain.ListFilter{})
+				alerts, err := repo.List(ctx, domain.Filter{})
 				require.NoError(t, err)
 				if number < tc.openAfter {
 					assert.Empty(t, alerts)

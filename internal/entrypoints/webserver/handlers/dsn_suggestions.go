@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -25,16 +26,13 @@ const (
 
 // ListDSNSuggestions returns database hostnames without reading credentials.
 func (h *handler) ListDSNSuggestions(ctx context.Context) (*generated.DSNSuggestionsResponse, error) {
-	services, err := h.services.ReadAll(ctx)
+	services, err := h.services.List(ctx, servicedomain.Filter{Type: stype.Database})
 	if err != nil {
 		slog.ErrorContext(ctx, "[webserver] failed to list DSN suggestions", slog.Any("err", err))
 		return nil, internalError(err, "unable to list database services")
 	}
 	suggestions := make([]generated.DSNSuggestion, 0, len(services))
 	for _, service := range services {
-		if service.Type != stype.Database {
-			continue
-		}
 		suggestion := generated.DSNSuggestion{
 			ServiceName: swarm.NewServiceReference(service.Stack, service.Name).Name(),
 			Stack:       service.Stack,

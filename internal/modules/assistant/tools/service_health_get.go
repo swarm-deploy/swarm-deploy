@@ -307,7 +307,7 @@ func (g *ServiceHealthGet) getServiceDeployment(
 }
 
 func (g *ServiceHealthGet) collectAlerts(ctx context.Context, input *serviceHealthInput) {
-	serviceAlerts, err := g.alerts.List(ctx, alertdomain.ListFilter{
+	serviceAlerts, err := g.alerts.List(ctx, alertdomain.Filter{
 		Status:       alertdomain.AlertStatusOpen,
 		ResourceType: alertdomain.ResourceTypeService,
 		ResourceID:   input.stack + "/" + input.service,
@@ -315,7 +315,7 @@ func (g *ServiceHealthGet) collectAlerts(ctx context.Context, input *serviceHeal
 	if err != nil {
 		return
 	}
-	stackAlerts, err := g.alerts.List(ctx, alertdomain.ListFilter{
+	stackAlerts, err := g.alerts.List(ctx, alertdomain.Filter{
 		Status:       alertdomain.AlertStatusOpen,
 		ResourceType: alertdomain.ResourceTypeStack,
 		ResourceID:   input.stack,

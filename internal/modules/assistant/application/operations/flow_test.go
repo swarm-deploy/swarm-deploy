@@ -172,7 +172,7 @@ func TestPendingSelfHealRequiresConfirmation(t *testing.T) {
 		},
 	}
 	store := NewMockServiceStore(gomock.NewController(t))
-	store.EXPECT().ReadAll(gomock.Any()).Return([]servicedomain.Info{
+	store.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return([]servicedomain.Info{
 		{Stack: stack, Name: "infra-prometheus"},
 		{Stack: stack, Name: "infra-prometheus-pushgateway"},
 	}, nil).Times(2)
@@ -224,7 +224,7 @@ func TestStartServiceOperationCatalogErrorLeavesNoPendingOperation(t *testing.T)
 	for _, operation := range []OperationType{OperationServiceRestart, OperationServiceReplicasSet} {
 		t.Run(string(operation), func(t *testing.T) {
 			store := NewMockServiceStore(gomock.NewController(t))
-			store.EXPECT().ReadAll(gomock.Any()).Return(nil, errors.New("catalog unavailable"))
+			store.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(nil, errors.New("catalog unavailable"))
 			flow := newPendingTestFlow(t, store, nil)
 			turn := flow.BeginTurn("chat")
 			answer, _ := turn.StartPending(t.Context(), OperationIntent{Type: operation, Target: "core/api"})
@@ -788,7 +788,7 @@ func newPendingTestFlow(t *testing.T, store *MockServiceStore, tools *fakeTools)
 func testServiceStore(t *testing.T, items []servicedomain.Info) *MockServiceStore {
 	t.Helper()
 	store := NewMockServiceStore(gomock.NewController(t))
-	store.EXPECT().ReadAll(gomock.Any()).Return(items, nil).AnyTimes()
+	store.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(items, nil).AnyTimes()
 	return store
 }
 
@@ -796,7 +796,7 @@ func observedServiceStore(t *testing.T, items []servicedomain.Info) (*MockServic
 	t.Helper()
 	var reads atomic.Int64
 	store := NewMockServiceStore(gomock.NewController(t))
-	store.EXPECT().ReadAll(gomock.Any()).DoAndReturn(func(context.Context) ([]servicedomain.Info, error) {
+	store.EXPECT().List(gomock.Any(), servicedomain.Filter{}).DoAndReturn(func(context.Context, servicedomain.Filter) ([]servicedomain.Info, error) {
 		reads.Add(1)
 		return items, nil
 	}).AnyTimes()

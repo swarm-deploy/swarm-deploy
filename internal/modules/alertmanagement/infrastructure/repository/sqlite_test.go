@@ -35,19 +35,19 @@ func TestSQLStoreListAppliesAlertFiltersAndNewestOrdering(t *testing.T) {
 
 	testCases := []struct {
 		name   string
-		filter domain.ListFilter
+		filter domain.Filter
 		want   []string
 	}{
-		{name: "all newest first", filter: domain.ListFilter{}, want: []string{"new-stack", "node", "old-stack"}},
-		{name: "status", filter: domain.ListFilter{Status: domain.AlertStatusOpen}, want: []string{"node", "old-stack"}},
-		{name: "kind", filter: domain.ListFilter{Kind: domain.AlertKindSyncFailed}, want: []string{"new-stack", "old-stack"}},
-		{name: "resource type", filter: domain.ListFilter{ResourceType: domain.ResourceTypeNode}, want: []string{"node"}},
-		{name: "resource id", filter: domain.ListFilter{ResourceID: "api"}, want: []string{"old-stack"}},
-		{name: "deployment", filter: domain.ListFilter{DeploymentID: "deployment-2"}, want: []string{"new-stack"}},
-		{name: "combined", filter: domain.ListFilter{Status: domain.AlertStatusResolved, Kind: domain.AlertKindSyncFailed,
+		{name: "all newest first", filter: domain.Filter{}, want: []string{"new-stack", "node", "old-stack"}},
+		{name: "status", filter: domain.Filter{Status: domain.AlertStatusOpen}, want: []string{"node", "old-stack"}},
+		{name: "kind", filter: domain.Filter{Kind: domain.AlertKindSyncFailed}, want: []string{"new-stack", "old-stack"}},
+		{name: "resource type", filter: domain.Filter{ResourceType: domain.ResourceTypeNode}, want: []string{"node"}},
+		{name: "resource id", filter: domain.Filter{ResourceID: "api"}, want: []string{"old-stack"}},
+		{name: "deployment", filter: domain.Filter{DeploymentID: "deployment-2"}, want: []string{"new-stack"}},
+		{name: "combined", filter: domain.Filter{Status: domain.AlertStatusResolved, Kind: domain.AlertKindSyncFailed,
 			ResourceType: domain.ResourceTypeStack, ResourceID: "web"}, want: []string{"new-stack"}},
-		{name: "limit", filter: domain.ListFilter{Limit: 1}, want: []string{"new-stack"}},
-		{name: "empty", filter: domain.ListFilter{ResourceID: "missing"}, want: []string{}},
+		{name: "limit", filter: domain.Filter{Limit: 1}, want: []string{"new-stack"}},
+		{name: "empty", filter: domain.Filter{ResourceID: "missing"}, want: []string{}},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -62,11 +62,13 @@ func TestSQLStoreListAppliesAlertFiltersAndNewestOrdering(t *testing.T) {
 	}
 }
 
-func TestSQLStoreFindLatestByOpenedAt(t *testing.T) {
+func TestSQLStoreListLatestByOpeningTime(t *testing.T) {
 	ctx := t.Context()
 	store := NewSQLStore(testutil.OpenSQLite(t))
-	_, err := store.FindLatestByOpenedAt(ctx)
-	require.ErrorIs(t, err, domain.ErrAlertNotFound)
+	filter := domain.Filter{OrderByOpenedAt: true, Limit: 1}
+	latest, err := store.List(ctx, filter)
+	require.NoError(t, err)
+	require.Empty(t, latest)
 
 	at := time.Date(2026, time.October, 11, 10, 0, 0, 0, time.UTC)
 	for _, id := range []string{"b", "a"} {
@@ -76,9 +78,15 @@ func TestSQLStoreFindLatestByOpenedAt(t *testing.T) {
 			OpenedAt: at, UpdatedAt: at,
 		}))
 	}
-	latest, err := store.FindLatestByOpenedAt(ctx)
+	require.NoError(t, store.Create(ctx, domain.Alert{
+		ID: "recent-update", Fingerprint: "recent-update", Status: domain.AlertStatusOpen,
+		Kind: domain.AlertKindSyncFailed, ResourceType: domain.ResourceTypeStack, ResourceID: "c",
+		OpenedAt: at.Add(-time.Hour), UpdatedAt: at.Add(time.Hour),
+	}))
+	latest, err = store.List(ctx, filter)
 	require.NoError(t, err)
-	assert.Equal(t, "a", latest.ID)
+	require.Len(t, latest, 1)
+	assert.Equal(t, "a", latest[0].ID)
 }
 
 func TestSQLStoreRetainsOpenAlertsAndNewestResolvedAlerts(t *testing.T) {
@@ -154,17 +162,19 @@ func TestSQLStoreRetainsOpenAlertsAndNewestResolvedAlerts(t *testing.T) {
 
 			if tc.closeFirst {
 				require.NoError(t, store.Update(ctx, resolve(first, base.Add(2*time.Hour))))
-				stored, err := store.Get(ctx, first.ID)
+				stored, err := store.Find(ctx, domain.Filter{ID: first.ID})
 				require.NoError(t, err)
+				require.NotNil(t, stored)
 				assert.Equal(t, domain.AlertStatusResolved, stored.Status)
 			}
 			if tc.createResolved {
 				require.NoError(t, store.Create(ctx, resolve(makeAlert("added"), base.Add(2*time.Hour))))
-				_, err := store.Get(ctx, "added")
+				retained, err := store.Find(ctx, domain.Filter{ID: "added"})
 				require.NoError(t, err)
+				require.NotNil(t, retained)
 			}
 
-			open, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
+			open, err := store.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
 			require.NoError(t, err)
 			require.Len(t, open, tc.wantOpen)
 			for i, alert := range open {
@@ -173,16 +183,18 @@ func TestSQLStoreRetainsOpenAlertsAndNewestResolvedAlerts(t *testing.T) {
 				assert.EqualValues(t, 2, alert.Occurrences)
 			}
 
-			resolved, err := store.List(ctx, domain.ListFilter{Status: domain.AlertStatusResolved})
+			resolved, err := store.List(ctx, domain.Filter{Status: domain.AlertStatusResolved})
 			require.NoError(t, err)
 			require.Len(t, resolved, tc.wantResolved)
 			if tc.wantOldestHistoryID != "" {
-				_, err = store.Get(ctx, tc.wantOldestHistoryID)
+				retained, err := store.Find(ctx, domain.Filter{ID: tc.wantOldestHistoryID})
 				require.NoError(t, err)
+				require.NotNil(t, retained)
 			}
 			if tc.resolved == 100 && (tc.closeFirst || tc.createResolved) {
-				_, err = store.Get(ctx, "history-000")
-				require.ErrorIs(t, err, domain.ErrAlertNotFound)
+				missing, err := store.Find(ctx, domain.Filter{ID: "history-000"})
+				require.NoError(t, err)
+				require.Nil(t, missing)
 			}
 		})
 	}
@@ -237,8 +249,9 @@ func TestSQLStorePersistsAndSynchronizesIndexedFields(t *testing.T) {
 	require.NoError(t, store.Update(t.Context(), alert))
 	assertIndexedFields(t, db, alert)
 
-	resolved, err := store.Get(t.Context(), alert.ID)
+	resolved, err := store.Find(t.Context(), domain.Filter{ID: alert.ID})
 	require.NoError(t, err)
+	require.NotNil(t, resolved)
 	assert.Equal(t, alert.Kind, resolved.Kind)
 	assert.Equal(t, alert.ResourceType, resolved.ResourceType)
 	assert.Equal(t, alert.ResourceID, resolved.ResourceID)
@@ -260,20 +273,22 @@ func TestSQLStoreRejectsOpenedAtChangeAtomically(t *testing.T) {
 	alert.UpdatedAt = openedAt.Add(time.Minute)
 	alert.Occurrences++
 	require.NoError(t, store.Update(t.Context(), alert), "the original opening time must be accepted")
-	before, err := store.Get(t.Context(), alert.ID)
+	before, err := store.Find(t.Context(), domain.Filter{ID: alert.ID})
 	require.NoError(t, err)
+	require.NotNil(t, before)
 
-	changed := before
+	changed := *before
 	changed.OpenedAt = openedAt.Add(time.Second)
 	changed.UpdatedAt = openedAt.Add(2 * time.Minute)
 	changed.ResourceID = "changed-resource"
 	changed.DeploymentID = "changed-deployment"
 	require.ErrorIs(t, store.Update(t.Context(), changed), domain.ErrAlertOpenedAtChanged)
 
-	after, err := store.Get(t.Context(), alert.ID)
+	after, err := store.Find(t.Context(), domain.Filter{ID: alert.ID})
 	require.NoError(t, err)
+	require.NotNil(t, after)
 	assert.Equal(t, before, after, "a rejected update must not modify columns or payload")
-	assertIndexedFields(t, db, before)
+	assertIndexedFields(t, db, *before)
 }
 
 func TestAlertIndexesSupportFiltering(t *testing.T) {
@@ -389,9 +404,10 @@ func assertIndexedFields(t *testing.T, db storage.Database, alert domain.Alert) 
 		"deploymentId", "status", "openedAt", "updatedAt", "resolvedAt"} {
 		assert.NotContains(t, persisted, field, "SQL column %q must not repeat in JSON", field)
 	}
-	stored, err := NewSQLStore(db).Get(t.Context(), alert.ID)
+	stored, err := NewSQLStore(db).Find(t.Context(), domain.Filter{ID: alert.ID})
 	require.NoError(t, err)
-	assert.Equal(t, alert, stored)
+	require.NotNil(t, stored)
+	assert.Equal(t, &alert, stored)
 }
 
 func TestAlertStorageColumnPayloadSeparationAndNullableFields(t *testing.T) {
@@ -416,9 +432,10 @@ func TestAlertStorageColumnPayloadSeparationAndNullableFields(t *testing.T) {
 	assert.False(t, rawRow.ResolvedAt.Valid)
 	assert.JSONEq(t, `{"title":"Failed","message":"Docker API rejected the update",
 		"occurrences":1,"openEventId":"","latestEventId":""}`, rawRow.Raw)
-	got, err := store.Get(t.Context(), alert.ID)
+	got, err := store.Find(t.Context(), domain.Filter{ID: alert.ID})
 	require.NoError(t, err)
-	assert.Equal(t, alert, got)
+	require.NotNil(t, got)
+	assert.Equal(t, &alert, got)
 
 	resolved := now.Add(time.Minute)
 	alert.Status = domain.AlertStatusResolved
@@ -428,8 +445,38 @@ func TestAlertStorageColumnPayloadSeparationAndNullableFields(t *testing.T) {
 	alert.Resolution = &domain.AlertResolution{Reason: domain.ResolutionReasonRecovered,
 		Message: "Recovered", EventID: "event-one"}
 	require.NoError(t, store.Update(t.Context(), alert))
-	got, err = store.Get(t.Context(), alert.ID)
+	got, err = store.Find(t.Context(), domain.Filter{ID: alert.ID})
 	require.NoError(t, err)
-	assert.Equal(t, alert, got)
+	require.NotNil(t, got)
+	assert.Equal(t, &alert, got)
 	assertIndexedFields(t, db, alert)
+}
+
+func TestAlertFilterMatchesExactServiceNamesAcrossStacks(t *testing.T) {
+	ctx := t.Context()
+	store := NewSQLStore(testutil.OpenSQLite(t))
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, resource := range []string{"a_b", "prod/a_b", "prod/axb", "prod/a_b2"} {
+		require.NoError(t, store.Create(ctx, domain.Alert{
+			ID: resource, Fingerprint: resource, Kind: domain.AlertKindServiceDrift, Status: domain.AlertStatusOpen,
+			ResourceType: domain.ResourceTypeService, ResourceID: resource, OpenedAt: now, UpdatedAt: now,
+		}))
+	}
+	empty, err := store.Find(ctx, domain.Filter{Limit: 1, OrderByOpenedAt: true})
+	require.NoError(t, err)
+	assert.Nil(t, empty, "list options provide no lookup key")
+	filter := domain.Filter{ServiceName: "a_b"}
+	matches, err := store.List(ctx, filter)
+	require.NoError(t, err)
+	require.Len(t, matches, 2)
+	assert.Equal(t, "a_b", matches[0].ID)
+	assert.Equal(t, "prod/a_b", matches[1].ID)
+	filter.Limit = 1
+	_, err = store.Find(ctx, filter)
+	require.Error(t, err, "a list limit cannot hide an ambiguous lookup")
+	filter.Fingerprint = "prod/a_b"
+	match, err := store.Find(ctx, filter)
+	require.NoError(t, err)
+	require.NotNil(t, match)
+	assert.Equal(t, "prod/a_b", match.ID)
 }

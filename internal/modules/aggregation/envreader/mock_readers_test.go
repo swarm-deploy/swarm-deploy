@@ -42,20 +42,19 @@ func (m *MockServiceReader) EXPECT() *MockServiceReaderMockRecorder {
 	return m.recorder
 }
 
-// FindByDockerID mocks base method.
-func (m *MockServiceReader) FindByDockerID(arg0 context.Context, arg1 string) (domain0.Info, bool, error) {
+// Find mocks base method.
+func (m *MockServiceReader) Find(arg0 context.Context, arg1 domain0.Filter) (*domain0.Info, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "FindByDockerID", arg0, arg1)
-	ret0, _ := ret[0].(domain0.Info)
-	ret1, _ := ret[1].(bool)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
+	ret := m.ctrl.Call(m, "Find", arg0, arg1)
+	ret0, _ := ret[0].(*domain0.Info)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
-// FindByDockerID indicates an expected call of FindByDockerID.
-func (mr *MockServiceReaderMockRecorder) FindByDockerID(arg0, arg1 any) *gomock.Call {
+// Find indicates an expected call of Find.
+func (mr *MockServiceReaderMockRecorder) Find(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByDockerID", reflect.TypeOf((*MockServiceReader)(nil).FindByDockerID), arg0, arg1)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Find", reflect.TypeOf((*MockServiceReader)(nil).Find), arg0, arg1)
 }
 
 // MockNodeReader is a mock of NodeReader interface.

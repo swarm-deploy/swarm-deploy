@@ -195,18 +195,18 @@ func TestBlockedBootstrapAllowsHTTPAndDeploymentAndPreservesGitOpsResult(t *test
 				return response.StatusCode == http.StatusNoContent
 			}, 5*time.Second, 10*time.Millisecond, "HTTP must serve while bootstrap is blocked")
 			require.Eventually(t, func() bool {
-				info, found, readErr := store.Find(t.Context(), "app", "api")
-				return readErr == nil && found && info.DockerID == "new-id"
+				info, readErr := store.Find(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "api"})
+				return readErr == nil && info != nil && info.DockerID == "new-id"
 			}, 5*time.Second, 10*time.Millisecond, "DeploySuccess must commit while bootstrap is blocked")
 			select {
 			case <-bootstrapDone:
 				t.Fatal("bootstrap must still be blocked")
 			default:
 			}
-			_, neighborFound, readErr := store.Find(t.Context(), "app", "neighbor")
+			neighborFound, readErr := store.Exists(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "neighbor"})
 			require.NoError(t, readErr)
 			assert.True(t, neighborFound, "deployment preserves neighboring external services")
-			_, staleFound, readErr := store.Find(t.Context(), "app", "stale")
+			staleFound, readErr := store.Exists(t.Context(), domain.Filter{Stacks: []string{"app"}, Name: "stale"})
 			require.NoError(t, readErr)
 			assert.False(t, staleFound, "deployment removes stale managed services")
 			unblock()
@@ -215,7 +215,7 @@ func TestBlockedBootstrapAllowsHTTPAndDeploymentAndPreservesGitOpsResult(t *test
 			case <-time.After(5 * time.Second):
 				t.Fatal("bootstrap did not finish")
 			}
-			all, err := store.ReadAll(t.Context())
+			all, err := store.List(t.Context(), domain.Filter{})
 			require.NoError(t, err)
 			require.Len(t, all, 1, "full discovery removes the absent external neighbor; deployment already removed stale managed data")
 			assert.Equal(t, "new:1", all[0].Image)

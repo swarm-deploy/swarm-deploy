@@ -15,6 +15,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -69,9 +70,9 @@ func TestSubscriberRepeatedDeliveryIsIdempotent(t *testing.T) {
 	require.NoError(t, subscriber.Handle(t.Context(), event))
 	// Simulate redelivery after Handle committed but before the external delivery was acknowledged.
 	require.NoError(t, subscriber.Handle(t.Context(), event))
-	stored, exists, err := store.Find(t.Context(), "app", "api")
+	stored, err := store.Find(t.Context(), servicedomain.Filter{Stacks: []string{"app"}, Name: "api"})
 	require.NoError(t, err)
-	require.True(t, exists)
+	require.NotNil(t, stored)
 	assert.Equal(t, "actual:1", stored.Spec.Image, "duplicate delivery must not replace the catalog")
 	assert.Equal(t, "docker-id", stored.DockerID)
 	assert.Equal(t, "app_api", stored.FullName)
@@ -250,9 +251,9 @@ func TestSubscriberHandle(t *testing.T) {
 			}})
 			require.NoError(t, err)
 
-			info, ok, readErr := store.Find(context.Background(), "payments", "api")
+			info, readErr := store.Find(context.Background(), servicedomain.Filter{Stacks: []string{"payments"}, Name: "api"})
 			require.NoError(t, readErr)
-			require.True(t, ok)
+			require.NotNil(t, info)
 			assert.Equal(t, testCase.expected.image, info.Image)
 			assert.Equal(t, testCase.expected.environment, info.Environment)
 			assert.Equal(t, testCase.expected.spec, info.Spec)
@@ -393,9 +394,9 @@ func TestSubscriberHandleLoadsWebRouteConfigs(t *testing.T) {
 			}})
 			require.NoError(t, err)
 
-			info, ok, readErr := store.Find(context.Background(), "prod", "pomerium")
+			info, readErr := store.Find(context.Background(), servicedomain.Filter{Stacks: []string{"prod"}, Name: "pomerium"})
 			require.NoError(t, readErr)
-			require.True(t, ok)
+			require.NotNil(t, info)
 			if testCase.expectedDomain == "" {
 				assert.Empty(t, info.WebRoutes)
 				return

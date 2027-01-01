@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/selfheal"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 )
 
@@ -62,7 +63,10 @@ func (c *ServiceSelfHealChanger) Publish(
 }
 
 func (c *ServiceSelfHealChanger) requireService(ctx context.Context, stack, service string) error {
-	_, found, err := c.catalog.Find(ctx, stack, service)
+	if service == "" {
+		return fmt.Errorf("%w: %s/%s", ErrServiceNotFound, stack, service)
+	}
+	found, err := c.catalog.Exists(ctx, servicedomain.Filter{Stacks: []string{stack}, Name: service})
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrServiceCatalogUnavailable, err)
 	}

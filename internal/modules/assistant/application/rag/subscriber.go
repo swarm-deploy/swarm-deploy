@@ -97,7 +97,7 @@ func (s *IndexSubscriber) Handle(ctx context.Context, event events.Envelope) err
 
 func (s *IndexSubscriber) update(ctx context.Context, stack string) error {
 	startedAt := time.Now()
-	services, readErr := s.store.ReadAll(ctx)
+	services, readErr := s.store.List(ctx, servicedomain.Filter{})
 	if readErr != nil {
 		s.recordRebuild("error", 0, startedAt, time.Time{})
 		return readErr

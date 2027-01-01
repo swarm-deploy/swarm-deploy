@@ -66,8 +66,8 @@ func TestReadTaskSnapshots(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			services, nodes := NewMockServiceReader(ctrl), NewMockNodeReader(ctrl)
 			if tc.task.ServiceID != "" {
-				services.EXPECT().FindByDockerID(gomock.Any(), "svc").
-					Return(servicedomain.Info{FullName: "infra_agent"}, tc.serviceErr == nil, tc.serviceErr)
+				services.EXPECT().Find(gomock.Any(), servicedomain.Filter{DockerID: "svc"}).
+					Return(&servicedomain.Info{FullName: "infra_agent"}, tc.serviceErr)
 			}
 			if tc.task.NodeID != "" {
 				nodes.EXPECT().ReadByID(gomock.Any(), "n").

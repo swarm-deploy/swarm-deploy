@@ -8,6 +8,7 @@ import (
 
 	"github.com/moby/swarmkit/v2/manager/constraint"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
@@ -88,11 +89,13 @@ func (r *ResourceProfiles) GetServiceResourceProfile(
 	}
 	configured := configuredResources(swarm.ProjectServiceSpec(service.Spec))
 	if stack := labelsdict.GetStackName(service.Spec.Labels); stack != "" {
-		info, found, findErr := r.catalog.Find(ctx, stack, strings.TrimPrefix(name, stack+"_"))
+		info, findErr := r.catalog.Find(ctx, servicedomain.Filter{
+			Stacks: []string{stack}, Name: strings.TrimPrefix(name, stack+"_"),
+		})
 		if findErr != nil {
 			return EnrichedResourceProfile{}, fmt.Errorf("read service catalog for resource profile: %w", findErr)
 		}
-		if found {
+		if info != nil {
 			configured = configuredResources(info.Spec)
 		}
 	}

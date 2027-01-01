@@ -29,7 +29,7 @@ import (
 func testRAGServiceStore(t *testing.T, services []servicedomain.Info) *operations.MockServiceStore {
 	t.Helper()
 	store := operations.NewMockServiceStore(gomock.NewController(t, gomock.WithOverridableExpectations()))
-	store.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()
+	store.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(services, nil).AnyTimes()
 	return store
 }
 

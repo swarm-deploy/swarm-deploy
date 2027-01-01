@@ -45,7 +45,7 @@ func (r *serviceTargetResolver) resolve(
 	ctx context.Context,
 	target string,
 ) (serviceResolution, domain.TokenUsage, error) {
-	services, err := r.store.ReadAll(ctx)
+	services, err := r.store.List(ctx, servicedomain.Filter{})
 	if err != nil {
 		return serviceResolution{}, domain.TokenUsage{}, err
 	}

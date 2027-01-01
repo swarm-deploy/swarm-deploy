@@ -18,8 +18,8 @@ import (
 
 // ServiceReader provides the latest saved service metadata.
 type ServiceReader interface {
-	// FindByDockerID looks up a service by its exact Docker ID.
-	FindByDockerID(context.Context, string) (servicedomain.Info, bool, error)
+	// Find looks up a matching service.
+	Find(context.Context, servicedomain.Filter) (*servicedomain.Info, error)
 }
 
 // NodeReader provides the latest saved node metadata.
@@ -77,10 +77,10 @@ func taskContext(
 		Slot: uint64(max(task.Slot, 0)), Annotations: api.Annotations{Name: task.Name},
 	}
 	if task.ServiceID != "" {
-		service, found, err := services.FindByDockerID(ctx, task.ServiceID)
+		service, err := services.Find(ctx, servicedomain.Filter{DockerID: task.ServiceID})
 		if err != nil {
 			slog.ErrorContext(ctx, "[envreader] failed to read task service metadata", "err", err)
-		} else if found {
+		} else if service != nil {
 			t.ServiceAnnotations = api.Annotations{Name: service.FullName, Labels: service.Spec.Labels}
 		}
 	}

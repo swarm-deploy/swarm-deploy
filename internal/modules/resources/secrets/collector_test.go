@@ -38,8 +38,11 @@ func TestCollectorRefreshNormalizesAndPersistsSecretMetadata(t *testing.T) {
 	collector := NewCollector(manager, store, newTestSubscription())
 	require.NoError(t, collector.refresh(ctx))
 
-	secret, err := store.GetByName(ctx, "database-password")
+	secret, err := store.Find(ctx, modelstore.Filter{Names: []string{"database-password"}})
+
 	require.NoError(t, err)
+
+	require.NotNil(t, secret)
 	assert.Equal(t, "Primary database credentials", secret.Description)
 	assert.Equal(t, "kv/prod/database", secret.ExternalPath)
 	assert.Equal(t, "v7", secret.ExternalVersionID)
@@ -76,8 +79,9 @@ func TestCollectorPreservesCertificateLabels(t *testing.T) {
 			}}, nil)
 			collector := NewCollector(manager, store, newTestSubscription())
 			require.NoError(t, collector.refresh(t.Context()))
-			got, err := store.GetByID(t.Context(), "id")
+			got, err := store.Find(t.Context(), modelstore.Filter{IDs: []string{"id"}})
 			require.NoError(t, err)
+			require.NotNil(t, got)
 			assert.Equal(t, labels, got.Labels)
 			assert.Equal(t, meta.Managed, got.Managed)
 			assert.Equal(t, meta.LogicalPath, got.LogicalPath)
@@ -223,7 +227,7 @@ func TestCollectorInitialRefreshFailureKeepsPersistedSnapshot(t *testing.T) {
 	cancel()
 	require.NoError(t, <-done)
 
-	listed, err := store.List(context.Background())
+	listed, err := store.List(context.Background(), modelstore.Filter{})
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 	assert.Equal(t, "persisted-secret", listed[0].Name)
@@ -269,7 +273,7 @@ func TestCollectorRunRetriesFailedResyncWithoutEvents(t *testing.T) {
 	requireSignal(t, listCalls)
 	requireSignal(t, listCalls)
 	require.Eventually(t, func() bool {
-		secrets, err := store.List(context.Background())
+		secrets, err := store.List(context.Background(), modelstore.Filter{})
 		return err == nil && len(secrets) == 1 && secrets[0].ID == "secret-1"
 	}, time.Second, time.Millisecond)
 	cancel()
@@ -295,7 +299,7 @@ func TestCollectorRunRetriesFailedInitialSnapshotWithoutEvents(t *testing.T) {
 	go func() { done <- collector.Run(ctx) }()
 
 	require.Eventually(t, func() bool {
-		secrets, err := store.List(context.Background())
+		secrets, err := store.List(context.Background(), modelstore.Filter{})
 		return err == nil && len(secrets) == 1 && secrets[0].ID == "secret-1"
 	}, time.Second, time.Millisecond)
 	cancel()

@@ -177,9 +177,9 @@ func TestGetSwarmTaskExpandsFromSnapshots(t *testing.T) {
 func TestTaskEnvironmentSwarmKitSemantics(t *testing.T) {
 	t.Parallel()
 	services := servicestore.NewMockStore(gomock.NewController(t))
-	services.EXPECT().FindByDockerID(gomock.Any(), "svc").Return(servicedomain.Info{
+	services.EXPECT().Find(gomock.Any(), servicedomain.Filter{DockerID: "svc"}).Return(&servicedomain.Info{
 		FullName: "prod_api", Spec: swarm.ServiceSpec{Labels: map[string]string{"app.zone": "east"}},
-	}, true, nil)
+	}, nil)
 	h := handler{services: services, nodes: clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))}
 	task := swarm.ServiceTaskDetails{ID: "t", ServiceID: "svc", NodeID: "gone", Slot: 1}
 	cases := []struct {

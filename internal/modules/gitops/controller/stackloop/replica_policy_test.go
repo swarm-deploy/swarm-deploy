@@ -131,7 +131,7 @@ func TestReconcileReplicaDriftPolicy(t *testing.T) {
 				}))
 			}
 			assert.Equal(t, tt.eventTypes, types)
-			stored, err := alerts.List(t.Context(), alertdomain.ListFilter{})
+			stored, err := alerts.List(t.Context(), alertdomain.Filter{})
 			require.NoError(t, err)
 			assert.Len(t, stored, tt.alerts)
 		})

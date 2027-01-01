@@ -12,6 +12,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/dispatcher"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/events"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/application/metadata/enrichment"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/labelsdict"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
@@ -88,9 +89,9 @@ func TestCatalogCollectsDiscoveryAndDeploymentMetadata(t *testing.T) {
 				}})
 			}
 			require.NoError(t, err)
-			info, found, err := store.Find(t.Context(), "app", "gateway")
+			info, err := store.Find(t.Context(), servicedomain.Filter{Stacks: []string{"app"}, Name: "gateway"})
 			require.NoError(t, err)
-			require.True(t, found)
+			require.NotNil(t, info)
 			assert.Equal(t, "docker-id", info.DockerID)
 			assert.Equal(t, "app_gateway", info.FullName)
 			assert.Equal(t, source == "deployment", info.Managed)

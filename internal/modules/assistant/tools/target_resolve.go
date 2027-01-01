@@ -132,7 +132,7 @@ func (t *TargetResolve) Execute(ctx context.Context, request routing.Request) (r
 		return routing.Response{}, fmt.Errorf("query must not be empty")
 	}
 
-	catalogServices, err := t.services.ReadAll(ctx)
+	catalogServices, err := t.services.List(ctx, servicedomain.Filter{})
 	if err != nil {
 		return routing.Response{}, fmt.Errorf("read service catalog: %w", err)
 	}
@@ -281,7 +281,7 @@ func (t *TargetResolve) openAlerts(ctx context.Context) []alertdomain.Alert {
 	if t.alerts == nil {
 		return nil
 	}
-	alerts, err := t.alerts.List(ctx, alertdomain.ListFilter{
+	alerts, err := t.alerts.List(ctx, alertdomain.Filter{
 		Status: alertdomain.AlertStatusOpen,
 		Limit:  targetResolveAlertLimit,
 	})

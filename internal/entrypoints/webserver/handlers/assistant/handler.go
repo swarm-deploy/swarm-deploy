@@ -17,8 +17,8 @@ type successfulServiceReader interface {
 }
 
 type latestAlertReader interface {
-	// FindLatestByOpenedAt finds the latest alert by opening time, regardless of status.
-	FindLatestByOpenedAt(ctx context.Context) (alertdomain.Alert, error)
+	// List returns incidents in the requested order.
+	List(ctx context.Context, filter alertdomain.Filter) ([]alertdomain.Alert, error)
 }
 
 // Handler implements the Assistant operation group of the web API.

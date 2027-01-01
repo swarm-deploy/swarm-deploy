@@ -91,7 +91,11 @@ func TestServiceListReturnsCompactSortedPage(t *testing.T) {
 
 			ctrl := gomock.NewController(t)
 			reader := NewMockServicesReader(ctrl)
-			reader.EXPECT().ReadAll(gomock.Any()).Return(services, nil)
+			if testCase.request.Stack != "" {
+				reader.EXPECT().List(gomock.Any(), servicemodel.Filter{Stacks: []string{"monitoring"}}).Return([]servicemodel.Info{services[0], services[2]}, nil)
+			} else {
+				reader.EXPECT().List(gomock.Any(), servicemodel.Filter{}).Return(services, nil)
+			}
 			tool := NewServiceList(reader)
 
 			response, err := tool.Execute(context.Background(), routing.Request{Payload: testCase.request})
@@ -146,7 +150,7 @@ func TestServiceListRejectsInvalidPagination(t *testing.T) {
 func TestServiceListExposesDockerIdentityWithoutEnvironment(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	reader := NewMockServicesReader(ctrl)
-	reader.EXPECT().ReadAll(gomock.Any()).Return([]servicemodel.Info{
+	reader.EXPECT().List(gomock.Any(), servicemodel.Filter{}).Return([]servicemodel.Info{
 		{Name: "standalone", DockerID: "docker-id", FullName: "standalone", Environment: map[string]string{"TOKEN": "private-value"}},
 		{Stack: "app", Name: "api", DockerID: "managed-id", FullName: "app_api", Managed: true},
 	}, nil)

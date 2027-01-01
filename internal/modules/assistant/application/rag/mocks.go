@@ -42,19 +42,19 @@ func (m *MockServiceStore) EXPECT() *MockServiceStoreMockRecorder {
 	return m.recorder
 }
 
-// ReadAll mocks base method.
-func (m *MockServiceStore) ReadAll(arg0 context.Context) ([]domain.Info, error) {
+// List mocks base method.
+func (m *MockServiceStore) List(arg0 context.Context, arg1 domain.Filter) ([]domain.Info, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ReadAll", arg0)
+	ret := m.ctrl.Call(m, "List", arg0, arg1)
 	ret0, _ := ret[0].([]domain.Info)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// ReadAll indicates an expected call of ReadAll.
-func (mr *MockServiceStoreMockRecorder) ReadAll(arg0 any) *gomock.Call {
+// List indicates an expected call of List.
+func (mr *MockServiceStoreMockRecorder) List(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadAll", reflect.TypeOf((*MockServiceStore)(nil).ReadAll), arg0)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockServiceStore)(nil).List), arg0, arg1)
 }
 
 // MockObserver is a mock of Observer interface.

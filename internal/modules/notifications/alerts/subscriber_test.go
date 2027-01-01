@@ -82,7 +82,7 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 		Alert: alert, Recipients: recipients,
 	}}), "telegram API status 401")
 	drain(t, bus)
-	alerts, err := alertStore.List(ctx, alertdomain.ListFilter{})
+	alerts, err := alertStore.List(ctx, alertdomain.Filter{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	assert.Equal(t, alertdomain.AlertKindMessengerMisconfigured, alerts[0].Kind)
@@ -104,8 +104,9 @@ func TestTelegramAlertDeliveryReportsMessengerHealth(t *testing.T) {
 	reject.Store(false)
 	require.NoError(t, subscriber.Handle(ctx, events.Envelope{Event: &events.AlertResolved{Alert: alert}}))
 	drain(t, bus)
-	recovered, err := alertStore.Get(ctx, alerts[0].ID)
+	recovered, err := alertStore.Find(ctx, alertdomain.Filter{ID: alerts[0].ID})
 	require.NoError(t, err)
+	require.NotNil(t, recovered)
 	assert.Equal(t, alertdomain.AlertStatusResolved, recovered.Status)
 }
 

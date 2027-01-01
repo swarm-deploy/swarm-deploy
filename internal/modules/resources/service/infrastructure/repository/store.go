@@ -13,16 +13,12 @@ type Store interface {
 	// ReplaceUnmanagedSnapshot replaces only externally owned services, reporting actual changes.
 	ReplaceUnmanagedSnapshot(ctx context.Context, services []domain.Info) (bool, error)
 
-	// ReadAll returns a copy of all saved services.
-	ReadAll(ctx context.Context) ([]domain.Info, error)
-	// ReadByStack returns services for an exact persisted stack in service-name order.
-	ReadByStack(ctx context.Context, stackName string) ([]domain.Info, error)
-	// StackExists reports whether a non-empty exact stack has any persisted service.
-	StackExists(ctx context.Context, stackName string) (bool, error)
-	// Find returns saved service metadata by stack and service names.
-	Find(ctx context.Context, stackName string, serviceName string) (domain.Info, bool, error)
-	// FindByDockerID returns the catalog entry for an exact Docker service ID.
-	FindByDockerID(ctx context.Context, id string) (domain.Info, bool, error)
+	// List returns matching services in stack and name order.
+	List(ctx context.Context, filter domain.Filter) ([]domain.Info, error)
+	// Exists checks for a match without decoding service metadata.
+	Exists(ctx context.Context, filter domain.Filter) (bool, error)
+	// Find returns a unique match, nil when absent, or an error for ambiguous matches.
+	Find(ctx context.Context, filter domain.Filter) (*domain.Info, error)
 	// ReplaceStackOnce applies the managed stack once per source event, reporting actual changes.
 	ReplaceStackOnce(
 		ctx context.Context, sourceEventID string, stackName string, services []domain.Info,

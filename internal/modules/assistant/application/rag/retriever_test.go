@@ -17,7 +17,7 @@ import (
 func serviceStore(t *testing.T, services []servicedomain.Info) *MockServiceStore {
 	t.Helper()
 	store := NewMockServiceStore(gomock.NewController(t))
-	store.EXPECT().ReadAll(gomock.Any()).Return(services, nil).AnyTimes()
+	store.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(services, nil).AnyTimes()
 	return store
 }
 

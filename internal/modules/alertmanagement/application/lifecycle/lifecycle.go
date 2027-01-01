@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -126,20 +125,23 @@ func (l *alertLifecycle) resolve(ctx context.Context, incoming domain.Alert, now
 	if incoming.Resolution.EventID == "" {
 		return fmt.Errorf("missing resolution event ID for alert %q", incoming.Fingerprint)
 	}
-	alert, err := l.store.FindOpenByFingerprint(ctx, incoming.Fingerprint)
-	if errors.Is(err, domain.ErrAlertNotFound) {
+	if incoming.Fingerprint == "" {
 		return nil
 	}
+	alert, err := l.store.Find(ctx, domain.Filter{Status: domain.AlertStatusOpen, Fingerprint: incoming.Fingerprint})
 	if err != nil {
 		return fmt.Errorf("find open alert %q: %w", incoming.Fingerprint, err)
+	}
+	if alert == nil {
+		return nil
 	}
 	alert.Status = domain.AlertStatusResolved
 	alert.UpdatedAt, alert.ResolvedAt = now, &now
 	alert.Resolution = incoming.Resolution
-	if err = l.store.Update(ctx, alert); err != nil {
+	if err = l.store.Update(ctx, *alert); err != nil {
 		return fmt.Errorf("resolve alert %q: %w", alert.Fingerprint, err)
 	}
 	return l.publisher.Publish(ctx, &events.AlertResolved{
-		Alert: alertSnapshot(alert), Recipients: l.recipients(alert.Kind, alert.ResourceID),
+		Alert: alertSnapshot(*alert), Recipients: l.recipients(alert.Kind, alert.ResourceID),
 	})
 }

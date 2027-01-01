@@ -42,19 +42,19 @@ func (m *MockServiceStore) EXPECT() *MockServiceStoreMockRecorder {
 	return m.recorder
 }
 
-// ReadAll mocks base method.
-func (m *MockServiceStore) ReadAll(ctx context.Context) ([]domain.Info, error) {
+// List mocks base method.
+func (m *MockServiceStore) List(ctx context.Context, filter domain.Filter) ([]domain.Info, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ReadAll", ctx)
+	ret := m.ctrl.Call(m, "List", ctx, filter)
 	ret0, _ := ret[0].([]domain.Info)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// ReadAll indicates an expected call of ReadAll.
-func (mr *MockServiceStoreMockRecorder) ReadAll(ctx any) *gomock.Call {
+// List indicates an expected call of List.
+func (mr *MockServiceStoreMockRecorder) List(ctx, filter any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadAll", reflect.TypeOf((*MockServiceStore)(nil).ReadAll), ctx)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockServiceStore)(nil).List), ctx, filter)
 }
 
 // MockSyncPauseTargetResolver is a mock of SyncPauseTargetResolver interface.

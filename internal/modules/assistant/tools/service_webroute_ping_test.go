@@ -17,7 +17,7 @@ import (
 
 func TestPingWebRoutesExecute(t *testing.T) {
 	address := "routes.example.com"
-	tool := NewPingWebRoutes(serviceStore(t, []servicedomain.Info{
+	tool := NewPingWebRoutes(serviceStore(t, servicedomain.Filter{Name: "api"}, []servicedomain.Info{
 		{
 			Stack: "core",
 			Name:  "api",
@@ -102,7 +102,7 @@ func TestPingWebRoutesExecuteWithNilServicesStore(t *testing.T) {
 }
 
 func TestPingWebRoutesExecuteRequiresService(t *testing.T) {
-	tool := NewPingWebRoutes(serviceStore(t, nil))
+	tool := NewPingWebRoutes(serviceStore(t, servicedomain.Filter{}, nil))
 
 	_, err := tool.Execute(context.Background(), routing.Request{
 		Payload: pingWebRoutesRequest{},
@@ -112,7 +112,7 @@ func TestPingWebRoutesExecuteRequiresService(t *testing.T) {
 }
 
 func TestPingWebRoutesExecuteFailsOnAmbiguousService(t *testing.T) {
-	tool := NewPingWebRoutes(serviceStore(t, []servicedomain.Info{
+	tool := NewPingWebRoutes(serviceStore(t, servicedomain.Filter{Name: "api"}, []servicedomain.Info{
 		{Stack: "core", Name: "api"},
 		{Stack: "edge", Name: "api"},
 	}))
@@ -127,34 +127,20 @@ func TestPingWebRoutesExecuteFailsOnAmbiguousService(t *testing.T) {
 }
 
 func TestPingWebRoutesExecuteWithStack(t *testing.T) {
-	tool := NewPingWebRoutes(serviceStore(t, []servicedomain.Info{
-		{
-			Stack: "core",
-			Name:  "api",
-			WebRoutes: []webroute.WebRoute{
-				{
-					From: webroute.Address{
-						Domain:  "api.example.com",
-						Address: "core.example.com/ok",
-						Port:    "8080",
-					},
+	filter := servicedomain.Filter{Name: "api", Stacks: []string{"edge"}}
+	tool := NewPingWebRoutes(serviceStore(t, filter, []servicedomain.Info{{
+		Stack: "edge",
+		Name:  "api",
+		WebRoutes: []webroute.WebRoute{
+			{
+				From: webroute.Address{
+					Domain:  "api-edge.example.com",
+					Address: "edge.example.com/ok",
+					Port:    "8080",
 				},
 			},
 		},
-		{
-			Stack: "edge",
-			Name:  "api",
-			WebRoutes: []webroute.WebRoute{
-				{
-					From: webroute.Address{
-						Domain:  "api-edge.example.com",
-						Address: "edge.example.com/ok",
-						Port:    "8080",
-					},
-				},
-			},
-		},
-	}))
+	}}))
 	tool.client = &fakeHTTPDoer{
 		responses: map[string]fakeHTTPDoerResponse{
 			"https://edge.example.com/ok": {

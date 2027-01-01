@@ -298,7 +298,7 @@ func TestDockerEventListShortServiceNameResolutionAndAmbiguity(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		reader := journalmock.NewMockJournalReader(ctrl)
 		services := NewMockServicesReader(ctrl)
-		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		services.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(catalog, nil)
 
 		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
 		_, err := tool.Execute(t.Context(), routing.Request{
@@ -314,7 +314,7 @@ func TestDockerEventListShortServiceNameResolutionAndAmbiguity(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		reader := journalmock.NewMockJournalReader(ctrl)
 		services := NewMockServicesReader(ctrl)
-		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		services.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(catalog, nil)
 		expectedQuery := domain.JournalQuery{
 			From:         now.Add(-time.Hour),
 			ServiceNames: []string{"testenv-valkey_valkey"},
@@ -364,7 +364,7 @@ func TestDockerEventListShortServiceNameResolutionAndAmbiguity(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		reader := journalmock.NewMockJournalReader(ctrl)
 		services := NewMockServicesReader(ctrl)
-		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		services.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(catalog, nil)
 		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{}, nil).Times(2)
 
 		tool := NewDockerEventList(reader, func() time.Time { return now }, services)
@@ -381,7 +381,7 @@ func TestDockerEventListShortServiceNameResolutionAndAmbiguity(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		reader := journalmock.NewMockJournalReader(ctrl)
 		services := NewMockServicesReader(ctrl)
-		services.EXPECT().ReadAll(gomock.Any()).Return(catalog, nil)
+		services.EXPECT().List(gomock.Any(), servicedomain.Filter{}).Return(catalog, nil)
 		reader.EXPECT().SearchEvents(gomock.Any(), gomock.Any()).Return(domain.JournalEventPage{
 			Events: []domain.JournalEvent{{ID: "ev-1", ServiceName: "testenv_whoami", Action: "die"}},
 		}, nil)

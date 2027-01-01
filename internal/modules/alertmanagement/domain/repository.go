@@ -14,8 +14,14 @@ var (
 	ErrOpenAlertExists      = errors.New("open alert already exists for fingerprint")
 )
 
-// ListFilter selects alerts returned by a store.
-type ListFilter struct {
+// Filter combines exact incident criteria.
+type Filter struct {
+	// ID selects an incident by its identifier.
+	ID string
+	// Fingerprint identifies related occurrences across the incident lifecycle.
+	Fingerprint string
+	// ServiceName matches a service resource by name across stacks.
+	ServiceName string
 	// Status selects alerts in one lifecycle state; empty returns all alerts.
 	Status AlertStatus
 	// Kind selects alerts of one kind; empty returns every kind.
@@ -26,7 +32,9 @@ type ListFilter struct {
 	ResourceID string
 	// DeploymentID selects alerts correlated with one desired-state deployment; empty returns every deployment.
 	DeploymentID string
-	// Limit limits the number of returned alerts; zero means unlimited.
+	// OrderByOpenedAt lists newest openings first instead of newest updates. Ties use ascending ID.
+	OrderByOpenedAt bool
+	// Limit caps List results. Zero means unlimited.
 	Limit int
 }
 
@@ -36,15 +44,10 @@ type Store interface {
 	Create(ctx context.Context, alert Alert) error
 	// Update replaces an existing alert.
 	Update(ctx context.Context, alert Alert) error
-	// Get returns an alert by incident ID.
-	Get(ctx context.Context, id string) (Alert, error)
-	// FindOpenByFingerprint returns the active incident for a fingerprint.
-	FindOpenByFingerprint(ctx context.Context, fingerprint string) (Alert, error)
-	// FindLatestByOpenedAt returns the most recently opened incident regardless of status.
-	// The smallest ID wins ties. An empty store returns ErrAlertNotFound.
-	FindLatestByOpenedAt(ctx context.Context) (Alert, error)
+	// Find returns a unique incident or nil when absent. Multiple matches are an error.
+	Find(ctx context.Context, filter Filter) (*Alert, error)
 	// List returns alerts matching the filter.
-	List(ctx context.Context, filter ListFilter) ([]Alert, error)
+	List(ctx context.Context, filter Filter) ([]Alert, error)
 	// IncrementFailureStreak records another consecutive failure and returns the new count.
 	IncrementFailureStreak(ctx context.Context, fingerprint string) (uint64, error)
 	// ResetFailureStreak clears consecutive failures after recovery.

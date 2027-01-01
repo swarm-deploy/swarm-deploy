@@ -39,7 +39,7 @@ func (e *ConfigurationEvaluator) Evaluate(ctx context.Context, event events.Enve
 		desired[stack.Name] = struct{}{}
 		desiredFingerprints = append(desiredFingerprints, domain.SyncFailedFingerprint(stack.Name))
 	}
-	alerts, err := e.store.List(ctx, domain.ListFilter{Status: domain.AlertStatusOpen})
+	alerts, err := e.store.List(ctx, domain.Filter{Status: domain.AlertStatusOpen})
 	if err != nil {
 		return nil, fmt.Errorf("list open alerts for configuration reconciliation: %w", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	servicestore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/infrastructure/repository"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/stype"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/utils"
@@ -34,48 +35,46 @@ func NewResolver(services servicestore.Store) *Resolver {
 }
 
 func (r *Resolver) resolve(ctx context.Context) ([]target, error) {
-	services, err := r.services.ReadAll(ctx)
+	services, err := r.services.List(ctx, servicedomain.Filter{Type: stype.SecretManager})
 	if err != nil {
 		return nil, err
 	}
-	resolved := make([]target, 0)
+	resolved := make([]target, 0, len(services))
 	for _, service := range services {
-		if service.Type != stype.SecretManager {
-			continue
-		}
-
-		kind := utils.ImageName(service.Image)
-		candidate := target{
-			stack:   service.Stack,
-			service: service.Name,
-			kind:    kind,
-		}
-		if kind == cloudSecretsKind {
-			rawAddress := strings.TrimSpace(service.Environment[cloudSecretsGRPCAddressEnv])
-			if rawAddress != "" {
-				candidate.controllable = true
-				candidate.address, candidate.discoveryError = controllerAddress(service.Name, rawAddress)
-			}
-		}
-
-		resolved = append(resolved, candidate)
+		resolved = append(resolved, managerTarget(service))
 	}
-
 	return resolved, nil
 }
 
-func (r *Resolver) find(ctx context.Context, stack string, service string) (target, bool, error) {
-	targets, err := r.resolve(ctx)
-	if err != nil {
+func (r *Resolver) find(ctx context.Context, stack, service string) (target, bool, error) {
+	if service == "" {
+		return target{}, false, nil
+	}
+	info, err := r.services.Find(ctx, servicedomain.Filter{
+		Type: stype.SecretManager, Stacks: []string{stack}, Name: service,
+	})
+	if err != nil || info == nil {
 		return target{}, false, err
 	}
-	for _, candidate := range targets {
-		if candidate.stack == stack && candidate.service == service {
-			return candidate, true, nil
+	return managerTarget(*info), true, nil
+}
+
+func managerTarget(service servicedomain.Info) target {
+	kind := utils.ImageName(service.Image)
+	candidate := target{
+		stack:   service.Stack,
+		service: service.Name,
+		kind:    kind,
+	}
+	if kind == cloudSecretsKind {
+		rawAddress := strings.TrimSpace(service.Environment[cloudSecretsGRPCAddressEnv])
+		if rawAddress != "" {
+			candidate.controllable = true
+			candidate.address, candidate.discoveryError = controllerAddress(service.Name, rawAddress)
 		}
 	}
 
-	return target{}, false, nil
+	return candidate
 }
 
 func controllerAddress(serviceName string, rawAddress string) (string, error) {

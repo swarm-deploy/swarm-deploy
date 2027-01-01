@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/assistant/domain"
+	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 )
 
 // ErrCacheRead identifies a storage failure distinct from a primary catalog read error.
@@ -66,7 +67,7 @@ func (r *IndexRestorer) Restore(ctx context.Context) error {
 		r.logRestore(ctx, restoreStatusDisabled, 0, "embeddings_disabled")
 		return nil
 	}
-	services, err := r.store.ReadAll(ctx)
+	services, err := r.store.List(ctx, servicedomain.Filter{})
 	if err != nil {
 		return r.restoreError(ctx, startedAt, 0, "catalog_read_error", err)
 	}

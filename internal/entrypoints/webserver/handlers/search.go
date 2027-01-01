@@ -6,6 +6,7 @@ import (
 
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
 	secretmodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/model"
+	secretstore "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/secrets/modelstore"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	webroute "github.com/swarm-deploy/webroute/api"
 )
@@ -21,7 +22,7 @@ func (h *handler) Search(
 
 	results := make([]generated.SearchResult, 0)
 
-	services, err := h.services.ReadAll(ctx)
+	services, err := h.services.List(ctx, servicemodel.Filter{})
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +30,7 @@ func (h *handler) Search(
 	results = append(results, searchServicesByWebRoute(services, query)...)
 
 	if h.secrets != nil {
-		secrets, readErr := h.secrets.List(ctx)
+		secrets, readErr := h.secrets.List(ctx, secretstore.Filter{})
 		if readErr != nil {
 			return nil, internalError(readErr, "unable to list secrets")
 		}
