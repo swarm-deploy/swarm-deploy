@@ -591,7 +591,8 @@ components:
           type: string
           description: >
             SwarmKit expansion using task data and the latest saved service and
-            node metadata. Omitted for literals and incomplete expansions.
+            node metadata. Missing metadata can yield an empty or partial value.
+            Omitted for literals and when SwarmKit returns an error.
         encoded:
           type: boolean
           description: >

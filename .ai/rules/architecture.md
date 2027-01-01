@@ -298,6 +298,7 @@ Path: `internal/modules/aggregation`.
 ### Responsibilities
 
 - Build read-only projections across existing source modules for multiple consumers.
+- `envreader` reads environment entries from caller-supplied Swarm specs. For Task Details it combines the inspected task with saved Resources and Cluster metadata and delegates template expansion to SwarmKit. Consumers own value presentation and encoding.
 - `application/deploymenttimeline.Builder` combines pinned Git metadata, persisted Deployment/Attempt and Init Job lifecycle facts, and scoped Node Journal evidence into one chronological stream.
 - `application/incidentdossier.Builder` builds a bounded, correlated incident dossier (alerts, recent deployments, diagnostics, optional deployment timelines, optional node-incident journal samples, and explicit source completeness) from authoritative stores for reuse by Assistant tools and postmortem generation.
 

@@ -7112,8 +7112,9 @@ type EnvironmentVariable struct {
 	Name string `json:"name"`
 	// Original value from the inspected task specification.
 	Value string `json:"value"`
-	// SwarmKit expansion using task data and the latest saved service and node metadata. Omitted for
-	// literals and incomplete expansions.
+	// SwarmKit expansion using task data and the latest saved service and node metadata. Missing
+	// metadata can yield an empty or partial value. Omitted for literals and when SwarmKit returns an
+	// error.
 	ResolvedValue OptString `json:"resolved_value"`
 	// When true, value and resolved_value (if present) use standard Base64. Only the original variable
 	// determines this flag. Both values are recoverable.

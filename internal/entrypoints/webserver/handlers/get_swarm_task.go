@@ -6,10 +6,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 
-	"github.com/artarts36/envmasker"
 	generated "github.com/swarm-deploy/swarm-deploy/internal/entrypoints/webserver/generated"
+	"github.com/swarm-deploy/swarm-deploy/internal/modules/aggregation/envreader"
 	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
@@ -72,19 +71,18 @@ func toGeneratedSwarmTaskDetails(
 }
 
 func (h *handler) taskEnvironment(ctx context.Context, task swarm.ServiceTaskDetails) []generated.EnvironmentVariable {
-	resolver := h.taskTemplates(ctx, task)
-	mapped := make([]generated.EnvironmentVariable, 0, len(task.Environment))
-	for _, entry := range task.Environment {
-		name, value, _ := strings.Cut(entry, "=")
-		resolved, ok := resolver.expand(value)
-		_, sensitive := envmasker.Mask(name, value)
-		if sensitive {
-			value = base64.StdEncoding.EncodeToString([]byte(value))
-			resolved = base64.StdEncoding.EncodeToString([]byte(resolved))
+	variables := envreader.ReadTask(ctx, task, h.services, h.nodes)
+	mapped := make([]generated.EnvironmentVariable, 0, len(variables))
+	for _, v := range variables {
+		item := generated.EnvironmentVariable{Name: v.Name, Value: v.Value, Encoded: v.Sensitive}
+		if v.ResolvedValue != nil {
+			item.ResolvedValue.SetTo(*v.ResolvedValue)
 		}
-		item := generated.EnvironmentVariable{Name: name, Value: value, Encoded: sensitive}
-		if ok {
-			item.ResolvedValue.SetTo(resolved)
+		if v.Sensitive {
+			item.Value = base64.StdEncoding.EncodeToString([]byte(item.Value))
+			if item.ResolvedValue.Set {
+				item.ResolvedValue.SetTo(base64.StdEncoding.EncodeToString([]byte(item.ResolvedValue.Value)))
+			}
 		}
 		mapped = append(mapped, item)
 	}

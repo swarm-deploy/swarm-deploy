@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -162,7 +161,7 @@ func TestGetSwarmTaskExpandsFromSnapshots(t *testing.T) {
 	for i, want := range []string{"prod_api.2.t1@worker-1", "svc/worker/t1", "prod_api-2=linux/arm64", "east", ""} {
 		assert.Equal(t, generated.NewOptString(want), env[i].ResolvedValue, env[i].Name)
 	}
-	assert.False(t, env[5].ResolvedValue.Set)
+	assert.Equal(t, generated.NewOptString("t1:"), env[5].ResolvedValue)
 	assert.True(t, env[6].Encoded)
 	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("private-{{.Task.Slot}}")), env[6].Value)
 	assert.Equal(t, generated.NewOptString(base64.StdEncoding.EncodeToString([]byte("private-2"))), env[6].ResolvedValue)
@@ -175,67 +174,36 @@ func TestGetSwarmTaskExpandsFromSnapshots(t *testing.T) {
 	assert.Contains(t, string(data), `"resolved_value":""`)
 }
 
-func TestTaskEnvironmentUsesOnlyRequiredMetadata(t *testing.T) {
+func TestTaskEnvironmentSwarmKitSemantics(t *testing.T) {
 	t.Parallel()
 	services := servicestore.NewMockStore(gomock.NewController(t))
-	h := handler{services: services}
-	services.EXPECT().FindByDockerID(gomock.Any(), "svc").Return(servicedomain.Info{FullName: "infra_agent"}, true, nil)
-	task := swarm.ServiceTaskDetails{
-		ID: "t", ServiceID: "svc", NodeID: "n",
-		Environment: []string{"NAME={{.Task.Name}}", "SLOT={{.Task.Slot}}", "SVC={{.Service.Name}}"},
-	}
-	env := h.taskEnvironment(t.Context(), task)
-	require.Len(t, env, 3)
-	assert.Equal(t, generated.NewOptString("infra_agent.n.t"), env[0].ResolvedValue)
-	assert.Equal(t, generated.NewOptString("n"), env[1].ResolvedValue)
-	assert.Equal(t, generated.NewOptString("infra_agent"), env[2].ResolvedValue)
-
-	task.Name = "explicit"
-	task.Environment = []string{"NAME={{.Task.Name}}", "ID={{.Service.ID}}"}
-	env = h.taskEnvironment(t.Context(), task)
-	assert.Equal(t, generated.NewOptString("explicit"), env[0].ResolvedValue)
-	assert.Equal(t, generated.NewOptString("svc"), env[1].ResolvedValue)
-}
-
-func TestTaskEnvironmentKeepsIncompleteValuesIntact(t *testing.T) {
-	t.Parallel()
-	services := servicestore.NewMockStore(gomock.NewController(t))
-	services.EXPECT().FindByDockerID(gomock.Any(), "old").Return(servicedomain.Info{}, false, nil)
+	services.EXPECT().FindByDockerID(gomock.Any(), "svc").Return(servicedomain.Info{
+		FullName: "prod_api", Spec: swarm.ServiceSpec{Labels: map[string]string{"app.zone": "east"}},
+	}, true, nil)
 	h := handler{services: services, nodes: clusterrepository.NewNodeRepository(testutil.OpenSQLite(t))}
-	values := []string{
-		"{{.Task.ID}}-{{.Node.Hostname}}", "{{.Task.Name}}", "{{.Service.Name}}.{{.Task.ID}}",
-		"{{.Node.Platform.OS}}", "{{.Task.ID}}-{{.Unknown}}", "{{.Task.ID", "{{.Node.Hostname}}={{.Task.ID}}",
+	task := swarm.ServiceTaskDetails{ID: "t", ServiceID: "svc", NodeID: "gone", Slot: 1}
+	cases := []struct {
+		value string
+		want  generated.OptString
+	}{
+		{`{{if eq .Task.Slot "1"}}primary{{else}}{{.Node.Hostname}}{{end}}`, generated.NewOptString("primary")},
+		{`{{with .Service.Labels}}{{index . "app.zone"}}{{end}}`, generated.NewOptString("east")},
+		{`{{or (index .Service.Labels "missing") "default"}}`, generated.NewOptString("default")},
+		{`{{$l := .Service.Labels}}{{.Task.ID}}:{{index $l "missing"}}`, generated.NewOptString("t:")},
+		{"{{.Task.ID}}@{{.Node.Hostname}}", generated.NewOptString("t@")},
+		{"{{.Node.Platform.OS}}", generated.NewOptString("")},
+		{"{{.Service.Labels.missing}}", generated.OptString{}},
+		{"{{.Task.ID}}-{{.Unknown}}", generated.OptString{}},
+		{"{{.Task.ID", generated.OptString{}},
+		{"{{.Task.ID}}", generated.NewOptString("t")},
 	}
-	task := swarm.ServiceTaskDetails{ID: "t", ServiceID: "old", NodeID: "gone", Slot: 1}
-	for i, value := range values {
-		task.Environment = append(task.Environment, fmt.Sprintf("VAR%d=%s", i, value))
+	for i, tc := range cases {
+		task.Environment = append(task.Environment, fmt.Sprintf("VAR%d=%s", i, tc.value))
 	}
-	task.Environment = append(task.Environment, "ID={{.Task.ID}}")
 	env := h.taskEnvironment(t.Context(), task)
-	require.Len(t, env, len(values)+1)
-	for i, value := range values {
-		assert.Equal(t, value, env[i].Value)
-		assert.False(t, env[i].ResolvedValue.Set, value)
+	require.Len(t, env, len(cases))
+	for i, tc := range cases {
+		assert.Equal(t, tc.value, env[i].Value)
+		assert.Equal(t, tc.want, env[i].ResolvedValue, tc.value)
 	}
-	assert.Equal(t, generated.NewOptString("t"), env[len(values)].ResolvedValue)
-
-	pending := swarm.ServiceTaskDetails{ID: "t", Environment: []string{"PENDING={{.Task.Slot}}", "NODE={{.Node.ID}}"}}
-	for _, entry := range h.taskEnvironment(t.Context(), pending) {
-		assert.False(t, entry.ResolvedValue.Set)
-	}
-}
-
-func TestTaskEnvironmentReadErrorOnlyAffectsDependentValues(t *testing.T) {
-	t.Parallel()
-	services := servicestore.NewMockStore(gomock.NewController(t))
-	services.EXPECT().FindByDockerID(gomock.Any(), "svc").Return(servicedomain.Info{}, false, errors.New("unavailable"))
-	h := handler{services: services}
-	env := h.taskEnvironment(t.Context(), swarm.ServiceTaskDetails{
-		ID: "t", ServiceID: "svc", Slot: 2,
-		Environment: []string{"ONE={{.Task.Name}}", "TWO={{.Service.Name}}", "THREE={{.Service.ID}}"},
-	})
-	require.Len(t, env, 3)
-	assert.False(t, env[0].ResolvedValue.Set)
-	assert.False(t, env[1].ResolvedValue.Set)
-	assert.Equal(t, generated.NewOptString("svc"), env[2].ResolvedValue)
 }
