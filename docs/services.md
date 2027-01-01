@@ -92,6 +92,17 @@ regex, negation or unsupported condition skips only the affected router.
 On a phone, tap a service row to toggle its tasks. Press and hold the row
 for half a second to see available actions. On desktop, select **⋯**.
 
+Open **Environment** in task details from Realtime or a node page.
+For a [Swarm template](downward.md) such as `{{.Service.Name}}-{{.Task.Slot}}`,
+the panel shows the computed value first. Use `{{}}` to switch between
+the template and its value. Copy uses the selected form.
+
+The estimate uses the inspected task and the latest saved service and node
+metadata. A hostname or label may have changed since the container started.
+If a required input is missing or expansion fails, the entire template stays
+visible. The [task API](../api/resources/services.yaml) keeps the original
+in `value` and includes `resolved_value` only for complete expansions.
+
 **Runtime actions can interrupt work.** They leave Compose in Git unchanged.
 
 - **Scale replicas** changes a replicated service's desired count. For a

@@ -24,6 +24,7 @@ const props = defineProps<{
 const logsPanel = ref<InstanceType<typeof TaskLogsPanel> | null>(null);
 const environmentSearch = ref("");
 const revealed = ref(new Set<string>());
+const showingTemplate = ref(new Set<string>());
 const activeTab = ref("overview");
 const usageEnabled = ref(false);
 
@@ -74,7 +75,8 @@ watch(
   () => {
     activeTab.value = "overview";
     environmentSearch.value = "";
-    revealed.value = new Set();
+    revealed.value.clear();
+    showingTemplate.value.clear();
   },
 );
 
@@ -111,15 +113,17 @@ function displayedExitCode(task: SwarmTaskDetails): string {
   return finished && task.exit_code !== undefined && task.exit_code !== null ? formatNumber(task.exit_code) : "—";
 }
 
-function toggleReveal(variable: EnvironmentVariable): void {
-  const next = new Set(revealed.value);
-  if (next.has(variable.name)) next.delete(variable.name);
-  else next.add(variable.name);
-  revealed.value = next;
+function toggleVariable(names: Set<string>, name: string): void {
+  if (!names.delete(name)) names.add(name);
+}
+
+function templateAction(name: string): string {
+  return t(showingTemplate.value.has(name) ? "realtime.showResolvedFor" : "realtime.showTemplateFor", { name });
 }
 
 function decodedValue(variable: EnvironmentVariable): string | null {
-  return variable.encoded ? decodeBase64Utf8(variable.value) : variable.value;
+  const value = showingTemplate.value.has(variable.name) ? variable.value : variable.resolved_value ?? variable.value;
+  return variable.encoded ? decodeBase64Utf8(value) : value;
 }
 
 function displayedValue(variable: EnvironmentVariable): string {
@@ -282,12 +286,21 @@ defineExpose({ focusLogSearch, dismissLogSelect });
               </div>
               <div class="realtime-environment-actions">
                 <button
+                  v-if="variable.resolved_value !== undefined"
+                  type="button"
+                  class="realtime-environment-action template-toggle"
+                  :aria-label="templateAction(variable.name)"
+                  :title="templateAction(variable.name)"
+                  :aria-pressed="showingTemplate.has(variable.name)"
+                  @click="toggleVariable(showingTemplate, variable.name)"
+                ><span v-pre>{{}}</span></button>
+                <button
                   v-if="variable.encoded"
                   type="button"
                   class="realtime-environment-action"
                   :aria-label="t(revealed.has(variable.name) ? 'realtime.hideValueFor' : 'realtime.showValueFor', { name: variable.name })"
                   :title="revealed.has(variable.name) ? t('realtime.hideValue') : t('realtime.showValue')"
-                  @click="toggleReveal(variable)"
+                  @click="toggleVariable(revealed, variable.name)"
                 >
                   <svg v-if="revealed.has(variable.name)" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3 21 21M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 4.2A10.4 10.4 0 0 1 12 4c5.2 0 8.5 4.2 9.5 5.8a4 4 0 0 1 .5 1.2M6.6 6.6A14 14 0 0 0 2.5 11.8C3.5 13.4 6.8 17.6 12 17.6a10 10 0 0 0 4.1-.9" /></svg>
                   <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.5" /></svg>
@@ -361,6 +374,8 @@ defineExpose({ focusLogSearch, dismissLogSelect });
 .realtime-environment-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .realtime-environment-action { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); padding: 0; transform: none; filter: none; }
 .realtime-environment-action:hover { background: var(--surface-hover); color: var(--text); transform: none; filter: none; }
+.template-toggle { font: 600 .68rem/1 ui-monospace, monospace; }
+.template-toggle[aria-pressed="true"] { color: var(--accent); background: var(--surface-hover); }
 .realtime-environment-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .realtime-inline-error { margin: 10px 14px 0; border: 1px solid var(--warning-border); border-radius: 7px; background: var(--warning-muted); color: var(--warning); padding: 8px 10px; font-size: .76rem; }
 

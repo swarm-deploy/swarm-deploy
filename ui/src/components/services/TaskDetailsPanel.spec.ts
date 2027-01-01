@@ -337,6 +337,53 @@ describe("TaskDetailsPanel", () => {
     expect(wrapper.find('[aria-label="Show value for SECRET"]').exists()).toBe(true);
   });
 
+  it("switches and copies only the selected variable, resetting to resolved values on task change", async () => {
+    const environment = [
+      { name: "INSTANCE", value: "{{.Task.Name}}", resolved_value: "api.1.first", encoded: false },
+      { name: "ZONE", value: '{{index .Service.Labels "zone"}}', resolved_value: "", encoded: false },
+      { name: "UNKNOWN", value: "{{.Node.Hostname}}", encoded: false },
+    ];
+    const wrapper = mountTaskDetails({ ...task(), environment });
+    await selectEnvironment(wrapper);
+    expect(wrapper.text()).toContain("api.1.first");
+    expect(wrapper.text()).toContain("(empty)");
+    expect(wrapper.text()).toContain("{{.Node.Hostname}}");
+    expect(wrapper.find('[aria-label="Show template for UNKNOWN"]').exists()).toBe(false);
+    await wrapper.get('[aria-label="Copy value for INSTANCE"]').trigger("click");
+    expect(writeText).toHaveBeenLastCalledWith("api.1.first");
+
+    await wrapper.get('[aria-label="Show template for INSTANCE"]').trigger("click");
+    expect(wrapper.text()).toContain("{{.Task.Name}}");
+    expect(wrapper.text()).not.toContain("api.1.first");
+    expect(wrapper.text()).toContain("(empty)");
+    await wrapper.get('[aria-label="Copy value for INSTANCE"]').trigger("click");
+    expect(writeText).toHaveBeenLastCalledWith("{{.Task.Name}}");
+    await wrapper.get('[aria-label="Show resolved value for INSTANCE"]').trigger("click");
+    expect(wrapper.text()).toContain("api.1.first");
+
+    await wrapper.get('[aria-label="Show template for INSTANCE"]').trigger("click");
+    await wrapper.setProps({ logsTaskId: "next", task: { ...task("next"), environment } });
+    await selectEnvironment(wrapper);
+    expect(wrapper.text()).toContain("api.1.first");
+    expect(wrapper.text()).not.toContain("{{.Task.Name}}");
+  });
+
+  it("keeps both forms masked until reveal and decodes whichever is selected", async () => {
+    const original = "password-{{.Task.ID}}";
+    const environment = [{ name: "SECRET", value: btoa(original), resolved_value: encodedSecret, encoded: true }];
+    const wrapper = mountTaskDetails({ ...task(), environment });
+    await selectEnvironment(wrapper);
+    expect(wrapper.html()).not.toContain(secret);
+    await wrapper.get('[aria-label="Show template for SECRET"]').trigger("click");
+    expect(wrapper.html()).not.toContain(original);
+    await wrapper.get('[aria-label="Show value for SECRET"]').trigger("click");
+    expect(wrapper.text()).toContain(original);
+    await wrapper.get('[aria-label="Show resolved value for SECRET"]').trigger("click");
+    expect(wrapper.text()).toContain(secret);
+    await wrapper.get('[aria-label="Copy value for SECRET"]').trigger("click");
+    expect(writeText).toHaveBeenLastCalledWith(secret);
+  });
+
   it("hides revealed sensitive values when switching tasks", async () => {
     const wrapper = mountTaskDetails();
     await selectEnvironment(wrapper);

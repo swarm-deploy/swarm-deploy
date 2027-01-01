@@ -278,10 +278,11 @@ func TestServiceManagerGetTask(t *testing.T) {
 		assert.Equal(t, "/v1.48/tasks/task-1", req.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		require.NoError(t, json.MarshalWrite(w, dockerswarm.Task{
-			ID:        "task-1",
-			ServiceID: "service-1",
-			NodeID:    "node-1",
-			Slot:      4,
+			Annotations: dockerswarm.Annotations{Name: "custom-name"},
+			ID:          "task-1",
+			ServiceID:   "service-1",
+			NodeID:      "node-1",
+			Slot:        4,
 			Meta: dockerswarm.Meta{
 				CreatedAt: time.Date(2026, time.October, 28, 12, 0, 0, 0, time.UTC),
 				UpdatedAt: time.Date(2026, time.October, 28, 12, 1, 0, 0, time.UTC),
@@ -310,6 +311,7 @@ func TestServiceManagerGetTask(t *testing.T) {
 	manager := newServiceManager(newTestDockerClient(t, server))
 	details, err := manager.GetTask(t.Context(), "task-1")
 	require.NoError(t, err)
+	assert.Equal(t, "custom-name", details.Name)
 	assert.Equal(t, "service-1", details.ServiceID)
 	assert.Equal(t, "api:v2", details.Image)
 	assert.Equal(t, []string{"APP_ENV=production", "VALUE=left=right"}, details.Environment)

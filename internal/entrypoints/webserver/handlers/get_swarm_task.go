@@ -35,11 +35,13 @@ func (h *handler) GetSwarmTask(
 
 	return &generated.SwarmTaskDetailsHeaders{
 		CacheControl: "no-store",
-		Response:     toGeneratedSwarmTaskDetails(task),
+		Response:     toGeneratedSwarmTaskDetails(task, h.taskEnvironment(ctx, task)),
 	}, nil
 }
 
-func toGeneratedSwarmTaskDetails(task swarm.ServiceTaskDetails) generated.SwarmTaskDetails {
+func toGeneratedSwarmTaskDetails(
+	task swarm.ServiceTaskDetails, environment []generated.EnvironmentVariable,
+) generated.SwarmTaskDetails {
 	mapped := generated.SwarmTaskDetails{
 		ID:           task.ID,
 		ServiceID:    task.ServiceID,
@@ -51,7 +53,7 @@ func toGeneratedSwarmTaskDetails(task swarm.ServiceTaskDetails) generated.SwarmT
 		UpdatedAt:    task.UpdatedAt,
 		ContainerID:  task.ContainerID,
 		Image:        task.Image,
-		Environment:  toGeneratedEnvironment(task.Environment),
+		Environment:  environment,
 	}
 	if task.Error != "" {
 		mapped.Error = generated.NewOptString(task.Error)
@@ -69,31 +71,24 @@ func toGeneratedSwarmTaskDetails(task swarm.ServiceTaskDetails) generated.SwarmT
 	return mapped
 }
 
-func toGeneratedEnvironment(entries []string) []generated.EnvironmentVariable {
-	mapped := make([]generated.EnvironmentVariable, 0, len(entries))
-	for _, entry := range entries {
+func (h *handler) taskEnvironment(ctx context.Context, task swarm.ServiceTaskDetails) []generated.EnvironmentVariable {
+	resolver := h.taskTemplates(ctx, task)
+	mapped := make([]generated.EnvironmentVariable, 0, len(task.Environment))
+	for _, entry := range task.Environment {
 		name, value, _ := strings.Cut(entry, "=")
-		mapped = append(mapped, toGeneratedEnvironmentVariable(name, value))
-	}
-
-	return mapped
-}
-
-func toGeneratedEnvironmentVariable(name string, value string) generated.EnvironmentVariable {
-	_, sensitive := envmasker.Mask(name, value)
-	if sensitive {
-		return generated.EnvironmentVariable{
-			Name:    name,
-			Value:   base64.StdEncoding.EncodeToString([]byte(value)),
-			Encoded: true,
+		resolved, ok := resolver.expand(value)
+		_, sensitive := envmasker.Mask(name, value)
+		if sensitive {
+			value = base64.StdEncoding.EncodeToString([]byte(value))
+			resolved = base64.StdEncoding.EncodeToString([]byte(resolved))
 		}
+		item := generated.EnvironmentVariable{Name: name, Value: value, Encoded: sensitive}
+		if ok {
+			item.ResolvedValue.SetTo(resolved)
+		}
+		mapped = append(mapped, item)
 	}
-
-	return generated.EnvironmentVariable{
-		Name:    name,
-		Value:   value,
-		Encoded: false,
-	}
+	return mapped
 }
 
 func toGeneratedTaskResources(resources swarm.TaskResources) generated.SwarmTaskResources {

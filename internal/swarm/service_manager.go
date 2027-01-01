@@ -538,6 +538,7 @@ func (m *serviceManager) GetTask(ctx context.Context, taskID string) (ServiceTas
 	}
 
 	details := ServiceTaskDetails{
+		Name:         task.Name,
 		ID:           task.ID,
 		ServiceID:    task.ServiceID,
 		NodeID:       task.NodeID,

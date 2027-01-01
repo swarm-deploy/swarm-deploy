@@ -7109,10 +7109,14 @@ func (*EnrichedResourceProfile) getServiceResourceProfileRes() {}
 
 // Ref: #/components/schemas/EnvironmentVariable
 type EnvironmentVariable struct {
-	Name  string `json:"name"`
+	Name string `json:"name"`
+	// Original value from the inspected task specification.
 	Value string `json:"value"`
-	// True when value contains the original environment value encoded using standard Base64. The value
-	// is encoded, not encrypted or irreversibly masked.
+	// SwarmKit expansion using task data and the latest saved service and node metadata. Omitted for
+	// literals and incomplete expansions.
+	ResolvedValue OptString `json:"resolved_value"`
+	// When true, value and resolved_value (if present) use standard Base64. Only the original variable
+	// determines this flag. Both values are recoverable.
 	Encoded bool `json:"encoded"`
 }
 
@@ -7124,6 +7128,11 @@ func (s *EnvironmentVariable) GetName() string {
 // GetValue returns the value of Value.
 func (s *EnvironmentVariable) GetValue() string {
 	return s.Value
+}
+
+// GetResolvedValue returns the value of ResolvedValue.
+func (s *EnvironmentVariable) GetResolvedValue() OptString {
+	return s.ResolvedValue
 }
 
 // GetEncoded returns the value of Encoded.
@@ -7139,6 +7148,11 @@ func (s *EnvironmentVariable) SetName(val string) {
 // SetValue sets the value of Value.
 func (s *EnvironmentVariable) SetValue(val string) {
 	s.Value = val
+}
+
+// SetResolvedValue sets the value of ResolvedValue.
+func (s *EnvironmentVariable) SetResolvedValue(val OptString) {
+	s.ResolvedValue = val
 }
 
 // SetEncoded sets the value of Encoded.

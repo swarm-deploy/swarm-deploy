@@ -113,6 +113,8 @@ type TaskResources struct {
 
 // ServiceTaskDetails contains compact runtime details from an inspected Docker task.
 type ServiceTaskDetails struct {
+	// Name is the explicit task annotation, if set by the orchestrator.
+	Name string
 	// ID is a Docker task identifier.
 	ID string
 	// ServiceID is the Docker service identifier owning the task.

@@ -25,6 +25,7 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	assert.False(t, found)
 
 	full := domain.Info{
+		DockerID: "web-id", FullName: "app_web",
 		Metadata:    domain.Metadata{Description: "d", RepositoryURL: "https://x"},
 		Managed:     true,
 		Name:        "web",
@@ -45,6 +46,15 @@ func TestServiceStorePhysicalContentAndRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, full, got)
+	byID, found, err := store.FindByDockerID(t.Context(), "web-id")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, full, byID)
+	for _, id := range []string{"", "web", "app_web", "web-i"} {
+		_, found, err = store.FindByDockerID(t.Context(), id)
+		require.NoError(t, err)
+		assert.False(t, found, "unexpected match for %q", id)
+	}
 
 	var row struct {
 		Stack      string `db:"stack"`

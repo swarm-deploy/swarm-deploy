@@ -81,26 +81,26 @@ func (s *SQLStore) StackExists(ctx context.Context, stack string) (bool, error) 
 	return true, nil
 }
 
-// Get returns one catalog entry without hiding SQL errors.
+// Find returns one catalog entry by stack and service name.
 func (s *SQLStore) Find(ctx context.Context, stack, name string) (domain.Info, bool, error) {
-	query, args, err := s.db.Dialect().From("services").Prepared(true).
-		Select("payload", "managed_by").Where(goqu.Ex{"stack": stack, "name": name}).ToSQL()
-	if err != nil {
-		return domain.Info{}, false, err
-	}
-	var raw serviceRow
-	err = s.db.Get(ctx, &raw, query, args...)
-	if errors.Is(err, sql.ErrNoRows) {
+	return s.findOne(ctx, s.db.Dialect().From("services").Where(goqu.Ex{"stack": stack, "name": name}))
+}
+
+// FindByDockerID skips legacy entries without a Docker identity.
+func (s *SQLStore) FindByDockerID(ctx context.Context, id string) (domain.Info, bool, error) {
+	if id == "" {
 		return domain.Info{}, false, nil
 	}
-	if err != nil {
+	return s.findOne(ctx, s.db.Dialect().From("services").
+		Where(goqu.Func("json_extract", goqu.I("payload"), "$.docker_id").Eq(id)))
+}
+
+func (s *SQLStore) findOne(ctx context.Context, query *goqu.SelectDataset) (domain.Info, bool, error) {
+	rows, err := s.readServices(ctx, query.Limit(1))
+	if err != nil || len(rows) == 0 {
 		return domain.Info{}, false, err
 	}
-	var row storeInfo
-	if err = json.Unmarshal(raw.Payload, &row); err != nil {
-		return domain.Info{}, false, err
-	}
-	return row.toInfo(stack, name, raw.ManagedBy.String == gitopsOwner), true, nil
+	return rows[0], true, nil
 }
 
 // ReplaceStackOnce applies the managed stack once per source event, reporting catalog changes.
