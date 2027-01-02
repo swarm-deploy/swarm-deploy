@@ -312,7 +312,6 @@ func initToolExecutor(
 		Networks:              resourcesModule.NetworkStore,
 		Nodes:                 clusterModule.NodeStore,
 		SwarmServices:         swarmManagers.Services,
-		SwarmPlugins:          swarmManagers.Plugins,
 		SwarmSecrets:          swarmManagers.Secrets,
 		TaskLogs:              cnt.GetTaskLogs(),
 		GitRepository:         gitopsModule.GitRepository,

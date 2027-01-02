@@ -133,7 +133,6 @@ func assistantTestToolDefinitions() []routing.ToolDefinition {
 		"git_commit_diff",
 		"swarm_node_list",
 		"docker_network_list",
-		"docker_plugin_list",
 		"docker_secret_list",
 		"service_list",
 		"service_logs_get",

@@ -25,7 +25,7 @@ makes the permitted DNS, HTTP and TLS checks available together.
 
 | Category | Tools |
 | --- | --- |
-| `cluster` | `swarm_node_list`, `docker_network_list`, `docker_plugin_list`, `docker_secret_list` |
+| `cluster` | `swarm_node_list`, `docker_network_list`, `docker_secret_list` |
 | `cron` | `cron_job_list`, `cron_run_list`, `cron_run_get` |
 | `deployments` | `release_list`, `release_get`, `sync_pause_get` |
 | `events` | `history_event_list`, `docker_event_get` |
@@ -45,6 +45,17 @@ Cron tools require Cron Controller (`cron.endpoint`) and give read-only access t
 history and artifacts; manual job launches go through `cron_job_start` with confirmation.
 Operators can also start a manual run from Realtime.
 Cron tool results are omitted from telemetry tool-result payloads.
+
+## Checking node drivers
+
+Use `swarm_node_list` to compare drivers across nodes. Each node’s `plugins` field
+groups the names reported to Swarm by type, such as `Volume`, `Network` and `Log`.
+Check the node’s status and availability alongside its drivers when investigating
+`no suitable node`. A missing driver can be disabled or absent. The snapshot
+does not require Node Journal.
+
+If your `assistant.tools` allowlist includes the retired `docker_plugin_list`,
+replace it with `swarm_node_list` to allow access to node details and drivers.
 
 ## Reading storage observations
 

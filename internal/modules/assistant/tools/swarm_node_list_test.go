@@ -23,6 +23,7 @@ func TestListNodesExecute(t *testing.T) {
 			Availability:         "active",
 			ManagerStatus:        "leader",
 			EngineVersion:        "28.3.0",
+			Plugins:              map[string][]string{"Network": {"overlay"}, "Volume": {"local", "vieux/sshfs:latest"}},
 			PlatformOS:           "linux",
 			PlatformArchitecture: "aarch64",
 			Addr:                 "10.0.0.1",
@@ -45,6 +46,7 @@ func TestListNodesExecute(t *testing.T) {
 	assert.JSONEq(t, `{"nodes":[{"id":"node-1","hostname":"manager-1","status":"ready",
 		"availability":"active","manager_status":"leader","engine_version":"28.3.0","addr":"10.0.0.1",
 		"platform_os":"linux","platform_architecture":"aarch64",
+		"plugins":{"Network":["overlay"],"Volume":["local","vieux/sshfs:latest"]},
 		"cpu_nano":8000000000,"memory_bytes":34359738368,"labels":{"zone":"east"}}]}`, string(encoded))
 	require.NoError(t, json.Unmarshal(encoded, &payload), "decode response")
 	require.Len(t, payload.Nodes, 1, "expected one node")

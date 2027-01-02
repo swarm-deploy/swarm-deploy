@@ -32,6 +32,8 @@ type Node struct {
 	ManagerStatus ManagerStatus `json:"manager_status"`
 	// EngineVersion is a Docker engine version on node.
 	EngineVersion string `json:"engine_version"`
+	// Plugins groups the last reported driver names by Docker plugin type.
+	Plugins map[string][]string `json:"plugins,omitempty"`
 	// PlatformOS is the node operating system reported by Docker.
 	PlatformOS string `json:"platform_os"`
 	// PlatformArchitecture is the node architecture reported by Docker.

@@ -16,6 +16,7 @@ func TestNodeManagerMapNodeMapsFields(t *testing.T) {
 			Engine: dockerswarm.EngineDescription{
 				EngineVersion: " 28.3.0 ",
 				Labels:        map[string]string{"storage": "ssd"},
+				Plugins:       []dockerswarm.PluginDescription{{Type: "Network", Name: "overlay"}},
 			},
 			Resources: dockerswarm.Resources{
 				NanoCPUs:    8_000_000_000,
@@ -55,6 +56,7 @@ func TestNodeManagerMapNodeMapsFields(t *testing.T) {
 	assert.Equal(t, NodeManagerStatusLeader, mapped.ManagerStatus, "unexpected managerStatus")
 	assert.Equal(t, " 28.3.0 ", mapped.EngineVersion, "unexpected engine version")
 	assert.Equal(t, map[string]string{"storage": "ssd"}, mapped.EngineLabels, "unexpected engine labels")
+	assert.Equal(t, []dockerswarm.PluginDescription{{Type: "Network", Name: "overlay"}}, mapped.EnginePlugins)
 	assert.Equal(t, " 10.0.0.1 ", mapped.Addr, "unexpected addr")
 	assert.Equal(t, int64(8_000_000_000), mapped.CPUNano, "unexpected cpu")
 	assert.Equal(t, int64(34_359_738_368), mapped.MemoryBytes, "unexpected memory")

@@ -202,6 +202,13 @@ func snapshotNodes(nodes []swarm.Node) []domain.Node {
 	}
 	result := make([]domain.Node, 0, len(nodes))
 	for _, n := range nodes {
+		var plugins map[string][]string
+		if len(n.EnginePlugins) > 0 {
+			plugins = make(map[string][]string)
+			for _, plugin := range n.EnginePlugins {
+				plugins[plugin.Type] = append(plugins[plugin.Type], plugin.Name)
+			}
+		}
 		result = append(result, domain.Node{
 			ID:                   n.ID,
 			Hostname:             n.Hostname,
@@ -210,6 +217,7 @@ func snapshotNodes(nodes []swarm.Node) []domain.Node {
 			Availability:         n.Availability,
 			ManagerStatus:        domain.ManagerStatus(n.ManagerStatus),
 			EngineVersion:        n.EngineVersion,
+			Plugins:              plugins,
 			PlatformOS:           n.PlatformOS,
 			PlatformArchitecture: n.PlatformArchitecture,
 			Addr:                 n.Addr,

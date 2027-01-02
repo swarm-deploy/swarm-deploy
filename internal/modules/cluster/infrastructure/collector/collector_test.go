@@ -7,6 +7,7 @@ import (
 	"time"
 
 	dockerevents "github.com/docker/docker/api/types/events"
+	dockerswarm "github.com/docker/docker/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/cluster/domain"
@@ -601,6 +602,15 @@ func TestCollectorRefreshPersistsAllNodeFields(t *testing.T) {
 		CPUNano: 8_000_000_000, MemoryBytes: 34_359_738_368, Labels: map[string]string{"zone": "east"},
 		Role: "manager", PlatformOS: "linux", PlatformArchitecture: "amd64",
 		EngineLabels: map[string]string{"engine": "value"},
+		EnginePlugins: []dockerswarm.PluginDescription{
+			{Type: "Volume", Name: "local"},
+			{Type: "Log", Name: "loki:latest"},
+			{Type: "Volume", Name: "vieux/sshfs:latest"},
+			{Type: "Authorization", Name: "authz"},
+		},
+	}, {
+		ID: "worker-1", Hostname: "worker", Status: "ready", Availability: "drain",
+		EnginePlugins: []dockerswarm.PluginDescription{{Type: "Volume", Name: "local"}},
 	}}, nil)
 	publisher.EXPECT().Publish(gomock.Any(), gomock.Any()).Times(0)
 
@@ -608,8 +618,16 @@ func TestCollectorRefreshPersistsAllNodeFields(t *testing.T) {
 	assert.Equal(t, []domain.Node{{
 		ID: "manager-1", Hostname: "manager", Status: "ready", Availability: "active",
 		ManagerStatus: domain.ManagerStatusLeader, EngineVersion: "28.3.0", Addr: "10.0.0.1",
+		Plugins: map[string][]string{
+			"Volume":        {"local", "vieux/sshfs:latest"},
+			"Log":           {"loki:latest"},
+			"Authorization": {"authz"},
+		},
 		PlatformOS: "linux", PlatformArchitecture: "amd64",
 		CPUNano: 8_000_000_000, MemoryBytes: 34_359_738_368, Labels: map[string]string{"zone": "east"},
+	}, {
+		ID: "worker-1", Hostname: "worker", Status: "ready", Availability: "drain",
+		Plugins: map[string][]string{"Volume": {"local"}},
 	}}, readNodes(t, store))
 }
 
