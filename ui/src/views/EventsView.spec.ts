@@ -236,6 +236,23 @@ describe("EventsView", () => {
     });
   });
 
+  it("shows the manager message in the localized disconnect row and event details", async () => {
+    i18n.global.locale.value = "ru";
+    vi.mocked(fetchEvents).mockResolvedValueOnce({ events: [{
+      ...events[0], type: "NodeDisconnected", category: "swarm", severity: "alert",
+      message: "Node worker-1 disconnected: heartbeat failure",
+      details: { node_id: "w1", node_name: "worker-1", status: "down", status_message: "heartbeat failure" },
+    }] });
+    const { wrapper } = await mountView("/events?types=NodeDisconnected");
+
+    expect(renderedMessages(wrapper)[0]).toContain("worker-1 отключился: heartbeat failure");
+    await wrapper.get('tbody tr[role="button"]').trigger("click");
+    const drawer = wrapper.get('[role="dialog"]');
+    expect(drawer.text()).toContain("Сообщение Docker");
+    expect(drawer.text()).toContain("heartbeat failure");
+    wrapper.unmount();
+  });
+
   it("shows a node label change request and its details in the security category", async () => {
     i18n.global.locale.value = "ru";
     vi.mocked(fetchEvents).mockResolvedValueOnce({ events: [{

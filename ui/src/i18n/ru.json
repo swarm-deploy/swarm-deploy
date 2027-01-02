@@ -816,6 +816,7 @@
     "stack_name": "Стек",
     "stage": "Этап",
     "status": "Статус",
+    "status_message": "Сообщение Docker",
     "username": "Имя пользователя"
   },
   "eventMessages": {
@@ -834,6 +835,7 @@
     "NetworkCreated": "Создана сеть {network_name}",
     "NodeConnected": "Узел {node} подключился",
     "NodeDisconnected": "Узел {node} отключился",
+    "NodeDisconnectedWithMessage": "Узел {node} отключился: {message}",
     "NodeJoined": "Узел {node} присоединился к кластеру Swarm",
     "NodeLabelsChangeRequested": "Запрошено изменение метки {key} на узле {node_id}",
     "SecretCreated": "Создан секрет {secret_name}",

@@ -59,6 +59,9 @@ export function eventMessage(event: EventHistoryItem): string {
     if (!value?.trim()) return fallback;
     params[key] = value;
   }
+  if (event.type === "NodeDisconnected" && details.status_message) {
+    return t("eventMessages.NodeDisconnectedWithMessage", { node: params.node, message: details.status_message });
+  }
   return t(`eventMessages.${event.type}`, params);
 }
 

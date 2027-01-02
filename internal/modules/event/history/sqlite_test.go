@@ -277,17 +277,19 @@ func TestSQLiteProjectionSelectionIdempotenceAndRollback(t *testing.T) {
 			DeployEvent: events.DeployEvent{StackName: "app", Commit: "sha"},
 			Error:       assert.AnError, ErrorCode: "apply_failed", Stage: "apply",
 		}},
-		{ID: "disconnected", OccurredAt: now, Event: &events.NodeDisconnected{NodeID: "node"}},
+		{ID: "disconnected", OccurredAt: now, PublicationSequence: 3, Event: &events.NodeDisconnected{NodeID: "node", Status: "missing"}},
 	} {
 		require.NoError(t, repo.Handle(ctx, envelope))
 	}
 	entries, err = repo.Read(ctx)
 	require.NoError(t, err)
-	require.Len(t, entries, 1)
+	require.Len(t, entries, 2)
 	assert.Equal(t, "joined", entries[0].ID)
+	assert.Equal(t, "Node node disconnected", entries[1].Message)
+	assert.NotContains(t, entries[1].Details, "status_message")
 	for i, id := range []string{"next", "last"} {
 		e.ID = id
-		e.PublicationSequence = int64(i + 3)
+		e.PublicationSequence = int64(i + 4)
 		require.NoError(t, repo.Handle(ctx, e))
 	}
 	entries, err = repo.Read(ctx)

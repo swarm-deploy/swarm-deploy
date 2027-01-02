@@ -1,6 +1,7 @@
 package evaluators
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/alertmanagement/domain"
@@ -21,10 +22,14 @@ func NewNodeEvaluator(store domain.Store) *NodeEvaluator {
 func (e *NodeEvaluator) Evaluate(ctx context.Context, event events.Envelope) ([]domain.AlertAction, error) {
 	switch source := event.Event.(type) {
 	case *events.NodeDisconnected:
+		message := "Swarm node is not ready"
+		if source.StatusMessage != "" {
+			message = cmp.Or(source.NodeName, source.NodeID) + ": " + source.StatusMessage
+		}
 		alert, err := alertForFailure(ctx, e.store, domain.Alert{
 			Fingerprint: domain.NodeDisconnectedFingerprint(source.NodeID), Kind: domain.AlertKindNodeDisconnected,
 			ResourceType: domain.ResourceTypeNode, ResourceID: source.NodeID, Title: "Node disconnected",
-			Message: "Swarm node is not ready",
+			Message: message,
 		})
 		if err != nil {
 			return nil, err

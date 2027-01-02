@@ -613,6 +613,34 @@ func TestCollectorRefreshPersistsAllNodeFields(t *testing.T) {
 	}}, readNodes(t, store))
 }
 
+func TestCollectorKeepsFirstDisconnectMessageAndRefreshesSnapshot(t *testing.T) {
+	node := swarm.Node{ID: "w1", Hostname: "worker-1", Status: "ready"}
+	collector, inspector, publisher, store := newCollectorForTest(t, []swarm.Node{node})
+	const leadershipChange = `Node moved to "unknown" state due to leadership change in cluster`
+	publisher.EXPECT().Publish(gomock.Any(), &events.NodeDisconnected{
+		NodeID: "w1", NodeName: "worker-1", Status: "unknown", StatusMessage: leadershipChange,
+	}).Return(nil)
+
+	for _, step := range []struct{ status, message string }{
+		{"unknown", leadershipChange},
+		{"down", `heartbeat failure for node in "unknown" state`},
+		{"down", "heartbeat failure"},
+		{"ready", ""},
+	} {
+		node.Status, node.StatusMessage = step.status, step.message
+		if step.status == "ready" {
+			publisher.EXPECT().Publish(gomock.Any(), &events.NodeConnected{
+				NodeID: "w1", NodeName: "worker-1", Status: "ready",
+			}).Return(nil)
+		}
+		inspector.EXPECT().List(gomock.Any()).Return([]swarm.Node{node}, nil)
+		require.NoError(t, collector.handleEvent(t.Context(), swarm.NodeEvent{NodeID: node.ID, Action: swarm.EventActionUpdate}))
+		nodes := readNodes(t, store)
+		require.Len(t, nodes, 1)
+		assert.Equal(t, step.message, nodes[0].StatusMessage)
+	}
+}
+
 func TestCollectorUpdatesPlatformWithoutPublishingNodeFacts(t *testing.T) {
 	for _, platform := range []struct{ os, architecture string }{
 		{"linux", "aarch64"},

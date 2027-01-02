@@ -115,6 +115,7 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 		ID: "a", Fingerprint: alertdomain.NodeDisconnectedFingerprint("n"), Kind: alertdomain.AlertKindNodeDisconnected,
 		ResourceType: alertdomain.ResourceTypeNode, ResourceID: "n", Status: alertdomain.AlertStatusOpen,
 		OpenedAt: at, UpdatedAt: at, Title: "Node disconnected", Occurrences: 1,
+		Message: "worker-1: heartbeat failure",
 	}))
 	var many []cluster.JournalEvent
 	for range maxNodeSampleEvents + 1 {
@@ -175,6 +176,8 @@ func TestNodeIncidentJournalCoverage(t *testing.T) {
 			dossier, ok := result.Payload.(incidentdossier.Dossier)
 			require.True(t, ok)
 			assert.Equal(t, []string{"a"}, dossier.AlertIDs)
+			require.Len(t, dossier.Alerts, 1)
+			assert.Equal(t, "worker-1: heartbeat failure", dossier.Alerts[0].Message)
 			if tc.skip {
 				assert.Empty(t, dossier.NodeJournal)
 				return

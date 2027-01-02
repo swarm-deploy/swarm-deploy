@@ -67,11 +67,11 @@ func NewSQLStore(db storage.Database, capacity int) (*SQLStore, error) {
 // Name identifies the history projection.
 func (s *SQLStore) Name() string { return "event-history" }
 
-// Handle materializes selected user facts; failure signals remain alert inputs.
+// Handle records user-facing events, including node connectivity changes.
 func (s *SQLStore) Handle(ctx context.Context, e events.Envelope) error {
 	switch e.Event.Type() {
 	case events.TypeConfigurationChanged, events.TypeServiceRemovedFromDesired, events.TypeServiceCatalogUpdated,
-		events.TypeNodeDisconnected, events.TypeDeployFailed,
+		events.TypeDeployFailed,
 		events.TypeDeployPreparationFailed, events.TypeDeployInterrupted:
 		return nil
 	}
