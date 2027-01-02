@@ -81,7 +81,9 @@ func Encode(event events.Event) ([]byte, error) {
 	case *events.NodeConnected:
 		return json.Marshal(nodePayload{ID: e.NodeID, Name: e.NodeName, Status: e.Status})
 	case *events.NodeDisconnected:
-		return json.Marshal(nodePayload{ID: e.NodeID, Name: e.NodeName, Status: e.Status})
+		return json.Marshal(nodePayload{
+			ID: e.NodeID, Name: e.NodeName, Status: e.Status, StatusMessage: e.StatusMessage,
+		})
 	case *events.ServiceReplicasIncreased:
 		return json.Marshal(servicePayload{
 			Stack: e.StackName, Name: e.ServiceName, Username: e.Username,
@@ -190,7 +192,9 @@ func Decode(typ events.TypeName, version int, payload []byte) (events.Event, err
 		})
 	case events.TypeNameNodeDisconnected:
 		return decodeAs(payload, func(p nodePayload) events.Event {
-			return &events.NodeDisconnected{NodeID: p.ID, NodeName: p.Name, Status: p.Status}
+			return &events.NodeDisconnected{
+				NodeID: p.ID, NodeName: p.Name, Status: p.Status, StatusMessage: p.StatusMessage,
+			}
 		})
 	case events.TypeNameServiceReplicasIncreased:
 		return decodeAs(payload, func(p servicePayload) events.Event {
@@ -474,6 +478,8 @@ type nodePayload struct {
 	Role string `json:"role"`
 	// Status is the observed state.
 	Status string `json:"status"`
+	// StatusMessage is the optional Swarm message for a disconnection.
+	StatusMessage string `json:"status_message,omitempty"`
 }
 
 type networkPayload struct {

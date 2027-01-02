@@ -24,6 +24,8 @@ type Node struct {
 	Hostname string `json:"hostname"`
 	// Status is a current node runtime state.
 	Status string `json:"status"`
+	// StatusMessage is the Swarm manager's explanation of the current status.
+	StatusMessage string `json:"status_message,omitempty"`
 	// Availability is a desired scheduling availability.
 	Availability string `json:"availability"`
 	// ManagerStatus is a manager role/reachability projection.

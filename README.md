@@ -51,7 +51,7 @@ swarm-deploy is a Swarm-native GitOps controller inspired by Argo CD. It keeps s
 ### Observability & Audit
 
 - **Persisted event history** with severity and category filtering. See [Event History & Audit](./docs/event-history.md).
-- Event history includes successful deployments, pruning, service drift, replica changes, restarts, sync pauses, node connections, authentication and assistant security events. Check Alerts for node disconnections and [Telegram delivery problems](./docs/notifications.md#messenger-health).
+- Event history includes successful deployments, pruning, service drift, replica changes, restarts, sync pauses, node connections and disconnections, authentication and assistant security events. Check Alerts for node disconnections and [Telegram delivery problems](./docs/notifications.md#messenger-health).
 - **Notifications by event type** through Telegram and custom HTTP hooks. See [notifications](./docs/notifications.md).
 - **Prometheus metrics** and a dedicated health endpoint.
 - [**OpenTelemetry tracing**](./docs/tracing.md) across GitOps reconciliation, Git access, Compose loading, filesystem operations, Swarm calls, network reconciliation, events, notifications, and web requests.

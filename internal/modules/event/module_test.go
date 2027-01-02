@@ -33,7 +33,8 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 	emptyValue := ""
 	for _, event := range []events.Event{
 		&events.SecretCreated{SecretID: "s1", SecretName: "db-password", Username: "alice"},
-		&events.NodeJoined{NodeID: "n1"}, &events.NodeDisconnected{NodeID: "n2"},
+		&events.NodeJoined{NodeID: "n1"},
+		&events.NodeDisconnected{NodeID: "n2", NodeName: "worker-2", Status: "down", StatusMessage: "heartbeat failure"},
 		&events.NodeLabelsChangeRequested{
 			NodeID: "n1", Action: events.NodeLabelActionSet, Key: "region", Value: &emptyValue, Username: "alice",
 		},
@@ -56,6 +57,12 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 	var nodeLabelDetails []map[string]string
 	for _, entry := range entries {
 		historyTypes = append(historyTypes, entry.Type.Name())
+		if entry.Type.Name() == events.TypeNameNodeDisconnected {
+			assert.Equal(t, "Node worker-2 disconnected: heartbeat failure", entry.Message)
+			assert.Equal(t, map[string]string{
+				"node_id": "n2", "node_name": "worker-2", "status": "down", "status_message": "heartbeat failure",
+			}, entry.Details)
+		}
 		if entry.Type.Name() == events.TypeNameSecretCreated {
 			assert.Equal(t, events.SeverityInfo, entry.Severity)
 			assert.Equal(t, events.CategorySecurity, entry.Category)
@@ -68,7 +75,7 @@ func TestHistoryAndMetricsKeepIndependentPolicies(t *testing.T) {
 		}
 	}
 	assert.ElementsMatch(t, []events.TypeName{
-		events.TypeNameNodeJoined, events.TypeNameServicePruned, events.TypeNameSecretCreated,
+		events.TypeNameNodeJoined, events.TypeNameNodeDisconnected, events.TypeNameServicePruned, events.TypeNameSecretCreated,
 		events.TypeNameNodeLabelsChangeRequested, events.TypeNameNodeLabelsChangeRequested,
 	}, historyTypes)
 	assert.ElementsMatch(t, []map[string]string{

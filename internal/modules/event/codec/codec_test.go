@@ -50,6 +50,14 @@ func TestSensitiveFieldsAreNeverPersisted(t *testing.T) {
 	}
 }
 
+func TestDecodeLegacyNodeDisconnected(t *testing.T) {
+	payload := []byte(`{"id":"w1","name":"worker-1","role":"","status":"down"}`)
+	event, err := Decode(events.TypeNameNodeDisconnected, 1, payload)
+	require.NoError(t, err)
+	assert.Equal(t, "Node worker-1 disconnected", event.Message())
+	assert.NotContains(t, event.Details(), "status_message")
+}
+
 func TestVersionAndPayloadValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

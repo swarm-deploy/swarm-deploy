@@ -39,6 +39,12 @@ without sending another message. On resolution, `reply` (default) sends a reply
 and `edit` updates the original message. A new opening after resolution has a
 new alert ID and a new initial message.
 
+For `NodeDisconnected`, the default opening message includes the hostname
+(or node ID) and the [Swarm status message](event-history.md) when available,
+for example `worker-1: heartbeat failure`. Otherwise it shows
+`Swarm node is not ready`. Include `{{ .Message }}` in a custom alert template
+to display the same detail.
+
 Alert history retains every open alert and the 100 most recently resolved alerts across
 all kinds and resources. The standard Git resolution message reports when a repository
 was removed from configuration. When access returns, it reports recovery.

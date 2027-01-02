@@ -17,6 +17,7 @@ Use the following attribute names when [querying events](#query-event-history).
 | `network_id`, `network_name` | Swarm network identifier and name |
 | `secret_id`, `secret_name` | Swarm secret identifier and name |
 | `status` | Event-specific lifecycle status |
+| `status_message` | Swarm manager's message when the node left `ready`, if available |
 
 The obsolete `stack`, `service`, `triggered_by`, and `diagnostic` detail keys are
 not emitted. Event-specific attributes not listed above also use `snake_case`.
@@ -41,6 +42,7 @@ for `SyncPaused`, `SyncResumed` and `SyncPauseExpired`. For these three events,
 | `NodeJoined`                       | `info`   | `swarm`    | New node joined the swarm           | `node_id`, `node_name` (if present), `role` (if present)      |
 | `NodeLabelsChangeRequested` | `info` | `security` | A validated request to set or remove a node label | `node_id`, `action` (`set` or `remove`), `key`, `value` (for `set`), `username` (if known) |
 | `NodeConnected`                    | `info`   | `swarm`    | Swarm node became ready             | `node_id`, `node_name` (if present), `status`                 |
+| `NodeDisconnected` | `alert` | `swarm` | A node left `ready` or disappeared while `ready` | `node_id`, `node_name` (if present), `status`, `status_message` (if present) |
 | `ServiceMissed`                    | `alert`  | `sync`     | Desired service is absent in swarm state | `stack_name`, `service_name`, `commit`                  |
 | `ServiceDrifted`                   | `warn`   | `sync`     | Existing service differs from desired state | `stack_name`, `service_name`, `commit`, `reason`       |
 | `ServiceDriftFixed`                | `info`   | `sync`     | Live service state is confirmed converged | `stack_name`, `service_name`, `commit`                  |
@@ -62,10 +64,16 @@ requests from the UI. It excludes deployments, external Secret Managers and
 direct Docker CLI or Engine API calls. The event never contains the secret
 value or description.
 
-Two additional event types support notifications but have no history entries.
-`NodeDisconnected` feeds the node alert. `ServiceCatalogUpdated` signals a
-catalog change. History omits the original prompt when recording an injection
-detection.
+Filter by `NodeDisconnected` to see what the manager reported when swarm-deploy
+first observed the disconnect. For example, `heartbeat failure` means the manager
+stopped receiving heartbeats. Check the node journal for a reboot or Docker
+restart before attributing the outage to the network. A later change from
+`unknown` to `down` leaves the original event intact and creates no second
+alert. A node missing from the list has `status=missing` and no `status_message`.
+
+`ServiceCatalogUpdated` signals a catalog change to notification subscribers
+and has no history entry. History omits the original prompt when recording
+an injection detection.
 
 `DeploySuccess` covers the services targeted by that attempt. A later step
 such as drift analysis or self-healing can still fail and open a `sync_failed`

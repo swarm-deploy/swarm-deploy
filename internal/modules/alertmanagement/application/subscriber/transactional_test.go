@@ -26,6 +26,7 @@ import (
 	"github.com/swarm-deploy/swarm-deploy/internal/modules/event/outbox"
 	"github.com/swarm-deploy/swarm-deploy/internal/shared/faults"
 	"github.com/swarm-deploy/swarm-deploy/internal/storage"
+	"github.com/swarm-deploy/swarm-deploy/internal/testutil"
 	"go.uber.org/mock/gomock"
 )
 
@@ -132,6 +133,27 @@ func TestTransactionalSubscriberAccumulatesTypedFindingsUntilResolution(t *testi
 	require.NotNil(t, alert)
 	assert.Equal(t, domain.AlertStatusResolved, alert.Status)
 	assert.Equal(t, wantFindings, alert.Findings)
+}
+
+func TestNodeAlertReportsSwarmMessage(t *testing.T) {
+	for _, tc := range []struct{ name, hostname, message, want string }{
+		{"hostname", "worker-1", "heartbeat failure", "worker-1: heartbeat failure"},
+		{"node ID", "", "heartbeat failure", "w1: heartbeat failure"},
+		{"no message", "worker-1", "", "Swarm node is not ready"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := repository.NewSQLStore(testutil.OpenSQLite(t))
+			subscriber := newTestTransactionalSubscriber(repo)
+			require.NoError(t, subscriber.Handle(t.Context(), events.Envelope{
+				ID: "disconnect", OccurredAt: time.Now().UTC(),
+				Event: &events.NodeDisconnected{NodeID: "w1", NodeName: tc.hostname, Status: "down", StatusMessage: tc.message},
+			}))
+			alerts, err := repo.List(t.Context(), domain.ListFilter{Status: domain.AlertStatusOpen})
+			require.NoError(t, err)
+			require.Len(t, alerts, 1)
+			assert.Equal(t, tc.want, alerts[0].Message)
+		})
+	}
 }
 
 func TestNodeAlertRecoveryIgnoresDelayedFailure(t *testing.T) {

@@ -63,6 +63,8 @@ type NodeDisconnected struct {
 	NodeName string
 	// Status is a current Docker Swarm node status.
 	Status string
+	// StatusMessage is the manager's message when the node left ready state.
+	StatusMessage string
 }
 
 func (n *NodeDisconnected) Type() Type {
@@ -70,11 +72,19 @@ func (n *NodeDisconnected) Type() Type {
 }
 
 func (n *NodeDisconnected) Message() string {
-	return fmt.Sprintf("Node %s disconnected", n.displayName())
+	message := fmt.Sprintf("Node %s disconnected", n.displayName())
+	if n.StatusMessage != "" {
+		message += ": " + n.StatusMessage
+	}
+	return message
 }
 
 func (n *NodeDisconnected) Details() map[string]string {
-	return nodeDetails(n.NodeID, n.NodeName, n.Status)
+	details := nodeDetails(n.NodeID, n.NodeName, n.Status)
+	if n.StatusMessage != "" {
+		details[AttributeStatusMessage] = n.StatusMessage
+	}
+	return details
 }
 
 func (n *NodeDisconnected) displayName() string {

@@ -206,6 +206,7 @@ func snapshotNodes(nodes []swarm.Node) []domain.Node {
 			ID:                   n.ID,
 			Hostname:             n.Hostname,
 			Status:               n.Status,
+			StatusMessage:        n.StatusMessage,
 			Availability:         n.Availability,
 			ManagerStatus:        domain.ManagerStatus(n.ManagerStatus),
 			EngineVersion:        n.EngineVersion,
@@ -328,6 +329,7 @@ func connectionEvents(previousNodes, currentNodes []domain.Node) []events.Event 
 		if nodeConnected(previous) && !nodeConnected(current) {
 			facts = append(facts, &events.NodeDisconnected{
 				NodeID: current.ID, NodeName: current.Hostname, Status: current.Status,
+				StatusMessage: current.StatusMessage,
 			})
 		}
 	}

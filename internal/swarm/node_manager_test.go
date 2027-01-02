@@ -23,8 +23,9 @@ func TestNodeManagerMapNodeMapsFields(t *testing.T) {
 			},
 		},
 		Status: dockerswarm.NodeStatus{
-			State: dockerswarm.NodeStateReady,
-			Addr:  " 10.0.0.1 ",
+			State:   dockerswarm.NodeStateDown,
+			Message: "heartbeat failure",
+			Addr:    " 10.0.0.1 ",
 		},
 		Spec: dockerswarm.NodeSpec{
 			Role:         dockerswarm.NodeRoleManager,
@@ -48,7 +49,8 @@ func TestNodeManagerMapNodeMapsFields(t *testing.T) {
 	assert.Equal(t, " manager-1 ", mapped.Hostname, "unexpected hostname")
 	assert.Equal(t, "linux", mapped.PlatformOS, "unexpected platform OS")
 	assert.Equal(t, "amd64", mapped.PlatformArchitecture, "unexpected platform architecture")
-	assert.Equal(t, "ready", mapped.Status, "unexpected status")
+	assert.Equal(t, "down", mapped.Status, "unexpected status")
+	assert.Equal(t, "heartbeat failure", mapped.StatusMessage)
 	assert.Equal(t, "active", mapped.Availability, "unexpected availability")
 	assert.Equal(t, NodeManagerStatusLeader, mapped.ManagerStatus, "unexpected managerStatus")
 	assert.Equal(t, " 28.3.0 ", mapped.EngineVersion, "unexpected engine version")

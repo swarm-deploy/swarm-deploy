@@ -816,6 +816,7 @@
     "stack_name": "Stack",
     "stage": "Stage",
     "status": "Status",
+    "status_message": "Docker message",
     "username": "Username"
   },
   "eventMessages": {
@@ -834,6 +835,7 @@
     "NetworkCreated": "Network {network_name} created",
     "NodeConnected": "Node {node} connected",
     "NodeDisconnected": "Node {node} disconnected",
+    "NodeDisconnectedWithMessage": "Node {node} disconnected: {message}",
     "NodeJoined": "Node {node} joined the swarm",
     "NodeLabelsChangeRequested": "Change requested for label {key} on node {node_id}",
     "SecretCreated": "Secret {secret_name} created",

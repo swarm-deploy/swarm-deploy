@@ -99,6 +99,7 @@ func (*nodeManager) mapNode(node dockerswarm.Node) Node {
 		PlatformOS:           node.Description.Platform.OS,
 		PlatformArchitecture: node.Description.Platform.Architecture,
 		Status:               string(node.Status.State),
+		StatusMessage:        node.Status.Message,
 		Availability:         string(node.Spec.Availability),
 		ManagerStatus:        managerStatus,
 		EngineVersion:        node.Description.Engine.EngineVersion,
