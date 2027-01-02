@@ -48,6 +48,8 @@
 - For each ambiguity, propose concrete, actionable solutions with their pros, cons, and trade-offs. Recommend a preferred option with rationale and request an explicit maintainer decision. If only one viable solution exists, explain why.
 - Do not guess, silently choose an interpretation, or expand scope. If an ambiguity emerges during implementation, pause the affected work until it is resolved.
 - Preserve documented architectural boundaries and contracts, but do not treat existing implementations or patterns as inherently correct.
+- Do not introduce additional implementation requirements based on problems, risks, assumptions, or future scenarios identified by the agent without explicit maintainer approval.
+- Report such findings separately, explain their applicability and consequences, and propose solutions for consideration. Establishing that a problem exists does not authorize solving it.
 - Identify the root cause before choosing a solution.
 - Prefer fixing problems at the layer responsible for them rather than introducing workarounds, duplicated logic, or special cases.
 - Do not preserve flawed implementations merely to minimize the diff or avoid refactoring. Keep the scope focused on the task, not the number of changed lines.
