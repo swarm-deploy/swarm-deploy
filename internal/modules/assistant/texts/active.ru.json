@@ -256,7 +256,6 @@
   "tool.docker_event_get": "Получение сведений о событии Docker",
   "tool.docker_event_list": "Поиск событий Docker",
   "tool.docker_network_list": "Получение списка сетей Docker",
-  "tool.docker_plugin_list": "Получение списка плагинов Docker",
   "tool.docker_secret_list": "Получение списка секретов Docker",
   "tool.external_repository_release_latest_get": "Получение последнего релиза репозитория",
   "tool.get_container_timeline": "Получение хронологии контейнера",

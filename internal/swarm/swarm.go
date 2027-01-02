@@ -22,8 +22,6 @@ type Swarm struct {
 	Nodes NodeManager
 	// Networks manages Docker networks.
 	Networks NetworkManager
-	// Plugins manages Docker plugins.
-	Plugins *PluginManager
 }
 
 func NewSwarm(dockerClient *client.Client) *Swarm {
@@ -48,7 +46,6 @@ func newSwarm(dockerClient *client.Client) *Swarm {
 		Configs:  newConfigManager(dockerClient),
 		Nodes:    newNodeManager(dockerClient),
 		Networks: newNetworkManager(dockerClient),
-		Plugins:  newPluginManager(dockerClient),
 	}
 }
 

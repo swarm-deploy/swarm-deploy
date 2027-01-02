@@ -244,7 +244,6 @@
   "tool.docker_event_get": "Getting Docker event details",
   "tool.docker_event_list": "Searching Docker events",
   "tool.docker_network_list": "Listing Docker networks",
-  "tool.docker_plugin_list": "Listing Docker plugins",
   "tool.docker_secret_list": "Listing Docker secrets",
   "tool.external_repository_release_latest_get": "Getting latest repository release",
   "tool.get_container_timeline": "Getting container timeline",

@@ -133,10 +133,6 @@ func TestManagersClassifyDockerErrors(t *testing.T) {
 			_, err := s.Images.Get(ctx, "id")
 			return err
 		}},
-		{"list plugins", "GET", "/plugins", func(ctx context.Context, s *Swarm) error {
-			_, err := s.Plugins.List(ctx)
-			return err
-		}},
 		{"watch events", "GET", "/events", func(ctx context.Context, s *Swarm) error {
 			return s.Events.watchOnce(ctx, ResyncReasonConnected)
 		}},

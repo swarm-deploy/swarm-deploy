@@ -22,9 +22,10 @@ func NewListNodes(nodesStore NodesReader) *ListNodes {
 // Definition returns tool metadata visible to the model.
 func (l *ListNodes) Definition() routing.ToolDefinition {
 	return routing.ToolDefinition{
-		Name:        config.AssistantToolNameSwarmNodeList,
-		Category:    "cluster",
-		Description: "Returns current Docker Swarm nodes snapshot.",
+		Name:     config.AssistantToolNameSwarmNodeList,
+		Category: "cluster",
+		Description: "Lists Swarm nodes with status, availability and advertised plugins " +
+			"(volume, network, log and other drivers) grouped by type.",
 		ParametersJSONSchema: map[string]any{
 			"type":       "object",
 			"properties": map[string]any{},

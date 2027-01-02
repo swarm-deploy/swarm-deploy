@@ -52,6 +52,8 @@ type Node struct {
 	ManagerStatus NodeManagerStatus `json:"manager_status"`
 	// EngineVersion is a Docker engine version on node.
 	EngineVersion string `json:"engine_version"`
+	// EnginePlugins lists the plugin types and names advertised to Swarm.
+	EnginePlugins []dockerswarm.PluginDescription `json:"-"`
 	// EngineLabels contains Docker engine labels used by placement constraints.
 	EngineLabels map[string]string `json:"-"`
 	// Addr is a node address from node status.

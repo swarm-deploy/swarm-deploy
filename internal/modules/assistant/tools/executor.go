@@ -44,8 +44,6 @@ type Dependencies struct {
 	Nodes NodesReader
 	// SwarmServices inspects and mutates Docker Swarm services.
 	SwarmServices swarm.ServiceManager
-	// SwarmPlugins reads Docker plugins.
-	SwarmPlugins PluginReader
 	// SwarmSecrets reads Docker secret metadata.
 	SwarmSecrets swarm.SecretManager
 	// TaskLogs reads and parses container task logs.
@@ -139,7 +137,6 @@ func NewExecutor(deps Dependencies) *Executor {
 		NewSync(deps.SyncTrigger),
 		NewListNodes(deps.Nodes),
 		NewDockerNetworkList(deps.Networks),
-		NewDockerPluginList(deps.SwarmPlugins),
 		NewDockerSecretList(deps.SwarmSecrets),
 		NewServiceList(deps.Services),
 		NewGetServiceLogs(deps.SwarmServices),

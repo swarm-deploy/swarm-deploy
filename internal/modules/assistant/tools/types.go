@@ -18,7 +18,6 @@ import (
 	releasemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/releasemanagement/domain"
 	servicemodel "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
 // ServiceActionWarningAuditEventNotPersisted marks an audit write failure after a successful mutation.
@@ -106,12 +105,6 @@ type DockerEventReader interface {
 	SearchEvents(ctx context.Context, query clusterdomain.JournalQuery) (clusterdomain.JournalEventPage, error)
 	// GetEvent reads one complete event.
 	GetEvent(ctx context.Context, id string) (clusterdomain.JournalEvent, error)
-}
-
-// PluginReader reads current Docker plugins snapshot.
-type PluginReader interface {
-	// List returns current Docker plugins snapshot.
-	List(ctx context.Context) ([]swarm.Plugin, error)
 }
 
 // ServicesReader reads current service metadata snapshot.

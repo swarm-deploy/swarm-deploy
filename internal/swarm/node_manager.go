@@ -103,6 +103,7 @@ func (*nodeManager) mapNode(node dockerswarm.Node) Node {
 		Availability:         string(node.Spec.Availability),
 		ManagerStatus:        managerStatus,
 		EngineVersion:        node.Description.Engine.EngineVersion,
+		EnginePlugins:        node.Description.Engine.Plugins,
 		EngineLabels:         node.Description.Engine.Labels,
 		Addr:                 node.Status.Addr,
 		CPUNano:              node.Description.Resources.NanoCPUs,

@@ -24,7 +24,6 @@ import (
 	repository "github.com/swarm-deploy/swarm-deploy/internal/modules/recommendations/infrastructure/repository"
 	domain1 "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	registry "github.com/swarm-deploy/swarm-deploy/internal/registry"
-	swarm "github.com/swarm-deploy/swarm-deploy/internal/swarm"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -142,45 +141,6 @@ func (m *MockNodesReader) ReadAll(ctx context.Context) ([]domain.Node, error) {
 func (mr *MockNodesReaderMockRecorder) ReadAll(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadAll", reflect.TypeOf((*MockNodesReader)(nil).ReadAll), ctx)
-}
-
-// MockPluginReader is a mock of PluginReader interface.
-type MockPluginReader struct {
-	ctrl     *gomock.Controller
-	recorder *MockPluginReaderMockRecorder
-	isgomock struct{}
-}
-
-// MockPluginReaderMockRecorder is the mock recorder for MockPluginReader.
-type MockPluginReaderMockRecorder struct {
-	mock *MockPluginReader
-}
-
-// NewMockPluginReader creates a new mock instance.
-func NewMockPluginReader(ctrl *gomock.Controller) *MockPluginReader {
-	mock := &MockPluginReader{ctrl: ctrl}
-	mock.recorder = &MockPluginReaderMockRecorder{mock}
-	return mock
-}
-
-// EXPECT returns an object that allows the caller to indicate expected use.
-func (m *MockPluginReader) EXPECT() *MockPluginReaderMockRecorder {
-	return m.recorder
-}
-
-// List mocks base method.
-func (m *MockPluginReader) List(ctx context.Context) ([]swarm.Plugin, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "List", ctx)
-	ret0, _ := ret[0].([]swarm.Plugin)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// List indicates an expected call of List.
-func (mr *MockPluginReaderMockRecorder) List(ctx any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockPluginReader)(nil).List), ctx)
 }
 
 // MockServicesReader is a mock of ServicesReader interface.

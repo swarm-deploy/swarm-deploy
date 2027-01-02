@@ -13,7 +13,6 @@ import (
 	gitx "github.com/swarm-deploy/swarm-deploy/internal/modules/gitops/git"
 	servicedomain "github.com/swarm-deploy/swarm-deploy/internal/modules/resources/service/domain"
 	"github.com/swarm-deploy/swarm-deploy/internal/registry"
-	"github.com/swarm-deploy/swarm-deploy/internal/swarm"
 )
 
 type fakeSyncControl struct {
@@ -32,24 +31,6 @@ func nodeStore(t *testing.T, nodes []clusterdomain.Node) *MockNodesReader {
 	store := NewMockNodesReader(gomock.NewController(t))
 	store.EXPECT().ReadAll(gomock.Any()).Return(nodes, nil).AnyTimes()
 	return store
-}
-
-type fakePluginReader struct {
-	plugins []swarm.Plugin
-	err     error
-	called  int
-}
-
-func (f *fakePluginReader) List(_ context.Context) ([]swarm.Plugin, error) {
-	f.called++
-	if f.err != nil {
-		return nil, f.err
-	}
-
-	out := make([]swarm.Plugin, len(f.plugins))
-	copy(out, f.plugins)
-
-	return out, nil
 }
 
 func serviceStore(t *testing.T, filter servicedomain.ListFilter, services []servicedomain.Info) *MockServicesReader {
